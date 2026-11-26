@@ -23,7 +23,7 @@ from portfolio_app.performance.performance import position_performance, summariz
 from portfolio_app.portfolio.strategic import bucket_paths, category_labels, bucket_positions, strategic_summary, strategic_tree, strategic_performance
 
 
-def render_strategic_overview(valued, config, *, open_position=None, percent=False, on_toggle_gain=None, edit_position=None, position_context="overview", analytics=None, exposure_result=None, future=None, data_dir=None, leverage_enabled=True, open_exposure_targets=None, open_capital_targets=None, current_valued=None, automatic_history=False, show_sold_positions=False, history_holdings=None, journal=None, observation_snapshot=None, input_revisions=None):
+def render_strategic_overview(valued, config, *, open_position=None, percent=False, on_toggle_gain=None, edit_position=None, position_context="overview", analytics=None, exposure_result=None, future=None, data_dir=None, leverage_enabled=True, open_exposure_targets=None, open_capital_targets=None, invest_in_category=None, current_valued=None, automatic_history=False, show_sold_positions=False, history_holdings=None, journal=None, observation_snapshot=None, input_revisions=None):
     from portfolio_app.workspace.display_preferences import load_preferences, save_overview_view
     from portfolio_app.portfolio.holdings import DataError
     modes = ['Allocation', 'Performance', *(['Analytics'] if analytics else [])]
@@ -283,6 +283,9 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                     with target_controls:
                         st.button('Edit targets', icon=':material/edit:', key='overview_capital_targets',
                                   on_click=edit_targets, type='tertiary', help='Edit targets for this category.')
+                if not market and invest_in_category and bucket in config.descendants():
+                    st.button('Invest in this category', key='strategic_invest_category', type='tertiary',
+                              on_click=invest_in_category, args=(bucket,))
                 table = strategic_summary(plotted, config, bucket,
                     flat=flat, hierarchy=not flat, identities=True,
                     known_exposure=chart_positions.set_index('position_id').current_value_reporting if partial else None)

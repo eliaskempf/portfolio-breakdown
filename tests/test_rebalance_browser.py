@@ -95,3 +95,26 @@ def test_target_grid_add_discard_and_keyboard_edit(ux_page):
     playwright.expect(page.get_by_test_id('stSidebar')).to_have_count(0)
     page.screenshot(path=str(directory / 'rebalance-targets-narrow.png'), full_page=True)
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_invest_in_saved_category_from_overview_and_rebalance(ux_page):
+    page, _ = ux_page
+    category = page.get_by_role('combobox', name='Category', exact=True)
+    category.click()
+    page.get_by_role('option', name='ETF core', exact=True).click()
+    page.get_by_role('button', name='Invest in this category', exact=True).click()
+    invest_tab = page.get_by_role('tab', name='Invest in a category', exact=True)
+    playwright.expect(invest_tab).to_have_attribute('aria-selected', 'true')
+    playwright.expect(page.get_by_role('combobox', name='Category', exact=True)).to_have_value('ETF core')
+    page.get_by_role('button', name='Calculate plan', exact=True).click()
+    playwright.expect(page.get_by_role('heading', name='Suggested trades', exact=True)).to_be_visible()
+    page.get_by_text('Portfolio impact', exact=True).click()
+    playwright.expect(page.get_by_text('Outside contribution', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_text('Planned portfolio capital', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_role('radio', name='Outside contribution', exact=True)).to_have_count(0)
+    page.get_by_role('tab', name='Plan', exact=True).click()
+    playwright.expect(page.get_by_role('radio', name='Portfolio contribution', exact=True)).to_be_visible()
+    invest_tab.click()
+    page.set_viewport_size({'width': 700, 'height': 1000})
+    playwright.expect(page.get_by_role('spinbutton', name='Amount to invest (EUR)')).to_be_visible()
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)

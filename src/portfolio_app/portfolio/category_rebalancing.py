@@ -1,5 +1,5 @@
 """Category target constraints over tradable source rows, including flexible leaves."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 
 import numpy as np
@@ -82,7 +82,7 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
                   category_tolerance=.5, position_tolerance=.5, relative=False,
                   eligible_ids=None, no_new_positions=False, max_trades=None,
                   minimum_purchase=.01, buy_all=False, max_allocations=None, cap_scope='portfolio',
-                  portfolio_value=None):
+                  portfolio_value=None, investment_preview=False, funding_position=None):
     """Solve category bands directly; never assign synthetic member weights.
 
     Hard-band modes prove their cash/trade objective. Contributions first invest
@@ -107,8 +107,17 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
     if not np.isfinite(values).all() or (values < 0).any():
         raise RebalanceError('Every held position needs a finite, nonnegative valuation.')
     n, k = len(values), len(specs)
+    if funding_position is not None and not (investment_preview and mode == 'contribution'):
+        raise RebalanceError('Cash-account funding requires a category investment preview.')
+    if investment_preview:
+        # Unused budget sits outside the category, or stays in the funding account.
+        # Target each share of the actual final holdings in this category.
+        specs = [replace(spec, parent=np.ones(n)) if spec.parent is None else spec for spec in specs]
     initial = math.fsum(values)
     ids = positions.position_id.tolist()
+    funding_index = ids.index(funding_position) if funding_position in ids else None
+    if funding_index is not None and not fixed_cash(positions).iloc[funding_index]:
+        raise RebalanceError('Choose a tracked cash account to fund purchases.')
     eligible = set(ids if eligible_ids is None else eligible_ids)
     if not eligible <= set(ids):
         raise RebalanceError('Selected purchase positions changed. Review the selection.')
@@ -185,10 +194,19 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
         rows.append(row)
         lows.append(lo)
         highs.append(hi)
-    add({**dict.fromkeys(range(n), 1.), cash: 1.}, 1., 1.)
+    if funding_index is None:
+        add({**dict.fromkeys(range(n), 1.), cash: 1.}, 1., 1.)
+    else:
+        # Money moves within the scope. The funding row releases exactly the purchases.
+        add(dict.fromkeys(range(n), 1.), initial/total, initial/total)
+        lower[funding_index] = current[funding_index] - amount/total
+    cap_total = (portfolio_value if portfolio_value is not None else initial) + (0. if funding_position else amount)
     add(dict.fromkeys(range(3*n, 5*n), 1.), hi=maximum)
     for i in range(n):
-        add({i: 1., n+i: -1./buy_scale, 2*n+i: 1.}, current[i], current[i])
+        if i == funding_index:
+            add({i: 1., cash: -1.}, current[i]-amount/total, current[i]-amount/total)
+        else:
+            add({i: 1., n+i: -1./buy_scale, 2*n+i: 1.}, current[i], current[i])
         add({n+i: 1., 3*n+i: -buy_scale}, hi=0.)
         add({2*n+i: 1., 4*n+i: -current[i]}, hi=0.)
         add({3*n+i: 1., 4*n+i: 1.}, hi=1.)
@@ -197,7 +215,7 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
         if buy_all and allowed[i]:
             lower[3*n+i] = 1.
         if ids[i] in caps:
-            if cap_scope == 'bucket' and positions.bucket_id.iloc[i] != scope:
+            if cap_scope == 'bucket' and (investment_preview or positions.bucket_id.iloc[i] != scope):
                 mask = positions.bucket_id.isin(config.descendants(positions.bucket_id.iloc[i])).to_numpy(dtype=float)
                 coefficients = {j: -caps[ids[i]]*mask[j] for j in range(n)}
                 coefficients[i] += 1.
@@ -208,8 +226,7 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
             elif cap_scope == 'bucket':
                 add({i: 1.}, hi=max(current[i], caps[ids[i]]))
             else:
-                denominator = (portfolio_value if portfolio_value is not None else initial) + amount
-                add({i: 1.}, hi=max(current[i], caps[ids[i]]*denominator/total))
+                add({i: 1.}, hi=max(current[i], caps[ids[i]]*cap_total/total))
     for j, spec in enumerate(specs):
         for sign, target in ((-1, max(0., spec.target-spec.margin)), (1, min(1., spec.target+spec.margin))):
             coefficients = sign*spec.members.copy()
@@ -274,7 +291,13 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
             if any(priority and ids[i] != priority[0] for i in changed):
                 notes.append(f'{b.name}: {direction} priority used additional members to satisfy planning restrictions.')
     unallocated = max(0., amount-float(delta.sum()))
-    if abs(float(final.sum())+unallocated-total) > max(1e-5, total*1e-7) or (final < -1e-6).any():
+    if funding_index is not None:
+        final[funding_index] -= float(delta.sum())
+        if final[funding_index] < -1e-6:
+            raise RebalanceError(f'The funding account is short by {-final[funding_index]:,.2f} in the reporting currency.')
+    expected_value = initial if funding_index is not None else total
+    residual = 0. if funding_index is not None else unallocated
+    if abs(float(final.sum())+residual-expected_value) > max(1e-5, total*1e-7) or (final < -1e-6).any():
         raise RebalanceError('Category plan failed value conservation; no plan is shown.')
     money_tolerance = max(1e-6, total*1e-8)
     if ((delta[~allowed] > money_tolerance).any() or (delta[~sell_allowed] < -money_tolerance).any()
@@ -289,15 +312,16 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
         if pid not in caps or delta[i] <= money_tolerance:
             continue
         if cap_scope == 'portfolio':
-            denominator = (portfolio_value if portfolio_value is not None else initial)+amount
-        elif positions.bucket_id.iloc[i] == scope:
+            denominator = cap_total
+        elif positions.bucket_id.iloc[i] == scope and not investment_preview:
             denominator = total
         else:
             denominator = float(final[positions.bucket_id.isin(config.descendants(positions.bucket_id.iloc[i]))].sum())
         if final[i] > caps[pid]*denominator + money_tolerance:
             raise RebalanceError('Category plan failed allocation-cap verification; no plan is shown.')
     before_error, _ = _distances(specs, values, initial)
-    after_error, rms = _distances(specs, final, total)
+    final_scope = float(final.sum()) if investment_preview else total
+    after_error, rms = _distances(specs, final, final_scope)
     if mode != 'contribution' and after_error > 1e-4:
         raise RebalanceError('Category plan failed target-range verification; no plan is shown.')
     targets = analysis_targets(positions, config).target_allocation.to_numpy(dtype=float)
@@ -308,7 +332,7 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
     table['Action'] = np.where(delta > 0, 'Buy', np.where(delta < 0, 'Sell', 'Hold'))
     table['Trade'], table['Current'], table['After'] = delta, values, final
     table['Current %'] = 100*values/initial if initial else np.nan
-    table['After %'] = 100*final/total
+    table['After %'] = 100*final/final_scope if final_scope > 0 else np.nan
     table['Target %'] = 100*targets
     table['Gap (pp)'] = table['After %']-table['Target %']
     table['Lower %'] = table['Upper %'] = np.nan

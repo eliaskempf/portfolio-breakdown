@@ -11,6 +11,26 @@ without categories show the mode selector directly. Source instrument/account ro
 Overview/Exposure filters and ETF display groups do not alter this scope.
 A calculated exposure plan stays visible across reruns while its prices, policy and planning inputs still match.
 
+## Invest in a saved category
+
+In Overview, select **Capital allocation**, choose a saved category, and click
+**Invest in this category**. You can also open **Rebalance → Invest in a category**
+and choose the category there. Enter the **Amount to invest** and select
+**Calculate plan**. Purchases use the category’s saved capital targets. A flexible
+category has a shared target and uses its saved buy priorities. **Options** holds
+purchase limits, eligible positions, tolerances and temporary caps.
+
+**Portfolio impact** shows projected portfolio capital and category weights. With
+no tracked cash accounts, the preview assumes an outside contribution. If you
+track cash accounts, choose an outside contribution or a named account. A cap
+relative to the whole portfolio needs this choice before calculation.
+
+An outside contribution adds the full budget to capital. Buying from a tracked
+account reduces its posted balance by the purchases and leaves any unused
+budget there. Funding from inside the selected category also changes the
+category calculation. A shortfall or missing account valuation appears beside
+the funding choice. All balances and trades shown here are previews.
+
 ## Choose scope and mode {#modes}
 
 Within-category planning uses that category's post-contribution value. Portfolio

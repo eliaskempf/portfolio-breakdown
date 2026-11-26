@@ -400,11 +400,15 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                     st.session_state.update(main_tabs='Rebalance', rebalance_tabs='Targets', exposure_target_mode='Exposure targets')
                 def open_capital_targets():
                     st.session_state.update(main_tabs='Rebalance', rebalance_tabs='Targets', exposure_target_mode='Category targets')
+                def invest_in_category(bucket):
+                    st.session_state.update(main_tabs='Rebalance', rebalance_tabs='Invest in a category',
+                                            planning_invest_category=bucket)
+
                 def current_analytics():
                     return st.session_state.get('strategic_view') == 'Analytics' and current_view('Overview')
 
                 def draw_overview():
-                    render_strategic_overview(overview_values, overview_config, data_dir=data_dir, open_capital_targets=open_capital_targets, open_exposure_targets=open_exposure_targets, exposure_result=overview_exposure, future=actual_future, open_position=open_valued_position,
+                    render_strategic_overview(overview_values, overview_config, data_dir=data_dir, open_capital_targets=open_capital_targets, open_exposure_targets=open_exposure_targets, invest_in_category=invest_in_category if allocation else None, exposure_result=overview_exposure, future=actual_future, open_position=open_valued_position,
                                               current_valued=valued, history_holdings=holdings, journal=journal, observation_snapshot=observation_snapshot,
                                               input_revisions=(snapshot.revision, leverage_context.journal_revision), automatic_history=not offline_demo, show_sold_positions=not hide_empty,
                                               leverage_enabled=(leverage.enabled or broker_workspace) and leverage_supported,
@@ -439,7 +443,21 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                     current_view=(lambda: current_view('Exposure')) if view_sources and not supplied_prices else None)
     if rebalance.open and not unsupported_records:
         with rebalance:
-            plan_tab, targets_tab = st.tabs(['Plan', 'Targets'], key='rebalance_tabs', on_change='rerun')
+            views = ['Plan', 'Invest in a category', 'Targets'] if allocation and allocation.buckets else ['Plan', 'Targets']
+            if st.session_state.get('rebalance_tabs', 'Plan') not in views:
+                st.session_state['rebalance_tabs'] = 'Plan'
+            tabs_by_name = dict(zip(views, st.tabs(views, key='rebalance_tabs', on_change='rerun')))
+            plan_tab, targets_tab = tabs_by_name['Plan'], tabs_by_name['Targets']
+            invest_tab = tabs_by_name.get('Invest in a category')
+            if invest_tab is not None and invest_tab.open:
+                with invest_tab:
+                    from portfolio_app.interface.views.portfolio.investment_ui import render_category_investment
+                    from portfolio_app.ledger.bank_accounts import bank_position_ids
+                    from portfolio_app.studies.futures import funded_strategy_positions
+                    capital = funded_strategy_positions(display_valued, actual_future, allocation)
+                    purchases = capital_plan_positions(valued) if actual_active else valued
+                    render_category_investment(capital, allocation, purchase_ids=purchases.position_id,
+                                               accounts=bank_position_ids(journal) if journal else {})
             if targets_tab.open:
                 with targets_tab:
                     from portfolio_app.interface.views.portfolio.allocation_ui import render_allocation_editor
