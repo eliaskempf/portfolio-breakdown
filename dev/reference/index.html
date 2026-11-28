@@ -16,14 +16,14 @@
         <link rel="prev" href="../troubleshooting/">
       
       
-        <link rel="next" href="../development/">
+        <link rel="next" href="../workflow-design/">
       
       
         
       
       
       <link rel="icon" href="../assets/favicon.ico">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -1172,6 +1172,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../workflow-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Designing portfolio workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../development/" class="md-nav__link">
         
   
@@ -1333,7 +1361,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.2.1 · source <code>cae488d5524e049a586ccf1c0d7b7c8430d4adb1</code></p>
+<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
 </blockquote>
 <h1 id="data-formats">Data formats</h1>
 <p>Use the task guides for normal app operation. This page describes private file
@@ -1359,15 +1387,29 @@ example,Example Company,DEMO,,1,10.00,Demo portfolio,Demo account
 portfolio rows; its name, ticker, and ISIN must be consistent. Holdings remain
 separate positions in the table and merge by asset ID for holding allocation.
 Different exchange listings need distinct IDs. Blank tickers are allowed; without
-a manual price or supported gold-spot source, a nonzero holding stays unvalued.
+a manual price or supported spot source, a nonzero holding stays unvalued.
+Physical metal holdings accept <code>gold_spot</code>, <code>silver_spot</code>, <code>platinum_spot</code> or
+<code>palladium_spot</code> in <code>price_source</code>, with <code>troy oz</code>, <code>grams</code> or <code>kg</code> in
+<code>quantity_unit</code>. For a manual price, leave <code>price_source</code> blank.
 Ordinary listing prices are looked up using tickers, not ISINs.
 Tickers and ISINs are trimmed and normalized to uppercase on loading, including
 tickers displayed in holding selectors and allocation charts. Stable IDs remain
 unchanged so classification links are preserved.</p>
 <h3 id="strategic-and-legacy-targets">Strategic and legacy targets</h3>
-<p>Current category-based portfolios use version 2 <code>allocation.yaml</code> for the category
-tree, <code>bucket_id</code> for each position's leaf category, and <code>within_bucket_target</code>
-for its fraction of that category. Category targets are relative to their parent;
+<p>Exposure policies in <code>exposure-targets.json</code> retain support for versions 1 and 2.
+Version 3 adds mixed parent-relative composition: <code>composition</code> maps category IDs
+to shares of their parent, and <code>members</code> maps an owning category ID to its source
+position IDs and their shares. Category and investment shares within each parent
+total one. An aggregate leaf category has no <code>members</code> entry; flexible categories
+always use that aggregate form. Source identities preserve separate account positions.
+The editor and policy calculations validate moved or missing memberships.</p>
+<p>Category-based portfolios read version 2 and version 3 <code>allocation.yaml</code> for the
+category tree, <code>bucket_id</code> for each position's owning category, and <code>within_bucket_target</code>
+for its fraction of that category. Version 3 permits direct investments alongside
+subcategories and records <code>allocation_mode</code> (<code>targets</code> or <code>flexible</code>),
+<code>buy_priority</code> and <code>sell_priority</code> on categories. Priority lists use persistent
+position identities. Existing version-2 behavior remains unchanged until an
+explicit category edit adopts the new model. Category targets are relative to their parent;
 global targets multiply the fractions along that path. Configure these through
 <a href="../allocation/#targets">Rebalance → Targets</a>.</p>
 <p>The following whole-portfolio <code>target_allocation</code> rules describe <strong>legacy
@@ -1398,7 +1440,7 @@ portfolio current comparison and gap blank while preserving known targets.</p>
 investment. Its current value is zero without requiring a quote, and its target
 contributes to its labels immediately. Add classification labels for new assets
 in the private YAML file; otherwise they appear under Unclassified.</p>
-<p>Zero-unit positions are hidden by default. The header’s <strong>Portfolio settings → Show sold positions</strong>
+<p>Zero-unit positions are hidden by default. The header’s <strong>App menu → Preferences → Show sold positions</strong>
 reveals them in Overview’s positions list, Positions and Exposure, including planned positions with no units.
 History, realized gains and targets are retained.
 The separate Rebalance option <strong>Exclude empty positions and redistribute targets</strong>
@@ -1494,8 +1536,9 @@ only to Allocate new money and never change saved holdings or targets.</p>
 relative to each target. For a 10% target, ±0.5 pp and ±5% relative both allow
 9.5–10.5%. Relative tolerance leaves a zero target at zero; absolute tolerance
 can allow a small holding. Bounds are clipped to 0–100%.</p>
-<p>Within-category rebalancing requires position targets totaling 100% of that
-category; legacy planning requires whole-portfolio targets totaling 100%. Both
+<p>Within-category rebalancing requires each Member targets partition—child
+categories and direct investments—to total 100%. Flexible categories constrain
+only their combined value; legacy planning requires whole-portfolio targets totaling 100%. Both
 require complete valuations in their scope and use final weights including the
 contribution. Portfolio contributions also require complete category targets.
 Overview filters,
@@ -1599,13 +1642,13 @@ records. These files must never be committed to Git.</p>
         
         
           
-          <a href="../development/" class="md-footer__link md-footer__link--next" aria-label="Next: Source development">
+          <a href="../workflow-design/" class="md-footer__link md-footer__link--next" aria-label="Next: Designing portfolio workflows">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Source development
+                Designing portfolio workflows
               </div>
             </div>
             <div class="md-footer__button md-icon">
@@ -1642,10 +1685,10 @@ records. These files must never be committed to Git.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

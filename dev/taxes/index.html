@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/favicon.ico">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -1144,6 +1144,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../workflow-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Designing portfolio workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../development/" class="md-nav__link">
         
   
@@ -1277,7 +1305,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.2.1 · source <code>cae488d5524e049a586ccf1c0d7b7c8430d4adb1</code></p>
+<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
 </blockquote>
 <h1 id="vorabpauschale-estimates">Vorabpauschale estimates</h1>
 <p><strong>Taxes → Vorabpauschale</strong> estimates the annual fund amount and its German
@@ -1306,8 +1334,9 @@ combining accounts; allocation sleeves are not separate tax depots.</p>
 prices. Market prices are the statutory fallback when no redemption price is set
 (or it is not set continuously at least monthly). Otherwise the app's market
 prices are an explicitly labelled approximation. <strong>Edit inputs</strong> accepts EUR
-per-share price overrides and an evidence source or assumption. Foreign-currency
-market observations are converted using dated ECB reference rates, with the last
+per-share price overrides and an evidence source or assumption. <strong>Save tax inputs</strong>
+applies the changes to the selected fund and year. <strong>Cancel</strong> discards the edits.
+Foreign-currency market observations are converted using dated ECB reference rates, with the last
 published rate on or before non-publication days (at most seven days old).</p>
 <p>Distributions mean the fund's whole-year gross distributions per share, including
 payments before you acquired shares. They are not just your personal net cash
@@ -1354,6 +1383,9 @@ allocation categories or the industries represented by an ETF.</p>
 capital gains tax base rate through the statutory formula. Solidarity surcharge
 is included. Loss offsets, foreign-tax credits and personal income-tax assessment
 are not modelled.</p>
+<p>The estimate identifies the price basis used by the selected holdings. When
+the summary shows <strong>Mixed price bases</strong>, open fund details to see each basis.
+Narrowing the filter shows the number of eligible holdings selected.</p>
 <p><strong>Available allowance</strong> is the amount still available for the selected scope in
 the <em>receipt year</em>, which follows the calculation year. It defaults to €0 and is
 applied once to the combined taxable amount. Changing the selection or year resets
@@ -1481,10 +1513,10 @@ manual inputs. The feature loads and calculates only when Taxes is open.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/favicon.ico">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -516,10 +516,32 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#cash-accounts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cash accounts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#purchases-single" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Record a purchase
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#edit" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Add or edit a holding
+        Add or edit an existing holding
       
     </span>
   </a>
@@ -571,13 +593,41 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#physical-gold" class="md-nav__link">
+  <a href="#physical-assets" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Physical gold
+        Physical assets
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Physical assets">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#physical-gold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Precious-metal spot prices
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#manual-valuation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Manual valuation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -596,7 +646,7 @@
   <a href="#transaction-history" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Optional transaction history
+        Reconstruct earlier history
       
     </span>
   </a>
@@ -1199,6 +1249,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../workflow-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Designing portfolio workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../development/" class="md-nav__link">
         
   
@@ -1282,10 +1360,32 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#cash-accounts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cash accounts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#purchases-single" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Record a purchase
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#edit" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Add or edit a holding
+        Add or edit an existing holding
       
     </span>
   </a>
@@ -1337,13 +1437,41 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#physical-gold" class="md-nav__link">
+  <a href="#physical-assets" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Physical gold
+        Physical assets
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Physical assets">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#physical-gold" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Precious-metal spot prices
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#manual-valuation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Manual valuation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1362,7 +1490,7 @@
   <a href="#transaction-history" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Optional transaction history
+        Reconstruct earlier history
       
     </span>
   </a>
@@ -1387,12 +1515,67 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.2.1 · source <code>cae488d5524e049a586ccf1c0d7b7c8430d4adb1</code></p>
+<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
 </blockquote>
 <h1 id="positions">Positions and buy-ins</h1>
-<h2 id="edit">Add or edit a holding</h2>
-<p>In <strong>Positions</strong>, choose <strong>Add position</strong>. Search for an investment and use
-<strong>Select investment</strong>, or <strong>Choose listing</strong> when several exchanges are grouped
+<p>Positions opens on the holdings list. <strong>Add position</strong> and <strong>Import</strong> sit beside it.
+<strong>More actions</strong> contains bulk purchases, balance updates, price connections and
+accounts. <strong>Back to positions</strong> restores the list view, search and sort.</p>
+<h2 id="cash-accounts">Cash accounts</h2>
+<p>Choose <strong>Positions → Add position → Cash account</strong> for a checking account, savings
+account (including high-yield savings), or term deposit. Enter a custom name,
+currency, opening date and balance. A term deposit can also have a maturity
+date. If the cash is already in a holding, choose it under <strong>Opening balance
+source</strong> to count it once.</p>
+<p>A single category named <strong>Cash</strong> is preselected. When several branches have
+that name, choose the full category path. You can leave the account unassigned,
+choose any other category, or create <strong>Cash</strong> when it is missing. The new
+category is saved together with the account.</p>
+<p>Overview shows the account balance in the selected category. Open the account
+from Overview or Positions for its native balance and dated transactions with
+running balances. Use <strong>Record transaction</strong> for a deposit, withdrawal, transfer,
+interest, fee or tax. Select a statement row to review a correction or reversal.
+Use <strong>Edit cash account</strong> to change its name, type or category, or to correct
+the opening balance or its date. An adopted
+cash holding supplies its own opening amount. Moving the opening date earlier
+includes the account in portfolio performance from that date.</p>
+<p>An opening balance establishes the starting value on its date. Deposits and
+withdrawals change contributions. Posted interest changes gain. For example,
+an invented opening balance of €1,000, a €200 deposit and €5 of interest
+result in a €1,205 balance and €5 gain. Use <strong>Transfer</strong> for money moving
+between two tracked accounts in the same currency. The payment appears in both
+accounts and leaves whole-portfolio gain unchanged.</p>
+<p>Savings contributes to portfolio net equity and to its category’s share in
+capital rebalancing. A plan holds account balances and pending cash claims
+fixed. Enter additional money in <strong>Contribution</strong> to budget for purchases.
+Broker margin uses the cash and
+collateral in the relevant brokerage account. A maturity date is informational;
+enter the actual interest and transfers when they occur.</p>
+<h2 id="purchases-single">Record a purchase</h2>
+<p>In <strong>Positions → Add position</strong>, <strong>New purchase</strong> is selected by default.
+Choose the investment, enter its trade date, quantity bought, unit price, trade
+currency and fees, then choose <strong>Save purchase</strong>. The total paid includes fees
+once. Saving creates the position and its applied buy transaction together;
+no separate review or history-application step is needed.</p>
+<p>For another purchase of an investment already saved, select <strong>Existing instrument</strong>
+and its <strong>Purchase destination</strong>. Choose <strong>New account / holding</strong> only when it
+belongs in a different account or portfolio. Existing categories and targets are
+preserved when adding a trade to an existing position.</p>
+<p>Open a position's <strong>Transactions</strong> view for <strong>Add buy</strong> or <strong>Add sell</strong>. These
+also update the holding immediately when saved. <strong>Add sell</strong> includes separate
+<strong>Fees</strong> and <strong>Taxes paid / withheld</strong> fields in the trade currency, each defaulting
+to zero. Net proceeds subtract both once; taxes are recorded separately from fees
+and do not change the remaining holding's acquisition cost. Enter actual paid or
+withheld tax, not an estimated tax liability. Editing an applied buy or sell
+with <strong>Save changes</strong> updates its quantity and cost directly while retaining the
+original record for audit. Selling more units than the
+recorded history supports is rejected. Matching trades require confirmation that
+they are separate events. Existing linked cash accounts update with the trade
+and fees; the form shows the resulting cash balance before saving. An unlinked
+position does not create cash balances or deposits.</p>
+<h2 id="edit">Add or edit an existing holding</h2>
+<p>In <strong>Positions</strong>, choose <strong>Add position → Existing holding</strong>. Search for an
+investment and use <strong>Select investment</strong>, or <strong>Choose listing</strong> when several exchanges are grouped
 under a verified ISIN. Verify the exchange and trading currency. <strong>Enter manually</strong>
 opens identity fields without requiring search. <strong>Change investment</strong> reopens
 search while retaining your quantity, cost and allocation draft. Select an existing
@@ -1411,6 +1594,12 @@ commas are accepted without thousands separators. Average and total buy-in are
 visible together, followed by category and its target side by side. Account/broker,
 manual pricing and other optional fields are under <strong>More details</strong>. Physical
 assets using manual valuation keep their current price visible.</p>
+<p><strong>Holding as of</strong> dates the current total, not its original purchases. Later
+buys and sells can be recorded directly after that date, without reconstructing
+earlier trades. For older undated holdings, the first new trade asks for this
+snapshot date. Trades on or before the snapshot date require <strong>Add earlier
+history</strong>, because they may already be included in the total. Earlier returns
+remain unavailable unless supported by historical evidence.</p>
 <p>Buy-in and targets are optional. A successful save writes to the active private
 workspace. A stale form is rejected; reload it before saving again.</p>
 <p>For assets without provider prices, supply a manual unit price with its currency,
@@ -1438,14 +1627,15 @@ remaining quantity and cost with your records. This summary editor does not infe
 sales or realized gains. Use transaction history to record sales and calculate
 FIFO carrying costs and realized gains; it is not a tax-lot reporting service.</p>
 <h2 id="balances">Replace balances</h2>
-<p>Use <strong>Positions → Update balances</strong> for several current summaries at once.
+<p>In <strong>Update balances</strong>, <strong>Manage history and linked balances</strong> opens the transaction history or cash account that owns a managed balance.</p>
+<p>Use <strong>Positions → More actions → Update balances</strong> for several current summaries at once.
 Review quantities and optional buy-ins, select average or total cost entry, then
 confirm and save the snapshot. Repeating a balance snapshot replaces quantities;
 it does not add purchases. Targets and classifications stay saved. Quantity
 confirmation dates are distinct from purchase dates and market-price timestamps. Changed quantities or buy-ins replace active cost components and invalidate incompatible conversions; they do not infer sales or splits. Metadata-only edits preserve conversions.</p>
 <h2 id="calculate-a-new-holding-from-purchases">Calculate a new holding from purchases</h2>
-<p>In <strong>Add position → More details</strong>, enable <strong>Calculate from purchases</strong>. Enter
-one row per purchase with quantity, unit price, optional date and optional fees.
+<p>In <strong>Add position → Existing holding → More details</strong>, enable <strong>Calculate from
+purchases</strong>. Enter one row per purchase with quantity, unit price, optional date and optional fees.
 An optional FX rate records reporting-currency units per buy-in currency unit;
 otherwise dated purchases use historical conversion when available. Missing
 conversions exclude gains, while available current values remain included.
@@ -1454,7 +1644,7 @@ read-only and show the calculated result, including fees. Missing purchase price
 keep the resulting cost unknown. Invalid rows must be corrected before saving.</p>
 <p>Disabling purchase entry restores the manual quantity and cost draft; purchase
 rows remain available for this session. Closing and resuming the dialog retains
-the draft. Cancel discards it. <strong>Save position</strong> saves the holding, metadata and
+the draft. <strong>Resume unsaved edit</strong> reopens it in this session. You can inspect another position while the draft is parked. Starting a different edit offers a discard choice. <strong>Discard draft &amp; add position</strong> starts a fresh entry. Cancel discards it. <strong>Save position</strong> saves the holding, metadata and
 purchase records together once. These must be purchases making up the current
 holding without intervening sales or splits; sales accounting is not supported.
 For additional purchases into an existing position, use <strong>Bulk add purchases</strong>.
@@ -1480,18 +1670,35 @@ keeps the resulting cost unknown.</p>
 <p>After a balance replacement, additional purchase dates must be after the balance
 confirmation date. Retained batches are context, not a complete transaction
 ledger; do not sum old and recalculated batches to reconstruct the holding.</p>
-<h2 id="physical-gold">Physical gold</h2>
-<p>In <strong>Add position → Physical asset → Gold spot price</strong>, enter fine-gold weight
-in troy ounces, grams or kilograms. One troy ounce is 31.1034768 grams. The app
-retrieves gold spot in USD per troy ounce, converts the quantity and values it in
-the selected portfolio currency. Prices represent fine-gold spot value, without coin/bar premiums or dealing
-costs. Gold spot history is not yet supported. Manual pricing remains available;
-existing manual holdings only switch when you explicitly choose live spot pricing.</p>
+<h2 id="physical-assets">Physical assets</h2>
+<p><strong>Add position → Physical asset</strong> starts with <strong>Gold spot price</strong> and troy ounces.
+Select <strong>Silver spot price</strong>, <strong>Platinum spot price</strong> or <strong>Palladium spot price</strong>
+under <strong>Valuation method</strong> for another metal. Editing or reusing an existing
+holding opens its saved valuation method.</p>
+<h3 id="physical-gold">Precious-metal spot prices</h3>
+<p>Enter the fine-metal content in troy ounces, grams or kilograms. The app
+converts the USD quote per troy ounce to the saved weight unit and reporting
+currency. <a href="https://gold-api.com/llms.txt">Gold API quote specification</a></p>
+<p>With a recorded buy-in and any required FX, <strong>Details</strong> shows
+unrealized gain and return on cost. Spot quotes supply current prices only.
+For personal period and annualized returns, record purchases or a starting
+balance and supply the required dated prices per saved unit and FX under
+<strong>Correct market data</strong>. <a href="../performance/">Performance and return requirements</a></p>
+<h3 id="manual-valuation">Manual valuation</h3>
+<p>Select <strong>Manual price</strong> for a collectible premium or an appraised item. Choose
+a unit or type your own, such as bottles. Enter a quantity of one for a single
+item or a count for a collection, then record the price of one unit, its currency
+and observation date. A blank price keeps the quantity and marks the value as
+unknown. Use <strong>Edit position</strong> to update an appraisal. For a holding with
+recorded purchases, <strong>Valuation</strong> updates the current price and <strong>Transactions</strong>
+opens its purchase and sale history.</p>
+<p>The saved unit also applies to purchases and buy-in amounts. Changing units on
+a new draft clears its amounts. Saved holdings retain their unit when edited.</p>
 <h2 id="calendar-layout">Calendar layout</h2>
-<p>Date pickers show Monday through Sunday by default. Choose <strong>Portfolio settings →
+<p>Date pickers show Monday through Sunday by default. Choose <strong>App menu → Preferences →
 Week starts on</strong> to switch between Monday and Sunday. This preference is saved
 with the portfolio and applies to its date pickers without changing recorded dates.</p>
-<h2 id="transaction-history">Optional transaction history</h2>
+<h2 id="transaction-history">Reconstruct earlier history</h2>
 <p>To find gaps across current positions, open <strong>Positions → History</strong>. It shows
 positions needing attention by default; clear that filter to see every position.
 The list separates absent or unapplied transactions, missing transaction details,
@@ -1500,11 +1707,13 @@ history or account journal. Checks use saved evidence and the recorded interval;
 matching balances alone cannot prove that no transactions are missing. Ordinary
 interior price gaps do not themselves make a position incomplete.</p>
 <p>Total quantity and average buy-in remain sufficient for current portfolio analysis.
-Open a position's <strong>Transactions</strong> view to start an empty list with <strong>Add buy</strong>
-or <strong>Add sell</strong>. <strong>Other transaction</strong> supports distributions, splits, transfers
-and fees. <strong>Save transaction</strong> retains incomplete work without changing the
-current holding. You can enter purchases and sales before deciding how much
-history you can reconstruct.</p>
+For transactions already included in a holding snapshot, open the position's
+<strong>Transactions → Add earlier history → Enter earlier transactions</strong>. This
+secondary workflow retains evidence before applying reconstructed balances, so
+old purchases do not count twice. <strong>Save transaction</strong> can retain incomplete
+historical work without changing the current holding. <strong>Review against portfolio</strong>
+and <strong>Add starting balance</strong> are under <strong>Add earlier history</strong>.
+<strong>Other transaction</strong> also supports distributions, splits, transfers and fees.</p>
 <p><strong>Import PDFs</strong> accepts a batch of Consorsbank stock/ETF buy and sale statements
 for the selected position and account (up to 100 PDFs / 100 MB per batch,
 20 MB per file). Files are read locally; original PDFs are not stored in history
@@ -1626,7 +1835,9 @@ an end-of-day boundary; its acquisition cost is separate from the market value
 used to start performance measurement. Earlier transactions are not inferred.</p>
 <p>The review compares shares, remaining acquisition cost and average buy-in with
 the current portfolio, and checks linked cash where applicable. <strong>Apply history</strong>
-accepts the displayed holding and linked cash changes as the authoritative ledger.
+accepts the displayed holding and linked cash changes, even when the reconstructed
+balance differs from the CSV. If the data changes while the review is open,
+review the updated comparison before applying.
 No separate acceptance checkbox is needed. Backfilled shares are not added to the
 current holding a second time. Resolve discrepancies by correcting records or
 explicitly accepting the reconstructed balance; <strong>Keep portfolio unchanged</strong>
@@ -1685,8 +1896,9 @@ reconstructed cost or affected cash balance is unknown.</p>
 <p>Fees can have their own currency and date; <strong>Starting lots, fees and taxes</strong>
 supports multiple fees and recorded taxes. The old purchase-batch editor retains
 its established blank-fee-means-zero convention.
-Purchase fees enter acquisition cost once; sale fees reduce proceeds. Explicit
-taxes are separate expenses, not additions to the remaining FIFO acquisition cost.</p>
+Purchase fees enter acquisition cost once. Sale fees and taxes reduce net proceeds
+and realized gain. Purchase taxes are separate expenses. Taxes do not increase
+the remaining FIFO acquisition cost.</p>
 <p>Sales use FIFO for analytical remaining costs. Enter actual opening lots where
 known. A snapshot's aggregate cost is not an invented set of purchase lots:
 a partial disposal from unknown opening lots leaves remaining cost unknown.
@@ -1707,8 +1919,8 @@ proceeds cross the selected position's investment boundary.</p>
 <p>Activated holdings obtain current quantities and costs from history. Use <strong>Replace
 balance</strong> for a summary replacement, and Rebalance for category/target edits.
 <strong>Update balances</strong> continues to edit snapshot-only positions. Closed histories
-remain saved. External edits to an activated holding's original CSV balance are
-rejected rather than silently overriding its history.</p>
+remain saved. Valid edits to the original CSV quantity or buy-in leave an
+activated position’s balance unchanged.</p>
 <p>Legacy purchase batches remain unchanged. <strong>Copy batch to evidence</strong> makes a
 reviewable candidate with a stable reference to its original row. Cost
 recalculations may overlap purchases; inspect the selected rows and acknowledge
@@ -1802,10 +2014,10 @@ any genuinely distinct matching transactions before activation.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

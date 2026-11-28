@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/favicon.ico">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -1244,6 +1244,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../workflow-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Designing portfolio workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../development/" class="md-nav__link">
         
   
@@ -1477,19 +1505,19 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.2.1 · source <code>cae488d5524e049a586ccf1c0d7b7c8430d4adb1</code></p>
+<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
 </blockquote>
 <h1 id="first-portfolio">Your first portfolio</h1>
-<p>This walkthrough follows the app tour: understand an allocation, look inside
-funds, inspect positions, try a contribution plan, then explore Monitoring.
+<p>Follow a portfolio through time, look inside its funds, trace transactions,
+and preview a contribution. The app tour also walks through Monitoring.
 Afterwards, switch to your own workspace, save a holding and make a backup. If you have not installed
 the app, start with <a href="../install/#install">Install and run</a>.</p>
 <h2 id="demo">Explore a temporary demo</h2>
 <p>Launch the installed app from your shortcut and choose <strong>Explore demo</strong> in the
-welcome dialog. No terminal, Python or uv is needed. For a guided example that
-also works without market-data access, choose <strong>Take the tour</strong> instead.</p>
-<p>The header should say <strong>Demo portfolio</strong>. Its holdings, quantities, buy-ins,
-and targets are deliberately invented. You can edit them;
+welcome dialog. The app offers a guided tour after setup or demo entry. You can also
+start the offline tour from <strong>App menu → Help → Take the tour</strong>.</p>
+<p>The header shows <strong>Demo portfolio</strong>. Its holdings, transactions, savings
+statement and targets are invented. You can edit them;
 they last for this server session and reset when the app restarts. They are
 separate from <strong>My portfolio</strong> and are not a starting copy of your own holdings.</p>
 <p><strong>Explore demo</strong> uses public quotes, history,
@@ -1498,9 +1526,9 @@ available quotes and FX; subsequent refreshes preserve quantities and edits.
 The first load shows <strong>Preparing your demo…</strong> while prices arrive, then opens
 the overview automatically.
 If initialization cannot obtain prices, use <strong>Refresh prices</strong> or choose
-<strong>? → Take the tour</strong> for the offline example. Missing fund downloads leave that fund whole.</p>
+<strong>App menu → Help → Take the tour</strong> for the offline example. Missing fund downloads leave that fund whole.</p>
 <h3 id="tour">Take the tour</h3>
-<p>Choose <strong>Take the tour</strong> at the optional welcome prompt, or <strong>? → Take the tour</strong>
+<p>Choose <strong>Take the tour</strong> at the optional welcome prompt, or <strong>App menu → Help → Take the tour</strong>
 anytime. <strong>Not now</strong> dismisses the prompt. The app remembers dismissal for this
 computer's user account.</p>
 <p>The tour uses invented prices, history and ETF weights without market requests.
@@ -1518,24 +1546,13 @@ is not a suggested investment rule. Tour rules disappear when you leave.
 You can then repeat these actions yourself:</p>
 <h3 id="1-understand-overview">1. Understand Overview</h3>
 <ol>
-<li>Open <strong>Overview → Allocation</strong>. The offline demo starts at about €93,184,
-   with deliberately uneven current weights against its saved targets.</li>
-<li>Select <strong>Equities</strong> in <strong>Category</strong>, or click that chart segment. The chart,
-   table and value cards now describe that category. Its World and Emerging
-   Markets position targets are 70% and 30% <strong>of Equities</strong>. Click the chart
-   center or select <strong>Portfolio</strong> to return to the whole portfolio.</li>
-<li>Choose <strong>Performance</strong>. Compare <strong>Return (%)</strong> with <strong>Gain</strong>. These figures
-   use recorded costs of currently held positions and exclude dividends and
-   realized gains. Missing costs leave gaps rather than zero returns.</li>
-<li>Choose <strong>Analytics</strong>, then <strong>Calculate risk</strong>. The default uses three years
-   against a global equity ETF benchmark. Read coverage and exclusions beside
-   the result. It models today's allocation held constant, not your personal
-   historical return. Offline history is invented.</li>
+<li>The demo opens on <strong>Overview → Allocation</strong>. Choose <strong>Performance</strong>, then <strong>1M</strong>, <strong>1Y</strong> or <strong>All</strong>. Compare portfolio value with invested capital over 30 months of ownership. Gain includes recorded income and realized gains. Toggle the gain beside the value to see time-weighted return. Annualized return accounts for the timing and size of contributions.</li>
+<li>Choose <strong>View holdings on a date</strong> and pick a date two years ago. Inspect quantities and cash alongside the historical values. Move the date across a purchase or sale to see the units change. <strong>Back to Performance</strong> restores the chart.</li>
+<li>Choose <strong>Allocation</strong> and select <strong>Equities</strong> in <strong>Category</strong>, or click its chart segment. The World and Emerging Markets targets are 70% and 30% of Equities. Return to <strong>Portfolio</strong> to see the targets for Equities (60%), Money market (20%), Gold (10%), Crypto (5%) and Cash (5%).</li>
+<li>In <strong>Analytics</strong>, choose <strong>Calculate risk</strong>. The default compares today's allocation with three years of the MSCI ACWI Net Return index. Check the displayed benchmark and coverage, including any ETF fallback. Offline history is invented.</li>
 </ol>
-<p>The demo's top-level targets are Equities 60%, Money market 25%, Gold 10% and
-Crypto 5%. Live quotes move current weights, so do not expect live mode to match
-the offline figures exactly. See <a href="../allocation/#overview">categories</a>,
-<a href="../performance/#performance">performance</a> and <a href="../analytics/#risk">risk</a> for details.</p>
+<p>See <a href="../allocation/#overview">categories</a>, <a href="../performance/#past-portfolio">past portfolio views</a>
+and <a href="../analytics/#risk">risk</a> for calculation details.</p>
 <h3 id="2-look-inside-funds-in-exposure">2. Look inside funds in Exposure</h3>
 <ol>
 <li>Open <strong>Exposure → Assets</strong>. <strong>Break down ETFs</strong> starts enabled. Turn it off
@@ -1557,16 +1574,16 @@ and small Other remainders of 1–1.5%. Live coverage depends on issuer download
 Bond summaries and overnight-rate substitute baskets have separate meanings;
 read <a href="../exposure/#look-through">Exposure and ETFs</a> before interpreting them.</p>
 <h3 id="3-inspect-positions">3. Inspect positions</h3>
-<p>Open <strong>Positions</strong> and select a row for details and available price history.
-Use its pencil to edit, or <strong>Add position</strong> to try a new holding. A demo edit
-changes only the temporary demo. <strong>Position tools</strong> also offers <strong>Bulk add
-purchases</strong>, <strong>Update balances</strong>, <strong>Connect live prices</strong> and <strong>Import</strong>.
-Import opens transactions and works with existing holdings. Its <strong>Holdings snapshot</strong>
-option initializes an empty portfolio from a current holdings report.</p>
-<p>A price chart is instrument history, not your return history. <strong>Update balances</strong>
-replaces current quantities; <strong>Bulk add purchases</strong> adds purchases or calculates
-the cost of shares already held. These are different actions. See
-<a href="../positions/#positions">Positions and buy-ins</a>.</p>
+<p>Open <strong>Positions</strong> and select the World ETF. In <strong>History</strong>, switch between
+<strong>Holdings</strong> for your investment and <strong>Price</strong> for the instrument's market
+history. Open <strong>Transactions</strong> to inspect a purchase or the partial sale and
+its fee. Correct an applied trade from its transaction row.</p>
+<p>Open <strong>Emergency fund</strong> to see the opening amount, deposit and paid interest
+with a running balance. Deposits add contributed capital and interest adds gain.
+The money-market ETF has its own price and holdings history.</p>
+<p>Use <strong>Add position</strong> to record a new holding or purchase. <strong>Import</strong> accepts
+transactions for an existing portfolio. <strong>Holdings snapshot</strong> initializes an
+empty portfolio. See <a href="../positions/#positions">Positions and buy-ins</a>.</p>
 <h3 id="4-try-targets-and-a-contribution-plan">4. Try targets and a contribution plan</h3>
 <ol>
 <li>Open <strong>Rebalance → Targets</strong>. Inspect category targets relative to their
@@ -1589,7 +1606,7 @@ the cost of shares already held. These are different actions. See
 <p>Finish or skip the tour first. In the header's <strong>Portfolio workspace</strong> dropdown,
 select <strong>My portfolio</strong>. Demo holdings are not copied. An empty workspace offers
 <strong>Start my portfolio</strong>; an existing workspace loads its saved holdings.</p>
-<p>Open <strong>Portfolio settings → App &amp; workspace</strong> to confirm the actual folder
+<p>Open <strong>App menu → Workspace</strong> to confirm the actual folder
 before saving. The installed app manages its persistent workspace for you.
 Use the same shortcut on subsequent starts;
 <a href="../storage/#location">Storage</a> explains default folders and
@@ -1602,40 +1619,42 @@ empty name. Complete targets totaling 100% open <strong>All set?</strong>; revie
 and choose <strong>Continue to first position</strong>. Unfinished targets can instead be
 saved with <strong>Save categories &amp; continue</strong> and completed later.</p>
 <p><strong>Skip setup</strong> saves the selected currency without creating categories and opens
-Overview after the optional tour prompt. Choose <strong>Positions</strong> to add or import.
+Overview after the optional tour prompt. Choose <strong>Add position</strong> on Overview for the first holding, or use <strong>Positions → Import</strong> for files.
 If you save categories, the first-position form opens; <strong>Finish later</strong> leaves
-the categories saved without creating a holding. After saving or finishing that
+the categories saved and keeps the unfinished position in this session. Choose <strong>Resume unsaved edit</strong> in Positions to continue. After saving or finishing that
 form, you return to Overview and the optional tour prompt.</p>
 <h3 id="save-a-first-holding-or-import">Save a first holding, or import</h3>
-<p>For manual entry, choose <strong>Positions → Add position</strong>. Search and select the
-correct listing, checking its exchange and currency, or choose <strong>Enter manually</strong>.
-Enter the quantity you currently hold. Buy-in cost and allocation targets are
-optional. <strong>Save position</strong> writes to My portfolio; check the saved row and its
+<p>For a purchase, choose <strong>Positions → Add position → New purchase</strong>. Select the
+investment and enter trade date, quantity, unit price, currency and fees.
+<strong>Save purchase</strong> saves both the position and its transaction immediately.</p>
+<p>To enter a total you already hold, choose <strong>Existing holding</strong>. Search and select
+the correct listing, checking its exchange and currency, or choose <strong>Enter manually</strong>.
+Enter the quantity you currently hold and its <strong>Holding as of</strong> date. Buy-in cost
+and allocation targets are optional. <strong>Save position</strong> writes to My portfolio; check the saved row and its
 valuation status. A blank price is unknown, not zero. For an asset without a
-quote, provide a dated manual price under <strong>More details</strong>. For physical gold,
-choose <strong>Physical asset → Gold spot price</strong> and enter fine-gold weight; see
-<a href="../positions/#physical-gold">physical gold</a>.</p>
+quote, provide a dated manual price under <strong>More details</strong>. For a physical holding,
+choose <strong>Physical asset</strong>. Gold spot is preselected. Choose the metal you own
+and enter its fine weight, or choose <strong>Manual price</strong> for an appraisal. <a href="../positions/#physical-assets">Physical assets</a></p>
 <p>For a holdings report, keep the portfolio empty and choose <strong>Import →
-Holdings snapshot</strong>, or the empty-list <strong>Import holdings</strong> button. Upload, map and review the report before
+Holdings snapshot</strong>. Upload, map and review the report before
 <strong>Import reviewed positions</strong>. Check number formats, units and dates; saving
 cannot be undone by canceling the review afterwards. FinanzManager recognition
 is provisional. See <a href="../import/#import">Import</a> for supported files and later
 live-price linking.</p>
 <p>Next, check <a href="../performance/#valuation">prices and cost coverage</a>, then assign
-positions and complete targets in <strong>Rebalance → Targets</strong>. Category changes and
-position targets have separate saves. Missing buy-ins do not prevent allocation
-analysis. Change reporting currency later through <strong>Portfolio settings → Portfolio
+positions and complete targets in <strong>Rebalance → Targets</strong>. Choose a parent and use <strong>Edit targets</strong> to save its immediate category and position weights together. Missing buy-ins do not prevent allocation
+analysis. Change reporting currency later through <strong>App menu → Preferences → Portfolio
 currency → Review currency change</strong>; inspect conversion gaps before applying.
 New buy-ins default to the reporting currency; original saved costs keep theirs.</p>
 <h2 id="first-backup">Make a backup and verify persistence</h2>
 <ol>
-<li>With <strong>My portfolio</strong> selected, save or cancel open edits. Open <strong>Portfolio
-   settings → Create backup</strong> and wait for archive verification.</li>
+<li>With <strong>My portfolio</strong> selected, save or cancel open edits. Open <strong>App menu → Workspace →
+   Create backup</strong> and wait for archive verification.</li>
 <li>Choose <strong>Download backup</strong> and save the <code>.portfolio-backup.zip</code> file to a
    protected backup location. It contains saved workspace files, including costs,
    currency, targets and ETF snapshots. Unsaved forms are not included. Demo and
    tour workspaces cannot be backed up through this action.</li>
-<li>Stop the app using <strong>Portfolio settings → App &amp; workspace → Stop application</strong>
+<li>Stop the app using <strong>App menu → Workspace → Stop application</strong>
    or close its standalone Windows window. Closing a browser tab alone does not
    stop the server. Relaunch the same shortcut or data path and check your saved
    holding and reporting currency.</li>
@@ -1643,9 +1662,9 @@ New buy-ins default to the reporting currency; original saved costs keep theirs.
 <p>Keep backups private: they are unencrypted. <a href="../storage/#backup">Storage and recovery</a>
 explains verified restore into a new folder, review/cancel behavior and switching
 workspaces. A backup should exist before you change files outside the app.</p>
-<p>Use <strong>? → User guide</strong> for version-matched help. <strong>Portfolio settings</strong> holds
-portfolio and workspace controls; the top-right app menu offers Light, Dark and
-System appearance. Hover or keyboard-focus help controls for units and scope.</p>
+<p>Use <strong>App menu → Help → User guide</strong> for version-matched help. <strong>Preferences</strong> holds
+Light, Dark and System appearance, portfolio currency and display choices.
+<strong>Workspace</strong> holds the data folder, backup, restore and application controls. Hover or keyboard-focus help controls for units and scope.</p>
 
 
 
@@ -1735,10 +1754,10 @@ System appearance. Hover or keyboard-focus help controls for units and scope.</p
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

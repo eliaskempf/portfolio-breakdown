@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/favicon.ico">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -901,6 +901,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#flexible-category-targets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Flexible category targets
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#constraints" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1144,6 +1155,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../workflow-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Designing portfolio workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../development/" class="md-nav__link">
         
   
@@ -1238,6 +1277,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#flexible-category-targets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Flexible category targets
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#constraints" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1277,20 +1327,24 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.2.1 · source <code>cae488d5524e049a586ccf1c0d7b7c8430d4adb1</code></p>
+<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
 </blockquote>
 <h1 id="planning">Rebalance</h1>
-<p>Configure <a href="../allocation/#targets">targets</a>, then open <strong>Rebalance → Plan</strong>.
-The default <strong>Portfolio contribution</strong> scope offers <strong>Contribution</strong> and
+<p>Under <strong>Rebalance → Targets</strong>, select a category and use <strong>Edit targets</strong> to change
+the same scoped percentages shown in Overview. Use <strong>Category structure</strong> for
+membership and <strong>Policy settings</strong> for the structure of a separate exposure policy.
+See <a href="../allocation/#targets">Categories and targets</a>. Then open <strong>Rebalance → Plan</strong>.
+The default <strong>Portfolio contribution</strong> scope offers <strong>Contribution</strong> in the reporting currency and
 <strong>Options</strong>, then <strong>Calculate plan</strong>. To use <strong>Rebalancing mode</strong>, select
 <strong>Within a category</strong> and choose a <strong>Planning category</strong>. Legacy portfolios
 without categories show the mode selector directly. Source instrument/account rows are the tradable units;
-Overview/Exposure filters and ETF display groups do not alter this scope.</p>
+Overview/Exposure filters and ETF display groups do not alter this scope.
+A calculated exposure plan stays visible across reruns while its prices, policy and planning inputs still match.</p>
 <h2 id="modes">Choose scope and mode</h2>
 <p>Within-category planning uses that category's post-contribution value. Portfolio
 contributions first allocate budgets across categories and then within them.
-Required sibling targets must be complete and total 100%; unrelated category
-position targets are unnecessary for a within-category plan. Relevant valuations
+Required sibling targets include subcategories and directly owned investments
+and must be complete and total 100%; unrelated category targets are unnecessary for a within-category plan. Relevant valuations
 must be complete. Protected categories and their descendants cannot be sold.</p>
 <p>The following modes apply within a category (or to a legacy whole portfolio):</p>
 <table>
@@ -1320,6 +1374,24 @@ and minimizes squared gaps to exact targets. <strong>Spread by target weights</s
 new money proportionally without accounting for existing holdings. <strong>Optimize
 rebalancing</strong> minimizes deviation outside ranges and may concentrate the budget
 in one position. These distributions serve different purposes.</p>
+<h2 id="flexible-category-targets">Flexible category targets</h2>
+<p>Within-category plans can include subcategories and investments side by side.
+A flexible category is evaluated by the combined value of its investments;
+member drift alone creates no trade. A category using Member targets retains its
+explicit internal split. Portfolio contributions still allocate parent budgets
+before choosing source-position purchases.</p>
+<p>Plans obey eligibility, sale protection, caps, minimum purchases and trade limits.
+Among plans meeting the selected mode's objectives equally well, the planner uses
+the saved buy or sell priorities. Restrictions can require another member;
+<strong>Plan details</strong> identifies that fallback. Priorities express a preference, not an
+individual target. Flexible members have blank position targets and gaps in the
+full allocation table. Portfolio impact includes categories and direct investments.</p>
+<p>Exposure planning also supports mixed categories when its saved policy uses
+<strong>Categories and investments within each parent</strong>. It evaluates disjoint investment
+targets and combined category targets, so parent totals are not counted again.
+Flexible groups have no individual exposure targets. Their buy/sell priorities break
+ties only after minimizing exposure gaps and turnover. The exposure planner retains
+its own permitted-instrument, funding, fee and futures-collateral constraints.</p>
 <h2 id="constraints">Purchase rules and tolerances</h2>
 <p>Portfolio contribution defaults to 500 in the reporting currency, all positions
 eligible, <strong>Allow skipping positions</strong>, and a minimum purchase of 25. Category
@@ -1338,7 +1410,8 @@ an allowed range of 9.5–10.5%. A zero target has zero relative tolerance.</p>
 <p><strong>Only buy existing positions</strong> forbids buys into zero-quantity rows while keeping
 their targets. <strong>Exclude empty positions and redistribute targets</strong> instead
 redistributes their targets within each category for the calculation. It does
-not change saved targets. An empty category retains planned capacity.</p>
+not change saved targets. In a flexible category, empty positions are excluded
+without redistributing their inactive member targets; the category target remains. An empty category retains planned capacity.</p>
 <p>Temporary maximum allocations state their denominator: selected category or
 whole portfolio, using final value including unallocated contribution. Blank
 means no cap. Caps do not rewrite targets or force sales in a buy-only plan.
@@ -1450,10 +1523,10 @@ updated. After executing your own trades, update quantities/costs separately.</p
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

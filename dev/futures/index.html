@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/favicon.ico">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -1271,6 +1271,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../workflow-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Designing portfolio workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../development/" class="md-nav__link">
         
   
@@ -1531,12 +1559,11 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.2.1 · source <code>cae488d5524e049a586ccf1c0d7b7c8430d4adb1</code></p>
+<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
 </blockquote>
 <h1 id="futures-and-leverage-development">Futures and leverage</h1>
-<p>Version 0.2.0 supports manually recorded futures and account balances in the
-normal portfolio workspace. EUR, USD and GBP are supported as account,
-contract-settlement and reporting currencies. No broker connection or order execution is involved.
+<p>Record futures trades and account balances in your portfolio workspace. You can
+use EUR, USD or GBP for account balances, contract settlement and reporting. No broker connection or order execution is involved.
 Futures transactions are entered manually; transaction CSV imports are deferred.</p>
 <h2 id="add-an-actual-futures-position">Add an actual futures position</h2>
 <p>Open <strong>Positions → Add position → Future</strong>. Choose <strong>New opening trade</strong> or
@@ -1760,12 +1787,12 @@ investment/contract, action or date. The journal shows readable names, applicabl
 amounts, quantities, prices and correction status. A dated claim is distinct from
 a received cash payment. Internal identifiers and source details are under
 <strong>Entry provenance</strong>.</p>
-<p>Select <strong>Transaction details → Correct entry</strong> to edit prefilled facts, compare
+<p>Select a transaction row (or focus it and press <strong>Enter</strong>). Choose <strong>Correct entry</strong> to edit prefilled facts, compare
 the original and replacement, and choose <strong>Review correction → Save correction</strong>.
 The replacement cancels the original's accounting effect and supplies corrected
 facts in one revision-checked write; both records remain in history. Changed
 inputs or a concurrently updated journal require another review. <strong>Cancel
-correction</strong> discards the draft. <strong>Reverse only</strong> explicitly removes an entry's
+correction</strong> discards the draft. <strong>Back to transactions</strong> returns to the filtered journal. <strong>Reverse only</strong> explicitly removes an entry's
 effect without a replacement. Invalid dependent histories block saving and show
 later entries to review. Linked rolls and collateral entries direct you to their
 source workflows rather than allowing partial edits.</p>
@@ -1915,13 +1942,18 @@ roll costs or personal returns. Unavailable history stays unavailable; stale
 cached history is labelled and can be retried. Unexpected source currencies
 withhold the reference chart rather than relabelling prices.</p>
 <h2 id="margin-accounts-and-collateral">Margin accounts and collateral</h2>
-<p>For an account without a futures position, open <strong>Positions → Position tools →
+<p>For an account without a futures position, open <strong>Positions → More actions →
 Accounts &amp; futures</strong>, then <strong>Cash &amp; financing → Create account</strong>. This opens the
 same account workflow without requiring a placeholder contract.
 It offers the same <strong>Existing balance</strong> and <strong>Newly funded account</strong> choices.
 The latter requires a <strong>Funding date</strong> no later than the balance date and a
 positive external <strong>Initial contribution</strong>; a snapshot alone does not prove zero
 before inception.</p>
+<p>Open a cash, loan or pending-cash row in Overview or Positions to see its account
+in <strong>Futures → Cash &amp; financing</strong>. The account opens with its balances and no
+transaction selected. Use <strong>Cash action</strong> to record a change or <strong>Back</strong> to
+return to the originating view. <strong>Positions → More actions → Accounts &amp; futures</strong> also opens
+this workspace once an account exists.</p>
 <p><strong>Cash &amp; financing</strong> records opening balances, reconciliations, deposits,
 withdrawals, transfers, actual currency-conversion legs, existing loans,
 borrowing, repayment and interest. A reconciliation records the difference needed
@@ -2142,10 +2174,10 @@ revision protection.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

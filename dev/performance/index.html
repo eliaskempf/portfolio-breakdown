@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/favicon.ico">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -694,6 +694,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#past-portfolio" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Past portfolio views
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#personal-history" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1155,6 +1166,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../workflow-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Designing portfolio workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../development/" class="md-nav__link">
         
   
@@ -1271,6 +1310,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#past-portfolio" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Past portfolio views
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#personal-history" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1299,7 +1349,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.2.1 · source <code>cae488d5524e049a586ccf1c0d7b7c8430d4adb1</code></p>
+<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
 </blockquote>
 <h1 id="prices">Prices and performance</h1>
 <h2 id="valuation">Valuation and freshness</h2>
@@ -1319,7 +1369,7 @@ bypasses that interval. Failed refreshes can retain the last successful quote as
 <strong>cached fallback</strong>. Old data is not newly observed data; inspect dates across
 market closures. Crypto quotes older than 24 hours have a continuous-market note.</p>
 <h2 id="performance">Gains and returns</h2>
-<p>Choose <strong>EUR</strong>, <strong>USD</strong> or <strong>GBP</strong> during manual setup or in <strong>Portfolio settings → Portfolio currency</strong>.
+<p>Choose <strong>EUR</strong>, <strong>USD</strong> or <strong>GBP</strong> during manual setup or in <strong>App menu → Preferences → Portfolio currency</strong>.
 Existing portfolios default to EUR. Changing this setting recalculates values and
 gains from original records; it does not change purchase amounts or currencies.
 Review affected positions before applying. Monetary planning inputs and previous
@@ -1350,6 +1400,15 @@ as cash investment gains. Interest is separate. Foreign cash still changes
 reporting value with current FX; calculating its FX gain needs a recorded opening
 or conversion basis. Explicit cash costs, including incomplete conversions, retain
 the existing cost-based calculation and coverage checks.</p>
+<p>In <strong>Overview → Performance</strong>, a named savings or checking account uses its dated
+transactions. Portfolio performance includes the account from its opening date.
+Earlier dates retain the performance of the holdings tracked at the time.
+The opening balance and deposits count toward invested capital. Interest contributes
+to gain. To start tracking the account earlier, change <strong>Opening balance date</strong>
+under <strong>Edit cash account</strong> and record the transactions for that period.
+Select the Cash category to compare individual
+accounts. If an account also has a separate pending payment, the category includes
+it and performance is available at the combined account level.</p>
 <p>Each purchase, including fees, is converted separately. A supplied converted cost
 takes precedence over a supplied rate, which takes precedence over historical
 market FX. Historical lookup uses the purchase date or the most recent available
@@ -1370,7 +1429,7 @@ to an explicitly partial monetary subtotal. <strong>Complete</strong>,
 return of the entire category. Zero cost permits an absolute gain but no cost-based
 percentage. TWR/XIRR have their own flow and valuation requirements.</p>
 <p>For old costs without dates, supply a converted total or exchange rate, or
-explicitly confirm a <strong>latest FX estimate</strong>. <strong>Portfolio settings</strong> lets you select affected
+explicitly confirm a <strong>latest FX estimate</strong>. <strong>App menu → Preferences</strong> lets you select affected
 positions and review their rates before confirming. Estimates may hide currency
 gains or losses, remain labelled, and keep their confirmed rates across refreshes
 and restarts. An undated conversion or estimate applies only to its saved target
@@ -1397,6 +1456,20 @@ currency codes (for example, EUR and USD). This is instrument history,
 Manual/unsupported instruments can have no chart. Normal demo mode uses public
 history; explicit offline demo history is invented. The separate
 <a href="../analytics/#risk">risk calculation</a> uses adjusted prices and historical FX.</p>
+<h2 id="past-portfolio">Past portfolio views</h2>
+<p>In <strong>Overview → Performance</strong>, choose <strong>View holdings on a date</strong> and set
+<strong>Portfolio date</strong>. The view covers the whole portfolio at the end of that day.
+A holding sold since then can appear alongside cash held at the time. The value
+uses historical closing prices and exchange rates in your reporting currency.
+An eligible prior close from a closed session retains its observation date.</p>
+<p>Read the quantity and valuation coverage separately. A known holding can have
+an unavailable value when a price or exchange rate is missing. A supplied
+whole-portfolio value can also have an incomplete breakdown. Open the coverage
+details to see what the records support.</p>
+<p>Recorded gain and cumulative time-weighted return end on the selected date.
+Each uses its own evidence requirements. A correction to an earlier transaction
+can revise the figures for that day. <strong>Back to Performance</strong> restores the
+previous chart range and category.</p>
 <h2 id="personal-history">Personal history</h2>
 <p>CSV, PDF and manually entered transactions use the same history and controls.
 Source details are available with each transaction; they do not change its
@@ -1404,8 +1477,10 @@ calculations or editability. Exchanges and transfers are single economic events
 whose connected holdings are reviewed together.</p>
 <p>Explicitly supplied estimates can support daily TWR and annualized XIRR. Affected
 results retain the estimate qualification in gain/TWR and annualized-return
-tooltips, without separate estimate captions. Missing transaction details and market
-observations remain separate limitations. An estimated acquisition cost does not by itself
+tooltips, without separate estimate captions. For period returns, an estimated
+fee uses its own payment date. Estimated trade payments on a confirmed new
+account’s first day count from its zero opening. Missing transaction details
+and market observations remain separate limitations. An estimated acquisition cost does not by itself
 make a return estimated when that return uses independently known cash flows and
 market values. Unknown amounts stay unknown; a matching ending quantity does not
 certify complete history. The former separate daily-Dietz diagnostic is retired.
@@ -1419,8 +1494,9 @@ show the price chart directly, without the selector. The Holdings / Price select
 remembers your explicit choice for each position during the session. Without applied history,
 Holdings offers a route to add and review transactions. The other position tabs
 stay in the same order. Overview remembers your selected view for each portfolio,
-including after a browser refresh or app restart. With no saved choice it opens
-<strong>Performance</strong> when useful history exists, otherwise <strong>Allocation</strong>.
+including after a browser refresh or app restart. A personal portfolio with no saved choice opens
+<strong>Performance</strong> when useful history exists, otherwise <strong>Allocation</strong>. The public demo
+starts on <strong>Allocation</strong>. Choose <strong>Performance</strong> to explore its recorded history.
 Allocation's percentage gain uses full-history TWR; when unavailable, its tooltip
 explains the missing evidence. Position details share one row above the chart selector: <strong>Position value</strong> with
 personal gain, <strong>Invested capital</strong>, and <strong>Annualized return</strong>. Switching chart type,
@@ -1545,6 +1621,11 @@ remain unsupported.</p>
 and external funding; these events must not disappear into the first closing
 valuation. Security starting balances remain end-of-day snapshots, and derived
 security payments already included in an account opening are not posted again.
+At an existing account's opening, settled cash and outstanding linked security
+payments together determine equity. Recording receipt of a payment moves its
+amount from the outstanding claim into cash. The same dated closing FX values
+cash, debt and claims in each currency. An earlier trade can establish an
+outstanding payment without establishing the account's equity before its snapshot.
 An explicitly newly funded account instead starts at zero before its first-day
 transactions, including linked securities purchases and fees. A confirmed empty
 security opening dated the preceding day is consistent with that declaration.
@@ -1629,7 +1710,11 @@ fees and income. Execution prices may support standalone security boundaries,
 but do not value other assets in a portfolio. Neither method changes saved trade dates.
 Historical value points and monetary gains can remain useful when returns cannot
 be calculated. The affected metric’s help explains its own missing requirements;
-other metrics do not inherit that restriction.</p>
+other metrics do not inherit that restriction. An unsupported return reads <strong>Unavailable</strong>. For a missing dated price or FX
+rate, open <strong>Add price</strong>, <strong>Add exchange rate</strong> or <strong>Missing inputs</strong> beside the
+affected return. Choose the missing observation when several are listed. Check its
+holding or currency pair and date, enter the value, and choose <strong>Save value</strong>. The same position, category and period stay selected.
+Each return updates when its own inputs are complete.</p>
 <p>Original acquisition costs remain separate from opening market value, so gains
 before the tracking boundary are not attributed to the tracked period. FIFO is
 analytical cost accounting, not a tax report. Complex unsupported corporate actions
@@ -1743,10 +1828,10 @@ unknown. See <a href="../import/#transactions">transaction import</a> for eviden
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

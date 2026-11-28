@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/favicon.ico">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -397,6 +397,45 @@
       Table of contents
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#version-030" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Version 0.3.0
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Version 0.3.0">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#portfolio-workflows-and-performance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Portfolio workflows and performance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-030" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade from 0.2.1
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
       
         <li class="md-nav__item">
   <a href="#version-021" class="md-nav__link">
@@ -1233,6 +1272,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../workflow-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Designing portfolio workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../development/" class="md-nav__link">
         
   
@@ -1314,6 +1381,45 @@
       Table of contents
     </label>
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#version-030" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Version 0.3.0
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Version 0.3.0">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#portfolio-workflows-and-performance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Portfolio workflows and performance
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-030" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade from 0.2.1
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
       
         <li class="md-nav__item">
   <a href="#version-021" class="md-nav__link">
@@ -1455,9 +1561,38 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.2.1 · source <code>cae488d5524e049a586ccf1c0d7b7c8430d4adb1</code></p>
+<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
 </blockquote>
 <h1 id="releases">Release and upgrade notes</h1>
+<h2 id="version-030">Version 0.3.0</h2>
+<h3 id="portfolio-workflows-and-performance">Portfolio workflows and performance</h3>
+<ul>
+<li><strong>Overview → Performance → View holdings on a date</strong> opens a read-only breakdown of dated positions and cash with historical values, recorded gain and time-weighted return. Coverage distinguishes missing ownership evidence from a missing quote. See <a href="../performance/#past-portfolio">past portfolio views</a>.</li>
+<li><strong>Explore demo</strong> opens on Allocation. Its Performance view includes 30 months of invented transactions and a savings account alongside the existing ETFs, gold and crypto. The <a href="../getting-started/#tour">guided tour</a> uses an isolated offline example.</li>
+<li>The <strong>App menu</strong> groups Preferences, Workspace and Help. Edit allocation targets beside their category, add or import positions from the list, and correct dated prices from the affected return. Flexible allocation groups direct holdings under a combined target with separate buy and sell priorities. See <a href="../allocation/#overview">allocation</a>.</li>
+<li>Record <a href="../positions/#cash-accounts">cash accounts</a>, <a href="../positions/#physical-assets">physical assets</a> and taxes paid on a sale. Cash statements distinguish contributions, transfers, fees and posted interest. <a href="../monitoring/">Monitoring</a> can compare two moving averages.</li>
+<li>Overview and Exposure share unchanged inputs. Long performance charts reuse dated valuations, and historical price corrections reuse validated observations. Changes to the underlying records or prices still update the affected results.</li>
+</ul>
+<h3 id="upgrade-030">Upgrade from 0.2.1</h3>
+<p>Make a complete <a href="../storage/#backup">workspace backup</a>, stop v0.2.1, and
+download v0.3.0 from the release page. On Windows, run Setup over the existing
+installation. On other platforms follow the <a href="../install/#update">update instructions</a>.
+Verify the version and selected workspace, then open Overview, Positions and any
+saved account or transaction history. Current-holdings portfolios remain usable
+with their existing records.</p>
+<p>An upgrade preserves active History and dated purchase costs, including saved
+exchange rates, when releases round the same CSV quantity or acquisition price
+differently. Opening the workspace preserves the original CSV and journal.
+For positions with applied History, the journal supplies the current balance
+in both Portfolio and Monitoring. <strong>Apply history</strong> accepts the balance shown
+in the review. Older CSV-owned purchase records can only distinguish values
+at the precision originally saved.</p>
+<p>Starting with v0.3.0, the Windows Setup installation can download and verify a
+later installer from <strong>App menu → Help</strong>. Portable Windows, Linux and macOS
+users can open the release page from the update notification. Keep the old
+application and backup for rollback. Restore the backup into a separate
+directory so later edits can be recovered. For older installations, also review
+the <a href="#upgrade-020">v0.2.0 history precautions</a>.</p>
 <h2 id="version-021">Version 0.2.1</h2>
 <p>Version 0.2.1 adds Vorabpauschale estimates and reorganizes the Python source into
 responsibility-based packages. Existing holdings, transaction history, allocation,
@@ -1519,7 +1654,7 @@ multiple assets. An opening snapshot establishes a boundary; it does not invent
 earlier transactions or prove an earlier zero balance. Review the stated starting
 point before applying an export that begins after you already owned assets.</p>
 <p>Closed positions retain their transactions, categories, targets and supported
-gains. <strong>Portfolio settings → Show sold positions</strong> reveals them in the relevant
+gains. <strong>App menu → Preferences → Show sold positions</strong> reveals them in the relevant
 lists. Hiding them does not erase history or redistribute targets. A zero-unit
 holding needs no current price to establish its zero current value.</p>
 <h3 id="personal-value-gains-and-returns">Personal value, gains and returns</h3>
@@ -1592,7 +1727,7 @@ Historical risk estimates and hypothetical funding studies remain distinct from
 personal realized performance and do not forecast future returns.</p>
 <h3 id="upgrade-020">Upgrade from 0.1.0</h3>
 <ol>
-<li>Record the active workspace shown in <strong>Portfolio settings → App &amp; workspace</strong>.
+<li>Record the active workspace shown in <strong>App menu → Workspace</strong>.
    A remembered restore selection can differ from the original <code>--data-dir</code>.
    Create and download a <a href="../storage/#backup">complete workspace backup</a>, retain
    the old application, and stop it before installing the update.</li>
@@ -1721,10 +1856,10 @@ offline; it is not replaced by a newer development guide.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

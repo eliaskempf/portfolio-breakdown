@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/favicon.ico">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -1172,6 +1172,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../workflow-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Designing portfolio workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../development/" class="md-nav__link">
         
   
@@ -1333,7 +1361,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.2.1 · source <code>cae488d5524e049a586ccf1c0d7b7c8430d4adb1</code></p>
+<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
 </blockquote>
 <h1 id="install">Install and run</h1>
 <h2 id="packaged">Packaged application</h2>
@@ -1379,7 +1407,7 @@ candidate may trigger Windows reputation warnings; a successful build alone is
 not native acceptance. Verify that the file came from the intended candidate.</p>
 <h2 id="launch-stop">Launch and stop</h2>
 <p>Launch the installed app from its Start Menu entry or shortcut. To stop it,
-close the standalone window, or choose <strong>Portfolio settings → App &amp; workspace →
+close the standalone window, or choose <strong>App menu → Workspace →
 Stop application</strong> in browser mode. Closing a browser tab alone leaves the
 server running; relaunch the same shortcut to reopen it.</p>
 <h3 id="commands">Advanced launch options</h3>
@@ -1424,7 +1452,27 @@ Packaged browser launches normally run in the background.
 suppresses automatic browser opening. Stop an existing instance before changing
 its command-line demo/live launch mode.</p>
 <h2 id="update">Update or remove</h2>
-<p>Read the <a href="../releases/#upgrade-021">version 0.2.1 release and upgrade notes</a>
+<p>Versions 0.2.0 and 0.2.1 require a manual visit to the
+<a href="https://github.com/eliaskempf/portfolio-breakdown/releases">GitHub releases page</a>.
+In builds with the update checker, <strong>App menu → Help → Check for updates</strong>
+checks for a compatible stable release. <strong>GitHub releases</strong> opens the downloads
+even when the check fails.</p>
+<p>Installed builds check daily while open. When a newer version is available, an
+<strong>Update available</strong> popup shows the new version. Close it to acknowledge that
+version. The update stays in <strong>Notifications</strong> until you install it
+or choose <strong>Clear notification</strong>. A later version gets its own popup and entry.
+<strong>Check automatically</strong> in Help controls background checks across workspaces.
+Source checkouts default to manual checks. The offline demo and tour pause checks.</p>
+<p>In the Windows app installed by Setup, choose <strong>Download update</strong> to download
+the installer while you continue working. You can return to it from
+<strong>Notifications</strong> or <strong>App menu → Help</strong>. Once the installer size and SHA-256
+checksum match the GitHub release, choose <strong>Keep working</strong> to leave the
+installer ready for later. When you are ready, save pending edits, close any
+other Portfolio Breakdown windows, and choose <strong>Exit and update</strong>. The app
+closes its server and opens Windows Setup. Complete the wizard and
+reopen your workspace. If a download fails verification, you can retry it or
+open <strong>View release</strong>. Portable builds and other platforms use the release page.</p>
+<p>Read the <a href="../releases/#upgrade-030">version 0.3.0 release and upgrade notes</a>
 before updating an existing workspace. When upgrading from 0.1.0, also review
 the <a href="../releases/#upgrade-020">transaction-history and account upgrade notes</a>.</p>
 <ol>
@@ -1569,10 +1617,10 @@ and preview instructions.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

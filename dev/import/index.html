@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/favicon.ico">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -1161,6 +1161,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../workflow-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Designing portfolio workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../development/" class="md-nav__link">
         
   
@@ -1311,9 +1339,10 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.2.1 · source <code>cae488d5524e049a586ccf1c0d7b7c8430d4adb1</code></p>
+<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
 </blockquote>
 <h1 id="import">Import holdings and transactions</h1>
+<p>Open <strong>Positions → Import</strong> and choose the file you have. <strong>Transaction CSV</strong> reviews dated transactions. <strong>Statement PDFs</strong> asks for the existing holding and opens its Consorsbank buy/sale statement review. <strong>Holdings snapshot</strong> initializes an empty portfolio from a current holdings report. The same PDF review is available in the holding's <strong>Transactions</strong> view.</p>
 <p><strong>Positions → Import</strong> opens transaction import. Transactions can be imported into
 an existing or empty portfolio; review their mappings and reconstructed balances
 before applying. See <a href="#transactions">Import transactions</a>.</p>
@@ -1326,8 +1355,7 @@ export/version has been verified. Look for a current depot/holdings report and
 <strong>Bericht exportieren</strong>. Available formats and columns depend on your version.
 Use CSV, delimited TXT/TSV or Excel XLS/XLSX. QIF and PDF are unsupported.</p>
 <ol>
-<li>In <strong>Positions</strong>, choose <strong>Import → Holdings snapshot</strong> (or the empty-list
-   <strong>Import holdings</strong> button) and upload one or more files, for example separate depot reports.</li>
+<li>In <strong>Positions</strong>, choose <strong>Import → Holdings snapshot</strong> and upload one or more files, for example separate depot reports.</li>
 <li>Check worksheet, header row, delimiter, encoding and German/English number
    formatting. Inspect the preview before trusting suggested mappings.</li>
 <li>Map instrument name and quantity. When both Bank and FinanzManager quantities
@@ -1349,7 +1377,7 @@ available FX, not historical FX on the export date; missing FX leaves value unkn
 completion or workspace switching clears them. Cancel writes no holdings.
 Accepted fields are saved locally with revision checking and private backups.</p>
 <h2 id="live-listings">Connect a live listing later</h2>
-<p>Open <strong>Positions → Connect live prices</strong>, select the imported instrument, search
+<p>Open <strong>Positions → More actions → Connect live prices</strong>, select the imported instrument, search
 for a listing, and verify the ISIN and exchange. Existing ISINs must match.
 Missing results do not invalidate the saved position. WKN-only or ISIN-only
 holdings can remain unpriced until a suitable listing is available.</p>
@@ -1493,8 +1521,16 @@ and fees paid from another asset are reviewed with all affected holdings. Origin
 evidence remains retained. Reimporting the same references does not duplicate
 transactions or undo later edits/removals. Moving rows within an export keeps
 their previously accepted order; use an explicit <code>order</code> to correct chronology.
-Changed source rows show their changed fields and require approval individually,
-including a warning when they replace a later edit or removal. Economically similar rows from different sources require a
+For a changed source row, choose <strong>Keep current</strong> to preserve the saved transaction,
+including a later edit or removal, or <strong>Use correction</strong> to review the incoming changes.
+Complete each choice before saving. <strong>Save decisions</strong> remembers the choices when
+every changed row is kept. Mixed batches save the decisions with the other evidence
+or applied transactions. The same source facts are recognized on later uploads.
+A further change to those facts requires a new choice. To revisit a saved choice,
+open <strong>Saved imports → Reconsider kept correction</strong>, choose the source revision
+and select <strong>Use correction</strong>. Review the current history before applying it.
+Discarding the review before
+saving leaves the earlier decisions in place. Economically similar rows from different sources require a
 review rather than automatic deletion.</p>
 <p>Prepare wallet/staking movements and personal approximations before import when
 one asset-level history is sufficient. Preserve fees and income once, and retain
@@ -1591,10 +1627,10 @@ is retired; all results use normal history, daily TWR and annualized XIRR.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

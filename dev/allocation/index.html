@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/favicon.ico">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
     
     
       
@@ -31,10 +31,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -873,6 +873,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#flexible-categories" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Flexible categories
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#overview" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1144,6 +1155,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../workflow-design/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Designing portfolio workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../development/" class="md-nav__link">
         
   
@@ -1238,6 +1277,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#flexible-categories" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Flexible categories
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#overview" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1277,39 +1327,76 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.2.1 · source <code>cae488d5524e049a586ccf1c0d7b7c8430d4adb1</code></p>
+<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
 </blockquote>
 <h1 id="categories">Categories and targets</h1>
 <h2 id="targets">Build the strategic tree</h2>
 <p>Open <strong>Rebalance → Targets</strong>. In an older workspace, review the preview for
 enabling strategic allocation before saving. The app preserves legacy target
 cells; it does not infer a global plan from current market values.</p>
-<p>Add categories, save them, then use saved categories as parents. Assign each
-position to one leaf category. Unassigned positions stay visible. Review and save
-category edits and position targets separately; <strong>Discard changes</strong> abandons a
-draft. Move child categories and positions before deleting their parent.</p>
-<p>Category targets are percentages of their <strong>parent</strong>. A position target is a
-percentage of its <strong>own category</strong>. Global targets multiply these fractions.
-For example, in an invented plan a category targeting 40% of the portfolio and a
-position targeting 25% within it imply a 10% portfolio target. Required sibling
-targets must be complete and sum to 100%; the app does not silently normalize
-saved targets. Blank means unknown, while zero is an explicit target.</p>
-<p><a href="../assets/demo-targets.png"><img alt="Targets editor showing Equities at 60% of Portfolio and its two fund positions at 70% and 30% of Equities, with separate save buttons." src="../assets/demo-targets.png" /></a></p>
-<p><em>Synthetic offline example: 60% for Equities × 70% for its World ETF gives a 42%
-portfolio target. The two grids use different denominators. Save categories and
-Save position targets commit their respective edits separately. These percentages
-illustrate the controls, not a recommended allocation. Open the image for detail.</em></p>
-<p>Moving a position preserves its within-category target. Check the destination's
-total after moving it. Zero-quantity positions can carry nonzero targets for
+<p>Choose an <strong>Allocation category</strong>, then <strong>Edit targets</strong>. Overview opens the same
+editor for its selected category. <strong>Portfolio</strong> shows top-level categories. Within
+a category, the rows are its immediate subcategories and directly owned holdings.</p>
+<p>Category and position targets are percentages of their parent. For example,
+a category targeting 40% of Portfolio and an investment targeting 25% within it
+imply a 10% portfolio target. <strong>Save</strong> applies a complete 100% split. <strong>Save incomplete
+split</strong> stores unfinished capital targets for later. Blank means unspecified and
+zero means an explicit zero target. Rebalancing requires complete targets for the
+scope being planned.</p>
+<p><strong>Category structure</strong> holds names, parents, sale protection, grouping and
+assignment. Save new categories before selecting them as parents. Move child
+categories and investments before deleting a parent. In older category portfolios,
+<strong>Position assignments</strong> also supports reviewing several assignments in one draft.
+Saving a percentage edit preserves the workspace's existing allocation version.</p>
+<p>When moving a position with an assigned target, choose <strong>Keep percentages</strong> or
+<strong>Clear targets</strong>. A kept percentage uses its new category as the denominator.
+Review the destination's total after the move. Zero-quantity positions can carry nonzero targets for
 future investments. Empty categories retain their targets without artificial
 chart area.</p>
+<h2 id="flexible-categories">Flexible categories</h2>
+<p>Use <strong>Create category from selection</strong> to combine investments sharing one parent.
+Review the name and combined target before saving. A complete set of existing
+member targets supplies the initial combined target; otherwise it stays blank.
+The investments retain their quantities, costs and histories.</p>
+<p>A category containing investments directly can use <strong>Flexible</strong> internal
+allocation. Only its combined target matters; differing member weights do not
+trigger internal rebalancing. Set <strong>Buy priority</strong> and <strong>Sell priority</strong> separately,
+using rank 1 for the first choice. Before planning a direction, rank every member
+or leave all ranks blank until ready. A single member needs no ordering.</p>
+<p>Select a category and open <strong>Internal allocation settings</strong> to change its mode
+or priorities. <strong>Save priorities</strong> applies flexible allocation and the chosen order.
+<strong>Review member targets</strong> opens the percentage editor before switching back to
+fixed targets. <strong>Assign positions</strong> moves investments. To dissolve a category,
+move its positions out, then delete the empty category.</p>
+<p>Switching to Flexible preserves saved member target numbers but stops using them.
+Switching back to <strong>Member targets</strong> requires reviewing a complete 100% split.
+Those numbers may have had a different denominator before the category was created.
+Categories containing subcategories use Member targets.</p>
 <h2 id="overview">Read the Overview</h2>
 <p>Select a category to focus its chart, allocation table and positions. Current
-and target percentages use the selected category as their denominator. Back,
+and target percentages use the selected category as their denominator. <strong>Up one level</strong>,
 the category selector, or the chart center returns to a parent. Parent rows
 include descendants: adding parent and child values double-counts them.
 Missing prices suppress complete percentages; the chart represents known value.
 Exposure filters and ETF expansion do not alter strategic ownership.</p>
+<p>The allocation table shows immediate subcategories alongside directly owned investments.
+Category rows start collapsed. Open a row's chevron to reveal its investments
+and subcategories, slightly indented beneath the combined value and target.
+Closed positions are hidden in expanded and flattened groups unless <strong>Show sold positions</strong> is enabled under <strong>App menu → Preferences</strong>. Their history and targets remain retained. Account subtitles are prefixed <strong>Account:</strong> to distinguish them from category ownership.
+Expansion changes only the table; the chart, selection and percentage denominator
+stay unchanged. Sorting keeps members beneath their category. Click an investment
+to open its details. Member rows are included in their parent totals, not additional
+allocation. Flexible members have blank targets; explicit member targets are
+expressed as percentages of the selected scope.
+For sorting across groups, open the <strong>⋯ Table options</strong> menu beside the table heading
+and enable <strong>Flatten groups</strong>. This lists all source positions in the selected scope,
+including descendant categories. Only the table changes; the chart keeps its hierarchy.
+The option is remembered per workspace. Account rows remain distinct, and the selection,
+percentage denominator and allocation measure stay unchanged. This does not expand ETFs.</p>
+<p>Explicit investment targets multiply through the category path into the selected
+scope. Members of flexible categories have no individual target or gap. The flat
+table identifies their owning category; navigate there or turn off Flatten groups
+to inspect the shared target.</p>
 <p>With leverage enabled, <strong>Market exposure</strong> is the first and default allocation
 view in Overview. It shows current exposure value, current share, target share and <strong>Gap (pp)</strong>, where
 positive means overweight (current minus target). <strong>Capital allocation</strong> remains
@@ -1320,24 +1407,48 @@ exposure against a 40% target gives a −5 pp gap. This composition comparison
 requires no target leverage multiple and does not create target currency amounts
 or change saved percentages. A separately saved market-exposure policy takes
 precedence; an equity-only or invalid policy is not replaced by this fallback.
-Use <strong>Edit</strong> beside either table heading to edit the percentages used there.
+Use <strong>Edit targets</strong> beside either table heading for a compact editor of the selected
+category’s target percentages. A complete split totals 100%. <strong>Cancel</strong> discards the edits. A group with one shared target opens its parent’s split.
+At Portfolio scope, a saved exposure policy also offers its total exposure
+multiple. <strong>Manage targets</strong> opens the full configuration for policy settings,
+category structure and member priorities. With unsaved edits, <strong>Discard edits &amp; manage targets</strong> opens the saved configuration.
 Hover over the heading for its measure definition. Exposure targets are a separate policy under
-<strong>Rebalance → Targets → Exposure targets</strong>: choose a desired total multiple of
-portfolio net equity and category composition. Capital targets stay unchanged.</p>
+<strong>Rebalance → Targets → Exposure targets</strong>. Select a hierarchy level and choose
+<strong>Edit targets</strong> for a saved policy. At Portfolio, the same editor sets the total
+multiple. <strong>Policy settings</strong> configures the universe, weight convention and
+optional member breakdown. Creating or replacing a policy previews all required
+weights together before saving. Capital targets stay unchanged.</p>
 <p>Target amounts always use the saved whole-portfolio policy. Within a selected
 category, current percentages divide by its current exposure, and target
 percentages divide by its desired exposure. The Overview gap is the difference
 between these displayed percentages. Monetary exposure gaps in Rebalance remain
 target minus current exposure; they are not cash purchase budgets. Signed exposures stay
 signed, and percentages are unavailable when their total is zero or negative.
-At a leaf category the comparison shows the category total; exposure targets do
-not imply individual position targets. A saved equity-only policy is labeled as
+For a separate saved exposure policy, combined category targets do not imply individual
+position targets. Those members remain blank in expanded and flat views. Explicit
+investment exposure targets appear in both views, expressed in the selected scope.</p>
+<p>Choose <strong>Categories and investments within each parent</strong> in the exposure target editor
+to assign targets to subcategories and directly owned investments side by side.
+Their shares must total 100% within each parent. Flexible categories retain one combined
+exposure target. For other categories without subcategories, <strong>Categories with individual
+exposure targets</strong> optionally enables a member split. Exposure targets remain independent
+of capital targets; changing a chart measure does not activate a planning policy.
+To remove a saved exposure policy, save <strong>Capital allocation</strong> under <strong>Active planning
+basis</strong>. In the exposure target editor, select <strong>Clear exposure targets</strong> to review the
+removal, then keep or clear the policy.</p>
+<p>Existing leaf and category-only policies retain their saved meaning. If grouping or moving
+positions makes one invalid, select the mixed convention and explicitly save the new
+split in the editor. No targets are silently redistributed. Moved, missing or newly added
+investments in a scope with individual targets require review, including zero balances.
+For a leaf-based policy, <strong>Policy settings → Edit whole-portfolio leaf shares</strong>
+opens all leaves against a single portfolio denominator. This also lets you give
+a zero-budget branch an explicit split. A saved equity-only policy is labeled as
 such and is not compared against the broader Market exposure view. Switching its
 universe to Total market requires an explicit save in the exposure target editor.</p>
 <p>Data-coverage details appear when hovering over category names. Unassigned means
 no strategic category is assigned; an empty zero-value/zero-exposure row is hidden.
 Offsetting long and short exposures remain represented even if their net is zero.
-The <strong>Notifications</strong> bell beside <strong>Portfolio settings</strong> holds stale ETF snapshots, manual-price notices,
+The <strong>Notifications</strong> bell beside <strong>App menu</strong> holds stale ETF snapshots, manual-price notices,
 valuation/performance gaps and refresh problems. Tooltips explain metrics and
 table columns without adding paragraphs to the overview.
 A dot marks unread notices. Opening the panel marks current notices as seen;
@@ -1362,8 +1473,9 @@ Full paths distinguish identically named nodes under different parents. Missing
 membership becomes <strong>Unclassified</strong>. An <strong>Assigned here</strong> chart leaf preserves
 value attached directly to an internal node. An empty file mapping <code>{}</code> is valid.</p>
 <p>Legacy workspaces without strategic allocation use whole-portfolio position
-targets in <code>target_allocation</code>. Filtered legacy targets retain their original
-portfolio basis. Review migration in Targets before relying on category-relative
+targets in <code>target_allocation</code>. <strong>Edit targets</strong> opens that whole-portfolio split
+from Overview or Rebalance. Editing it keeps the workspace in its legacy format.
+Filtered legacy targets retain their original portfolio basis. Review migration in Targets before relying on category-relative
 planning. See <a href="../exposure/#filters">Exposure</a> for analytical filtering.</p>
 
 
@@ -1454,10 +1566,10 @@ planning. See <a href="../exposure/#filters">Exposure</a> for analytical filteri
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>
