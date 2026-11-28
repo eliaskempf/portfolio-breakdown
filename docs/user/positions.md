@@ -34,8 +34,10 @@ between two tracked accounts in the same currency. The payment appears in both
 accounts and leaves whole-portfolio gain unchanged.
 
 Savings contributes to portfolio net equity and to its category’s share in
-capital rebalancing. A plan holds account balances and pending cash claims
-fixed. Enter additional money in **Contribution** to budget for purchases.
+capital rebalancing. **Rebalance → Plan** holds account balances and pending cash claims
+fixed. Enter additional money in **Contribution** to budget for purchases. In
+**Rebalance → Invest in a category**, you can preview purchases funded from
+a named account’s posted balance under **Portfolio impact**.
 Broker margin uses the cash and
 collateral in the relevant brokerage account. A maturity date is informational;
 enter the actual interest and transfers when they occur.

@@ -25,12 +25,25 @@ def scalar(value):
 
 
 def trigger(key):
-    return key in {'planning_calculate', 'rebalance_calculate'} or key.startswith('strategic_crumb_') or key.endswith(('_refresh', '_risk_calculate'))
+    return key in {'planning_calculate', 'rebalance_calculate', 'planning_invest_calculate', 'rebalance_category_calculate', 'strategic_invest_category'} or key.startswith('strategic_crumb_') or key.endswith(('_refresh', '_risk_calculate'))
 
 
 def tab(name, subkey=None, subview=None):
     return lambda key, state: state.get('main_tabs', 'Overview') == name and (
         subkey is None or state.get(subkey, 'Plan' if subkey == 'rebalance_tabs' else 'Positions') == subview)
+
+
+def planning_mounted(key, state):
+    if state.get('main_tabs') != 'Rebalance':
+        return False
+    view = state.get('rebalance_tabs', 'Plan')
+    if key == 'rebalance_tabs':
+        return True
+    if key.startswith('planning_invest_'):
+        return view == 'Invest in a category'
+    if key.startswith('rebalance_category_') or key == 'ignore_empty_positions':
+        return view in ('Plan', 'Invest in a category')
+    return view == 'Plan'
 
 
 @dataclass(frozen=True)
@@ -123,8 +136,9 @@ FEATURES = (
         mounted=exposure_mounted, tour=Keys(prefixes=('exposure_', 'filter_', 'label_compare_', 'allocation_group_'))),
     FeatureState('planning', Keys(prefixes=('rebalance_', 'planning_'), names=('ignore_empty_positions', 'portfolio_contribution_result')),
         inputs=Keys(prefixes=('rebalance_', 'planning_'), names=('ignore_empty_positions',)),
-        mounted=lambda key, state: tab('Rebalance')(key, state) and (key == 'rebalance_tabs' or state.get('rebalance_tabs', 'Plan') == 'Plan'),
+        mounted=planning_mounted,
         currency=Keys(names=('planning_amount', 'planning_minimum', 'rebalance_cash', 'rebalance_minimum_purchase',
+                            'planning_invest_amount', 'planning_invest_request', 'rebalance_category_minimum',
                             'rebalance_result', 'portfolio_contribution_result', 'planning_actual_preview', 'planning_exposure_preview')),
         tour=Keys(prefixes=('rebalance_', 'planning_'), names=('ignore_empty_positions',)),
         tour_objects=Keys(names=('portfolio_contribution_result', 'planning_actual_preview', 'planning_exposure_preview'))),
