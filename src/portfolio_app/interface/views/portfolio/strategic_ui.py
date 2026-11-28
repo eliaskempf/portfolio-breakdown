@@ -35,6 +35,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                 selected_view = saved_view
         except DataError as exc:
             st.caption(str(exc))
+    selected_view = selected_view or 'Allocation'
     def remember_view():
         if data_dir is not None:
             try:
@@ -107,18 +108,17 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
             history = prepare_portfolio_history(data_dir, history_holdings, journal=journal, observation_snapshot=observation_snapshot,
                 journal_revision=input_revisions[1] if input_revisions else None,
                 config=config,bucket=bucket,displayed=valued, current_valued=current_valued if current_valued is not None else valued,
-                include_points=selected_view in (None, 'Performance'),
-                annualized=selected_view in (None, 'Performance'))
+                include_points=selected_view == 'Performance',
+                annualized=selected_view == 'Performance')
         except (DataError,ValueError,OSError) as exc:
             st.caption(str(exc))
     from portfolio_app.performance.history_scope import can_start_history_chart
     has_history = history is not None and (history['view'].useful or
         can_start_history_chart(history['journal'], history['scope']))
-    default_view = 'Performance' if has_history else 'Allocation'
     measure = 'Capital allocation'
     view_controls = st.container(horizontal=True, vertical_alignment='center', gap='medium', key='overview_view_controls')
     with view_controls:
-        mode = st.segmented_control('Overview view', modes, help='Switch between allocation, performance and available portfolio analytics. Your choice is remembered for this portfolio.', default=selected_view or default_view, key='strategic_view', on_change=remember_view, selection_mode='single', required=True, label_visibility='collapsed')
+        mode = st.segmented_control('Overview view', modes, help='Switch between allocation, performance and available portfolio analytics. Your choice is remembered for this portfolio.', default=selected_view, key='strategic_view', on_change=remember_view, selection_mode='single', required=True, label_visibility='collapsed')
     if mode != 'Performance' or not has_history:
         columns = st.columns([2, 1, 1] if exposure_result is not None and leverage_enabled else [2, 1])
         first, share = columns[:2]

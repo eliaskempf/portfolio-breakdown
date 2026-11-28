@@ -959,8 +959,9 @@ empty directory.
 Open **Overview → Performance** for total
 value, opening capital plus net contributions, investment gain, annualized
 money-weighted return across all recorded history. Positions with useful history
-open directly on the **History** tab. The playground
-opens portfolio **Performance** by default. Both views use periods ending today.
+open directly on the **History** tab. Like other portfolios, the playground opens
+on **Allocation** until you choose another Overview view. Both history views use
+periods ending today.
 **Edit transaction** opens the individual transaction form.
 
 The demo includes exact flow-boundary observations for the portfolio and the

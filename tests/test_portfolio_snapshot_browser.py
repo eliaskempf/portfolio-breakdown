@@ -32,6 +32,9 @@ def test_history_snapshot_date_and_return(tmp_path):
         'render_app(Path(__file__).parent, demo=True)\n', encoding='utf-8')
     saved = {p: p.read_bytes() for p in tmp_path.iterdir() if p.is_file()}
     with history_page(script) as page:
+        playwright.expect(page.get_by_role('radio', name='Allocation', exact=True)).to_be_checked()
+        page.get_by_role('radio', name='Performance', exact=True).click()
+        settle(page)
         action = page.get_by_role('button', name='View holdings on a date', exact=True)
         category = page.get_by_role('combobox', name='Category', exact=True)
         category.click()

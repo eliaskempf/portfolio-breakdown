@@ -14,6 +14,7 @@ from test_ux_browser import ux_page, playwright
 
 def test_gain_and_twr_estimates_survive_toggle_and_chart_hover_in_tooltips(ux_page):
     page, root = ux_page
+    playwright.expect(page.get_by_role('radio', name='Allocation', exact=True)).to_be_checked()
     today = date.today()
     start = today-timedelta(days=40)
     rows = read_snapshot(root/'holdings.csv').holdings
@@ -30,7 +31,8 @@ def test_gain_and_twr_estimates_survive_toggle_and_chart_hover_in_tooltips(ux_pa
     save_journal(root, Journal(version=5, securities=tuple(books)), None)
     save_observations(root, ObservationStore(tuple(observations)), None)
     page.reload()
-    page.get_by_role('radio', name='Performance', exact=True).wait_for(); settle(page)
+    playwright.expect(page.get_by_role('radio', name='Allocation', exact=True)).to_be_checked()
+    page.get_by_role('radio', name='Performance', exact=True).click(); settle(page)
     page.get_by_role('radio', name='1M', exact=True).click(); settle(page)
     badge = page.get_by_test_id('stMetricDelta')
     playwright.expect(badge).to_have_attribute('title', re.compile('Gain.*estimates'))

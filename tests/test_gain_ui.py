@@ -68,7 +68,10 @@ def test_fully_liquidated_history_has_shared_gain_without_current_quote(tmp_path
         (tmp_path/'holdings.csv').write_text('position_key,id,name,shares,acquisition_price,acquisition_currency\n')
     app=launch(tmp_path);activate(app,'Overview')
     assert not app.exception
-    assert by_label(app.get('button_group'),'Overview view').value=='Performance'
+    view = by_label(app.get('button_group'), 'Overview view')
+    assert view.value == 'Allocation'
+    assert not xirr_calls
+    view.set_value('Performance').run()
     by_label(app.get('button_group'),'Period').set_value('All').run()
     assert by_label(app.metric,'Portfolio value').value=='€0.00'
     assert '+€22.00' in by_label(app.metric,'Portfolio value').delta

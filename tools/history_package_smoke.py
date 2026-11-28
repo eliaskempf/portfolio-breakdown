@@ -156,7 +156,7 @@ def smoke(command, evidence=None):
 
         def inspect_views(page):
             page.get_by_role('tab', name='Overview', exact=True).click(); settle_app(page)
-            expect(page.get_by_role('radio', name='Performance', exact=True)).to_be_checked()
+            page.get_by_role('radio', name='Performance', exact=True).click(); settle_app(page)
             expect(page.locator('.js-plotly-plot:visible').first).to_be_visible()
             value = page.get_by_test_id('stMetric').filter(has=page.get_by_text('Portfolio value', exact=True))
             expect(value).to_contain_text(f"{Decimal(expected['portfolio_value']):,.2f}")
@@ -218,6 +218,7 @@ def smoke(command, evidence=None):
                     runs = StreamlitReruns(page, settle=settle_app, timeout_ms=30000)
                     page.goto(url)
                     page.get_by_role('tab', name='Overview', exact=True).wait_for()
+                    expect(page.get_by_role('radio', name='Allocation', exact=True)).to_be_checked()
                     inspect_views(page)
                     before = inventory(workspace)
                     dialog = settings(page, 'Create backup')
