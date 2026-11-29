@@ -199,7 +199,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                     marker_color=[LOSS_COLOR if row[measure] < 0 else GAIN_COLOR for _, row in available.iterrows()],
                     text=[return_percent(value) if chart_percent else money(value, signed=True) for value in available[measure]], textposition='auto',
                     customdata=hover, hovertemplate='%{y}<br>TWR: %{customdata[2]}<br>Gain: %{customdata[1]}<br>Capital basis: %{customdata[0]}<br>Coverage: %{customdata[3]} · %{customdata[4]}<extra></extra>')))
-                figure.update_layout(height=max(260, 36 * len(available)), xaxis_title=measure, margin=dict(l=12, r=12, t=12, b=30))
+                figure.update_layout(height=max(260, 36 * len(available)), xaxis_title=measure, margin=dict(l=12, r=12, t=40, b=30))
                 st.plotly_chart(chart_hover(figure), width='stretch', config=chart_config(fullscreen=True), key='category_performance_chart')
                 from portfolio_app.interface.shared.freshness_ui import render_comparison_freshness
                 render_comparison_freshness(valued, table.attrs.get('valuation_members', {}),
@@ -334,10 +334,12 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                 if not show_sold_positions:
                     sold = set(valued.loc[valued.shares.eq(0), 'position_id'])
                     table = table.loc[~table.position_id.isin(sold)].copy()
-                if not flat and 'Account' in table:
-                    accounts = table.Account.fillna('')
-                    distinct = accounts.ne('') & accounts.str.casefold().ne(table.Category.str.casefold())
-                    table['Account'] = ('Account: ' + accounts).where(distinct, '')
+                if 'Account' in table:
+                    accounts = table.Account.astype('string').str.strip().fillna('')
+                    if not flat:
+                        distinct = accounts.ne('') & accounts.str.casefold().ne(table.Category.astype('string').str.casefold())
+                        accounts = ('Account: ' + accounts).where(distinct, '')
+                    table['Account'] = accounts
                 identity_columns = {'row_id', 'parent_id', 'position_id', 'category_id'}
                 for col in table:
                     if col not in {'Category', 'Status', 'Assigned category', 'Account'} | identity_columns:

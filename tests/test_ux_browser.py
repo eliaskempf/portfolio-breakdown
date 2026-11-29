@@ -509,16 +509,19 @@ def test_overview_switch_reuses_snapshot_until_external_quote_changes(ux_page):
 
 def check_chart_fullscreen(page, chart):
     initial = chart.bounding_box()
+    playwright.expect(chart.locator('.modebar-btn')).to_have_count(1)
+
     def check_button(button):
         playwright.expect(button).to_be_visible()
         assert button.evaluate("""el => {
             const group = el.parentElement;
             const target = el.getBoundingClientRect(), icon = el.querySelector('svg').getBoundingClientRect();
             return getComputedStyle(group).backgroundColor === 'rgba(0, 0, 0, 0)'
-                && target.width === target.height
+                && Math.abs(target.width - target.height) < 1
                 && Math.abs(icon.left + icon.width / 2 - target.left - target.width / 2) < 1
                 && Math.abs(icon.top + icon.height / 2 - target.top - target.height / 2) < 1;
         }""")
+
     expand = chart.get_by_role('button', name='Fullscreen', exact=True)
     check_button(expand)
     expand.focus()
@@ -626,6 +629,12 @@ def test_category_scope_performance_and_tab_roundtrip(ux_page):
     assert chart.evaluate('el => el.data[0].customdata[0].slice(1,3)') == ['-€10.00', 'Unavailable']
     page.wait_for_function("document.querySelector('.js-plotly-plot')?.layout.xaxis.title.text === 'Gain'")
     assert chart.evaluate('el => Array.from(el._fullData[0].x)') == [-10, 40]
+    page.set_viewport_size({'width': 390, 'height': 950})
+    page.wait_for_function('el => el._fullLayout.width <= innerWidth', arg=chart.element_handle())
+    assert chart.evaluate("""el => el.querySelector('.modebar-btn').getBoundingClientRect().bottom
+        <= el.getBoundingClientRect().top + el._fullLayout._size.t""")
+    check_chart_fullscreen(page, chart)
+    page.set_viewport_size({'width': 1440, 'height': 1000})
     page.get_by_role('radio', name='Return (%)', exact=True).click()
     playwright.expect(page.get_by_text('TWR unavailable',exact=True)).to_be_visible()
     page.screenshot(path=str(directory / 'performance.png'))

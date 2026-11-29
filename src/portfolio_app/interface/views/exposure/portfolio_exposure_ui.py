@@ -107,7 +107,7 @@ def signed_chart(table, label, measure, key, *, fullscreen=False):
         hovertemplate='%{customdata}<br>%{x:,.2f}<extra></extra>')))
     figure.update_yaxes(tickmode='array', tickvals=list(range(len(selected))), ticktext=selected[label].tolist())
     figure.update_xaxes(title=measure, zeroline=True, zerolinewidth=2, zerolinecolor='#888888')
-    figure.update_layout(height=max(260, min(900, len(selected)*32)), margin=dict(l=10, r=10, t=10, b=35))
+    figure.update_layout(height=max(260, min(900, len(selected)*32)), margin=dict(l=10, r=10, t=40 if fullscreen else 10, b=35))
     st.plotly_chart(chart_hover(figure), key=key, width='stretch', config=chart_config(fullscreen=fullscreen))
 
 

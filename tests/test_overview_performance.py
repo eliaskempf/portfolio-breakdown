@@ -84,7 +84,7 @@ def test_allocation_members_hide_closed_positions_and_identify_accounts(tmp_path
     (tmp_path/'holdings.csv').write_text(
         'position_key,id,name,shares,bucket_id,within_bucket_target,account,quantity_unit,manual_price,manual_price_currency,manual_price_date\n'
         'open,a,Invented open,2,core,.6,Invented account,units,10,EUR,2026-01-01\n'
-        'closed,b,Invented closed,0,core,.4,Invented account,units,10,EUR,2026-01-01\n')
+        'closed,b,Invented closed,0,core,.4,,units,10,EUR,2026-01-01\n')
     (tmp_path/'allocation.yaml').write_text('version: 2\nbuckets:\n  - id: core\n    name: Invented core\n    target: 1\n')
     app = launch(tmp_path, tab='Overview')
     assert not app.exception
@@ -98,3 +98,6 @@ def test_allocation_members_hide_closed_positions_and_identify_accounts(tmp_path
     by_label(app.checkbox, 'Show sold positions').check().run()
     assert sorted(r['position_id'] for r in rows() if r['position_id']) == ['closed', 'open']
     assert [(r['Value'], r['Target (%)']) for r in rows() if not r['position_id']] == totals
+    by_label(app.checkbox, 'Flatten groups').check().run()
+    flat = list_data(app, 'Allocation')['rows']
+    assert {r['position_id']: r['Account'] for r in flat} == {'open': 'Invented account', 'closed': ''}

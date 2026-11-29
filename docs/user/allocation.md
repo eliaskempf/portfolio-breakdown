@@ -62,7 +62,9 @@ include descendants: adding parent and child values double-counts them.
 Missing prices suppress complete percentages; the chart represents known value.
 Exposure filters and ETF expansion do not alter strategic ownership.
 Choose **Fullscreen** in the upper-right corner of an Allocation or Performance
-chart to enlarge it. **Close fullscreen** returns to the Overview.
+chart to enlarge it. **Close fullscreen** restores the chart to its original size.
+Selecting a category in the enlarged Allocation chart opens its Overview with
+the chart, table and positions in scope.
 
 The allocation table shows immediate subcategories alongside directly owned investments.
 Category rows start collapsed. Open a row's chevron to reveal its investments
