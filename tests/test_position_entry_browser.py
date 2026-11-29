@@ -27,6 +27,28 @@ def enter(dialog, label, value):
     field.press('Tab')
 
 
+def test_position_types_fit_and_future_is_selectable(ux_page):
+    page, _ = ux_page
+    select_tab(page, 'Positions')
+    page.get_by_role('button', name=re.compile(r'^(?:add )?Add position$')).click()
+    dialog = page.get_by_role('dialog')
+    instrument = dialog.get_by_role('combobox', name='Existing instrument')
+    future = dialog.get_by_role('radio', name='Future', exact=True)
+    playwright.expect(instrument).to_be_visible()
+    for width in (1440, 880, 620, 390):
+        page.set_viewport_size({'width': width, 'height': 950})
+        for label in ('Listed investment', 'Cash account', 'Physical asset', 'Future'):
+            option = dialog.get_by_role('radio', name=label, exact=True)
+            playwright.expect(option).to_be_in_viewport(ratio=1)
+            assert option.evaluate("""el => {
+                const r = el.getBoundingClientRect();
+                return el.contains(document.elementFromPoint(r.right - 2, r.top + r.height / 2));
+            }""")
+    future.click()
+    playwright.expect(dialog.get_by_role('combobox', name='Futures product')).to_be_visible()
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
 def test_recording_method_and_draft_survive_inspecting_another_position(ux_page):
     page, _ = ux_page
     dialog = add_manually(page)

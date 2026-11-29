@@ -507,6 +507,21 @@ def test_overview_switch_reuses_snapshot_until_external_quote_changes(ux_page):
     assert len(counter.read_text().splitlines()) == len(before.splitlines()) + 1
 
 
+def check_chart_fullscreen(page, chart):
+    initial = chart.bounding_box()
+    chart.locator('[data-title="Fullscreen"]').click()
+    close = page.locator('[data-title="Close fullscreen"]')
+    playwright.expect(close).to_be_visible()
+    expanded_plot = page.locator('.js-plotly-plot').filter(has=close)
+    page.wait_for_function("""el => el._fullLayout.height > innerHeight * 0.8
+                             && el._fullLayout.width > innerWidth * 0.8""",
+                           arg=expanded_plot.element_handle())
+    close.click()
+    playwright.expect(close).to_have_count(0)
+    page.wait_for_function("([el, height]) => Math.abs(el._fullLayout.height - height) < 2",
+                           arg=[chart.element_handle(), initial['height']])
+
+
 def test_category_scope_performance_and_tab_roundtrip(ux_page):
     page, directory = ux_page
     value_card = page.locator('.st-key-overview_value').get_by_test_id('stMetric')
@@ -535,6 +550,7 @@ def test_category_scope_performance_and_tab_roundtrip(ux_page):
     assert gain_box['x'] >= value_box['x'] + value_box['width']
     assert abs(gain_box['y'] + gain_box['height']/2 - value_box['y'] - value_box['height']/2) < 12
     allocation = page.locator('.st-key-overview_allocation')
+    check_chart_fullscreen(page, allocation.locator('.js-plotly-plot'))
     chart_box, summary_box, control_box = allocation.evaluate("""section => {
         const chart = section.querySelector('[data-testid="stPlotlyChart"]');
         const summary = section.querySelector('.st-key-overview_allocation_summary');
@@ -906,6 +922,7 @@ def test_personal_history_is_visible_with_periods_ending_today(ux_page):
     # Plotly data, which is briefly cleared during the replacement.
     page.wait_for_function('([first,last])=>{const p=document.querySelector(".js-plotly-plot");return p?.layout?.xaxis?.range?.[0]===first && p?.layout?.xaxis?.range?.[1]===last && p?.data?.[1]?.name==="Invested capital"}',
         arg=[period_start('1M',today,start).isoformat(),today.isoformat()])
+    check_chart_fullscreen(page, chart)
     assert chart.evaluate('el=>el.layout.xaxis.range[1]')==today.isoformat()
     assert not page.get_by_role('button',name='Scope',exact=True).count()
     assert chart.evaluate('el=>el.data[1].name') == 'Invested capital'

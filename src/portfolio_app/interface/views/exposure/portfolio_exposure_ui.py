@@ -93,7 +93,7 @@ def render_capital_reconciliation(result, *, actual=False):
         hide_index=True, width='stretch')
 
 
-def signed_chart(table, label, measure, key):
+def signed_chart(table, label, measure, key, *, fullscreen=False):
     selected = table.dropna(subset=[measure])
     if selected.empty:
         st.info('No complete values to chart for this selection.')
@@ -108,7 +108,7 @@ def signed_chart(table, label, measure, key):
     figure.update_yaxes(tickmode='array', tickvals=list(range(len(selected))), ticktext=selected[label].tolist())
     figure.update_xaxes(title=measure, zeroline=True, zerolinewidth=2, zerolinecolor='#888888')
     figure.update_layout(height=max(260, min(900, len(selected)*32)), margin=dict(l=10, r=10, t=10, b=35))
-    st.plotly_chart(chart_hover(figure), key=key, width='stretch', config=chart_config())
+    st.plotly_chart(chart_hover(figure), key=key, width='stretch', config=chart_config(fullscreen=fullscreen))
 
 
 def render_company_move(result, rows):

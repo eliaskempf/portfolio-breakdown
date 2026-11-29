@@ -200,7 +200,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                     text=[return_percent(value) if chart_percent else money(value, signed=True) for value in available[measure]], textposition='auto',
                     customdata=hover, hovertemplate='%{y}<br>TWR: %{customdata[2]}<br>Gain: %{customdata[1]}<br>Capital basis: %{customdata[0]}<br>Coverage: %{customdata[3]} · %{customdata[4]}<extra></extra>')))
                 figure.update_layout(height=max(260, 36 * len(available)), xaxis_title=measure, margin=dict(l=12, r=12, t=12, b=30))
-                st.plotly_chart(chart_hover(figure), width='stretch', config=chart_config(), key='category_performance_chart')
+                st.plotly_chart(chart_hover(figure), width='stretch', config=chart_config(fullscreen=True), key='category_performance_chart')
                 from portfolio_app.interface.shared.freshness_ui import render_comparison_freshness
                 render_comparison_freshness(valued, table.attrs.get('valuation_members', {}),
                     available.Category.tolist(), chart_key='category_performance_chart')
@@ -242,7 +242,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                     from portfolio_app.interface.views.exposure.portfolio_exposure_ui import signed_chart
                     amount = 'Exposure' if market else 'Value'
                     table = strategic_summary(chart_positions, config, bucket).rename(columns={'Value': amount})
-                    signed_chart(table, 'Category', amount, 'strategic_exposure_chart' if market else 'signed_capital_chart')
+                    signed_chart(table, 'Category', amount, 'strategic_exposure_chart' if market else 'signed_capital_chart', fullscreen=True)
                 elif values.gt(0).any():
                     allocation_tree = strategic_tree(chart_positions, config, bucket)
                     tree = companion_nodes(sort_allocation_nodes(allocation_tree), future)
@@ -267,7 +267,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                         figure.update_traces(hovertemplate='%{label}<br>Known exposure: ' + currency_symbol() + '%{value:,.2f}<extra></extra>')
                     signature = sha256(repr((config, list(plotted.position_id), bucket, market)).encode()).hexdigest()[:16]
                     chart_key = f'strategic_chart_{signature}'
-                    st.plotly_chart(chart_hover(figure), width='stretch', height=420, theme='streamlit', key=chart_key, config=chart_config())
+                    st.plotly_chart(chart_hover(figure), width='stretch', height=420, theme='streamlit', key=chart_key, config=chart_config(fullscreen=True))
                     categories = {row.node_id: row.path[-1] if row.path else '' for row in tree.itertuples() if row.kind == 'category'}
                     parent = paths[bucket][-2] if len(paths[bucket]) > 1 else ''
                     categories[tree.loc[tree.parent_id.eq(''), 'node_id'].iloc[0]] = parent
@@ -334,8 +334,10 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                 if not show_sold_positions:
                     sold = set(valued.loc[valued.shares.eq(0), 'position_id'])
                     table = table.loc[~table.position_id.isin(sold)].copy()
-                if 'Account' in table:
-                    table['Account'] = table.Account.map(lambda value: f'Account: {value}' if pd.notna(value) and value else '')
+                if not flat and 'Account' in table:
+                    accounts = table.Account.fillna('')
+                    distinct = accounts.ne('') & accounts.str.casefold().ne(table.Category.str.casefold())
+                    table['Account'] = ('Account: ' + accounts).where(distinct, '')
                 identity_columns = {'row_id', 'parent_id', 'position_id', 'category_id'}
                 for col in table:
                     if col not in {'Category', 'Status', 'Assigned category', 'Account'} | identity_columns:

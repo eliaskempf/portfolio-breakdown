@@ -61,11 +61,13 @@ the category selector, or the chart center returns to a parent. Parent rows
 include descendants: adding parent and child values double-counts them.
 Missing prices suppress complete percentages; the chart represents known value.
 Exposure filters and ETF expansion do not alter strategic ownership.
+Choose **Fullscreen** in the upper-right corner of an Allocation or Performance
+chart to enlarge it. **Close fullscreen** returns to the Overview.
 
 The allocation table shows immediate subcategories alongside directly owned investments.
 Category rows start collapsed. Open a row's chevron to reveal its investments
 and subcategories, slightly indented beneath the combined value and target.
-Closed positions are hidden in expanded and flattened groups unless **Show sold positions** is enabled under **App menu → Preferences**. Their history and targets remain retained. Account subtitles are prefixed **Account:** to distinguish them from category ownership.
+Closed positions are hidden in expanded and flattened groups unless **Show sold positions** is enabled under **App menu → Preferences**. Their history and targets remain retained. When the account differs from the displayed investment name, its subtitle is prefixed **Account:**.
 Expansion changes only the table; the chart, selection and percentage denominator
 stay unchanged. Sorting keeps members beneath their category. Click an investment
 to open its details. Member rows are included in their parent totals, not additional

@@ -32,6 +32,11 @@ def test_cash_account_draft_resumes_and_saves_once(futures_page):
     account, = [account for account in saved.accounts if account.name == 'Invented draft savings']
     event, = [event for event in saved.events if event.account_id == account.id]
     assert event.kind == 'cash_open' and str(event.amount) == '1234.56'
+    select_tab(page, 'Overview')
+    table = page.locator('.st-key-strategic_allocation_table').get_by_role('table')
+    table.get_by_role('button', name='Expand Unassigned', exact=True).click()
+    cell = table.get_by_role('row').filter(has_text=account.name).get_by_role('cell').first
+    playwright.expect(cell).to_have_text(account.name)
 
 
 def test_contract_history_and_account_workspace_have_no_confirmation_step(futures_page):

@@ -521,17 +521,17 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             st.caption('The current quantity was replaced from a balance snapshot. Retained purchase batches are not a complete ledger.')
     else:
         labels = {row.id: f"{display_name(row.name)} ({row.ticker or row.id.upper()})" for row in holdings.itertuples()}
-        instrument_column, kind_column = st.columns([2, 1]) if labels else (st, st)
+        chooser = st.container(horizontal=True, gap='medium') if labels else st
         if pending := st.session_state.pop("position_edit_pending_instrument", None):
             if pending in labels:
                 st.session_state["position_edit_instrument"] = pending
-        identity = instrument_column.selectbox("Existing instrument", ["", *labels], help='Reuse a saved instrument identity when adding a position in another account or category.', format_func=lambda value: labels[value] if value else "New instrument", key="position_edit_instrument") if labels else ""
+        identity = chooser.selectbox("Existing instrument", ["", *labels], help='Reuse a saved instrument identity when adding a position in another account or category.', format_func=lambda value: labels[value] if value else "New instrument", key="position_edit_instrument", width=280) if labels else ""
         row = holdings.loc[holdings["id"] == identity].iloc[0].to_dict() if identity else {}
         row = {column: row.get(column, "") for column in ("id", "name", "ticker", "isin", "instrument_type", "exposure_kind", "quantity_unit", "short_name", "price_source")}
     physical = is_unit_based_physical(row)
     if not editing and not identity:
-        entry = kind_column.segmented_control('Position type', ['Listed investment', 'Cash account', 'Physical asset', 'Future'], help='Choose the kind of position to add.', required=True, default='Listed investment',
-                                     key='position_edit_fields_entry_kind') or 'Listed investment'
+        entry = chooser.segmented_control('Position type', ['Listed investment', 'Cash account', 'Physical asset', 'Future'], help='Choose the kind of position to add.', required=True, default='Listed investment',
+                                     key='position_edit_fields_entry_kind', wrap=True) or 'Listed investment'
         if entry == 'Cash account':
             from portfolio_app.interface.views.positions.bank_account_ui import render_bank_form
             render_bank_form(path.parent, snapshot, allocation, valued)

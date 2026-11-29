@@ -30,7 +30,7 @@ PALETTE = [PRIMARY_COLOR, "#4aa9b3", "#9a6dd7", "#e5a04b", "#d76e91", "#75a565",
 SUNBURST_PALETTE = PALETTE
 
 
-def chart_config(*, zoom=False, toolbar=False):
+def chart_config(*, zoom=False, fullscreen=False, toolbar=False):
     """Shared controls: compact allocations or explicit zoom/pan/reset studies.
 
 Return fresh containers so a view cannot alter another chart's controls.
@@ -38,6 +38,11 @@ Return fresh containers so a view cannot alter another chart's controls.
     config = dict(displayModeBar=toolbar, showSendToCloud=False, displaylogo=False)
     if zoom:
         config.update(displayModeBar=True, modeBarButtons=[['zoom2d', 'pan2d', 'resetScale2d']], doubleClick='reset')
+    elif fullscreen:
+        # Streamlit adds its fullscreen toggle to Plotly's default modebar.
+        config.update(displayModeBar=True, modeBarButtonsToRemove=[
+            'toImage', 'zoom2d', 'pan2d', 'zoomIn2d', 'zoomOut2d', 'autoScale2d', 'resetScale2d',
+        ])
     return config
 
 

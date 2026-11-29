@@ -1198,7 +1198,7 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
                           for text, p in zip(previous_text, points)]
             if show_summary:
                 trace.hovertemplate = trace.hovertemplate.replace('<extra>', '<br>%{text}<extra>')
-        plot.plotly_chart(figure, key=key+'chart', width='stretch', config=chart_config())
+        plot.plotly_chart(figure, key=key+'chart', width='stretch', config=chart_config(fullscreen=True))
     elif view.useful:
         plot.caption('Not enough valuations in this period. Choose a longer period to see history.')
     else:
