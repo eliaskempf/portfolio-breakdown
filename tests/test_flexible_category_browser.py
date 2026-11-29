@@ -61,6 +61,14 @@ def category_page(workspace, request, category_app):
         config, _, targets, _ = mixed()
         save_exposure_targets(workspace,targets,config,None)
         save_leverage_settings(workspace,LeverageSettings(enabled=True,active_basis='exposure'),None)
+    if getattr(request, 'param', '') == 'member-comparison':
+        from dataclasses import replace
+        from portfolio_app.portfolio.allocation import allocation_content, load_allocation
+        path = workspace / 'allocation.yaml'
+        config = load_allocation(path)
+        parent, group = config.buckets
+        group = replace(group, target=None, allocation_mode='targets', buy_priority=(), sell_priority=())
+        path.write_text(allocation_content(replace(config, buckets=(parent, group))))
     if getattr(request, 'param', '') == 'legacy':
         import pandas as pd
         from portfolio_app.portfolio.allocation import Allocation, Bucket, allocation_content
@@ -367,3 +375,19 @@ def test_parent_chart_toggle_persists_and_preserves_selected_group(category_page
         assert ('Example chips' in labels) == scope.endswith('Example chips')
     from portfolio_app.portfolio.allocation import load_allocation
     assert load_allocation(workspace / 'allocation.yaml').buckets[1].show_chart_members
+
+
+@pytest.mark.parametrize('category_page', ['member-comparison'], indirect=True)
+def test_parent_table_shows_member_targets_with_collapsed_chart_group(category_page):
+    page, _ = category_page
+    table = page.get_by_role('table', name='Allocation', exact=True)
+    chart = page.locator('.js-plotly-plot').first
+    for scope in ('Portfolio', 'Example sleeve'):
+        choose(page, 'Category', scope)
+        row = table.locator('tr[data-position-id="position:p1"]')
+        playwright.expect(row).to_contain_text('Within Example chips · 50.00% current · 50.00% target · 0.00 pp')
+        assert 'Example chips' in chart.evaluate('el => Array.from(el.data[0].labels)')
+        table.get_by_role('button', name='Collapse Example chips', exact=True).click()
+        playwright.expect(row).to_have_count(0)
+    choose(page, 'Category', 'Example sleeve › Example chips')
+    playwright.expect(table).not_to_contain_text('Within Example chips')

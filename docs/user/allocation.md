@@ -68,7 +68,9 @@ Later target edits preserve the choice. The parent chart can show individual inv
 the parent's direct holdings. Selecting the subcategory itself always opens its own allocation.
 
 The allocation table shows immediate subcategories alongside directly owned investments.
-Category rows start collapsed. Open a row's chevron to reveal its investments
+When viewing a parent, investments with individual subcategory targets show their current share,
+target and percentage-point gap within that subcategory beneath their name. The main columns
+use the selected scope. Branches with these comparisons start open and can be collapsed. Open a row's chevron to reveal its investments
 and subcategories, slightly indented beneath the combined value and target.
 Closed positions are hidden in expanded and flattened groups unless **Show sold positions** is enabled under **App menu → Preferences**. Their history and targets remain retained. Account subtitles are prefixed **Account:** to distinguish them from category ownership.
 Expansion changes only the table; the chart, selection and percentage denominator
