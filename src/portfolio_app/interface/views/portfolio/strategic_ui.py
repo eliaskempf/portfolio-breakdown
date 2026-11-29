@@ -330,11 +330,6 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                         target_help = {**TARGET_COLUMN_HELP, 'Target (%)': 'Saved target share within this scope. A percentage comparison does not require a total exposure multiple.'}
                     else:
                         table[['Target (%)', 'Gap (pp)']] = float('nan')
-                notes = {}
-                if not market or target_table is not None:
-                    from portfolio_app.interface.views.portfolio.member_comparison import member_comparisons
-                    notes = member_comparisons(plotted_selection, config, bucket, paths,
-                        policy_members=table.attrs.get('policy_member_targets'))
                 # Hide closed members only after computing targets and scope totals.
                 # Their history and planned targets remain part of the portfolio.
                 if not show_sold_positions:
@@ -358,17 +353,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                 rows = frame_rows(table, id_column='row_id')
                 children = None if flat else {}
                 roots, positions = [], {}
-                expanded_groups = set()
                 for row in rows:
-                    subtitle = row.get('Assigned category' if flat else 'Account') or ''
-                    pid = row['position_id']
-                    if pid in notes:
-                        owner, comparison = notes[pid]
-                        subtitle = '\n'.join(filter(None, (subtitle, comparison)))
-                        if not flat:
-                            expanded_groups.update('category:' + ancestor for ancestor in paths[owner]
-                                                   if ancestor not in crumbs)
-                    row['Subtitle'] = subtitle
                     if row['position_id']:
                         positions[row['id']] = row['position_id']
                     if not flat and row['parent_id']:
@@ -383,11 +368,11 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                         open_position(pid)
                 render_list(roots, [ListColumn(column, 'Investment' if flat and column == 'Category' else f'% of {scope}' if column == 'Current (%)' else column,
                             tooltip='Row details' if column == 'Category' else '',
-                            secondary='Subtitle' if column == 'Category' else '',
+                            secondary=('Assigned category' if flat else 'Account') if column == 'Category' else '',
                             help=target_help.get(column, column_help(column, scope=scope)), numeric=column not in {'Category', 'Status', 'Assigned category', 'Account'}, signed=column in {'Gap', 'Gap (pp)'}, color_signed=False) for column in columns],
                             key='strategic_allocation_table', context=f'{position_context}_{bucket}_{measure}_{flat}',
                             title=title, default_sort='% of exposure' if market else 'Value',
-                            children=children, initially_expanded=sorted(expanded_groups), on_open=open_allocation_row)
+                            children=children, on_open=open_allocation_row)
     st.subheader('Positions')
     visible = selected if show_sold_positions else selected.loc[selected.shares.ne(0)]
     render_overview_positions(visible, config, context=f'overview_{position_context}_{bucket}', scope=scope,

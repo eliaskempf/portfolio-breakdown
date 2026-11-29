@@ -91,10 +91,6 @@ def render_market_target_summary(result, allocation, data_dir, bucket, *, open_t
         with controls if controls is not None else nullcontext():
             st.button('Edit targets', icon=':material/edit:', key='overview_flat_targets' if flat else 'overview_exposure_targets',
                       on_click=callback, type='tertiary', help=help_text)
-    if table is not None and targets is not None:
-        table.attrs['policy_member_targets'] = {
-            pid: weight for members in targets.members.values() for pid, weight in members.items()
-        }
     return table
 
 

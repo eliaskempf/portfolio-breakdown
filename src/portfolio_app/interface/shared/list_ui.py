@@ -129,8 +129,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
     setTriggerValue('open',{id:row.id,action,revision:data.revision,context:data.context,stale});
   };
   const groupRows=row=>data.children?.[row.id]||[];
-  state.expandedGroups ??= data.initiallyExpanded || [];
-  const expanded=row=>state.expandedGroups.includes(row.id);
+  const expanded=row=>(state.expandedGroups||[]).includes(row.id);
   const toggleGroup=row=>{
     state.expandedGroups=expanded(row)?state.expandedGroups.filter(id=>id!==row.id):[...(state.expandedGroups||[]),row.id];
     persist();render();
@@ -186,7 +185,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
         details.addEventListener('click',event=>event.stopPropagation());
         details.addEventListener('keydown',event=>event.stopPropagation());td.appendChild(details);
       } else {
-        const subtitle=element('span',String(row[column.secondary]));subtitle.className='secondary';subtitle.style.whiteSpace='pre-line';td.appendChild(subtitle);
+        const subtitle=element('span',String(row[column.secondary]));subtitle.className='secondary';td.appendChild(subtitle);
       }
     }
     return td;
@@ -458,7 +457,7 @@ def packed_frame_rows(table, *, id_column):
 
 def render_list(rows, columns, *, key, context, title, on_open=None, editable=False,
                 revision=None, max_height=None, search_label=None, search_fields=(), default_sort=None,
-                preview_column=None, preview_value_column=None, preview_share_column=None, previews=None, details_column=None, page_size=None, children=None, initially_expanded=()):
+                preview_column=None, preview_value_column=None, preview_share_column=None, previews=None, details_column=None, page_size=None, children=None):
     packed = isinstance(rows, PackedFrameRows)
     client_rows = rows.payload if packed else rows
     revision = revision or sha256(repr((client_rows, children)).encode()).hexdigest()
@@ -490,6 +489,6 @@ def render_list(rows, columns, *, key, context, title, on_open=None, editable=Fa
     component = st.components.v2.component('portfolio_data_list', html=HTML, css=CSS, js=JS)
     component(key=key, data={'rows': client_rows, 'columns': specs,
         'revision': revision, 'context': context, 'title': title, 'interactive': bool(on_open),
-        'editable': editable, 'maxHeight': max_height, 'pageSize': page_size, 'searchLabel': search_label, 'children': children, 'initiallyExpanded': initially_expanded,
+        'editable': editable, 'maxHeight': max_height, 'pageSize': page_size, 'searchLabel': search_label, 'children': children,
         'searchFields': search_fields, 'defaultSort': default_sort, 'detailsColumn': details_column,
         'previewColumn': preview_column, 'previewValueColumn': preview_value_column, 'previewShareColumn': preview_share_column, 'previews': previews}, on_open_change=handle_open)
