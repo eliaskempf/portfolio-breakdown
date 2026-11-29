@@ -509,9 +509,22 @@ def test_overview_switch_reuses_snapshot_until_external_quote_changes(ux_page):
 
 def check_chart_fullscreen(page, chart):
     initial = chart.bounding_box()
-    chart.locator('[data-title="Fullscreen"]').click()
-    close = page.locator('[data-title="Close fullscreen"]')
-    playwright.expect(close).to_be_visible()
+    def check_button(button):
+        playwright.expect(button).to_be_visible()
+        assert button.evaluate("""el => {
+            const group = el.parentElement;
+            const target = el.getBoundingClientRect(), icon = el.querySelector('svg').getBoundingClientRect();
+            return getComputedStyle(group).backgroundColor === 'rgba(0, 0, 0, 0)'
+                && target.width === target.height
+                && Math.abs(icon.left + icon.width / 2 - target.left - target.width / 2) < 1
+                && Math.abs(icon.top + icon.height / 2 - target.top - target.height / 2) < 1;
+        }""")
+    expand = chart.get_by_role('button', name='Fullscreen', exact=True)
+    check_button(expand)
+    expand.focus()
+    expand.press('Enter')
+    close = page.get_by_role('button', name='Close fullscreen', exact=True)
+    check_button(close)
     expanded_plot = page.locator('.js-plotly-plot').filter(has=close)
     page.wait_for_function("""el => el._fullLayout.height > innerHeight * 0.8
                              && el._fullLayout.width > innerWidth * 0.8""",

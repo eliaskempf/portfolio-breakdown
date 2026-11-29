@@ -85,7 +85,31 @@ h3 {font-size:1rem!important;font-weight:600!important;}
 [data-testid="stPopoverButton"] * {pointer-events:none;}
 [data-testid="stExpander"] {border-radius:6px!important;}
 [data-testid="stDataFrame"] {border-radius:5px;overflow:hidden;}
+/* Let the investment picker share the row with the intrinsic-width type buttons. */
+.st-key-position_identity_chooser .st-key-position_edit_instrument {
+  flex:1 1 12rem;min-width:0;max-width:min(100%,26rem);
+}
 [data-testid="stPlotlyChart"] {border-radius:6px;}
+/* Plotly leaves padded, painted groups behind when toolbar actions are removed. */
+[data-testid="stPlotlyChart"] .modebar-group:empty {display:none;}
+[data-testid="stPlotlyChart"] .modebar-group:has(> :is([data-title="Fullscreen"],[data-title="Close fullscreen"]):only-child) {
+  padding:0;background:transparent!important;
+  & > button {
+    display:grid;place-items:center;width:2rem;height:2rem;padding:0;border-radius:0.35rem;
+    background:transparent;color:inherit;
+  }
+  & > button:hover, & > button:focus-visible {background:color-mix(in srgb,currentColor 10%,transparent);}
+  & > button:focus-visible {outline:2px solid currentColor;outline-offset:-2px;}
+  /* Paint the glyph in a square viewBox. Keep Plotly's native button and tooltip. */
+  & svg.icon {
+    width:1.125rem;height:1.125rem;top:0;background:currentColor;
+    mask:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 10V4h6v2H6v4zm10-6h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z'/%3E%3C/svg%3E");
+  }
+  & [data-title="Close fullscreen"] svg.icon {
+    mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 9h5V4h2v7H4zm9-5h2v5h5v2h-7zM4 13h7v7H9v-5H4zm9 0h7v2h-5v5h-2z'/%3E%3C/svg%3E");
+  }
+  & svg.icon path {display:none;}
+}
 .allocation-total {display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;border-bottom:1px solid color-mix(in srgb,currentColor 16%,transparent);padding:10px 0;font-size:.9rem;font-weight:600;}
 .brand {font-size:1.1rem;font-weight:650;letter-spacing:-.25px;padding:4px 0 16px;}
 .empty-state {border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:6px;padding:32px;}
