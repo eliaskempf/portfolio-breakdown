@@ -20,7 +20,7 @@ from portfolio_app.interface.shared.list_ui import ListColumn, frame_rows, rende
 from portfolio_app.interface.shared.presentation import value_metric
 from portfolio_app.interface.shared.number_format import return_percent
 from portfolio_app.performance.performance import position_performance, summarize_performance
-from portfolio_app.portfolio.strategic import bucket_paths, category_labels, bucket_positions, strategic_summary, strategic_tree, strategic_performance
+from portfolio_app.portfolio.strategic import allocation_chart_nodes, bucket_paths, category_labels, bucket_positions, strategic_summary, strategic_tree, strategic_performance
 
 
 def render_strategic_overview(valued, config, *, open_position=None, percent=False, on_toggle_gain=None, edit_position=None, position_context="overview", analytics=None, exposure_result=None, future=None, data_dir=None, leverage_enabled=True, open_exposure_targets=None, open_capital_targets=None, invest_in_category=None, current_valued=None, automatic_history=False, show_sold_positions=False, history_holdings=None, journal=None, observation_snapshot=None, input_revisions=None):
@@ -241,11 +241,12 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                 if values.lt(0).any():
                     from portfolio_app.interface.views.exposure.portfolio_exposure_ui import signed_chart
                     amount = 'Exposure' if market else 'Value'
-                    table = strategic_summary(chart_positions, config, bucket).rename(columns={'Value': amount})
-                    signed_chart(table, 'Category', amount, 'strategic_exposure_chart' if market else 'signed_capital_chart')
+                    nodes = allocation_chart_nodes(strategic_tree(chart_positions, config, bucket), config, signed=True)
+                    table = nodes.rename(columns={'current_value': amount})
+                    signed_chart(table, 'label', amount, 'strategic_exposure_chart' if market else 'signed_capital_chart')
                 elif values.gt(0).any():
                     allocation_tree = strategic_tree(chart_positions, config, bucket)
-                    tree = companion_nodes(sort_allocation_nodes(allocation_tree), future)
+                    tree = companion_nodes(sort_allocation_nodes(allocation_chart_nodes(allocation_tree, config)), future)
                     figure = hierarchy_chart(tree, 'Sunburst', preserve_order=True)
                     reference = allocation_tree if not market and not bucket else strategic_tree(valued, config)
                     colors = dict(zip(reference.node_id, strategic_colors(reference, config)))

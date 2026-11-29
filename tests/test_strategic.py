@@ -169,3 +169,43 @@ def test_root_allocation_uses_one_tree_for_chart_and_colors(positions, config):
     app.run()
     assert not app.exception
     assert app.session_state.tree_calls == 1
+
+
+def test_parent_chart_member_setting_preserves_ownership_and_totals(positions, config):
+    from dataclasses import replace
+    from portfolio_app.portfolio.strategic import allocation_chart_nodes
+
+    funds = next(b for b in config.buckets if b.id == 'funds')
+    assert funds.show_chart_members is False
+    assert Bucket('new', 'Synthetic subgroup', 'long').show_chart_members is True
+    assert Bucket('zero', 'Explicit zero', 'long', 0.).show_chart_members is False
+    changed = replace(funds, target=None)
+    assert changed.show_chart_members is False
+    config = replace(config, buckets=tuple(replace(b, show_chart_members=True) if b == funds else b for b in config.buckets))
+    for scope in ('', 'long', 'funds'):
+        original = strategic_tree(positions, config, scope)
+        shown = allocation_chart_nodes(original, config)
+        assert ('Funds' in set(shown.label)) == (scope == 'funds')
+        assert set(shown.loc[shown.kind.eq('holding'), 'node_id']) == set(original.loc[original.kind.eq('holding'), 'node_id'])
+        for node in shown.itertuples():
+            children = shown.loc[shown.parent_id.eq(node.node_id)]
+            if len(children):
+                assert children.value.sum() == pytest.approx(node.value)
+        bars = allocation_chart_nodes(original, config, signed=True)
+        assert bars.value.sum() == pytest.approx(original.iloc[0].value)
+        assert 'Invented fund' in set(bars.label)
+    config = replace(config, buckets=tuple(replace(b, show_chart_members=False) if b.id=='funds' else b for b in config.buckets))
+    scoped = allocation_chart_nodes(strategic_tree(positions, config, 'long'), config)
+    assert 'Funds' in set(scoped.label) and 'Invented fund' not in set(scoped.label)
+
+
+def test_legacy_chart_setting_survives_target_edit(tmp_path):
+    from dataclasses import replace
+    from portfolio_app.portfolio.allocation import allocation_content, load_allocation
+
+    path = tmp_path / 'allocation.yaml'
+    path.write_text('version: 2\nbuckets:\n- {id: a, name: Synthetic}\n- {id: b, name: Child, parent: a}\n')
+    config = load_allocation(path)
+    parent, child = config.buckets
+    path.write_text(allocation_content(replace(config, buckets=(parent, replace(child, target=.5)))))
+    assert load_allocation(path).buckets[1].show_chart_members is True
