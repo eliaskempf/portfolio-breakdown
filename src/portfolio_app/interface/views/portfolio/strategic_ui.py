@@ -238,15 +238,19 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
             with chart_column:
                 chart_selection = bucket_positions(chart_positions, config, bucket) if partial else plotted_selection
                 values = chart_selection.current_value_reporting
+                expanded_groups = []
                 if values.lt(0).any():
                     from portfolio_app.interface.views.exposure.portfolio_exposure_ui import signed_chart
                     amount = 'Exposure' if market else 'Value'
                     nodes = allocation_chart_nodes(strategic_tree(chart_positions, config, bucket), config, signed=True)
+                    expanded_groups = nodes.attrs['expanded_chart_groups']
                     table = nodes.rename(columns={'current_value': amount})
                     signed_chart(table, 'label', amount, 'strategic_exposure_chart' if market else 'signed_capital_chart')
                 elif values.gt(0).any():
                     allocation_tree = strategic_tree(chart_positions, config, bucket)
-                    tree = companion_nodes(sort_allocation_nodes(allocation_chart_nodes(allocation_tree, config)), future)
+                    nodes = allocation_chart_nodes(allocation_tree, config)
+                    expanded_groups = nodes.attrs['expanded_chart_groups']
+                    tree = companion_nodes(sort_allocation_nodes(nodes), future)
                     figure = hierarchy_chart(tree, 'Sunburst', preserve_order=True)
                     reference = allocation_tree if not market and not bucket else strategic_tree(valued, config)
                     colors = dict(zip(reference.node_id, strategic_colors(reference, config)))
@@ -277,6 +281,13 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                     sync_chart_category(chart_key, categories, key, positions=positions, open_position=lambda pid: render_future_position(future, data_dir) if pid == 'future:overlay' else open_position(pid) if open_position else None)
                 else:
                     st.info('No positive exposure in this category.' if market else 'No priced holdings in this category.' if missing else 'No current holdings in this category.')
+                if expanded_groups:
+                    with st.container(horizontal=True, gap='small', key='allocation_chart_groups'):
+                        for group in expanded_groups:
+                            st.button(names[group], key=f'chart_group_{group}', type='tertiary',
+                                      icon=':material/chevron_right:', icon_position='right',
+                                      help=f'Open {labels[group]}', on_click=st.session_state.update,
+                                      args=({key: group},))
             with table_column, st.container(key='overview_allocation_summary'):
                 title = 'Market exposure' if market else 'Allocation'
                 with st.container(horizontal=True, wrap=False, vertical_alignment='center', key='overview_allocation_heading'):
