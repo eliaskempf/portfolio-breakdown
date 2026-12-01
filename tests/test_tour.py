@@ -91,7 +91,7 @@ def test_manual_invitation_waits_for_setup_and_returns_to_manual(tmp_path, route
         if route == 'later':
             click(app, 'Finish later')
         else:
-            click(app, 'Enter manually')
+            click(app, 'No match? Enter investment details')
             by_label(app.text_input, 'Instrument name').set_value('Invented holding')
             by_label(app.text_input, 'Quantity held (total)').set_value('1')
             click(app, 'Save position')

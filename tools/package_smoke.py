@@ -489,7 +489,7 @@ def _smoke(command, evidence, installation):
                         runs.click(page, positions_tab)
                     expect(positions_tab).to_have_attribute('aria-selected', 'true')
                     runs.click(page, page.get_by_role('button', name=re.compile('Add position$')))
-                    runs.click(page, page.get_by_role('button', name='Enter manually', exact=True))
+                    runs.click(page, page.get_by_role('button', name='No match? Enter investment details', exact=True))
                     expect(page.get_by_role('textbox', name='Instrument name', exact=True)).to_have_value('')
                     runs.click(page, page.get_by_role('button', name='Cancel', exact=True))
                     assert not (workspace / 'holdings.csv').exists()
@@ -514,7 +514,7 @@ def _smoke(command, evidence, installation):
                         expect(page.get_by_role('table', name='Positions', exact=True).get_by_text(name, exact=True)).to_be_visible()
                     runs.click(page, page.get_by_role('button', name=re.compile(r'Add position$')))
                     runs.click(page, page.get_by_role('dialog').get_by_text('Existing holding', exact=True))
-                    runs.click(page, page.get_by_role('button', name='Enter manually', exact=True))
+                    runs.click(page, page.get_by_role('button', name='No match? Enter investment details', exact=True))
                     # Each changed field commits on blur/Enter and can rebuild
                     # the dialog. Acknowledge that run before the next edit/save.
                     runs.commit_text(page, page.get_by_role('textbox', name='Instrument name', exact=True),

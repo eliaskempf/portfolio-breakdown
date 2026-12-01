@@ -145,7 +145,8 @@ investment and enter trade date, quantity, unit price, currency and fees.
 **Save purchase** saves both the position and its transaction immediately.
 
 To enter a total you already hold, choose **Existing holding**. Search and select
-the correct listing, checking its exchange and currency, or choose **Enter manually**.
+the listing that matches your statement. If the investment is missing from search,
+choose **No match? Enter investment details** and enter its name. The ticker is optional.
 Enter the quantity you currently hold and its **Holding as of** date. Buy-in cost
 and allocation targets are optional. **Save position** writes to My portfolio; check the saved row and its
 valuation status. A blank price is unknown, not zero. For an asset without a

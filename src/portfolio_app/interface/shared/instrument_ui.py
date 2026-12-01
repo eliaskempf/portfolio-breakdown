@@ -33,7 +33,7 @@ def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Pat
                     error = getattr(provider, "last_error", "")
             except Exception:
                 results = catalog_search(query)
-                error = "Live search is unavailable. Try again or enter the instrument manually."
+                error = "Live search is unavailable. Showing matches from the local catalog."
             if len(cache) >= 40:
                 del cache[next(iter(cache))]
             cache[cache_key] = (monotonic(), results, error)
@@ -52,7 +52,7 @@ def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Pat
     elif error:
         message = error
     elif not groups:
-        message = "No matching investments. Try another name or ticker, or enter the details below."
+        message = "No matching investments. Try another name, ticker or ISIN."
     else:
         message = f"{len(groups)} matching investment" + ("s" if len(groups) != 1 else "")
     sections = render_sections(prefix, 'search_results', 'search_retry', 'search_status', 'search_selection')
@@ -62,7 +62,8 @@ def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Pat
         if error and st.button("Retry search", help='Try the current query again after a provider failure.'):
             cache.pop(cache_key, None)
             st.rerun()
-    sections['search_status'].caption("Offline catalog only in demo mode." if disabled else "Live suggestions appear as you type. Only search text and selected instrument identifiers are sent to market-data providers.")
+    if disabled:
+        sections['search_status'].caption("Searching the offline demo catalog.")
     with sections['search_selection']:
         if selected and isinstance(selected, dict) and normalized_query(str(selected.get("query", ""))) == query:
             listing = next((item for item in results if item.ticker == selected.get("ticker")), None)

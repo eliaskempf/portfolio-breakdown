@@ -85,7 +85,7 @@ def test_optional_stock_view_and_manual_position_entry(tmp_path, sample_data_dir
     assert not app.exception
     assert any('stock-universe percentages unavailable' in item.value for item in app.caption)
     position_action(app, 'Add position')
-    by_label(app.button, 'Enter manually').click().run()
+    by_label(app.button, 'No match? Enter investment details').click().run()
     by_label(app.text_input, 'Instrument name').set_value('Invented physical holding')
     by_label(app.text_input, 'Quantity held (total)').set_value(str(2.5)).run()
     by_label(app.selectbox, 'Instrument type').set_value('physical')

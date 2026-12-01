@@ -17,7 +17,7 @@ def launch_editor(path, action='Add position', *, manual=False):
     ).run()
     position_action(app, action)
     if manual and action == 'Add position':
-        by_label(app.button, 'Enter manually').click().run()
+        by_label(app.button, 'No match? Enter investment details').click().run()
     return app
 
 
@@ -153,13 +153,16 @@ def test_empty_or_failed_search_clears_old_results_and_keeps_manual_form(monkeyp
         search(app, "Nvidia")
         search(app, query)
         assert not any(item.label.startswith("Select ") for item in app.button)
-        assert by_label(app.button, "Enter manually") is not None
-    by_label(app.button, "Enter manually").click().run()
+        assert "leave it blank" in by_label(app.button, "No match? Enter investment details").help
+    by_label(app.button, "No match? Enter investment details").click().run()
+    ticker = by_label(app.text_input, "Ticker")
+    assert ticker.value == "" and not ticker.disabled and "quantity unit" in ticker.help
     by_label(app.text_input, "Instrument name").set_value("Manual example")
     by_label(app.text_input, "Quantity held (total)").set_value("0").run()
     by_label(app.button, "Save position").click().run()
     assert not app.exception
-    assert (tmp_path / "holdings.csv").exists()
+    holding = load_holdings(tmp_path / "holdings.csv").iloc[0]
+    assert holding["name"] == "Manual example" and holding.ticker == ""
 
 
 def test_search_cache_filter_and_stale_selection(monkeypatch, tmp_path):

@@ -614,11 +614,13 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             manual = st.session_state.get(prefix + 'manual_entry', False)
             if search_open and not manual:
                 render_instrument_search(prefix, holdings, path.parent / '.cache' / 'yahoo', disabled=demo, compact=True)
-                if st.button('Enter manually', help='Enter an instrument without using search, including holdings without a live ticker.'):
+                if st.button('No match? Enter investment details',
+                             help='Use the name on your statement. You can enter a ticker yourself or leave it blank.'):
                     st.session_state[prefix + 'manual_entry'] = True
                     st.rerun()
             else:
-                if st.button('Search investments' if manual else 'Change investment', help='Choose another listing; your quantity, costs and allocation draft are retained.'):
+                if st.button('Search investments' if manual else 'Change investment',
+                             help='Choose a price listing. Your quantity, costs and category stay in the form.'):
                     st.session_state[prefix + 'search_open'] = True
                     st.session_state[prefix + 'manual_entry'] = False
                     st.rerun()
@@ -639,8 +641,10 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             if not physical:
                 ticker = ticker_column.text_input('Ticker', value=row.get('ticker', ''),
                     disabled=bool(identity) or not manual_entry, key=prefix + 'ticker',
-                    help='Exchange-qualified symbol used to retrieve prices. Use Change investment to select another listing. '
-                         'For saved holdings, use Connect live prices to review a listing change.')
+                    help=('Enter a ticker to look up online prices. For a manual value, enter the quantity unit, unit price, currency '
+                          'and date under More details.' if manual_entry else
+                          'Symbol used for online prices. Choose a search result to use its ticker. '
+                          'For saved holdings, use Connect live prices to review a listing change.'))
         if physical:
             ticker, isin = '', ''
 

@@ -75,7 +75,7 @@ def test_currency_review_restores_view_filters_and_warns_before_discarding_draft
     select_tab(page, 'Positions')
     page.get_by_role('button', name=re.compile('Add position$')).first.click()
     editor = page.get_by_role('dialog')
-    editor.get_by_role('button', name='Enter manually', exact=True).click()
+    editor.get_by_role('button', name='No match? Enter investment details', exact=True).click()
     name = editor.get_by_role('textbox', name='Instrument name', exact=True)
     name.fill('Invented currency review draft')
     name.press('Tab')

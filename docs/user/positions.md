@@ -71,7 +71,7 @@ position does not create cash balances or deposits.
 
 ## Add or edit an existing holding {#edit}
 
-In **Positions**, choose **Add position → Existing holding**. Search for an
+In **Positions**, choose **Add position → Existing holding**. Search for a
 matching investment and choose **Use this investment**. The button shows the ticker,
 exchange and currency used for its market price. You can use it even if your
 statement leaves out the exchange. Enter the actual trade or buy-in currency separately.
@@ -81,14 +81,16 @@ exact ticker you searched for, a price source you already chose in the draft,
 a single listing already used in your holdings, then a quote in your reporting
 currency. **Other price sources** lets you pick a
 different listing. The same choice is available in **Bulk add purchases**.
-**Enter manually**
-opens identity fields without requiring search. **Change investment** reopens
+If your statement’s investment is missing from the results, choose **No match? Enter investment details**.
+Enter its name and, if known, its price ticker. You can save the holding without a ticker
+and enter a manual unit price, currency, date and quantity unit under **More details**.
+**Change investment** reopens
 search while retaining your quantity, cost and allocation draft. Select an existing
 instrument when recording it in another account so its identity is reused.
 The name and price ticker appear together in one row. You can edit the name;
 a searched ticker is read-only. Use **Change investment** for another listing.
-Saved holdings use **Connect live prices** to review listing changes. Explicit
-manual entry permits typing a ticker. Optional ISIN metadata is retained under
+Saved holdings use **Connect live prices** to review listing changes.
+Optional ISIN metadata is retained under
 **More details**; provider omissions do not prevent ticker-based pricing.
 Names alone do not identify the same security.
 

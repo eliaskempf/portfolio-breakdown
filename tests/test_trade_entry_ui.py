@@ -25,7 +25,7 @@ def test_new_position_defaults_to_purchase_and_saves_trade(tmp_path):
     app = editor(tmp_path)
     assert by_label(app.get('button_group'), 'Entry method').value == 'New purchase'
     assert by_label(app.date_input, 'Trade date').value == date.today()
-    by_label(app.button, 'Enter manually').click().run()
+    by_label(app.button, 'No match? Enter investment details').click().run()
     by_label(app.text_input, 'Instrument name').set_value('Invented simple purchase')
     by_label(app.text_input, 'Quantity bought').set_value('2.5')
     by_label(app.text_input, 'Unit price').set_value('100')
@@ -43,7 +43,7 @@ def test_new_position_defaults_to_purchase_and_saves_trade(tmp_path):
 def test_snapshot_then_new_trade_is_one_save_without_history_review(tmp_path):
     app = editor(tmp_path)
     by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
-    by_label(app.button, 'Enter manually').click().run()
+    by_label(app.button, 'No match? Enter investment details').click().run()
     by_label(app.text_input, 'Instrument name').set_value('Invented starting holding')
     by_label(app.text_input, 'Quantity held (total)').set_value('10')
     by_label(app.text_input, 'Average buy-in per unit (optional)').set_value('90')

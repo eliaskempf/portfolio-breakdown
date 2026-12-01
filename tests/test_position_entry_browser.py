@@ -13,7 +13,7 @@ def add_manually(page, *, purchase=False):
     dialog = page.get_by_role('dialog')
     if not purchase:
         page.streamlit_reruns.click(page, dialog.get_by_text('Existing holding', exact=True))
-    dialog.get_by_role('button', name='Enter manually', exact=True).click()
+    dialog.get_by_role('button', name='No match? Enter investment details', exact=True).click()
     # The amount fields already exist in search mode. Wait for the manual
     # form's completed rerender before opening a dropdown that it would dismiss.
     playwright.expect(dialog.get_by_role('button', name='Search investments', exact=True)).to_be_visible()
