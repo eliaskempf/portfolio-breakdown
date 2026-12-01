@@ -213,14 +213,19 @@ def missing_inputs(view, journal, scope, observations, target):
     return tuple(sorted(missing, key=lambda item: (item.date, item.kind, item.subject)))
 
 
-def render_return_inputs(directory, journal, scope, observations, revision, reasons, key, *, indexed=None):
+def render_return_inputs(directory, journal, scope, observations, revision, reasons, key, *, indexed=None,
+                         offered=None, exclude=()):
     """Open the existing evidence editor beside the metric without leaving its scope."""
     if not reasons:
         return
-    issues = sorted(_dated_inputs(reasons, journal, scope, indexed or observations), key=lambda i: (i.date, i.kind, i.subject))
+    dated = _dated_inputs(reasons, journal, scope, indexed or observations)
+    issues = sorted(dated.difference(exclude), key=lambda i: (i.date, i.kind, i.subject))
+    if offered is not None:
+        offered.update(issues)
     many_reasons = sum(1 for _ in issue_tree(reasons)) > 3
     if not issues and not many_reasons:
-        return False
+        # A sibling metric already offers these repairs; keep the warning itself.
+        return bool(dated)
     label = f'Missing inputs ({len(issues)})' if issues else 'Return details'
     if len(issues) == 1:
         label = 'Add price' if issues[0].kind == 'price' else 'Add exchange rate'

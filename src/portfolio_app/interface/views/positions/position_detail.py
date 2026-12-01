@@ -57,7 +57,7 @@ def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edi
         default='History', required=True, key=view_key, label_visibility='collapsed') or views[0]
     from portfolio_app.performance.position_summary import render_position_summary
     view_guard = partial(_position_view_guard, row.position_id, checked_journal=checked_journal)
-    render_position_summary(row, data_dir, journal, has_history=has_history, demo=demo, input_revisions=input_revisions,
+    headline_repairs = render_position_summary(row, data_dir, journal, has_history=has_history, demo=demo, input_revisions=input_revisions,
                             is_active=view_guard(include_view=False))
     active_class = 'position_active_'+view.replace(' ', '_')
     # Native selection changes in the browser before Python finishes its rerun.
@@ -78,7 +78,7 @@ def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edi
         with body.container():
             with st.container(key=active_class):
                 _render_position_view(view, row, data_dir, journal, has_history, demo=demo, allocation=allocation, funds=funds,
-                                      input_revisions=input_revisions, view_guard=view_guard)
+                                      input_revisions=input_revisions, view_guard=view_guard, headline_repairs=headline_repairs)
                 st.html(f'<span hidden data-position-view-ready="{view}"></span>')
     # Header actions replace this dialog. Mount them after its body so a fast
     # click cannot interrupt the first render while it is still emitting rows.
@@ -108,9 +108,9 @@ def _position_view_guard(position_id, *, include_view=True, checked_journal=None
     return active
 
 
-def _render_position_view(view, row, data_dir, journal, has_history, *, demo, allocation, funds=(), input_revisions, view_guard):
+def _render_position_view(view, row, data_dir, journal, has_history, *, demo, allocation, funds=(), input_revisions, view_guard, headline_repairs=None):
     if view == 'History':
-        _render_history_view(row, data_dir, journal, has_history, demo=demo, allocation=allocation, input_revisions=input_revisions, view_guard=view_guard)
+        _render_history_view(row, data_dir, journal, has_history, demo=demo, allocation=allocation, input_revisions=input_revisions, view_guard=view_guard, headline_repairs=headline_repairs)
         return
     if view == 'Holdings':
         if not has_history:
@@ -125,7 +125,7 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
         from portfolio_app.interface.views.history.history_ui import render_history_results, _key
         from portfolio_app.performance.history_observations import HistoryScope
         render_history_results(data_dir,journal,HistoryScope((row.position_id,)),key=_key(data_dir,row.position_id)+'result_',label='Position value',automatic=not demo,show_summary=False,
-                               is_active=view_guard(), input_revisions=input_revisions)
+                               is_active=view_guard(), input_revisions=input_revisions, headline_repairs=headline_repairs)
         return
     if view == 'Transactions':
         from portfolio_app.interface.views.history.history_ui import render_position_history
@@ -220,14 +220,14 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
         st.caption(row.valuation_note)
 
 
-def _render_history_view(row, data_dir, journal, has_history, *, demo, allocation, input_revisions, view_guard):
+def _render_history_view(row, data_dir, journal, has_history, *, demo, allocation, input_revisions, view_guard, headline_repairs=None):
     from portfolio_app.interface.views.history.history_ui import _visible_records
     book = next((b for b in journal.securities if b.position_id == row.position_id), None)
     from portfolio_app.ledger.security_history import affected_positions, current_records
     related = any(affected_positions(owner, event).intersection({row.position_id})
                   for owner in journal.securities for event in current_records(owner))
     if book is None or not (_visible_records(book) or related):
-        _render_position_view('Price', row, data_dir, journal, has_history, demo=demo, allocation=allocation, input_revisions=input_revisions, view_guard=view_guard)
+        _render_position_view('Price', row, data_dir, journal, has_history, demo=demo, allocation=allocation, input_revisions=input_revisions, view_guard=view_guard, headline_repairs=headline_repairs)
         return
     key = f'position_edit_history_mode_{row.position_id}'
     preference = st.session_state.get('position_history_preferences', {}).get(row.position_id)
@@ -274,5 +274,5 @@ def _render_history_view(row, data_dir, journal, has_history, *, demo, allocatio
         for name in ('Holdings', 'Price'):
             with st.container(key='position_history_'+name):
                 if mode == name:
-                    _render_position_view(mode, row, data_dir, journal, has_history, demo=demo, allocation=allocation, input_revisions=input_revisions, view_guard=view_guard)
+                    _render_position_view(mode, row, data_dir, journal, has_history, demo=demo, allocation=allocation, input_revisions=input_revisions, view_guard=view_guard, headline_repairs=headline_repairs)
                     st.html(f'<span hidden data-position-history-ready="{mode}"></span>')

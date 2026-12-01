@@ -397,3 +397,26 @@ _market_form(root, journal, HistoryScope(('position-0','position-1')), store, re
     assert saved.observations[:-1] == store.observations
     current = [mark for mark in active_observations(saved) if mark.kind == 'price' and mark.subject == 'position-0']
     assert [(mark.replaces, mark.currency, mark.amount) for mark in current] == [('p1', 'EUR', D('9.5'))]
+
+
+def test_metrics_share_only_the_same_dated_repair_and_keep_their_reasons(tmp_path, monkeypatch):
+    from portfolio_app.interface.views.history import history_data_ui
+
+    journal, scope, store, revision = fixture(tmp_path)
+    labels = []
+    def panel(label, **kwargs):
+        labels.append(label)
+        return SimpleNamespace(open=False)
+    monkeypatch.setattr(history_data_ui.st, 'popover', panel)
+    def render(reasons, **kwargs):
+        return history_data_ui.render_return_inputs(tmp_path, journal, scope, store, revision, reasons, 'field_', **kwargs)
+
+    price = 'position-0: missing price on 2024-01-03'
+    fx = 'position-0: missing USD/EUR FX on 2024-01-04'
+    offered = set()
+    assert render((price,), offered=offered) and labels == ['Add price']
+    assert render((price,), exclude=offered) and labels == ['Add price']
+    assert render((price, fx), exclude=offered) and labels[-1] == 'Add exchange rate'
+    assert render((price, 'Unreviewed transactions', 'Negative equity', 'Unknown payment'), exclude=offered)
+    assert labels[-1] == 'Return details'
+    assert render((price,)) and labels[-1] == 'Add price'

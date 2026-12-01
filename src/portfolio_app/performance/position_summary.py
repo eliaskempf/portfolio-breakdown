@@ -24,9 +24,12 @@ def render_position_summary(row, directory, journal, *, has_history, input_revis
     from portfolio_app.performance.performance import is_cash_balance
     balance_only = not has_history and is_cash_balance(row)
 
+    offered_repairs = {}
+
     @st.fragment
     @local_dialog_updates()
     def summary():
+        offered_repairs.clear()
         if is_active is not None and not is_active():
             return
         # The row is the current valuation; the chart never supplies a different
@@ -81,13 +84,16 @@ def render_position_summary(row, directory, journal, *, has_history, input_revis
             third.metric('Annualized return · all history', return_metric(annualized, cash_balance=balance_only), help=return_help)
             if has_history and annualized is None:
                 from portfolio_app.interface.views.history.history_data_ui import render_return_inputs
+                offered_repairs[revision] = set()
                 with third:
                     render_return_inputs(directory, journal, scope, observations, revision,
-                                         full.money_weighted_reasons, 'position_edit_return_'+row.position_id+'_', indexed=calculation.observations)
+                                         full.money_weighted_reasons, 'position_edit_return_'+row.position_id+'_', indexed=calculation.observations,
+                                         offered=offered_repairs[revision])
 
         if has_history and not demo:
             _watch_summary_evidence(directory, stamp, revision, today, is_active)
     summary()
+    return offered_repairs
 
 
 def _watch_summary_evidence(directory, stamp, revision, today, is_active):

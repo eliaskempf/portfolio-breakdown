@@ -1059,8 +1059,8 @@ def render_portfolio_history(directory, prepared, *, label='Portfolio value', pe
         label=label, prepared=prepared, percent=percent, on_toggle_gain=on_toggle_gain, automatic=automatic, input_revisions=input_revisions)
 
 
-def render_history_results(directory, journal, scope, *, key, label='Historical value', prepared=None, percent=False, on_toggle_gain=None, automatic=False, show_summary=True, is_active=None, input_revisions=None):
-    options = dict(key=key, label=label, percent=percent, on_toggle_gain=on_toggle_gain, show_summary=show_summary)
+def render_history_results(directory, journal, scope, *, key, label='Historical value', prepared=None, percent=False, on_toggle_gain=None, automatic=False, show_summary=True, is_active=None, input_revisions=None, headline_repairs=None):
+    options = dict(key=key, label=label, percent=percent, on_toggle_gain=on_toggle_gain, show_summary=show_summary, headline_repairs=headline_repairs)
     if not automatic:
         _render_history_results(directory, journal, scope, prepared=prepared, **options)
         return
@@ -1183,7 +1183,7 @@ def render_history_results(directory, journal, scope, *, key, label='Historical 
         cached['view'], target, key)
 
 
-def _render_history_results(directory, journal, scope, *, key, label='Historical value', prepared=None, percent=False, on_toggle_gain=None, automatic=False, render_status=None, include_inputs=True, show_summary=True):
+def _render_history_results(directory, journal, scope, *, key, label='Historical value', prepared=None, percent=False, on_toggle_gain=None, automatic=False, render_status=None, include_inputs=True, show_summary=True, headline_repairs=None):
     from portfolio_app.interface.shared.currency_display import reporting_currency, money
     from portfolio_app.performance.history_view import PERIODS
     from portfolio_app.interface.shared.number_format import annualized_qualifiers, return_metric
@@ -1236,11 +1236,15 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
         if not show_summary and twr is None:
             with st.container(horizontal=True, vertical_alignment='center'):
                 status = st.empty()
+                # The headline and chart can refresh independently; only share removals
+                # between controls rendered against the same observation revision.
+                offered = headline_repairs.get(revision, ()) if headline_repairs else ()
                 details = render_return_inputs(directory, journal, scope, observations, revision,
-                                               twr_result.time_weighted_reasons, key+'twr_', indexed=indexed)
+                                               twr_result.time_weighted_reasons, key+'twr_', indexed=indexed, exclude=offered)
                 if details or percent:
                     status.caption('TWR unavailable', help=explanation(twr_result.time_weighted_reasons))
         if show_summary:
+            twr_repairs = set()
             cols = st.columns([2,1,1])
             with cols[0].container(key=value_key):
                 st.metric(label, money(total_value), delta=gain_text,
@@ -1254,7 +1258,7 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
             if percent and twr is None:
                 with cols[0]:
                     render_return_inputs(directory, journal, scope, observations, revision,
-                        twr_result.time_weighted_reasons, key+'twr_', indexed=indexed)
+                        twr_result.time_weighted_reasons, key+'twr_', indexed=indexed, offered=twr_repairs)
             from portfolio_app.interface.shared.metric_interactions import toggle_gain_unit
             toggle_gain_unit(percent=percent, on_toggle=on_toggle_gain, container_key=value_key, interaction_key=interaction_key, tooltip=gain_tooltip)
             with cols[1].container(key=key+'hover_capital'):
@@ -1267,7 +1271,7 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
             if full.money_weighted is None:
                 with cols[2]:
                     render_return_inputs(directory, journal, scope, observations, revision,
-                                         full.money_weighted_reasons, key+'annualized_', indexed=indexed)
+                                         full.money_weighted_reasons, key+'annualized_', indexed=indexed, exclude=twr_repairs)
     # Keep sibling paths stable as the chart appears and loading/retry controls
     # change. Streamlit otherwise shows the new caption beside its stale copy
     # until the fragment finishes rendering.
