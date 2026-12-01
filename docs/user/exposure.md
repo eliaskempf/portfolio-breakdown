@@ -1,6 +1,6 @@
 # Exposure and ETFs {#look-through}
 
-Use **Search exposure** in Assets to find a name, ticker or ISIN. Search keeps the selected portfolio denominator. A fund with a saved breakdown also shows its constituents under **Position details → Details → ETF breakdown**.
+Use **Search exposure** in Assets or Companies to find a name, ticker or ISIN. In Companies, a matching ticker or ISIN shows all contributions to that company. Search keeps the selected portfolio denominator. A fund with a saved breakdown also shows its constituents under **Position details → Details → ETF breakdown**.
 
 ## Read direct and indirect exposure {#filters}
 

@@ -90,7 +90,7 @@ def _company_constituents(fund, equity_universe, identity):
             status = ''
             company = constituent.get('analysis_asset_id') or identity(constituent['constituent_id'], constituent['isin'])
             name = constituent.get('analysis_asset_name') or name
-        rows.append((weight, equity, status, company, name))
+        rows.append((weight, equity, status, company, name, constituent.get('ticker', ''), constituent.get('isin', '')))
     return rows
 
 
@@ -123,7 +123,8 @@ def stock_exposure(valued: pd.DataFrame, funds, *, excluded_buckets=(), identiti
             if kind == 'equity':
                 stock_total += value
                 company = position.get('analysis_asset_id') or identity(position['id'], position.get('isin', ''))
-                known.append((*common, company, position.get('analysis_asset_name') or position['name'], value, 'Direct'))
+                known.append((*common, company, position.get('analysis_asset_name') or position['name'], value, 'Direct',
+                              position.get('ticker', ''), position.get('isin', '')))
             else:
                 if declared == 'equity':
                     stock_total += value
@@ -137,7 +138,7 @@ def stock_exposure(valued: pd.DataFrame, funds, *, excluded_buckets=(), identiti
         key = id(fund), equity_universe
         if key not in components:
             components[key] = _company_constituents(fund, equity_universe, identity)
-        for weight, equity, status, company, name in components[key]:
+        for weight, equity, status, company, name, ticker, isin in components[key]:
             amount = value * weight
             if amount == 0:
                 continue
@@ -148,9 +149,9 @@ def stock_exposure(valued: pd.DataFrame, funds, *, excluded_buckets=(), identiti
             if status:
                 unknown.append((*common, name, amount, status))
             else:
-                known.append((*common, company, name, amount, 'ETF-derived'))
+                known.append((*common, company, name, amount, 'ETF-derived', ticker, isin))
     common_columns = ['Source position', 'Source instrument', 'Bucket', 'Account']
-    sources = pd.DataFrame(known, columns=[*common_columns, 'Company ID', 'Company', 'Value', 'Origin'])
+    sources = pd.DataFrame(known, columns=[*common_columns, 'Company ID', 'Company', 'Value', 'Origin', 'Ticker', 'ISIN'])
     unresolved = pd.DataFrame(unknown, columns=[*common_columns, 'Exposure', 'Value', 'Status'] if unknown else None)
     companies = _company_totals(sources, stock_total if complete else None, whole)
     return StockExposure(companies, sources, unresolved, stock_total if complete else None, whole)

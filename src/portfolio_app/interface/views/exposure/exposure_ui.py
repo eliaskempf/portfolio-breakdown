@@ -85,7 +85,7 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
             view = st.session_state.get('exposure_view', 'Assets')
             query = st.text_input('Search exposure', disabled=view == 'Themes & sectors', key='exposure_search',
                 help='Search Assets, Companies or Geography. Source filters apply to every view.',
-                placeholder={'Assets': 'Asset, ticker or ISIN…', 'Companies': 'Company name…',
+                placeholder={'Assets': 'Asset, ticker or ISIN…', 'Companies': 'Company, ticker or ISIN…',
                              'Geography': 'Region, country, asset or ticker…'}.get(view, 'Search…'))
         with breakdown_col, st.container(key='tour_etf_breakdown'):
             lookthrough = render_etf_toggle(data_dir, futures=unified and holdings.instrument_type.eq('future').any())

@@ -37,6 +37,39 @@ def test_exposure_view_remains_selected_and_search_matches_its_scope(exposure_pa
     playwright.expect(search).to_be_enabled()
 
 
+def test_company_search_by_ticker_keeps_direct_and_fund_sources(exposure_page):
+    page, directory = exposure_page
+    holdings = directory / 'holdings.csv'
+    lines = holdings.read_text().splitlines()
+    holdings.write_text('\n'.join([lines[0] + ',instrument_type,isin', lines[1] + ',etf,',
+        lines[2] + ',etf,', lines[3] + ',equity,ZZ0000000002']) + '\n')
+    (directory / 'etfs' / 'invented.csv').write_text(
+        'constituent_id,name,ticker,isin,weight,instrument_type\n'
+        'c,Invented Satellite,EXAMPLE-ALT,ZZ0000000002,0.5,equity\n')
+    page.reload()
+    select_tab(page, 'Exposure')
+    search = page.get_by_role('textbox', name='Search exposure')
+    search.fill('SYNTH-C')
+    search.press('Enter')
+    page.get_by_role('radio', name='Companies', exact=True).click()
+    results = page.locator('.st-key-exposure_results')
+    total = results.get_by_test_id('stDataFrame').first.locator('canvas table tbody tr').first
+    playwright.expect(total).to_contain_text('Invented Satellite')
+    page.get_by_text('Company exposure by source', exact=True).click()
+    sources = results.get_by_test_id('stDataFrame').last.locator('canvas table tbody')
+    for term in ('example-alt', 'ZZ0000000002'):
+        search.fill(term)
+        search.press('Enter')
+        settle(page)
+        playwright.expect(total).to_contain_text('Invented Satellite')
+        playwright.expect(sources).to_contain_text('ETF-derived')
+        playwright.expect(sources).to_contain_text('Direct')
+        assert total.locator('td').all_text_contents()[1:4] == ['80', '100', '180']
+    search.fill('SYNTH-A')
+    search.press('Enter')
+    playwright.expect(page.get_by_text('No companies match this search.', exact=True)).to_be_visible()
+
+
 @pytest.mark.parametrize('ux_page', ['count_app_runs'], indirect=True)
 def test_read_only_asset_dialog_reuses_parent_until_fund_evidence_changes(exposure_page):
     from browser_support import settle

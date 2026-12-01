@@ -2,6 +2,7 @@
 
 import streamlit as st
 
+from portfolio_app.exposure.exposure_tables import asset_search_mask
 from portfolio_app.exposure.exposure_workspace import analytical_signature
 from portfolio_app.exposure.stock_exposure import load_company_identities, stock_exposure
 from portfolio_app.interface.shared.company_tables import render_company_sources, render_company_totals
@@ -37,7 +38,10 @@ def render_stock_exposure(valued, funds, data_dir, *, query='', allocation=None,
     if query:
         names = companies.Company.str.contains(query, case=False, regex=False, na=False)
         security_ids = companies['Company ID'].str.extract(r'(?:^|:)([A-Za-z]{2}[A-Za-z0-9]{9}[0-9])$', expand=False)
-        companies = companies.loc[names | security_ids.str.contains(query, case=False, regex=False, na=False)]
+        sources = result.sources
+        matching_securities = sources.loc[asset_search_mask(sources['ISIN'], sources['Ticker'], query), 'Company ID']
+        companies = companies.loc[names | companies['Company ID'].isin(matching_securities)
+                                  | security_ids.str.contains(query, case=False, regex=False, na=False)]
     if companies.empty:
         st.info('No companies match this search.' if query else 'No identified companies in the selected holdings.')
     else:
