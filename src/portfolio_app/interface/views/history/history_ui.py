@@ -708,6 +708,11 @@ def _complete_cost_fx(directory, costs, target, historical, key):
                 st.rerun()
 
 
+def _charge_label(label, currency_key, default_currency, trade_currency):
+    charge_currency = st.session_state.get(currency_key, default_currency).strip().upper()
+    return f'{label} ({charge_currency})' if charge_currency and charge_currency != trade_currency else label
+
+
 def _add_transaction(directory, journal, revision, snapshot, book, key):
     key += 'new_'
     st.markdown('**Add transaction**')
@@ -730,7 +735,8 @@ def _add_transaction(directory, journal, revision, snapshot, book, key):
     total_label = 'Total paid (including fees)' if kind == 'buy' else 'Total received (after fees)'
     amount_mode = left.selectbox('Amount entry', ['Unit price','Trade value (excluding fees)',total_label], key=key+'amount_mode') if kind in ('buy','sell') else 'Amount'
     amount = right.text_input(amount_mode, key=key+'amount') if kind != 'split' else ''
-    fee = st.text_input('Fees', placeholder='0 if none; blank if unknown',
+    fee_label = _charge_label('Fees', key+'fee_currency', '', currency)
+    fee = st.text_input(fee_label, placeholder='0 if none; blank if unknown',
         help='Enter the total transaction fees. For a total paid or received, these fees are already included and will not be counted twice. In the transaction currency unless specified below.', key=key+'fee')
     with st.expander('Different fee currency or settlement date'):
         left, right = st.columns(2)
@@ -825,11 +831,13 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
     charges = event.charges or ((Charge(Decimal(0) if event.charges_known else None, event.currency),) if event.currency and event.kind in ('buy','sell','distribution') else ())
     for index, charge in enumerate(charges):
         suffix = str(index)
-        fee = st.text_input('Fees' if len(charges) == 1 and charge.kind == 'fee' else f'{charge.kind.title()} {index+1}',
+        currency_key = key+'fee_currency_'+suffix
+        label = 'Fees' if len(charges) == 1 and charge.kind == 'fee' else f'{charge.kind.title()} {index+1}'
+        fee = st.text_input(_charge_label(label, currency_key, charge.currency, currency),
             value=str(charge.amount) if charge.amount is not None else '', placeholder='0 if none; blank if unknown', key=key+'fee_'+suffix)
         with st.expander('Fee currency and date' if len(charges) == 1 else f'{charge.kind.title()} {index+1} details'):
             left, right = st.columns(2)
-            fee_currency = left.text_input('Fee currency', value=charge.currency, key=key+'fee_currency_'+suffix).upper()
+            fee_currency = left.text_input('Fee currency', value=charge.currency, key=currency_key).upper()
             fee_date = right.date_input('Fee date', value=date.fromisoformat(charge.date) if charge.date else None,
                 max_value=date.today(), key=key+'fee_date_'+suffix,
                 help='Leave empty to use the transaction date.')

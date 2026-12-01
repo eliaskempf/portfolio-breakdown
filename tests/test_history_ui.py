@@ -198,7 +198,7 @@ def test_manual_fee_defaults_follow_trade_and_explicit_details_survive_edits(tmp
     label(app.text_input, 'Currency').set_value('USD').run()
     label(app.text_input, 'Quantity').set_value('1').run()
     label(app.text_input, 'Unit price').set_value('10').run()
-    label(app.text_input, 'Fees').set_value('1').run()
+    label(app.text_input, 'Fees (GBP)' if explicit_fee else 'Fees').set_value('1').run()
     label(app.button, 'Save transaction').click().run()
     assert not app.exception
     event = load_journal(tmp_path)[0].securities[0].records[-1]
@@ -207,6 +207,11 @@ def test_manual_fee_defaults_follow_trade_and_explicit_details_survive_edits(tmp
     assert event.charges == (expected,)
 
     open_transaction_editor(app, tmp_path)
+    assert label(app.text_input, 'Fees (GBP)' if explicit_fee else 'Fees').value == '1'
+    if explicit_fee:
+        label(app.text_input, 'Fee currency').set_value('EUR').run()
+        assert label(app.text_input, 'Fees (EUR)').value == '1'
+        label(app.text_input, 'Fee currency').set_value('GBP').run()
     label(app.date_input, 'Transaction date').set_value(date(2024, 2, 2)).run()
     label(app.button, 'Save changes').click().run()
     assert not app.exception
