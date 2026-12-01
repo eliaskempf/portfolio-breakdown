@@ -35,6 +35,9 @@ def test_position_types_fit_and_future_is_selectable(ux_page):
     instrument = dialog.get_by_role('combobox', name='Existing instrument')
     future = dialog.get_by_role('radio', name='Future', exact=True)
     playwright.expect(instrument).to_be_visible()
+    for control, explanation in [('Position type', 'for stocks, ETFs'), ('Entry method', 'total units you held on a date')]:
+        dialog.get_by_role('button', name=f'Help for {control}', exact=True).focus()
+        playwright.expect(page.get_by_role('tooltip').filter(has_text=explanation)).to_be_visible()
     picker = dialog.locator('.st-key-position_edit_instrument')
     sizes = {}
     for width in (1440, 880, 620, 390):

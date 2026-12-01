@@ -530,8 +530,9 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         row = {column: row.get(column, "") for column in ("id", "name", "ticker", "isin", "instrument_type", "exposure_kind", "quantity_unit", "short_name", "price_source")}
     physical = is_unit_based_physical(row)
     if not editing and not identity:
-        entry = chooser.segmented_control('Position type', ['Listed investment', 'Cash account', 'Physical asset', 'Future'], help='Choose the kind of position to add.', required=True, default='Listed investment',
-                                     key='position_edit_fields_entry_kind', wrap=True) or 'Listed investment'
+        entry = chooser.segmented_control('Position type', ['Listed investment', 'Cash account', 'Physical asset', 'Future'], required=True,
+            default='Listed investment', key='position_edit_fields_entry_kind', wrap=True,
+            help='Use Listed investment for stocks, ETFs, ETCs or crypto. Use Physical asset for items you hold directly, such as gold coins.') or 'Listed investment'
         if entry == 'Cash account':
             from portfolio_app.interface.views.positions.bank_account_ui import render_bank_form
             render_bank_form(path.parent, snapshot, allocation, valued)
@@ -544,7 +545,8 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
     if not editing:
         purchase = st.segmented_control('Entry method', ['New purchase', 'Existing holding'],
             required=True, default='Existing holding' if st.session_state.get('onboarding_step') == 'position' else 'New purchase',
-            key='position_edit_fields_entry_mode') != 'Existing holding'
+            key='position_edit_fields_entry_mode',
+            help='New purchase records a dated trade with a unit price and fees. Existing holding records the total units you held on a date. Its buy-in is optional.') != 'Existing holding'
     if purchase and identity:
         destinations = holdings.loc[holdings.id.eq(identity)]
         bucket_names = category_labels(allocation) if allocation else {}
@@ -610,7 +612,6 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
     with sections['fields']:
         if st.session_state.get('onboarding_step') == 'position':
             st.caption('2 of 2 · Add your first position')
-            st.write('Choose what you own, enter the quantity, and select its category. Buy-in and target details can wait.')
         price_source = row.get('price_source', '')
         manual_entry = st.session_state.get(prefix + 'manual_entry', False)
         name = st.session_state.get(prefix + 'name', row.get('name', ''))

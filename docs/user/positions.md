@@ -44,7 +44,7 @@ enter the actual interest and transfers when they occur.
 
 ## Record a purchase {#purchases-single}
 
-In **Positions → Add position**, **New purchase** is selected by default.
+Choose **Listed investment** to add a stock or ETF. **Positions → Add position** defaults to **New purchase**. Guided setup starts with **Existing holding** so you can enter your balance as of a date.
 Choose the investment, enter its trade date, quantity bought, unit price, trade
 currency and fees, then choose **Save purchase**. The total paid includes fees
 once. Saving creates the position and its applied buy transaction together;
