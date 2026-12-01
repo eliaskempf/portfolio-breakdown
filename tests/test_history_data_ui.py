@@ -363,3 +363,37 @@ def test_missing_exact_marks_fall_back_to_the_scoped_contract_currency():
     reasons = [f'{identity}: missing exact-contract mark on 2024-01-02' for identity in (position.id, contract.id)]
     tasks = missing_inputs(view(*reasons), journal, HistoryScope(accounts=(account.id,)), ObservationStore(), 'EUR')
     assert {(t.subject, t.currency) for t in tasks} == {(position.id, 'GBP'), (contract.id, 'GBP')}
+
+
+def test_correcting_native_price_currency_preserves_one_price_and_requires_a_new_amount(tmp_path):
+    from portfolio_app.ledger.account_journal import save_journal
+    journal, _, store, _ = fixture(tmp_path)
+    save_journal(tmp_path, journal, None)
+    app = AppTest.from_string(f"""
+from pathlib import Path
+from portfolio_app.performance.history_observations import load_observations, HistoryScope
+from portfolio_app.interface.views.history.history_data_ui import _market_form
+from portfolio_app.ledger.account_journal import load_journal
+root = Path({str(tmp_path)!r})
+journal, _ = load_journal(root)
+store, revision = load_observations(root)
+_market_form(root, journal, HistoryScope(('position-0','position-1')), store, revision, {{'position-0':'First', 'position-1':'Second'}}, 'EUR', 'currency_', end='2024-01-01')
+""").run()
+    def field(name):
+        return next(widget for widget in app.text_input if widget.label == name)
+    field('Price (USD)').set_value('10.5').run()
+    app.selectbox[0].select('position-1').run()
+    assert field('Price (GBP)').value == ''
+    app.selectbox[0].select('position-0').run()
+    assert field('Price (USD)').value == ''
+    field('Price (USD)').set_value('10.5').run()
+    field('Price currency').set_value('EUR').run()
+    assert field('Price (EUR)').value == ''
+    assert any('Saved: $10.00' in caption.value for caption in app.caption)
+    field('Price (EUR)').set_value('9.5').run()
+    next(button for button in app.button if button.label == 'Replace saved value').click().run()
+    assert not app.exception
+    saved, _ = load_observations(tmp_path)
+    assert saved.observations[:-1] == store.observations
+    current = [mark for mark in active_observations(saved) if mark.kind == 'price' and mark.subject == 'position-0']
+    assert [(mark.replaces, mark.currency, mark.amount) for mark in current] == [('p1', 'EUR', D('9.5'))]

@@ -266,8 +266,23 @@ def scoped_observations(journal, scope, observations, target):
                  or o.kind == 'fx' and o.currency in currencies and o.target in currencies)
 
 
+def _previous_for_edit(observations, key):
+    kind, subject, stamp, currency, target, side, boundary = key
+    active = active_observations(observations)
+    exact = next((row for row in active if row.key == key), None)
+    if exact or kind != 'price':
+        return exact
+    # Personal valuation consumes one closing price in its native denomination.
+    # A corrected price currency must supersede the old mark for that date.
+    prices = [row for row in active if row.kind == 'price' and row.subject == subject
+              and row.date == stamp and row.side == side and row.boundary == boundary]
+    if len(prices) > 1:
+        raise DataError('Multiple prices exist on this date. Enter the currency of the saved price to correct.')
+    return prices[0] if prices else None
+
+
 def save_manual_observation(directory, observations, revision, observation, *, replace_existing=False, provenance=None):
-    previous = next((o for o in active_observations(observations) if o.key == observation.key), None)
+    previous = _previous_for_edit(observations, observation.key)
     if previous and not replace_existing:
         raise DataError('A value is already saved for this date. Use Replace saved value to correct it.')
     if previous:
@@ -300,16 +315,22 @@ def _amount(text):
 def _save_form(directory, observations, revision, *, kind, subject, stamp, currency,
                target='', side='close', boundary='', key):
     existing_key = (kind, subject, stamp, currency, target, side, boundary)
-    previous = next((o for o in active_observations(observations) if o.key == existing_key), None)
+    try:
+        previous = _previous_for_edit(observations, existing_key)
+    except DataError as exc:
+        st.caption(str(exc))
+        return
     label = f'1 {currency} equals ({target})' if kind == 'fx' else f'{"Price" if kind == "price" else "Total value"} ({currency or "currency required"})'
-    amount = st.text_input(label, key=key+'amount')
+    # A pending edit belongs to one mark and the exact saved version the user saw.
+    identity = sha256(repr((existing_key, previous.id if previous else None)).encode()).hexdigest()[:16]
+    input_key = key + 'observation_' + identity + '_'
+    amount = st.text_input(label, key=input_key+'amount')
     if previous:
         formatted = str(previous.amount) if kind == 'fx' else format_money(previous.amount, previous.currency)
         st.caption(f'Saved: {formatted} · The original stays in the correction history.')
     provenance = None
     if kind == 'price':
-        identity = previous.id if previous else sha256(repr(existing_key).encode()).hexdigest()[:16]
-        provenance_key = key+'provenance_'+identity+'_'
+        provenance_key = input_key+'provenance_'
         with st.expander('Quote provenance'):
             source = previous.source.removeprefix('manual: ') if previous else 'manual'
             source = st.text_input('Source', value=source, key=provenance_key+'source',
@@ -322,7 +343,7 @@ def _save_form(directory, observations, revision, *, kind, subject, stamp, curre
                 help='Optional exchange timezone, such as America/New_York. These details are supplied by you and are not automatically verified.')
             provenance = dict(source=source.strip() or 'manual', listing=listing.strip(),
                               calendar=calendar.strip(), exchange_timezone=zone.strip())
-    if st.button('Replace saved value' if previous else 'Save value', key=key+'save'):
+    if st.button('Replace saved value' if previous else 'Save value', key=input_key+'save'):
         try:
             observation = Observation(uuid4().hex, kind, subject, stamp, _amount(amount), currency,
                                       target, side, boundary)
@@ -356,7 +377,8 @@ def _market_form(directory, journal, scope, observations, revision, names, targe
         if previous is not None:
             subject = previous.subject
     currency = issue.currency if issue else previous.currency if previous else ''
-    currency = st.text_input('Price currency' if kind == 'price' else 'From currency', value=currency, key=key+'currency').strip().upper()
+    currency_key = key+f'currency_{subject}_{stamp}' if kind == 'price' else key+'currency'
+    currency = st.text_input('Price currency' if kind == 'price' else 'From currency', value=currency, key=currency_key).strip().upper()
     converted = st.text_input('To currency', value=issue.target if issue else target, key=key+'target').strip().upper() if kind == 'fx' else ''
     if kind == 'fx':
         subject = currency+'/'+converted

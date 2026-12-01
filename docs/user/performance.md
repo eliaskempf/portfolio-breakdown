@@ -249,7 +249,10 @@ recovers.
 
 **Correct market data** provides focused forms for missing or incorrect dated
 prices and exchange rates. Known dates, holdings and currencies are preselected;
-only the selected holdings' observations are shown. **Advanced corrections** retains
+only the selected holdings' observations are shown. Changing the holding, date or
+currency starts a fresh amount entry. When correcting a price's denomination,
+**Replace saved value** retains the original quote in its correction history.
+**Advanced corrections** retains
 whole-selection valuations, exact cash-flow boundary values and cash adjustment
 classification. Available prices and FX load automatically; **Retry prices** is
 shown after an unsuccessful refresh. Downloads include accepted exact-contract
