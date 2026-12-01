@@ -566,7 +566,11 @@ def render_source_positions(selected, valued, names, classifications, show_ticke
         columns += ['holdings_confirmed_on']
     if 'quantity_unit' in table and table.quantity_unit.ne('').any():
         columns += ['quantity_unit']
+    manual = table.price_status.eq('manual')
     if st.checkbox("Show price details", key="exposure_show_price_details", help="Quote timestamps, FX status and valuation notes"):
+        if manual.any():
+            saved_dates = table.get('manual_price_date')
+            table.loc[manual, 'price_observed_at'] = saved_dates.loc[manual] if saved_dates is not None else ''
         columns += ["price_status", "price_observed_at", "price_age_hours", "fx_status", "fx_observed_at", "fx_age_hours", "valuation_note"]
     st.dataframe(change_columns(table[columns], percent=["Performance"] if performance_percent else [], points=["Gap (pp)"]), hide_index=True, width="stretch", height="content", column_config={
         "id": None, "name": "Investment", "ticker": "Ticker" if show_tickers else None, "shares": st.column_config.NumberColumn('Quantity', help='Number of held units, including fractional quantities.', format='%.10f'),
@@ -574,6 +578,7 @@ def render_source_positions(selected, valued, names, classifications, show_ticke
         'Target bucket %': st.column_config.NumberColumn('Target (% of category)', help='Desired share of this position’s assigned category.', format='%.2f %%'),
         'holdings_confirmed_on': 'Holdings last confirmed', 'quantity_unit': 'Quantity unit',
         "quote_currency": "Currency", "fx_to_reporting": None,
+        "price_observed_at": "Price observation date",
         "current_value_reporting": st.column_config.NumberColumn("Current value", help='Current quantity multiplied by its price and converted to the portfolio currency where available.', format=money_format()),
         "portfolio_weight": st.column_config.NumberColumn("Selected weight (%)", help='Share of the currently selected exposure, normalized within that selection.', format="%.2f %%"),
         "target_allocation": st.column_config.NumberColumn("Target allocation (% of whole portfolio)", help='Desired position value as a share of the entire portfolio.', format="%.2f %%"),
@@ -584,4 +589,10 @@ def render_source_positions(selected, valued, names, classifications, show_ticke
         "performance_note": st.column_config.TextColumn("Performance details", help='Reasons performance is incomplete or undefined, such as missing purchase cost or currency.'),
     } | {f"classification:{name}": (badge_column("Labels", taxonomy_colors(classifications, name)) if name == "labels" else
                                     "AI theme" if name == "ai" else name.replace("_", " ").title()) for name in names} | performance_column_config(percent=performance_percent))
-    st.caption("Latest available daily close · Prices may be delayed")
+    if manual.any():
+        note = 'Manual valuations use their saved unit price and date.'
+        if (~manual & table.price_observed_at.ne('')).any():
+            note += ' Provider prices use the latest available close and may be delayed.'
+        st.caption(note)
+    else:
+        st.caption("Latest available daily close · Prices may be delayed")

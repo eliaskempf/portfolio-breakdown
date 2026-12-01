@@ -118,6 +118,7 @@ restores provider pricing. Instrument type and underlying exposure are distinct:
 an ETF may hold equity, non-equity or an unknown mixture.
 
 Open a position’s **Details** to see its quantity, market price and quote date.
+A manual or imported snapshot unit price shows its recorded valuation date.
 For a foreign quote, the exchange rate is expressed in portfolio-currency units
 per unit of quote currency, with its own observation date when available.
 Multiplying quantity, market price and that rate gives the position value.

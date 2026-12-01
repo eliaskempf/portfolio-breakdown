@@ -151,9 +151,16 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
     from portfolio_app.performance.performance import is_cash_balance
     quote_currency = row.get('quote_currency')
     target = row.get('reporting_currency') or reporting_currency()
+    manual = row.get('price_status') == 'manual'
+    if manual:
+        price_label = 'Snapshot unit price' if row.get('import_source') == 'snapshot' else 'Manual unit price'
+        date_label, observed = 'Valuation date', row.get('manual_price_date')
+    else:
+        price_label = 'Market price'
+        date_label, observed = 'Quote date', row.get('price_observed_at')
     details = {'Quantity': f"{row.shares:g} {row.get('quantity_unit') or 'units'}",
-               'Market price': money(row.get('current_price'), currency=quote_currency or ''),
-               'Quote date': row.get('price_observed_at') or '—'}
+               price_label: money(row.get('current_price'), currency=quote_currency or ''),
+               date_label: observed if pd.notna(observed) and observed else '—'}
     if isinstance(quote_currency, str) and quote_currency and quote_currency != target:
         rate = row.get('fx_to_reporting')
         details[f'Exchange rate ({target} per {quote_currency})'] = f'{rate:.12g}' if pd.notna(rate) else 'Unavailable'

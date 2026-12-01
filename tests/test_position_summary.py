@@ -351,3 +351,28 @@ render_position_detail(position_performance(valued).iloc[0], root, demo=True)
         assert details['Exchange rate (EUR per GBP)'] == 'Unavailable'
         assert 'Exchange rate date' not in details.index
         assert any(caption.value == 'Missing GBP/EUR exchange rate' for caption in app.caption)
+
+
+@pytest.mark.parametrize('source,label', [('', 'Manual unit price'), ('snapshot', 'Snapshot unit price')])
+def test_position_details_use_the_recorded_date_for_manual_prices(tmp_path, source, label):
+    (tmp_path/'prices.json').write_text('{"prices": {}, "fx": {}}')
+    (tmp_path/'holdings.csv').write_text(
+        'id,name,ticker,shares,quantity_unit,manual_price,manual_price_date,manual_price_currency,import_source\n'
+        f'invented,Invented Loom,TEST-LOOM,2,pieces,275,2026-03-08,EUR,{source}\n')
+    app = AppTest.from_string(f"""
+from pathlib import Path
+from portfolio_app.interface.views.positions.position_detail import render_position_detail
+from portfolio_app.market.prices import PriceService, StaticProvider
+from portfolio_app.portfolio.positions import read_snapshot
+from portfolio_app.portfolio.valuation import value_holdings
+from portfolio_app.performance.performance import position_performance
+root = Path({str(tmp_path)!r})
+valued = value_holdings(read_snapshot(root/'holdings.csv').holdings, PriceService(StaticProvider(root/'prices.json')))
+render_position_detail(position_performance(valued).iloc[0], root, demo=True)
+""").run()
+    by_label(app.get('button_group'), 'Position detail view').set_value('Details').run()
+    assert not app.exception
+    details = app.dataframe[0].value.set_index('Position').Details
+    assert details[label] == '€275.00'
+    assert details['Valuation date'] == '2026-03-08'
+    assert 'Market price' not in details and 'Quote date' not in details
