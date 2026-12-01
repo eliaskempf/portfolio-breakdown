@@ -63,6 +63,20 @@ def test_monitoring_navigation_retains_drafts_without_reassigning_buttons():
     assert set(retained_inputs(saved, returning=tuple(saved))) == {'main_tabs', 'monitoring_browse_symbol'}
 
 
+def test_monitoring_browse_draft_survives_sibling_views_and_clears_on_workspace_switch():
+    saved = dict(main_tabs='Monitoring', monitoring_view='Browse', monitoring_browse_holding='INVENTED',
+                 monitoring_browse_threshold=-3., monitoring_browse_save=False, monitoring_browse_refresh=False)
+    assert not list(retained_inputs(saved))
+    fields = {'monitoring_browse_holding', 'monitoring_browse_threshold'}
+    for view in ('Tracked rules', 'Account alerts', 'History'):
+        saved['monitoring_view'] = view
+        assert set(retained_inputs(saved)) == fields
+    saved['monitoring_view'] = 'Browse'
+    assert set(retained_inputs(saved, returning=fields)) == fields
+    transition(saved, 'workspace')
+    assert not saved
+
+
 def test_remount_is_restored_until_view_dispatch_completes(monkeypatch):
     from types import SimpleNamespace
     from portfolio_app.interface.shared import view_state

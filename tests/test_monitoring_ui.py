@@ -120,6 +120,26 @@ def test_browse_save_edit_pause_delete_and_recorded_history(tmp_path):
     assert 'Check all rules now' not in [button.label for button in app.button]
 
 
+def test_new_asset_request_and_removed_holding_clear_previous_condition(tmp_path):
+    app = launch(tmp_path)
+    by_label(app.number_input, 'Distance from SMA trigger (%)').set_value(-4.).run()
+    app.session_state['monitoring_seed_symbol'] = 'SYNTHETIC-NEW'
+    app.run()
+    assert by_label(app.text_input, 'Provider ticker').value == 'SYNTHETIC-NEW'
+    assert by_label(app.number_input, 'Distance from SMA trigger (%)').value is None
+
+    key = f"monitoring_browse_{app.session_state['monitoring_browse_id']}_"
+    app.session_state[key+'source'] = 'Portfolio assets'
+    app.session_state[key+'holding'] = 'SYNTHETIC-REMOVED'
+    app.session_state[key+'threshold'] = -4.
+    app.run()
+    assert not app.exception
+    assert by_label(app.selectbox, 'Portfolio asset').value == 'INVENTED'
+    assert by_label(app.number_input, 'Distance from SMA trigger (%)').value is None
+    assert by_label(app.button, 'Track rule').disabled
+    assert any('no longer held' in message.value for message in app.info)
+
+
 def test_msci_has_no_intraday_option_and_account_limits_require_input(tmp_path):
     app=launch(tmp_path)
     app.session_state['monitoring_seed_symbol']='MSCI:990100:NETR:EUR'

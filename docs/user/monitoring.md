@@ -15,9 +15,11 @@ tickers of currently held assets, excluding cash, derivatives and zero holdings.
 **Provider ticker** accepts an exact Yahoo Finance symbol for other instruments.
 Compare completed closes with an SMA and your trigger/approaching boundaries,
 then name the rule and choose **Track rule** in the save row above the chart.
+You can leave Browse to check another rule and return to your draft in the same
+workspace. After you track it, Browse opens a fresh preview.
 **Tracked rules** provides details, editing,
-pause/resume and deletion. Position details offer **Track this asset**; account
-and collateral views offer **Create account alert**.
+pause/resume and deletion. **Track** in position details starts a fresh preview for
+that asset. Account and collateral views offer **Create account alert**.
 
 For an offline introduction, choose **App menu → Help → Take the tour** and use the chapter
 shortcuts to reach Monitoring. Its trend, saved rule, triggered alert and

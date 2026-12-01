@@ -18,7 +18,8 @@ def _require_tour(directory):
 def prepare_step(directory, view):
     _require_tour(directory)
     st.session_state['monitoring_view'] = 'Browse' if view in {'Browse', 'Configure'} else 'Tracked rules'
-    st.session_state['monitoring_browse_threshold'] = 10. if view == 'Configure' else None
+    from portfolio_app.interface.views.monitoring.monitoring_ui import browse_draft_key
+    st.session_state[browse_draft_key()+'threshold'] = 10. if view == 'Configure' else None
     if view in {'Tracked rules', 'Alert'}:
         doc, _ = load_monitoring(directory)
         if not any(r['id'] == RULE_ID for r in doc['rules']):

@@ -181,15 +181,33 @@ def _update_suggested_name(name_key, suggestion_key, suggestion):
     st.session_state[suggestion_key] = suggestion
 
 
+def browse_draft_key():
+    # A new draft needs new widget identities on both the server and the browser.
+    if 'monitoring_browse_id' not in st.session_state:
+        st.session_state['monitoring_browse_id'] = uuid4().hex
+    return 'monitoring_browse_' + st.session_state['monitoring_browse_id'] + '_'
+
+
+def _clear_browse_draft():
+    for key in list(st.session_state):
+        if key.startswith('monitoring_browse_'):
+            del st.session_state[key]
+
+
 def _browse(directory, holdings, *, demo=False, existing=None):
     from portfolio_app.monitoring.monitoring_catalog import BENCHMARKS, KNOWN_REFERENCES, portfolio_instruments
-    key = 'monitoring_edit_'+existing.id+'_'+str(existing.revision)+'_' if existing else 'monitoring_browse_'
+    key = 'monitoring_edit_'+existing.id+'_'+str(existing.revision)+'_' if existing else browse_draft_key()
     if existing:
         symbol, name = existing.series.symbol, existing.series.name
         st.markdown(f'**Edit {existing.name}**')
     else:
         holdings_choices = portfolio_instruments(holdings)
         seed = st.session_state.pop('monitoring_seed_symbol', '')
+        stale_holding = (st.session_state.get(key+'source') == 'Portfolio assets' and key+'holding' in st.session_state
+                         and st.session_state[key+'holding'] not in holdings_choices)
+        if seed or stale_holding:
+            _clear_browse_draft()
+            key = browse_draft_key()
         if seed:
             st.session_state[key+'source'] = 'Portfolio assets' if seed in holdings_choices else 'Market indices' if seed in BENCHMARKS else 'Provider ticker'
             if seed in holdings_choices:
@@ -199,6 +217,10 @@ def _browse(directory, holdings, *, demo=False, existing=None):
                 st.session_state[key+'index_currency'] = BENCHMARKS[seed].currency
             else:
                 st.session_state[key+'symbol'] = seed
+        elif stale_holding:
+            # A sold or removed asset's condition must not silently target another holding.
+            st.session_state[key+'source'] = 'Portfolio assets'
+            st.info('The selected asset is no longer held. Choose an instrument for a new rule.')
         source = st.segmented_control('Instrument source', ['Market indices','Portfolio assets','Provider ticker'],
             default=None if key+'source' in st.session_state else 'Market indices', required=True, key=key+'source',
             help='Market indices are a fixed set of broad equity benchmarks. Portfolio assets are the unique market tickers of your current nonzero holdings. Provider ticker accepts other instruments.') or 'Market indices'
@@ -292,6 +314,8 @@ def _browse(directory, holdings, *, demo=False, existing=None):
             saved = replace(rule, name=name_input, delivery=delivery, revision=existing.revision+1 if existing else 1,
                             enabled=existing.enabled if existing else True, created_at=utc_now().isoformat())
             save_rule(directory, saved, expected_rule_revision=existing.revision if existing else None)
+            if not existing:
+                _clear_browse_draft()
             st.session_state.pop('monitoring_editing', None)
             open_rule(saved.id)
             service.schedule(refresh=True)

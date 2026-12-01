@@ -69,6 +69,11 @@ def analytics_mounted(key, state):
     return mounted and (control not in {'benchmark', 'years'} or view == 'Risk')
 
 
+def monitoring_mounted(key, state):
+    return state.get('main_tabs') == 'Monitoring' and (
+        not key.startswith('monitoring_browse_') or state.get('monitoring_view', 'Browse') == 'Browse')
+
+
 def exposure_mounted(key, state):
     if not tab('Exposure')(key, state):
         return False
@@ -135,7 +140,7 @@ FEATURES = (
         tour=Keys(predicate=lambda key: key.startswith('personal_history_') and key.endswith('_period'))),
     FeatureState('monitoring', Keys(prefixes=('monitoring_',)),
         inputs=MONITORING_INPUTS,
-        mounted=tab('Monitoring'),
+        mounted=monitoring_mounted,
         tour=MONITORING_INPUTS,
         tour_objects=Keys(names=('monitoring_presented', 'monitoring_editing'))),
     FeatureState('updates', Keys(prefixes=('updates_',)), workspace=False),
