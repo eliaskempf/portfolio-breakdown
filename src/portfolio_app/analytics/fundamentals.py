@@ -88,13 +88,14 @@ def finite(value):
         return None
 
 
-def normalize_info(ticker: str, info: dict, fund_data=None) -> Fundamentals:
+def normalize_info(ticker: str, info: dict, fund_data=None, *, source: str | None = None) -> Fundamentals:
     kind = {'EQUITY': 'equity', 'ETF': 'etf', 'CRYPTOCURRENCY': 'crypto'}.get(info.get('quoteType'), 'unknown')
     allowed = (set(DEFINITIONS) - {'fee', 'fund_assets', 'fund_pe', 'fund_pb'}) if kind == 'equity' else (
         {'distribution_yield', 'fund_assets'} if kind == 'etf' else set())
     metrics = {}
     currency = str(info.get('currency') or '')
-    source = f'https://finance.yahoo.com/quote/{ticker}/'
+    if source is None:
+        source = f'https://finance.yahoo.com/quote/{ticker}/'
     for name in allowed:
         definition = DEFINITIONS[name]
         value = finite(info.get(definition.field))
@@ -151,7 +152,7 @@ class DemoFundamentalsProvider:
                     priceToSalesTrailing12Months=4., marketCap=1e9, currency='EUR',
                     trailingAnnualDividendYield=.02, payoutRatio=.4, revenueGrowth=.1,
                     earningsGrowth=.12, profitMargins=.2, returnOnEquity=.15)
-        return replace(normalize_info(ticker, info), note='Synthetic demo fundamentals')
+        return replace(normalize_info(ticker, info, source='Synthetic demo'), note='Synthetic demo fundamentals')
 
 
 def fee_key(row):

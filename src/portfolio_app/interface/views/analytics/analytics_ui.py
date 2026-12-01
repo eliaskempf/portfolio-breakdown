@@ -65,8 +65,17 @@ def render_sources(snapshots):
                 'Retrieved': snapshot.fetched_at or 'Dated metadata',
                 'Status': snapshot.status, 'Note': metric.note or snapshot.note})
     if records:
-        st.dataframe(pd.DataFrame(records), hide_index=True, width='stretch',
-                     column_config={'Source': st.column_config.LinkColumn('Source')})
+        table = pd.DataFrame(records)
+        links = table.Source.str.startswith(('https://', 'http://'), na=False)
+        columns = {}
+        if links.any():
+            link_column = 'Source'
+            if (table.Source.fillna('').ne('') & ~links).any():
+                link_column = 'Source link'
+                table.insert(table.columns.get_loc('Source') + 1, link_column, table.Source.where(links))
+                table.loc[links, 'Source'] = ''
+            columns[link_column] = st.column_config.LinkColumn(link_column)
+        st.dataframe(table, hide_index=True, width='stretch', column_config=columns)
     st.caption('Missing values are unavailable, not zero. Company ratios and fund-reported ratios use different definitions. '
                'Issuer fee observations are dated; use the position’s Key metrics view to update an annual fee.')
 

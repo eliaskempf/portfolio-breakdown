@@ -21,6 +21,30 @@ def no_live_analytics(monkeypatch):
     assert not calls, 'A demo UI attempted live analytics access'
 
 
+@pytest.mark.parametrize('sources,link_column', [
+    (['Synthetic demo'], None),
+    (['https://example.com/issuer', ''], 'Source'),
+    (['https://example.com/issuer', 'Printed statement'], 'Source link'),
+])
+def test_metric_sources_link_only_web_addresses(monkeypatch, sources, link_column):
+    from portfolio_app.analytics.fundamentals import Fundamentals, Metric
+    from portfolio_app.interface.views.analytics import analytics_ui
+
+    frames = []
+    monkeypatch.setattr(analytics_ui.st, 'dataframe', lambda frame, **options: frames.append((frame, options)))
+    monkeypatch.setattr(analytics_ui.st, 'caption', lambda message: None)
+    snapshots = {source: Fundamentals('INVENTED', metrics={'trailing_pe': Metric(12, source=source)})
+                 for source in sources}
+    analytics_ui.render_sources(snapshots)
+    frame, options = frames[0]
+    assert set(options['column_config']) == ({link_column} if link_column else set())
+    if link_column == 'Source link':
+        assert frame.Source.tolist() == ['', 'Printed statement']
+        assert frame[link_column].dropna().tolist() == ['https://example.com/issuer']
+    else:
+        assert frame.Source.tolist() == sources
+
+
 def test_position_presets_details_and_risk(sample_data_dir):
     app = launch(sample_data_dir)
     activate(app, 'Positions')
