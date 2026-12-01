@@ -62,7 +62,16 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums}td:first-
 .secondary.compact{display:inline-block;margin:0 0 0 6px;vertical-align:baseline}.secondary.compact summary{list-style:none;cursor:pointer}.secondary.compact summary::-webkit-details-marker{display:none}.secondary.compact[open]{display:block;text-align:left;max-width:300px}
 td.positive{color:var(--st-green-text-color,__GAIN_COLOR__)}td.negative{color:var(--st-red-text-color,__LOSS_COLOR__)}
 td button{border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:4px;background:transparent;padding:4px 10px;cursor:pointer}
-button[data-open-row]{display:block;margin-top:4px;min-height:24px;padding:3px 8px;font-size:12px}
+section.with-open-action{container-type:inline-size}
+.with-open-action td:first-child,.with-open-action td:has(+.open-action-cell){white-space:normal}
+.open-action-cell{text-align:right;width:1%}
+button[data-open-row]{min-height:28px;padding:2px 4px;border:0;color:var(--st-link-color,var(--st-primary-color));font-weight:500}
+button[data-open-row]:hover{text-decoration:underline}
+button.compact-open{display:none}
+@container (max-width:56rem){
+  .open-action-cell,.wide-row-name{display:none}
+  button.compact-open{display:inline-block;text-align:left;white-space:normal;width:max-content;max-width:58cqi;padding:2px 0;text-decoration:underline;text-underline-offset:2px}
+}
 button[data-detail-toggle]{border:0;background:transparent;padding:2px 7px;margin-left:4px;line-height:1}
 .hierarchy-label{display:flex;align-items:baseline;gap:4px}.hierarchy-label>span{min-width:0}
 button[data-group-toggle],.group-spacer{flex:0 0 24px;width:24px;padding:3px 0;border:0;text-align:center}
@@ -106,6 +115,8 @@ export default function({parentElement:root,data,setTriggerValue}) {
   const input=root.querySelector('input'), head=root.querySelector('thead tr'), body=root.querySelector('tbody');
   const section=root.querySelector('section'), viewport=root.querySelector('.scroll'), table=root.querySelector('table');
   section.dataset.interactive=String(data.interactive);
+  section.classList.toggle('with-open-action',Boolean(data.openLabel));
+  const hasActions=Boolean(data.editable || data.openLabel);
   section.setAttribute('aria-label',data.title);table.setAttribute('aria-label',data.title);
   viewport.style.maxHeight=data.maxHeight?data.maxHeight+'px':'none';
   viewport.style.overflowY=data.maxHeight?'auto':'';
@@ -133,6 +144,13 @@ export default function({parentElement:root,data,setTriggerValue}) {
     const stale=Boolean(host.closest('[data-stale="true"]'));
     setTriggerValue('open',{id:row.id,action,revision:data.revision,context:data.context,stale});
   };
+  const openButton=(row,label)=>{
+    const button=element('button',label);
+    button.type='button';button.dataset.openRow='true';
+    button.setAttribute('aria-label',row.openLabel || data.openLabel+' for '+row[columns[0].key]);
+    button.onclick=()=>open(row);
+    return button;
+  };
   const groupRows=row=>data.children?.[row.id]||[];
   const expanded=row=>(state.expandedGroups||[]).includes(row.id);
   const toggleGroup=row=>{
@@ -149,7 +167,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
   };
   const detailRow=row=>{
     const tr=element('tr','');tr.className='contract-detail-row';tr.id=detailId(row);
-    const td=element('td','');td.colSpan=columns.length+(data.editable?1:0);
+    const td=element('td','');td.colSpan=columns.length+(hasActions?1:0);
     const details=element('dl','');details.className='contract-details';details.setAttribute('aria-label','Contract details for '+row.name);
     for(const detail of row.details){const item=element('div','');item.append(element('dt',detail.label),element('dd',detail.value));details.appendChild(item);}
     td.appendChild(details);tr.appendChild(td);tr.onclick=()=>open(row);return tr;
@@ -235,7 +253,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
   };
   const previewRow=row=>{
     const outer=element('tr','');outer.className='preview-row';
-    const td=element('td','');td.colSpan=columns.length+(data.editable?1:0);
+    const td=element('td','');td.colSpan=columns.length+(hasActions?1:0);
     const panel=element('section','');panel.className='preview-panel';panel.setAttribute('role','region');
     panel.setAttribute('aria-label','Sources for '+row[columns[0].key]);
     const [more,...sources]=data.previews.assets[row.id];
@@ -357,7 +375,11 @@ export default function({parentElement:root,data,setTriggerValue}) {
       button.onkeydown=event=>{if(event.key==='Escape'){hint.hidePopover();event.stopPropagation();}};
       th.append(button,hint);head.appendChild(th);
     }
-    if(data.editable){const actions=element('th','');actions.scope='col';actions.setAttribute('aria-label','Actions');head.appendChild(actions);}
+    if(hasActions){
+      const actions=element('th','');actions.scope='col';actions.setAttribute('aria-label','Actions');
+      if(!data.editable)actions.className='open-action-cell';
+      head.appendChild(actions);
+    }
     const pages=data.pageSize?Math.max(1,Math.ceil(rows.length/data.pageSize)):1;
     state.page=Math.min(Math.max(0,state.page||0),pages-1);
     const pageRows=data.pageSize?rows.slice(state.page*data.pageSize,(state.page+1)*data.pageSize):rows;
@@ -384,9 +406,9 @@ export default function({parentElement:root,data,setTriggerValue}) {
       for(const column of columns){
         const td=cell(row,column);
         if(data.openLabel && column===columns[0]){
-          const button=element('button',data.openLabel);button.type='button';button.dataset.openRow='true';
-          button.setAttribute('aria-label',row.openLabel || data.openLabel+' for '+row[column.key]);
-          button.onclick=()=>open(row);td.appendChild(button);
+          const name=element('span','');name.className='wide-row-name';name.append(...td.childNodes);
+          const compact=openButton(row,row[column.key]);compact.className='compact-open';
+          td.append(name,compact);
         }
         if(data.children && column===columns[0]){
           const label=element('span','');label.append(...td.childNodes);
@@ -418,9 +440,16 @@ export default function({parentElement:root,data,setTriggerValue}) {
         }
         tr.appendChild(td);
       }
-      if(data.editable){const td=element('td',''),button=element('button','✎');button.type='button';
-      button.setAttribute('aria-label',row.editLabel||'Edit '+String(row.name||row.id));
-      button.title='Edit';button.onclick=()=>open(row,'edit');td.appendChild(button);tr.appendChild(td);}
+      if(hasActions){
+        const td=element('td','');
+        if(data.openLabel)td.appendChild(openButton(row,data.openLabel));
+        if(data.editable){
+          const button=element('button','✎');button.type='button';
+          button.setAttribute('aria-label',row.editLabel||'Edit '+String(row.name||row.id));
+          button.title='Edit';button.onclick=()=>open(row,'edit');td.appendChild(button);
+        }else td.className='open-action-cell';
+        tr.appendChild(td);
+      }
       if(data.previewColumn)updateToggle(tr,row);
       body.appendChild(tr);
       if(row.id===state.detailId && row.details?.length)body.appendChild(detailRow(row));
@@ -438,7 +467,11 @@ export default function({parentElement:root,data,setTriggerValue}) {
   observer.observe(table);root.previewResizeObserver=observer;
   if(!retainRows&&state.focus&&!document.querySelector('[role="dialog"]')){
     const focused=body.querySelector('tr[data-position-id="'+CSS.escape(state.focus)+'"]');
-    (state.focusAction==='preview'?focused?.querySelector('[data-preview-toggle]'):state.focusAction==='disclosure'?focused?.querySelector('[data-detail-toggle]'):data.openLabel?focused?.querySelector('[data-open-row]'):focused)?.focus({preventScroll:true});
+    let target=focused;
+    if(state.focusAction==='preview')target=focused?.querySelector('[data-preview-toggle]');
+    else if(state.focusAction==='disclosure')target=focused?.querySelector('[data-detail-toggle]');
+    else if(data.openLabel && focused)target=Array.from(focused.querySelectorAll('[data-open-row]')).find(button=>button.getClientRects().length);
+    target?.focus({preventScroll:true});
   }
   return ()=>{observer.disconnect();tooltipEvents.abort();hideHints();};
 }

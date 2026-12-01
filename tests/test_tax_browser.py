@@ -54,6 +54,9 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             table = page.get_by_role('table', name='Fund tax estimates')
             alpha_a = table.get_by_role('button', name='Review inputs for Invented Alpha ETF · Invented broker A', exact=True)
             alpha_b = table.get_by_role('button', name='Review inputs for Invented Alpha ETF · Invented broker B', exact=True)
+            playwright.expect(table.get_by_role('columnheader', name='Actions')).to_be_visible()
+            playwright.expect(alpha_b).to_have_text('Review inputs')
+            assert alpha_b.evaluate("b => b.closest('td') === b.closest('tr').lastElementChild")
             table.get_by_role('button', name='Account').click()
             alpha_b.focus()
             alpha_b.press('Enter')
@@ -125,6 +128,13 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             page.get_by_role('tab', name='Taxes', exact=True).click(); settle(page)
             assert page.get_by_role('tab', name='Taxes', exact=True).evaluate('(el) => getComputedStyle(el).color') == 'rgb(84, 112, 198)'
             page.set_viewport_size({'width': 390, 'height': 850})
+            playwright.expect(table.get_by_role('columnheader', name='Actions')).to_have_count(0)
+            playwright.expect(alpha_b).to_have_text('Invented Alpha ETF')
+            assert alpha_b.evaluate('''b => {
+                const view = b.closest('table').parentElement.getBoundingClientRect();
+                const button = b.getBoundingClientRect();
+                return b.closest('td').cellIndex === 0 && button.left >= view.left && button.right <= view.right;
+            }''')
             alpha_b.click()
             playwright.expect(dialog).to_be_visible()
             page.keyboard.press('Escape')

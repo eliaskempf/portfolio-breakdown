@@ -5,7 +5,8 @@ private-investor tax charge. Select a calculation year, broker/accounts and ETFs
 The result includes capital gains tax, solidarity surcharge and optional church
 tax. Results come first; **Filter** selects accounts and funds, **Tax settings**
 contains the allowance and church tax. Choose **Review inputs** on a fund/account
-row to see its evidence or correct its inputs. It does not book transactions or claim to reproduce a
+row to see its evidence or correct its inputs. On a narrow screen, select the
+underlined fund name. The estimate does not book transactions or claim to reproduce a
 bank's tax statement.
 
 Completed years use ownership at 31 December. The current-year forecast keeps
