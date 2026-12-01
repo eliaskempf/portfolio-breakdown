@@ -105,13 +105,30 @@ MONITORING_INPUTS = Keys(names=('monitoring_view', 'monitoring_selected'),
             predicate=lambda key: key.startswith(('monitoring_browse_', 'monitoring_account_', 'monitoring_edit_', 'monitoring_chart_')) and not key.endswith(('_save', '_refresh')))
 
 
+# Transaction commands are button triggers. Restoring even their inactive False
+# value prevents Streamlit from mounting the button when the history reopens.
+_HISTORY_COMMANDS = {
+    'buy', 'sell', 'import_pdf', 'add', 'earlier', 'review_list', 'starting', 'replace',
+    'back', 'review_start', 'keep', 'keep_pending', 'remove_pending', 'legacy_copy',
+    'review', 'review_record_removal',
+}
+
+
+def history_input(key):
+    if not key.startswith('personal_history_'):
+        return False
+    field = key.removeprefix('personal_history_').partition('_')[2]
+    return field not in _HISTORY_COMMANDS and not any(
+        token in field for token in ('save', 'reviewed', 'evidence', 'lots_', 'fetch', 'coverage'))
+
+
 FEATURES = (
     FeatureState('taxes', Keys(prefixes=('tax_',)),
         inputs=Keys(names=('tax_year', 'tax_include_other', 'tax_allowance', 'tax_church'),
                     prefixes=('tax_accounts_', 'tax_funds_', 'tax_review_selected_')),
         mounted=tab('Taxes'), tour=Keys(prefixes=('tax_',))),
     FeatureState('personal history', Keys(prefixes=('personal_history_',)),
-        inputs=Keys(predicate=lambda key: key.startswith('personal_history_') and not any(x in key for x in ('save', 'reviewed', 'evidence', 'lots_', 'fetch', 'coverage', 'class_save'))),
+        inputs=Keys(predicate=history_input),
         mounted=lambda key, state: state.get('position_edit_dialog', False) or (state.get('main_tabs') == 'Overview'
             and state.get('strategic_view') == 'Performance' and not state.get('strategic_historical_open')),
         currency=Keys(prefixes=('personal_history_',)),
