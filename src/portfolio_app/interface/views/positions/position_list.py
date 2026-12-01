@@ -2,6 +2,7 @@
 
 from portfolio_app.interface.shared.currency_display import money_label
 
+from collections import defaultdict
 from hashlib import sha256
 
 import math
@@ -122,7 +123,12 @@ def render_overview_positions(valued, config, *, context, scope, open_position=N
 
 
 def _render_table(rows, columns, *, context, revision, on_open, interactive=True, editable=True, details_column=None, freshness_rows=None):
+    accounts_by_name = defaultdict(set)
     for row in rows:
+        accounts_by_name[row['name']].add(row['account'])
+    for row in rows:
+        if len(accounts_by_name[row['name']]) > 1:
+            row['name_display'] = row['name'] + ' · ' + (row['account'] or 'Unspecified account')
         row['title'] = ' · '.join(value for value in [row['fullName'], row['ticker'], row['isin'], row['account']] if value)
         row['editLabel'] = 'Edit ' + row['name'] + (' · ' + row['account'] if row['account'] else '')
     from portfolio_app.analytics.fundamentals import DEFINITIONS
@@ -137,7 +143,7 @@ def _render_table(rows, columns, *, context, revision, on_open, interactive=True
                               secondary='valuationLabel' if field == 'name' else '',
                               secondary_help='valuationDetail' if field == 'name' else '',
                               secondary_compact='valuationCompact' if field == 'name' else '',
-                              display=field + '_display' if field.startswith('metric_') else '',
+                              display=field + '_display' if field == 'name' or field.startswith('metric_') else '',
                               help={'name': 'Investment name; select a row for position details.',
                                     'quantity': 'Total units or currently open contracts; a futures investment retains its closed-contract history.',
                                     'exposure': 'Signed futures notional in portfolio currency. Exposure is separate from capital value.',

@@ -67,6 +67,8 @@ render_position_editor(path, read_snapshot(path), [], demo=True, embedded=True)
 def test_pencil_after_sort_and_filter_opens_exact_account_and_renames(position_page):
     page, path = position_page
     table = page.get_by_role('table', name='Positions', exact=True)
+    for label in ('Invented <b>Token</b> · First', 'Invented <b>Token</b> · Second', 'Other invented token'):
+        playwright.expect(table.get_by_role('cell', name=label, exact=True)).to_be_visible()
     # Names are plain text, never markup, and identity survives client sorting.
     playwright.expect(table.locator('b')).to_have_count(0)
     table.get_by_role('button', name='Quantity', exact=True).click()
