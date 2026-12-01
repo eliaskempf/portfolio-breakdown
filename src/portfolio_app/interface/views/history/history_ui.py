@@ -51,6 +51,14 @@ def _key(directory, identity):
     return 'personal_history_' + sha256((str(directory.resolve())+identity).encode()).hexdigest()[:12] + '_'
 
 
+def discard_position_history_draft(directory, position_id):
+    """Clear the closing position's transaction screen and its unsaved widgets."""
+    prefix = _key(directory, position_id)
+    for field in list(st.session_state):
+        if field.startswith(prefix):
+            del st.session_state[field]
+
+
 def prepared_history_fingerprint(directory, journal, journal_revision):
     from portfolio_app.ledger.security_history import history_fingerprint
     if journal_revision is None:

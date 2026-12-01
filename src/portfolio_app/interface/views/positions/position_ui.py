@@ -515,12 +515,13 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                 if view == 'Valuation':
                     _edit_physical_valuation(path, snapshot, row)
                     return True
-            from portfolio_app.interface.views.history.history_ui import render_position_history
+            from portfolio_app.interface.views.history.history_ui import discard_position_history_draft, render_position_history
             current = effective_holdings(holdings, history_journal.securities)
             st.caption('Correct acquisition cost on the starting balance or transaction that records it.',
                        help='Add earlier history → Replace balance starts a new tracking interval. Edit categories and targets in Rebalance.')
             render_position_history(path.parent, current.loc[current.position_id == position_id].iloc[0])
-            if st.button('Close position editor', help='Close without saving this transaction.'):
+            if st.button('Close position editor', help='Close without saving this transaction.',
+                         on_click=discard_position_history_draft, args=(path.parent, position_id)):
                 _clear_editor()
                 st.rerun()
             return True

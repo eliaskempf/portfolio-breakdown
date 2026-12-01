@@ -228,10 +228,9 @@ def test_unknown_starting_cost_can_be_inspected_and_cancelled(tmp_path):
         dialog.get_by_role('button', name='Close position editor', exact=True).click()
         playwright.expect(dialog).to_have_count(0)
         page.get_by_role('button', name='Edit Invented', exact=True).click()
-        # Either route may be remembered for the selected holding.
-        playwright.expect(field.or_(opening_row)).to_be_visible()
-        if opening_row.is_visible():
-            opening_row.get_by_role('button').click()
+        playwright.expect(opening_row).to_contain_text('Unknown')
+        playwright.expect(field).to_have_count(0)
+        opening_row.get_by_role('button').click()
         playwright.expect(field).to_have_value('')
         dialog.get_by_role('button', name='Close position editor', exact=True).click()
         playwright.expect(dialog).to_have_count(0)
