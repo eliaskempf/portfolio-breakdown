@@ -47,10 +47,10 @@ def headlines(app):
 def test_personal_headlines_are_identical_across_charts_ranges_and_tabs(tmp_path, estimated):
     app, result = launch(tmp_path, estimated=estimated)
     expected = [('Position value', '€300.00', '+€220.00'), ('Invested capital', '€80.00', ''),
-                ('Annualized return', return_percent(100*result.money_weighted), '')]
+                ('Annualized return · all history', return_percent(100*result.money_weighted), '')]
     assert headlines(app) == expected
     assert ('estimates' in by_label(app.metric, 'Position value').proto.help) == estimated
-    assert ('Estimated return' in by_label(app.metric, 'Annualized return').proto.help) == estimated
+    assert ('Estimated return' in by_label(app.metric, 'Annualized return · all history').proto.help) == estimated
     assert not any(c.value.startswith('Estimated') for c in app.caption)
     by_label(app.get('button_group'), 'History type').set_value('Price').run()
     assert headlines(app) == expected
@@ -121,7 +121,7 @@ def test_recorded_details_reuse_the_validated_ledger_and_observations(tmp_path, 
 def test_summary_only_uses_recorded_cost_and_leaves_annualized_return_unknown(tmp_path):
     app, _ = launch(tmp_path, history=False)
     assert headlines(app) == [('Position value', '€300.00', '+€220.00'),
-        ('Invested capital', '€80.00', ''), ('Annualized return', 'Unavailable', '')]
+        ('Invested capital', '€80.00', ''), ('Annualized return · all history', 'Unavailable', '')]
     assert not any(c.label == 'History type' for c in app.get('button_group'))
     assert any(c.value == 'Unrealized gain only' for c in app.caption)
 
@@ -130,7 +130,7 @@ def test_applied_history_shows_gain_and_return_without_confirmation(tmp_path):
     app, result = launch(tmp_path, complete=False)
     before = headlines(app)
     assert before[0] == ('Position value', '€300.00', '+€220.00')
-    assert before[2] == ('Annualized return', return_percent(100*result.money_weighted), '')
+    assert before[2] == ('Annualized return · all history', return_percent(100*result.money_weighted), '')
     by_label(app.get('button_group'), 'History type').set_value('Price').run()
     assert headlines(app) == before
     assert not any(c.value == 'History not confirmed' for c in app.caption)
@@ -171,7 +171,7 @@ row = position_performance(cash()).iloc[0]
 render_position_summary(row, Path({str(tmp_path)!r}), Journal(), has_history=False, demo=True)
 """).run()
     assert not app.exception
-    assert 'cash balance' in by_label(app.metric, 'Annualized return').proto.help.lower()
+    assert 'cash balance' in by_label(app.metric, 'Annualized return · all history').proto.help.lower()
     assert not app.get('popover')
 
 

@@ -83,7 +83,7 @@ def render_position_summary(row, directory, journal, *, has_history, input_revis
             second.metric('Invested capital', money(capital), help=capital_help)
             if not has_history and row.get('cost_estimated'):
                 second.caption('Estimated cost', help=row.get('cost_note') or 'Acquisition cost uses an estimated conversion.')
-            third.metric('Annualized return', return_metric(annualized, cash_balance=balance_only), help=return_help)
+            third.metric('Annualized return · all history', return_metric(annualized, cash_balance=balance_only), help=return_help)
             if has_history and annualized is None:
                 from portfolio_app.interface.views.history.history_data_ui import render_return_inputs
                 with third:

@@ -159,7 +159,7 @@ explicit choice per position for the session, separately from the editor draft;
 clear these preferences when switching workspaces. Switching history type keeps
 the dialog and selector stable and replaces only the result beneath them.
 Position details keep one shared summary row above the chart selector: Position
-value with supported personal gain, Invested capital, and Annualized return.
+value with supported personal gain, Invested capital, and Annualized return · all history.
 These figures retain their current/all-history basis across tabs, chart types,
 periods and pointer movement. Dated value, capital, total gain and TWR remain in
 chart tooltips; position charts do not rewrite headline cards. Return on cost and

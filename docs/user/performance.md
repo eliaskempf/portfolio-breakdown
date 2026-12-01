@@ -41,7 +41,7 @@ uses the same monetary calculation. ETF look-through does not redefine costs.
 The Overview percentage is cumulative **time-weighted return (TWR)** over the
 supported recorded interval. It neutralizes external contributions and withdrawals
 using daily valuations and the daily cash-flow convention described below. It is not gain divided by remaining cost
-or net capital. **Annualized return** is separately money-weighted
+or net capital. **Annualized return · all history** is separately money-weighted
 (XIRR), reflecting contribution amounts and timing. Neither percentage is inferred
 from a partial monetary subtotal. Position details retain separately labelled
 unrealized gain and cost-based return.
@@ -177,7 +177,7 @@ view for that portfolio. Your selection is restored after a browser refresh or a
 restart. Choose **Performance** to explore recorded history.
 Allocation's percentage gain uses full-history TWR; when unavailable, its tooltip
 explains the missing evidence. Position details share one row above the chart selector: **Position value** with
-personal gain, **Invested capital**, and **Annualized return**. Switching chart type,
+personal gain, **Invested capital**, and **Annualized return · all history**. Switching chart type,
 range or hover does not change these headlines. Dated figures stay in the chart
 tooltip. **Details** contains return on cost and unrealized gain. Without applied
 history, capital is the recorded acquisition cost, gain is unrealized only, and
@@ -236,7 +236,7 @@ their dates. Click the gain badge to toggle between an amount and cumulative
 TWR. The metric name and period appear only in a concise tooltip. Gain beside the value shows the selected-period gain at rest and
 cumulative recorded gain to the hovered date during inspection. Ranges covering
 the entire holding period use total known gain, just like **All**. Leaving the chart
-restores the latest value and selected-period gain. **Annualized return** stays fixed across both period selection and hover; its tooltip gives
+restores the latest value and selected-period gain. **Annualized return · all history** stays fixed across both period selection and hover; its tooltip gives
 the calculation dates. Missing opening data or incomplete full-history coverage
 withholds this return rather than substituting a shorter interval. A quiet note below
 the chart indicates missing valuations; no values are interpolated for the boxes

@@ -76,10 +76,10 @@ def test_fully_liquidated_history_has_shared_gain_without_current_quote(tmp_path
     assert by_label(app.metric,'Portfolio value').value=='€0.00'
     assert '+€22.00' in by_label(app.metric,'Portfolio value').delta
     assert by_label(app.metric,'Invested capital').value=='€-22.00'
-    assert by_label(app.metric,'Annualized return').value!='Unavailable'
+    assert by_label(app.metric,'Annualized return · all history').value!='Unavailable'
     assert xirr_calls
     assert ('estimates' in by_label(app.metric, 'Portfolio value').proto.help) == estimated
-    assert ('Estimated return' in by_label(app.metric, 'Annualized return').proto.help) == estimated
+    assert ('Estimated return' in by_label(app.metric, 'Annualized return · all history').proto.help) == estimated
     assert not any(c.value.startswith('Estimated') for c in app.caption)
     xirr_calls.clear()
     by_label(app.get('button_group'),'Overview view').set_value('Allocation').run()

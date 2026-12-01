@@ -1174,7 +1174,7 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
             with cols[1].container(key=key+'hover_capital'):
                 st.metric('Invested capital', money(capital),
                     help=f'Known opening acquisition cost (account opening equity for cash/debt/futures), plus net external contributions. After sales this is not remaining acquisition cost and can be negative. Snapshot market value separately seeds returns. Current basis as of {known.as_of}; unchanged by chart period.')
-            cols[2].metric('Annualized return', return_metric(None if full.money_weighted is None else 100*full.money_weighted),
+            cols[2].metric('Annualized return · all history', return_metric(None if full.money_weighted is None else 100*full.money_weighted),
                 help=f'All history · {view.all_start} – {view.all_end}. Money-weighted; fixed across periods and hover.'
                     + (f' Annualized from a short interval of {full.days} days.' if full.days < 365 else '')
                     + (' Estimated return: uses supplied estimates in dated flows.' if full.estimated else '')

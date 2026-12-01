@@ -675,7 +675,7 @@ def test_position_details_edit_cancel_and_preserved_filter(ux_page):
     value = dialog.get_by_test_id('stMetric').filter(has=page.get_by_text('Position value', exact=True))
     playwright.expect(value).to_contain_text('-€10.00')
     assert_gain_color(value.get_by_test_id('stMetricDelta'), positive=False)
-    annualized = dialog.get_by_test_id('stMetric').filter(has=page.get_by_text('Annualized return', exact=True))
+    annualized = dialog.get_by_test_id('stMetric').filter(has=page.get_by_text('Annualized return · all history', exact=True))
     playwright.expect(annualized.get_by_test_id('stMetricValue')).to_have_text('Unavailable')
     dialog.get_by_role('radio', name='Details', exact=True).click()
     playwright.expect(dialog.get_by_test_id('stDataFrame').first).to_be_visible()
