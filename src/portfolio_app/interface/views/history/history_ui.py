@@ -797,7 +797,10 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
     st.caption(f'{holding_label(owner)} · {_event_label(event)}')
     if event.kind in ('buy', 'sell'):
         with st.popover('Wrong holding or account?'):
-            st.write('Review removal of the saved trade, then re-enter it in the intended holding with its original date, price and fees.')
+            st.write('Before removal, note the saved trade date, quantity, price or trade value, currency and charges. '
+                     'Re-enter them in the intended holding after removal.')
+            st.write('To preserve a separate settlement date or same-day order, choose **Other transaction** in that '
+                     'holding. Set **Cash settles later** or **Order within date** as needed, then save and review.')
             st.button('Review removal', key=key+'review_record_removal', on_click=_request_removal,
                       args=(key, (identity,), revision))
     from portfolio_app.interface.views.history.transaction_fields_ui import KINDS as NONCASH_KINDS, render_noncash_form

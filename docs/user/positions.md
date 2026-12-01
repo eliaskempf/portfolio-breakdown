@@ -368,7 +368,16 @@ review and application. The list shows the latest version, with pending edits la
 If a buy or sell belongs to another holding or account, open its editor and
 choose **Wrong holding or account? → Review removal**. Check the affected
 holding and any linked cash. **Keep transactions** returns to the list.
-After a successful removal, record the original trade in the intended holding.
+Before removal, note the original trade date, quantity, price or trade value,
+trade currency and charges. After a successful removal, record those details in
+the intended holding. For a separate cash settlement date, a specific same-day
+order or estimated amounts, use **Other transaction**. Under **Different fee
+currency or settlement date**, select **Cash settles later** and enter the
+**Cash settlement date** for the linked account when applicable. Under
+**Transaction details**, copy **Order within date** and **Estimated amounts**
+as needed. Choose **Save transaction**, then **Review against portfolio**.
+An existing cash settlement receipt can block removal. In that case the trade
+stays in place while you review the linked account’s activity.
 
 Money is displayed to two decimal places; the editor and calculations retain the
 full saved precision. Complex starting lots remain available in the advanced editor.

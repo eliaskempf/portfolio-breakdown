@@ -401,6 +401,8 @@ def test_trade_editor_names_account_and_reviews_only_the_saved_record(tmp_path):
     app = launch(tmp_path)
     open_transaction_editor(app, tmp_path)
     assert any('Invented share · Account A' in item.value for item in app.caption)
+    guidance = ' '.join(item.value for item in app.markdown)
+    assert 'Other transaction' in guidance and 'Cash settles later' in guidance and 'Order within date' in guidance
     label(app.text_input, 'Quantity').set_value('9').run()
     label(app.button, 'Review removal').click().run()
     assert not app.exception
