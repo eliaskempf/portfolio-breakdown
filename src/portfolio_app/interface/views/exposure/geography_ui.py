@@ -28,10 +28,12 @@ def render_geography(exposures: pd.DataFrame, geography: Geography, *, contribut
         'geography_allocations', (contribution_key, complete), prepare, immutable=True)
     country_value = total - unknown - regional_only - special
     if query.strip():
-        matching = set(exposures.loc[asset_search_mask(exposures.asset_name, exposures.ticker, query), 'asset_id'])
-        allocations = allocations.loc[allocations.asset_id.isin(matching)]
+        matching_assets = exposures.loc[asset_search_mask(exposures.asset_name, exposures.ticker, query), 'asset_id']
+        term = query.strip().casefold()
+        matching_paths = {path for path in allocations.path.unique() if term in ' / '.join(path).casefold()}
+        allocations = allocations.loc[allocations.asset_id.isin(matching_assets) | allocations.path.isin(matching_paths)]
     if allocations.empty:
-        st.info('No assets match this search.')
+        st.info('No matching geography or asset.')
         return
     level_col, detail_col = st.columns([1, 2])
     level = level_col.segmented_control('Geography granularity', ['Regions', 'Countries'],

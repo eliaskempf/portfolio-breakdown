@@ -109,6 +109,29 @@ def test_region_country_drilldown_search_and_etf_toggle(geography_workspace, mon
     assert breakdown(app)['% of selected portfolio'].tolist() == [100]
 
 
+def test_geography_search_matches_only_the_requested_allocation_paths(geography_workspace):
+    path = geography_workspace / 'classifications.yaml'
+    classifications = yaml.safe_load(path.read_text())
+    classifications['british']['classifications']['geography'] = [['UK'], ['Germany']]
+    path.write_text(yaml.safe_dump(classifications))
+    app = launch(geography_workspace)
+    open_geography(app)
+    by_label(app.get('button_group'), 'Geography granularity').set_value('Countries').run()
+    search = by_label(app.text_input, 'Search exposure')
+    assert 'country' in search.placeholder
+    search.set_value('  GeRman  ').run()
+    table = breakdown(app).set_index('Category')
+    assert table.index.tolist() == ['Germany']
+    assert table.loc['Germany', '% of selected portfolio'] == 100 * 225 / 800
+    by_label(app.selectbox, 'Geography detail').set_value(('Europe', 'Germany')).run()
+    assert breakdown(app).set_index('Asset')['Value'].to_dict() == {'Invented Alpha': 175, 'Synthetic British': 50}
+    by_label(app.button, 'Back to geography overview').click().run()
+    by_label(app.text_input, 'Search exposure').set_value('Europe').run()
+    assert breakdown(app).set_index('Category')['Value'].to_dict() == {'Germany': 225, 'United Kingdom': 50}
+    by_label(app.text_input, 'Search exposure').set_value('SYN-BRITISH').run()
+    assert breakdown(app).set_index('Category')['Value'].to_dict() == {'Germany': 50, 'United Kingdom': 50}
+
+
 def test_missing_prices_and_unknown_assets_stay_visible(geography_workspace):
     path = geography_workspace / 'holdings.csv'
     rows = pd.read_csv(path).fillna('')
@@ -124,7 +147,7 @@ def test_missing_prices_and_unknown_assets_stay_visible(geography_workspace):
     assert breakdown(app)['Classification note'].str.contains('Unresolved ETF residual').any()
     by_label(app.text_input, 'Search exposure').set_value('nonexistent').run()
     assert not app.exception
-    assert any('No assets match this search' in item.value for item in app.info)
+    assert any('No matching geography or asset' in item.value for item in app.info)
 
 
 def test_label_sets_remember_selections_and_ai_analysis_is_unchanged(geography_workspace):

@@ -202,7 +202,8 @@ remove source positions before look-through. Search by company name or an availa
 ISIN to narrow the ranking and **Company exposure by source** together. The source rows show how
 direct holdings and individual funds contribute to each matching company.
 Searching keeps the percentage denominators and unresolved coverage unchanged.
-Assets and Geography also offer search. In Themes & sectors, use source filters
+In Geography, search by region, country, asset name or ticker. Geography results
+keep the selected portfolio denominator. In Themes & sectors, use source filters
 and hierarchy controls.
 
 This is a funded-ownership view: stock-universe percentages include unresolved
