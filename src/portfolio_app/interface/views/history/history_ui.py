@@ -1012,6 +1012,14 @@ def portfolio_history_scope(directory, holdings, config, journal, bucket, displa
     return replace(scope, unresolved=tuple(unresolved))
 
 
+def _overview_period(key):
+    return st.session_state.get(key) or st.session_state.get(key+'_selection') or '1Y'
+
+
+def _remember_overview_period(key):
+    st.session_state[key+'_selection'] = st.session_state[key]
+
+
 def prepare_portfolio_history(directory, holdings, *, config, journal=None, journal_revision=None, observation_snapshot=None, bucket='', displayed=None, current_valued=None, include_points=True, annualized=True):
     """Read once before choosing the initial Overview tab; no UI side effects."""
     from portfolio_app.interface.shared.currency_display import reporting_currency
@@ -1022,7 +1030,8 @@ def prepare_portfolio_history(directory, holdings, *, config, journal=None, jour
         return None
     key = _key(directory, scope.key)
     observations, revision = observation_snapshot or load_observations(directory)
-    period = st.session_state.get(key+'period') or '1Y'
+    period_key = _key(directory, '') + 'overview_period'
+    period = _overview_period(period_key)
     calculation = prepared_history_calculation(directory, journal, observations, revision, journal_revision=journal_revision)
     view = prepared_history_view(directory,journal,scope,observations,revision,period,target=reporting_currency(),
                                  include_points=include_points,calculation=calculation,annualized=annualized,persist=True)
@@ -1040,7 +1049,7 @@ def prepare_portfolio_history(directory, holdings, *, config, journal=None, jour
         current = cached_input('overview_current_gain', gain_key,
             lambda: summarize_known_gain(journal, scope, observations, date.today().isoformat(), reporting_currency(),
                 current_values=current_values, summary_rows=current_valued, calculation=calculation))
-    return dict(journal=journal, scope=scope, key=key, observations=observations, revision=revision, view=view,
+    return dict(journal=journal, scope=scope, key=key, period_key=period_key, observations=observations, revision=revision, view=view,
                 history_holdings=holdings, current_gain=current, current_valued=current_valued, calculation=calculation, current_values=current_values,
                 history_signature=(revision, period, date.today()))
 
@@ -1088,7 +1097,8 @@ def render_history_results(directory, journal, scope, *, key, label='Historical 
             observation_snapshot = read_observations(directory)
             observation_stamp = current_stamp
         observations, revision = observation_snapshot
-        period = st.session_state.get(key+'period') or '1Y'
+        period_key = prepared.get('period_key', key+'period') if prepared else key+'period'
+        period = _overview_period(period_key) if prepared and 'period_key' in prepared else st.session_state.get(period_key) or '1Y'
         current = revision, period, date.today()
         if current != signature:
             same_evidence = signature is not None and (signature[0], signature[2]) == (revision, current[2])
@@ -1183,8 +1193,12 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
     summary = st.container()
     period_area = (st.container(key='tour_history_period')
                    if label == 'Portfolio value' and 'tour_step' in st.session_state else st)
-    period = period_area.segmented_control('Period', PERIODS, default=st.session_state.get(key+'period') or '1Y',
-        required=True, key=key+'period', label_visibility='collapsed') or '1Y'
+    period_key = prepared.get('period_key', key+'period') if prepared else key+'period'
+    overview = bool(prepared and 'period_key' in prepared)
+    default = _overview_period(period_key) if overview else st.session_state.get(period_key) or '1Y'
+    period = period_area.segmented_control('Period', PERIODS, default=default, required=True,
+        key=period_key, label_visibility='collapsed', on_change=_remember_overview_period if overview else None,
+        args=(period_key,) if overview else ()) or '1Y'
     view = prepared['view'] if prepared else prepared_history_view(directory,journal,scope,observations,revision,period,target=target)
     start,end,result = view.start,view.end,view.result
     full = view.all_result

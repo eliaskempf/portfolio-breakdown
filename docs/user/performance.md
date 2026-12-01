@@ -38,6 +38,8 @@ retained closed positions. Quote and FX timestamps remain visible in price detai
 current inputs do not fill missing historical observations. Category comparison
 shows total known gain to date or TWR over supported recorded history. Switching the historical chart period keeps these comparison measures on their own time basis. ETF look-through does not redefine costs.
 
+Switching between Portfolio and a category keeps the selected Performance period. Each scope uses its own dated evidence, so a newer category may cover less of that period.
+
 The Overview percentage is cumulative **time-weighted return (TWR)** over the
 supported recorded interval. It neutralizes external contributions and withdrawals
 using daily valuations and the daily cash-flow convention described below. It is not gain divided by remaining cost

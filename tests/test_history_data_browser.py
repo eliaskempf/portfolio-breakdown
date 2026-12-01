@@ -187,6 +187,15 @@ def test_return_repairs_preserve_category_period_and_position(ux_page, width):
     playwright.expect(annual.get_by_test_id('stMetricValue')).not_to_have_text('Unavailable')
     playwright.expect(period).to_be_checked()
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+    page.get_by_role('button', name='Up one level', exact=True).click()
+    playwright.expect(category).to_have_value('Portfolio')
+    # Untracked siblings prevent a whole-portfolio history; keep the period for a supported scope.
+    playwright.expect(page.get_by_text('History chart needs two dated valuations.')).to_be_visible()
+    playwright.expect(period).to_have_count(0)
+    category.click()
+    page.get_by_role('option', name='ETF core', exact=False).click()
+    playwright.expect(category).to_have_value('ETF core')
+    playwright.expect(period).to_be_checked()
     saved = load_observations(root)[0].observations
     assert any(o.kind == 'fx' and o.subject == 'USD/EUR' and o.date == first and o.amount == Decimal('.90') for o in saved)
     assert any(o.kind == 'price' and o.subject == 'fund-b' and o.date == first and o.amount == 10 for o in saved)
