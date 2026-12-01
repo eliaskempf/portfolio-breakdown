@@ -726,3 +726,29 @@ def test_invalid_transaction_retains_inputs_and_can_be_corrected_or_cancelled(tm
     assert not app.exception
     assert label(app.button, 'Other transaction')
     assert load_journal(tmp_path)[1] == saved_revision
+
+
+def test_transaction_details_keep_csv_reference_after_manual_corrections(tmp_path):
+    from portfolio_app.ingestion.csv_transaction_imports import prepare_import
+    from portfolio_app.ingestion.transaction_csv import read_csv
+    from portfolio_app.ledger.history_commands import correct_transaction, replace_book
+    from portfolio_app.ledger.account_journal import load_journal
+    fixture(tmp_path)
+    holdings = read_snapshot(tmp_path/'holdings.csv').holdings
+    journal, revision = load_journal(tmp_path)
+    rows = read_csv('reference,date,type,asset,quantity,amount,currency\n'
+                    'BROKER-42,2024-02-02,buy,Invented,1,9,USD\n')
+    applied = prepare_import(journal, holdings, rows, {('Portfolio', 'Invented'): holdings.iloc[0].position_id},
+                             selected_ids=[rows[0].identity], starts_at_zero=True).journal
+    book = correct_transaction(applied.securities[0], rows[0].identity, note='First edit')
+    book = correct_transaction(book, book.records[-1].id, note='Second edit')
+    save_journal(tmp_path, replace_book(applied, book), revision)
+    app = launch(tmp_path)
+    assert not app.exception
+    assert not any('Source' in table.value.columns for table in app.dataframe)
+    from portfolio_app.interface.views.history.history_ui import _key
+    app.session_state[_key(tmp_path, book.position_id)+'details_open'] = True
+    app.run()
+    details = next(table.value for table in app.dataframe if 'Source' in table.value.columns)
+    assert details.loc[details.Note.eq('Second edit'), 'CSV reference'].tolist() == ['BROKER-42']
+    assert not details.loc[~details.Note.eq('Second edit'), 'CSV reference'].any()

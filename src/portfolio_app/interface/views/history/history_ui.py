@@ -297,13 +297,18 @@ def render_position_history(directory, row):
                     render_transaction_list(records, frame, key=key+'transactions_'+str(revision),
                         revision=revision, on_edit=edit, on_remove=lambda ids: _request_removal(key, ids, revision))
                 if records:
-                    with st.expander('Transaction details'):
-                        st.dataframe(pd.DataFrame([dict(Date=e.date, Note=e.note, Source=_source_label(e.source),
+                    section = st.expander('Transaction details', key=key+'details_open', on_change='rerun')
+                    if section.open:
+                        details = pd.DataFrame([dict(Date=e.date, Note=e.note, Source=_source_label(e.source),
                             Estimated=e.estimated or e.valuation_quality == 'estimated' or any(p.get('quality') == 'estimated' for p in e.costs),
                             Acquisition_cost=' + '.join(_money(_decimal(p.get('amount'), optional=True), p.get('currency', '')) for p in e.costs),
                             Observed=e.observed_at or ('Unknown' if e.kind == 'checkpoint' else '—'),
                             Cost_source='; '.join(dict.fromkeys(p.get('source', '') for p in e.costs)),
-                            Valuation_source=e.valuation_source) for e in records]), hide_index=True, width='stretch')
+                            Valuation_source=e.valuation_source) for e in records])
+                        references = _csv_references(journal, records, owners)
+                        if any(references):
+                            details.insert(3, 'CSV reference', references)
+                        section.dataframe(details, hide_index=True, width='stretch')
                 else:
                     st.caption('No transactions yet.')
                 if any(e.id not in owners[e.id].active_ids for e in records):
@@ -377,6 +382,20 @@ def _event_label(event):
     if event.source == 'confirmed_zero_start':
         return 'From first purchase (zero starting shares)'
     return f'{event.date or "Undated"} · {_KIND_LABELS.get(event.kind,event.kind.title())} · {event.quantity:g} units'
+
+
+def _csv_references(journal, records, owners):
+    from portfolio_app.ingestion.transaction_csv import source_reference
+    references = {r.id: reference for r in journal.transaction_imports if (reference := source_reference(r.raw))}
+    # Broker references survive manual edits. Use the closest imported receipt
+    # in the replacement chain and visit each relevant book only once.
+    if references:
+        corrected_books = {owners[e.id].position_id: owners[e.id] for e in records if e.replaces and e.id not in references}
+        for book in corrected_books.values():
+            for event in book.records:
+                if event.replaces in references and event.id not in references:
+                    references[event.id] = references[event.replaces]
+    return [references.get(e.id, '') for e in records]
 
 
 def _source_label(source):

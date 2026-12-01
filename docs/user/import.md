@@ -174,6 +174,11 @@ Estimates stay labelled, and missing prices or amounts still limit their depende
 metrics. Application replaces the managed balance; it does not add the same
 trades to the existing snapshot again.
 
+The **CSV reference** in the upload review and saved imports comes from your file.
+For versioned CSVs it shows the transaction’s supplied `event_id`.
+After import, **Transactions → Transaction details** shows the same reference,
+including after an edit to the transaction.
+
 After import, use the normal **Transactions** list to edit or remove entries,
 regardless of whether they came from CSV, PDF or manual entry. Exchanges, transfers
 and fees paid from another asset are reviewed with all affected holdings. Original

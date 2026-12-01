@@ -26,6 +26,11 @@ INVENTORY_KINDS = {'opening', 'checkpoint', 'inventory_in', 'inventory_out'}
 NUMBERS = ('quantity', 'received_quantity', 'gross_amount', 'fee_amount', 'valuation_amount')
 
 
+def source_reference(raw):
+    """Return the file's transaction reference, keeping ledger identifiers private."""
+    return raw.get('reference', raw.get('event_id', ''))
+
+
 def digest(value):
     return sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 

@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import streamlit as st
 
+from portfolio_app.ingestion.transaction_csv import source_reference
 from portfolio_app.interface.views.history.history_ui import _transaction_table
 from portfolio_app.interface.shared.import_state import review_control
 
@@ -17,6 +18,9 @@ def render_transactions(valid, active, retained, token):
     visible = [(r, e) for r, e in valid if not asset or any(symbol == asset for _, symbol in r.pairs)]
     table = _transaction_table([e for _, e in visible], SimpleNamespace(active_ids=active))
     table.insert(0, 'Asset', [r.facts['asset_id'] for r, _ in visible])
+    references = [source_reference(row.raw) for row, _ in visible]
+    if any(references):
+        table.insert(1, 'CSV reference', references)
     for index, (_, event) in enumerate(visible):
         if event.id not in retained:
             table.at[index, 'Status'] = 'Ready to import'
