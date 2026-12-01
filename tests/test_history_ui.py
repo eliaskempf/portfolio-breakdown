@@ -684,3 +684,38 @@ def test_apply_waits_for_the_selected_similar_transactions_to_be_displayed(tmp_p
     label(app.button, 'Apply history').click().run()
     saved = load_journal(tmp_path)[0].securities[0]
     assert 'one' in saved.active_ids and 'two' not in saved.active_ids
+
+
+@pytest.mark.parametrize('kind,value_label', [('buy', 'Unit price'), ('reward', 'Monetary value')])
+def test_invalid_transaction_retains_inputs_and_can_be_corrected_or_cancelled(tmp_path, kind, value_label):
+    from portfolio_app.ledger.account_journal import load_journal
+    fixture(tmp_path)
+    original_revision = load_journal(tmp_path)[1]
+    app = launch(tmp_path)
+    label(app.button, 'Other transaction').click().run()
+    label(app.selectbox, 'Transaction').select(kind).run()
+    label(app.text_input, 'Quantity').set_value('1').run()
+    label(app.text_input, value_label).set_value('123.45').run()
+    label(app.text_input, 'Quantity').set_value('oops').run()
+    assert label(app.text_input, value_label).value == '123.45'
+    assert any('Quantity' in item.value for item in app.caption)
+    label(app.button, 'Save transaction').click().run()
+    assert any('Quantity' in item.value for item in app.error)
+    assert load_journal(tmp_path)[1] == original_revision
+    label(app.text_input, 'Quantity').set_value('2').run()
+    label(app.button, 'Save transaction').click().run()
+    journal, saved_revision = load_journal(tmp_path)
+    record = journal.securities[0].records[-1]
+    assert record.quantity == D(2)
+    assert (record.price if kind == 'buy' else record.valuation_amount) == D('123.45')
+
+    open_transaction_editor(app, tmp_path)
+    label(app.text_input, value_label).set_value('77').run()
+    label(app.text_input, 'Quantity').set_value('oops').run()
+    label(app.button, 'Save changes').click().run()
+    assert any('Quantity' in item.value for item in app.error)
+    assert label(app.text_input, value_label).value == '77'
+    label(app.button, 'Cancel').click().run()
+    assert not app.exception
+    assert label(app.button, 'Other transaction')
+    assert load_journal(tmp_path)[1] == saved_revision

@@ -27,7 +27,7 @@ from portfolio_app.ledger.security_history import (
 )
 
 
-def _decimal(value, *, optional=False):
+def _decimal(value, *, optional=False, field=None):
     if value is None or str(value).strip() in ('', 'None', 'nan'):
         return None if optional else Decimal(0)
     try:
@@ -36,6 +36,8 @@ def _decimal(value, *, optional=False):
             raise ValueError
         return result
     except (InvalidOperation, ValueError):
+        if field:
+            raise DataError(f'{field} needs a finite decimal number without thousands separators.') from None
         raise DataError('Enter a finite decimal number without thousands separators.') from None
 
 
@@ -740,17 +742,24 @@ def _add_transaction(directory, journal, revision, snapshot, book, key):
         deferred = st.checkbox('Cash settles later', key=key+'deferred') if book.account_id and kind in ('buy','sell') else False
         settlement = st.date_input('Cash settlement date', min_value=stamp, key=key+'settlement') if deferred else None
     with st.expander('Fees paid in units'):
-        from portfolio_app.interface.views.history.transaction_fields_ui import asset_fee_fields
+        from portfolio_app.interface.views.history.transaction_fields_ui import asset_fee_fields, parse_asset_fees
         asset_charges = asset_fee_fields(SecurityEvent('draft', kind, stamp.isoformat()), snapshot, key)
     with st.expander('Transaction details'):
         estimated = st.checkbox('Estimated amounts', key=key+'estimated')
-        from portfolio_app.interface.views.history.transaction_fields_ui import order_input
+        from portfolio_app.interface.views.history.transaction_fields_ui import order_input, parse_order, transaction_actions
         sequence = order_input(max([e.sequence for b in journal.securities for e in b.records]+[0])+1, key+'sequence')
     destinations = _holding_choices(snapshot, book)
     destination = st.selectbox('Destination holding', list(destinations), format_func=destinations.get,
         key=key+'destination') if kind == 'transfer' else ''
+    feedback = st.empty()
+    save = transaction_actions('Save transaction', key, _key(directory, book.position_id), revision,
+                               snapshot.revision, save_key='evidence')
     try:
-        qty, value, charge = _decimal(quantity), _decimal(amount, optional=True), _decimal(fee, optional=True)
+        qty = _decimal(quantity, field='New units per old unit' if kind == 'split' else 'Quantity')
+        value = _decimal(amount, optional=True, field=amount_mode)
+        charge = _decimal(fee, optional=True, field='Fees')
+        sequence = parse_order(sequence)
+        asset_charges = parse_asset_fees(asset_charges)
         known = charge is not None
         price, gross = (value, None) if amount_mode == 'Unit price' else (None, value)
         if amount_mode == total_label:
@@ -763,13 +772,12 @@ def _add_transaction(directory, journal, revision, snapshot, book, key):
             other_position_id=destination, value_date=settlement.isoformat() if settlement else '')
         event = SecurityEvent(_record_id(key+str(revision), fields), **fields)
         candidate = append_evidence(book, (event,))
-        if st.button('Save transaction', key=key+'evidence', type='primary',
-                     on_click=_capture_submit_revision, args=(key, revision, snapshot.revision)):
+        if save:
             expected = st.session_state.pop(key+'submitted_revision')
             _save_evidence(directory, candidate, *expected, screen='list')
             st.rerun()
     except (DataError, ValueError) as exc:
-        st.caption(str(exc))
+        (feedback.error if save else feedback.caption)(str(exc))
 
 
 def _edit_transaction(directory, journal, revision, snapshot, book, key):
@@ -825,17 +833,25 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
             external = st.checkbox('Fee paid outside the linked cash account', value=charge.external, key=key+'external_'+suffix) if book.account_id or charge.external else False
         fees.append((charge, fee, fee_currency, fee_date, external))
     with st.expander('Fees paid in units'):
-        from portfolio_app.interface.views.history.transaction_fields_ui import asset_fee_fields
+        from portfolio_app.interface.views.history.transaction_fields_ui import asset_fee_fields, parse_asset_fees
         asset_charges = asset_fee_fields(event, snapshot, key)
     with st.expander('Settlement and note'):
         settlement = st.date_input('Cash settlement date', value=date.fromisoformat(event.value_date) if event.value_date else None,
             key=key+'settlement', help='Leave empty for settlement on the transaction date.')
         note = st.text_input('Note', value=event.note, key=key+'note')
         estimated = st.checkbox('Estimated amounts', value=event.estimated, key=key+'estimated')
-        from portfolio_app.interface.views.history.transaction_fields_ui import order_input
+        from portfolio_app.interface.views.history.transaction_fields_ui import order_input, parse_order, transaction_actions
         sequence = order_input(event.sequence, key+'sequence')
+    preview = st.container()
+    direct = identity in book.active_ids and event.kind in ('buy', 'sell')
+    save = transaction_actions('Save changes', key, _key(directory, book.position_id), revision,
+                               snapshot.revision, help='Updates the holding and any linked cash immediately.' if direct else
+                               'Saves the correction for review against the portfolio.')
     try:
-        updated_fees = tuple(replace(c, amount=_decimal(v, optional=True), currency=currency,
+        quantity_value = _decimal(quantity, field='New units per old unit' if event.kind == 'split' else 'Quantity')
+        sequence = parse_order(sequence)
+        asset_charges = parse_asset_fees(asset_charges)
+        updated_fees = tuple(replace(c, amount=_decimal(v, optional=True, field=c.kind.title()), currency=currency,
             date=stamp.isoformat() if stamp else '', external=external) for c,v,currency,stamp,external in fees)
         known = all(c.amount is not None for c in updated_fees) if fees else event.charges_known
         # Preserve the absence of an explicitly confirmed zero fee on unchanged records.
@@ -843,14 +859,13 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
             updated_fees = ()
         if not event.charges and event.currency and updated_fees == (Charge(None, event.currency),):
             updated_fees = ()
-        price = _decimal(amount, optional=True) if mode == 'Unit price' else None
-        gross = _decimal(amount, optional=True) if mode != 'Unit price' else None
-        if mode == 'Unit price' and price == event.price and _decimal(quantity) == event.quantity:
+        price = _decimal(amount, optional=True, field=mode) if mode == 'Unit price' else None
+        gross = _decimal(amount, optional=True, field=mode) if mode != 'Unit price' else None
+        if mode == 'Unit price' and price == event.price and quantity_value == event.quantity:
             gross = event.amount
-        candidate = correct_transaction(book, identity, date=stamp.isoformat() if stamp else '', quantity=_decimal(quantity),
+        candidate = correct_transaction(book, identity, date=stamp.isoformat() if stamp else '', quantity=quantity_value,
             price=price, amount=gross, currency=currency, charges=updated_fees, charges_known=known, asset_charges=asset_charges,
             value_date=settlement.isoformat() if settlement else '', note=note, estimated=estimated, sequence=sequence)
-        direct = identity in book.active_ids and event.kind in ('buy', 'sell')
         accept_duplicate = False
         if direct and candidate != book:
             correction = candidate.records[-1]
@@ -858,38 +873,33 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
             candidate = select_trade_correction(book, candidate, identity)
             from portfolio_app.ledger.security_history import duplicate_candidates
             if any(correction.id in pair for pair in duplicate_candidates(candidate)):
-                accept_duplicate = st.checkbox('This is a separate trade', key=key+'duplicate')
+                accept_duplicate = preview.checkbox('This is a separate trade', key=key+'duplicate')
             if book.account_id:
                 from portfolio_app.ledger.account_journal import replay
                 from portfolio_app.ledger.history_commands import proposed_journal
                 before, after = replay(journal), replay(proposed_journal(journal, (candidate,)))
                 for cash_key in sorted(set(before.cash) | set(after.cash)):
                     if before.cash.get(cash_key) != after.cash.get(cash_key):
-                        st.caption('Linked cash ('+cash_key[1]+'): '+
+                        preview.caption('Linked cash ('+cash_key[1]+'): '+
                             ('Unknown' if cash_key in after.unknown_cash else _money(after.cash.get(cash_key), cash_key[1])))
-        with st.container(horizontal=True):
-            if st.button('Save changes', type='primary', key=key+'save',
-                         help='Updates the holding and any linked cash immediately.' if direct else
-                              'Saves the correction for review against the portfolio.',
-                         on_click=_capture_submit_revision, args=(key, revision, snapshot.revision)):
-                # Build from this submission's widget values. A callback argument
-                # prepared on the previous render can silently save stale input.
-                expected = st.session_state.pop(key+'submitted_revision')
-                if direct:
-                    save_history(directory, candidate, expected_journal_revision=expected[0],
-                        expected_holdings_revision=expected[1], activate=True, resolution='record',
-                        accept_balance_change=True, accept_cash_change=True, accept_duplicates=accept_duplicate)
-                    _history_action(_key(directory, book.position_id), 'list')
-                elif candidate != book or expected != (revision, snapshot.revision):
-                    _save_evidence(directory, candidate, *expected, screen='list')
-                else:
-                    _history_action(_key(directory, book.position_id), 'list')
-                st.rerun()
-            st.button('Cancel', key=key+'cancel', on_click=_history_action, args=(_key(directory, book.position_id),'list'))
+        if save:
+            # Build from this submission's widget values. A callback argument
+            # prepared on the previous render can silently save stale input.
+            expected = st.session_state.pop(key+'submitted_revision')
+            if direct:
+                save_history(directory, candidate, expected_journal_revision=expected[0],
+                    expected_holdings_revision=expected[1], activate=True, resolution='record',
+                    accept_balance_change=True, accept_cash_change=True, accept_duplicates=accept_duplicate)
+                _history_action(_key(directory, book.position_id), 'list')
+            elif candidate != book or expected != (revision, snapshot.revision):
+                _save_evidence(directory, candidate, *expected, screen='list')
+            else:
+                _history_action(_key(directory, book.position_id), 'list')
+            st.rerun()
         if not direct:
             st.caption('Full precision is preserved. Changes affect your holding only after Review against portfolio.')
     except (DataError, ValueError) as exc:
-        st.caption(str(exc))
+        (preview.error if save else preview.caption)(str(exc))
 
 
 def _replace_balance(directory, journal, revision, snapshot, book, row, key):
