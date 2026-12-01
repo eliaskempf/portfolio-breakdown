@@ -437,7 +437,9 @@ def render_theme_view(exposures, selected, holdings, classifications, names, dim
         with chart_settings:
             max_depth = max((len(path) - len(root) for path in roots if path[:len(root)] == root), default=0)
             depth = st.selectbox('View depth', [None, *range(1, max_depth + 1)], help='Number of hierarchy levels displayed beneath the current root.', format_func=lambda value: 'Full tree' if value is None else f'{value} level(s) below root', key=f'depth_{taxonomy}_{root}')
-            include_holdings = st.checkbox('Show holdings beneath labels', help='Include individual holdings as leaves beneath classification labels.', key='exposure_control_holdings')
+            include_holdings = st.checkbox('Show individual assets beneath labels',
+                help='Show the assets contributing to each label, including ETF constituents when fund breakdown is enabled.',
+                key='exposure_control_holdings')
             show_paths = st.checkbox('Show classification paths', help='Show the taxonomy breadcrumb for each category.', key='exposure_control_paths')
     if view != 'selected_labels':
         with chart_settings:

@@ -371,7 +371,7 @@ def test_hierarchy_controls_charts_and_branch_filters(sample_data_dir):
     assert "Classification path" not in table
     by_label(app.checkbox, "Show classification paths").check().run()
     assert "Classification path" in app.tabs[1].dataframe[-1].value
-    by_label(app.checkbox, "Show holdings beneath labels").check().run()
+    by_label(app.checkbox, "Show individual assets beneath labels").check().run()
     for kind in ("Sunburst", "Bar", "Treemap", "Pie"):
         by_label(app.selectbox, "Chart").set_value(kind).run()
         assert not app.exception
@@ -516,7 +516,7 @@ def test_etf_breakdown_and_look_through(tmp_path, sample_data_dir):
     by_label(app.selectbox, "Hierarchy root").set_value(("AI", "Compute", "GPUs")).run()
     assert not app.exception
     assert app.tabs[1].dataframe[-1].value.empty  # The selected leaf is shown as the separate total.
-    by_label(app.checkbox, "Show holdings beneath labels").check().run()
+    by_label(app.checkbox, "Show individual assets beneath labels").check().run()
     assert app.tabs[1].dataframe[-1].value.iloc[0]["Value"] == pytest.approx(800 + nvidia_indirect)
     by_label(app.selectbox, "Chart").set_value("Pie").run()
     assert not app.exception
@@ -570,7 +570,7 @@ def test_show_tickers_preserves_merged_hierarchy_leaf_across_exchanges(tmp_path,
     theme_view(app, 'holding')
     by_label(app.toggle, "Break down ETFs").set_value(True).run()
     by_label(app.selectbox, "Group by").set_value("taxonomy:test").run()
-    by_label(app.checkbox, "Show holdings beneath labels").check().run()
+    by_label(app.checkbox, "Show individual assets beneath labels").check().run()
     by_label(app.checkbox, "Show tickers").check().run()
     assert not app.exception
     table = app.tabs[1].dataframe[-1].value
