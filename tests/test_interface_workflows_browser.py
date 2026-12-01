@@ -151,8 +151,16 @@ def test_journal_review_cancel_save_and_stale_revision(workflow_page):
 def test_named_liability_and_fund_controls(workflow_page):
     page, root = workflow_page
     page.reruns.click(page, page.get_by_text('Liabilities & funds', exact=True))
-    page.get_by_text('Recorded liabilities & leveraged funds', exact=True).click(); settle(page)
-    page.get_by_role('textbox', name='Liability name', exact=True).fill('Invented reserve loan')
+    records = page.get_by_text('Recorded liabilities & leveraged funds', exact=True)
+    records.click()
+    settle(page)
+    liability_name = page.get_by_role('textbox', name='Liability name', exact=True)
+    liability_name.fill('Invented reserve loan')
+    records.click()
+    settle(page)
+    records.click()
+    settle(page)
+    playwright.expect(liability_name).to_have_value('Invented reserve loan')
     page.get_by_role('textbox', name='Account or lender', exact=True).fill('Invented lender')
     page.reruns.click(page, page.get_by_role('button', name='Save liability', exact=True))
     item = load_leverage_settings(root/'funds')[0].liabilities[0]

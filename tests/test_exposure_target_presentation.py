@@ -165,7 +165,7 @@ def test_normal_overview_market_targets_and_editor_navigation(tmp_path):
     assert not app.exception
     assert app.button(key='overview_target_manage')
     app.button(key='overview_target_manage').click().run()
-    assert by_label(app.get('button_group'), 'Target measure').value == 'Exposure targets'
+    assert by_label(app.get('button_group'), 'Targets to edit').value == 'Exposure targets'
     assert by_label(app.selectbox, 'Target hierarchy').value == 'core'
     assert any('1.5× whole-portfolio net equity' in item.value for item in app.caption)
     by_label(app.selectbox, 'Target hierarchy').set_value('').run()
@@ -178,7 +178,7 @@ def test_normal_overview_market_targets_and_editor_navigation(tmp_path):
     app.button(key='overview_capital_targets').click().run()
     assert not app.exception
     app.button(key='overview_target_manage').click().run()
-    assert by_label(app.get('button_group'), 'Target measure').value == 'Category targets'
+    assert by_label(app.get('button_group'), 'Targets to edit').value == 'Category targets'
 
 
 def test_zero_unassigned_hidden_but_cash_and_offsetting_exposures_remain():
@@ -257,7 +257,7 @@ def test_existing_percentages_compare_with_exposure_without_leverage_policy(tmp_
     app.button(key='overview_exposure_targets').click().run()
     assert not app.exception
     app.button(key='overview_target_manage').click().run()
-    assert by_label(app.get('button_group'), 'Target measure').value == 'Category targets'
+    assert by_label(app.get('button_group'), 'Targets to edit').value == 'Category targets'
     assert not (workspace/'exposure-targets.json').exists()
     assert path.read_bytes() == before
 

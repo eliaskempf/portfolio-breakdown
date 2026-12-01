@@ -473,29 +473,33 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
             if targets_tab.open:
                 with targets_tab:
                     from portfolio_app.interface.views.portfolio.allocation_ui import render_allocation_editor
-                    from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_policy_settings
-                    if leverage_supported:
-                        render_policy_settings(data_dir, leverage, allocation, future=actual_future)
-                    else:
-                        st.caption('Leverage settings currently require EUR reporting.')
+                    from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_policy_settings, target_policy_labels
+                    policies = target_policy_labels(allocation)
+                    active_targets = policies[leverage.active_basis if leverage_supported else 'capital']
+                    with st.container(horizontal=True, vertical_alignment='center'):
+                        st.caption(f'Your plan uses {active_targets.lower()}.')
+                        if leverage_supported:
+                            render_policy_settings(data_dir, allocation, future=actual_future)
                     if st.session_state.get('exposure_target_mode') == 'Capital targets':
                         st.session_state['exposure_target_mode'] = 'Category targets'
-                    target_mode = st.segmented_control('Target measure', ['Category targets', 'Exposure targets'], required=True, default='Exposure targets' if leverage.active_basis == 'exposure' else 'Category targets', key='exposure_target_mode') if (leverage.enabled or broker_workspace) and leverage_supported else 'Category targets'
+                    target_mode = 'Category targets'
+                    if (leverage.enabled or broker_workspace) and leverage_supported:
+                        target_mode = st.segmented_control('Targets to edit', ['Category targets', 'Exposure targets'],
+                            format_func=lambda value: policies['capital'] if value == 'Category targets' else value, required=True,
+                            default='Exposure targets' if leverage.active_basis == 'exposure' else 'Category targets',
+                            key='exposure_target_mode', help='Choose which saved targets to view and edit. Change planning policy selects which targets the plan uses.')
                     if target_mode == 'Exposure targets':
                         render_exposure_targets(data_dir, allocation, exposure_result, active_basis=leverage.active_basis)
                     else:
                         render_allocation_editor(data_dir / 'holdings.csv', snapshot, allocation)
                     if (leverage.enabled or broker_workspace) and leverage_supported:
-                        if not broker_workspace and reporting_currency == 'EUR':
-                            render_leverage_editor(data_dir, valued, future=actual_future)
-                        else:
-                            from portfolio_app.interface.views.funds.leveraged_funds_ui import render_leveraged_funds
-                            render_leveraged_funds(data_dir, valued)
+                        render_leverage_editor(data_dir, valued, future=actual_future,
+                            include_liabilities=not broker_workspace and reporting_currency == 'EUR')
             if plan_tab.open:
                 with plan_tab:
                     if (leverage.enabled or broker_workspace) and leverage_supported:
                         from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_policy_settings
-                        render_policy_settings(data_dir, leverage, allocation, future=actual_future, planning=True)
+                        render_policy_settings(data_dir, allocation, future=actual_future, planning=True)
                     try:
                         if (leverage.enabled or broker_workspace) and leverage_supported and leverage.active_basis == 'exposure':
                             from portfolio_app.interface.views.exposure.exposure_plan_ui import render_exposure_plan

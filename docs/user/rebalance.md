@@ -1,9 +1,16 @@
 # Rebalance {#planning}
 
-Under **Rebalance → Targets**, select a category and use **Edit targets** to change
-the same scoped percentages shown in Overview. Use **Manage categories** for
-membership and **Policy settings** for the structure of a separate exposure policy.
-See [Categories and targets](allocation.md#targets). Then open **Rebalance → Plan**.
+Under **Rebalance → Targets**, the status shows which targets the plan uses.
+For category targets, choose the portfolio or a category, then **Edit targets**
+to change the same split shown in Overview. **Manage categories** lets you
+organize categories and move positions.
+
+When exposure planning is available, **Targets to edit** lets you inspect
+either set of targets. Editing the active set updates the targets used by the
+plan. To switch which set the plan uses, open **Change planning policy**, choose **Targets used by plan**, and save. **Configure exposure targets** sets the universe and weight
+convention for an exposure policy. See [Categories and targets](allocation.md#targets).
+
+Open **Rebalance → Plan** to calculate a plan.
 The default **Portfolio contribution** scope offers **Contribution** in the reporting currency and
 **Options**, then **Calculate plan**. To use **Rebalancing mode**, select
 **Within a category** and choose a **Planning category**. Legacy portfolios

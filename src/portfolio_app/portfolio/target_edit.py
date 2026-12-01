@@ -117,7 +117,7 @@ def prepare_target_edit(directory, config, scope, *, market=False, exposure_resu
             global_weights = leaf_composition(policy, config) if policy.weights == 'leaves' else {}
             scope_weight = sum(global_weights.get(key,0.) for key in config.leaves(scope)) if global_weights else 1.
             if global_weights and scope_weight <= 0:
-                raise DataError('Zero exposure budget. Choose Edit whole-portfolio leaf shares in Policy settings.')
+                raise DataError('Zero exposure budget. Choose Edit whole-portfolio leaf shares under Configure exposure targets.')
             for child in children:
                 target = (sum(global_weights.get(key,0.) for key in config.leaves(child.id))/scope_weight
                     if policy.weights == 'leaves' else policy.composition[child.id])
@@ -129,7 +129,7 @@ def prepare_target_edit(directory, config, scope, *, market=False, exposure_resu
                 for pid, fraction in policy.members.get(scope,{}).items():
                     records.append(dict(identity=pid,kind='position',Investment=sources.loc[pid,'name'],Account=accounts.get(pid,''),Target=fraction*100))
             elif len(direct) and children:
-                raise DataError('Review the mixed allocation split under Rebalance → Targets → Exposure targets → Policy settings.')
+                raise DataError('Review the mixed allocation split under Rebalance → Targets → Exposure targets → Configure exposure targets.')
         frame = pd.DataFrame(records,columns=['identity','kind','Investment','Account','Target'])
         frame['Target'] = pd.to_numeric(frame.Target)
         return TargetEdit(directory,config,scope,labels[scope],requested,market,policy,stamps,frame,holdings,exposure_result,
@@ -197,7 +197,7 @@ def save_target_edit(draft, edited, *, multiple=None, allow_partial=False):
                     leaves = draft.config.leaves(row.identity)
                     previous = sum(policy.composition.get(key,0.) for key in leaves)
                     if previous == 0 and fraction > 0 and len(leaves) > 1:
-                        raise DataError('Set the zero-budget branch under Rebalance → Targets → Exposure targets → Policy settings → Edit whole-portfolio leaf shares.')
+                        raise DataError('Set the zero-budget branch under Rebalance → Targets → Exposure targets → Configure exposure targets → Edit whole-portfolio leaf shares.')
                     for leaf in leaves:
                         composition[leaf] = scope_weight*fraction*(policy.composition.get(leaf,0.)/previous if previous else 1. if len(leaves)==1 else 0.)
                 else:

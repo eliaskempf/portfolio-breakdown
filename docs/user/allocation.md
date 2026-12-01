@@ -104,7 +104,7 @@ category structure and member priorities. With unsaved edits, **Discard edits & 
 Hover over the heading for its measure definition. Exposure targets are a separate policy under
 **Rebalance → Targets → Exposure targets**. Select a hierarchy level and choose
 **Edit targets** for a saved policy. At Portfolio, the same editor sets the total
-multiple. **Policy settings** configures the universe, weight convention and
+multiple. **Configure exposure targets** sets the universe, weight convention and
 optional member breakdown. Creating or replacing a policy previews all required
 weights together before saving. Capital targets stay unchanged.
 
@@ -124,15 +124,16 @@ Their shares must total 100% within each parent. Flexible categories retain one 
 exposure target. For other categories without subcategories, **Categories with individual
 exposure targets** optionally enables a member split. Exposure targets remain independent
 of capital targets; changing a chart measure does not activate a planning policy.
-To remove a saved exposure policy, save **Capital allocation** under **Active planning
-basis**. In the exposure target editor, select **Clear exposure targets** to review the
-removal, then keep or clear the policy.
+If the plan uses exposure targets, open **Change planning policy**, choose
+**Category targets** under **Targets used by plan**, and save. To remove the
+saved exposure policy, open **Configure exposure targets → Clear exposure targets**
+and review the confirmation.
 
 Existing leaf and category-only policies retain their saved meaning. If grouping or moving
 positions makes one invalid, select the mixed convention and explicitly save the new
 split in the editor. No targets are silently redistributed. Moved, missing or newly added
 investments in a scope with individual targets require review, including zero balances.
-For a leaf-based policy, **Policy settings → Edit whole-portfolio leaf shares**
+For a leaf-based policy, **Configure exposure targets → Edit whole-portfolio leaf shares**
 opens all leaves against a single portfolio denominator. This also lets you give
 a zero-budget branch an explicit split. A saved equity-only policy is labeled as
 such and is not compared against the broader Market exposure view. Switching its

@@ -146,7 +146,7 @@ def test_mixed_overview_editor_and_plan_ui(exposure_workspace):
     flat = list_frame(app,'Market exposure')
     assert flat['Target (%)'].isna().sum() == 2
     activate(app,'Rebalance','Targets')
-    by_label(app.get('button_group'),'Target measure').set_value('Exposure targets').run()
+    by_label(app.get('button_group'),'Targets to edit').set_value('Exposure targets').run()
     assert not app.exception and not app.error
     assert by_label(app.selectbox,'Composition weights').value == 'mixed'
     assert not any(button.label == 'Save exposure targets' for button in app.button)
@@ -182,7 +182,7 @@ def test_legacy_policy_invalidated_by_grouping_can_be_replaced_in_editor(exposur
     path.write_text(json.dumps(asdict(old)))
     original = path.read_bytes()
     app = launch(exposure_workspace,tab='Rebalance',subtab='Targets')
-    by_label(app.get('button_group'),'Target measure').set_value('Exposure targets').run()
+    by_label(app.get('button_group'),'Targets to edit').set_value('Exposure targets').run()
     by_label(app.selectbox,'Composition weights').set_value('mixed').run()
     assert not app.exception
     assert path.read_bytes() == original
