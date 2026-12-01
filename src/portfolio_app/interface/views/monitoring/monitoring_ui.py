@@ -136,8 +136,19 @@ def _plot(rule, series, *, key='monitoring_chart_', show_condition=True, tracked
     reference_column = columns[2] if pair else b
     reference_column.metric(right_label, _value(reference, ' '+series.currency) if quality else '—')
     if show_condition:
-        columns[-1].metric('Historical condition' if historical else 'Rule status' if tracked else 'Preview condition', condition(float(value),rule).title() if quality else 'Unavailable',
-                 help='Preview and historical conditions do not create alerts. Monitoring begins only after you track the rule.')
+        if historical:
+            label, help_text = 'Historical condition', 'The final close in this chart period is shown for reference. Viewing it does not create alerts.'
+        elif not tracked:
+            label, help_text = 'Preview condition', 'This preview does not create alerts. Monitoring uses the saved rule.'
+        elif not rule.enabled:
+            label, help_text = 'Paused rule condition', 'This chart shows the latest eligible observation. Resume the rule to check for alerts.'
+        else:
+            label = 'Rule status'
+            side = 'above' if rule.direction == 'below' else 'below'
+            help_text = (f'After an alert, a valid check with the distance from SMA strictly {side} '
+                         f'{signed_percent(warning)} returns the rule to Normal and rearms it. '
+                         'Acknowledging silences the alert. Stale or unavailable data leaves the episode open.')
+        columns[-1].metric(label, condition(float(value), rule).title() if quality else 'Unavailable', help=help_text)
     if historical:
         st.caption('Historical close · '+observation_time(display.index[-1].date().isoformat()))
     elif current.quality != 'valid':
