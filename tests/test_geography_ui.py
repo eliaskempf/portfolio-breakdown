@@ -7,6 +7,7 @@ import yaml
 
 from test_etf_selection import multi_fund_workspace as multi_fund_workspace, effective
 from test_ui import by_label, launch, theme_view
+from list_helpers import list_frame
 from portfolio_app.exposure.label_comparison import Label
 
 
@@ -130,6 +131,36 @@ def test_geography_search_matches_only_the_requested_allocation_paths(geography_
     assert breakdown(app).set_index('Category')['Value'].to_dict() == {'Germany': 225, 'United Kingdom': 50}
     by_label(app.text_input, 'Search exposure').set_value('SYN-BRITISH').run()
     assert breakdown(app).set_index('Category')['Value'].to_dict() == {'Germany': 50, 'United Kingdom': 50}
+
+
+def test_country_leaf_shows_whole_asset_sources_within_selected_portfolio(geography_workspace):
+    path = geography_workspace / 'classifications.yaml'
+    labels = yaml.safe_load(path.read_text())
+    labels['company']['classifications']['geography'] = [['France'], ['Japan']]
+    path.write_text(yaml.safe_dump(labels))
+    path = geography_workspace / 'holdings.csv'
+    holdings = pd.read_csv(path).fillna('')
+    holdings['portfolio'] = holdings.instrument_type.map({'etf': 'Funds'}).fillna('Direct')
+    holdings.to_csv(path, index=False)
+    app = launch(geography_workspace)
+    open_geography(app)
+    by_label(app.text_input, 'Search exposure').set_value('France').run()
+    by_label(app.selectbox, 'Geography detail').set_value(('Europe', 'France')).run()
+    row = breakdown(app).iloc[0]
+    assert row['Asset'] == 'Invented Alpha' and row['Value'] == 87.5
+    assert row['Classification source'] == 'Local geography classification'
+    by_label(app.selectbox, 'Source holdings across all geographies').set_value('company').run()
+    sources = list_frame(app, 'Exposure sources').set_index('Source')
+    assert sources.Value.to_dict() == {'Invented Alpha': 100, 'Synthetic World': 50, 'Synthetic Emerging': 25}
+    assert sources['% of asset exposure'].sum() == pytest.approx(100.)
+    assert by_label(app.text_input, 'Search exposure').value == 'France'
+    assert any('in the selected portfolio' in item.value for item in app.caption)
+    for scope, expected in [('Funds', {'Synthetic World': 50, 'Synthetic Emerging': 25}),
+                            ('Direct', {'Invented Alpha': 100})]:
+        by_label(app.selectbox, 'Source scope').set_value(scope).run()
+        assert not app.exception
+        assert list_frame(app, 'Exposure sources').set_index('Source').Value.to_dict() == expected
+        assert breakdown(app).Value.item() == sum(expected.values()) / 2
 
 
 def test_missing_prices_and_unknown_assets_stay_visible(geography_workspace):

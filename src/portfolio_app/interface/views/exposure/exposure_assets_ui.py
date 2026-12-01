@@ -53,6 +53,16 @@ def preview_facts(exposures, selected):
     return {'labels': list(label_ids), 'assets': by_asset}
 
 
+def render_asset_sources(exposures, selected, asset, *, key, measure=None):
+    sources = exposure_sources(exposures, selected, asset, measure=measure)
+    render_list(frame_rows(sources), [ListColumn('Source', 'Source', help=column_help('Source')), ListColumn('Account', 'Account', help=column_help('Account')),
+                ListColumn('Exposure', 'Source type', help=column_help('Exposure')), ListColumn('Position value', 'Source exposure' if measure == 'Market exposure' else 'Position', help=column_help('Position value'), numeric=True),
+                ListColumn('Asset weight (%)', 'Asset weight (%)', help=column_help('Asset weight (%)'), numeric=True),
+                ListColumn('Value', 'Contribution', help=column_help('Value'), numeric=True),
+                ListColumn('% of asset exposure', '% of asset exposure', help=column_help('% of asset exposure'), numeric=True)],
+                key=f'{key}_sources', context=f'{key}_{asset}_sources', title='Exposure sources', default_sort='Value')
+
+
 def render_assets(exposures, selected, holdings, funds, classifications, *, query='', show_tickers=False, show_chart=False, complete=True, breakdown=False, context='exposure', footer='', load_geography, measure=None, equity=None, contribution_key, current_view=None):
     default = 'labels' if any('labels' in item for item in classifications.values()) else 'sector'
     titles = {'labels': 'Themes', 'sector': 'Sector', 'geography': 'Geography'}
@@ -157,14 +167,8 @@ def render_assets(exposures, selected, holdings, funds, classifications, *, quer
             st.caption('Geography source: ' + geography.sources.get(asset, 'No local metadata'))
             if reason := geography.reasons.get(asset):
                 st.caption(reason)
-            sources = exposure_sources(exposures, selected, asset, measure=measure)
             st.caption('Asset weight uses each source’s selected measure, including signed notional for futures in market exposure. The final percentage is that source’s share of this asset’s total.')
-            render_list(frame_rows(sources), [ListColumn('Source', 'Source', help=column_help('Source')), ListColumn('Account', 'Account', help=column_help('Account')),
-                        ListColumn('Exposure', 'Source type', help=column_help('Exposure')), ListColumn('Position value', 'Source exposure' if measure == 'Market exposure' else 'Position', help=column_help('Position value'), numeric=True),
-                        ListColumn('Asset weight (%)', 'Asset weight (%)', help=column_help('Asset weight (%)'), numeric=True),
-                        ListColumn('Value', 'Contribution', help=column_help('Value'), numeric=True),
-                        ListColumn('% of asset exposure', '% of asset exposure', help=column_help('% of asset exposure'), numeric=True)],
-                        key=f'{key}_sources', context=f'{key}_{asset}_sources', title='Exposure sources', default_sort='Value')
+            render_asset_sources(exposures, selected, asset, key=key, measure=measure)
             asset_rows = exposures.loc[exposures.asset_id.eq(asset)]
             if 'method' in asset_rows:
                 provenance = asset_rows.loc[asset_rows.source_type.eq('future'), ['method', 'as_of', 'status']].drop_duplicates()

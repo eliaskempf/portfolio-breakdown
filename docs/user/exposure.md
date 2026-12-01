@@ -21,7 +21,11 @@ percentages unavailable.
 Classifications use local taxonomy paths, with provider metadata as fallback.
 Unclassified is a lack of labels, not a missing price. Company-country geography
 is not revenue exposure; listing currency, exchange and fund domicile are not
-substitutes. Unknown geography and coverage remain visible. The stock-only view
+substitutes. Country coverage uses the selected portfolio as its denominator at every
+drill-down level. At a country or an unspecified-geography entry, **Classification
+source** identifies the evidence for the assignment. Choose an asset under **Source
+holdings across all geographies** to see its direct and fund contributions across
+all its assigned countries within the selected portfolio. The stock-only view
 excludes non-equity sources and reports unresolved coverage separately.
 
 The Sector view distinguishes **No business sector** from **Unclassified**.
