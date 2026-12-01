@@ -20,7 +20,8 @@ def render_stock_exposure(valued, funds, data_dir, *, query='', allocation=None,
     excluded = st.multiselect('Exclude source categories', buckets,
         format_func=lambda value: labels.get(value, value),
         help='Exclude source positions before fund look-through. Companies inside included funds remain included.', key='exposure_stock_excluded')
-    st.caption('Company ownership · funded holdings', help='Direct shares and supported equity holdings inside funds. '
+    st.caption('Company exposure from direct shares and funds', help='Each company’s total combines your direct shares with its share of each fund you hold. '
+               'Open Company exposure by source to see the contributing holdings. '
                'Company percentages use the selected stock universe; portfolio percentages use the source scope before these additional exclusions. '
                'This ownership view does not treat futures notional as funded capital.')
     try:

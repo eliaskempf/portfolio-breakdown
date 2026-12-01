@@ -199,12 +199,14 @@ method requires review rather than silently changing the economic interpretation
 
 ## Company ownership
 
-Choose **Exposure → Companies** for direct shares and supported equity holdings
-inside funds. No extra Show checkbox is required. Source scope, individual fund
-choices and company identity rules still apply. Additional category exclusions
-remove source positions before look-through. Search by company name or an available
-ISIN to narrow the ranking and **Company exposure by source** together. The source rows show how
-direct holdings and individual funds contribute to each matching company.
+Choose **Exposure → Companies** to see how much of your portfolio is invested
+in each company across your direct shares and funds. Suppose you own €300 in a
+company’s shares and €10,000 in a fund that invests 2% in the same company.
+Your total exposure to the company is €500.
+**Company exposure by source** shows the two contributions. Source scope, individual
+fund choices and company identity rules apply. Additional category exclusions
+remove source positions before look-through. Search by company name, or by a ticker
+or ISIN present in the holdings data, to narrow both the ranking and its source rows.
 Searching keeps the percentage denominators and unresolved coverage unchanged.
 In Geography, search by region, country, asset name or ticker. Geography results
 keep the selected portfolio denominator. In Themes & sectors, use source filters
