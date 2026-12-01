@@ -183,10 +183,11 @@ FEATURES = (
     FeatureState('editors', Keys(names=('view_editor_drafts', 'view_editor_bases')),
         tour_objects=Keys(names=('view_editor_drafts', 'view_editor_bases'))),
     FeatureState('workspace', Keys(names=('main_tabs', 'main_tab_navigation', 'portfolio_save_notice', 'confirm_stop', 'empty_overview_add_requested', 'parsed_inputs', 'show_sold_positions', 'hide_empty_positions', 'view_unmounted_inputs')),
+        inputs=Keys(names=('main_tabs',)), mounted=lambda key, state: True,
         tour_objects=Keys(names=('main_tabs', 'main_tab_navigation', 'show_sold_positions', 'hide_empty_positions'))),
     FeatureState('view preferences', Keys(prefixes=('depth_', 'geography_', 'etf_lookthrough_', 'etf_excluded_'),
         names=('display_tickers', 'active_portfolio', 'portfolio_workspace_context')), workspace=False,
-        inputs=Keys(prefixes=('depth_',), names=('display_tickers',)), mounted=tab('Exposure'),
+        inputs=Keys(prefixes=('depth_',), names=('display_tickers', 'geography_level', 'geography_detail')), mounted=tab('Exposure'),
         tour=Keys(prefixes=('depth_', 'geography_', 'etf_lookthrough_', 'etf_excluded_')),
         tour_objects=Keys(names=('display_tickers', 'active_portfolio', 'portfolio_workspace_context'))),
 )
@@ -198,6 +199,8 @@ def policy_for(key):
 
 def retained_inputs(state, *, returning=()):
     """Keys safe to reassign before rendering to survive Streamlit unmounts."""
+    # Currency review returns before the navigation tabs or any view can mount.
+    views_hidden = bool(state.get('currency_change_requested'))
     for key in list(state):
         policy = policy_for(key)
         safe_input = scalar(state[key]) or isinstance(state[key], date)
@@ -205,7 +208,7 @@ def retained_inputs(state, *, returning=()):
         # uploads/editor patches. Re-emit those inputs once on a view remount,
         # even when a delayed navigation request retained their backend values.
         review_input = policy and policy.owner == 'imports' and key in state.get('import_controls', {})
-        if policy and not trigger(key) and (policy.inputs.matches(key) or review_input) and safe_input and (key in returning or not policy.mounted(key, state)):
+        if policy and not trigger(key) and (policy.inputs.matches(key) or review_input) and safe_input and (views_hidden or key in returning or not policy.mounted(key, state)):
             yield key
 
 

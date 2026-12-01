@@ -58,6 +58,7 @@ def test_currency_change_cancel_then_exclusions_and_roundtrip(tmp_path):
     app = launch(directory, 'Overview')
     change_review(app, 'USD')
     assert any('excluded from gains' in warning.value for warning in app.warning)
+    assert not any('unsaved position edit' in warning.value for warning in app.warning)
     by_label(app.button, 'Cancel currency change').click().run()
     assert load_settings(directory).reporting_currency == 'EUR'
     change_review(app, 'USD')

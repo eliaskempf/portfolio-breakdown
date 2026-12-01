@@ -102,6 +102,9 @@ def render_currency_dialog(directory, snapshot, settings, prices, historical):
             st.warning('These estimates use current FX for historical costs and may hide currency gains or losses. The reviewed rates will stay fixed.')
             token = sha256(repr(saved).encode()).hexdigest()[:12]
             confirmed = st.checkbox('Use these FX estimates for the selected positions', key='currency_estimate_confirm_' + token)
+        st.caption('Applying clears monetary planning inputs and calculated plans.')
+        if st.session_state.get('position_draft'):
+            st.warning('Applying also discards your unsaved position edit.')
         with st.container(horizontal=True):
             apply = st.button('Apply currency change', type='primary', disabled=bool(selection) and not confirmed)
             cancel = st.button('Cancel currency change')

@@ -27,8 +27,9 @@ market closures. Crypto quotes older than 24 hours have a continuous-market note
 Choose **EUR**, **USD** or **GBP** during manual setup or in **App menu → Preferences → Portfolio currency**.
 Existing portfolios default to EUR. Changing this setting recalculates values and
 gains from original records; it does not change purchase amounts or currencies.
-Review affected positions before applying. Monetary planning inputs and previous
-plans are cleared when currency changes.
+Review affected positions before applying. Applying the change clears monetary
+planning inputs, calculated plans and any unsaved position edit. Cancel or press
+Escape to return to the view where you opened the review.
 
 Allocation and Performance **All** share total known gain: recorded realized and
 unrealized gains plus recorded distributions and interest, less recorded costs

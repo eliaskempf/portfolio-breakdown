@@ -2,7 +2,7 @@
 import json
 import re
 import pytest
-from browser_support import open_app_menu
+from browser_support import open_app_menu, select_tab, settle
 from test_ux_browser import ux_page
 
 playwright = pytest.importorskip('playwright.sync_api')
@@ -51,6 +51,77 @@ def test_currency_review_estimates_and_all_main_tabs(ux_page):
     assert (directory / 'holdings.csv').read_bytes() == original
     page.reload()
     playwright.expect(page.get_by_test_id('stMetric').filter(has=page.get_by_text('Current value', exact=True))).to_contain_text('$412.50')
+
+
+def test_currency_review_restores_view_filters_and_warns_before_discarding_draft(ux_page):
+    page, directory = ux_page
+    holdings = (directory / 'holdings.csv').read_bytes()
+
+    def open_review():
+        settings = open_app_menu(page, 'Preferences')
+        settings.get_by_role('radio', name='USD', exact=True).click()
+        settings.get_by_role('button', name='Review currency change', exact=True).click()
+        review = page.get_by_role('dialog', name='Change portfolio currency', exact=True)
+        playwright.expect(review).to_be_visible()
+        return review
+
+    select_tab(page, 'Rebalance')
+    amount = page.get_by_role('spinbutton', name='Contribution (EUR)', exact=True)
+    amount.fill('750')
+    amount.press('Enter')
+    page.get_by_role('button', name='Calculate plan', exact=True).click()
+    playwright.expect(page.get_by_role('table', name='Suggested trades', exact=True)).to_be_visible()
+
+    select_tab(page, 'Positions')
+    page.get_by_role('button', name=re.compile('Add position$')).first.click()
+    editor = page.get_by_role('dialog')
+    editor.get_by_role('button', name='Enter manually', exact=True).click()
+    name = editor.get_by_role('textbox', name='Instrument name', exact=True)
+    name.fill('Invented currency review draft')
+    name.press('Tab')
+    settle(page)
+    page.keyboard.press('Escape')
+    resume = page.get_by_role('button', name='Resume unsaved edit', exact=True)
+    playwright.expect(resume).to_be_visible()
+    review = open_review()
+    playwright.expect(review).to_contain_text('discards your unsaved position edit')
+    review.get_by_role('button', name='Cancel currency change', exact=True).click()
+    playwright.expect(page.get_by_role('tab', name='Positions', exact=True)).to_have_attribute('aria-selected', 'true')
+    resume.click()
+    playwright.expect(name).to_have_value('Invented currency review draft')
+    page.keyboard.press('Escape')
+    playwright.expect(resume).to_be_visible()
+
+    select_tab(page, 'Exposure')
+    search = page.get_by_role('textbox', name='Search exposure', exact=True)
+    search.fill('Regional')
+    search.press('Enter')
+    playwright.expect(page.get_by_text('1 matching assets', exact=False)).to_be_visible()
+    page.get_by_role('radio', name='Geography', exact=True).click()
+    countries = page.get_by_role('radio', name='Countries', exact=True)
+    countries.click()
+    playwright.expect(countries).to_be_checked()
+    open_review()
+    page.keyboard.press('Escape')
+    playwright.expect(page.get_by_role('tab', name='Exposure', exact=True)).to_have_attribute('aria-selected', 'true')
+    playwright.expect(search).to_have_value('Regional')
+    playwright.expect(countries).to_be_checked()
+
+    select_tab(page, 'Rebalance')
+    playwright.expect(amount).to_have_value('750.00')
+    playwright.expect(page.get_by_role('table', name='Suggested trades', exact=True)).to_be_visible()
+    review = open_review()
+    playwright.expect(review).to_contain_text('clears monetary planning inputs and calculated plans')
+    playwright.expect(review).to_contain_text('discards your unsaved position edit')
+    review.get_by_role('button', name='Apply currency change', exact=True).click()
+    playwright.expect(page.get_by_role('tab', name='Rebalance', exact=True)).to_have_attribute('aria-selected', 'true')
+    playwright.expect(page.get_by_role('spinbutton', name='Contribution (USD)', exact=True)).not_to_have_value('750.00')
+    playwright.expect(page.get_by_role('table', name='Suggested trades', exact=True)).to_have_count(0)
+    select_tab(page, 'Positions')
+    playwright.expect(page.get_by_role('table', name='Positions', exact=True)).to_be_visible()
+    playwright.expect(resume).to_have_count(0)
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+    assert (directory / 'holdings.csv').read_bytes() == holdings
 
 
 @pytest.mark.parametrize('currency,symbol', [('USD', '$'), ('GBP', '£')])
