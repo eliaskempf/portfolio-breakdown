@@ -1,5 +1,6 @@
 """Scoped target commands and dialogs, using deliberately invented portfolios."""
 from dataclasses import replace
+import json
 
 import pandas as pd
 import pytest
@@ -89,6 +90,8 @@ def test_context_dialog_cancel_save_and_full_editor(workspace):
     app.button(key='overview_capital_targets').click().run()
     assert not app.exception and not app.error
     assert not any(x.label == 'Allocation category' for x in app.selectbox)
+    editor = next(grid for grid in app.dataframe if 'Investment' in grid.value)
+    assert json.loads(editor.proto.columns)['Investment']['label'] == 'Category or investment'
     app.button(key='overview_target_cancel').click().run()
     assert path.read_bytes() == before
     app.button(key='overview_capital_targets').click().run()
@@ -122,6 +125,8 @@ def test_legacy_whole_portfolio_targets_do_not_enable_categories(tmp_path, origi
     key = 'overview_capital_targets' if origin == 'Overview' else 'targets_edit_capital'
     app.button(key=key).click().run()
     assert app.session_state['overview_target_dialog']['draft'].rows.Target.tolist() == [30.,70.]
+    editor = next(grid for grid in app.dataframe if 'Investment' in grid.value)
+    assert json.loads(editor.proto.columns)['Investment']['label'] == 'Investment'
     editor = next(k for k in app.session_state.to_dict() if k.startswith('overview_target_editor_'))
     app.session_state[editor] = dict(edited_rows={0:{'Target':25.},1:{'Target':75.}},added_rows=[],deleted_rows=[])
     app.button(key='overview_target_save').click().run()

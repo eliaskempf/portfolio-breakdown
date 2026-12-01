@@ -76,10 +76,14 @@ def render_target_dialog(directory, *, manage_capital=None, manage_exposure=None
                     key='overview_target_multiple_'+request['token'])
             edited = draft.rows
             if len(edited):
+                kinds = set(edited.kind)
+                label = 'Investment'
+                if 'category' in kinds:
+                    label = 'Category' if len(kinds) == 1 else 'Category or investment'
                 edited = st.data_editor(edited,hide_index=True,width='stretch',num_rows='fixed',
                     key='overview_target_editor_'+request['token'],
                     disabled=['identity','kind','Investment','Account'],
-                    column_config={'identity':None,'kind':None,
+                    column_config={'identity':None,'kind':None,'Investment':label,
                         'Account': 'Account' if edited.Account.ne('').any() else None,
                         'Target':st.column_config.NumberColumn('Target (%)',min_value=0.,max_value=100.,
                             help=f'Share of {draft.label}. A complete split totals 100%.')})
