@@ -293,3 +293,39 @@ render_portfolio_analytics(holdings, Path({str(tmp_path)!r}), [])
         app.session_state['analytics_risk_refresh'].result.result(timeout=8)
         app.run()
     assert not app.exception and calls == ['SYNTH', benchmark, 'SYNTH']
+
+@pytest.mark.parametrize('positions', [True, False])
+def test_cleared_risk_benchmark_shows_recovery_and_skips_calculation(sample_data_dir, monkeypatch, positions):
+    from portfolio_app.interface.views.analytics import portfolio_analytics_ui, position_metrics_ui
+    from portfolio_app.analytics.risk import DEFAULT_BENCHMARK
+
+    app = launch(sample_data_dir, tab='Positions' if positions else 'Overview')
+    if positions:
+        by_label(app.get('button_group'), 'Position view').set_value('Risk').run()
+    else:
+        by_label(app.get('button_group'), 'Overview view').set_value('Analytics').run()
+        by_label(app.button, 'Calculate risk').click().run()
+    by_label(app.selectbox, 'History window').set_value(1).run()
+    module = position_metrics_ui if positions else portfolio_analytics_ui
+    calls = []
+    calculate = module.view_risk
+
+    def counted(*args, **kwargs):
+        calls.append(args[3])
+        return calculate(*args, **kwargs)
+
+    monkeypatch.setattr(module, 'view_risk', counted)
+    by_label(app.text_input, 'Benchmark ticker').set_value('  ').run()
+    assert by_label(app.text_input, 'Benchmark ticker').value == '  '
+    assert by_label(app.button, 'Refresh risk').disabled
+    assert not any(metric.label == 'Beta' for metric in app.metric)
+    assert not app.exception and not calls
+    assert any('Enter a benchmark ticker in Options' in item.value and DEFAULT_BENCHMARK in item.value
+               for item in app.caption)
+    assert not any('Calculate to view risk' in item.value for item in app.caption)
+    by_label(app.text_input, 'Benchmark ticker').set_value('synth-index').run()
+    assert not app.exception and calls == ['SYNTH-INDEX']
+    assert not any('Enter a benchmark ticker in Options' in item.value for item in app.caption)
+    by_label(app.text_input, 'Benchmark ticker').set_value(DEFAULT_BENCHMARK).run()
+    assert calls == ['SYNTH-INDEX', DEFAULT_BENCHMARK] and not app.exception
+    assert by_label(app.selectbox, 'History window').value == 1

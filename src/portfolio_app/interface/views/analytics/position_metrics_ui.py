@@ -10,7 +10,7 @@ import streamlit as st
 from portfolio_app.analytics.analytics import metric_value
 from portfolio_app.interface.views.analytics.risk_updates import view_risk
 from portfolio_app.interface.views.analytics.metric_updates import view_metrics
-from portfolio_app.interface.views.analytics.analytics_ui import (benchmark_name, context_key, data_quality_caption, display_value,
+from portfolio_app.interface.views.analytics.analytics_ui import (BENCHMARK_REQUIRED, benchmark_name, context_key, data_quality_caption, display_value,
     fundamentals_refresh_reason, render_sources, risk_settings)
 from portfolio_app.analytics.fundamentals import DEFINITIONS, FundFee, Metric, fee_key, finite, load_fee_overrides, save_fee_override
 from portfolio_app.portfolio.holdings import DataError
@@ -75,7 +75,9 @@ def position_metric_toolbar(holdings, data_dir, *, demo=False, account_valued=No
     if view == 'Risk':
         if 'current_value_reporting' not in holdings:
             st.info('Current valuations are needed to calculate risk.')
-        elif benchmark:
+        elif not benchmark:
+            st.caption(BENCHMARK_REQUIRED)
+        else:
             with st.spinner('Calculating risk…'):
                 from portfolio_app.derivatives.investment_presentation import investment_risk_positions
                 risk_positions = investment_risk_positions(holdings, account_valued) if account_valued is not None else holdings

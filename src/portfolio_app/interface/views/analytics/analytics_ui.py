@@ -47,6 +47,9 @@ def display_value(metric, key):
     return f'{value:,.2f}' + (f' {metric.unit}' if metric.unit not in {'ratio', ''} else '')
 
 
+BENCHMARK_REQUIRED = f'Enter a benchmark ticker in Options. Use {DEFAULT_BENCHMARK} for MSCI ACWI Net Return.'
+
+
 def risk_settings(key):
     benchmark = st.text_input('Benchmark ticker', DEFAULT_BENCHMARK, help='MSCI:892400:NETR selects the MSCI ACWI net-return index in the reporting currency. Alternatively enter a quote ticker. This does not add a holding.', key=key + '_benchmark').strip().upper()
     years = st.selectbox('History window', [1, 3, 5], help='Historical period used to estimate returns and risk; insufficient data remains visible.', index=1,

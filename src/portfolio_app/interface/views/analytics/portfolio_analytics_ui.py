@@ -13,7 +13,7 @@ from portfolio_app.interface.shared.detail_panels import render_detail_panel, re
 from portfolio_app.analytics.analytics import snapshot_analytics
 from portfolio_app.interface.views.analytics.risk_updates import mounted_risk_current, view_risk
 from portfolio_app.interface.views.analytics.metric_updates import view_metrics
-from portfolio_app.interface.views.analytics.analytics_ui import benchmark_name, context_key, data_quality_caption, display_value, fundamentals_refresh_reason, render_sources, risk_settings
+from portfolio_app.interface.views.analytics.analytics_ui import BENCHMARK_REQUIRED, benchmark_name, context_key, data_quality_caption, display_value, fundamentals_refresh_reason, render_sources, risk_settings
 from portfolio_app.interface.shared.charts import correlation_chart
 from portfolio_app.exposure.company_analysis import load_company_analysis
 from portfolio_app.interface.shared.display_names import instrument_name
@@ -73,7 +73,7 @@ def render_portfolio_analytics(valued, data_dir, funds, *, demo=False, scope='Po
             render_risk_dashboard(risk, status, selected, future=risk_future, scoped=scope_active,
                 current_view=(lambda: current_view() and mounted_risk_current(risk)) if current_view else None)
         else:
-            st.caption('Calculate to view risk and holdings correlations.')
+            st.caption('Calculate to view risk and holdings correlations.' if benchmark else BENCHMARK_REQUIRED)
         with benchmark_slot:
             render_benchmark(benchmark_symbol, years)
     if selected.empty:
