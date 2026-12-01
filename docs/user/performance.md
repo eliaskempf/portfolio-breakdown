@@ -395,7 +395,10 @@ Position **Details** separates recorded realized gain, net income, other expense
 purchase payments and net sale proceeds. Remaining acquisition cost belongs to
 the unsold FIFO lots; cumulative purchase payments include all recorded purchases
 and their charges. Sale proceeds include returned principal, whereas realized
-gain deducts the sold lots' costs. Buy fees enter lot cost, sell and distribution
+gain deducts the sold lots' costs. **Known realized gain (partial)** includes
+only disposals with sufficient cost, proceeds, charge and conversion evidence.
+A disposal with partly unknown cost is excluded in full.
+Buy fees enter lot cost, sell and distribution
 charges reduce their proceeds, and other expenses are deducted separately. These
 components reconcile to total gain for an ordinary complete trade history.
 Transfers preserve lot costs but cross performance scopes at market value, so

@@ -376,3 +376,28 @@ render_position_detail(position_performance(valued).iloc[0], root, demo=True)
     assert details[label] == '€275.00'
     assert details['Valuation date'] == '2026-03-08'
     assert 'Market price' not in details and 'Quote date' not in details
+
+
+@pytest.mark.parametrize('known_gross,realized_label,realized_amount', [
+    (None, 'Recorded realized gain', '—'),
+    (42, 'Known realized gain (partial)', '+€0.00'),
+    (60, 'Known realized gain (partial)', '+€18.00'),
+])
+def test_realized_gain_discloses_only_covered_disposals(tmp_path, known_gross, realized_label, realized_amount):
+    from portfolio_app.ledger.security_history import Charge, SecurityEvent
+
+    app, _ = launch(tmp_path, history=False)
+    initial = journal()
+    events = (SecurityEvent('opening', 'opening', '2024-01-01', quantity=2, currency='EUR'),
+              SecurityEvent('purchase', 'buy', '2024-02-01', quantity=4, amount=80, currency='EUR', charges_known=True),
+              SecurityEvent('mixed-sale', 'sell', '2024-03-01', quantity=3, amount=90, currency='EUR', charges_known=True))
+    if known_gross is not None:
+        events += (SecurityEvent('known-sale', 'sell', '2024-04-01', quantity=2, amount=known_gross, currency='EUR',
+                                 charges=(Charge(2, 'EUR'),), charges_known=True),)
+    book = replace(initial.securities[0], records=events, active_ids=tuple(e.id for e in events))
+    save_journal(tmp_path, replace(initial, securities=(book,)), None)
+    by_label(app.get('button_group'), 'Position detail view').set_value('Details').run()
+    assert not app.exception
+    details = app.dataframe[0].value.set_index('Position').Details
+    assert details[realized_label] == realized_amount
+    assert details['Recorded sale proceeds (net)'] == {None:'€90.00', 42:'€130.00', 60:'€148.00'}[known_gross]

@@ -186,7 +186,10 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
         from portfolio_app.performance.gain_accounting import amount
         components = security_gain_components(journal, row.position_id, observations, date.today().isoformat(),
             target, current_value=amount(row.get('current_value_reporting')), calculation=calculation)
-        details.update({'Recorded realized gain': money(components.realized, signed=True),
+        realized_label, realized = 'Recorded realized gain', components.realized
+        if realized is None and components.known_realized is not None:
+            realized_label, realized = 'Known realized gain (partial)', components.known_realized
+        details.update({realized_label: money(realized, signed=True),
                         'Recorded income (net)': money(components.income, signed=True),
                         'Other recorded expenses': money(components.expenses),
                         'Recorded purchase payments': money(components.purchase_payments),
