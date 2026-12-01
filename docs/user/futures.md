@@ -501,17 +501,22 @@ margin, credit/debit interest, execution costs and manually scheduled payments.
 Do not include the same scenario asset in both cash and noncash collateral.
 Running a study never changes actual holdings or account transactions.
 
-Position, horizon, mode and **Run study** sit above the results. Detailed contract,
-cash/collateral, funding/cost and history assumptions are grouped below them.
-Policy components and path accounting are expandable. Changing inputs invalidates
-the displayed generalized-study result until another run. Saved scenarios retain
-all their explicit inputs and evidence requirements. Legacy sandbox funding
-studies similarly keep reserve and candidate controls beside results, with policy
-rules and history settings below; any retained prior result is marked stale.
+Choose a position and **Study mode**, then **Run study**. The mode determines
+which dates, assumptions and historical inputs are shown. Monte Carlo studies
+use growth, volatility and a path count. Rolling Monte Carlo also needs a roll
+calendar. **Historical settlements** uses observed contract prices and recorded
+rolls. **Historical proxy reconstruction** and **Funding policy cohorts** share
+identified proxy levels and dated FX. Cohort window, spacing and the optional
+volatility filter appear in **Funding policy cohorts**.
 
-Available modes are **Forward Monte Carlo**, **Rolling Monte Carlo**,
-**Historical settlements**, **Historical proxy reconstruction** and
-**Funding policy cohorts**. Rolling modes need an explicit roll calendar.
+Switching modes retains your drafts. **Save study settings** keeps those inputs
+for your next session. If an older scenario contains historical prices saved
+while in a Monte Carlo mode, check their source before choosing **Use previously
+saved observations** in the intended historical mode. Changing assumptions used
+by a result requires another run. Expand the result to inspect policy components
+or path accounting. In the legacy sandbox, reserve and candidate controls sit
+beside funding study results. A retained result is marked stale when its inputs change.
+
 Historical modes require dated observations and identified sources. Free proxy
 and dated FX downloads are available, but downloading an ETF does not establish
 that it matches a contract's underlying index, currency or price/net/gross-return

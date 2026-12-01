@@ -31,8 +31,6 @@ def workflow_page(tmp_path):
     ledger.save_journal(accounts, journal, None)
     funds = tmp_path / 'funds'; funds.mkdir()
     invented_workspace(funds)
-    studies = tmp_path / 'studies'; studies.mkdir()
-    save_study_settings(studies, 'manual:EUR', config(), None)
     script = tmp_path / 'app.py'
     script.write_text(f'''
 import sys
@@ -43,17 +41,14 @@ from portfolio_app.ledger.account_journal import load_journal
 from portfolio_app.interface.views.history.account_activity_ui import render_activity
 from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_leverage_editor
 from portfolio_app.portfolio.positions import read_snapshot
-from portfolio_app.interface.views.studies.generalized_studies_ui import render_generalized_studies
 root=Path({str(tmp_path)!r})
 st.set_page_config(layout='wide')
-view=st.radio('Synthetic test view', ['Journal', 'Liabilities & funds', 'Studies'], horizontal=True)
+view=st.radio('Synthetic test view', ['Journal', 'Liabilities & funds'], horizontal=True)
 if view == 'Journal':
     journal,revision=load_journal(root/'accounts')
     render_activity(root/'accounts', journal, revision, key='accounts_journal_')
-elif view == 'Liabilities & funds':
-    render_leverage_editor(root/'funds', read_snapshot(root/'funds'/'holdings.csv').holdings)
 else:
-    render_generalized_studies(root/'studies')
+    render_leverage_editor(root/'funds', read_snapshot(root/'funds'/'holdings.csv').holdings)
 ''')
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]
@@ -224,30 +219,40 @@ def test_company_source_exclusions_and_clear_filters(ux_page):
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
-def test_study_results_precede_assumptions_and_inputs_stay_explicit(workflow_page):
-    page, root = workflow_page
-    before = (root/'accounts'/ledger.FILE).read_bytes()
-    page.get_by_text('Studies', exact=True).click(); settle(page)
+def test_study_results_precede_assumptions_and_inputs_stay_explicit(futures_page):
+    page, root, _, _ = futures_page
+    before = (root/ledger.FILE).read_bytes()
+    save_study_settings(root, 'manual:EUR', config(), None)
+    select_tab(page, 'Futures')
+    page.get_by_role('radio', name='Studies', exact=True).click()
+    settle(page)
     page.get_by_role('button', name='Run study', exact=True).click(); settle(page)
     chart = page.locator('.js-plotly-plot')
     playwright.expect(chart).to_have_count(1)
     assumptions = page.get_by_text('Cash, collateral and currency', exact=True)
     assert chart.bounding_box()['y'] < assumptions.bounding_box()['y']
     playwright.expect(page.get_by_role('textbox', name='Product identifier', exact=True)).to_have_value('SYNTHETIC')
-    paths = page.get_by_text('Paths, histories and roll calendar', exact=True)
-    paths.click()
+    playwright.expect(page.get_by_text('Observed settlements', exact=True)).to_have_count(0)
+    select(page, 'Study mode', 'Historical proxy reconstruction')
     proxy = page.get_by_role('button', name='Load free proxy and dated FX', exact=True)
     playwright.expect(proxy).to_be_disabled()
     fill(page, 'Optional free proxy ticker', 'SYNTHETIC')
     playwright.expect(proxy).to_be_enabled()
-    paths.click()
+    select(page, 'Study mode', 'Historical settlements')
+    playwright.expect(proxy).to_have_count(0)
+    playwright.expect(page.get_by_role('textbox', name='Settlement price source', exact=True)).to_have_value('')
+    select(page, 'Study mode', 'Funding policy cohorts')
+    playwright.expect(page.get_by_role('textbox', name='Optional free proxy ticker', exact=True)).to_have_value('SYNTHETIC')
+    playwright.expect(page.get_by_role('spinbutton', name='Cohort observations', exact=True)).to_be_visible()
+    select(page, 'Study mode', 'Forward Monte Carlo')
+    playwright.expect(chart).to_have_count(1)
     assumptions.click(); settle(page)
     playwright.expect(page.get_by_role('spinbutton', name='Allowed settlement-currency debit', exact=True)).to_be_visible()
     field = page.get_by_role('spinbutton', name='Signed scenario contracts', exact=True)
     field.fill('2'); field.press('Enter'); settle(page)
     playwright.expect(page.get_by_text('Inputs changed. Run the study to refresh the results.', exact=True)).to_be_visible()
     playwright.expect(chart).to_have_count(0)
-    assert (root/'accounts'/ledger.FILE).read_bytes() == before
+    assert (root/ledger.FILE).read_bytes() == before
 
 
 def test_pending_cash_shows_only_fields_used_by_the_receipt(futures_page):
