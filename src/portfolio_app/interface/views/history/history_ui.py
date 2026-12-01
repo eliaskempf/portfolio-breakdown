@@ -47,6 +47,16 @@ def _money(value, currency=''):
     return f'{value:.2f}' + (' '+currency if currency else '')
 
 
+def _recorded_money(value, currency=''):
+    """Retain significant subcent digits on an individual source amount."""
+    if value is not None and value.as_tuple().exponent < -2:
+        from portfolio_app.portfolio.position_entry import compact_decimal
+        exact = compact_decimal(value)
+        if 'E' in exact or len(exact.partition('.')[2]) > 2:
+            return exact + (' ' + currency if currency else '')
+    return _money(value, currency)
+
+
 def _key(directory, identity):
     return 'personal_history_' + sha256((str(directory.resolve())+identity).encode()).hexdigest()[:12] + '_'
 
@@ -168,7 +178,7 @@ def _visible_records(book):
 def _recorded_charges(event):
     entries = []
     for charge in event.charges:
-        value = _money(charge.amount, charge.currency) if charge.amount is not None else f'Unknown {charge.currency}'
+        value = _recorded_money(charge.amount, charge.currency) if charge.amount is not None else f'Unknown {charge.currency}'
         details = [charge.kind.title() + ' ' + value]
         if charge.date:
             details.append(charge.date)
@@ -178,35 +188,37 @@ def _recorded_charges(event):
     entries.extend(f'Fee {c.quantity} asset units' for c in event.asset_charges)
     if not event.charges_known and event.kind in ('buy', 'sell', 'distribution'):
         entries.append('Additional charges unknown' if entries else 'Unknown')
-    return ' / '.join(entries) or (_money(Decimal(0), event.currency) if event.charges_known else '—')
+    return ' / '.join(entries) or (_recorded_money(Decimal(0), event.currency) if event.charges_known else '—')
 
 
 def _distribution_receipt(event):
-    gross = 'Gross ' + _money(event.amount, event.currency)
+    gross = 'Gross ' + _recorded_money(event.amount, event.currency)
     if (event.amount is None or not event.charges_known or event.asset_charges
             or any(c.amount is None or c.external or c.currency != event.currency
                    or (c.date or event.date) != (event.value_date or event.date) for c in event.charges)):
         return gross
     net = event.amount - sum(c.amount for c in event.charges)
-    return gross + ' · Net ' + _money(net, event.currency)
+    return gross + ' · Net ' + _recorded_money(net, event.currency)
 
 
 def _transaction_table(records, book):
     columns = ['Date', 'Transaction', 'Shares', 'Trade value', 'Charges', 'Status']
     entries = []
     for e in records:
+        trade_value = _recorded_money(e.amount, e.currency) if e.amount is not None else _money(e.gross, e.currency)
         entries.append(dict(zip(columns, [e.date or 'Unknown', _KIND_LABELS.get(e.kind,e.kind.title()),
-            f'{e.quantity} → {e.received_quantity}' if e.kind == 'swap' else str(e.quantity) if e.quantity or e.kind in ('opening','checkpoint') else '—', '—' if e.kind in ('swap','reward','asset_fee','checkpoint','inventory_in','inventory_out') else _money(e.gross, e.currency),
+            f'{e.quantity} → {e.received_quantity}' if e.kind == 'swap' else str(e.quantity) if e.quantity or e.kind in ('opening','checkpoint') else '—', '—' if e.kind in ('swap','reward','asset_fee','checkpoint','inventory_in','inventory_out') else trade_value,
             _recorded_charges(e),
             'Applied' if e.id in book.active_ids else 'Changes saved; not applied' if e.replaces else 'Saved; not applied'])))
         if e.kind == 'opening':
             entries[-1]['Charges'] = '—'
             if e.costs:
-                entries[-1]['Trade value'] = ' + '.join(_money(_decimal(p['amount'], optional=True), p['currency']) for p in e.costs)
+                entries[-1]['Trade value'] = ' + '.join(_recorded_money(_decimal(p['amount'], optional=True), p['currency']) for p in e.costs)
         if e.kind == 'distribution':
             entries[-1]['Trade value'] = _distribution_receipt(e)
         if e.kind in ('swap','reward'):
-            entries[-1]['Monetary valuation'] = _money(e.valuation_amount,e.valuation_currency)
+            format_valuation = _money if e.valuation_quality == 'estimated' else _recorded_money
+            entries[-1]['Monetary valuation'] = format_valuation(e.valuation_amount, e.valuation_currency)
             if e.valuation_quality == 'estimated':
                 entries[-1]['Monetary valuation'] += ' · estimated'
     return pd.DataFrame(entries).fillna('—') if entries else pd.DataFrame(columns=columns)
@@ -334,7 +346,7 @@ def render_position_history(directory, row):
                     if section.open:
                         details = pd.DataFrame([dict(Date=e.date, Note=e.note, Source=_source_label(e.source),
                             Estimated=e.estimated or e.valuation_quality == 'estimated' or any(p.get('quality') == 'estimated' for p in e.costs),
-                            Acquisition_cost=' + '.join(_money(_decimal(p.get('amount'), optional=True), p.get('currency', '')) for p in e.costs),
+                            Acquisition_cost=' + '.join(_recorded_money(_decimal(p.get('amount'), optional=True), p.get('currency', '')) for p in e.costs),
                             Observed=e.observed_at or ('Unknown' if e.kind == 'checkpoint' else '—'),
                             Cost_source='; '.join(dict.fromkeys(p.get('source', '') for p in e.costs)),
                             Valuation_source=e.valuation_source) for e in records])

@@ -366,7 +366,7 @@ def test_direct_editor_preserves_precision_and_retains_original(tmp_path):
     book=SecurityBook('position-0','invented',('10','10','EUR'),records=(trade,))
     save_journal(tmp_path,Journal(version=2,securities=(book,)),None)
     app=launch(tmp_path)
-    assert transaction_rows(tmp_path)['Trade value'].tolist()==['1327.00 EUR']
+    assert transaction_rows(tmp_path)['Trade value'].tolist()==['1326.999906 EUR']
     assert transaction_rows(tmp_path).Charges.tolist()==['Fee 1.00 EUR']
     open_transaction_editor(app, tmp_path)
     assert not app.exception
@@ -382,7 +382,7 @@ def test_direct_editor_preserves_precision_and_retains_original(tmp_path):
     assert saved.records[0]==trade and saved.records[-1].amount==D('1426.999906')
     assert not saved.active
     assert len(transaction_rows(tmp_path))==1
-    assert transaction_rows(tmp_path)['Trade value'].tolist()==['1427.00 EUR']
+    assert transaction_rows(tmp_path)['Trade value'].tolist()==['1426.999906 EUR']
     open_transaction_editor(app, tmp_path)
     assert label(app.text_input,'Trade value (excluding fees)').value=='1426.999906'
     label(app.text_input,'Trade value (excluding fees)').set_value('42').run()
@@ -777,3 +777,20 @@ def test_distribution_gross_net_and_charge_evidence():
         result = row(event)
         assert result['Trade value'] == 'Gross 18.00 EUR'
         assert evidence in result['Charges']
+
+
+def test_transaction_evidence_keeps_subcent_recorded_amounts():
+    from portfolio_app.interface.views.history.history_ui import _transaction_table
+    from portfolio_app.ledger.security_history import Charge
+
+    events = (E('buy', 'buy', '2025-03-03', quantity=D('1.23456789'), amount=D('99.0080'), currency='EUR',
+                charges=(Charge(D('.1250'), 'EUR'), Charge(D('.0300'), 'USD')), charges_known=True),
+              E('gross', 'buy', '2025-03-04', quantity=D('.2'), price=D('2.015'), currency='EUR', charges_known=True),
+              E('income', 'distribution', '2025-03-05', amount=D('1.5550'), currency='GBP',
+                charges=(Charge(D('.005'), 'GBP'),), charges_known=True),
+              E('pending', 'buy', '2025-03-06', quantity=D(1), currency='EUR'))
+    book = SecurityBook('position-0', 'invented', ('0','',''), records=events, active_ids=tuple(e.id for e in events))
+    table = _transaction_table(events, book)
+    assert table['Shares'][0] == '1.23456789'
+    assert list(table['Trade value']) == ['99.008 EUR', '0.40 EUR', 'Gross 1.555 GBP · Net 1.55 GBP', 'Unknown']
+    assert list(table['Charges']) == ['Fee 0.125 EUR / Fee 0.03 USD', '0.00 EUR', 'Fee 0.005 GBP', 'Unknown']
