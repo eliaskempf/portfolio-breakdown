@@ -2,13 +2,12 @@
 
 from portfolio_app.interface.shared.currency_display import money_label
 
-from collections import defaultdict
 from hashlib import sha256
 
 import math
 
 import streamlit as st
-from portfolio_app.interface.shared.display_names import instrument_name
+from portfolio_app.interface.shared.display_names import ambiguous_position_labels, instrument_name
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.derivatives.futures_presentation import future_summary, future_name
 
@@ -145,12 +144,10 @@ def render_overview_positions(valued, config, *, context, scope, open_position=N
 
 
 def _render_table(rows, columns, *, context, revision, on_open, interactive=True, editable=True, details_column=None, freshness_rows=None):
-    accounts_by_name = defaultdict(set)
+    qualified = ambiguous_position_labels((row['id'], row['name'], row['account']) for row in rows)
     for row in rows:
-        accounts_by_name[row['name']].add(row['account'])
-    for row in rows:
-        if len(accounts_by_name[row['name']]) > 1:
-            row['name_display'] = row['name'] + ' · ' + (row['account'] or 'Unspecified account')
+        if row['id'] in qualified:
+            row['name_display'] = qualified[row['id']]
         row['title'] = ' · '.join(value for value in [row['fullName'], row['ticker'], row['isin'], row['account']] if value)
         row['editLabel'] = 'Edit ' + row['name'] + (' · ' + row['account'] if row['account'] else '')
     from portfolio_app.analytics.fundamentals import DEFINITIONS

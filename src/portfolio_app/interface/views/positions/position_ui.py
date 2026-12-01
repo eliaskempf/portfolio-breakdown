@@ -11,7 +11,7 @@ from portfolio_app.interface.shared.render_sections import render_sections
 from portfolio_app.interface.views.positions.position_entry_ui import (holding_amounts, optional_number, physical_pricing,
     purchase_rows, render_manual_price)
 from portfolio_app.portfolio.purchases import save_purchase_batch, read_opening
-from portfolio_app.interface.shared.display_names import display_name, instrument_name
+from portfolio_app.interface.shared.display_names import ambiguous_position_labels, display_name, instrument_name
 from portfolio_app.funds.etf import FundSnapshot, validate_fund_listings
 from portfolio_app.portfolio.physical_assets import is_unit_based_physical
 from portfolio_app.portfolio.holdings import DataError, metadata_dimensions
@@ -373,10 +373,19 @@ def _render_position_dialog(path, snapshot, funds, *, demo, journal, values):
     title = st.session_state.get('position_edit_action', 'Details')
     if title == 'Details' or (actual_future and title == 'Edit position'):
         title = 'Position details'
-    if title == 'Position details' and not actual_future:
-        selected_title = snapshot.holdings.loc[snapshot.holdings.position_id.eq(st.session_state.get('position_edit_selected'))]
-        if not selected_title.empty:
-            title = instrument_name(selected_title.iloc[0])
+    qualified_name = None
+    if selected_id and not actual_future and not bank and title in ('Position details', 'Edit position'):
+        holdings = snapshot.holdings
+        selected = holdings.loc[holdings.position_id.eq(selected_id)]
+        if not selected.empty:
+            # Use all locations even when the opener was filtered to a single account.
+            qualified_name = ambiguous_position_labels(
+                (r.position_id, instrument_name(r), r.account) for r in holdings.itertuples()
+            ).get(selected_id)
+            if title == 'Position details':
+                title = qualified_name or instrument_name(selected.iloc[0])
+            elif qualified_name:
+                title = f'Edit position · {qualified_name}'
     if bank:
         title = bank.name
     @st.dialog(title, width='large', on_dismiss=_dismiss_dialog)
@@ -440,7 +449,7 @@ def _render_position_dialog(path, snapshot, funds, *, demo, journal, values):
                     checked_journal = _checked_position_journal(
                         path, sources, revisions, journal_snapshot, retry_on_change=input_error)
                     render_position_detail(row, path.parent, demo=demo, allocation=allocation, on_edit=edit_position, funds=funds,
-                                           input_revisions=revisions, checked_journal=checked_journal)
+                                           input_revisions=revisions, checked_journal=checked_journal, qualified_name=qualified_name)
                 close_dialog_button('Close', key='position_dialog_close')
             else:
                 rendered = render_position_form(path, read_snapshot(path), funds, demo=demo, allocation=allocation, action=action, valued=valued)

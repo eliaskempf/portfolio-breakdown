@@ -1,5 +1,6 @@
 """Conservative display labels; never used as instrument identities or persisted."""
 
+from collections import defaultdict
 import re
 import unicodedata
 
@@ -66,6 +67,17 @@ def instrument_name(row) -> str:
     if isinstance(short, str) and short.strip():
         return short.strip()
     return compact_fund_name(get("name", ""))
+
+
+def ambiguous_position_labels(positions):
+    """Qualify a display name only when it occurs in distinct account locations."""
+    locations = [(position_id, name, account.strip() if isinstance(account, str) else '')
+                 for position_id, name, account in positions]
+    accounts_by_name = defaultdict(set)
+    for _, name, account in locations:
+        accounts_by_name[name].add(account)
+    return {position_id: f"{name} · {account or 'Unspecified account'}"
+            for position_id, name, account in locations if len(accounts_by_name[name]) > 1}
 
 
 def compact_fund_name(name: str) -> str:
