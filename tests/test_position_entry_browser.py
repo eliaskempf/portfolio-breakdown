@@ -35,6 +35,8 @@ def test_position_types_fit_and_future_is_selectable(ux_page):
     instrument = dialog.get_by_role('combobox', name='Existing instrument')
     future = dialog.get_by_role('radio', name='Future', exact=True)
     playwright.expect(instrument).to_be_visible()
+    help_icon = dialog.get_by_role('button', name='Help for Position type').locator('xpath=ancestor::span[@data-testid="stTooltipIcon"]')
+    assert help_icon.evaluate('el => getComputedStyle(el).pointerEvents') == 'none'
     for control, explanation in [('Position type', 'ETFs, ETCs'), ('Entry method', 'total units you held on a date')]:
         dialog.get_by_role('button', name=f'Help for {control}', exact=True).focus()
         playwright.expect(page.get_by_role('tooltip').filter(has_text=explanation)).to_be_visible()
@@ -63,19 +65,18 @@ def test_position_types_fit_and_future_is_selectable(ux_page):
             playwright.expect(hints.locator('span:visible')).to_contain_text(example)
             visible_hint = hints.locator('span:visible')
             bounds = option.bounding_box()
-            hint_top = hints.bounding_box()['y']
-            if width == 1440:
-                # Trace a real path from the radio through its lower edge to
-                # the text. A single locator.hover() skips intermediate pixels.
+            hint_bounds = visible_hint.bounding_box()
+            label_bounds = dialog.locator('.st-key-position_type_control [data-testid="stWidgetLabel"]').bounding_box()
+            assert label_bounds['y'] + label_bounds['height'] <= group.bounding_box()['y'] + 1
+            assert label_bounds['x'] + label_bounds['width'] <= hint_bounds['x']
+            assert hint_bounds['y'] + hint_bounds['height'] <= group.bounding_box()['y'] + 1
+            if width == 1440 and label == 'Physical asset':
+                # The reader can move directly from the button into its example.
                 x = bounds['x'] + bounds['width'] / 2
-                page.mouse.move(x, hint_top + 3, steps=24)
-            else:
-                visible_hint.hover()
-            playwright.expect(visible_hint).to_contain_text(example)
+                page.mouse.move(x, hint_bounds['y'] + hint_bounds['height'] / 2, steps=24)
+                playwright.expect(visible_hint).to_contain_text(example)
             y = next_field.bounding_box()['y']
             assert abs((y - group.bounding_box()['y']) - distance) < 1
-            bounds = hints.bounding_box()
-            assert bounds['y'] + bounds['height'] <= y
             playwright.expect(option).to_be_in_viewport(ratio=1)
             assert option.evaluate("""el => {
                 const r = el.getBoundingClientRect();
