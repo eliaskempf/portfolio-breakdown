@@ -36,7 +36,7 @@ unrealized gains plus recorded distributions and interest, less recorded costs
 once. They use the same current valuation inputs, currency and scope, including
 retained closed positions. Quote and FX timestamps remain visible in price details;
 current inputs do not fill missing historical observations. Category comparison
-uses the same monetary calculation. ETF look-through does not redefine costs.
+shows total known gain to date or TWR over supported recorded history. Switching the historical chart period keeps these comparison measures on their own time basis. ETF look-through does not redefine costs.
 
 The Overview percentage is cumulative **time-weighted return (TWR)** over the
 supported recorded interval. It neutralizes external contributions and withdrawals

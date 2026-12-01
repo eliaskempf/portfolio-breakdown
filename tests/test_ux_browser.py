@@ -631,7 +631,7 @@ def test_category_scope_performance_and_tab_roundtrip(ux_page):
             && document.querySelector('.js-plotly-plot')?.data?.[0]?.labels?.[0] === 'ETF core';
     }""")
     page.get_by_role('radio', name='Performance', exact=True).click()
-    playwright.expect(page.get_by_text('Category comparison', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_text('Category comparison · total known gain to date', exact=True)).to_be_visible()
     playwright.expect(page.get_by_role('table')).to_have_count(0)
     assert page.locator('.js-plotly-plot').first.evaluate('el => el.data[0].type') == 'bar'
     playwright.expect(page.get_by_role('radio', name='Gain', exact=True)).to_be_checked()
@@ -966,7 +966,7 @@ def test_personal_history_is_visible_with_periods_ending_today(ux_page):
     assert page.get_by_test_id('stMetric').count() == 3
     assert not page.get_by_role('switch', name='Compare categories').count()
     assert not page.get_by_role('table').count()
-    playwright.expect(page.get_by_text('Category comparison',exact=True)).to_be_visible()
+    playwright.expect(page.get_by_text('Category comparison · total known gain to date',exact=True)).to_be_visible()
     assert page.locator('.js-plotly-plot').nth(1).evaluate('el=>el.data[0].type') == 'bar'
     summary_gain=history_value.get_by_test_id('stMetricDelta').inner_text()
     assert '€' in summary_gain and 'TWR' not in summary_gain
