@@ -149,16 +149,24 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
         return
     names = {b.id: b.name for b in allocation.buckets} if allocation else {}
     from portfolio_app.performance.performance import is_cash_balance
-    details = {'Quantity': f"{row.shares:g} {row.get('quantity_unit') or 'units'}", 'Account': row.get('account') or '—',
+    quote_currency = row.get('quote_currency')
+    target = row.get('reporting_currency') or reporting_currency()
+    details = {'Quantity': f"{row.shares:g} {row.get('quantity_unit') or 'units'}",
+               'Market price': money(row.get('current_price'), currency=quote_currency or ''),
+               'Quote date': row.get('price_observed_at') or '—'}
+    if isinstance(quote_currency, str) and quote_currency and quote_currency != target:
+        rate = row.get('fx_to_reporting')
+        details[f'Exchange rate ({target} per {quote_currency})'] = f'{rate:.12g}' if pd.notna(rate) else 'Unavailable'
+        if observed := row.get('fx_observed_at'):
+            details['Exchange rate date'] = observed
+    details.update({'Account': row.get('account') or '—',
                'Category': names.get(row.get('bucket_id'), row.get('portfolio') or 'Unassigned'),
                'Average buy-in': money(row.get('acquisition_price'), currency=row.get('acquisition_currency') or 'currency unspecified'),
                'Total buy-in': money(row.shares * row.acquisition_price, currency=row.get('acquisition_currency') or 'currency unspecified'),
                'Unrealized gain': money(row.get('unrealized_gain_reporting'), signed=True),
                'Return on cost': return_metric(row.get('return_pct'), cash_balance=is_cash_balance(row)),
                'Reporting buy-in': money(row.get('cost_basis_reporting')),
-               'Reporting average buy-in': money(row.get('cost_basis_reporting') / row.shares if row.shares else None),
-               'Market price': money(row.get('current_price'), currency=row.get('quote_currency') or ''),
-               'Quote date': row.get('price_observed_at') or '—'}
+               'Reporting average buy-in': money(row.get('cost_basis_reporting') / row.shares if row.shares else None)})
     if has_history:
         from datetime import date
         from portfolio_app.interface.shared.input_cache import observation_snapshot

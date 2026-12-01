@@ -117,6 +117,13 @@ date and quantity unit. A manual price overrides provider quotes; clearing it
 restores provider pricing. Instrument type and underlying exposure are distinct:
 an ETF may hold equity, non-equity or an unknown mixture.
 
+Open a position’s **Details** to see its quantity, market price and quote date.
+For a foreign quote, the exchange rate is expressed in portfolio-currency units
+per unit of quote currency, with its own observation date when available.
+Multiplying quantity, market price and that rate gives the position value.
+A missing market price or required rate leaves the value unknown. Purchase-date
+conversions appear separately under **Original costs and conversions**.
+
 ## Record the cost of the remaining holding {#buy-ins}
 
 Enter **Average buy-in per unit** or **Total buy-in**, with the acquisition

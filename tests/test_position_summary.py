@@ -313,3 +313,41 @@ def test_open_position_reuses_inputs_until_the_selected_sources_change(tmp_path,
     source.unlink()
     with pytest.raises(RefreshOwner):
         current()
+
+
+@pytest.mark.parametrize('currency,has_rate', [('USD', True), ('GBP', False), ('EUR', True)])
+def test_position_details_explain_the_current_quote_conversion(tmp_path, currency, has_rate):
+    import json
+    (tmp_path/'holdings.csv').write_text(
+        'id,name,ticker,shares,acquisition_price,acquisition_currency\n'
+        'invented,Invented Loom,TEST-LOOM,4,19,GBP\n')
+    quote_date, rate_date = '2025-03-07T10:00:00+00:00', '2025-03-06T09:00:00+00:00'
+    (tmp_path/'prices.json').write_text(json.dumps({
+        'prices': {'TEST-LOOM': {'price': 25, 'currency': currency, 'observed_at': quote_date}},
+        'fx': {'USD': {'price': .8, 'currency': 'EUR', 'observed_at': rate_date}},
+    }))
+    app = AppTest.from_string(f"""
+from pathlib import Path
+from portfolio_app.interface.views.positions.position_detail import render_position_detail
+from portfolio_app.market.prices import PriceService, StaticProvider
+from portfolio_app.portfolio.positions import read_snapshot
+from portfolio_app.portfolio.valuation import value_holdings
+from portfolio_app.performance.performance import position_performance
+root = Path({str(tmp_path)!r})
+valued = value_holdings(read_snapshot(root/'holdings.csv').holdings, PriceService(StaticProvider(root/'prices.json')))
+render_position_detail(position_performance(valued).iloc[0], root, demo=True)
+""").run()
+    by_label(app.get('button_group'), 'Position detail view').set_value('Details').run()
+    assert not app.exception
+    details = app.dataframe[0].value.set_index('Position').Details
+    assert details['Quote date'] == quote_date
+    assert details['Average buy-in'] == '£19.00'
+    if currency == 'EUR':
+        assert not any(key.startswith('Exchange rate') for key in details.index)
+    elif has_rate:
+        assert details['Exchange rate (EUR per USD)'] == '0.8'
+        assert details['Exchange rate date'] == rate_date
+    else:
+        assert details['Exchange rate (EUR per GBP)'] == 'Unavailable'
+        assert 'Exchange rate date' not in details.index
+        assert any(caption.value == 'Missing GBP/EUR exchange rate' for caption in app.caption)
