@@ -14,6 +14,7 @@ from portfolio_app.interface.views.analytics.analytics_ui import (benchmark_name
     fundamentals_refresh_reason, render_sources, risk_settings)
 from portfolio_app.analytics.fundamentals import DEFINITIONS, FundFee, Metric, fee_key, finite, load_fee_overrides, save_fee_override
 from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.workspace.display_preferences import load_preferences, save_position_metrics
 
 PRESETS = {
     'Valuation': ['trailing_pe', 'forward_pe', 'fund_pe'],
@@ -42,8 +43,22 @@ def position_metric_toolbar(holdings, data_dir, *, demo=False, account_valued=No
         choices += (['price_book', 'price_sales', 'market_cap', 'fund_pb', 'revenue_growth',
                      'earnings_growth', 'profit_margin', 'return_equity'] if view == 'Valuation' else
                     ['payout_ratio', 'fund_assets'] if view == 'Income & fees' else [])
-        chosen = st.multiselect('Visible metrics', choices, help='Choose which metric columns appear in the position list.', default=PRESETS[view],
-                                format_func=LABELS.get, key=key + '_columns_' + view)
+        columns_key = key + '_columns_' + view
+        if columns_key not in st.session_state:
+            try:
+                st.session_state[columns_key] = load_preferences(data_dir).visible_metrics(view, choices, PRESETS[view])
+            except DataError as exc:
+                st.session_state[columns_key] = PRESETS[view]
+                st.warning(str(exc))
+
+        def remember_columns():
+            try:
+                save_position_metrics(data_dir, view, st.session_state[columns_key])
+            except (DataError, OSError) as exc:
+                st.warning(str(exc))
+
+        chosen = st.multiselect('Visible metrics', choices, help='Metric columns saved for this view in this portfolio.',
+                                format_func=LABELS.get, key=columns_key, on_change=remember_columns)
         benchmark, years = risk_settings(key) if view == 'Risk' else ('', 3)
         if view == 'Risk':
             reason = '' if benchmark and 'current_value_reporting' in holdings else 'Choose a benchmark and include valued holdings.'

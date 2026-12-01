@@ -1,4 +1,6 @@
 """Synthetic workspace calendar preferences preserve independent reporting settings."""
+import json
+
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -60,3 +62,30 @@ def test_overview_choice_preserves_calendar_and_calendar_preserves_overview(tmp_
     with pytest.raises(DataError, match='Overview'):
         save_overview_view(tmp_path, 'Unsupported')
     assert (tmp_path/FILE).read_bytes() == before
+
+
+def test_metric_selections_are_workspace_scoped_and_preserved_by_other_settings(tmp_path):
+    from portfolio_app.workspace.display_preferences import save_allocation_view, save_position_metrics
+
+    first, other = tmp_path / 'first', tmp_path / 'other'
+    save_preferences(first, 'Sunday', None)
+    save_position_metrics(first, 'Risk', [])
+    save_position_metrics(first, 'Valuation', ['forward_pe'])
+    save_overview_view(first, 'Analytics')
+    save_allocation_view(first, 'All investments')
+    prefs = load_preferences(first)
+    assert prefs.position_metrics == {'Risk': [], 'Valuation': ['forward_pe']}
+    assert (prefs.week_start, prefs.overview_view, prefs.allocation_view) == ('Sunday', 'Analytics', 'All investments')
+    assert load_preferences(other).position_metrics == {} and not other.exists()
+
+
+def test_metric_defaults_stale_ids_and_explicit_empty_do_not_rewrite_preferences(tmp_path):
+    raw = {'version': 1, 'week_start': 'Monday', 'position_metrics': {
+        'Valuation': ['retired', 'forward_pe', 'forward_pe'], 'Risk': [], 'Income & fees': ['retired']}}
+    path = tmp_path / FILE
+    path.write_text(json.dumps(raw))
+    prefs = load_preferences(tmp_path)
+    assert prefs.visible_metrics('Valuation', ['forward_pe'], ['trailing_pe']) == ['forward_pe']
+    assert prefs.visible_metrics('Risk', ['beta'], ['beta']) == []
+    assert prefs.visible_metrics('Income & fees', ['fee'], ['fee']) == ['fee']
+    assert path.read_text() == json.dumps(raw)

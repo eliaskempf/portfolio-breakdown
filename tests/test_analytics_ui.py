@@ -56,6 +56,9 @@ def test_position_presets_details_and_risk(sample_data_dir):
     by_label(app.get('button_group'), 'Position view').set_value('Income & fees').run()
     by_label(app.get('button_group'), 'Position view').set_value('Valuation').run()
     assert by_label(app.multiselect, 'Visible metrics').value == ['forward_pe']
+    reopened = launch(sample_data_dir, tab='Positions')
+    by_label(reopened.get('button_group'), 'Position view').set_value('Valuation').run()
+    assert by_label(reopened.multiselect, 'Visible metrics').value == ['forward_pe']
 
 
 def test_portfolio_analytics_uses_overview_scope_and_risk(sample_data_dir):
