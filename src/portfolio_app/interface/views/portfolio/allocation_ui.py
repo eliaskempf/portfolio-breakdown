@@ -13,7 +13,7 @@ from portfolio_app.interface.shared.view_state import persistent_editor
 
 from portfolio_app.portfolio.allocation import (Allocation, Bucket, migrate, migration_preview, save_allocation,
                                      validate_allocation)
-from portfolio_app.portfolio.balances import patch_holdings, replacement_changes
+from portfolio_app.portfolio.balances import patch_holdings, preview_replacement, replacement_changes
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import revision
 
@@ -52,7 +52,9 @@ def render_balances(path, snapshot):
     cost_field = 'total_buy_in' if total_buy_in else 'acquisition_price'
     if total_buy_in:
         rows['total_buy_in'] = rows.shares * rows.acquisition_price
-    key = f'balance_editor_{path}_{snapshot.revision}_{cost_field}'
+    generation_key = f'balance_generation_{path}'
+    generation = st.session_state.get(generation_key, 0)
+    key = f'balance_editor_{path}_{snapshot.revision}_{cost_field}_{generation}'
     fields = ['shares', cost_field, 'acquisition_currency', 'holdings_confirmed_on']
     with st.form(key):
         edited = persistent_editor(rows[['position_id', 'name', 'account', *fields]], key=key + '_rows', hide_index=True,
@@ -62,12 +64,18 @@ def render_balances(path, snapshot):
                                                                                         help='Cost of the quantity currently held, in the buy-in currency.' if total_buy_in else None),
                                                'acquisition_currency': 'Buy-in currency',
                                                'holdings_confirmed_on': 'Holdings confirmed (YYYY-MM-DD)'})
-        confirm_today = st.checkbox('Confirm all displayed balances as of today', help='Mark today as the date these quantities were checked against your records.')
-        submit = st.form_submit_button('Save replacement balances')
-    if submit:
+        confirm_today = st.checkbox('Confirm all displayed balances as of today', help='Mark today as the date these quantities were checked against your records.', key=key+'_confirm_today')
+        with st.container(horizontal=True):
+            preview = st.form_submit_button('Preview changes')
+            submit = st.form_submit_button('Save replacement balances')
+    if submit or preview:
         try:
             changes = replacement_changes(edited, rows, total_buy_in=total_buy_in,
                                           confirmed_on=date.today().isoformat() if confirm_today else None)
+            if preview:
+                differences = preview_replacement(path, changes, expected_revision=snapshot.revision)
+                _balance_review(rows, differences, key, generation_key)
+                return
             patch_holdings(path, changes, expected_revision=snapshot.revision, replacement=True)
         except (DataError, OSError) as exc:
             st.error(str(exc))
@@ -75,6 +83,31 @@ def render_balances(path, snapshot):
             st.session_state['portfolio_save_notice'] = 'Replacement balances saved.'
             st.rerun()
 
+
+
+@st.dialog('Preview balance changes', width='large')
+def _balance_review(rows, differences, key, generation_key):
+    changed_ids = {position_id for position_id, *_ in differences}
+    unchanged = len(rows) - len(changed_ids)
+    st.write(f'{len(changed_ids)} changed · {unchanged} unchanged')
+    if differences:
+        labels = {'shares': 'Quantity', 'acquisition_price': 'Average buy-in per unit',
+                  'acquisition_currency': 'Buy-in currency', 'holdings_confirmed_on': 'Confirmation date'}
+        positions = rows.set_index('position_id')
+        entries = [{'Holding': positions.at[identity, 'name'], 'Account': positions.at[identity, 'account'],
+                    'Field': labels[field], 'Saved': before or '—', 'Proposed': after or '—',
+                    'Unit change': f'{delta:+f}' if delta is not None else '—'}
+                   for identity, field, before, after, delta in differences]
+        st.dataframe(pd.DataFrame(entries), hide_index=True, width='stretch')
+    st.caption('Saving records every displayed holding in the replacement snapshot, including unchanged rows. '
+               'Adding purchase batches later requires a holdings-confirmation date and purchases dated after it.')
+    with st.container(horizontal=True):
+        if st.button('Back to editing'):
+            st.rerun()
+        if st.button('Discard changes', on_click=_discard_draft, args=(key,)):
+            # Give the mounted grid a fresh widget identity as well as clearing its server draft.
+            st.session_state[generation_key] = st.session_state.get(generation_key, 0) + 1
+            st.rerun()
 
 
 def _discard_draft(key):

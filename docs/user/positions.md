@@ -155,8 +155,7 @@ FIFO carrying costs and realized gains; it is not a tax-lot reporting service.
 In **Update balances**, **Manage history and linked balances** opens the transaction history or cash account that owns a managed balance.
 
 Use **Positions → More actions → Update balances** for several current summaries at once.
-Review quantities and optional buy-ins, select average or total cost entry, then
-confirm and save the snapshot. Repeating a balance snapshot replaces quantities;
+Enter quantities and optional average or total buy-ins. **Preview changes** compares the proposed fields with the saved balances. Return to editing, discard the draft, or save from the editor. Repeating a balance snapshot replaces quantities;
 it does not add purchases. Targets and classifications stay saved. Quantity
 confirmation dates are distinct from purchase dates and market-price timestamps. Changed quantities or buy-ins replace active cost components and invalidate incompatible conversions; they do not infer sales or splits. Metadata-only edits preserve conversions.
 

@@ -40,6 +40,19 @@ def replacement_changes(edited: pd.DataFrame, original: pd.DataFrame, *, total_b
 
 def patch_holdings(path: Path, changes: Mapping[str, Mapping], *, expected_revision: str | None,
                    replacement: bool = False) -> None:
+    csv = _balance_patch_csv(path, changes, expected_revision=expected_revision, replacement=replacement)
+    save_document(path, csv, expected_revision)
+
+
+def preview_replacement(path, changes, *, expected_revision):
+    """Validate the same proposed CSV as Save and report changed balance fields."""
+    differences = []
+    _balance_patch_csv(path, changes, expected_revision=expected_revision, replacement=True,
+                       differences=differences)
+    return differences
+
+
+def _balance_patch_csv(path, changes, *, expected_revision, replacement, differences=None):
     from portfolio_app.portfolio.actual_portfolio import assert_cash_editable
     assert_cash_editable(path, changes)
     from portfolio_app.ledger.security_history import assert_security_editable
@@ -56,12 +69,13 @@ def patch_holdings(path: Path, changes: Mapping[str, Mapping], *, expected_revis
                 raw[column] = ''
     if set(changes) - set(current.position_id):
         raise DataError('A selected position no longer exists. Reload before saving.')
+    indices = dict(zip(current.position_id, current.index))
     for key, fields in changes.items():
         if replacement and set(fields) - BALANCE_FIELDS:
             raise DataError('Balance replacements may only change quantity, buy-in, currency and confirmation date.')
         if set(fields) & {'position_key', 'position_id', 'id'}:
             raise DataError('Position identity cannot be edited.')
-        index = current.index[current.position_id == key][0]
+        index = indices[key]
         before = raw.loc[index].to_dict()
         for column, value in fields.items():
             if column not in raw:
@@ -72,6 +86,22 @@ def patch_holdings(path: Path, changes: Mapping[str, Mapping], *, expected_revis
             if FIELD not in raw:
                 raw[FIELD] = ''
             raw.at[index, FIELD] = encode_components([aggregate_component(raw.loc[index])], raw.loc[index], csv_values=True)
+        if differences is not None:
+            from portfolio_app.performance.cost_basis import decimal
+            for field in ('shares', 'acquisition_price', 'acquisition_currency', 'holdings_confirmed_on'):
+                old, new = before.get(field, ''), raw.at[index, field] if field in raw else ''
+                if old == new:
+                    continue
+                delta = None
+                if field in ('shares', 'acquisition_price'):
+                    left, right = decimal(old), decimal(new)
+                    if left is not None and right is not None:
+                        if left == right:
+                            continue
+                        delta = right - left if field == 'shares' else None
+                elif field == 'acquisition_currency' and old.upper() == new.upper():
+                    continue
+                differences.append((key, field, old, new, delta))
         if replacement:
             price, currency = raw.at[index, 'acquisition_price'], raw.at[index, 'acquisition_currency'] if 'acquisition_currency' in raw else ''
             if price and not currency:
@@ -86,4 +116,4 @@ def patch_holdings(path: Path, changes: Mapping[str, Mapping], *, expected_revis
             raw.at[index, 'balance_replaced_at'] = datetime.now(timezone.utc).isoformat()
     csv = raw.to_csv(index=False)
     parse_holdings(csv)
-    save_document(path, csv, expected_revision)
+    return csv
