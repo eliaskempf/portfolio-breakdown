@@ -57,7 +57,7 @@ def render_scoped_rebalancing(valued, config):
         return
     if cash_plan_summary(valued, portfolio_value=total):
         return
-    st.caption('Allocate across category targets, then balance positions within each category.')
+    st.caption('Buy-only plan · Allocate new money across category targets, then among their holdings.')
     amount_col, options_col = st.columns([3, 1], vertical_alignment='bottom')
     amount = amount_col.number_input(money_label('Contribution'), help='Additional money available for purchases within the chosen planning scope.', key='planning_amount', min_value=.01, value=500., step=50.)
     original = valued
