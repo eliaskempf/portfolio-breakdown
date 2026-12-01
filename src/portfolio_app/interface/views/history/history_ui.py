@@ -1244,7 +1244,6 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
                 if details or percent:
                     status.caption('TWR unavailable', help=explanation(twr_result.time_weighted_reasons))
         if show_summary:
-            twr_repairs = set()
             cols = st.columns([2,1,1])
             with cols[0].container(key=value_key):
                 st.metric(label, money(total_value), delta=gain_text,
@@ -1255,10 +1254,6 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
                         + explanation((full if view.covers_full_history else result).time_weighted_reasons if percent else known.reasons))
                 if known.partial and known.coverage_note != 'Estimated gain':
                     st.caption(known.coverage_note, help=known.coverage_help)
-            if percent and twr is None:
-                with cols[0]:
-                    render_return_inputs(directory, journal, scope, observations, revision,
-                        twr_result.time_weighted_reasons, key+'twr_', indexed=indexed, offered=twr_repairs)
             from portfolio_app.interface.shared.metric_interactions import toggle_gain_unit
             toggle_gain_unit(percent=percent, on_toggle=on_toggle_gain, container_key=value_key, interaction_key=interaction_key, tooltip=gain_tooltip)
             with cols[1].container(key=key+'hover_capital'):
@@ -1268,10 +1263,15 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
                 help=f'All history · {view.all_start} – {view.all_end}. Money-weighted; fixed across periods and hover.'
                     + annualized_qualifiers(full.money_weighted, full.days, full.estimated)
                     + (' '+explanation(full.money_weighted_reasons) if full.money_weighted is None else ''))
+            annualized_repairs = set()
             if full.money_weighted is None:
                 with cols[2]:
                     render_return_inputs(directory, journal, scope, observations, revision,
-                                         full.money_weighted_reasons, key+'annualized_', indexed=indexed, exclude=twr_repairs)
+                                         full.money_weighted_reasons, key+'annualized_', indexed=indexed, offered=annualized_repairs)
+            if percent and twr is None:
+                with cols[0]:
+                    render_return_inputs(directory, journal, scope, observations, revision,
+                                         twr_result.time_weighted_reasons, key+'twr_', indexed=indexed, exclude=annualized_repairs)
     # Keep sibling paths stable as the chart appears and loading/retry controls
     # change. Streamlit otherwise shows the new caption beside its stale copy
     # until the fragment finishes rendering.
