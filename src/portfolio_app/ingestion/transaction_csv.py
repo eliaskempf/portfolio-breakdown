@@ -111,6 +111,29 @@ class ImportReceipt:
             raise DataError('Transaction evidence identity differs from its facts.')
 
 
+def repeated_upload_rows(rows):
+    """Return repeated CSV row numbers and the first occurrence of each trade."""
+    first_by_key = {}
+    repeated = {}
+    for row in rows:
+        if not all(row.key):
+            continue
+        first = first_by_key.get(row.key)
+        if first is None:
+            first_by_key[row.key] = row
+            continue
+        mixed_order = _implicit_order(first) != _implicit_order(row)
+        if not mixed_order and first.facts == row.facts and first.issues == row.issues:
+            repeated[row.row_number] = first.row_number
+            continue
+        location = (f'CSV rows {first.row_number} and {row.row_number}'
+                    if first.row_number and row.row_number else 'Two transactions')
+        difference = 'mix a supplied order and file order' if mixed_order else 'have different details'
+        raise DataError(f'{location} {difference} for reference {row.key[1]!r} '
+                        'within this upload. Check the broker record and upload a corrected CSV.')
+    return repeated
+
+
 def _implicit_order(row):
     return row.facts.get('schema_version') == '3' and 'reference' in row.raw and not row.raw.get('order')
 
@@ -330,10 +353,15 @@ def read_simple(reader):
         raise DataError('CSV columns: ' + ('missing ' + ', '.join(sorted(missing)) if missing else '')
                         + ('; unrecognized ' + ', '.join(sorted(unknown)) if unknown else ''))
     rows = []
+    implicit_orders = {}
     for line, raw in enumerate(reader, 2):
         if None in raw or any(v is None for v in raw.values()):
             raise DataError(f'Row {line}: column count differs from the header.')
         raw = {k: v.strip() for k, v in raw.items()}
+        # Repeated copies of a referenced trade share its first file-order slot.
+        sequence = raw.get('order') or str(line - 2)
+        if raw['reference'] and not raw.get('order'):
+            sequence = implicit_orders.setdefault(raw['reference'], sequence)
         kind = raw['type'].lower()
         kind = {'exchange': 'swap', 'income': 'reward', 'fee': 'fee'}.get(kind, kind)
         try:
@@ -349,7 +377,7 @@ def read_simple(reader):
             raise DataError(f'Row {line}: estimated must be yes or no.')
         quality = 'estimated' if estimated in ('true', 'yes') else 'recorded'
         facts = dict(schema_version='3', source_id='transactions', event_id=raw['reference'],
-            effective_date=raw['date'], sequence=raw.get('order') or str(line-2), event_type=kind,
+            effective_date=raw['date'], sequence=sequence, event_type=kind,
             account_id='Portfolio', asset_id=raw['asset'], quantity=raw['quantity'] or '0',
             fee_amount=raw.get('fee', '0'), fee_currency=raw.get('fee_currency', ''),
             fee_asset_id=raw.get('fee_asset', ''), note=raw.get('note', ''), estimated='true' if quality == 'estimated' else 'false',

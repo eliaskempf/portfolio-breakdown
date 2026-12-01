@@ -11,7 +11,7 @@ from portfolio_app.portfolio.holdings import DataError, parse_holdings
 from portfolio_app.interface.shared.import_state import review_control, clear_transaction_draft
 from portfolio_app.portfolio.positions import read_snapshot
 from portfolio_app.workspace.storage import revision as file_revision
-from portfolio_app.ingestion.transaction_csv import SIMPLE_FIELDS, TransactionRow, digest, read_csv, retain_import_interpretations
+from portfolio_app.ingestion.transaction_csv import SIMPLE_FIELDS, TransactionRow, digest, read_csv, repeated_upload_rows, retain_import_interpretations
 from portfolio_app.ledger.transaction_import_commands import positions_content, save_transaction_import
 
 
@@ -58,7 +58,17 @@ def _rows(journal):
         st.caption(content[0])
         st.button('Discard review', on_click=clear_transaction_draft, key='import_tx_discard',
                   help='Clear the uploaded file and unsaved review choices. Changing tabs keeps the review.')
-        return read_csv(content[1]), None
+        rows = read_csv(content[1])
+        repeated = repeated_upload_rows(rows)
+        if repeated:
+            with st.expander(f'Repeated CSV rows skipped · {len(repeated)}'):
+                st.caption('Each reference identifies one trade. Give separate trades their own references in the CSV.')
+                st.table(pd.DataFrame([
+                    {'Reference': row.key[1], 'First CSV row': repeated[row.row_number], 'Skipped CSV row': row.row_number}
+                    for row in rows if row.row_number in repeated
+                ]), hide_index=True)
+            rows = tuple(row for row in rows if row.row_number not in repeated)
+        return rows, None
     st.download_button('Download CSV template', ','.join(SIMPLE_FIELDS)+'\n',
                        file_name='transactions.csv', mime='text/csv')
     return (), None

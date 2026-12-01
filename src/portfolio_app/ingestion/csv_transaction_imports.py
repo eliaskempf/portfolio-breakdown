@@ -9,7 +9,7 @@ from portfolio_app.ledger.security_history import (
     duplicate_candidates, effective_holdings, replay_securities, selected_events,
 )
 from portfolio_app.ledger.history_commands import book_for, reviewed_holding_source
-from portfolio_app.ingestion.transaction_csv import ImportReceipt, digest, retain_import_interpretations
+from portfolio_app.ingestion.transaction_csv import ImportReceipt, digest, repeated_upload_rows, retain_import_interpretations
 
 
 @dataclass(frozen=True)
@@ -104,6 +104,7 @@ def prepare_import(journal, holdings, rows, mapping, *, cash_accounts=None, sele
     cash_accounts = cash_accounts or {}
     selected_ids, correction_ids = set(selected_ids), set(correction_ids)
     rows = tuple(rows)
+    repeated_upload_rows(rows)
     reconsider_ids = set(reconsider_ids)
     interpreted = retain_import_interpretations(rows, journal.transaction_imports, journal.kept_imports, reconsider_ids=reconsider_ids)
     aliases = {row.identity: retained.identity for row, retained in zip(rows, interpreted)}
@@ -157,11 +158,6 @@ def prepare_import(journal, holdings, rows, mapping, *, cash_accounts=None, sele
                 raise DataError('Resolve active constituent positions before applying an aggregate holding.')
     if selected_ids - {identities[id(r)] for r in rows}:
         raise DataError('Selected evidence no longer matches this preview.')
-    input_keys = {}
-    for row in rows:
-        identity = identities[id(row)]
-        if all(row.key) and input_keys.setdefault(row.key, identity) != identity:
-            raise DataError('The same source/event ID has conflicting rows within this upload.')
     receipts = list(journal.transaction_imports)
     known = {r.id: r for r in receipts}
     latest = {(r.facts['source_id'], r.facts['event_id']): r for r in receipts}

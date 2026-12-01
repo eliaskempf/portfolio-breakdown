@@ -110,6 +110,13 @@ The template has seven columns:
 | `amount` | Trade consideration excluding fees, income value, external transfer value, or starting acquisition cost. Blank means unknown. |
 | `currency` | Currency of the amount. |
 
+When a file repeats a reference with identical transaction details, the review
+shows the first CSV row and each skipped copy under **Repeated CSV rows skipped**.
+Give separate trades their own references, including fills with the same date,
+quantity and price. Different details or a mix of supplied and omitted order
+for one reference block the upload. Check the indicated
+rows against the broker record and upload the corrected file.
+
 Optional columns are `fee`, `fee_currency`, `fee_asset`, `received_asset`,
 `received_quantity`, `acquisition_cost`, `acquisition_currency`, `order`,
 `estimated` and `note`. Exchange rows need the received asset and quantity.
