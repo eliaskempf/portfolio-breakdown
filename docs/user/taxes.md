@@ -31,7 +31,9 @@ prices. Market prices are the statutory fallback when no redemption price is set
 (or it is not set continuously at least monthly). Otherwise the app's market
 prices are an explicitly labelled approximation. **Edit inputs** accepts EUR
 per-share price overrides and an evidence source or assumption. **Save tax inputs**
-applies the changes to the selected fund and year. **Cancel** discards the edits.
+applies fund inputs to that fund and year across all accounts, including accounts
+outside the filter. Reviewed acquisition lots apply only to the account named in
+**Acquisition lots** for that year. **Cancel** discards the edits.
 Foreign-currency market observations are converted using dated ECB reference rates, with the last
 published rate on or before non-publication days (at most seven days old).
 

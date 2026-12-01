@@ -40,7 +40,7 @@ def _review(directory, raw, revision, item, year, manual, market, lots, fingerpr
     generation = st.session_state.get('tax_edit_generation', 0)
     prefix = f'tax_review_{token}_{generation}_'
     with st.form(prefix+'form'):
-        st.caption('EUR per share')
+        st.caption('Fund inputs apply across all accounts. Prices and payouts are in EUR per share.')
         is_fund = True if item.is_fund else st.checkbox('Investment fund', value=manual.get('is_fund', False), key=prefix+'fund')
         with st.expander('Price overrides'):
             a, b = st.columns(2)
@@ -62,7 +62,7 @@ def _review(directory, raw, revision, item, year, manual, market, lots, fingerpr
         source = st.text_input('Evidence / assumption', value=manual.get('source', ''), key=prefix+'source',
             help='Identify the fund document or state the assumption. Manual entries are not independently verified.')
         split_review = st.checkbox('Split quantities and per-share units reviewed', value=manual.get('split_units_reviewed', False), key=prefix+'split') if item.holding.splits or market.get('splits') else False
-        with st.expander('Acquisition lots'):
+        with st.expander(f'Acquisition lots · {item.account}'):
             ownership_key = evidence_key(year, item.key)
             override = raw.get('ownership', {}).get(ownership_key)
             use_lots = st.checkbox('Use reviewed remaining lots', value=bool(override), key=prefix+'use_lots',
@@ -151,7 +151,7 @@ def _close_edit():
 @st.dialog('Fund tax inputs', width='large', on_dismiss=_close_edit)
 def _edit_inputs(directory, raw, revision, entry, year, fingerprint):
     item, manual, market, inputs, result, lots = entry
-    st.markdown(f'**{item.name}** · {item.account}')
+    st.markdown(f'**{item.name}** · {year}')
     if result.issues:
         st.caption(' · '.join(result.issues))
     elif _automatic_accumulation(manual, market) and inputs.distributions == 0:

@@ -140,6 +140,30 @@ def test_save_review_and_forecast(tmp_path):
     assert (tmp_path/'account-journal.json').read_bytes() == before
 
 
+def test_editing_filtered_fund_discloses_shared_and_account_inputs(tmp_path):
+    app = launch(tmp_path)
+    by_label(app.selectbox, 'Calculation year').set_value(2025).run()
+    by_label(app.multiselect, 'Broker / account').set_value(['Invented broker A']).run()
+    by_label(app.button, 'Edit inputs').click().run()
+    assert any('**Invented Alpha ETF** · 2025' == item.value for item in app.markdown)
+    assert any('Fund inputs apply across all accounts' in item.value for item in app.caption)
+    assert by_label(app.expander, 'Acquisition lots · Invented broker A')
+    by_label(app.text_input, 'Year-start price override').set_value('102')
+    by_label(app.checkbox, 'Use reviewed remaining lots').check()
+    by_label(app.button, 'Save tax inputs').click().run()
+    assert not app.exception and not app.error
+
+    by_label(app.multiselect, 'Broker / account').set_value(['Invented broker B']).run()
+    by_label(app.button, 'Edit inputs').click().run()
+    assert by_label(app.text_input, 'Year-start price override').value == '102'
+    assert by_label(app.expander, 'Acquisition lots · Invented broker B')
+    assert not by_label(app.checkbox, 'Use reviewed remaining lots').value
+    by_label(app.button, 'Cancel').click().run()
+    raw, _ = load_inputs(tmp_path)
+    assert raw['funds']['2026:SYNTHETIC001']['start_price'] == '100'
+    assert len(raw['ownership']) == 1
+
+
 def test_cancel_fund_input_changes_preserves_saved_values(tmp_path):
     app = launch(tmp_path)
     before = load_inputs(tmp_path)
