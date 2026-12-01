@@ -616,6 +616,7 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         name = st.session_state.get(prefix + 'name', row.get('name', ''))
         ticker = st.session_state.get(prefix + 'ticker', row.get('ticker', ''))
         identity_ready = bool(name) or manual_entry or physical or editing or bool(identity)
+        account_slot = st.container() if identity and not editing and not physical else None
         if identity_ready:
             name_column, ticker_column = st.columns([3, 2]) if not physical else (st, st)
             name = name_column.text_input('Instrument name', value=row.get('name', ''),
@@ -666,7 +667,8 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                 isin = st.text_input('ISIN (optional)', value=row.get('isin', ''),
                     disabled=bool(identity) or not manual_entry, key=prefix + 'isin',
                     help='Optional security identifier retained from search. Prices use the ticker, so a missing ISIN does not prevent live pricing.')
-            account = st.text_input('Storage location (optional)' if physical else 'Account / broker', value=row.get('account', ''), key=prefix + 'account',
+            account_input = account_slot if account_slot is not None else st
+            account = account_input.text_input('Storage location (optional)' if physical else 'Account / broker', value=row.get('account', ''), key=prefix + 'account',
                 help='Optional location or account label. Use separate positions for holdings in different accounts.')
             if not physical:
                 manual_price, manual_currency, manual_date = render_manual_price(prefix, row)

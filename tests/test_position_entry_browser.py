@@ -323,6 +323,30 @@ def test_bulk_purchase_uses_price_source_without_changing_purchase_currency(ux_p
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
+def test_buy_same_instrument_at_another_broker(ux_page):
+    page, _ = ux_page
+    select_tab(page, 'Positions')
+    runs = page.streamlit_reruns
+    runs.click(page, page.get_by_role('button', name='Add position', exact=True))
+    dialog = page.get_by_role('dialog')
+    for label, choice in [('Existing instrument', 'Invented Satellite (SYNTH-C)'),
+                          ('Purchase destination', 'New account / holding')]:
+        dialog.get_by_role('combobox', name=label, exact=True).click()
+        runs.click(page, page.get_by_role('option', name=choice, exact=True))
+    for label, value in [('Account / broker', 'Third'), ('Quantity bought', '3'), ('Unit price', '80')]:
+        field = dialog.get_by_role('textbox', name=label, exact=True)
+        playwright.expect(field).to_be_visible()
+        runs.commit_text(page, field, value)
+    runs.click(page, dialog.get_by_role('button', name='Save purchase', exact=True))
+    playwright.expect(dialog).to_have_count(0)
+    playwright.expect(page.get_by_role('tab', name='Positions', exact=True)).to_have_attribute('aria-selected', 'true')
+    table = page.get_by_role('table', name='Positions', exact=True)
+    for broker, quantity in [('First', '1'), ('Third', '3')]:
+        edit = page.get_by_role('button', name=f'Edit Invented Satellite · {broker}', exact=True)
+        row = table.get_by_role('row').filter(has=edit)
+        playwright.expect(row.get_by_role('cell', name=quantity, exact=True)).to_be_visible()
+
+
 def test_purchase_first_save_history_and_followup_sale(ux_page):
     """A new buy and subsequent sale never enter reconstruction/review screens."""
     from portfolio_app.ledger.account_journal import load_journal

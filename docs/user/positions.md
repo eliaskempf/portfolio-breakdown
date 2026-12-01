@@ -52,8 +52,9 @@ no separate review or history-application step is needed.
 
 For another purchase of an investment already saved, select **Existing instrument**
 and its **Purchase destination**. Choose **New account / holding** only when it
-belongs in a different account or portfolio. Existing categories and targets are
-preserved when adding a trade to an existing position.
+belongs in a different account or portfolio. Enter the broker in **Account / broker**
+above the trade fields. Existing categories and targets are preserved when adding a
+trade to an existing position.
 
 Open a position's **Transactions** view for **Add buy** or **Add sell**. These
 also update the holding immediately when saved. **Add sell** includes separate
@@ -96,9 +97,10 @@ rows for that instrument. Quantities can be fractional and nonnegative. Keep
 account/portfolio distinctions when the same instrument is held more than once.
 Enter quantity explicitly; zero keeps a planned position. Decimal points or
 commas are accepted without thousands separators. Average and total buy-in are
-visible together, followed by category and its target side by side. Account/broker,
-manual pricing and other optional fields are under **More details**. Physical
-assets using manual valuation keep their current price visible.
+visible together, followed by category and its target side by side. **Account / broker**
+appears in the main form when adding another holding of an existing listed instrument.
+For other listed positions it is under **More details**, alongside manual pricing.
+Physical assets using manual valuation keep their current price visible.
 
 **Holding as of** dates the current total, not its original purchases. Later
 buys and sells can be recorded directly after that date, without reconstructing
