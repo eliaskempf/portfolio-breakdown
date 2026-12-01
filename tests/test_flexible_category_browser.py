@@ -366,9 +366,10 @@ def test_parent_chart_toggle_persists_and_preserves_selected_group(category_page
         assert 'Invented investment 0' in labels and 'Invented investment 1' in labels
         assert ('Example chips' in labels) == scope.endswith('Example chips')
     choose(page, 'Category', 'Portfolio')
-    chart_group = page.locator('.st-key-allocation_chart_groups').get_by_role('button', name='Example chips')
-    page.streamlit_reruns.click(page, chart_group)
-    playwright.expect(chart_group).to_have_count(0)
-    assert chart.evaluate('el => el.data[0].labels[0]') == 'Example chips'
+    from test_ux_browser import click_slice
+    click_slice(page, 'Invented investment 0')
+    page.wait_for_function("document.querySelector('.js-plotly-plot')?.data[0]?.labels[0] === 'Example chips'")
+    click_slice(page, 'Invented investment 0')
+    playwright.expect(page.get_by_role('dialog')).to_contain_text('Invented investment 0')
     from portfolio_app.portfolio.allocation import load_allocation
     assert load_allocation(workspace / 'allocation.yaml').buckets[1].show_chart_members

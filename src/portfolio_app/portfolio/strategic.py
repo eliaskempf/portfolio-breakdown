@@ -103,7 +103,7 @@ def allocation_chart_nodes(nodes, config, *, signed=False):
     destinations = {}
     displayed_parents = {}
     expanded_top_levels = set()
-    expanded_groups = []
+    promoted_holdings = {}
     for row in nodes.itertuples():
         parent = destinations.get(row.parent_id, '')
         if parent is None:
@@ -113,14 +113,14 @@ def allocation_chart_nodes(nodes, config, *, signed=False):
         if setting is True:
             destinations[row.node_id] = parent
             expanded_top_levels.add(row.path[0])
-            if not row.is_leaf and (signed or row.value > 0):
-                expanded_groups.append(row.path[-1])
         else:
+            if row.kind == 'holding' and row.parent_id != parent:
+                promoted_holdings[row.node_id] = row.path[-1]
             displayed_parents[row.node_id] = parent
             destinations[row.node_id] = None if setting is False else row.node_id
     shown = nodes.loc[nodes.node_id.isin(displayed_parents)].copy()
     shown['parent_id'] = shown.node_id.map(displayed_parents)
-    shown.attrs['expanded_chart_groups'] = expanded_groups
+    shown['drill_group'] = [promoted_holdings.get(node, '') for node in shown.node_id]
     if signed:
         # A one-dimensional chart needs disjoint bars. Open the top-level
         # container when it would otherwise hide a promoted member at Portfolio.

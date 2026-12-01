@@ -93,7 +93,7 @@ def render_capital_reconciliation(result, *, actual=False):
         hide_index=True, width='stretch')
 
 
-def signed_chart(table, label, measure, key):
+def signed_chart(table, label, measure, key, *, navigable=False):
     selected = table.dropna(subset=[measure])
     if selected.empty:
         st.info('No complete values to chart for this selection.')
@@ -102,9 +102,11 @@ def signed_chart(table, label, measure, key):
         st.caption('Chart: 30 largest absolute exposure contributions. The table retains every row; percentages are not renormalized.')
         selected = selected.loc[selected[measure].abs().nlargest(30).index]
     figure = style_figure(go.Figure(go.Bar(x=selected[measure].tolist(), y=list(range(len(selected))), orientation='h',
+        ids=selected.node_id.tolist() if navigable else None,
+        hovertext=selected.navigation_hint.tolist() if navigable else None,
         customdata=selected[label].tolist(),
         marker_color=['#b84655' if v < 0 else '#5470c6' for v in selected[measure]],
-        hovertemplate='%{customdata}<br>%{x:,.2f}<extra></extra>')))
+        hovertemplate='%{customdata}<br>%{x:,.2f}' + ('%{hovertext}' if navigable else '') + '<extra></extra>')))
     figure.update_yaxes(tickmode='array', tickvals=list(range(len(selected))), ticktext=selected[label].tolist())
     figure.update_xaxes(title=measure, zeroline=True, zerolinewidth=2, zerolinecolor='#888888')
     figure.update_layout(height=max(260, min(900, len(selected)*32)), margin=dict(l=10, r=10, t=10, b=35))

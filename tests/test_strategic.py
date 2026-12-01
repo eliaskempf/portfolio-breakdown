@@ -194,6 +194,10 @@ def test_parent_chart_member_setting_preserves_ownership_and_totals(positions, c
         bars = allocation_chart_nodes(original, config, signed=True)
         assert bars.value.sum() == pytest.approx(original.iloc[0].value)
         assert 'Invented fund' in set(bars.label)
+        for chart in (shown, bars):
+            for row in chart.itertuples():
+                promoted = row.kind == 'holding' and row.path[-1] == 'funds' and scope != 'funds'
+                assert row.drill_group == ('funds' if promoted else '')
     config = replace(config, buckets=tuple(replace(b, show_chart_members=False) if b.id=='funds' else b for b in config.buckets))
     scoped = allocation_chart_nodes(strategic_tree(positions, config, 'long'), config)
     assert 'Funds' in set(scoped.label) and 'Invented fund' not in set(scoped.label)

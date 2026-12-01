@@ -65,8 +65,8 @@ Exposure filters and ETF expansion do not alter strategic ownership.
 Under **Rebalance → Targets**, select a subcategory to set **Show members individually in parent charts**.
 It starts on for a subcategory with a blank parent target and off for a defined target, including zero.
 Later target edits preserve the choice. The parent chart can show individual investments alongside
-the parent's direct holdings. Click the subcategory name beneath the chart to open its allocation.
-Click an individual sunburst slice to open the investment.
+the parent's direct holdings. Click a displayed member to open its subcategory and see the group’s allocation.
+Inside that subcategory, click the investment to open its details.
 
 The allocation table shows immediate subcategories alongside directly owned investments.
 Category rows start collapsed. Open a row's chevron to reveal its investments
