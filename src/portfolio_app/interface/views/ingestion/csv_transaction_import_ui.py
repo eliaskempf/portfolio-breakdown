@@ -1,6 +1,7 @@
 """CSV extraction and mapping feeding the ordinary transaction history."""
 from datetime import date
 from pathlib import Path
+import re
 
 import pandas as pd
 import streamlit as st
@@ -19,18 +20,35 @@ def control(widget, *args, key, **kwargs):
     return review_control(widget, *args, key='import_tx_'+key, **kwargs)
 
 
+def _saved_source_labels(receipts):
+    groups = {}
+    for receipt in receipts:
+        groups.setdefault(receipt.facts['source_id'], []).append(receipt)
+    labels = {}
+    for number, (source, entries) in enumerate(groups.items(), 1):
+        label = f'Saved transactions {number}'
+        # Only display a short, word-like name explicitly supplied by the file.
+        # Older importers also generated source keys, including account IDs.
+        if (len(source) <= 64 and source.casefold() != 'transactions'
+                and re.fullmatch(r"[^\W_]+(?:[ ’'.&-]+[^\W_]+)*", source)
+                and re.search(r'\b[^\W\d_]{2,}\b', source)
+                and not re.search(r'\d{5,}', source)
+                and not re.fullmatch(r'[a-fA-F0-9-]{8,}', source)
+                and all(entry.raw.get('source_id') == source for entry in entries)):
+            label = source + ' (CSV source)' if re.fullmatch(r'Saved transactions \d+', source, re.I) else source
+        dates = [entry.facts.get('effective_date') or entry.facts.get('timestamp_utc', '')[:10]
+                 for entry in entries]
+        dates = [day for day in dates if day]
+        labels[source] = label + (f' · {min(dates)} – {max(dates)}' if dates else '')
+    return labels
+
+
 def _rows(journal):
     mode = control(st.radio, 'Transactions', ['Upload CSV', 'Saved imports'], horizontal=True,
                    key='input') if journal.transaction_imports else 'Upload CSV'
     if mode == 'Saved imports':
-        sources = list(dict.fromkeys(r.facts['source_id'] for r in journal.transaction_imports))
-        labels = {}
-        for number, source in enumerate(sources, 1):
-            dates = sorted(r.facts.get('effective_date') or r.facts.get('timestamp_utc', '')[:10]
-                           for r in journal.transaction_imports if r.facts['source_id'] == source)
-            dates = [value for value in dates if value]
-            labels[source] = f'Saved transactions {number}' + (f' · {dates[0]} – {dates[-1]}' if dates else '')
-        source = control(st.selectbox, 'Import', sources, format_func=labels.get, filter_mode=None, key='saved_source')
+        labels = _saved_source_labels(journal.transaction_imports)
+        source = control(st.selectbox, 'Import', list(labels), format_func=labels.get, key='saved_source')
         st.button('Discard review', on_click=clear_transaction_draft, key='import_tx_discard',
                   help='Clear this review and return to upload. Saved transactions are retained.')
         if journal.kept_imports:

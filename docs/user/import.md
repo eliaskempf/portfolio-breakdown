@@ -176,6 +176,8 @@ trades to the existing snapshot again.
 
 The **CSV reference** in the upload review and saved imports comes from your file.
 For versioned CSVs it shows the transaction’s supplied `event_id`.
+In **Saved imports**, the Import picker shows the date range and can identify
+a versioned source by its supplied name. Other sources use numbered labels.
 After import, **Transactions → Transaction details** shows the same reference,
 including after an edit to the transaction.
 
