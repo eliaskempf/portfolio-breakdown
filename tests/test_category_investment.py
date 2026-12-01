@@ -127,3 +127,25 @@ def test_portfolio_cap_requests_funding_only_with_tracked_accounts(tracked):
     assert by_label(app.metric, 'Planned portfolio capital').value == ('€100,000.00' if tracked else '€105,000.00')
     if tracked:
         assert any('after purchases · €3,000.00' in item.value for item in app.caption)
+
+
+def test_partial_split_with_fixed_cash_explains_the_actual_limit_once():
+    rows, config = example()
+    rows.loc[rows.position_id == 'savings', 'bucket_id'] = 'stocks'
+    rows.loc[rows.position_id == 'A', 'within_bucket_target'] = float('nan')
+    accounts = {'savings': bank('savings')}
+    app = launch_investment(rows, config, accounts)
+    by_label(app.button, 'Calculate plan').click().run()
+    app.session_state['planning_invest_impact'] = True
+    app.run()
+    by_label(app.radio, 'Funding source').set_value('savings').run()
+    assert any('Stocks' in item.value and 'up to 100%' in item.value for item in app.info)
+    assert not app.warning and not app.exception
+    assert by_label(app.button, 'Review targets')
+
+    rows.loc[rows.position_id == 'A', 'within_bucket_target'] = .4
+    app.session_state['fixture'] = rows, config, accounts
+    app.run()
+    by_label(app.button, 'Calculate plan').click().run()
+    assert not app.error and not app.exception
+    assert any('Purchases' in caption.value for caption in app.caption)

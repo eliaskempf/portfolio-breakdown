@@ -118,7 +118,7 @@ def render_target_dialog(directory, *, manage_capital=None, manage_exposure=None
                 (draft.edits_multiple and multiple != draft.policy.multiple))
             if not complete and draft.policy is None and not draft.switch_to_members:
                 if st.button('Save incomplete split', type='tertiary', key='target_partial',
-                             help='Preserve blank and entered targets. Planning needs a complete split.'):
+                             help='Save the entered percentages and leave the remaining targets unassigned.'):
                     save(allow_partial=True)
             if can_manage:
                 st.button('Discard edits & manage targets' if dirty else 'Manage targets',type='tertiary',key='overview_target_manage',on_click=manage)

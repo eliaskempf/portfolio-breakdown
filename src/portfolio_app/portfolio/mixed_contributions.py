@@ -79,7 +79,7 @@ def mixed_contribution(valued, config, amount, *, eligible_ids, minimum_purchase
         targets = [0. if isinstance(key, tuple) and key[1] in untargeted else target
                    for key, target, _, _ in entries]
         if any(t is None or not math.isfinite(t) or not 0 <= t <= 1 for t in targets) or not (math.isclose(sum(targets), 1., abs_tol=1e-9) or (untargeted and sum(targets) < 1)):
-            raise TargetSplitError('Review the targets for the categories and direct investments in this group. Together they must total 100%.', parent)
+            raise TargetSplitError.for_group(parent, untargeted_cash=bool(untargeted))
         values = np.array([entry[2]*100 for entry in entries])
         lower = [sum(floors[key] for key in entry[3]) for entry in entries]
         upper = [min(cents, sum(capacities[key] for key in entry[3])) for entry in entries]

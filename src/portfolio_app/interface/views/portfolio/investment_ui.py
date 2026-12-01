@@ -11,7 +11,7 @@ from portfolio_app.interface.views.portfolio.category_plan_ui import category_pl
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import render_trades, show_table
 from portfolio_app.portfolio.category_rebalancing import category_plan
 from portfolio_app.portfolio.rebalance_tables import portfolio_impact
-from portfolio_app.portfolio.rebalancing import RebalanceError, fixed_cash
+from portfolio_app.portfolio.rebalancing import RebalanceError, TargetSplitError, fixed_cash
 from portfolio_app.portfolio.strategic import bucket_positions, category_labels
 
 
@@ -109,7 +109,7 @@ def render_category_investment(capital, config, *, purchase_ids, accounts):
                 raise RebalanceError(f'The account is short by {money(-remaining)}.')
             funding_status.caption(f'{accounts[source].name} after purchases · {money(remaining)}')
     except RebalanceError as exc:
-        if not source:
+        if not source or isinstance(exc, TargetSplitError):
             with results:
                 show_plan_error(exc, config, informational=True)
             return
