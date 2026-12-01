@@ -49,23 +49,28 @@ def funding_controls(directory, context, *, details_area=None):
         st.session_state[revision_key] = revision
     key = f'futures_input_{context}_funding_'
     st.caption('Hypothetical funding reserve', help='Study deposits, transfers and results never change your portfolio.')
-    left, right = st.columns(2)
-    reserve = left.number_input('Total study reserve (€)', min_value=1., value=study.reserve if study else None,
+    reserve_col, policy_col, amount_col = st.columns(3)
+    reserve = reserve_col.number_input('Total study reserve (€)', min_value=1., value=study.reserve if study else None,
                                 step=1000., key=key+'reserve', placeholder='Enter broker + bank cash')
-    baseline_amount = right.number_input('Baseline cash target or loss buffer (€)', min_value=0.,
-        value=study.baseline.amount if study else None, step=1000., key=key+'baseline_amount', placeholder='Enter an explicit baseline')
-    with details_area.expander('Baseline policy', expanded=False):
-        st.caption('This policy stays fixed across candidate comparisons. Market, costs, rates and margin stress apply equally to both sides.')
-        base = study.baseline if study else FundingPolicy(0.)
-        mode = st.radio('Baseline target type', ['target', 'buffer'], format_func=lambda v: 'Broker cash target' if v == 'target' else 'Maintenance + loss buffer',
-                         index=int(base.mode == 'buffer'), horizontal=True, key=key+'baseline_mode')
+    base = study.baseline if study else FundingPolicy(0.)
+    mode = policy_col.selectbox('Baseline policy', ['target', 'buffer'],
+        format_func={'target': 'Broker cash target', 'buffer': 'Loss buffer above maintenance'}.get,
+        index=int(base.mode == 'buffer'), key=key+'baseline_mode',
+        help='Every candidate is compared with this policy. Initial margin and opening costs can require more cash than the target.')
+    target_help = 'Enter the total cash you want at the broker, including the amount covering maintenance margin.'
+    buffer_help = 'Enter the extra cash to hold above maintenance margin. A €100 buffer with €300 maintenance targets €400 at the broker.'
+    amount_label = 'Baseline broker cash target (€)' if mode == 'target' else 'Baseline loss buffer (€)'
+    baseline_amount = amount_col.number_input(amount_label, min_value=0., value=base.amount if study else None,
+        step=1000., key=key+'baseline_amount', help=target_help if mode == 'target' else buffer_help)
+    with details_area.expander('Baseline funding rules'):
+        st.caption('Market, costs, rates and margin stress apply equally to the baseline and each candidate.')
         baseline_rules = _rules(key+'baseline_', base)
     candidates = study.candidates if study else ()
     left, right = st.columns(2)
     targets = left.text_input('Candidate broker targets (€; comma-separated)',
-        value=', '.join(str(p.amount) for p in candidates if p.mode == 'target'), key=key+'targets')
+        value=', '.join(str(p.amount) for p in candidates if p.mode == 'target'), key=key+'targets', help=target_help)
     buffers = right.text_input('Candidate loss buffers (€; comma-separated)',
-        value=', '.join(str(p.amount) for p in candidates if p.mode == 'buffer'), key=key+'buffers')
+        value=', '.join(str(p.amount) for p in candidates if p.mode == 'buffer'), key=key+'buffers', help=buffer_help)
     with details_area.expander('Candidate funding rules'):
         rules = _rules(key+'candidate_', candidates[0] if candidates else FundingPolicy(0.))
         st.caption('A loss-buffer policy adds its buffer to current maintenance. Initial-margin funding floors can increase actual cash usage. '

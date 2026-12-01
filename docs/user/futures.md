@@ -563,6 +563,10 @@ The source is preserved; the copy contains a simulated FMWN position. Existing
 sandboxes open with `--data-dir`. Review dated prices, funding and assumptions.
 The legacy views retain **Funding policies**, **Stress & history** and
 **Investment outcomes**, with the saved mock editor separate from study inputs.
+In **Funding policies** and **Stress & history**, choose the **Baseline policy**
+beside the amount. **Broker cash target** sets the total desired broker balance.
+**Loss buffer above maintenance** adds the amount to current maintenance margin.
+Initial margin and opening costs can require a higher opening balance.
 
 The legacy funded-strategy formula remains reference capital plus net funding
 plus closed/current contract P&L less fees. Reference capital stays fixed;
