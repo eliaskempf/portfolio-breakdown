@@ -563,10 +563,20 @@ The source is preserved; the copy contains a simulated FMWN position. Existing
 sandboxes open with `--data-dir`. Review dated prices, funding and assumptions.
 The legacy views retain **Funding policies**, **Stress & history** and
 **Investment outcomes**, with the saved mock editor separate from study inputs.
-In **Funding policies** and **Stress & history**, choose the **Baseline policy**
-beside the amount. **Broker cash target** sets the total desired broker balance.
+In **Funding policies** and **Stress & history → Funding replay**, choose the
+**Baseline policy** beside the amount. **Broker cash target** sets the total desired broker balance.
 **Loss buffer above maintenance** adds the amount to current maintenance margin.
 Initial margin and opening costs can require a higher opening balance.
+
+For an instantaneous shock, choose **Stress & history → Price scenarios**.
+Move the slider to change the futures price. **Global market** also exposes the
+assumed sensitivities of the funded holdings and the future. Choose **Save mock
+position** to retain beta or position edits. **Mock position** lets you check the contracts, entry price and current mark used in the scenario.
+Beside the results, **Scenario values** shows other moves, **Starting portfolio**
+shows the valuation before the shock, and **Collateral assumptions** sets the
+starting cash, margin multiplier and price-scaling rule. These three inputs also
+apply to the other sandbox studies. **Save collateral assumptions** persists
+them for the next session. Recorded debt stays fixed during the shock.
 
 The legacy funded-strategy formula remains reference capital plus net funding
 plus closed/current contract P&L less fees. Reference capital stays fixed;

@@ -14,19 +14,61 @@ from portfolio_app.studies.futures_workspace import load_comparison, save_compar
 from portfolio_app.portfolio.holdings import DataError
 
 
+def _comparison_draft(position, directory, context, reference):
+    stored, revision = load_comparison(directory, savings_rate=reference['estr_rate'] if reference else .03)
+    dates = (position.quote_date, position.contract_expiry)
+    draft_key = f'futures_shared_assumptions_{context}'
+    draft = st.session_state.get(draft_key)
+    settings = stored
+    if draft and draft[0] == revision:
+        settings = draft[1]
+        if len(draft) > 2 and draft[2] != dates:
+            settings = replace(settings, start_date=position.quote_date, until_expiry=bool(position.contract_expiry))
+    key = f'futures_input_{context}_comparison_{revision}_{position.quote_date}_{position.contract_expiry}_'
+    return stored, settings, revision, draft_key, key
+
+
+def _starting_cash(settings, key):
+    return st.number_input('Starting cash (€)', min_value=1., max_value=1e9, value=settings.comparison_capital,
+                           step=1000., key=key+'capital')
+
+
+def _margin_stress(settings, key):
+    return st.number_input('Margin requirement multiplier', min_value=1., max_value=3.,
+                           value=settings.margin_stress, step=.1, key=key+'stress')
+
+
+def _scale_margin(settings, key):
+    return st.checkbox('Scale margin with contract value', value=settings.scale_margin, key=key+'scale_margin')
+
+
+def render_shock_assumptions(position, directory, context, reference):
+    try:
+        stored, draft, revision, draft_key, key = _comparison_draft(position, directory, context, reference)
+        changes = dict(comparison_capital=_starting_cash(draft, key), margin_stress=_margin_stress(draft, key),
+                       scale_margin=_scale_margin(draft, key))
+        settings = replace(draft, **changes)
+        dates = (position.quote_date, position.contract_expiry)
+        st.session_state[draft_key] = (revision, settings, dates)
+        if st.button('Save collateral assumptions', help='Save the starting cash and margin rules shared with other sandbox studies.'):
+            updated = replace(stored, **changes)
+            save_comparison(directory, updated, revision)
+            saved, new_revision = load_comparison(directory)
+            if saved == updated:
+                st.session_state[draft_key] = (new_revision, settings, dates)
+            st.success('Collateral assumptions saved.')
+    except (DataError, OSError) as exc:
+        st.error(str(exc))
+        return None
+    return settings
+
+
 def render_shared_assumptions(position, directory, context, reference, settings_area):
     try:
-        saved, revision = load_comparison(directory, savings_rate=reference['estr_rate'] if reference else .03)
+        _, saved, revision, draft_key, key = _comparison_draft(position, directory, context, reference)
     except DataError as exc:
         st.error(str(exc))
         return None, None
-    draft_key = f'futures_shared_assumptions_{context}'
-    draft = st.session_state.get(draft_key)
-    if draft and draft[0] == revision:
-        saved = draft[1]
-        if len(draft) > 2 and draft[2] != (position.quote_date, position.contract_expiry):
-            saved = replace(saved, start_date=position.quote_date, until_expiry=bool(position.contract_expiry))
-    key = f'futures_input_{context}_comparison_{revision}_{position.quote_date}_{position.contract_expiry}_'
     pending = st.session_state.pop(f'futures_apply_estr_{context}', None)
     if pending is not None:
         st.session_state[key+'savings'] = pending
@@ -39,7 +81,7 @@ def render_shared_assumptions(position, directory, context, reference, settings_
     except DataError as exc:
         st.warning(str(exc))
         historical = None
-    capital = st.number_input('Starting cash (€)', min_value=1., max_value=1e9, value=saved.comparison_capital, step=1000., key=key+'capital')
+    capital = _starting_cash(saved, key)
     with settings_area:
         strategy_area = st.container()
     mode = strategy_area.radio('Holding strategy', ['Single-contract / custom horizon', 'Hold & roll quarterly'],
@@ -94,7 +136,8 @@ def render_shared_assumptions(position, directory, context, reference, settings_
                    'or an investable guarantee. Futures cash yield defaults to 0%; it is not inferred from €STR or IBKR deposit rates.')
         a, b = st.columns(2)
         volatility = a.number_input('Annual futures volatility (%)', min_value=0., max_value=100., value=100*saved.volatility, step=1., key=key+'vol')
-        stress = b.number_input('Margin requirement multiplier', min_value=1., max_value=3., value=saved.margin_stress, step=.1, key=key+'stress')
+        with b:
+            stress = _margin_stress(saved, key)
         if st.button('Refresh historical volatility proxy'):
             try:
                 with st.spinner('Loading adjusted EUR MSCI World ETF history…'):
@@ -187,7 +230,7 @@ def render_shared_assumptions(position, directory, context, reference, settings_
             value=saved.roll_fee_per_side, step=1., key=key+'roll_fee')
         slippage = b.number_input('Slippage per contract per side (points)', min_value=0.,
             value=saved.roll_slippage_points, step=.01, key=key+'slippage')
-        scale_margin = st.checkbox('Scale margin with contract value', value=saved.scale_margin, key=key+'scale_margin')
+        scale_margin = _scale_margin(saved, key)
         st.caption('Historical growth uses up to ten years of adjusted EUR ETF prices, with at least three years required. '
                    'GBM drift equals annual log growth plus half annual log variance; historical CAGR is not inserted as drift. '
                    'The proxy includes fund costs and tracking differences. Historical performance is not a return forecast. '
