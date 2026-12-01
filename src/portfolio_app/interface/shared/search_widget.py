@@ -58,7 +58,7 @@ export default function(component) {
  if(data.compact){
   const add=(ticker,title,meta)=>{
    const button=element('button','','compact-listing');button.type='button';
-   button.setAttribute('aria-label',ticker?'Select '+ticker:'No price listing');
+   button.setAttribute('aria-label',ticker?'Select '+[title,meta].filter(Boolean).join(' · '):title);
    button.setAttribute('aria-pressed',String(data.selected===ticker));
    button.appendChild(element('strong',title));if(meta)button.appendChild(element('small',meta));
    button.onclick=()=>{if(normalize(input.value)===normalize(data.query))setTriggerValue('selected',{ticker,query:data.query});};
@@ -85,13 +85,13 @@ export default function(component) {
   const listings=element('div','','listings');
   let listingParent=card;
   if(group.listings.length>1){
-   const chooser=element('details'),summary=element('summary','Choose listing · '+group.listings.length+' exchanges');
+   const chooser=element('details'),summary=element('summary','Choose listing · '+group.listings.length+' listings');
    summary.title='Choose the exchange and trading currency used for this holding';
    chooser.appendChild(summary);card.appendChild(chooser);listingParent=chooser;
   }
   for(const listing of group.listings){
    const button=element('button','','listing'+(data.selected===listing.ticker?' selected':''));button.type='button';
-   button.setAttribute('aria-label','Select '+listing.ticker+' on '+listing.exchange);
+   button.setAttribute('aria-label','Select '+listing.ticker+' on '+listing.exchange+(listing.currency?' · '+listing.currency:''));
    button.title='Use '+listing.ticker+' on '+listing.exchange+' to fill this holding’s investment details';
    button.appendChild(element('strong',(group.listings.length===1?'Select investment · ':'Select · ')+listing.ticker));button.appendChild(element('span',listing.exchange+(listing.currency?' · '+listing.currency:'')));
    button.onclick=()=>{if(normalize(input.value)===normalize(data.query))setTriggerValue('selected',{ticker:listing.ticker,query:data.query});};

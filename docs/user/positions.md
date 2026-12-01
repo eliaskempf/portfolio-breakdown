@@ -71,7 +71,7 @@ position does not create cash balances or deposits.
 ## Add or edit an existing holding {#edit}
 
 In **Positions**, choose **Add position → Existing holding**. Search for an
-investment and use **Select investment**, or **Choose listing** when several exchanges are grouped
+investment and use **Select investment**, or **Choose listing** when several listings are grouped
 under a verified ISIN. Verify the exchange and trading currency. **Enter manually**
 opens identity fields without requiring search. **Change investment** reopens
 search while retaining your quantity, cost and allocation draft. Select an existing
