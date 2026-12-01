@@ -220,8 +220,10 @@ def _isolate(terms, budget, depth=0):
 
 def solve_xirr(opening, ending, flows, start, end):
     days=(date.fromisoformat(end)-date.fromisoformat(start)).days
-    if days<=0 or opening<0 or ending<0:
-        return IrrResult(None,Issue('Annualization needs positive duration and nonnegative endpoint equity','duration'))
+    if days <= 0:
+        return IrrResult(None, Issue('Annualization needs at least one day between the opening and closing dates', 'duration'))
+    if opening < 0 or ending < 0:
+        return IrrResult(None, Issue('Annualization needs nonnegative opening and closing equity', 'endpoint_equity'))
     with localcontext() as context:
         context.prec=80
         amounts={start:-opening}

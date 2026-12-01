@@ -1186,7 +1186,7 @@ def render_history_results(directory, journal, scope, *, key, label='Historical 
 def _render_history_results(directory, journal, scope, *, key, label='Historical value', prepared=None, percent=False, on_toggle_gain=None, automatic=False, render_status=None, include_inputs=True, show_summary=True):
     from portfolio_app.interface.shared.currency_display import reporting_currency, money
     from portfolio_app.performance.history_view import PERIODS
-    from portfolio_app.interface.shared.number_format import return_metric
+    from portfolio_app.interface.shared.number_format import annualized_qualifiers, return_metric
     target = reporting_currency()
     observations, revision = (prepared['observations'],prepared['revision']) if prepared else load_observations(directory)
     # Reserve the summary above the controls, while reading the widget first.
@@ -1262,8 +1262,7 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
                     help=f'Known opening acquisition cost (account opening equity for cash/debt/futures), plus net external contributions. After sales this is not remaining acquisition cost and can be negative. Snapshot market value separately seeds returns. Current basis as of {known.as_of}; unchanged by chart period.')
             cols[2].metric('Annualized return · all history', return_metric(None if full.money_weighted is None else 100*full.money_weighted),
                 help=f'All history · {view.all_start} – {view.all_end}. Money-weighted; fixed across periods and hover.'
-                    + (f' Annualized from a short interval of {full.days} days.' if full.days < 365 else '')
-                    + (' Estimated return: uses supplied estimates in dated flows.' if full.estimated else '')
+                    + annualized_qualifiers(full.money_weighted, full.days, full.estimated)
                     + (' '+explanation(full.money_weighted_reasons) if full.money_weighted is None else ''))
             if full.money_weighted is None:
                 with cols[2]:

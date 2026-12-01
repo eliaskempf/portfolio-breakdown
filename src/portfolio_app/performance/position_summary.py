@@ -4,7 +4,7 @@ from datetime import date
 import streamlit as st
 
 from portfolio_app.interface.shared.currency_display import money, reporting_currency
-from portfolio_app.interface.shared.number_format import return_metric
+from portfolio_app.interface.shared.number_format import annualized_qualifiers, return_metric
 
 
 def render_position_summary(row, directory, journal, *, has_history, input_revisions=None, demo=False, is_active=None):
@@ -35,7 +35,6 @@ def render_position_summary(row, directory, journal, *, has_history, input_revis
         gain = row.get('unrealized_gain_reporting')
         capital = row.get('cost_basis_reporting')
         annualized = None
-        estimated_return = False
         gain_note = 'Unrealized gain only'
         gain_help = 'Current value less recorded acquisition cost. Earlier realized gains, income and expenses are not reconstructed.'
         capital_help = 'Recorded acquisition cost of the current holding; earlier purchases and proceeds are not reconstructed.'
@@ -62,13 +61,9 @@ def render_position_summary(row, directory, journal, *, has_history, input_revis
                             'Includes sale proceeds, income and expenses; can be negative after withdrawals. '
                             'This is not remaining acquisition cost. Unchanged by chart type, range or hover.')
             full = view.all_result
-            estimated_return = full.estimated
             annualized = None if full.money_weighted is None else 100*full.money_weighted
             return_help = f'All history · {view.all_start} – {view.all_end}. Money-weighted; unchanged by chart type, range or hover.'
-            if full.days < 365:
-                return_help += f' Annualized from a short interval of {full.days} days.'
-            if estimated_return:
-                return_help += ' Estimated return: uses supplied estimates in dated transaction inputs.'
+            return_help += annualized_qualifiers(full.money_weighted, full.days, full.estimated)
             if annualized is None:
                 reasons = readable_reasons(directory, journal, scope, full.money_weighted_reasons)
                 return_help += ' ' + brief_reasons(reasons)
