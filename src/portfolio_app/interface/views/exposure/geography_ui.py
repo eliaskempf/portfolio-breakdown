@@ -27,7 +27,8 @@ def render_geography(exposures: pd.DataFrame, geography: Geography, *, contribut
     allocations, total, unknown, regional_only, special = cached_input(
         'geography_allocations', (contribution_key, complete), prepare, immutable=True)
     country_value = total - unknown - regional_only - special
-    if query.strip():
+    searching = bool(query.strip())
+    if searching:
         matching_assets = exposures.loc[asset_search_mask(exposures.asset_name, exposures.ticker, query), 'asset_id']
         term = query.strip().casefold()
         matching_paths = {path for path in allocations.path.unique() if term in ' / '.join(path).casefold()}
@@ -78,15 +79,18 @@ def render_geography(exposures: pd.DataFrame, geography: Geography, *, contribut
     if not plotted.empty:
         figure = style_figure(go.Figure(go.Bar(x=plotted['Value'], y=plotted[category], orientation='h',
                                               hovertemplate='%{y}<br>' + currency_symbol() + '%{x:,.2f}<extra></extra>')))
-        figure.update_layout(height=min(900, max(280, len(plotted) * 28)), xaxis_title='Exposure',
+        figure.update_layout(height=min(900, max(280, len(plotted) * 28)), xaxis_title='Matching exposure' if searching else 'Exposure',
                              margin=dict(t=12, b=20, l=12, r=12))
         chart_area.plotly_chart(chart_hover(figure), width='stretch', config=chart_config())
     else:
         chart_area.info('No nonzero priced exposure in this selection.')
     if not table['Missing valuations'].any():
         table = table.drop(columns='Missing valuations')
+    value_label = 'Matching value' if searching else 'Value'
+    if not complete:
+        value_label = 'Known ' + value_label.lower()
     table_area.dataframe(table, hide_index=True, width='stretch', column_config={
-        'Value': st.column_config.NumberColumn('Value' if complete else 'Known Value', help='Exposure in the portfolio currency with available valuations; unavailable prices remain excluded.', format=money_format()),
+        'Value': st.column_config.NumberColumn(value_label, help='Exposure in the portfolio currency with available valuations; unavailable prices remain excluded.', format=money_format()),
         '% of selected portfolio': st.column_config.NumberColumn(format='%.2f %%'),
     })
     if exposures.value.lt(0).any():
