@@ -167,7 +167,10 @@ def _rule_controls(key, existing=None):
     direction = columns[0].selectbox('Trigger direction', ['below','above'], index=1 if existing and existing.direction == 'above' else 0, format_func=lambda x: 'At or '+x, key=key+'direction')
     a,b = columns[1:]
     threshold = a.number_input('Distance from SMA trigger (%)', value=float(existing.threshold) if existing else None, step=.5, key=key+'threshold', placeholder='Enter a threshold to create a rule', help='Leave empty to explore prices and SMA without rule bands. Negative values are below the SMA. Equality triggers the alert.')
-    warning = b.number_input('Approaching band (percentage points)', min_value=0., value=float(existing.warning_band) if existing else 1., step=.5, key=key+'warning', disabled=threshold is None, help='Distance before the trigger, in percentage points. For a -2% trigger and a 1 pp band, approaching begins at -1%.')
+    example = ('approaching begins at -1% as the distance falls' if direction == 'below'
+               else 'approaching begins at -3% as the distance rises')
+    warning = b.number_input('Approaching band (percentage points)', min_value=0., value=float(existing.warning_band) if existing else 1., step=.5, key=key+'warning', disabled=threshold is None,
+        help=f'For a -2% trigger and a 1 percentage point band, {example}. Use 0 for a trigger without an approaching warning.')
     return direction, threshold, warning
 
 

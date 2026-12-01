@@ -208,6 +208,9 @@ def test_first_visit_shows_plain_world_sma_until_a_threshold_is_entered(tmp_path
     assert by_label(app.button,'Track rule').disabled
     assert by_label(app.number_input,'Approaching band (percentage points)').disabled
     threshold.set_value(0.).run()
+    assert 'at -1% as the distance falls' in by_label(app.number_input, 'Approaching band (percentage points)').help
+    by_label(app.selectbox, 'Trigger direction').set_value('above').run()
+    assert 'at -3% as the distance rises' in by_label(app.number_input, 'Approaching band (percentage points)').help
     assert 'Trigger boundary' in traces() and 'Approaching boundary' in traces()
     assert any(m.label=='Preview condition' for m in app.metric)
     assert not by_label(app.button,'Track rule').disabled
