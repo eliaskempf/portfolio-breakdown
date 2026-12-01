@@ -171,6 +171,13 @@ def _rule_controls(key, existing=None):
     return direction, threshold, warning
 
 
+def _update_suggested_name(name_key, suggestion_key, suggestion):
+    previous = st.session_state.get(suggestion_key)
+    if name_key not in st.session_state or st.session_state[name_key] == previous:
+        st.session_state[name_key] = suggestion
+    st.session_state[suggestion_key] = suggestion
+
+
 def _browse(directory, holdings, *, demo=False, existing=None):
     from portfolio_app.monitoring.monitoring_catalog import BENCHMARKS, KNOWN_REFERENCES, portfolio_instruments
     key = 'monitoring_edit_'+existing.id+'_'+str(existing.revision)+'_' if existing else 'monitoring_browse_'
@@ -272,12 +279,7 @@ def _browse(directory, holdings, *, demo=False, existing=None):
     with st.container(key='tour_monitoring_save'):
         name_slot, delivery_slot, save_slot = st.columns([3,2,1.3], vertical_alignment='bottom')
         name_key = key+'name_'+sha256((symbol+mode).encode()).hexdigest()[:10]
-        previous_suggestion = st.session_state.get(key+'suggested_name')
-        if name_key not in st.session_state or (
-            previous_suggestion != default_name and st.session_state[name_key] == previous_suggestion
-        ):
-            st.session_state[name_key] = default_name
-        st.session_state[key+'suggested_name'] = default_name
+        _update_suggested_name(name_key, key+'suggested_name', default_name)
         name_input = name_slot.text_input('Rule name', key=name_key)
         with delivery_slot:
             delivery = _delivery(key, existing)
@@ -334,7 +336,9 @@ def _account_editor(directory, holdings, journal, *, demo=False, existing=None):
         threshold_text = st.text_input('Trigger at headroom (%)', value=str(existing.threshold) if existing else '', key=key+'coverage_limit',
             help='Your own lower limit based on entered requirements. These alerts do not model a broker’s liquidation rules.')
         warning_text = st.text_input('Warn at headroom (%)', value=str(existing.threshold+existing.warning_band) if existing else '', key=key+'coverage_warning')
-    name = st.text_input('Account rule name', value=existing.name if existing else names[account]+' '+('LTV' if kind == 'ltv' else 'maintenance'), key=key+'name')
+    metric_name = 'LTV' if kind == 'ltv' else 'maintenance headroom'
+    _update_suggested_name(key+'name', key+'suggested_name', existing.name if existing else f'{names[account]} {metric_name}')
+    name = st.text_input('Account rule name', key=key+'name')
     delivery = _delivery(key, existing)
     with st.popover('Data freshness', icon=':material/schedule:'):
         age = _freshness(key+'age_', existing.max_age_minutes if existing else 10080, label='Maximum valuation / FX age')

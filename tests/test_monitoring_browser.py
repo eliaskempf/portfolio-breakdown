@@ -121,7 +121,8 @@ def test_trigger_dialog_acknowledgment_and_account_rule_navigation(monitoring_pa
     playwright.expect(page.get_by_role('combobox',name='Rule details',exact=True)).to_be_visible()
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
     expect_monitoring_write(root, lambda doc: len(doc['rules']) == 2 and any(
-        rule['kind'] == 'coverage' and rule['threshold'] == 0 and rule['warning_band'] == 10
+        rule['name'] == 'Invented account maintenance headroom' and rule['kind'] == 'coverage'
+        and rule['threshold'] == 0 and rule['warning_band'] == 10
         for rule in doc['rules']), 'the new headroom rule')
     page.reload()
     playwright.expect(page.get_by_role('tab',name='Monitoring',exact=True)).to_be_visible()

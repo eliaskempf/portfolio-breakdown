@@ -257,3 +257,22 @@ def test_chart_range_and_threshold_reuse_full_monitoring_history(tmp_path, monke
     assert not app.exception and calls == [1]
     by_label(app.selectbox, 'SMA preset').set_value('10 months').run()
     assert not app.exception and calls == [1, 1]
+
+
+def test_account_rule_name_follows_account_and_metric_until_edited(tmp_path):
+    from test_monitoring_service import account_workspace
+    from test_ui import launch as launch_portfolio
+
+    account_workspace(tmp_path)
+    app = launch_portfolio(tmp_path, 'Monitoring')
+    by_label(app.get('button_group'), 'Monitoring view').set_value('Account alerts').run()
+    name = lambda: by_label(app.text_input, 'Account rule name')
+    assert name().value == 'Invented account LTV'
+    by_label(app.selectbox, 'Account metric').set_value('coverage').run()
+    assert name().value == 'Invented account maintenance headroom'
+    by_label(app.selectbox, 'Monitored account').set_value('unrelated').run()
+    assert name().value == 'Other invented account maintenance headroom'
+    name().set_value('My account alert').run()
+    by_label(app.selectbox, 'Account metric').set_value('ltv').run()
+    assert name().value == 'My account alert'
+    assert not app.exception
