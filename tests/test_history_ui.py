@@ -367,7 +367,7 @@ def test_direct_editor_preserves_precision_and_retains_original(tmp_path):
     save_journal(tmp_path,Journal(version=2,securities=(book,)),None)
     app=launch(tmp_path)
     assert transaction_rows(tmp_path)['Trade value'].tolist()==['1327.00 EUR']
-    assert transaction_rows(tmp_path).Fees.tolist()==['1.00 EUR']
+    assert transaction_rows(tmp_path).Charges.tolist()==['Fee 1.00 EUR']
     open_transaction_editor(app, tmp_path)
     assert not app.exception
     assert label(app.text_input,'Trade value (excluding fees)').value=='1326.999906'
@@ -752,3 +752,28 @@ def test_transaction_details_keep_csv_reference_after_manual_corrections(tmp_pat
     details = next(table.value for table in app.dataframe if 'Source' in table.value.columns)
     assert details.loc[details.Note.eq('Second edit'), 'CSV reference'].tolist() == ['BROKER-42']
     assert not details.loc[~details.Note.eq('Second edit'), 'CSV reference'].any()
+
+
+def test_distribution_gross_net_and_charge_evidence():
+    from dataclasses import replace
+    from decimal import Decimal as D
+    from portfolio_app.ledger.security_history import Charge, SecurityBook, SecurityEvent
+    from portfolio_app.interface.views.history.history_ui import _transaction_table
+    distribution = SecurityEvent('payout', 'distribution', '2026-03-16', amount=D(18), currency='EUR',
+        charges=(Charge(D('1.50'), 'EUR'), Charge(D('2.25'), 'EUR', kind='tax')), charges_known=True)
+    book = SecurityBook('position', 'instrument', ('1', '10', 'EUR'))
+    def row(event):
+        return _transaction_table([event], book).iloc[0]
+    single = row(distribution)
+    assert single['Trade value'] == 'Gross 18.00 EUR · Net 14.25 EUR'
+    assert single['Charges'] == 'Fee 1.50 EUR / Tax 2.25 EUR'
+    alternatives = (
+        (replace(distribution, charges_known=False), 'Additional charges unknown'),
+        (replace(distribution, charges=(Charge(None, 'USD'),)), 'Fee Unknown USD'),
+        (replace(distribution, charges=(Charge(D(1), 'EUR', external=True),)), 'paid externally'),
+        (replace(distribution, charges=(Charge(D(1), 'USD', '2026-03-17'),)), 'Fee 1.00 USD · 2026-03-17'),
+        (replace(distribution, value_date='2026-03-17'), 'Tax 2.25 EUR'))
+    for event, evidence in alternatives:
+        result = row(event)
+        assert result['Trade value'] == 'Gross 18.00 EUR'
+        assert evidence in result['Charges']

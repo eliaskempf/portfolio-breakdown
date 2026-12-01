@@ -165,21 +165,46 @@ def _visible_records(book):
     return list(current_records(book))
 
 
+def _recorded_charges(event):
+    entries = []
+    for charge in event.charges:
+        value = _money(charge.amount, charge.currency) if charge.amount is not None else f'Unknown {charge.currency}'
+        details = [charge.kind.title() + ' ' + value]
+        if charge.date:
+            details.append(charge.date)
+        if charge.external:
+            details.append('paid externally')
+        entries.append(' · '.join(details))
+    entries.extend(f'Fee {c.quantity} asset units' for c in event.asset_charges)
+    if not event.charges_known and event.kind in ('buy', 'sell', 'distribution'):
+        entries.append('Additional charges unknown' if entries else 'Unknown')
+    return ' / '.join(entries) or (_money(Decimal(0), event.currency) if event.charges_known else '—')
+
+
+def _distribution_receipt(event):
+    gross = 'Gross ' + _money(event.amount, event.currency)
+    if (event.amount is None or not event.charges_known or event.asset_charges
+            or any(c.amount is None or c.external or c.currency != event.currency
+                   or (c.date or event.date) != (event.value_date or event.date) for c in event.charges)):
+        return gross
+    net = event.amount - sum(c.amount for c in event.charges)
+    return gross + ' · Net ' + _money(net, event.currency)
+
+
 def _transaction_table(records, book):
-    columns = ['Date', 'Transaction', 'Shares', 'Trade value', 'Fees', 'Status']
+    columns = ['Date', 'Transaction', 'Shares', 'Trade value', 'Charges', 'Status']
     entries = []
     for e in records:
-        charges = ' + '.join(_money(c.amount, c.currency) for c in e.charges)
-        asset_fees = ' + '.join(f'{c.quantity} asset units' for c in e.asset_charges)
-        charges = ' + '.join(v for v in (charges,asset_fees) if v)
         entries.append(dict(zip(columns, [e.date or 'Unknown', _KIND_LABELS.get(e.kind,e.kind.title()),
             f'{e.quantity} → {e.received_quantity}' if e.kind == 'swap' else str(e.quantity) if e.quantity or e.kind in ('opening','checkpoint') else '—', '—' if e.kind in ('swap','reward','asset_fee','checkpoint','inventory_in','inventory_out') else _money(e.gross, e.currency),
-            charges or (_money(Decimal(0), e.currency) if e.charges_known else 'Unknown' if e.kind in ('buy','sell','distribution') else '—'),
+            _recorded_charges(e),
             'Applied' if e.id in book.active_ids else 'Changes saved; not applied' if e.replaces else 'Saved; not applied'])))
         if e.kind == 'opening':
-            entries[-1]['Fees'] = '—'
+            entries[-1]['Charges'] = '—'
             if e.costs:
                 entries[-1]['Trade value'] = ' + '.join(_money(_decimal(p['amount'], optional=True), p['currency']) for p in e.costs)
+        if e.kind == 'distribution':
+            entries[-1]['Trade value'] = _distribution_receipt(e)
         if e.kind in ('swap','reward'):
             entries[-1]['Monetary valuation'] = _money(e.valuation_amount,e.valuation_currency)
             if e.valuation_quality == 'estimated':
