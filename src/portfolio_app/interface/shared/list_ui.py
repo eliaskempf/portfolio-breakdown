@@ -108,7 +108,11 @@ export default function({parentElement:root,data,setTriggerValue}) {
   section.setAttribute('aria-label',data.title);table.setAttribute('aria-label',data.title);
   viewport.style.maxHeight=data.maxHeight?data.maxHeight+'px':'none';
   viewport.style.overflowY=data.maxHeight?'auto':'';
-  input.hidden=!data.searchLabel;input.setAttribute('aria-label',data.searchLabel||'Filter list');input.placeholder=(data.searchLabel||'Filter list')+'…';
+  input.hidden=!data.searchLabel;
+  input.setAttribute('aria-label',data.searchLabel||'Filter list');
+  input.placeholder=data.searchHint||(data.searchLabel||'Filter list')+'…';
+  input.title=data.searchHint||'';
+  if(data.searchHint)input.setAttribute('aria-description',data.searchHint);else input.removeAttribute('aria-description');
   const storageKey='portfolio-list-'+data.context;
   let saved={};try{saved=JSON.parse(sessionStorage.getItem(storageKey)||'{}');}catch{}
   const state=root.listContext===data.context?root.listState:{key:data.defaultSort,direction:-1,query:'',...saved};
@@ -456,7 +460,7 @@ def packed_frame_rows(table, *, id_column):
 
 
 def render_list(rows, columns, *, key, context, title, on_open=None, editable=False,
-                revision=None, max_height=None, search_label=None, search_fields=(), default_sort=None,
+                revision=None, max_height=None, search_label=None, search_hint=None, search_fields=(), default_sort=None,
                 preview_column=None, preview_value_column=None, preview_share_column=None, previews=None, details_column=None, page_size=None, children=None):
     packed = isinstance(rows, PackedFrameRows)
     client_rows = rows.payload if packed else rows
@@ -490,5 +494,5 @@ def render_list(rows, columns, *, key, context, title, on_open=None, editable=Fa
     component(key=key, data={'rows': client_rows, 'columns': specs,
         'revision': revision, 'context': context, 'title': title, 'interactive': bool(on_open),
         'editable': editable, 'maxHeight': max_height, 'pageSize': page_size, 'searchLabel': search_label, 'children': children,
-        'searchFields': search_fields, 'defaultSort': default_sort, 'detailsColumn': details_column,
+        'searchHint': search_hint, 'searchFields': search_fields, 'defaultSort': default_sort, 'detailsColumn': details_column,
         'previewColumn': preview_column, 'previewValueColumn': preview_value_column, 'previewShareColumn': preview_share_column, 'previews': previews}, on_open_change=handle_open)

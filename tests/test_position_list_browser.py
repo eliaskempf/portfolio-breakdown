@@ -3,6 +3,7 @@ from browser_support import open_app
 from browser_runtime import browser_session, start_server
 
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -219,3 +220,22 @@ def test_unknown_starting_cost_can_be_inspected_and_cancelled(tmp_path):
         playwright.expect(page.get_by_role('tab', name='Overview')).to_have_attribute('aria-selected', 'true')
         playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
     assert all(path.read_bytes() == before for path, before in evidence.items())
+
+
+def test_holdings_and_history_keep_their_own_filter(position_page):
+    page, _ = position_page
+    positions = page.get_by_role('searchbox', name='Filter positions')
+    playwright.expect(positions).to_have_accessible_description(re.compile('account'))
+    positions.fill('Second')
+    page.get_by_text('History', exact=True).first.click()
+    history = page.get_by_role('searchbox', name='Filter history')
+    playwright.expect(history).to_have_value('')
+    history.fill('Other invented token')
+    rows = page.get_by_role('table', name='History status').locator('tbody tr')
+    playwright.expect(rows).to_have_count(1)
+    rows.first.click()
+    dialog = page.get_by_role('dialog')
+    playwright.expect(dialog).to_contain_text('Other invented token')
+    dialog.get_by_role('button', name='Close', exact=True).last.click()
+    page.get_by_text('Holdings', exact=True).first.click()
+    playwright.expect(positions).to_have_value('Second')

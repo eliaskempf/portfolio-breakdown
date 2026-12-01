@@ -99,7 +99,7 @@ def _render_history_status_list(path, snapshot, holdings, journal, observations,
         return
     def open_position(event):
         item = details[event['id']]
-        st.session_state['position_edit_open_request'] = dict(event, revision=snapshot.revision, history_target=item.target, history_screen=item.screen)
+        st.session_state['position_edit_open_request'] = dict(event, context=list_context(path), revision=snapshot.revision, history_target=item.target, history_screen=item.screen)
         from portfolio_app.interface.shared.dialog_runtime import route_position_callback
         route_position_callback()
     columns = [ListColumn('name', 'Position'), ListColumn('transactions', 'Transactions', tooltip='explanation'),
@@ -107,6 +107,7 @@ def _render_history_status_list(path, snapshot, holdings, journal, observations,
                ListColumn('money_weighted', 'Annualized', tooltip='explanation'),
                ListColumn('time_weighted', 'TWR', tooltip='explanation'),
                ListColumn('freshness', 'Valuation'), ListColumn('action', 'Next step')]
-    render_list(rows, columns, key='positions_history_list', context=list_context(path), title='History status',
+    render_list(rows, columns, key='positions_history_list', context=list_context(path)+'-history', title='History status',
                 revision=sha256(repr(signature).encode()).hexdigest(), on_open=open_position, search_label='Filter history',
-                search_fields=['name', 'transactions', 'market', 'action'], default_sort='name')
+                search_hint='Find by name, history status or next step…',
+                search_fields=['name', 'transactions', 'market', 'freshness', 'money_weighted', 'time_weighted', 'action'], default_sort='name')

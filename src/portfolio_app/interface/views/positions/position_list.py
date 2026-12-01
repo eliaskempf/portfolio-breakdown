@@ -203,6 +203,7 @@ def _render_table(rows, columns, *, context, revision, on_open, interactive=True
                             if row['id'] in dynamic else row for row in rows]
         render_list(updated_rows, column_specs, key=f'position_list_{context}', context=context, title='Positions',
                     revision=revision, on_open=open_row if interactive else None, editable=editable,
-                    search_label='Filter positions', search_fields=['name', 'fullName', 'ticker', 'isin', 'account', 'portfolio', 'bucket'],
+                    search_label='Filter positions', search_hint='Find by name, ticker, ISIN, account or category…',
+                    search_fields=['name', 'fullName', 'ticker', 'isin', 'account', 'portfolio', 'bucket'],
                     default_sort='value' if any(field == 'value' for field, _ in columns) else 'allocation', details_column=details_column)
     render_freshness(freshness_rows, render)
