@@ -108,6 +108,40 @@ def _review(directory, raw, revision, item, year, manual, market, lots, fingerpr
 
 
 
+def _automatic_accumulation(manual, market):
+    return manual.get('distribution_mode', 'Automatic') == 'Automatic' and market.get('distribution_policy') == 'Accumulating'
+
+
+def _fund_input_rows(item, manual, market, inputs, forecast):
+    manual_evidence = ' · '.join(filter(None, ['Manual override', manual.get('source')]))
+    def price_evidence(field, day, value):
+        if manual.get(field) not in ('', None):
+            return manual_evidence
+        return day if value is not None else ''
+
+    end_day = item.quote_date if forecast and item.current_price is not None else market.get('end_date', '')
+    mode = manual.get('distribution_mode', 'Automatic')
+    if inputs.distributions is None:
+        payout_evidence = ''
+    elif mode == 'Manual total':
+        payout_evidence = manual_evidence
+    elif mode == 'Accumulating / no distributions':
+        payout_evidence = ' · '.join(filter(None, ['Assumed no distributions', manual.get('source')]))
+    elif _automatic_accumulation(manual, market):
+        payout_evidence = 'Verified accumulating share class'
+    else:
+        payout_evidence = 'Market history' if mode == 'Automatic' else 'Market history (selected)'
+    if forecast and inputs.distributions is not None and number(manual.get('expected_distributions') or '0'):
+        payout_evidence += ' + expected payouts'
+    return [
+        ('Year-start price', money(inputs.start_price), price_evidence('start_price', market.get('start_date', ''), inputs.start_price)),
+        ('Year-end price', money(inputs.end_price), price_evidence('end_price', end_day, inputs.end_price)),
+        ('Payouts per share', money(inputs.distributions), payout_evidence),
+        ('Teilfreistellung', f'{inputs.exemption:.0%}', ''),
+        ('Price basis', inputs.basis, ''),
+    ]
+
+
 def _close_edit():
     st.session_state.pop('tax_edit_target', None)
     # A submitted native form can retain client values after the dialog unmounts.
@@ -120,7 +154,7 @@ def _edit_inputs(directory, raw, revision, entry, year, fingerprint):
     st.markdown(f'**{item.name}** · {item.account}')
     if result.issues:
         st.caption(' · '.join(result.issues))
-    elif market.get('distribution_policy') == 'Accumulating':
+    elif _automatic_accumulation(manual, market) and inputs.distributions == 0:
         st.caption('Accumulating · payouts €0')
     _review(directory, raw, revision, item, year, manual, market, lots, fingerprint)
 
@@ -238,7 +272,7 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
                 'Vorabpauschale': float(result.gross) if result.gross is not None else None,
                 'Tax before allowance': float(estimate_tax(result.taxable, church_rate=church).total) if result.taxable is not None else None,
                 'Status': '; '.join(result.issues) or ('No shares at year-end' if not lots and not forecast else
-                    'Accumulating' if market.get('distribution_policy') == 'Accumulating' else 'Calculated')})
+                    'Accumulating' if _automatic_accumulation(manual, market) and inputs.distributions == 0 else 'Calculated')})
         st.dataframe(pd.DataFrame(rows), hide_index=True, width='stretch',
             column_config={name: st.column_config.NumberColumn(format='€ %.2f') for name in ('Vorabpauschale', 'Tax before allowance')})
         missing = next((entry for entry in prepared if entry[4].issues), None)
@@ -250,13 +284,8 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
                 key='tax_review_selected_'+sha256(repr(selected).encode()).hexdigest()[:16])
             entry = lookup[review]
             item, manual, market, inputs, result, lots = entry
-            st.dataframe(pd.DataFrame([
-                ('Year-start price', money(inputs.start_price), market.get('start_date', '')),
-                ('Year-end price', money(inputs.end_price), item.quote_date if forecast and item.current_price is not None and not manual.get('end_price') else market.get('end_date', '')),
-                ('Payouts per share', money(inputs.distributions), market.get('distribution_policy', 'Downloaded' if market.get('distribution_count') else '')),
-                ('Teilfreistellung', f'{inputs.exemption:.0%}', ''),
-                ('Price basis', inputs.basis, ''),
-            ], columns=['Input', 'Value', 'Evidence']), hide_index=True, width='stretch')
+            st.dataframe(pd.DataFrame(_fund_input_rows(item, manual, market, inputs, forecast),
+                columns=['Input', 'Value', 'Evidence']), hide_index=True, width='stretch')
             if st.button('Edit inputs', key='tax_edit'):
                 st.session_state['tax_edit_target'] = (year, item.key)
             if market.get('distribution_source'):

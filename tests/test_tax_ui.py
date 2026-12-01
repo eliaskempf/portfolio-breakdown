@@ -95,6 +95,34 @@ def test_tax_header_reflects_effective_price_bases(tmp_path):
     assert any('Historical estimate · Redemption prices' in item.value for item in app.caption)
 
 
+def test_fund_details_show_the_evidence_used_for_each_input(tmp_path, monkeypatch):
+    from portfolio_app.analytics.fundamentals import FundFee
+    from portfolio_app.taxes.tax_evidence import save_inputs
+
+    app = launch(tmp_path)
+    by_label(app.selectbox, 'Calculation year').set_value(2025).run()
+    policy = FundFee(.001, 'https://example.invalid/invented-policy', '2025-01-02', accumulating=True)
+    monkeypatch.setattr('portfolio_app.analytics.fundamentals.PUBLIC_FEES', {'SYNTHETIC001': policy})
+    market = {'start_price': '77', 'start_date': '2025-01-03', 'end_price': '75', 'end_date': '2025-12-29',
+              'distributions': '0.40', 'distribution_count': 2}
+    monkeypatch.setattr('portfolio_app.interface.views.taxes.tax_ui.read_market', lambda *_: market)
+    app.session_state['parsed_inputs'].clear()
+    raw, revision = load_inputs(tmp_path)
+    raw['funds']['2025:SYNTHETIC001'].update(start_price='101', end_price='', distribution_mode='Manual total',
+                                           distributions='1.20', source='Invented annual report')
+    save_inputs(tmp_path, raw, revision)
+    app.run()
+    assert not app.exception
+    detail = next(item.value for item in app.dataframe if 'Evidence' in item.value).set_index('Input')
+    assert detail.loc['Year-start price'].tolist() == ['€101.00', 'Manual override · Invented annual report']
+    assert detail.loc['Year-end price'].tolist() == ['€75.00', '2025-12-29']
+    assert detail.loc['Payouts per share'].tolist() == ['€1.20', 'Manual override · Invented annual report']
+    summary = next(item.value for item in app.dataframe if 'Fund' in item.value)
+    assert set(summary.loc[summary.Fund.eq('Invented Alpha ETF'), 'Status']) == {'Calculated'}
+    by_label(app.button, 'Edit inputs').click().run()
+    assert not any('Accumulating · payouts €0' in caption.value for caption in app.caption)
+
+
 def test_save_review_and_forecast(tmp_path):
     app = launch(tmp_path)
     before = (tmp_path/'account-journal.json').read_bytes()
