@@ -15,7 +15,8 @@ from portfolio_app.funds.leverage_settings import load_leverage_settings
 from test_actual_portfolio import invented
 from test_generalized_studies_ui import config
 from test_leveraged_funds import invented_workspace
-from browser_support import StreamlitReruns, settle
+from browser_support import StreamlitReruns, select_tab, settle
+from test_ux_browser import ux_page  # noqa: F401
 from test_futures_freshness_browser import futures_page  # noqa: F401
 
 playwright = pytest.importorskip('playwright.sync_api')
@@ -43,20 +44,16 @@ from portfolio_app.interface.views.history.account_activity_ui import render_act
 from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_leverage_editor
 from portfolio_app.portfolio.positions import read_snapshot
 from portfolio_app.interface.views.studies.generalized_studies_ui import render_generalized_studies
-from portfolio_app.interface.views.exposure.stock_ui import render_stock_exposure
-from test_stock_exposure import sources, funds
 root=Path({str(tmp_path)!r})
 st.set_page_config(layout='wide')
-view=st.radio('Synthetic test view', ['Journal', 'Liabilities & funds', 'Studies', 'Companies'], horizontal=True)
+view=st.radio('Synthetic test view', ['Journal', 'Liabilities & funds', 'Studies'], horizontal=True)
 if view == 'Journal':
     journal,revision=load_journal(root/'accounts')
     render_activity(root/'accounts', journal, revision, key='accounts_journal_')
 elif view == 'Liabilities & funds':
     render_leverage_editor(root/'funds', read_snapshot(root/'funds'/'holdings.csv').holdings)
-elif view == 'Studies':
-    render_generalized_studies(root/'studies')
 else:
-    render_stock_exposure(sources(), funds(), root)
+    render_generalized_studies(root/'studies')
 ''')
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]
@@ -151,7 +148,7 @@ def test_journal_review_cancel_save_and_stale_revision(workflow_page):
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
-def test_named_liability_and_company_controls(workflow_page):
+def test_named_liability_and_fund_controls(workflow_page):
     page, root = workflow_page
     page.reruns.click(page, page.get_by_text('Liabilities & funds', exact=True))
     page.get_by_text('Recorded liabilities & leveraged funds', exact=True).click(); settle(page)
@@ -185,12 +182,37 @@ def test_named_liability_and_company_controls(workflow_page):
     playwright.expect(page.get_by_role('button', name='Remove recorded factor', exact=True).last).to_be_focused()
     page.reruns.click(page, keep)
     assert load_leverage_settings(root/'funds')[0] == settings
-    page.reruns.click(page, page.get_by_text('Companies', exact=True))
-    playwright.expect(page.get_by_role('checkbox', name='Show stock-only company exposure')).to_have_count(0)
-    playwright.expect(page.get_by_text('Selected stock universe:', exact=False)).to_be_visible()
-    select(page, 'Exclude source categories', 'active')
-    playwright.expect(page.get_by_text('Selected stock universe:', exact=False)).to_contain_text('200.00')
     page.set_viewport_size({'width': 390, 'height': 844}); settle(page)
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_company_source_exclusions_and_clear_filters(ux_page):
+    page, directory = ux_page
+    holdings = directory / 'holdings.csv'
+    header, *rows = holdings.read_text().splitlines()
+    types = ['etf', 'etf', 'equity']
+    holdings.write_text(f'{header},instrument_type\n' + ''.join(
+        f'{row},{kind}\n' for row, kind in zip(rows, types, strict=True)))
+    page.reload()
+    select_tab(page, 'Exposure')
+
+    filters = page.get_by_role('button', name='Filters', exact=True)
+    filters.click()
+    companies = page.get_by_text('Companies only', exact=True)
+    companies.click()
+    select(page, 'Exclude source categories', 'ETF core')
+    page.keyboard.press('Escape')
+    table = page.get_by_role('table', name='Company exposure', exact=True)
+    playwright.expect(table).to_contain_text('Invented Satellite')
+    playwright.expect(page.get_by_text('Selected stock universe:', exact=False)).to_contain_text('80.00')
+    clear = page.get_by_role('button', name='Clear filters', exact=True)
+    if not clear.is_visible():
+        filters.click()
+    clear.click()
+    page.keyboard.press('Escape')
+    assets = page.get_by_role('table', name='Exposure assets', exact=True)
+    playwright.expect(assets).to_contain_text('Invented Global')
+    playwright.expect(assets).to_contain_text('Invented Satellite')
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 

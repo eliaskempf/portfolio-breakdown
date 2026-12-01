@@ -752,7 +752,8 @@ precedence over the app default.
 
 The collection experiment compares the shipped default with forced collection
 in the same binary. Automatic garbage collection stays active in both trials.
-Each process makes five visits to the Companies grid and 80 Overview switches. Results include click-to-paint and settled times,
+Each process makes five visits to the **Companies only** ranking under
+**Exposure → Assets → Filters** and 80 Overview switches. Results include click-to-paint and settled times,
 chart digests, collection counts and five samples of server resident memory.
 Memory samples come from the Streamlit server PID after cleanup. Compare resident
 memory within each OS because working-set accounting differs by platform.
@@ -817,7 +818,8 @@ uses mixed-history on push. It also runs a separate native pair with the
 multi-account profile. That profile holds each of the 24 ETFs in four invented
 accounts alongside 24 direct shares. Its 120 positions have 3,000 purchases and
 87,720 price observations. Each listing has the same price history across its
-accounts. This additional pair opens Assets once and Companies twice, then
+accounts. This additional pair opens Assets once, enables **Companies only**
+twice from Filters, then
 repeats the Themes & sectors comparison with the same four-account scope. It
 checks the source disclosure for all 65,624 ownership contributions and compares
 every displayed sector label and value across binaries. It repeats the sector

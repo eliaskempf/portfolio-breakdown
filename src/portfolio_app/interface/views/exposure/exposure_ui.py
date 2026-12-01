@@ -82,6 +82,10 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
     elif source_valued is not None:
         holdings = holdings.loc[holdings.position_id.isin(source_valued.position_id)]
     measure, field = 'Funded value', 'market_exposure_reporting'
+    if st.session_state.get('exposure_view') == 'Companies':
+        st.session_state['exposure_view'] = 'Assets'
+        st.session_state['exposure_companies_only'] = True
+    view = st.session_state.get('exposure_view') or 'Assets'
 
     with st.container(key='exposure_toolbar'):
         scope_col, search_col, breakdown_col, filter_col, settings_col = st.columns([2, 2, 1.4, 1, 1.4], vertical_alignment='bottom')
@@ -96,28 +100,38 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                 st.session_state['exposure_scope'] = ''
             scope = st.selectbox('Source scope', list(scope_labels), help='Choose the portfolio positions contributing to this exposure calculation.', format_func=scope_labels.get, key='exposure_scope')
         with search_col:
-            view = st.session_state.get('exposure_view', 'Assets')
             query = st.text_input('Search exposure', disabled=view == 'Themes & sectors', key='exposure_search',
-                help='Search Assets, Companies or Geography. Source filters apply to every view.',
-                placeholder={'Assets': 'Asset, ticker or ISIN…', 'Companies': 'Company, ticker or ISIN…',
+                help='Search by name, ticker or ISIN in Assets, or by location or asset in Geography.',
+                placeholder={'Assets': 'Asset, ticker or ISIN…',
                              'Geography': 'Region, country, asset or ticker…'}.get(view, 'Search…'))
         with breakdown_col, st.container(key='tour_etf_breakdown'):
             lookthrough = render_etf_toggle(data_dir, futures=unified and holdings.instrument_type.eq('future').any())
         with filter_col:
-            filters = st.popover('Filters', help='Limit the holdings contributing to the exposure analysis.', width='stretch')
+            filters = st.popover('Filters', help='Choose which positions contribute and which assets to display.', width='stretch')
         with settings_col:
             settings_panel = (st.expander('Data & settings', expanded=True) if st.session_state.get('exposure_notification_sources') else
                 st.popover('Data & settings', help='Configure fund breakdowns, refresh sources and exposure-specific settings.', width='stretch'))
     # Place results before the settings content in the page's document order.
     summary_area = st.container(key='exposure_summary')
     results_area = st.container(key='exposure_results')
+    companies_only = False
+    excluded_buckets = []
+    if view == 'Assets':
+        with filters:
+            companies_only = st.checkbox('Companies only', key='exposure_companies_only',
+                help='Show direct shares and company holdings inside the selected funds, ranked by funded value.')
+            if companies_only:
+                company_filters = st.container()
     with settings_panel:
-        if unified:
+        if unified and companies_only:
+            st.caption('Analysis measure · Funded value', help='Company ownership includes direct shares and fund holdings. Futures notional is excluded.')
+        elif unified:
             if st.session_state.get('exposure_measure') == 'Funded holdings analysis':
                 st.session_state['exposure_measure'] = 'Funded value'
             measure = st.selectbox('Analysis measure', ['Market exposure', 'Funded value'], key='exposure_measure',
                 help='Market exposure includes signed futures notional. Funded value shows capital, cash and claims.')
-            basis = st.segmented_control('Exposure basis', ['Total market', 'Equity only'], required=True, default='Total market',
+            basis = st.segmented_control('Exposure basis', ['Total market', 'Equity only'], required=True,
+                default=None if st.session_state.get('exposure_market_basis') else 'Total market',
                 key='exposure_market_basis') if measure == 'Market exposure' else 'Total market'
             field = 'exposure_reporting' if basis == 'Equity only' else 'market_exposure_reporting'
         show_tickers = st.checkbox('Show tickers', help='Display quote tickers alongside investment names.', value=False, key='display_tickers')
@@ -231,14 +245,16 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                     del st.session_state[key]
             st.session_state['exposure_scope'] = ''
             st.session_state['exposure_search'] = ''
+            st.session_state['exposure_companies_only'] = False
+            st.session_state['exposure_stock_excluded'] = []
             st.session_state[filter_key] = ids
             st.session_state['filter_holdings_selection'] = ids
             for dimension in dimensions:
                 st.session_state[f'filter_meta_{dimension}'] = sorted(holdings[dimension].unique())
             for name in names:
                 st.session_state[f'filter_taxonomy_{name}'] = []
-        active_filters = scope or query or source_filters
-        st.button('Clear filters', disabled=not active_filters, help='Reset source scope, holdings, classifications and search.',
+        active_filters = scope or query or source_filters or companies_only
+        st.button('Clear filters', disabled=not active_filters, help='Reset the source scope, filters and search.',
                   on_click=clear_filters)
     if source_filters:
         summary_area.caption("Source filters · " + " · ".join(source_filters))
@@ -260,6 +276,14 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
     selection = select_sources(valued, classifications, metadata=metadata, asset_ids=selected_ids,
                                taxonomy_branches=taxonomy_filters, scope=scope, allocation=allocation)
     selected = selection.positions
+    if companies_only:
+        buckets = sorted(set(selected.bucket_id.dropna()) - {''}) if 'bucket_id' in selected else []
+        with company_filters:
+            excluded_buckets = st.multiselect('Exclude source categories', buckets,
+                format_func=lambda value: category_paths.get(value, value), key='exposure_stock_excluded',
+                help='Exclude positions in these categories before calculating company ownership.')
+        if excluded_buckets:
+            summary_area.caption('Excluded from company ownership · ' + ', '.join(category_paths.get(b, b) for b in excluded_buckets))
     total, selected_total = selection.total, selection.selected_total
     missing, all_missing = selection.missing, selection.all_missing
     if not unified:
@@ -324,18 +348,20 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
         else:
             # The merge-plan signature covers the full resolver universe and fund snapshots.
             # Selected valued rows additionally cover quote, currency, metadata and scope changes.
-            resolved_components = (cached_input('resolved_fund_components', identity_key, dict, immutable=True)
-                                   if lookthrough else None)
             contribution_key = (analytical_signature(selected, (), signature), lookthrough, tuple(f.isin for f in expanded_funds))
-            exposures = cached_input('analysis_contributions', contribution_key,
-                lambda: named_contributions(prepare_exposures(selected, expanded_funds, holdings, lookthrough=lookthrough,
-                                                             resolved_components=resolved_components)))
+            exposures = None
+            if not companies_only:
+                resolved_components = (cached_input('resolved_fund_components', identity_key, dict, immutable=True)
+                                       if lookthrough else None)
+                exposures = cached_input('analysis_contributions', contribution_key,
+                    lambda: named_contributions(prepare_exposures(selected, expanded_funds, holdings, lookthrough=lookthrough,
+                                                                 resolved_components=resolved_components)))
     except DataError as exc:
         st.error(str(exc))
         return valued
     effective_exposures = exposures
     saved_classifications = classifications
-    mode = results_area.segmented_control('Exposure view', ['Assets', 'Companies', 'Themes & sectors', 'Geography'], help='Choose the exposure analysis to display.', required=True, default='Assets', key='exposure_view')
+    mode = results_area.segmented_control('Exposure view', ['Assets', 'Themes & sectors', 'Geography'], help='Choose the exposure analysis to display.', required=True, default=None if st.session_state.get('exposure_view') else 'Assets', key='exposure_view')
     targets, performance = None, None
     if mode == 'Themes & sectors':
         if display_group is not None:
@@ -363,12 +389,13 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
     match_note = '* Estimated company match · Review or undo in Data & settings → Company merges' if lookthrough and any(group.enabled and group.basis == 'Estimated name match' for group in plan.groups) else ''
     complete = missing == 0
     equity = result.denominator if unified else None
-    display_exposures = effective_exposures if unified or not missing else complete_exposures(effective_exposures, selected)
+    display_exposures = effective_exposures if unified or not missing or companies_only else complete_exposures(effective_exposures, selected)
     with results_area:
-        if mode == 'Companies':
+        if mode == 'Assets' and companies_only:
             def current_companies():
-                return st.session_state.get('exposure_view') == 'Companies' and current_view()
+                return st.session_state.get('exposure_view') == 'Assets' and st.session_state.get('exposure_companies_only') and current_view()
             render_stock_exposure(selected, expanded_funds, data_dir, query=query, allocation=allocation,
+                                  excluded_buckets=excluded_buckets, show_chart=show_chart, show_tickers=show_tickers,
                                   current_view=current_companies if current_view else None,
                                   contribution_key=contribution_key, identities=identities)
         elif mode == 'Geography':
@@ -393,7 +420,8 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
         from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_company_move
         if measure == 'Market exposure':
             render_company_move(result, exposures)
-        provenance = st.expander('Exposure provenance & unresolved coverage', key='exposure_provenance_open', on_change='rerun')
+        provenance_area = settings_panel if companies_only else st
+        provenance = provenance_area.expander('Exposure provenance & unresolved coverage', key='exposure_provenance_open', on_change='rerun')
         if provenance.open:
             with provenance:
                 fields = {'source_position_id': 'Source', 'asset_name': 'Asset', 'value': measure_label,

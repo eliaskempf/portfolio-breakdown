@@ -77,8 +77,13 @@ def monitoring_mounted(key, state):
 def exposure_mounted(key, state):
     if not tab('Exposure')(key, state):
         return False
+    assets = state.get('exposure_view', 'Assets') == 'Assets'
+    if key == 'exposure_companies_only':
+        return assets
     if key == 'exposure_stock_excluded':
-        return state.get('exposure_view') == 'Companies'
+        return assets and state.get('exposure_companies_only', False)
+    if key in {'exposure_market_basis', 'exposure_measure'} and assets and state.get('exposure_companies_only'):
+        return False
     if key == 'exposure_show_price_details':
         return state.get('exposure_sources_open', False)
     return True
@@ -153,7 +158,7 @@ FEATURES = (
         inputs=Keys(names=('exposure_measure', 'exposure_market_basis', 'exposure_market_scope', 'exposure_market_view',
             'exposure_market_taxonomy', 'exposure_market_depth', 'exposure_scope', 'exposure_search', 'exposure_view',
             'exposure_group', 'exposure_show_chart', 'exposure_sources_open', 'exposure_stock_open', 'exposure_merges_open',
-            'exposure_provenance_open', 'exposure_company_open', 'exposure_show_price_details', 'exposure_stock_enabled', 'exposure_stock_excluded'),
+            'exposure_provenance_open', 'exposure_company_open', 'exposure_show_price_details', 'exposure_companies_only', 'exposure_stock_excluded'),
             prefixes=('filter_', 'label_compare_', 'allocation_group_', 'exposure_control_', 'exposure_root_')),
         mounted=exposure_mounted, tour=Keys(prefixes=('exposure_', 'filter_', 'label_compare_', 'allocation_group_'))),
     FeatureState('planning', Keys(prefixes=('rebalance_', 'planning_'), names=('ignore_empty_positions', 'portfolio_contribution_result')),

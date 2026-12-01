@@ -1,6 +1,6 @@
 # Exposure and ETFs {#look-through}
 
-Use **Search exposure** in Assets or Companies to find a name, ticker or ISIN. In Companies, a matching ticker or ISIN shows all contributions to that company. Search keeps the selected portfolio denominator. A fund with a saved breakdown also shows its constituents under **Position details → Details → ETF breakdown**.
+Use **Search exposure** in **Assets** to find a name, ticker or ISIN. Expand a row’s **Sources** to see how much comes from each holding. Search keeps the selected portfolio denominator. A fund with a saved breakdown also shows its constituents under **Position details → Details → ETF breakdown**.
 
 ## Read direct and indirect exposure {#filters}
 
@@ -199,11 +199,12 @@ method requires review rather than silently changing the economic interpretation
 
 ## Company ownership
 
-Choose **Exposure → Companies** to see how much of your portfolio is invested
-in each company across your direct shares and funds. Suppose you own €300 in a
+The **Assets** table already combines direct and indirect exposure. For a ranking
+limited to companies, choose **Exposure → Assets → Filters → Companies only**.
+The table shows direct shares and fund contributions side by side. Suppose you own €300 in a
 company’s shares and €10,000 in a fund that invests 2% in the same company.
 Your total exposure to the company is €500.
-**Company exposure by source** shows the two contributions. Source scope, individual
+Expand **Sources** on the company row to see the two contributions. Source scope, individual
 fund choices and company identity rules apply. Additional category exclusions
 remove source positions before look-through. Search by company name, or by a ticker
 or ISIN present in the holdings data, to narrow both the ranking and its source rows.
@@ -215,8 +216,10 @@ and hierarchy controls.
 This is a funded-ownership view: stock-universe percentages include unresolved
 equity residuals, while portfolio percentages use the selected source scope
 before the additional exclusions. Unknown totals leave percentages unavailable.
-Coverage stays beside the results; residuals, sources and identity explanations
-are expandable. Futures notional is not treated as funded company ownership.
+The coverage figure’s help explains how shares are matched to companies. Open
+**Holdings without a company breakdown** to inspect unresolved exposure, or
+**Company exposure by source** for the full contribution table. Futures
+notional is excluded from funded company ownership.
 
 ## Liabilities and leveraged funds
 

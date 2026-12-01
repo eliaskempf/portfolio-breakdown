@@ -77,11 +77,11 @@ def test_scoped_plans_balance_save_and_macro_overview(tmp_path, sample_data_dir)
     assert any(item.label == 'Portfolio impact' for item in app.expander)
 
 
-def test_optional_stock_view_and_manual_position_entry(tmp_path, sample_data_dir):
+def test_companies_only_and_manual_position_entry(tmp_path, sample_data_dir):
     workspace(tmp_path, sample_data_dir)
     app = launch(tmp_path)
     activate(app, 'Exposure')
-    by_label(app.get('button_group'), 'Exposure view').set_value('Companies').run()
+    by_label(app.checkbox, 'Companies only').check().run()
     assert not app.exception
     assert any('stock-universe percentages unavailable' in item.value for item in app.caption)
     position_action(app, 'Add position')

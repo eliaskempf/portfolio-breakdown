@@ -221,6 +221,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
     }
     body.querySelector('tr[data-position-id="'+CSS.escape(row.id)+'"] [data-preview-toggle]')?.focus({preventScroll:true});
   };
+  const entity=data.previews?.entity || 'asset';
   const activate=row=>data.previewColumn?preview(row):open(row);
   const alignPreview=(panel,row)=>{
     panel.style.gridTemplateColumns=Array.from(head.children,th=>th.getBoundingClientRect().width+'px').join(' ');
@@ -247,7 +248,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
       const amount=element('span','');amount.className='tree-branch tree-amount';
       amount.style.gridColumn=String(columns.findIndex(column=>column.key===data.previewValueColumn)+1);
       amount.appendChild(element('span',amountText));
-      const share=element('span',(shareValue==null?'—':shareValue.toFixed(2)+'%')+' of asset');share.className='tree-share';share.title='Share of this asset’s total exposure';
+      const share=element('span',(shareValue==null?'—':shareValue.toFixed(2)+'%')+' '+(data.previews.shareLabel || 'of asset'));share.className='tree-share';share.title='Share of this '+entity+'’s total exposure';
       share.style.gridColumn=String(columns.findIndex(column=>column.key===data.previewShareColumn)+1);
       item.append(label,amount,share);
       items.appendChild(item);
@@ -365,7 +366,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
       previous.type=next.type='button';previous.disabled=state.page===0;next.disabled=state.page===pages-1;
       previous.onclick=()=>{state.page--;persist();render();root.querySelector('.pagination button:not(:disabled)')?.focus();};
       next.onclick=()=>{state.page++;persist();render();[...root.querySelectorAll('.pagination button:not(:disabled)')].at(-1)?.focus();};
-      pager.append(previous,element('span',` Page ${state.page+1} of ${pages} · ${rows.length} assets `),next);
+      pager.append(previous,element('span',` Page ${state.page+1} of ${pages} · ${rows.length} ${data.previews?.plural || 'assets'} `),next);
     }
     for(const row of pageRows){
       const group=groupRows(row).length>0;
@@ -406,7 +407,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
           toggle.type='button';toggle.dataset.previewToggle='true';
           toggle.onclick=()=>preview(row);
           const details=element('button','Details');details.type='button';details.className='source-details';
-          details.setAttribute('aria-label','Details for '+row[columns[0].key]);details.title='Open asset details';details.onclick=()=>open(row);
+          details.setAttribute('aria-label','Details for '+row[columns[0].key]);details.title='Open '+entity+' details';details.onclick=()=>open(row);
           const actions=element('div','');actions.className='source-actions';actions.append(toggle,details);td.replaceChildren(actions);
         }
         tr.appendChild(td);
