@@ -1,7 +1,7 @@
 """Analytics fits the refactored navigation; all screenshots use invented data."""
 import pytest
 from test_ux_browser import ux_page, playwright
-from browser_support import choose_appearance, settle
+from browser_support import choose_appearance, select_tab, settle
 
 
 @pytest.mark.parametrize('ux_page', ['count_app_runs'], indirect=True)
@@ -71,7 +71,10 @@ def test_analytics_views_dialog_and_mobile_layout(ux_page):
     chart.scroll_into_view_if_needed()
     page.screenshot(path=str(directory / 'analytics-correlations-dark.png'), full_page=True)
     choose_appearance(page, 'Light')
-    page.get_by_role('tab', name='Positions', exact=True).click()
+    select_tab(page, 'Positions')
+    page.get_by_role('radio', name='Yield & fund fees', exact=True).click()
+    page.get_by_role('button', name='Annual fund fee (%)', exact=True).focus()
+    playwright.expect(page.locator('.header-help:popover-open')).to_contain_text('open the holding and choose Transactions')
     page.get_by_role('radio', name='Valuation', exact=True).click()
     table = page.get_by_role('table', name='Positions', exact=True)
     playwright.expect(table.get_by_role('button', name='Trailing P/E', exact=True)).to_be_visible()

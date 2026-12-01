@@ -489,7 +489,7 @@ development requirements. These notes contain no working portfolio data.
 - Valuation and income follow risk. Direct-stock P/E excludes ETFs and
   nonpositive ratios. Fund fees and cash distribution yields do include eligible
   ETFs. Concentration and underlying company exposure are separate views of risk.
-- Positions has Holdings, Valuation, Income & fees, and Risk views. Optional
+- Positions has Holdings, Valuation, Yield & fund fees, and Risk views. Optional
   columns and settings live in Options. Selecting a row opens its existing
   details dialog; Key metrics contains fundamentals, definitions, provenance,
   and a private fund-fee editor. Holdings does not request analytics data.

@@ -33,7 +33,7 @@ DEFINITIONS = {
     'earnings_growth': MetricDefinition('Earnings growth', 'earningsGrowth', 'fraction', 'Provider-reported year-over-year quarterly earnings growth.'),
     'profit_margin': MetricDefinition('Profit margin', 'profitMargins', 'fraction', 'Provider-reported net income relative to revenue.'),
     'return_equity': MetricDefinition('Return on equity', 'returnOnEquity', 'fraction', 'Provider-reported trailing net income relative to shareholder equity.'),
-    'fee': MetricDefinition('TER / annual fund fee', '', 'fraction', 'Annual recurring fund cost; already reflected in fund prices. Fee definitions vary by source.'),
+    'fee': MetricDefinition('TER / annual fund fee', '', 'fraction', 'Annual recurring fund cost, already reflected in the fund price. Fee definitions vary by source. For charges paid on a trade, open the holding and choose Transactions.'),
     'fund_assets': MetricDefinition('Fund assets', 'totalAssets', 'currency', 'Provider-reported assets in fund reporting currency; unavailable when that currency is unspecified.'),
     'fund_pe': MetricDefinition('Fund-reported P/E', '', 'ratio', 'Provider aggregate valuation of fund holdings; methodology may differ from direct equities.'),
     'fund_pb': MetricDefinition('Fund-reported price / book', '', 'ratio', 'Provider aggregate book-value multiple of fund holdings.'),

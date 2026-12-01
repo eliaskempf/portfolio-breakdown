@@ -2,8 +2,9 @@
 
 Overview Analytics follows the selected strategic category and optional account
 filter. Position search and Exposure filters do not change that scope. Positions
-also offers Valuation, Income & fees and Risk views, with definitions and sources
+also offers Valuation, Yield & fund fees and Risk views, with definitions and sources
 under Key metrics. Blank metrics mean unavailable, not zero.
+For an individual trade's recorded charges, open the holding and choose **Transactions**.
 
 ## Historical risk {#risk}
 
