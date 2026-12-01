@@ -91,7 +91,9 @@ are not modelled.
 
 The estimate identifies the price basis used by the selected holdings. When
 the summary shows **Mixed price bases**, open fund details to see each basis.
-Narrowing the filter shows the number of eligible holdings selected.
+Narrowing the filter shows the number of eligible holdings selected. The account
+and fund selections carry across calculation years. A selected holding outside
+the available scope is omitted and is included again when it becomes eligible.
 
 **Available allowance** is the amount still available for the selected scope in
 the *receipt year*, which follows the calculation year. It defaults to €0 and is

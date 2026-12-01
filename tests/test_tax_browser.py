@@ -86,11 +86,13 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             page.get_by_role('combobox', name='Calculation year', exact=True).click()
             page.get_by_role('combobox', name='Calculation year', exact=True).press('ArrowUp')
             page.get_by_role('combobox', name='Calculation year', exact=True).press('Enter'); settle(page)
-            playwright.expect(page.get_by_text('€560.00', exact=True)).to_be_visible()
+            playwright.expect(page.get_by_text('€82.71', exact=True)).to_be_visible()
+            playwright.expect(page.get_by_text('2 of 3 fund holdings selected', exact=False)).to_be_visible()
             page.get_by_role('tab', name='Overview', exact=True).click(); settle(page)
             assert page.get_by_test_id('stPlotlyChart').count() > 0
             page.get_by_role('tab', name='Taxes', exact=True).click(); settle(page)
-            playwright.expect(page.get_by_text('€560.00', exact=True)).to_be_visible()
+            playwright.expect(page.get_by_text('€82.71', exact=True)).to_be_visible()
+            playwright.expect(page.get_by_text('2 of 3 fund holdings selected', exact=False)).to_be_visible()
             assert not page.get_by_test_id('stException').count()
             assert page.get_by_test_id('stMetric').first.bounding_box()['y'] < 500
             for theme in ('Dark', 'Light'):

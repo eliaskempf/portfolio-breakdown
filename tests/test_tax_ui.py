@@ -282,3 +282,27 @@ def test_allowance_edits_reuse_projected_ownership(tmp_path, monkeypatch):
     assert by_label(app.metric, 'Estimated tax').value == '€55.36'
     assert previous.keys() == observed.keys() and observed
     assert all(holding is previous[key] for key, holding in observed.items())
+
+
+def test_year_change_keeps_selected_accounts_and_funds_and_resets_allowance(tmp_path):
+    app = launch(tmp_path)
+    year = lambda: by_label(app.selectbox, 'Calculation year')
+    accounts = lambda: by_label(app.multiselect, 'Broker / account')
+    funds = lambda: by_label(app.multiselect, 'ETFs')
+    year().set_value(2025).run()
+    accounts().set_value(['Invented broker A']).run()
+    selected = funds().value[:1]
+    funds().set_value(selected).run()
+    by_label(app.number_input, 'Available allowance · 2026 (€)').set_value(50.).run()
+    year().set_value(2024).run()
+    assert accounts().value == ['Invented broker A'] and funds().value == selected
+    assert by_label(app.number_input, 'Available allowance · 2025 (€)').value == 0
+    accounts().set_value(['Invented broker B']).run()
+    assert not funds().value
+    assert any('Outside this selection' in caption.value for caption in app.caption)
+    accounts().set_value(['Invented broker A']).run()
+    assert funds().value == selected
+    funds().set_value([]).run()
+    year().set_value(2025).run()
+    assert not funds().value and accounts().value == ['Invented broker A']
+    assert not app.exception and not app.error

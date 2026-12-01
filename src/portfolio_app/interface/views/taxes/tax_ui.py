@@ -159,6 +159,27 @@ def _edit_inputs(directory, raw, revision, entry, year, fingerprint):
     _review(directory, raw, revision, item, year, manual, market, lots, fingerprint)
 
 
+def _scope_multiselect(label, options, key):
+    """Keep the chosen scope even while some holdings are temporarily ineligible."""
+    intent_key = 'tax_filter_intent_' + key
+    intent = st.session_state.get(intent_key)
+    visible = list(options) if intent is None else [value for value in intent if value in options]
+    # A remounted multiselect initializes its browser chips from default.
+    widget_key = key + '_' + sha256(repr(options).encode()).hexdigest()[:16]
+
+    def remember():
+        chosen = st.session_state[widget_key]
+        if chosen and len(chosen) == len(options):
+            st.session_state.pop(intent_key, None)
+        else:
+            st.session_state[intent_key] = {value: options[value] for value in chosen}
+
+    selected = st.multiselect(label, list(options), default=visible, format_func=options.get,
+                              key=widget_key, on_change=remember)
+    unavailable = [name for value, name in (intent or {}).items() if value not in options]
+    return selected, unavailable
+
+
 def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=False):
     try:
         raw, revision = cached_input('tax_inputs', file_stamp(directory/FILE), lambda: load_inputs(directory))
@@ -193,14 +214,13 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
             items = [c for c in all_items if include_other or c.is_fund or raw['funds'].get(evidence_key(year, c.instrument), {}).get('is_fund')]
             eligible_count = len(items)
             accounts = sorted({c.account for c in items})
-            account_key = 'tax_accounts_'+str(year)
-            if account_key in st.session_state:
-                st.session_state[account_key] = [a for a in st.session_state[account_key] if a in accounts]
-            chosen_accounts = st.multiselect('Broker / account', accounts, default=accounts, key=account_key)
+            workspace = sha256(str(directory.resolve()).encode()).hexdigest()[:16]
+            chosen_accounts, unavailable_accounts = _scope_multiselect('Broker / account',
+                {account: account for account in accounts}, 'tax_accounts_'+workspace)
             items = [c for c in items if c.account in chosen_accounts]
             options = {c.key: c for c in items}
-            scope_key = sha256(repr((year, tuple(options))).encode()).hexdigest()[:16]
-            selected = st.multiselect('ETFs', list(options), default=list(options), format_func=lambda k: options[k].label, key='tax_funds_'+scope_key)
+            selected, unavailable_funds = _scope_multiselect('ETFs',
+                {key: item.label for key, item in options.items()}, 'tax_funds_'+workspace)
         items = [options[k] for k in selected]
         selection = (str(directory), year, tuple(selected))
         st.session_state['tax_selection'] = selection
@@ -228,6 +248,12 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
             st.session_state.pop('tax_allowance_reset', None)
         elif st.session_state.get('tax_allowance_reset'):
             st.caption('Allowance reset to €0 for this selection. Adjust it in Tax settings.')
+        unavailable = unavailable_accounts + unavailable_funds
+        if unavailable:
+            summary = ', '.join(unavailable[:2])
+            if len(unavailable) > 2:
+                summary += f' (+{len(unavailable) - 2} more)'
+            st.caption(f'Outside this selection · {summary}', help=', '.join(unavailable))
         if not items:
             st.caption('No funds selected · adjust Filter')
             return
