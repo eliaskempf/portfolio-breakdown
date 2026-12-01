@@ -58,7 +58,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     st.session_state['active_workspace_selection'] = context
     data_dir = chosen.directory
     icon = icon_path('favicon.svg')
-    st.set_page_config(page_title="Portfolio breakdown", layout="wide", page_icon=str(icon) if icon else None)
+    st.set_page_config(page_title="Portfolio Breakdown", layout="wide", page_icon=str(icon) if icon else None)
     apply_style()
     from portfolio_app.interface.shared.chart_inspection import install_chart_inspection
     install_chart_inspection()
