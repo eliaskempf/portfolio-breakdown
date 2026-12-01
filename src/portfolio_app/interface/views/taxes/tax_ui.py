@@ -266,11 +266,12 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
             if market.get('error'):
                 st.caption(market['error'])
         with st.expander('Calculation and sources'):
-            st.dataframe(pd.DataFrame([
-                ('Capital gains tax', money(tax.capital_tax)), ('Solidarity surcharge', money(tax.solidarity)),
-                ('Church tax', money(tax.church_tax)), ('Allowance used', money(tax.allowance_used)),
-                ('Basiszins', f'{RULES[year].basis_rate:.2%}'),
-            ], columns=['Component', 'Amount']), hide_index=True, width='stretch')
+            components = [('Capital gains tax', tax.capital_tax), ('Solidarity surcharge', tax.solidarity),
+                          ('Church tax', tax.church_tax), ('Allowance used', tax.allowance_used)]
+            rows = [(label, money(value if count else None)) for label, value in components]
+            rows.append(('Basiszins', f'{RULES[year].basis_rate:.2%}'))
+            amount_label = 'Amount' if count == total else f'Amount ({count}/{total} holdings calculated)'
+            st.dataframe(pd.DataFrame(rows, columns=['Component', amount_label]), hide_index=True, width='stretch')
             st.caption('Current-year forecasts keep holdings and prices unchanged. Observed payouts plus any additional expected payouts are used. Market prices are estimates; no tax is posted.')
             st.markdown(f'[§18 InvStG]({LAW}) · [BMF guidance]({GUIDANCE}) · [Basiszins]({RULES[year].source})')
             st.markdown('[Teilfreistellung](https://www.gesetze-im-internet.de/invstg_2018/__20.html) · [Tax formula](https://www.gesetze-im-internet.de/estg/__32d.html) · [Solidarity surcharge](https://www.gesetze-im-internet.de/solzg_1995/__4.html)')

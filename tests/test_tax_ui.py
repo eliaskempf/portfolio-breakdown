@@ -52,6 +52,33 @@ def test_refresh_requires_a_selected_fund_with_a_ticker(tmp_path, monkeypatch):
     assert 'linked ticker' in by_label(app.button, 'Refresh').help
 
 
+def test_tax_components_distinguish_partial_and_missing_subtotals_from_zero(tmp_path):
+    from portfolio_app.taxes.tax_evidence import save_inputs
+
+    app = launch(tmp_path)
+    by_label(app.selectbox, 'Calculation year').set_value(2025).run()
+
+    def breakdown():
+        frame = next(item.value for item in app.dataframe if 'Component' in item.value).set_index('Component')
+        return frame.iloc[:, 0]
+
+    assert breakdown()['Church tax'] == '€0.00'
+    for instrument, calculated in [('SYNTHETIC001', 1), ('SYNTHETIC002', 0)]:
+        raw, revision = load_inputs(tmp_path)
+        raw['funds']['2025:' + instrument]['distribution_mode'] = 'Unknown'
+        save_inputs(tmp_path, raw, revision)
+        app.run()
+        assert not app.exception
+        amounts = breakdown()
+        assert amounts.name == f'Amount ({calculated}/3 holdings calculated)'
+        assert amounts['Basiszins'] == '2.53%'
+        if calculated:
+            assert amounts['Church tax'] == '€0.00'
+            assert amounts['Capital gains tax'] != '€0.00'
+        else:
+            assert set(amounts.drop('Basiszins')) == {'Unavailable'}
+
+
 def test_tax_header_reflects_effective_price_bases(tmp_path):
     from portfolio_app.taxes.tax_evidence import save_inputs
     app = launch(tmp_path)
