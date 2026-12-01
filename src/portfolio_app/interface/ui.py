@@ -360,7 +360,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     if positions.open:
         with positions:
             render_position_editor(data_dir / 'holdings.csv', snapshot, funds, demo=offline_demo, embedded=True,
-                                   allocation=allocation, valued=display_valued.loc[display_valued.shares.ne(0)].copy() if hide_empty else display_valued,
+                                   allocation=allocation, valued=display_valued, hide_empty=hide_empty,
                                    account_valued=valued, percent=percent, defer_dialog=True, journal=journal, has_accounts=broker_workspace, account_state=account_state)
     def open_valued_position(position_id, *, editing=False):
         from portfolio_app.ledger.bank_accounts import bank_detail_position

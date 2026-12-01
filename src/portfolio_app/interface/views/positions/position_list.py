@@ -56,10 +56,32 @@ def position_rows(holdings, allocation=None, *, percent=False):
     return rows
 
 
-def render_position_list(path, snapshot, allocation=None, *, valued=None, account_valued=None, percent=False, demo=False) -> None:
+def _sold_position_lookup(path, revision, hidden):
+    labels = {row.position_id: ' · '.join(value for value in (row.name, getattr(row, 'account', ''), getattr(row, 'ticker', ''))
+                                         if isinstance(value, str) and value) for row in hidden.itertuples()}
+    key = 'positions_hidden_lookup_' + list_context(path)
+
+    def open_transactions():
+        identity = st.session_state[key]
+        if identity in labels:
+            st.session_state[key] = None
+            st.session_state['position_edit_open_request'] = dict(id=identity, action='details', history_target='transactions',
+                                                                 context=list_context(path), revision=revision)
+
+    label = 'Find a sold or empty position'
+    st.selectbox(label, sorted(labels, key=labels.get), format_func=labels.get, index=None, placeholder=label,
+                 key=key, on_change=open_transactions, label_visibility='collapsed', width=290,
+                 help='Open a zero-unit position to review its transactions. Your display preference stays the same.')
+
+
+def render_position_list(path, snapshot, allocation=None, *, valued=None, account_valued=None, percent=False, demo=False, hide_empty=False) -> None:
     from portfolio_app.interface.views.analytics.position_metrics_ui import position_metric_toolbar, render_position_metric_sources
-    holdings = snapshot.holdings if valued is None else valued
+    all_holdings = snapshot.holdings if valued is None else valued
+    held = all_holdings.shares.ne(0) if hide_empty else None
+    holdings = all_holdings.loc[held] if hide_empty else all_holdings
     view, metric_columns, metrics, detail = position_metric_toolbar(holdings, path.parent, demo=demo, account_valued=account_valued)
+    if view in ('Holdings', 'History') and len(holdings) < len(all_holdings):
+        _sold_position_lookup(path, snapshot.revision, all_holdings.loc[~held])
     if view == 'History':
         from portfolio_app.interface.views.history.history_status_ui import render_history_status_list
         render_history_status_list(path, snapshot, holdings, demo=demo)

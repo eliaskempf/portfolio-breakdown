@@ -78,6 +78,19 @@ def test_closed_new_holding_category_survives_browser_review(import_page):
     assert saved.bucket_id == 'invented-category'
     assert next(iter(replay_securities(load_journal(path.parent)[0].securities).positions.values())).quantity == 0
     assert not page.get_by_test_id('stException').count()
+    lookup = page.get_by_role('combobox', name='Find a sold or empty position')
+    for view in ('Holdings', 'History'):
+        page.get_by_role('radio', name=view, exact=True).click(); settle(page)
+        lookup.fill('Aur')
+        page.get_by_role('option', name=re.compile('Aur', re.I)).wait_for()
+        lookup.press('Enter'); settle(page)
+        sale = page.get_by_role('table', name='Transactions').get_by_role('row').filter(has_text='Sell')
+        playwright.expect(sale).to_contain_text('30.00 EUR')
+        page.get_by_role('dialog').get_by_role('button', name='Close', exact=True).first.click(); settle(page)
+        playwright.expect(page.get_by_role('dialog')).to_have_count(0)
+        playwright.expect(lookup).to_be_visible()
+    page.get_by_role('radio', name='Holdings', exact=True).click(); settle(page)
+    playwright.expect(page.get_by_role('table', name='Positions').get_by_text('Aur', exact=True)).to_have_count(0)
     open_app_menu(page, 'Preferences')
     page.get_by_text('Show sold positions', exact=True).click(); settle(page)
     page.get_by_role('button', name='App menu', exact=True).click(); settle(page)
