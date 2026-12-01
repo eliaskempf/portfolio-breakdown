@@ -4,14 +4,14 @@
 private-investor tax charge. Select a calculation year, broker/accounts and ETFs.
 The result includes capital gains tax, solidarity surcharge and optional church
 tax. Results come first; **Filter** selects accounts and funds, **Tax settings**
-contains the allowance and church tax, and **Fund details → Edit inputs** opens
-overrides for one fund. It does not book transactions or claim to reproduce a
+contains the allowance and church tax. Choose **Review inputs** on a fund/account
+row to see its evidence or correct its inputs. It does not book transactions or claim to reproduce a
 bank's tax statement.
 
 Completed years use ownership at 31 December. The current-year forecast keeps
 current shares and the latest available price unchanged through year-end, with
 no future trades. It uses observed distributions plus any additional expected
-amount entered in **Edit inputs**. The price date and forecast basis remain
+amount entered in **Review inputs**. The price date and forecast basis remain
 visible. The supported calculation years are 2018–2026; a new year needs its own
 published rate, never the previous year's rate.
 
@@ -29,7 +29,7 @@ combining accounts; allocation sleeves are not separate tax depots.
 Year-start and year-end **redemption prices** are the legally preferred fund
 prices. Market prices are the statutory fallback when no redemption price is set
 (or it is not set continuously at least monthly). Otherwise the app's market
-prices are an explicitly labelled approximation. **Edit inputs** accepts EUR
+prices are an explicitly labelled approximation. **Review inputs** accepts EUR
 per-share price overrides and an evidence source or assumption. **Save tax inputs**
 applies fund inputs to that fund and year across all accounts, including accounts
 outside the filter. Reviewed acquisition lots apply only to the account named in
@@ -45,12 +45,12 @@ app's existing issuer metadata and private verified income-policy overrides by
 exact share class. The verification date records when metadata was checked, not
 when the share-class policy began. Calculations use that known policy across the
 selected history; supply a year-specific override if the policy changed. Its
-source and verification date are shown in **Fund details**. Conflicting payout
+source and verification date are shown under **Review inputs → Inputs used in this estimate**. Conflicting payout
 observations require review.
 
 Downloaded fund observations remain separate from transactions. An empty download
-without a known accumulating policy does not prove zero. **Resolve missing inputs**
-opens the affected fund. Select **Accumulating / no distributions** when applicable,
+without a known accumulating policy does not prove zero. The **Status** column identifies missing evidence for each fund/account.
+Use **Review inputs** on that row. Select **Accumulating / no distributions** when applicable,
 enter a **Manual total**, or explicitly select **Market history** to use the observed
 amount as an assumption. Manual overrides take precedence. For a forecast, a manual total is
 observed distributions so far; additional expected distributions are added once.
@@ -90,8 +90,10 @@ is included. Loss offsets, foreign-tax credits and personal income-tax assessmen
 are not modelled.
 
 The estimate identifies the price basis used by the selected holdings. When
-the summary shows **Mixed price bases**, open fund details to see each basis.
-Narrowing the filter shows the number of eligible holdings selected. The account
+the summary shows **Mixed price bases**, choose **Review inputs** on a fund row to inspect its price basis.
+Under **Calculation and sources**, **Download fund estimates** exports the selected
+fund/account rows as CSV. Unavailable amounts remain blank. Narrowing the filter
+shows the number of eligible holdings selected. The account
 and fund selections carry across calculation years. A selected holding outside
 the available scope is omitted and is included again when it becomes eligible.
 

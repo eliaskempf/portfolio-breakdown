@@ -62,6 +62,7 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums}td:first-
 .secondary.compact{display:inline-block;margin:0 0 0 6px;vertical-align:baseline}.secondary.compact summary{list-style:none;cursor:pointer}.secondary.compact summary::-webkit-details-marker{display:none}.secondary.compact[open]{display:block;text-align:left;max-width:300px}
 td.positive{color:var(--st-green-text-color,__GAIN_COLOR__)}td.negative{color:var(--st-red-text-color,__LOSS_COLOR__)}
 td button{border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:4px;background:transparent;padding:4px 10px;cursor:pointer}
+button[data-open-row]{display:block;margin-top:4px;min-height:24px;padding:3px 8px;font-size:12px}
 button[data-detail-toggle]{border:0;background:transparent;padding:2px 7px;margin-left:4px;line-height:1}
 .hierarchy-label{display:flex;align-items:baseline;gap:4px}.hierarchy-label>span{min-width:0}
 button[data-group-toggle],.group-spacer{flex:0 0 24px;width:24px;padding:3px 0;border:0;text-align:center}
@@ -370,7 +371,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
     }
     for(const row of pageRows){
       const group=groupRows(row).length>0;
-      const tr=document.createElement('tr');tr.tabIndex=data.interactive||group?0:-1;tr.dataset.positionId=row.id;
+      const tr=document.createElement('tr');tr.tabIndex=(data.interactive && !data.openLabel)||group?0:-1;tr.dataset.positionId=row.id;
       tr.dataset.group=String(group);
       const act=()=>group?toggleGroup(row):activate(row);
       tr.onclick=event=>{if(!event.target.closest('button,details'))act();};
@@ -382,6 +383,11 @@ export default function({parentElement:root,data,setTriggerValue}) {
       };
       for(const column of columns){
         const td=cell(row,column);
+        if(data.openLabel && column===columns[0]){
+          const button=element('button',data.openLabel);button.type='button';button.dataset.openRow='true';
+          button.setAttribute('aria-label',row.openLabel || data.openLabel+' for '+row[column.key]);
+          button.onclick=()=>open(row);td.appendChild(button);
+        }
         if(data.children && column===columns[0]){
           const label=element('span','');label.append(...td.childNodes);
           const wrapper=element('div','');wrapper.className='hierarchy-label';wrapper.style.paddingLeft=(row.treeDepth*20)+'px';
@@ -432,7 +438,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
   observer.observe(table);root.previewResizeObserver=observer;
   if(!retainRows&&state.focus&&!document.querySelector('[role="dialog"]')){
     const focused=body.querySelector('tr[data-position-id="'+CSS.escape(state.focus)+'"]');
-    (state.focusAction==='preview'?focused?.querySelector('[data-preview-toggle]'):state.focusAction==='disclosure'?focused?.querySelector('[data-detail-toggle]'):focused)?.focus({preventScroll:true});
+    (state.focusAction==='preview'?focused?.querySelector('[data-preview-toggle]'):state.focusAction==='disclosure'?focused?.querySelector('[data-detail-toggle]'):data.openLabel?focused?.querySelector('[data-open-row]'):focused)?.focus({preventScroll:true});
   }
   return ()=>{observer.disconnect();tooltipEvents.abort();hideHints();};
 }
@@ -460,7 +466,7 @@ def packed_frame_rows(table, *, id_column):
     return PackedFrameRows(payload, frozenset(table[id_column]))
 
 
-def render_list(rows, columns, *, key, context, title, on_open=None, editable=False,
+def render_list(rows, columns, *, key, context, title, on_open=None, open_label=None, editable=False,
                 revision=None, max_height=None, search_label=None, search_hint=None, search_fields=(), default_sort=None,
                 preview_column=None, preview_value_column=None, preview_share_column=None, previews=None, details_column=None, page_size=None, children=None):
     packed = isinstance(rows, PackedFrameRows)
@@ -494,6 +500,6 @@ def render_list(rows, columns, *, key, context, title, on_open=None, editable=Fa
     component = st.components.v2.component('portfolio_data_list', html=HTML, css=CSS, js=JS)
     component(key=key, data={'rows': client_rows, 'columns': specs,
         'revision': revision, 'context': context, 'title': title, 'interactive': bool(on_open),
-        'editable': editable, 'maxHeight': max_height, 'pageSize': page_size, 'searchLabel': search_label, 'children': children,
+        'editable': editable, 'openLabel': open_label, 'maxHeight': max_height, 'pageSize': page_size, 'searchLabel': search_label, 'children': children,
         'searchHint': search_hint, 'searchFields': search_fields, 'defaultSort': default_sort, 'detailsColumn': details_column,
         'previewColumn': preview_column, 'previewValueColumn': preview_value_column, 'previewShareColumn': preview_share_column, 'previews': previews}, on_open_change=handle_open)

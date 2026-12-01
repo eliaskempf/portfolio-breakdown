@@ -4,6 +4,7 @@ from unittest.mock import patch
 from streamlit.testing.v1 import AppTest
 
 from tax_sample import create_tax_sample
+from list_helpers import list_data, list_frame
 from test_ui import by_label, activate
 from portfolio_app.taxes.tax_evidence import load_inputs
 
@@ -16,6 +17,14 @@ def launch(tmp_path):
     activate(app, 'Taxes')
     assert not app.exception and not app.error
     return app
+
+
+def review_inputs(app, account='Invented broker A'):
+    # AppTest exposes custom component payloads. Chromium exercises the row button.
+    table = list_data(app, 'Fund tax estimates')
+    row = next(row for row in table['rows'] if row['Fund'] == 'Invented Alpha ETF' and row['Account'] == account)
+    app.session_state['tax_edit_target'] = (table['context'], row['id'])
+    app.run()
 
 
 def test_broker_selection_and_allowance_reset(tmp_path):
@@ -79,6 +88,33 @@ def test_tax_components_distinguish_partial_and_missing_subtotals_from_zero(tmp_
             assert set(amounts.drop('Basiszins')) == {'Unavailable'}
 
 
+def test_fund_export_leaves_unknowns_blank_and_keeps_calculated_zero(tmp_path, monkeypatch):
+    import csv
+    import io
+    import streamlit as st
+    from portfolio_app.taxes.tax_evidence import save_inputs
+
+    app = launch(tmp_path)
+    exports = []
+    original = st.download_button
+    def capture(label, *args, **kwargs):
+        if label == 'Download fund estimates':
+            exports.append(kwargs['data'])
+        return original(label, *args, **kwargs)
+    monkeypatch.setattr(st, 'download_button', capture)
+    raw, revision = load_inputs(tmp_path)
+    raw['funds']['2025:SYNTHETIC001']['distribution_mode'] = 'Unknown'
+    raw['funds']['2025:SYNTHETIC002']['end_price'] = '90'
+    save_inputs(tmp_path, raw, revision)
+    by_label(app.selectbox, 'Calculation year').set_value(2025).run()
+    by_label(app.multiselect, 'Broker / account').set_value(['Invented broker A']).run()
+    records = list(csv.DictReader(io.StringIO(exports[-1]())))
+    assert list(records[0]) == ['Fund', 'Account', 'Vorabpauschale', 'Tax before allowance', 'Status']
+    assert [row['Vorabpauschale'] for row in records] == ['', '0.0']
+    assert [row['Tax before allowance'] for row in records] == ['', '0.0']
+    assert {row['Account'] for row in records} == {'Invented broker A'}
+
+
 def test_tax_header_reflects_effective_price_bases(tmp_path):
     from portfolio_app.taxes.tax_evidence import save_inputs
     app = launch(tmp_path)
@@ -113,13 +149,13 @@ def test_fund_details_show_the_evidence_used_for_each_input(tmp_path, monkeypatc
     save_inputs(tmp_path, raw, revision)
     app.run()
     assert not app.exception
+    review_inputs(app)
     detail = next(item.value for item in app.dataframe if 'Evidence' in item.value).set_index('Input')
     assert detail.loc['Year-start price'].tolist() == ['€101.00', 'Manual override · Invented annual report']
     assert detail.loc['Year-end price'].tolist() == ['€75.00', '2025-12-29']
     assert detail.loc['Payouts per share'].tolist() == ['€1.20', 'Manual override · Invented annual report']
-    summary = next(item.value for item in app.dataframe if 'Fund' in item.value)
+    summary = list_frame(app, 'Fund tax estimates')
     assert set(summary.loc[summary.Fund.eq('Invented Alpha ETF'), 'Status']) == {'Calculated'}
-    by_label(app.button, 'Edit inputs').click().run()
     assert not any('Accumulating · payouts €0' in caption.value for caption in app.caption)
 
 
@@ -129,7 +165,7 @@ def test_save_review_and_forecast(tmp_path):
     by_label(app.selectbox, 'Calculation year').set_value(2026).run()
     assert by_label(app.metric, 'Vorabpauschale').value == '€560.00'
     by_label(app.selectbox, 'Church tax').set_value(D('.09')).run()
-    by_label(app.button, 'Edit inputs').click().run()
+    review_inputs(app)
     by_label(app.text_input, 'Year-start price override').set_value('120')
     by_label(app.text_input, 'Evidence / assumption').set_value('Invented edited assumption')
     by_label(app.button, 'Save tax inputs').click().run()
@@ -144,8 +180,8 @@ def test_editing_filtered_fund_discloses_shared_and_account_inputs(tmp_path):
     app = launch(tmp_path)
     by_label(app.selectbox, 'Calculation year').set_value(2025).run()
     by_label(app.multiselect, 'Broker / account').set_value(['Invented broker A']).run()
-    by_label(app.button, 'Edit inputs').click().run()
-    assert any('**Invented Alpha ETF** · 2025' == item.value for item in app.markdown)
+    review_inputs(app)
+    assert any('**Invented Alpha ETF** · Invented broker A · 2025' == item.value for item in app.markdown)
     assert any('Fund inputs apply across all accounts' in item.value for item in app.caption)
     assert by_label(app.expander, 'Acquisition lots · Invented broker A')
     by_label(app.text_input, 'Year-start price override').set_value('102')
@@ -154,7 +190,7 @@ def test_editing_filtered_fund_discloses_shared_and_account_inputs(tmp_path):
     assert not app.exception and not app.error
 
     by_label(app.multiselect, 'Broker / account').set_value(['Invented broker B']).run()
-    by_label(app.button, 'Edit inputs').click().run()
+    review_inputs(app, 'Invented broker B')
     assert by_label(app.text_input, 'Year-start price override').value == '102'
     assert by_label(app.expander, 'Acquisition lots · Invented broker B')
     assert not by_label(app.checkbox, 'Use reviewed remaining lots').value
@@ -167,11 +203,11 @@ def test_editing_filtered_fund_discloses_shared_and_account_inputs(tmp_path):
 def test_cancel_fund_input_changes_preserves_saved_values(tmp_path):
     app = launch(tmp_path)
     before = load_inputs(tmp_path)
-    by_label(app.button, 'Edit inputs').click().run()
+    review_inputs(app)
     by_label(app.text_input, 'Year-start price override').set_value('987')
     by_label(app.button, 'Cancel').click().run()
     assert not app.exception and load_inputs(tmp_path) == before
-    by_label(app.button, 'Edit inputs').click().run()
+    review_inputs(app)
     assert by_label(app.text_input, 'Year-start price override').value != '987'
 
 
@@ -215,10 +251,10 @@ def test_accumulating_funds_calculate_automatically_with_existing_metadata(tmp_p
     app.run()
     assert not app.exception and not app.error
     assert by_label(app.metric, 'Vorabpauschale').value == '€560.00'
-    assert not any(b.label == 'Resolve missing inputs' for b in app.button)
+    assert set(list_frame(app, 'Fund tax estimates')['Status']) == {'Accumulating'}
     by_label(app.selectbox, 'Calculation year').set_value(2025).run()
     assert by_label(app.metric, 'Vorabpauschale').value == '€442.75'
-    assert not any(b.label == 'Resolve missing inputs' for b in app.button)
+    assert set(list_frame(app, 'Fund tax estimates')['Status']) == {'Accumulating'}
 
 
 def test_tax_interactions_reuse_price_index_until_evidence_changes(tmp_path, monkeypatch):

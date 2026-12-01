@@ -1,4 +1,5 @@
 """Real browser acceptance using only an invented local portfolio."""
+import csv
 import os
 import socket
 import subprocess
@@ -50,6 +51,19 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             page.get_by_role('combobox', name='Calculation year', exact=True).click()
             page.get_by_role('option', name='2025', exact=True).click(); settle(page)
             playwright.expect(page.get_by_text('€442.75', exact=True)).to_be_visible()
+            table = page.get_by_role('table', name='Fund tax estimates')
+            alpha_a = table.get_by_role('button', name='Review inputs for Invented Alpha ETF · Invented broker A', exact=True)
+            alpha_b = table.get_by_role('button', name='Review inputs for Invented Alpha ETF · Invented broker B', exact=True)
+            table.get_by_role('button', name='Account').click()
+            alpha_b.focus()
+            alpha_b.press('Enter')
+            dialog = page.get_by_role('dialog', name='Fund tax inputs')
+            playwright.expect(dialog.get_by_text('Invented broker B · 2025', exact=False)).to_be_visible()
+            dialog.get_by_text('Inputs used in this estimate', exact=True).click()
+            playwright.expect(dialog.get_by_test_id('stDataFrame').first).to_be_visible()
+            dialog.get_by_role('button', name='Cancel').click()
+            playwright.expect(dialog).to_have_count(0)
+            playwright.expect(alpha_b).to_be_focused()
             # Removing a broker updates the total and resets an entered allowance.
             page.get_by_role('button', name='Tax settings', exact=True).click()
             allowance = page.get_by_role('spinbutton', name='Available allowance · 2026 (€)', exact=True)
@@ -64,8 +78,16 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             page.get_by_role('button', name='Tax settings', exact=True).click()
             playwright.expect(allowance).to_have_value('0.00')
             page.get_by_role('button', name='Tax settings', exact=True).click()
-            page.get_by_text('Fund details', exact=True).click(); settle(page)
-            page.get_by_role('button', name='Edit inputs', exact=True).click(); settle(page)
+            playwright.expect(alpha_b).to_have_count(0)
+            page.get_by_text('Calculation and sources', exact=True).click()
+            with page.expect_download() as downloading:
+                page.get_by_text('Download fund estimates', exact=True).click()
+            with downloading.value.path().open(newline='') as exported:
+                records = list(csv.DictReader(exported))
+            assert [r['Fund'] for r in records] == ['Invented Alpha ETF', 'Invented Beta ETF']
+            assert {r['Account'] for r in records} == {'Invented broker A'}
+            assert {float(r['Vorabpauschale']) for r in records} == {177.10}
+            alpha_a.click(); settle(page)
             page.get_by_text('Price overrides', exact=True).click(); settle(page)
             price_override = page.get_by_role('textbox', name='Year-start price override', exact=True)
             original = price_override.input_value()
@@ -76,13 +98,14 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             playwright.expect(cancel).to_be_focused()
             cancel.press('Enter')
             playwright.expect(page.get_by_role('dialog')).to_have_count(0)
-            page.get_by_role('button', name='Edit inputs', exact=True).click(); settle(page)
+            alpha_a.click(); settle(page)
             page.get_by_text('Price overrides', exact=True).click(); settle(page)
             playwright.expect(price_override).to_have_value(original)
             price_override.fill('101')
             page.get_by_role('textbox', name='Evidence / assumption', exact=True).fill('Invented browser assumption')
             page.get_by_role('button', name='Save tax inputs', exact=True).click(); settle(page)
             playwright.expect(page.get_by_text('€355.97', exact=True)).to_be_visible()
+            playwright.expect(alpha_a).to_be_focused()
             page.get_by_role('combobox', name='Calculation year', exact=True).click()
             page.get_by_role('combobox', name='Calculation year', exact=True).press('ArrowUp')
             page.get_by_role('combobox', name='Calculation year', exact=True).press('Enter'); settle(page)
@@ -101,6 +124,12 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             page.reload(); settle(page)
             page.get_by_role('tab', name='Taxes', exact=True).click(); settle(page)
             assert page.get_by_role('tab', name='Taxes', exact=True).evaluate('(el) => getComputedStyle(el).color') == 'rgb(84, 112, 198)'
+            page.set_viewport_size({'width': 390, 'height': 850})
+            alpha_b.click()
+            playwright.expect(dialog).to_be_visible()
+            page.keyboard.press('Escape')
+            playwright.expect(dialog).to_have_count(0)
+            playwright.expect(alpha_b).to_be_focused()
             assert (data/'account-journal.json').read_bytes() == before
             browser.close()
     finally:
