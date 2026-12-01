@@ -70,14 +70,25 @@ def instrument_name(row) -> str:
 
 
 def ambiguous_position_labels(positions):
-    """Qualify a display name only when it occurs in distinct account locations."""
-    locations = [(position_id, name, account.strip() if isinstance(account, str) else '')
-                 for position_id, name, account in positions]
-    accounts_by_name = defaultdict(set)
-    for _, name, account in locations:
-        accounts_by_name[name].add(account)
-    return {position_id: f"{name} · {account or 'Unspecified account'}"
-            for position_id, name, account in locations if len(accounts_by_name[name]) > 1}
+    """Reveal full security names on a compact-label collision, then distinguish locations."""
+    groups = defaultdict(list)
+    for position_id, name, full_name, account in positions:
+        location = account.strip() if isinstance(account, str) else ''
+        groups[name].append((position_id, full_name or name, location))
+    qualified = {}
+    for name, group in groups.items():
+        if len(group) < 2:
+            continue
+        accounts_by_full_name = defaultdict(set)
+        for _, full_name, account in group:
+            accounts_by_full_name[full_name].add(account)
+        for position_id, full_name, account in group:
+            label = full_name if len(accounts_by_full_name) > 1 else name
+            if len(accounts_by_full_name[full_name]) > 1:
+                label += f" · {account or 'Unspecified account'}"
+            if label != name:
+                qualified[position_id] = label
+    return qualified
 
 
 def compact_fund_name(name: str) -> str:

@@ -144,12 +144,12 @@ def render_overview_positions(valued, config, *, context, scope, open_position=N
 
 
 def _render_table(rows, columns, *, context, revision, on_open, interactive=True, editable=True, details_column=None, freshness_rows=None):
-    qualified = ambiguous_position_labels((row['id'], row['name'], row['account']) for row in rows)
+    qualified = ambiguous_position_labels((row['id'], row['name'], row['fullName'], row['account']) for row in rows)
     for row in rows:
         if row['id'] in qualified:
             row['name_display'] = qualified[row['id']]
         row['title'] = ' · '.join(value for value in [row['fullName'], row['ticker'], row['isin'], row['account']] if value)
-        row['editLabel'] = 'Edit ' + row['name'] + (' · ' + row['account'] if row['account'] else '')
+        row['editLabel'] = 'Edit ' + qualified.get(row['id'], row['name'] + (' · ' + row['account'] if row['account'] else ''))
     from portfolio_app.analytics.fundamentals import DEFINITIONS
     def metric_help(field):
         definition = DEFINITIONS.get(field.removeprefix('metric_'))

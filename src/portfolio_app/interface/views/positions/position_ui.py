@@ -380,7 +380,7 @@ def _render_position_dialog(path, snapshot, funds, *, demo, journal, values):
         if not selected.empty:
             # Use all locations even when the opener was filtered to a single account.
             qualified_name = ambiguous_position_labels(
-                (r.position_id, instrument_name(r), r.account) for r in holdings.itertuples()
+                (r.position_id, instrument_name(r), r.name, r.account) for r in holdings.itertuples()
             ).get(selected_id)
             if title == 'Position details':
                 title = qualified_name or instrument_name(selected.iloc[0])

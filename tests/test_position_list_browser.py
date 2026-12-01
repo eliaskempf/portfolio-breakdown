@@ -122,6 +122,20 @@ def test_keyboard_and_edit_button_open_rows_and_back_returns_to_list(position_pa
     assert not page.page_errors()
 
 
+def test_matching_short_fund_names_reveal_the_share_class(position_page):
+    page, path = position_page
+    funds = ['Invented Cloud UCITS ETF Accumulating', 'Invented Cloud UCITS ETF Distributing']
+    path.write_text('position_key,id,name,shares,account\n' +
+                    ''.join(f'fund-{i},fund-{i},{name},4,Sample\n' for i, name in enumerate(funds)))
+    page.reload()
+    table = page.get_by_role('table', name='Positions', exact=True)
+    for name in funds:
+        playwright.expect(table.get_by_role('cell', name=name, exact=True)).to_be_visible()
+        playwright.expect(table.get_by_role('button', name='Edit ' + name, exact=True)).to_be_visible()
+    table.get_by_role('cell', name=funds[1], exact=True).click()
+    playwright.expect(page.get_by_role('dialog')).to_have_accessible_name(funds[1])
+
+
 def test_metric_columns_sort_numerically_keep_missing_last_and_preserve_identity(position_page):
     from dataclasses import asdict
     from portfolio_app.interface.shared.list_ui import HTML, JS, ListColumn

@@ -10,7 +10,7 @@ from portfolio_app.interface.shared.render_sections import render_sections
 
 from portfolio_app.ledger.account_journal import load_journal
 from portfolio_app.interface.shared.currency_display import reporting_currency
-from portfolio_app.interface.shared.display_names import instrument_name
+from portfolio_app.interface.shared.display_names import ambiguous_position_labels, instrument_name
 from portfolio_app.interface.views.history.history_data_ui import HistoryReasonFormatter
 from portfolio_app.performance.history_observations import HistoryScope
 from portfolio_app.performance.history_status import position_history_statuses
@@ -85,6 +85,8 @@ def _render_history_status_list(path, snapshot, holdings, journal, observations,
         help='Checks use saved evidence and the recorded interval. Matching balances cannot prove that no transactions are missing.')
     st.caption('Select a position to review its history.')
     names = {row.position_id: instrument_name(row) for row in holdings.itertuples()}
+    names.update(ambiguous_position_labels((row.position_id, names[row.position_id], row.name, row.account)
+                                           for row in holdings.itertuples()))
     formatter = HistoryReasonFormatter(journal, lambda: names)
     details = {item.position_id: item for item in statuses}
     rows = []
