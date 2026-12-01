@@ -176,15 +176,16 @@ def _apply_evaluations(doc, rule, evaluations, recovered, now):
                 state['last_valid'] = raw
             # One episode lasts until full recovery to normal. Escalation
             # gets its own alert but jitter inside the warning zone does not.
+            notified = state.get('notified', [])
             if current_condition == 'normal':
                 state.pop('episode', None)
                 state['notified'] = []
                 for event in doc['events']:
                     if event['rule_id'] == rule.id and event['revision'] == rule.revision:
                         event['resolved'] = True
-            elif current_condition not in state.get('notified', []):
+            elif not notified or (current_condition == 'triggered' and 'triggered' not in notified):
                 state.setdefault('episode', uuid4().hex)
-                state['notified'] = [*state.get('notified', []), current_condition]
+                state['notified'] = [*notified, current_condition]
                 doc['events'].append(dict(id=uuid4().hex, rule_id=rule.id, revision=rule.revision,
                     episode=state['episode'], name=rule.name, condition=current_condition,
                     observed_at=evaluation.observed_at, recorded_at=now.isoformat(), evaluation=raw,
