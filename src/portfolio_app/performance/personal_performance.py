@@ -409,7 +409,7 @@ class HistoryCalculation:
             dates[posting.account_id].add(posting.date)
         return {account: sorted(stamps) for account, stamps in dates.items()}
 
-    def estimated_account_payments(self, scope, start, end):
+    def estimated_account_payments(self, scope, start, end, *, include_account_start=True):
         if not self.has_estimated_inputs or not scope.accounts:
             return False
         for account in scope.accounts:
@@ -418,7 +418,7 @@ class HistoryCalculation:
                 return True
             # Canonical postings before an ordinary settled-cash snapshot are
             # deferred claims. A confirmed inception includes its first-day payments.
-            if self._account_starts.get(account) == start and bisect_right(dates, start):
+            if include_account_start and self._account_starts.get(account) == start and bisect_right(dates, start):
                 return True
         return False
 

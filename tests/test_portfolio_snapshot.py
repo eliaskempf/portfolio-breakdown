@@ -8,7 +8,7 @@ from portfolio_app.ledger.account_journal import Account, Event, Journal
 from portfolio_app.ledger.security_history import SecurityBook, SecurityEvent
 from portfolio_app.performance.history_observations import HistoryScope, Observation, ObservationStore
 from portfolio_app.performance.personal_performance import HistoryCalculation
-from portfolio_app.performance.portfolio_snapshot import portfolio_snapshot
+from portfolio_app.performance.portfolio_snapshot import daily_change, portfolio_snapshot
 
 
 def example(*, sold=True):
@@ -82,6 +82,61 @@ def test_account_equity_shows_securities_separately_and_ignores_later_cash():
     assert [(r.kind,r.value.amount) for r in result.rows] == [('Security',60),('Account equity',200)]
     assert result.value.amount == 260 and result.gain.amount == 10
     assert result.time_weighted == pytest.approx(.04)
+
+
+def test_daily_change_compares_closes_and_excludes_internal_transfers():
+    journal = replace(example(sold=False), accounts=(Account('a', 'Invented cash'), Account('b', 'Invented savings')),
+        events=(Event('opening-a', '2024-01-03', 'cash_open', 'a', 'EUR', 100),
+                Event('opening-b', '2024-01-03', 'cash_open', 'b', 'EUR', 100),
+                Event('prior-funding', '2024-01-03', 'cash_flow', 'a', 'EUR', 75),
+                Event('deposit', '2024-01-04', 'cash_flow', 'a', 'EUR', 50),
+                Event('withdrawal', '2024-01-04', 'cash_flow', 'a', 'EUR', -20),
+                Event('transfer', '2024-01-04', 'transfer', 'a', 'EUR', 15, other_account_id='b'),
+                Event('interest', '2024-01-04', 'interest', 'b', 'EUR', 2)))
+    scope = HistoryScope(('p',), ('a','b'))
+    store = ObservationStore((price('prior', '2024-01-03', '10'), price('end', '2024-01-04', '12')))
+    calculation = HistoryCalculation(journal, store)
+    view = portfolio_snapshot(calculation, scope, '2024-01-04', 'EUR')
+    change = daily_change(calculation, scope, view)
+    assert change.previous_close.amount == 325
+    assert (change.value_change, change.net_flows, change.investment_result) == (42, 30, 12)
+
+
+def test_daily_change_counts_selected_date_inception_funding_once():
+    from test_account_inception import newly_funded
+    calculation = HistoryCalculation(newly_funded(), ObservationStore())
+    scope = HistoryScope(accounts=('a',))
+    view = portfolio_snapshot(calculation, scope, '2024-01-03', 'EUR')
+    change = daily_change(calculation, scope, view)
+    assert change.previous_close.amount == 0
+    assert (change.value_change, change.net_flows, change.investment_result) == (100, 100, 0)
+
+
+def test_daily_change_retains_weekend_market_and_fx_dates_on_both_closes():
+    marks = (price('close', '2024-01-05', '12', currency='USD', listing='TEST',
+                   calendar='XNYS', exchange_timezone='America/New_York'),
+             Observation('rate', 'fx', 'USDEUR', '2024-01-05', D('.9'), 'USD', target='EUR'))
+    calculation = HistoryCalculation(example(sold=False), ObservationStore(marks))
+    scope = HistoryScope(('p',))
+    view = portfolio_snapshot(calculation, scope, '2024-01-07', 'EUR')
+    change = daily_change(calculation, scope, view)
+    assert (change.value_change, change.net_flows, change.investment_result) == (0, 0, 0)
+    for close in (change.previous_close, view.value):
+        assert {(q.kind, q.as_of) for q in close.evidence} == {('price', '2024-01-05'), ('fx', '2024-01-05')}
+
+
+def test_daily_change_keeps_unknown_classification_separate_from_known_close():
+    journal = replace(example(sold=False), accounts=(Account('a', 'Invented cash'),),
+        events=(Event('opening-a', '2024-01-03', 'cash_open', 'a', 'EUR', 100),
+                Event('unknown', '2024-01-04', 'cash_adjust', 'a', 'EUR', 50)))
+    scope = HistoryScope(('p',), ('a',))
+    store = ObservationStore((price('prior', '2024-01-03', '10'), price('end', '2024-01-04', '12')))
+    calculation = HistoryCalculation(journal, store)
+    view = portfolio_snapshot(calculation, scope, '2024-01-04', 'EUR')
+    change = daily_change(calculation, scope, view)
+    assert change.value_change == 60
+    assert change.net_flows is None and change.investment_result is None
+    assert any('cash adjustment' in reason for reason in change.flow_reasons)
 
 
 def test_later_negative_observation_does_not_disqualify_earlier_return():

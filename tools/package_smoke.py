@@ -62,7 +62,7 @@ def expect_demo_allocation(page):
 def expect_demo_performance(page):
     expect(page.get_by_role('radio', name='Performance', exact=True)).to_be_checked()
     expect(page.get_by_role('radio', name='1Y', exact=True)).to_be_checked()
-    expect(page.get_by_role('button', name='View holdings on a date', exact=True)).to_be_visible()
+    expect(page.get_by_role('button', name='Holdings and daily change', exact=True)).to_be_visible()
 
 
 def finish_startup_intro(page, runs):
@@ -431,7 +431,7 @@ def _smoke(command, evidence, installation):
                     expect_demo_allocation(page)
                     runs.click(page, page.get_by_role('radio', name='Performance', exact=True))
                     expect_demo_performance(page)
-                    runs.click(page, page.get_by_role('button', name='View holdings on a date', exact=True))
+                    runs.click(page, page.get_by_role('button', name='Holdings and daily change', exact=True))
                     expect(page.locator('.st-key-historical_portfolio')).to_contain_text('Emergency fund')
                     runs.click(page, page.get_by_role('button', name='Back to Performance', exact=True))
                     expect_demo_performance(page)

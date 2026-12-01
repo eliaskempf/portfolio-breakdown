@@ -48,7 +48,7 @@ You can then repeat these actions yourself:
 ### 1. Understand Overview
 
 1. The demo opens on **Overview → Allocation**. Choose **Performance**, then **1M**, **1Y** or **All**. Compare portfolio value with invested capital over 30 months of ownership. Gain includes recorded income and realized gains. Toggle the gain beside the value to see time-weighted return. Annualized return accounts for the timing and size of contributions.
-2. Choose **View holdings on a date** and pick a date two years ago. Inspect quantities and cash alongside the historical values. Move the date across a purchase or sale to see the units change. **Back to Performance** restores the chart.
+2. Choose **Holdings and daily change** and pick a date two years ago. Inspect quantities and cash alongside the historical values. Move the date across a purchase or sale to see the units change. **Back to Performance** restores the chart.
 3. Choose **Allocation** and select **Equities** in **Category**, or click its chart segment. The World and Emerging Markets targets are 70% and 30% of Equities. Return to **Portfolio** to see the targets for Equities (60%), Money market (20%), Gold (10%), Crypto (5%) and Cash (5%).
 4. In **Analytics**, choose **Calculate risk**. The default compares today's allocation with three years of the MSCI ACWI Net Return index. Check the displayed benchmark and coverage, including any ETF fallback. Offline history is invented.
 

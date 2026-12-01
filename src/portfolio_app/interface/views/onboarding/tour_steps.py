@@ -35,7 +35,7 @@ STEPS = (
         'Try a different period. Gain includes recorded interest, income and realized gains. Click the gain beside Portfolio value to see time-weighted return. Annualized return accounts for the timing of contributions.',
         ('.st-key-tour_history_period',), 'Performance', interactive='.st-key-tour_history_period'),
     TourStep('Overview', 'See what you owned on a date',
-        'From Performance, choose View holdings on a date. This portfolio shows recorded holdings and cash at historical closing values. The date and coverage tell you which figures you can compare.',
+        'From Performance, choose Holdings and daily change. This portfolio shows recorded holdings and cash at historical closing values. The date and coverage tell you which figures you can compare.',
         ('.st-key-historical_portfolio',), 'Performance', dated_portfolio=True),
     TourStep('Overview', 'Understand risk and diversification',
         'Calculate risk estimates volatility, sensitivity to a benchmark, and correlation. We have calculated this example using synthetic history. It describes today’s allocation, not your personal historical return.',

@@ -128,7 +128,7 @@ history; explicit offline demo history is invented. The separate
 
 ## Past portfolio views {#past-portfolio}
 
-In **Overview → Performance**, choose **View holdings on a date** and set
+In **Overview → Performance**, choose **Holdings and daily change** and set
 **Portfolio date**. The view covers the whole portfolio at the end of that day.
 A holding sold since then can appear alongside cash held at the time. The value
 uses historical closing prices and exchange rates in your reporting currency.
@@ -138,6 +138,8 @@ Read the quantity and valuation coverage separately. A known holding can have
 an unavailable value when a price or exchange rate is missing. A supplied
 whole-portfolio value can also have an incomplete breakdown. Open the coverage
 details to see what the records support.
+
+Open **Daily change** to compare the previous calendar day's closing value with the selected close. **Net external flows** shows recorded contributions less withdrawals across the portfolio boundary. **Investment result** is the remaining change, including price and currency movements, income and fees. A missing close withholds the change in value. An unresolved transaction can leave that change visible while withholding the flow breakdown. Carried closing observations retain their dates.
 
 Recorded gain and cumulative time-weighted return end on the selected date.
 Each uses its own evidence requirements. A correction to an earlier transaction

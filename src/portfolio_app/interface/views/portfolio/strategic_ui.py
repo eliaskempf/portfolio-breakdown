@@ -163,7 +163,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
         if source and (source.events or any(book.active for book in source.securities)
                        or (history and history['view'].useful)):
             from portfolio_app.interface.views.history.portfolio_snapshot_ui import open_date_view
-            view_controls.button('View holdings on a date', key='historical_portfolio_open', type='tertiary',
+            view_controls.button('Holdings and daily change', key='historical_portfolio_open', type='tertiary',
                                  icon=':material/calendar_month:', on_click=open_date_view,
                                  args=(history['view'].all_end if history else None,))
         if has_history:
