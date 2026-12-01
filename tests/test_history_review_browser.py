@@ -36,6 +36,7 @@ def test_delayed_accept_click_cannot_accept_an_unseen_holding(import_page):
     upload(page, content.encode())
     page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
     holding = page.get_by_role('combobox', name='Holding to review', exact=True)
+    quantities_by_label = {f'{asset} · Portfolio': amount for asset, amount in quantities.items()}
     first = holding.input_value()
     accept = page.get_by_role('button', name='Accept this holding', exact=True)
     held[0] = True
@@ -64,17 +65,17 @@ def test_delayed_accept_click_cannot_accept_an_unseen_holding(import_page):
     for count in range(2, 7):
         shown = holding.input_value()
         assert shown not in reviewed, 'A single click should advance to an unreviewed holding'
-        playwright.expect(shares).to_have_text(str(quantities[shown]))
+        playwright.expect(shares).to_have_text(str(quantities_by_label[shown]))
         playwright.expect(apply).to_be_disabled()
         accept.click(); settle(page)
         reviewed.add(shown)
         playwright.expect(page.get_by_text(f'Reviewed {count} / 6', exact=True)).to_be_visible()
-    assert reviewed == set(quantities)
+    assert reviewed == set(quantities_by_label)
     playwright.expect(accept).to_have_count(0)
     playwright.expect(apply).to_be_enabled()
     holding.click()
     page.get_by_role('option', name=first+' · Reviewed', exact=True).click(); settle(page)
-    playwright.expect(shares).to_have_text(str(quantities[first]))
+    playwright.expect(shares).to_have_text(str(quantities_by_label[first]))
     playwright.expect(accept).to_have_count(0)
     apply.click()
     playwright.expect(page.get_by_text('Reviewed transactions applied.', exact=True)).to_be_visible()

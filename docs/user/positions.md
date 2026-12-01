@@ -361,8 +361,15 @@ save and preserve the uploaded draft for review.
 
 **Edit transaction** opens a form directly from this list. Choose the transaction,
 change its date, quantity, amount or fees, then **Save changes**. The original
-record is retained, and a correction affects the holding only after review and
-application. The list shows the latest version, with pending edits labelled.
+record is retained. Saving a correction to an applied buy or sell updates the
+holding and any linked cash immediately. Other corrections take effect after
+review and application. The list shows the latest version, with pending edits labelled.
+
+If a buy or sell belongs to another holding or account, open its editor and
+choose **Wrong holding or account? → Review removal**. Check the affected
+holding and any linked cash. **Keep transactions** returns to the list.
+After a successful removal, record the original trade in the intended holding.
+
 Money is displayed to two decimal places; the editor and calculations retain the
 full saved precision. Complex starting lots remain available in the advanced editor.
 

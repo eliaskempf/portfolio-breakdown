@@ -12,6 +12,7 @@ import streamlit as st
 
 from portfolio_app.interface.shared.render_sections import render_sections
 
+from portfolio_app.ingestion.transaction_matching import holding_label
 from portfolio_app.ledger.account_journal import load_journal
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.ledger.history_commands import book_for, preview_activation, save_history, reconstruction_candidate
@@ -192,11 +193,15 @@ def _remove_transactions(directory, journal, revision, snapshot, book, row, key)
     for owner in journal.securities:
         records = [e for e in current_records(owner) if e.id in identities]
         if records:
-            frames.append(_transaction_table(records, owner))
+            frame = _transaction_table(records, owner)
+            holding = row if owner.position_id == row.position_id else history_holding(snapshot.holdings, owner.position_id)
+            frame.insert(0, 'Holding', holding_label(holding))
+            frames.append(frame)
             candidates.append(remove_transactions(owner, [e.id for e in records]))
     if not candidates:
         raise DataError('Choose current transactions to remove.')
-    st.markdown(f'**Remove {len(identities)} transactions?**')
+    subject = 'transaction' if len(identities) == 1 else 'transactions'
+    st.markdown(f'**Remove {len(identities)} {subject}?**')
     st.dataframe(pd.concat(frames, ignore_index=True).fillna('—'), hide_index=True, width='stretch')
     from portfolio_app.ledger.history_commands import changed_positions
     if not changed_positions(journal, candidates):
@@ -780,12 +785,18 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
         st.caption('Return to transactions and choose the entry to edit.')
         return
     event = by_id[identity]
+    owner = history_holding(snapshot.holdings, book.position_id)
+    st.caption(f'{holding_label(owner)} · {_event_label(event)}')
+    if event.kind in ('buy', 'sell'):
+        with st.popover('Wrong holding or account?'):
+            st.write('Review removal of the saved trade, then re-enter it in the intended holding with its original date, price and fees.')
+            st.button('Review removal', key=key+'review_record_removal', on_click=_request_removal,
+                      args=(key, (identity,), revision))
     from portfolio_app.interface.views.history.transaction_fields_ui import KINDS as NONCASH_KINDS, render_noncash_form
     if event.kind in NONCASH_KINDS:
         render_noncash_form(directory, journal, revision, snapshot, book, event, key+'edit_'+identity+'_',
                             editing=True, return_key=key)
         return
-    st.caption(_event_label(event))
     key += 'edit_'+identity+'_'
     left, right = st.columns(2)
     stamp = left.date_input('Transaction date', value=date.fromisoformat(event.date) if event.date else None,
@@ -858,6 +869,8 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
                             ('Unknown' if cash_key in after.unknown_cash else _money(after.cash.get(cash_key), cash_key[1])))
         with st.container(horizontal=True):
             if st.button('Save changes', type='primary', key=key+'save',
+                         help='Updates the holding and any linked cash immediately.' if direct else
+                              'Saves the correction for review against the portfolio.',
                          on_click=_capture_submit_revision, args=(key, revision, snapshot.revision)):
                 # Build from this submission's widget values. A callback argument
                 # prepared on the previous render can silently save stale input.

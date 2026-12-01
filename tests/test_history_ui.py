@@ -385,6 +385,32 @@ def test_direct_editor_preserves_precision_and_retains_original(tmp_path):
     assert len(load_journal(tmp_path)[0].securities[0].records)==2
 
 
+def test_trade_editor_names_account_and_reviews_only_the_saved_record(tmp_path):
+    from portfolio_app.ledger.account_journal import load_journal
+
+    (tmp_path/'holdings.csv').write_text(
+        'position_key,id,name,account,shares,acquisition_price,acquisition_currency\n'
+        'first,asset,Invented share,Account A,2,10,EUR\n'
+        'second,asset,Invented share,Account B,2,10,EUR\n')
+    opening = E('opening', 'opening', '2024-01-01', quantity=D(2), amount=D(20), currency='EUR')
+    trade = E('buy', 'buy', '2024-01-02', quantity=D(1), price=D(10), currency='EUR', charges_known=True)
+    book = SecurityBook('first', 'asset', ('2', '10', 'EUR'), records=(opening, trade),
+                        active_ids=('opening', 'buy'))
+    save_journal(tmp_path, Journal(version=2, securities=(book,)), None)
+    revision = load_journal(tmp_path)[1]
+    app = launch(tmp_path)
+    open_transaction_editor(app, tmp_path)
+    assert any('Invented share · Account A' in item.value for item in app.caption)
+    label(app.text_input, 'Quantity').set_value('9').run()
+    label(app.button, 'Review removal').click().run()
+    assert not app.exception
+    reviewed = next(item.value for item in app.dataframe if 'Transaction' in item.value)
+    assert reviewed[['Holding', 'Shares']].values.tolist() == [['Invented share · Account A', '1']]
+    assert any('Invented share · Account A' in item.value for item in app.markdown)
+    label(app.button, 'Keep transactions').click().run()
+    assert load_journal(tmp_path)[1] == revision
+
+
 def test_transfer_entry_uses_holding_names_and_preserves_destination_identity(tmp_path):
     fixture(tmp_path)
     with (tmp_path/'holdings.csv').open('a') as handle:

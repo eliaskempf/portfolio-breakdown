@@ -82,6 +82,7 @@ def _similar_transactions(preview, key):
 
 def _balances(preview, key, *, review_step='', reviewed=()):
     from portfolio_app.interface.views.history.history_ui import _money
+    from portfolio_app.ingestion.transaction_matching import holding_label
     items = {c['position_id']: c for c in preview.comparisons}
     position = next(iter(items))
     if len(items) > 1:
@@ -97,14 +98,14 @@ def _balances(preview, key, *, review_step='', reviewed=()):
         selected = st.session_state.get(selection_key, controls.get(selection_key, position))
         position = review_control(st.selectbox, 'Holding to review', list(items),
             index=list(items).index(selected),
-            format_func=lambda p: items[p]['name']+(' · Reviewed' if p in reviewed else ''),
+            format_func=lambda p: holding_label(items[p])+(' · Reviewed' if p in reviewed else ''),
             filter_mode=None, key=widget_key)
         if review_step:
             st.session_state[selection_key] = controls[selection_key] = position
     item = items[position]
     known = position in preview.known_positions
     if len(items) == 1:
-        st.markdown('**'+item['name']+'**')
+        st.markdown('**'+holding_label(item)+'**')
     def number(value):
         if value is None:
             return 'Unknown'
