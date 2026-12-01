@@ -256,16 +256,25 @@ def render_allocation_editor(path: Path, snapshot, config):
                       help='Edit whole-portfolio position targets.')
         render_target_dialog(path.parent)
         proposed, preview = migration_preview(snapshot.holdings)
-        st.info('Enable strategic allocation with a reviewed migration. Existing whole-portfolio targets stay preserved in the CSV. No macro percentages are prefilled.')
+        has_saved_targets = preview.target_allocation.notna().any()
+        if has_saved_targets:
+            st.info('Saved whole-portfolio target numbers are copied as percentages of their new categories. '
+                    'The original targets stay in the holdings file. Category targets start blank.')
+        else:
+            st.info('Set up categories to organize your positions and plan allocations.')
         rows = _bucket_editor(proposed, f'targets_migration_categories_{snapshot.revision}', preview, migration=True)
-        st.caption('Review the proposed categories and position assignments before enabling strategic allocation.')
+        if proposed.buckets:
+            st.caption('Review the proposed categories and position assignments before enabling allocation.')
         preview = preview.copy()
-        preview['Legacy target (% of portfolio)'] = preview.get('target_allocation', float('nan')) * 100
+        extra = ['portfolio']
+        if has_saved_targets:
+            preview['Legacy target (% of portfolio)'] = preview.target_allocation * 100
+            extra.append('Legacy target (% of portfolio)')
         preview['within_bucket_target'] *= 100
-        edited = category_position_editor(preview, proposed, key=f'targets_migration_positions_{snapshot.revision}', extra=['portfolio', 'Legacy target (% of portfolio)'])
-        st.caption('Existing target numbers are copied without normalization. Review each bucket total before enabling; incomplete totals remain visible and block only calculations that require them.')
+        edited = category_position_editor(preview, proposed, key=f'targets_migration_positions_{snapshot.revision}', extra=extra)
+        st.caption('You can enable allocation with incomplete targets. Plans that depend on those targets require complete totals.')
         _target_summary(edited, proposed)
-        if st.button('Enable reviewed allocation', help='Save and enable the allocation hierarchy after reviewing its targets.', type='primary'):
+        if st.button('Enable reviewed allocation', help='Save these categories, assignments and targets.', type='primary'):
             try:
                 candidate = _config_from_rows(rows, proposed)
                 preview['bucket_id'] = edited.bucket_id.fillna('')

@@ -1,4 +1,6 @@
 import json
+import pandas as pd
+import pytest
 from test_ui import position_action
 """Synthetic Streamlit smoke tests for allocation setup and scoped workflows."""
 import shutil
@@ -15,6 +17,27 @@ def workspace(tmp_path, sample_data_dir):
     path = tmp_path / 'holdings.csv'
     path.write_text('id,name,ticker,shares,portfolio,target_allocation\na,Invented A,NVDA,1,Active,0.6\nb,Invented B,TSM,1,Active,0.4\nc,Invented C,ENR.DE,10,Reserve,1\n')
     return path
+
+
+@pytest.mark.parametrize('saved_target,has_targets', [(None, False), ('', False), ('0', True), ('0.4', True)])
+def test_initial_allocation_review_reflects_saved_targets(tmp_path, sample_data_dir, saved_target, has_targets):
+    shutil.copy(sample_data_dir / 'demo_prices.json', tmp_path)
+    data = {'id': ['a', 'b'], 'name': ['Invented holding', 'Invented second holding'],
+            'ticker': ['NVDA', 'TSM'], 'shares': [1, 1]}
+    if saved_target is not None:
+        data['target_allocation'] = [saved_target, '']
+    pd.DataFrame(data).to_csv(tmp_path / 'holdings.csv', index=False)
+    app = launch(tmp_path)
+    assert not app.exception
+    rows = next(grid.value for grid in app.dataframe if 'within_bucket_target' in grid.value)
+    legacy = 'Legacy target (% of portfolio)'
+    assert (legacy in rows) == has_targets
+    if has_targets:
+        assert rows[legacy].iloc[0] == rows.within_bucket_target.iloc[0] == 100 * float(saved_target)
+        assert pd.isna(rows[legacy].iloc[1]) and pd.isna(rows.within_bucket_target.iloc[1])
+    assert any('Saved whole-portfolio target numbers' in item.value for item in app.info) == has_targets
+    assert any('Set up categories' in item.value for item in app.info) != has_targets
+    assert not any('Review the proposed categories' in item.value for item in app.caption)
 
 
 def test_review_enable_and_reopen_allocation(tmp_path, sample_data_dir):
