@@ -5,15 +5,20 @@ import re
 from portfolio_app.portfolio.holdings import DataError
 
 
-def decimal_input(value: object, label: str, *, optional: bool = False) -> Decimal | None:
+def decimal_input(value: object, label: str, *, optional: bool = False, positive: bool = False) -> Decimal | None:
     text = str(value if value is not None else '').strip().replace(',', '.')
     if not text:
         if optional:
             return None
-        raise DataError(f'{label}: enter a quantity (zero is allowed).')
+        if positive:
+            raise DataError(f'{label}: enter a value greater than zero.')
+        raise DataError(f'{label}: enter a value (zero is allowed).')
     if len(text) > 80 or not re.fullmatch(r'(?:\d+(?:\.\d*)?|\.\d+)', text):
-        raise DataError(f'{label}: use a nonnegative decimal without thousands separators.')
+        constraint = 'positive' if positive else 'nonnegative'
+        raise DataError(f'{label}: use a {constraint} decimal without thousands separators.')
     number = Decimal(text)
+    if positive and number == 0:
+        raise DataError(f'{label}: enter a value greater than zero.')
     if number > Decimal('1e18'):
         raise DataError(f'{label}: number is too large.')
     return number

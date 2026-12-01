@@ -21,19 +21,18 @@ def trade_inputs(prefix, journal, *, kind='buy'):
         index=REPORTING_CURRENCIES.index(reporting_currency()), key=prefix+'trade_currency').strip().upper()
     amounts = st.columns(4 if kind == 'sell' else 3)
     left, middle, right = amounts[:3]
-    quantity = left.text_input('Quantity bought' if kind == 'buy' else 'Quantity sold', key=prefix+'trade_quantity')
+    quantity_label = 'Quantity bought' if kind == 'buy' else 'Quantity sold'
+    quantity = left.text_input(quantity_label, key=prefix+'trade_quantity')
     price = middle.text_input('Unit price', key=prefix+'trade_price')
     fees = right.text_input('Fees', value='0', key=prefix+'trade_fees',
         help='Total fees in the trade currency, entered separately from the unit price.')
     taxes = amounts[3].text_input('Taxes paid / withheld', value='0', key=prefix+'trade_taxes',
         help='Actual taxes deducted from this sale in the trade currency. Enter 0 if none. Recorded separately from fees.') if kind == 'sell' else '0'
     try:
-        qty = decimal_input(quantity, 'Quantity')
+        qty = decimal_input(quantity, quantity_label, positive=True)
         unit_price = decimal_input(price, 'Unit price')
         charge = decimal_input(fees, 'Fees')
         tax = decimal_input(taxes, 'Taxes paid / withheld')
-        if qty <= 0:
-            raise DataError('Enter a quantity greater than zero.')
         identity = st.session_state.setdefault(prefix+'trade_id', uuid4().hex)
         sequence = max([e.sequence for b in journal.securities for e in b.records]+[e.sequence for e in journal.events]+[0])+1
         # Keep explicit zero sale charges so either amount can be corrected later.
