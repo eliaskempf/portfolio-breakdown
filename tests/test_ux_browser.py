@@ -483,6 +483,15 @@ def assert_gain_color(locator, *, positive):
     assert (channels[1] > channels[0]) if positive else (channels[0] > channels[1])
 
 
+def test_native_field_help_wraps_within_a_phone_viewport(ux_page):
+    page, _ = ux_page
+    page.set_viewport_size({'width': 390, 'height': 850})
+    select_tab(page, 'Rebalance')
+    page.get_by_role('button', name='Help for Contribution (EUR)', exact=True).focus()
+    tooltip = page.get_by_role('tooltip').filter(has_text='Additional money available for purchases')
+    playwright.expect(tooltip).to_be_in_viewport(ratio=1)
+
+
 @pytest.mark.parametrize('ux_page', ['count_app_runs'], indirect=True)
 def test_overview_switch_reuses_snapshot_until_external_quote_changes(ux_page):
     page, directory = ux_page

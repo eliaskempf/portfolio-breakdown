@@ -65,6 +65,8 @@ h3 {font-size:1rem!important;font-weight:600!important;}
 .st-key-exposure_toolbar [data-testid="stColumn"] {min-width:0;}
 .st-key-tax_toolbar [data-testid="stColumn"] {min-width:0;}
 @media(max-width:700px) {
+  /* Native help is portaled outside its field or dialog. Bound its text to the viewport. */
+  [data-testid="stTooltipContent"] {max-inline-size:calc(100vw - 1rem);}
   .st-key-tax_toolbar [data-testid="stColumn"] {flex:1 1 145px!important;min-width:130px!important;}
   .st-key-tax_toolbar [data-testid="stColumn"]:first-child {flex-basis:100%!important;}
 }
