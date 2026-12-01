@@ -6,9 +6,11 @@ from time import monotonic
 import pandas as pd
 import streamlit as st
 
+from portfolio_app.interface.shared.currency_display import reporting_currency
 from portfolio_app.interface.shared.render_sections import render_sections
 
-from portfolio_app.market.instruments import InstrumentSearch, catalog_search, normalized_query, result_groups
+from portfolio_app.market.currencies import quote_unit
+from portfolio_app.market.instruments import InstrumentSearch, catalog_search, listing_currency, normalized_query, result_groups, valid_isin
 from portfolio_app.interface.shared.search_widget import SEARCH_KEY, render_search_box
 
 
@@ -38,20 +40,24 @@ def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Pat
         else:
             _, results, error = entry
     results = [item for item in results if kind == "All" or item.kind == {"Equities": "EQUITY", "ETFs": "ETF", "ETCs": "ETC", "Crypto": "CRYPTOCURRENCY"}.get(kind)]
+    currency = reporting_currency()
     if kind == "Crypto":
-        results.sort(key=lambda item: (not item.ticker.endswith('-EUR'), item.ticker))
-    groups = result_groups(results)
+        results.sort(key=lambda item: (normalized_query(item.ticker) != query,
+                                      quote_unit(listing_currency(item))[0].upper() != currency, item.ticker))
+    applied = st.session_state.get("position_edit_search_applied", "")
+    groups = result_groups(results, query=query, selected_ticker=applied,
+                           held_tickers=holdings['ticker'], currency=currency) if results else []
     if len(query) < 2:
-        message = "Search by name, theme, ticker or ISIN. Choose an exchange listing to fill the form."
+        message = "Search by name, theme, ticker or ISIN."
     elif error:
         message = error
     elif not groups:
         message = "No matching investments. Try another name or ticker, or enter the details below."
     else:
-        message = f"{len(groups)} matching investment(s) · Select the exchange and currency you use."
+        message = f"{len(groups)} matching investment" + ("s" if len(groups) != 1 else "")
     sections = render_sections(prefix, 'search_results', 'search_retry', 'search_status', 'search_selection')
     with sections['search_results']:
-        selected = render_search_box(query, groups, message, st.session_state.get("position_edit_search_applied", ""))
+        selected = render_search_box(query, groups, message, applied)
     with sections['search_retry']:
         if error and st.button("Retry search", help='Try the current query again after a provider failure.'):
             cache.pop(cache_key, None)
@@ -67,6 +73,10 @@ def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Pat
                             listing = InstrumentSearch(cache_dir).details(listing)
                     except Exception:
                         pass
+                requested_isin = valid_isin(query)
+                if requested_isin and listing.isin and listing.isin.upper() != requested_isin:
+                    st.warning(f'{listing.ticker} has ISIN {listing.isin}, which differs from {requested_isin}. Choose another result.')
+                    return
                 matches = holdings.loc[holdings["ticker"] == listing.ticker]
                 if not matches.empty:
                     if compact:
@@ -88,9 +98,8 @@ def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Pat
                 st.session_state[prefix + 'instrument_type'] = {'EQUITY': 'equity', 'ETF': 'etf', 'ETC': 'etc', 'CRYPTOCURRENCY': 'crypto'}.get(listing.kind, 'unknown')
                 st.session_state[prefix + 'exposure_kind'] = {'EQUITY': 'equity', 'ETC': 'non_equity', 'CRYPTOCURRENCY': 'non_equity'}.get(listing.kind, 'unknown')
                 st.session_state["position_edit_search_applied"] = listing.ticker
-                notice = f"Selected {listing.ticker} · {listing.exchange}."
-                if listing.currency:
-                    notice += f" Trading currency: {listing.currency}."
+                source = ' · '.join((listing.ticker, listing.exchange or 'Exchange unavailable', listing_currency(listing) or 'Currency unavailable'))
+                notice = f"Price source: {source}."
                 if not listing.isin and not compact:
                     notice += " ISIN unavailable; you can enter it manually."
                 st.session_state["position_edit_search_notice"] = notice

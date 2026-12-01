@@ -43,7 +43,9 @@ Accepted fields are saved locally with revision checking and private backups.
 ## Connect a live listing later {#live-listings}
 
 Open **Positions → More actions → Connect live prices**, select the imported instrument, search
-for a listing, and verify the ISIN and exchange. Existing ISINs must match.
+for a listing, and review the proposed price source. The picker can preselect a
+matching ISIN or ticker. You can choose a different listing before confirming.
+Existing ISINs must match.
 Missing results do not invalidate the saved position. WKN-only or ISIN-only
 holdings can remain unpriced until a suitable listing is available.
 

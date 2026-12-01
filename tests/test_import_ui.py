@@ -70,7 +70,8 @@ def test_import_snapshots_then_allocation_and_live_linking(tmp_path, monkeypatch
     assert not app.exception
     by_label(app.text_input, 'Search by ISIN, WKN, ticker or name').set_value('NVDA').run()
     by_label(app.button, 'Search listings').click().run()
-    by_label(app.selectbox, 'Price listing').set_value(0).run()
+    assert by_label(app.selectbox, 'Price listing').value == 0
+    assert by_label(app.button, 'Save listing').disabled
     by_label(app.checkbox, 'Switch to live prices and clear dated manual prices for this instrument').check()
     by_label(app.checkbox, 'I confirm this is the same instrument/share class and intended exchange listing').check().run()
     by_label(app.button, 'Save listing').click().run()
@@ -79,6 +80,36 @@ def test_import_snapshots_then_allocation_and_live_linking(tmp_path, monkeypatch
     assert linked.ticker.tolist() == ['NVDA']
     assert linked.manual_price.isna().all()
     assert linked.position_key.tolist() == stored.position_key.tolist()
+
+
+def test_connect_prices_suggests_only_matching_identity_and_resets_consent(tmp_path):
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,isin,shares,instrument_type\n'
+                    'sample,Invented holding,IE00BMC38736,2,etf\n')
+    before = path.read_bytes()
+    app = AppTest.from_string(
+        'from pathlib import Path\n'
+        'from portfolio_app.portfolio.positions import read_snapshot\n'
+        'from portfolio_app.interface.views.ingestion.import_ui import render_listing_link\n'
+        f'path = Path({str(path)!r})\n'
+        'render_listing_link(path, read_snapshot(path), [], demo=True)\n'
+    ).run()
+    by_label(app.button, 'Search listings').click().run()
+    choices = by_label(app.selectbox, 'Price listing')
+    assert choices.format_func(choices.value).split(' · ')[1] == 'VVSM.DE'
+    confirmation = 'I confirm this is the same instrument/share class and intended exchange listing'
+    by_label(app.checkbox, confirmation).check().run()
+    assert not by_label(app.button, 'Save listing').disabled
+    choices = by_label(app.selectbox, 'Price listing')
+    alternative = next(i for i, label in enumerate(choices.options) if 'SMH.L' in label)
+    choices.set_value(alternative).run()
+    assert not by_label(app.checkbox, confirmation).value
+    query = 'Search by ISIN, WKN, ticker or name'
+    by_label(app.text_input, query).set_value('NVDA').run()
+    assert not any(box.label == 'Price listing' for box in app.selectbox)
+    by_label(app.button, 'Search listings').click().run()
+    assert by_label(app.selectbox, 'Price listing').value is None
+    assert not app.exception and path.read_bytes() == before
 
 
 def test_cancel_leaves_no_holdings_and_clears_private_draft(tmp_path, monkeypatch):

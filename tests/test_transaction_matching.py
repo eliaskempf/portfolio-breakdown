@@ -59,3 +59,11 @@ def test_holding_and_listing_labels_do_not_add_empty_or_currency_suffixes():
     listing = Instrument('LTC-EUR', 'Litecoin EUR', kind='CRYPTOCURRENCY')
     assert listing_label(listing) == 'LTC-EUR · Litecoin'
     assert instrument_fields(listing, 'LTC')['name'] == 'Litecoin'
+
+
+def test_import_suggests_only_matching_product_types_with_the_same_security_id():
+    listings = [Instrument('SYN.EU', 'Invented issuer', kind='EQUITY', isin='US67066G1040', currency='EUR'),
+                Instrument('SYN.US', 'Invented issuer', kind='EQUITY', isin='US67066G1040', currency='USD'),
+                Instrument('SYN-F', 'Invented issuer', kind='ETF', isin='US67066G1040', currency='EUR')]
+    assert suggested_listing('US67066G1040', listings, 'EUR') is None
+    assert suggested_listing('US67066G1040', listings, 'USD', kind='EQUITY').ticker == 'SYN.US'

@@ -20,7 +20,8 @@ from portfolio_app.ingestion.imports import (
     normalize_table,
     save_import,
 )
-from portfolio_app.market.instruments import InstrumentSearch, catalog_search
+from portfolio_app.market.instruments import InstrumentSearch, catalog_search, normalized_query, preferred_listing, valid_isin
+from portfolio_app.interface.shared.currency_display import reporting_currency
 from portfolio_app.interface.shared.view_state import persistent_editor
 from portfolio_app.interface.shared.import_state import import_files, review_control
 
@@ -254,19 +255,40 @@ def render_listing_link(path, snapshot, funds, *, demo=False):
     prefix = f'import_link_{asset_id}_{snapshot.revision}_'
     st.caption('Listing changes apply to all accounts for this instrument. Quantities, costs and allocation assignments stay saved.')
     query = st.text_input('Search by ISIN, WKN, ticker or name', help='Search public instrument metadata; verify identity and exchange before saving.', value=row['isin'] or row.get('wkn', '') or row['name'], key=prefix + 'query')
+    def clear_review():
+        st.session_state[prefix + 'confirm'] = False
+        st.session_state[prefix + 'live'] = False
+
     if st.button('Search listings', help='Find candidate quote listings for this instrument.', key=prefix + 'search'):
         try:
             results = catalog_search(query) if demo else InstrumentSearch(path.parent / '.cache' / 'yahoo').search(query)
-            st.session_state[prefix + 'results'] = results
         except Exception:  # noqa: BLE001 -- optional external provider; offline fallback remains usable
-            st.session_state[prefix + 'results'] = catalog_search(query)
+            results = catalog_search(query)
             st.warning('Live search is unavailable. Showing matching local catalog entries.')
+        st.session_state[prefix + 'results'] = results
+        st.session_state[prefix + 'searched'] = normalized_query(query)
+        # A fresh search may reorder candidates. Never carry a selection or
+        # authorization to replace manual prices over from the previous search.
+        occupied = set(instruments.loc[instruments.index != asset_id, 'ticker'])
+        eligible = [item for item in results if item.ticker not in occupied]
+        isin = valid_isin(row['isin'])
+        explicit = normalized_query(query).upper()
+        typed_ticker = explicit if any(item.ticker == explicit for item in results) else ''
+        if row['isin']:
+            eligible = [item for item in eligible if isin and item.isin == isin]
+        if typed_ticker or not row['isin']:
+            eligible = [item for item in eligible if item.ticker == (typed_ticker or row['ticker'])]
+        suggestion = None
+        if eligible and len({item.kind for item in eligible}) == 1:
+            suggestion = preferred_listing(eligible, query=query, held_tickers=[row['ticker']], currency=reporting_currency())
+        st.session_state[prefix + 'listing'] = results.index(suggestion) if suggestion else None
+        clear_review()
     results = st.session_state.get(prefix + 'results', [])
-    if not results:
-        st.caption('Search for an exchange listing; missing results do not prevent keeping the imported position.')
+    if not results or st.session_state.get(prefix + 'searched') != normalized_query(query):
+        st.caption('Search for a price source. You can also keep the holding without a live quote.')
         return
-    index = st.selectbox('Price listing', range(len(results)), help='Choose the exchange and trading currency to use for live prices.', index=None,
-                         format_func=lambda value: results[value].label, key=prefix + 'listing')
+    index = st.selectbox('Price listing', range(len(results)), help='The app uses this quote to value the holding.', index=None,
+                         format_func=lambda value: results[value].label, key=prefix + 'listing', on_change=clear_review)
     if index is None:
         return
     listing = results[index]

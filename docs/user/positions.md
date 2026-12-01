@@ -44,7 +44,7 @@ enter the actual interest and transfers when they occur.
 
 ## Record a purchase {#purchases-single}
 
-Choose **Listed investment** to add a stock or ETF. **Positions → Add position** defaults to **New purchase**. Guided setup starts with **Existing holding** so you can enter your balance as of a date.
+Choose **Listed investment** for a stock, ETF, ETC or crypto holding. **Positions → Add position** defaults to **New purchase**. Guided setup starts with **Existing holding** so you can enter your balance as of a date.
 Choose the investment, enter its trade date, quantity bought, unit price, trade
 currency and fees, then choose **Save purchase**. The total paid includes fees
 once. Saving creates the position and its applied buy transaction together;
@@ -71,8 +71,16 @@ position does not create cash balances or deposits.
 ## Add or edit an existing holding {#edit}
 
 In **Positions**, choose **Add position → Existing holding**. Search for an
-investment and use **Select investment**, or **Choose listing** when several listings are grouped
-under a verified ISIN. Verify the exchange and trading currency. **Enter manually**
+matching investment and choose **Use this investment**. The button shows the ticker,
+exchange and currency used for its market price. You can use it even if your
+statement leaves out the exchange. Enter the actual trade or buy-in currency separately.
+
+Where several listings have the same ISIN and product type, the app prefers an
+exact ticker you searched for, a price source you already chose in the draft,
+a single listing already used in your holdings, then a quote in your reporting
+currency. **Other price sources** lets you pick a
+different listing. The same choice is available in **Bulk add purchases**.
+**Enter manually**
 opens identity fields without requiring search. **Change investment** reopens
 search while retaining your quantity, cost and allocation draft. Select an existing
 instrument when recording it in another account so its identity is reused.

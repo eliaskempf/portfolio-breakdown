@@ -189,12 +189,8 @@ def test_isin_search_fills_verified_listing_identity(fund_page, isin, ticker, ex
     page.get_by_role('button', name=re.compile(r'Add position$')).click()
     dialog = page.get_by_role('dialog')
     dialog.get_by_role('searchbox', name='Find an investment', exact=True).fill(isin)
-    # Search is debounced; wait for this result before inspecting its chooser.
-    selection = dialog.get_by_role('button', name=f'Select {ticker} on {exchange} · EUR', exact=True, include_hidden=True)
-    playwright.expect(selection).to_be_attached()
-    chooser = dialog.locator('summary').filter(has_text='Choose listing')
-    if chooser.count():
-        chooser.first.click()
+    selection = dialog.get_by_role('button', name=re.compile('^Use this investment'))
+    playwright.expect(selection).to_contain_text(f'Price source: {ticker} · {exchange} · EUR')
     selection.click()
     playwright.expect(dialog.get_by_role('textbox', name='Ticker', exact=True)).to_have_value(ticker)
     page.wait_for_function("document.querySelector('[data-testid=stApp]')?.getAttribute('data-test-script-state') === 'notRunning'")

@@ -229,3 +229,36 @@ def test_crypto_search_offers_eur_and_fills_crypto_form(monkeypatch, tmp_path, s
     assert by_label(app.text_input, "ISIN (optional)").value == ""
     assert by_label(app.selectbox, "Instrument type").value == "crypto"
     assert by_label(app.selectbox, "Underlying exposure").value == "non_equity"
+
+
+def test_crypto_pair_currency_guides_lookup_and_selection_notice(monkeypatch, tmp_path):
+    provider = stub_search(monkeypatch)
+    pairs = [Instrument('SYNTH-' + unit, 'Invented token', 'Synthetic venue', 'CRYPTOCURRENCY')
+             for unit in ('EUR', 'USD')]
+    monkeypatch.setattr(provider, 'search', lambda self, query: pairs)
+    app = launch_editor(tmp_path / 'holdings.csv')
+    app.session_state['reporting_currency'] = 'USD'
+    by_label(app.radio, 'Search for').set_value('Crypto').run()
+    search(app, 'SYNTH')
+    assert [button.label for button in app.button if button.label.startswith('Select ')] == [
+        'Select SYNTH-USD', 'Select SYNTH-EUR']
+    by_label(app.button, 'Select SYNTH-USD').click().run()
+    assert app.session_state['position_edit_search_notice'] == 'Price source: SYNTH-USD · Synthetic venue · USD.'
+
+
+def test_selected_quote_with_a_different_isin_preserves_the_draft(monkeypatch, tmp_path):
+    provider = stub_search(monkeypatch)
+    candidate = Instrument('SYNTH', 'Invented security')
+    monkeypatch.setattr(provider, 'search', lambda self, query: [candidate])
+    monkeypatch.setattr(provider, 'details', lambda self, item:
+                        Instrument(item.ticker, item.name, isin='US0378331005'))
+    path = tmp_path / 'holdings.csv'
+    app = launch_editor(path)
+    by_label(app.text_input, 'Quantity held (total)').set_value('3').run()
+    search(app, 'DE0005933931')
+    by_label(app.button, 'Select SYNTH').click().run()
+    assert not app.exception
+    assert any('SYNTH has ISIN US0378331005, which differs from DE0005933931' in w.value for w in app.warning)
+    assert 'position_edit_search_applied' not in app.session_state
+    assert by_label(app.text_input, 'Quantity held (total)').value == '3'
+    assert not path.exists()
