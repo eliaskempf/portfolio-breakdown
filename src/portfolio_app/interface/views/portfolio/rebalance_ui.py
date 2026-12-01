@@ -9,7 +9,7 @@ import streamlit as st
 from portfolio_app.interface.shared.view_state import persistent_editor
 from portfolio_app.interface.shared.planning_ui import cash_plan_summary, PLANNING_HELP, planning_positions, restriction_summary, show_plan_error
 from portfolio_app.portfolio.rebalance_tables import allocation_table, position_labels
-from portfolio_app.interface.views.portfolio.rebalance_results_ui import render_impact, render_summary, render_trades, show_table
+from portfolio_app.interface.views.portfolio.rebalance_results_ui import planned_range_status, render_impact, render_summary, render_trades, show_table
 from portfolio_app.portfolio.rebalancing import (
     fixed_cash, RebalanceError, balanced_cash_tradeoffs, cash_tradeoffs, minimum_new_money, minimum_trades, prepare_rebalance, spread_new_money,
 )
@@ -157,7 +157,7 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
                 **({"RMS target gap (pp)": [plan.target_rms for plan in plans]} if balancing else {}),
                 "Unallocated cash": [plan.unallocated_cash for plan in plans],
                 "Deviation outside ranges (pp)": [plan.deviation_after for plan in plans],
-                "All positions in range": [plan.within_bands for plan in plans],
+                "All in range after plan": [plan.within_bands for plan in plans],
             })
             show_table(frontier)
             index = st.selectbox("Plan to inspect", list(range(len(plans))), help='Choose a calculated candidate plan to review.', index=index,
@@ -165,7 +165,7 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
                                  key=f"rebalance_plan_{fingerprint}")
         plan = plans[index]
         st.metric("Deviation outside ranges", f"{plan.deviation_after:.3f} pp",
-                  help="Sum of position distances outside their allowed ranges. Zero means every position is within range, not necessarily exactly on target.")
+                  help="Sum of the distances between projected position weights and their allowed ranges. Zero means all projected weights fall within range.")
         if balancing:
             st.metric("RMS target gap", f"{plan.target_rms:.3f} pp",
                       help="Root mean squared percentage-point gap to targets. Lower is better; large gaps count more.")
@@ -183,10 +183,8 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
                    cap_scope='category' if cap_scope == 'bucket' else 'portfolio')
     with results:
         render_summary(table, plan.new_money, plan.unallocated_cash, minimum=mode == MODES[1])
-        if plan.within_bands:
-            st.success("Every position is within its target range.")
-        else:
-            st.info("Some positions remain outside their target ranges.")
+        status = st.success if plan.within_bands else st.info
+        status(planned_range_status(plan.within_bands))
         if plan.deviation_after > plan.deviation_before + 1e-5:
             st.warning("This contribution increases deviation from the planning scope’s target ranges.")
         render_trades(table)
