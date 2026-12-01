@@ -4,7 +4,7 @@ import re
 import pytest
 
 from test_ux_browser import playwright, ux_page  # noqa: F401
-from browser_support import open_app_menu, select_tab, settle
+from browser_support import open_app, open_app_menu, select_tab, settle
 
 
 def add_manually(page, *, purchase=False):
@@ -35,15 +35,39 @@ def test_position_types_fit_and_future_is_selectable(ux_page):
     instrument = dialog.get_by_role('combobox', name='Existing instrument')
     future = dialog.get_by_role('radio', name='Future', exact=True)
     playwright.expect(instrument).to_be_visible()
-    for control, explanation in [('Position type', 'for stocks, ETFs'), ('Entry method', 'total units you held on a date')]:
+    for control, explanation in [('Position type', 'ETFs, ETCs'), ('Entry method', 'total units you held on a date')]:
         dialog.get_by_role('button', name=f'Help for {control}', exact=True).focus()
         playwright.expect(page.get_by_role('tooltip').filter(has_text=explanation)).to_be_visible()
+    group = dialog.get_by_role('radiogroup', name='Position type')
+    hints = dialog.locator('.position-type-examples')
+    page.mouse.move(0, 0)
+    # Enter the group by keyboard, then hover an earlier option while the
+    # last option retains keyboard focus.
+    dialog.get_by_role('button', name='Help for Position type', exact=True).focus()
+    page.keyboard.press('Tab')
+    playwright.expect(group.get_by_role('radio', name='Listed investment')).to_be_focused()
+    playwright.expect(hints.locator('span:visible')).to_contain_text('ETFs')
+    future.focus()
+    playwright.expect(hints.locator('span:visible')).to_contain_text('expiry date')
     picker = dialog.locator('.st-key-position_edit_instrument')
     sizes = {}
     for width in (1440, 880, 620, 390):
         page.set_viewport_size({'width': width, 'height': 950})
-        for label in ('Listed investment', 'Cash account', 'Physical asset', 'Future'):
-            option = dialog.get_by_role('radio', name=label, exact=True)
+        next_field = dialog.get_by_role('radiogroup', name='Entry method')
+        distance = next_field.bounding_box()['y'] - group.bounding_box()['y']
+        for label, example in [('Cash account', 'savings'), ('Listed investment', 'ETFs'),
+                               ('Future', 'expiry date'), ('Physical asset', 'gold coins')]:
+            option = group.get_by_role('radio', name=label, exact=True)
+            option.hover()
+            playwright.expect(hints.locator('span:visible')).to_have_count(1)
+            playwright.expect(hints.locator('span:visible')).to_contain_text(example)
+            visible_hint = hints.locator('span:visible')
+            visible_hint.hover()
+            playwright.expect(visible_hint).to_contain_text(example)
+            y = next_field.bounding_box()['y']
+            assert abs((y - group.bounding_box()['y']) - distance) < 1
+            bounds = hints.bounding_box()
+            assert bounds['y'] + bounds['height'] <= y
             playwright.expect(option).to_be_in_viewport(ratio=1)
             assert option.evaluate("""el => {
                 const r = el.getBoundingClientRect();
@@ -54,6 +78,28 @@ def test_position_types_fit_and_future_is_selectable(ux_page):
     future.click()
     playwright.expect(dialog.get_by_role('combobox', name='Futures product')).to_be_visible()
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_position_type_help_opens_with_a_touch_tap(ux_page):
+    desktop, _ = ux_page
+    with desktop.context.browser.new_context(has_touch=True, is_mobile=True,
+            viewport={'width': 390, 'height': 850}) as mobile:
+        page = mobile.new_page()
+        open_app(page, desktop.url)
+        select_tab(page, 'Positions')
+        page.get_by_role('button', name=re.compile(r'^(?:add )?Add position$')).tap()
+        dialog = page.get_by_role('dialog')
+        group = dialog.get_by_role('radiogroup', name='Position type')
+        help_button = dialog.get_by_role('button', name='Help for Position type', exact=True)
+        help_button.tap()
+        help_text = page.get_by_role('tooltip').filter(has_text='Listed investment')
+        playwright.expect(help_text).to_contain_text('gold coins')
+        playwright.expect(help_text).to_contain_text('expiry date')
+        playwright.expect(group.get_by_role('radio', name='Listed investment')).to_be_checked()
+        group.get_by_role('radio', name='Physical asset', exact=True).tap()
+        playwright.expect(group.get_by_role('radio', name='Physical asset', exact=True)).to_be_checked()
+        playwright.expect(help_text).to_have_count(0)
+        playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
 def test_recording_method_and_draft_survive_inspecting_another_position(ux_page):

@@ -530,9 +530,8 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         row = {column: row.get(column, "") for column in ("id", "name", "ticker", "isin", "instrument_type", "exposure_kind", "quantity_unit", "short_name", "price_source")}
     physical = is_unit_based_physical(row)
     if not editing and not identity:
-        entry = chooser.segmented_control('Position type', ['Listed investment', 'Cash account', 'Physical asset', 'Future'], required=True,
-            default='Listed investment', key='position_edit_fields_entry_kind', wrap=True,
-            help='Use Listed investment for stocks, ETFs, ETCs or crypto. Use Physical asset for items you hold directly, such as gold coins.') or 'Listed investment'
+        from portfolio_app.interface.views.positions.position_type_ui import position_type
+        entry = position_type(chooser)
         if entry == 'Cash account':
             from portfolio_app.interface.views.positions.bank_account_ui import render_bank_form
             render_bank_form(path.parent, snapshot, allocation, valued)
