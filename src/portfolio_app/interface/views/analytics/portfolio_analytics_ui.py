@@ -6,6 +6,7 @@ import streamlit as st
 
 from portfolio_app.interface.shared.chart_hover import chart_hover
 from portfolio_app.interface.shared.charts import chart_config
+from portfolio_app.interface.shared.company_tables import render_company_sources, render_company_totals
 from portfolio_app.interface.shared.currency_display import money, reporting_currency
 from portfolio_app.interface.shared.detail_panels import render_detail_panel, render_view_fragment
 
@@ -25,7 +26,7 @@ def coverage(metric, universe):
             if metric.eligible_value > 0 else f'No valued {universe}')
 
 
-def render_portfolio_analytics(valued, data_dir, funds, *, demo=False, scope='Portfolio', future=None, portfolio_result=None, scoped=False, portfolio_net_equity=None, current_view=None):
+def render_portfolio_analytics(valued, data_dir, funds, *, demo=False, scope='Portfolio', future=None, portfolio_result=None, scoped=False, portfolio_net_equity=None, current_view=None, allocation=None):
     key = context_key(data_dir, demo) + '_overview'
     with st.container(key='tour_risk'):
         with st.container(key='tour_risk_controls'):
@@ -124,7 +125,7 @@ def render_portfolio_analytics(valued, data_dir, funds, *, demo=False, scope='Po
         return prepared.exposure.companies.head(10).copy(), prepared.exposure.unresolved, prepared.proxy_notes
 
     render_detail_panel('Underlying company exposure', key + '_company_exposure',
-                        lambda: render_company_exposure(company_details), current=current_view)
+                        lambda: render_company_exposure(company_details, allocation), current=current_view)
 
 
 def render_valuation_details(summary):
@@ -142,13 +143,14 @@ def render_valuation_details(summary):
                'trailing distributions are not a forecast. Buy-in performance is available in the Performance view.')
 
 
-def render_company_exposure(load_details):
+def render_company_exposure(load_details, allocation):
+    from portfolio_app.portfolio.strategic import category_labels
     try:
         companies, unresolved, proxy_notes = load_details()
-        st.dataframe(companies, hide_index=True, width='stretch')
+        render_company_totals(companies)
         if not unresolved.empty:
             st.caption('Unresolved look-through exposure is excluded from the named-company ranking.')
-            st.dataframe(unresolved, hide_index=True, width='stretch')
+            render_company_sources(unresolved, category_labels(allocation) if allocation else {})
         for note in proxy_notes:
             st.caption(note)
     except DataError as exc:

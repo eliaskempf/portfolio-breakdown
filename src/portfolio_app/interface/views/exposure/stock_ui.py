@@ -4,6 +4,7 @@ import streamlit as st
 
 from portfolio_app.exposure.exposure_workspace import analytical_signature
 from portfolio_app.exposure.stock_exposure import load_company_identities, stock_exposure
+from portfolio_app.interface.shared.company_tables import render_company_sources, render_company_totals
 from portfolio_app.interface.shared.currency_display import money
 from portfolio_app.interface.shared.detail_panels import render_detail_panel
 from portfolio_app.interface.shared.input_cache import cached_input
@@ -32,17 +33,29 @@ def render_stock_exposure(valued, funds, data_dir, *, query='', allocation=None,
         st.error(str(exc))
         return
     companies = result.companies
-    if query.strip():
-        companies = companies.loc[companies.astype(str).apply(lambda col: col.str.contains(query.strip(), case=False, regex=False)).any(axis=1)]
-    st.dataframe(companies, hide_index=True, width='stretch', column_config={'Company ID': None, 'Whole-portfolio %': '% of selected portfolio'})
+    query = query.strip()
+    if query:
+        names = companies.Company.str.contains(query, case=False, regex=False, na=False)
+        security_ids = companies['Company ID'].str.extract(r'(?:^|:)([A-Za-z]{2}[A-Za-z0-9]{9}[0-9])$', expand=False)
+        companies = companies.loc[names | security_ids.str.contains(query, case=False, regex=False, na=False)]
+    if companies.empty:
+        st.info('No companies match this search.' if query else 'No identified companies in the selected holdings.')
+    else:
+        render_company_totals(companies)
     if result.stock_value is None:
         st.caption('Partial company coverage · stock-universe percentages unavailable', help='Some values or composition are unresolved. Unknown exposure is not zero.')
     else:
         st.caption(f'Selected stock universe: {money(result.stock_value)}, including unresolved equity residuals. Portfolio percentages use the selected source scope before these additional exclusions.')
     if not result.unresolved.empty:
         render_detail_panel('Unresolved exposure and fund residuals', 'company_unresolved',
-                            lambda: st.dataframe(result.unresolved, hide_index=True, width='stretch'), current=current_view)
-    render_detail_panel('Company exposure by source', 'company_sources',
-                        lambda: st.dataframe(result.sources, hide_index=True, width='stretch'), current=current_view)
+                            lambda: render_company_sources(result.unresolved, labels), current=current_view)
+    if not companies.empty:
+        def show_sources():
+            rows = result.sources
+            if query:
+                rows = rows.loc[rows['Company ID'].isin(companies['Company ID'])]
+            render_company_sources(rows, labels)
+
+        render_detail_panel('Company exposure by source', 'company_sources', show_sources, current=current_view)
     with st.expander('Company coverage & identity'):
         st.write('Instrument types and ETF snapshot composition determine coverage. Partial snapshots keep their actual weights. Different share classes and ADRs remain distinct unless explicitly mapped to a company.')

@@ -198,8 +198,12 @@ method requires review rather than silently changing the economic interpretation
 Choose **Exposure → Companies** for direct shares and supported equity holdings
 inside funds. No extra Show checkbox is required. Source scope, individual fund
 choices and company identity rules still apply. Additional category exclusions
-remove source positions before look-through. Search is available in Assets, Companies and Geography. In Themes & sectors, use source filters and hierarchy controls. Searching the displayed companies
-does not change percentage denominators.
+remove source positions before look-through. Search by company name or an available
+ISIN to narrow the ranking and **Company exposure by source** together. The source rows show how
+direct holdings and individual funds contribute to each matching company.
+Searching keeps the percentage denominators and unresolved coverage unchanged.
+Assets and Geography also offer search. In Themes & sectors, use source filters
+and hierarchy controls.
 
 This is a funded-ownership view: stock-universe percentages include unresolved
 equity residuals, while portfolio percentages use the selected source scope

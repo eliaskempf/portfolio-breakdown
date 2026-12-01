@@ -82,10 +82,10 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                 st.session_state['exposure_scope'] = ''
             scope = st.selectbox('Source scope', list(scope_labels), help='Choose the portfolio positions contributing to this exposure calculation.', format_func=scope_labels.get, key='exposure_scope')
         with search_col:
-            themes = st.session_state.get('exposure_view') == 'Themes & sectors'
-            query = st.text_input('Search exposure', disabled=themes, key='exposure_search',
+            view = st.session_state.get('exposure_view', 'Assets')
+            query = st.text_input('Search exposure', disabled=view == 'Themes & sectors', key='exposure_search',
                 help='Search Assets, Companies or Geography. Source filters apply to every view.',
-                placeholder='Asset, ticker or ISIN…' if st.session_state.get('exposure_view', 'Assets') == 'Assets' else 'Search…')
+                placeholder={'Assets': 'Asset, ticker or ISIN…', 'Companies': 'Company name…'}.get(view, 'Search…'))
         with breakdown_col, st.container(key='tour_etf_breakdown'):
             lookthrough = render_etf_toggle(data_dir, futures=unified and holdings.instrument_type.eq('future').any())
         with filter_col:

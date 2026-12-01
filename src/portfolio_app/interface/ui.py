@@ -428,7 +428,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                                               edit_position=lambda position_id: open_valued_position(position_id, editing=True),
                                               analytics=lambda selected, scope, scoped_future, scoped: render_portfolio_analytics(
                                                   investment_risk_positions(selected, valued) if actual_active else selected, data_dir, funds, demo=offline_demo, scope=scope, future=scoped_future,
-                                                  portfolio_result=overview_exposure if actual_active or sandbox or leverage.liabilities else None,
+                                                  allocation=overview_config, portfolio_result=overview_exposure if actual_active or sandbox or leverage.liabilities else None,
                                                   portfolio_net_equity=(overview_exposure.net_equity if overview_exposure is not None else
                                                       valued.loc[valued.shares.gt(0), 'current_value_reporting'].sum(skipna=False)), scoped=scoped,
                                                   current_view=current_analytics if view_sources and not supplied_prices else None))
