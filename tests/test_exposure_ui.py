@@ -85,8 +85,17 @@ def test_source_scope_filters_before_expansion_search_retains_denominator(multi_
     assert by_label(app.text_input, 'Search exposure').value == ''
     assert effective(app)['Total'].sum() == 300
     assert by_label(app.button, 'Clear filters').disabled
+    picker = by_label(app.multiselect, 'Holdings')
+    selected_ids = picker.value
+    picker.set_value(selected_ids[1:]).run()
+    assert any('Excluded holdings: Invented Alpha' in c.value for c in app.caption)
     by_label(app.multiselect, 'Holdings').set_value([]).run()
     assert not by_label(app.button, 'Clear filters').disabled
+    assert any(f'{len(selected_ids)} holdings excluded' in c.value for c in app.caption)
+    by_label(app.button, 'Clear filters').click().run()
+    assert not any(c.value.startswith('Source filters ·') for c in app.caption)
+    by_label(app.multiselect, 'Portfolio').set_value(['Core']).run()
+    assert any(c.value == 'Source filters · Portfolio' for c in app.caption)
 
 
 def test_missing_source_value_stays_visible_and_percentages_are_unavailable(multi_fund_workspace):

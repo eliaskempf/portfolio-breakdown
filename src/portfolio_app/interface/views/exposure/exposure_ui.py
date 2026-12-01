@@ -158,7 +158,7 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
     with filters:
         with st.container():
             metadata = {}
-            narrowed_metadata = False
+            source_filters = []
             for dimension in dimensions:
                 choices = sorted(holdings[dimension].unique())
                 meta_key = f'filter_meta_{dimension}'
@@ -170,7 +170,8 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                     dimension.replace("_", " ").title(), choices, help='Filter contributing positions by this saved classification.', default=choices,
                     format_func=lambda value: value or "Unspecified", key=f"filter_meta_{dimension}",
                 )
-                narrowed_metadata |= len(metadata[dimension]) < len(choices)
+                if len(metadata[dimension]) < len(choices):
+                    source_filters.append(dimension.replace("_", " ").title())
             ids = list(holdings["id"].unique())
             labels = {row.id: (f"{instrument_name(row)} ({row.ticker or row.id.upper()})" if show_tickers else instrument_name(row)) for row in holdings.itertuples()}
             counts = Counter(labels.values())
@@ -189,6 +190,13 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
             selected_ids = st.multiselect("Holdings", ids, default=defaults, format_func=labels.get, key=filter_key,
                                          help="Enable Show tickers to distinguish exchange listings with the same name.")
             st.session_state["filter_holdings_selection"] = selected_ids
+            if len(selected_ids) < len(ids):
+                if len(ids) - len(selected_ids) <= 2:
+                    included = set(selected_ids)
+                    excluded = ', '.join(labels[asset] for asset in ids if asset not in included)
+                    source_filters.append(f'Excluded holdings: {excluded}')
+                else:
+                    source_filters.append(f'{len(ids) - len(selected_ids)} holdings excluded')
             taxonomy_filters = {}
             with st.expander("Taxonomy branch filters"):
                 st.caption("Include whole instruments matching any selected branch, before ETF expansion. Filters across taxonomies are combined.")
@@ -199,6 +207,7 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                     )
                     if selected:
                         taxonomy_filters[name] = selected
+                        source_filters.append(f'{name} branches')
     with filters:
         st.caption('Source filters apply before ETF expansion. Search filters the resulting assets without changing their percentage denominator.')
         def clear_filters():
@@ -213,9 +222,11 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                 st.session_state[f'filter_meta_{dimension}'] = sorted(holdings[dimension].unique())
             for name in names:
                 st.session_state[f'filter_taxonomy_{name}'] = []
-        active_filters = scope or query or narrowed_metadata or len(selected_ids) < len(ids) or taxonomy_filters
+        active_filters = scope or query or source_filters
         st.button('Clear filters', disabled=not active_filters, help='Reset source scope, holdings, classifications and search.',
                   on_click=clear_filters)
+    if source_filters:
+        summary_area.caption("Source filters · " + " · ".join(source_filters))
     if price_service is None:
         try:
             from portfolio_app.market.market_data import provider_cache
