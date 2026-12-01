@@ -50,8 +50,22 @@ from portfolio_app.interface.views.exposure.geography_ui import render_geography
 from portfolio_app.exposure.sector_classification import sector_classifications
 
 
+def _dimension_title(name):
+    if name == 'bucket_id':
+        return 'Portfolio category'
+    title = name.replace('_', ' ').title()
+    return f'{title} (position field)' if title.casefold() == 'portfolio category' else title
+
+
+def _category_label(value, labels):
+    if pd.isna(value) or value in ('', 'unassigned'):
+        return 'Unassigned'
+    return labels.get(value, f'Unknown category ({value})')
+
+
 def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_service, refresh=False, source_valued=None, performance_percent=False, allocation=None, fund_revision=None, on_toggle_gain=None, exposure_result=None, leverage_context=None, current_view=None):
     dimensions = metadata_dimensions(holdings)
+    category_paths = category_labels(allocation) if allocation else {}
     unified = exposure_result is not None
     if unified:
         from portfolio_app.exposure.exposure_workspace import analysis_sources, analysis_contributions
@@ -72,7 +86,7 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
     with st.container(key='exposure_toolbar'):
         scope_col, search_col, breakdown_col, filter_col, settings_col = st.columns([2, 2, 1.4, 1, 1.4], vertical_alignment='bottom')
         with scope_col:
-            scope_labels = {'': 'Entire portfolio', **(category_labels(allocation) if allocation else {})}
+            scope_labels = {'': 'Entire portfolio', **category_paths}
             if allocation:
                 if holdings.bucket_id.eq('').any():
                     scope_labels['unassigned'] = 'Unassigned'
@@ -167,11 +181,12 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                     st.session_state[meta_key] = choices
                 st.session_state[meta_key+'_options'] = choices
                 metadata[dimension] = st.multiselect(
-                    dimension.replace("_", " ").title(), choices, help='Filter contributing positions by this saved classification.', default=choices,
-                    format_func=lambda value: value or "Unspecified", key=f"filter_meta_{dimension}",
+                    _dimension_title(dimension), choices, help='Filter contributing positions by this saved classification.', default=choices,
+                    format_func=(lambda value: _category_label(value, category_paths)) if dimension == "bucket_id" else (lambda value: value or "Unspecified"),
+                    key=f"filter_meta_{dimension}",
                 )
                 if len(metadata[dimension]) < len(choices):
-                    source_filters.append(dimension.replace("_", " ").title())
+                    source_filters.append(_dimension_title(dimension))
             ids = list(holdings["id"].unique())
             labels = {row.id: (f"{instrument_name(row)} ({row.ticker or row.id.upper()})" if show_tickers else instrument_name(row)) for row in holdings.itertuples()}
             counts = Counter(labels.values())
@@ -371,7 +386,7 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
         else:
             render_theme_view(exposures, selected, holdings, classifications, names, dimensions, targets, performance,
                               total, all_missing, selected_total, show_tickers, performance_percent,
-                              measure=measure if unified else None, equity=equity, complete=complete)
+                              measure=measure if unified else None, equity=equity, complete=complete, category_paths=category_paths)
             if match_note:
                 st.caption(match_note)
     if unified:
@@ -411,11 +426,14 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
 
 
 def render_theme_view(exposures, selected, holdings, classifications, names, dimensions, targets, performance,
-                      total, all_missing, selected_total, show_tickers, performance_percent, *, measure=None, equity=None, complete=True):
+                      total, all_missing, selected_total, show_tickers, performance_percent, *, category_paths, measure=None, equity=None, complete=True):
     market = measure == 'Market exposure'
+    metadata_titles = {_dimension_title(name).casefold() for name in dimensions}
+    taxonomy_titles = {name: name.replace('_', ' ').title() for name in names}
     options = [('selected_labels', 'Selected labels'),
-               *[(f'taxonomy:{name}', name.replace('_', ' ').title()) for name in names],
-               *[(f'metadata:{name}', name.replace('_', ' ').title()) for name in dimensions],
+               *[(f'taxonomy:{name}', f'{title} (classification)' if title.casefold() in metadata_titles else title)
+                 for name, title in taxonomy_titles.items()],
+               *[(f'metadata:{name}', _dimension_title(name)) for name in dimensions],
                ('holding', 'Investment')]
     view_col, root_col, options_col = st.columns([2, 3, 1.4], vertical_alignment='bottom')
     view = view_col.selectbox('Group by', [key for key, _ in options], help='Choose the taxonomy or dimension used to combine exposures.', format_func=dict(options).get, key='exposure_group')
@@ -452,19 +470,25 @@ def render_theme_view(exposures, selected, holdings, classifications, names, dim
                                 performance=performance, performance_percent=performance_percent, measure=measure, equity=equity, complete=complete,
                                 ticker_holdings=holdings if show_tickers else None)
     else:
-        if view.startswith("taxonomy:"):
-            nodes = aggregate(chart_exposures, classifications, taxonomy=taxonomy, root=root, depth=depth, include_holdings=include_holdings and chart_type not in {"Bar", "Pie"})
-        else:
-            nodes = aggregate_dimension(exposures, "holding" if view == "holding" else view.removeprefix("metadata:"), show_tickers=show_tickers)
-            nodes.loc[nodes["parent_id"] == "", "label"] = "Selected holdings"
-        nodes = sort_allocation_nodes(nodes)
+        def display_nodes(rows):
+            if view.startswith('taxonomy:'):
+                nodes = aggregate(rows, classifications, taxonomy=taxonomy, root=root, depth=depth,
+                                  include_holdings=include_holdings and chart_type not in {'Bar', 'Pie'})
+            else:
+                dimension = 'holding' if view == 'holding' else view.removeprefix('metadata:')
+                nodes = aggregate_dimension(rows, dimension, show_tickers=show_tickers)
+                nodes.loc[nodes.parent_id.eq(''), 'label'] = 'Selected holdings'
+                if dimension == 'bucket_id':
+                    leaves = nodes.depth.eq(1)
+                    nodes.loc[leaves, 'label'] = nodes.loc[leaves, 'label'].map(lambda value: _category_label(value, category_paths))
+                    nodes['path'] = [(label,) if path else () for label, path in zip(nodes.label, nodes.path)]
+            return sort_allocation_nodes(nodes)
+
+        nodes = display_nodes(chart_exposures)
         chart_nodes = nodes
         if not complete:
             known = chart_exposures.assign(value=chart_exposures.value.fillna(0.))
-            chart_nodes = (aggregate(known, classifications, taxonomy=taxonomy, root=root, depth=depth,
-                include_holdings=include_holdings and chart_type not in {'Bar', 'Pie'}) if view.startswith('taxonomy:')
-                else aggregate_dimension(known, 'holding' if view == 'holding' else view.removeprefix('metadata:'), show_tickers=show_tickers))
-            chart_nodes = sort_allocation_nodes(chart_nodes)
+            chart_nodes = display_nodes(known)
         with st.container(key='exposure_theme_results'):
             chart_area, table_area = st.columns([1, 1.3], gap='large', vertical_alignment='center')
         if nodes.empty:
@@ -574,8 +598,11 @@ def render_source_positions(selected, valued, names, classifications, show_ticke
             saved_dates = table.get('manual_price_date')
             table.loc[manual, 'price_observed_at'] = saved_dates.loc[manual] if saved_dates is not None else ''
         columns += ["price_status", "price_observed_at", "price_age_hours", "fx_status", "fx_observed_at", "fx_age_hours", "valuation_note"]
+    if 'bucket_id' in dimensions:
+        paths = category_labels(allocation) if allocation else {}
+        table['bucket_id'] = table.bucket_id.map(lambda value: _category_label(value, paths))
     st.dataframe(change_columns(table[columns], percent=["Performance"] if performance_percent else [], points=["Gap (pp)"]), hide_index=True, width="stretch", height="content", column_config={
-        "id": None, "name": "Investment", "ticker": "Ticker" if show_tickers else None, "shares": st.column_config.NumberColumn('Quantity', help='Number of held units, including fractional quantities.', format='%.10f'),
+        "bucket_id": "Portfolio category", "id": None, "name": "Investment", "ticker": "Ticker" if show_tickers else None, "shares": st.column_config.NumberColumn('Quantity', help='Number of held units, including fractional quantities.', format='%.10f'),
         'Current bucket %': st.column_config.NumberColumn('Current (% of category)', help='Current position value divided by the current value of its category.', format='%.2f %%'),
         'Target bucket %': st.column_config.NumberColumn('Target (% of category)', help='Desired share of this position’s assigned category.', format='%.2f %%'),
         'holdings_confirmed_on': 'Holdings last confirmed', 'quantity_unit': 'Quantity unit',

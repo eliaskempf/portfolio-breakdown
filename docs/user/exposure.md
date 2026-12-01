@@ -13,7 +13,7 @@ never creates owned positions or changes quantities and strategic categories.
 Each constituent contribution equals the fund position's reporting-currency value times the
 stored constituent weight. Matching identities combine direct and indirect value;
 source details preserve account and portfolio contributions. Source-position
-filters apply **before** expansion. Search hides resulting assets without changing
+filters apply **before** expansion. In Filters and Themes & sectors, **Portfolio category** uses the saved path of each source position, including fund positions whose constituents are displayed. Search hides resulting assets without changing
 the selected source scope's percentage denominator. Hierarchy navigation drills
 into the resulting allocations. Missing source valuations keep full-selection
 percentages unavailable.

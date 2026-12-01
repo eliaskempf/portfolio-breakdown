@@ -191,7 +191,8 @@ def _dimension_totals(exposures, dimension):
     if dimension == "holding":
         keys = exposures["asset_id"]
     else:
-        keys = (str(value) if value is not pd.NA and value else "Unspecified" for value in exposures[dimension])
+        empty = "unassigned" if dimension == "bucket_id" else "Unspecified"
+        keys = (str(value) if value is not pd.NA and value else empty for value in exposures[dimension])
     totals = defaultdict(float)
     total = 0.0
     amounts = exposures["value"].to_numpy(dtype="float64", na_value=float("nan"))
