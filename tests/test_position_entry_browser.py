@@ -62,7 +62,15 @@ def test_position_types_fit_and_future_is_selectable(ux_page):
             playwright.expect(hints.locator('span:visible')).to_have_count(1)
             playwright.expect(hints.locator('span:visible')).to_contain_text(example)
             visible_hint = hints.locator('span:visible')
-            visible_hint.hover()
+            bounds = option.bounding_box()
+            hint_top = hints.bounding_box()['y']
+            if width == 1440:
+                # Trace a real path from the radio through its lower edge to
+                # the text. A single locator.hover() skips intermediate pixels.
+                x = bounds['x'] + bounds['width'] / 2
+                page.mouse.move(x, hint_top + 3, steps=24)
+            else:
+                visible_hint.hover()
             playwright.expect(visible_hint).to_contain_text(example)
             y = next_field.bounding_box()['y']
             assert abs((y - group.bounding_box()['y']) - distance) < 1
@@ -90,6 +98,8 @@ def test_position_type_help_opens_with_a_touch_tap(ux_page):
         page.get_by_role('button', name=re.compile(r'^(?:add )?Add position$')).tap()
         dialog = page.get_by_role('dialog')
         group = dialog.get_by_role('radiogroup', name='Position type')
+        hints = dialog.locator('.position-type-examples')
+        assert hints.evaluate("el => el.getBoundingClientRect().height") == 0
         help_button = dialog.get_by_role('button', name='Help for Position type', exact=True)
         help_button.tap()
         help_text = page.get_by_role('tooltip').filter(has_text='Listed investment')
@@ -99,6 +109,12 @@ def test_position_type_help_opens_with_a_touch_tap(ux_page):
         group.get_by_role('radio', name='Physical asset', exact=True).tap()
         playwright.expect(group.get_by_role('radio', name='Physical asset', exact=True)).to_be_checked()
         playwright.expect(help_text).to_have_count(0)
+        playwright.expect(hints).to_be_hidden()
+        # A keyboard attached to a touch device can still inspect the focused type.
+        help_button.focus()
+        page.keyboard.press('Tab')
+        playwright.expect(group.get_by_role('radio', name='Physical asset', exact=True)).to_be_focused()
+        playwright.expect(hints.locator('span:visible')).to_contain_text('gold coins')
         playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 

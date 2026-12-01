@@ -24,7 +24,8 @@ def position_type(chooser):
     scope = '.st-key-position_type_control'
     hint = '.position-type-examples'
     styles = [f'{hint} {{display:grid; contain:inline-size; font-size:.875rem; line-height:1.35}}',
-              f'{hint} > span {{grid-area:1 / 1; visibility:hidden}}']
+              f'{hint} > span {{grid-area:1 / 1; visibility:hidden}}',
+              f'@media (any-hover:none) {{{scope}:not(:has([role="radio"]:focus-visible)) {hint} {{display:none}}}}']
     # Keep keyboard focus as the fallback when the pointer leaves the options
     # and their explanation. Touch devices use the native help button.
     pointer = f'{scope}:has([role="radio"]:hover, {hint} > span:hover)'
