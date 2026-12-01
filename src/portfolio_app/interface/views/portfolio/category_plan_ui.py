@@ -11,7 +11,7 @@ from portfolio_app.portfolio.rebalance_tables import position_labels
 from portfolio_app.portfolio.strategic import bucket_positions, category_labels
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import render_summary, render_trades, render_impact, show_table
 from portfolio_app.interface.views.portfolio.rebalance_ui import MODES
-from portfolio_app.interface.shared.planning_ui import cash_plan_summary, planning_positions
+from portfolio_app.interface.shared.planning_ui import cash_plan_summary, planning_positions, show_plan_error
 from portfolio_app.interface.shared.view_state import persistent_editor
 
 
@@ -42,7 +42,7 @@ def render_category_plan(valued, config, scope):
                 plan = category_plan(positions, config, scope, **options)
             st.session_state['rebalance_category_rebalance_result'] = (fingerprint, plan)
         except RebalanceError as exc:
-            st.error(str(exc))
+            show_plan_error(exc, config)
     cached = st.session_state.get('rebalance_category_rebalance_result')
     if cached is None or cached[0] != fingerprint:
         return

@@ -201,3 +201,40 @@ def test_category_plan_respects_ancestor_protection_with_unrelated_missing_price
     assert {item.label: item.value for item in app.metric} == before
     impact = next(item.value for item in app.dataframe if 'Category' in item.value and 'Gap (pp)' in item.value)
     assert impact['After %'].isna().all()
+
+
+@pytest.mark.parametrize('mixed', [False, True])
+def test_plan_repairs_nested_target_split_and_resumes(workspace, mixed):
+    path = workspace / 'allocation.yaml'
+    config = yaml.safe_load(path.read_text())
+    for row in config['buckets']:
+        row['parent'] = 'parent'
+    if mixed:
+        holdings = workspace / 'holdings.csv'
+        holdings.write_text(holdings.read_text().replace('First,core,1','First,parent,0'))
+    config['buckets'][0]['target'] = None
+    config['buckets'].insert(0, dict(id='parent', name='Invented group', target=1.))
+    path.write_text(yaml.safe_dump(config))
+
+    app = launch(workspace, tab='Rebalance', subtab='Plan')
+    by_label(app.number_input, 'Contribution (EUR)').set_value(125.).run()
+    by_label(app.button, 'Calculate plan').click().run()
+    assert any('Invented group' in error.value and '100%' in error.value for error in app.error)
+    by_label(app.button, 'Review targets').click().run()
+    assert by_label(app.selectbox, 'Allocation category').value == 'parent'
+    before = path.read_bytes()
+    app.button(key='targets_edit_capital').click().run()
+    app.button(key='overview_target_cancel').click().run()
+    assert path.read_bytes() == before
+    app.button(key='targets_edit_capital').click().run()
+    key = next(k for k in app.session_state.to_dict() if k.startswith('overview_target_editor_'))
+    grid = next(item.value for item in app.dataframe if 'identity' in item.value and 'core' in item.value.identity.values)
+    idx = grid.index[grid.identity == 'core'][0]
+    app.session_state[key] = dict(edited_rows={idx:{'Target':50.}},added_rows=[],deleted_rows=[])
+    app.button(key='overview_target_save').click().run()
+    assert not app.error and not app.exception
+    activate(app, 'Rebalance', 'Plan')
+    assert by_label(app.number_input, 'Contribution (EUR)').value == 125.
+    by_label(app.button, 'Calculate plan').click().run()
+    assert not app.error and not app.exception
+    assert not list_frame(app, 'Suggested trades').empty

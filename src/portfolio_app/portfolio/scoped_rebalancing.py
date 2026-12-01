@@ -8,7 +8,7 @@ from scipy.optimize import linprog
 
 from portfolio_app.portfolio.allocation import Allocation
 from portfolio_app.portfolio.capped_contributions import bounded_projection
-from portfolio_app.portfolio.rebalancing import (fixed_cash, RebalanceError, prepare_rebalance,
+from portfolio_app.portfolio.rebalancing import (fixed_cash, RebalanceError, TargetSplitError, prepare_rebalance,
                                        balanced_cash_tradeoffs, _positive_cents)
 
 
@@ -128,7 +128,7 @@ def portfolio_contribution(valued: pd.DataFrame, config: Allocation, amount: flo
             return
         targets = [b.target for b in children]
         if any(t is None for t in targets) or not math.isclose(sum(targets), 1., abs_tol=1e-9):
-            raise RebalanceError('Complete sibling bucket targets must total 100% for portfolio routing.')
+            raise TargetSplitError('Set a target for each category. Together they must total 100%.', parent)
         subsets = [config.leaves(b.id) for b in children]
         values = np.array([valued.loc[valued.bucket_id.isin(leaves), 'current_value_reporting'].sum() * 100 for leaves in subsets])
         lower = [sum(floors[k] for k in leaves) for leaves in subsets]
@@ -148,7 +148,7 @@ def portfolio_contribution(valued: pd.DataFrame, config: Allocation, amount: flo
         ids = positions.loc[positions.position_id.isin(valued.loc[allowed, 'position_id']), 'position_id'].tolist()
         if cash < minimum and not buy_all:
             continue
-        problem = prepare_rebalance(positions, tolerance=position_tolerance)
+        problem = prepare_rebalance(positions, tolerance=position_tolerance, target_scope=leaf)
         caps = {key: min(1., value * total / (problem.total + cash / 100)) if cap_scope == 'portfolio' else value
                 for key, value in max_allocations.items() if key in ids}
         plans = balanced_cash_tradeoffs(problem, cash / 100, eligible_position_ids=ids,

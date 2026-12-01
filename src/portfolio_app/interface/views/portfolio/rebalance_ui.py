@@ -7,7 +7,7 @@ import pandas as pd
 import numpy as np
 import streamlit as st
 from portfolio_app.interface.shared.view_state import persistent_editor
-from portfolio_app.interface.shared.planning_ui import cash_plan_summary, PLANNING_HELP, planning_positions, restriction_summary
+from portfolio_app.interface.shared.planning_ui import cash_plan_summary, PLANNING_HELP, planning_positions, restriction_summary, show_plan_error
 from portfolio_app.portfolio.rebalance_tables import allocation_table, position_labels
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import render_impact, render_summary, render_trades, show_table
 from portfolio_app.portfolio.rebalancing import (
@@ -18,7 +18,7 @@ MODES = ["Fewest trades (buys and sells)", "Minimum new money (no sells)", "Allo
 
 
 def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfolio_value: float | None = None,
-                       sell_protected: bool = False, portfolio_positions=None, allocation=None):
+                       sell_protected: bool = False, portfolio_positions=None, allocation=None, target_scope=None):
     if valued is None:
         st.info("A portfolio valuation is required before calculating.")
         return
@@ -99,9 +99,9 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
         st.info('All positions have zero shares or this category has no positions. Disable target redistribution or add positions to allocate new money.')
         return
     try:
-        problem = prepare_rebalance(valued, tolerance=tolerance, tolerance_type="relative" if relative else "pp")
+        problem = prepare_rebalance(valued, tolerance=tolerance, tolerance_type="relative" if relative else "pp", target_scope=target_scope)
     except RebalanceError as exc:
-        st.info(str(exc))
+        show_plan_error(exc, allocation, informational=True)
         return
     fields = [column for column in ("position_id", "id", "name", "ticker", "account", "portfolio", "shares", "fixed_cash", "current_value_reporting", "target_allocation") if column in valued]
     fingerprint = sha256((valued[fields].to_json() + repr((st.session_state.get("ignore_empty_positions"), scope, portfolio_value, sell_protected, cap_scope, mode, tolerance_type, tolerance, no_new, new_money, max_trades, distribution, buy_all, minimum_purchase, prefer_fewer, extra_error, tuple(sorted(max_allocations.items())), None if eligible_ids is None else tuple(sorted(eligible_ids))))).encode()).hexdigest()

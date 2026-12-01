@@ -130,3 +130,28 @@ def test_invest_in_saved_category_from_overview_and_rebalance(ux_page):
     page.set_viewport_size({'width': 700, 'height': 1000})
     playwright.expect(page.get_by_role('spinbutton', name='Amount to invest (EUR)')).to_be_visible()
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_missing_nested_targets_link_to_the_affected_split(ux_page):
+    import yaml
+
+    page, directory = ux_page
+    path = directory / 'allocation.yaml'
+    config = yaml.safe_load(path.read_text())
+    for row in config['buckets']:
+        row['parent'] = 'parent'
+    config['buckets'][0]['target'] = None
+    config['buckets'].append(dict(id='parent', name='Invented group', target=1.))
+    path.write_text(yaml.safe_dump(config))
+    page.reload()
+    page.get_by_role('tab', name='Rebalance', exact=True).click()
+    page.get_by_role('button', name='Calculate plan', exact=True).click()
+    playwright.expect(page.get_by_test_id('stAlert').filter(has_text='Invented group')).to_contain_text('100%')
+    page.get_by_role('button', name='Review targets', exact=True).click()
+    playwright.expect(page.get_by_text('30% assigned · 1 missing', exact=True)).to_be_visible()
+    page.get_by_role('button', name='Edit targets', exact=True).click()
+    dialog = page.get_by_role('dialog', name='Edit allocation targets')
+    playwright.expect(dialog.get_by_text('Invented group', exact=True)).to_be_visible()
+    dialog.get_by_role('button', name='Cancel', exact=True).click()
+    playwright.expect(dialog).to_have_count(0)
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)

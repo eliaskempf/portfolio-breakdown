@@ -7,7 +7,7 @@ import pandas as pd
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
 
 from portfolio_app.portfolio.allocation import analysis_targets, validate_allocation
-from portfolio_app.portfolio.rebalancing import fixed_cash, RebalanceError, RebalancePlan, _positive_cents
+from portfolio_app.portfolio.rebalancing import fixed_cash, RebalanceError, TargetSplitError, RebalancePlan, _positive_cents
 from portfolio_app.portfolio.strategic import bucket_positions, category_labels
 
 
@@ -45,7 +45,7 @@ def target_constraints(positions, config, scope='', *, category_tolerance=.5, po
         if entries:
             targets = [entry[2] for entry in entries]
             if any(t is None or not math.isfinite(t) or not 0 <= t <= 1 for t in targets) or not (math.isclose(sum(targets), 1., abs_tol=1e-9) or (untargeted.any() and sum(targets) < 1)):
-                raise RebalanceError(f'Targets for {labels.get(key, "Portfolio")} must be complete and total 100%, including direct investments and subcategories.')
+                raise TargetSplitError('Review the targets for the categories and direct investments in this group. Together they must total 100%.', key)
             for name, mask, target, tolerance in entries:
                 specs.append(TargetConstraint(name, mask, parent_mask, target, tolerance / 100 * (target if relative else 1)))
         for b in children:

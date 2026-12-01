@@ -8,7 +8,7 @@ import streamlit as st
 
 from portfolio_app.interface.shared.view_state import persistent_editor
 from portfolio_app.portfolio.strategic import category_labels
-from portfolio_app.interface.shared.planning_ui import cash_plan_summary, PLANNING_HELP, planning_positions, restriction_summary
+from portfolio_app.interface.shared.planning_ui import cash_plan_summary, PLANNING_HELP, planning_positions, restriction_summary, show_plan_error
 from portfolio_app.interface.views.portfolio.rebalance_ui import render_rebalancing
 from portfolio_app.portfolio.rebalance_tables import allocation_table, category_budgets, position_labels
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import render_impact, render_summary, render_trades, show_table
@@ -51,7 +51,7 @@ def render_scoped_rebalancing(valued, config):
                     break
                 node = next(b for b in config.buckets if b.id == node.parent)
             render_rebalancing(positions, scope=names[selected], portfolio_value=total, sell_protected=protected,
-                               portfolio_positions=valued, allocation=config)
+                               portfolio_positions=valued, allocation=config, target_scope=selected)
         except RebalanceError as exc:
             st.info(str(exc))
         return
@@ -118,7 +118,7 @@ def render_scoped_rebalancing(valued, config):
                             raise
             st.session_state['portfolio_contribution_result'] = (fingerprint, plans)
         except RebalanceError as exc:
-            st.error(str(exc))
+            show_plan_error(exc, config)
     saved = st.session_state.get('portfolio_contribution_result')
     if not saved or saved[0] != fingerprint:
         return
