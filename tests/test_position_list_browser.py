@@ -171,3 +171,51 @@ def test_header_help_does_not_change_scroll_extent(position_page):
             playwright.expect(hint).to_be_visible()
             button.press('Escape')
             playwright.expect(hint).not_to_be_visible()
+
+
+def test_unknown_starting_cost_can_be_inspected_and_cancelled(tmp_path):
+    from dataclasses import replace
+    from test_history_data_browser import history_page
+    from test_history_ui import fixture
+    from portfolio_app.ledger.account_journal import load_journal, save_journal
+
+    fixture(tmp_path)
+    holdings = tmp_path / 'holdings.csv'
+    holdings.write_text('id,name,shares,acquisition_price,acquisition_currency\ninvented,Invented,10,,EUR\n')
+    journal, revision = load_journal(tmp_path)
+    book = journal.securities[0]
+    opening = replace(book.records[0], amount=None)
+    save_journal(tmp_path, replace(journal, securities=(replace(book, records=(opening,)),)), revision)
+    (tmp_path / 'demo_prices.json').write_text('{"prices": {}, "fx": {}}')
+    script = tmp_path / 'preview.py'
+    script.write_text('from pathlib import Path\nfrom portfolio_app.interface.ui import render_app\n'
+                      'render_app(Path(__file__).parent, demo=True)\n')
+    evidence = {path: path.read_bytes() for path in (holdings, tmp_path / 'account-journal.json')}
+    with history_page(script) as page:
+        page.get_by_role('button', name='Edit Invented', exact=True).click()
+        dialog = page.get_by_role('dialog')
+        opening_row = dialog.get_by_role('row').filter(has_text='Starting balance')
+        playwright.expect(opening_row).to_contain_text('Unknown')
+        opening_row.get_by_role('button').click()
+        field = dialog.get_by_role('textbox', name='Total acquisition cost')
+        playwright.expect(field).to_have_value('')
+        playwright.expect(dialog.get_by_role('textbox', name='Quantity')).to_have_value('10')
+        field.fill('96')
+        dialog.get_by_role('button', name='Cancel', exact=True).click()
+        playwright.expect(opening_row).to_contain_text('Unknown')
+        opening_row.get_by_role('button').click()
+        playwright.expect(field).to_have_value('')
+        field.fill('97')
+        dialog.get_by_role('button', name='Close position editor', exact=True).click()
+        playwright.expect(dialog).to_have_count(0)
+        page.get_by_role('button', name='Edit Invented', exact=True).click()
+        # Either route may be remembered for the selected holding.
+        playwright.expect(field.or_(opening_row)).to_be_visible()
+        if opening_row.is_visible():
+            opening_row.get_by_role('button').click()
+        playwright.expect(field).to_have_value('')
+        dialog.get_by_role('button', name='Close position editor', exact=True).click()
+        playwright.expect(dialog).to_have_count(0)
+        playwright.expect(page.get_by_role('tab', name='Overview')).to_have_attribute('aria-selected', 'true')
+        playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+    assert all(path.read_bytes() == before for path, before in evidence.items())

@@ -508,9 +508,13 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                     return True
             from portfolio_app.interface.views.history.history_ui import render_position_history
             current = effective_holdings(holdings, history_journal.securities)
-            st.caption('Quantity and cost come from history. Use Replace balance for a new snapshot; categories and targets remain editable in Rebalance.')
+            st.caption('Correct acquisition cost on the starting balance or transaction that records it.',
+                       help='Add earlier history → Replace balance starts a new tracking interval. Edit categories and targets in Rebalance.')
             render_position_history(path.parent, current.loc[current.position_id == position_id].iloc[0])
-            return
+            if st.button('Close position editor', help='Close without saving this transaction.'):
+                _clear_editor()
+                st.rerun()
+            return True
         from portfolio_app.portfolio.csv_summary import CostRow, source_for
         row = CostRow(row.to_dict(), source_for(row))
         identity = row["id"]

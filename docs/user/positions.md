@@ -400,6 +400,10 @@ total acquisition cost when earlier transactions are unavailable. It is optional
 and saving it also leaves the current holding unchanged. A starting balance is
 an end-of-day boundary; its acquisition cost is separate from the market value
 used to start performance measurement. Earlier transactions are not inferred.
+To supply a cost for an existing starting balance, open **Edit position**, choose
+**Edit** on that starting balance and enter **Total acquisition cost** in the
+original currency. Leave it blank while unknown. **Cancel** returns to the
+transaction list and **Close position editor** leaves the holding.
 
 The review compares shares, remaining acquisition cost and average buy-in with
 the current portfolio, and checks linked cash where applicable. **Apply history**
