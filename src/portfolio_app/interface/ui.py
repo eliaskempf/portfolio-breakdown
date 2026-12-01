@@ -510,7 +510,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                                 st.caption('Capital plan · Recorded holdings only; excludes dedicated futures strategy cash. Notional is not spendable cash.')
                             render_scoped_rebalancing(capital_plan_positions(valued) if actual_active else valued, allocation)
                         else:
-                            render_rebalancing(capital_plan_positions(valued) if actual_active else valued)
+                            render_rebalancing(capital_plan_positions(valued) if actual_active else valued, target_scope='')
                     except RebalanceError as exc:
                         st.error(str(exc))
     if background_prices or market_coordinator.channel_state(market_workspace, 'valuation') != (market_revision, False):

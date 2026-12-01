@@ -238,3 +238,28 @@ def test_plan_repairs_nested_target_split_and_resumes(workspace, mixed):
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.error and not app.exception
     assert not list_frame(app, 'Suggested trades').empty
+
+
+def test_flat_portfolio_target_repair_reopens_planning_without_migration(workspace):
+    (workspace / 'allocation.yaml').unlink()
+    holdings = workspace / 'holdings.csv'
+    holdings.write_text(
+        'position_key,id,name,ticker,shares,target_allocation\n'
+        'first,a,Invented First,SYN-A,2,1\n'
+        'second,b,Invented Second,SYN-B,1,\n')
+    app = launch(workspace, tab='Rebalance', subtab='Plan')
+    assert any('Portfolio · Set a target for every position' in notice.value for notice in app.info)
+    by_label(app.button, 'Review targets').click().run()
+    app.button(key='targets_edit_capital').click().run()
+    key = next(k for k in app.session_state.to_dict() if k.startswith('overview_target_editor_'))
+    grid = next(item.value for item in app.dataframe if 'identity' in item.value)
+    row = grid.index[grid.identity == 'second'][0]
+    app.session_state[key] = dict(edited_rows={row: {'Target': 0.}}, added_rows=[], deleted_rows=[])
+    app.button(key='overview_target_save').click().run()
+    assert not app.error and not app.exception
+    activate(app, 'Rebalance', 'Plan')
+    assert not (workspace / 'allocation.yaml').exists()
+    assert read_snapshot(holdings).holdings.target_allocation.tolist() == [1., 0.]
+    assert not any(b.label == 'Review targets' for b in app.button)
+    by_label(app.button, 'Calculate plan').click().run()
+    assert not app.error and not app.exception

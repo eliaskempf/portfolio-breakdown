@@ -155,3 +155,28 @@ def test_missing_nested_targets_link_to_the_affected_split(ux_page):
     dialog.get_by_role('button', name='Cancel', exact=True).click()
     playwright.expect(dialog).to_have_count(0)
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_flat_portfolio_plan_links_to_position_targets(ux_page):
+    page, directory = ux_page
+    (directory / 'allocation.yaml').unlink()
+    holdings = directory / 'holdings.csv'
+    holdings.write_text(
+        'position_key,id,name,ticker,shares,target_allocation\n'
+        'fund-a,a,Invented First,SYNTH-A,2,1\n'
+        'fund-b,b,Invented Second,SYNTH-B,1,\n')
+    before = holdings.read_bytes()
+    page.reload()
+    page.get_by_role('tab', name='Rebalance', exact=True).click()
+    playwright.expect(page.get_by_test_id('stAlert').filter(has_text='Portfolio')).to_contain_text('Set a target for every position')
+    page.get_by_role('button', name='Review targets', exact=True).click()
+    page.get_by_role('button', name='Edit targets', exact=True).click()
+    dialog = page.get_by_role('dialog', name='Edit allocation targets')
+    playwright.expect(dialog.get_by_text('Portfolio', exact=True)).to_be_visible()
+    playwright.expect(dialog.get_by_text('100% assigned · 1 missing', exact=True)).to_be_visible()
+    dialog.get_by_role('button', name='Cancel', exact=True).click()
+    playwright.expect(dialog).to_have_count(0)
+    page.get_by_role('tab', name='Plan', exact=True).click()
+    playwright.expect(page.get_by_role('button', name='Review targets', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+    assert holdings.read_bytes() == before and not (directory / 'allocation.yaml').exists()

@@ -7,9 +7,9 @@ from portfolio_app.portfolio.rebalancing import fixed_cash, ignore_empty_positio
 
 def show_plan_error(error, allocation, *, informational=False):
     message = st.info if informational else st.error
-    if isinstance(error, TargetSplitError) and error.scope is not None and allocation is not None:
+    if isinstance(error, TargetSplitError) and error.scope is not None:
         from portfolio_app.portfolio.strategic import category_labels
-        label = category_labels(allocation).get(error.scope, 'Portfolio')
+        label = category_labels(allocation)[error.scope] if error.scope else 'Portfolio'
         message(f'{label} · {error}')
         st.button('Review targets', on_click=st.session_state.update, kwargs={
             'main_tabs': 'Rebalance', 'rebalance_tabs': 'Targets', 'exposure_target_mode': 'Category targets',
