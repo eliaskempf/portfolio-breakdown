@@ -1,7 +1,7 @@
 # Rebalance {#planning}
 
 Under **Rebalance → Targets**, select a category and use **Edit targets** to change
-the same scoped percentages shown in Overview. Use **Category structure** for
+the same scoped percentages shown in Overview. Use **Manage categories** for
 membership and **Policy settings** for the structure of a separate exposure policy.
 See [Categories and targets](allocation.md#targets). Then open **Rebalance → Plan**.
 The default **Portfolio contribution** scope offers **Contribution** in the reporting currency and

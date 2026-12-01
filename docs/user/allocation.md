@@ -17,10 +17,10 @@ split** stores unfinished capital targets for later. Blank means unspecified and
 zero means an explicit zero target. Rebalancing requires complete targets for the
 scope being planned.
 
-**Category structure** holds names, parents, sale protection, grouping and
-assignment. Save new categories before selecting them as parents. Move child
-categories and investments before deleting a parent. In older category portfolios,
-**Position assignments** also supports reviewing several assignments in one draft.
+Open **Manage categories → Edit categories** to change names, parents or sale
+protection, or to group investments. Save new categories before selecting them as parents. Move child
+categories and investments before deleting a parent. **Manage categories → Move positions** lets you reassign holdings. In older
+category portfolios, you can review moves to different destinations in one draft.
 Saving a percentage edit preserves the workspace's existing allocation version.
 
 When moving a position with an assigned target, choose **Keep percentages** or
@@ -42,10 +42,10 @@ trigger internal rebalancing. Set **Buy priority** and **Sell priority** separat
 using rank 1 for the first choice. Before planning a direction, rank every member
 or leave all ranks blank until ready. A single member needs no ordering.
 
-Select a category and open **Internal allocation settings** to change its mode
+Select a category and open **Manage categories → Allocation method** to change its mode
 or priorities. **Save priorities** applies flexible allocation and the chosen order.
 **Review member targets** opens the percentage editor before switching back to
-fixed targets. **Assign positions** moves investments. To dissolve a category,
+fixed targets. **Move positions** changes investment assignments. To dissolve a category,
 move its positions out, then delete the empty category.
 
 Switching to Flexible preserves saved member target numbers but stops using them.

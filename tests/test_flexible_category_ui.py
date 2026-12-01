@@ -44,6 +44,9 @@ def test_mixed_editor_and_all_planning_modes(workspace):
     assert frame.kind.tolist() == ['category','position']
     assert frame.Target.sum() == 100
     by_label(app.selectbox,'Allocation category').set_value('group').run()
+    app.session_state['targets_structure_open'] = True
+    app.run()
+    by_label(app.get('button_group'), 'Category management').set_value('Allocation method').run()
     assert by_label(app.get('button_group'),'Internal allocation').value == 'flexible'
     assert not app.exception
     activate(app,'Rebalance','Plan')
@@ -77,6 +80,7 @@ def test_create_category_in_legacy_workspace_and_edit_priorities(workspace):
     config = load_allocation(workspace/'allocation.yaml')
     group = next(b for b in config.buckets if b.name == 'Invented combined')
     by_label(app.selectbox,'Allocation category').set_value(group.id).run()
+    by_label(app.get('button_group'), 'Category management').set_value('Allocation method').run()
     editor = next(key for key in app.session_state.to_dict() if key.startswith('targets_member_editor_') and key.endswith('flexible'))
     app.session_state[editor] = {'edited_rows':{0:{'Buy':1,'Sell':2},1:{'Buy':2,'Sell':1}},'added_rows':[],'deleted_rows':[]}
     app.run()

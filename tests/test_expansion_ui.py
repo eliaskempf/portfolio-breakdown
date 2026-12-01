@@ -124,6 +124,7 @@ def test_strategic_drill_down_planned_bucket_and_bulk_assignment(tmp_path, sampl
     position_action(app, 'Strategic allocation')
     app.session_state['targets_structure_open'] = True
     app.run()
+    by_label(app.get('button_group'), 'Category management').set_value('Move positions').run()
     assert by_label(app.button, 'Clear selection').disabled
     assert by_label(app.button, 'Assign 0 positions').disabled
     by_label(app.selectbox, 'Destination category').set_value('bucket-1').run()

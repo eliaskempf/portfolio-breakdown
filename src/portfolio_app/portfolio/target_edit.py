@@ -77,7 +77,7 @@ def prepare_target_edit(directory, config, scope, *, market=False, exposure_resu
         if current != config:
             raise DataError('This view uses a derived allocation. Review its source under Rebalance → Targets.')
         if scope == 'unassigned':
-            raise DataError('Assign these investments under Rebalance → Targets → Category structure.')
+            raise DataError('Assign these investments under Rebalance → Targets → Manage categories → Move positions.')
         by_id = {b.id:b for b in config.buckets}
         if scope and scope not in by_id:
             raise DataError('The category changed. Reopen the editor.')

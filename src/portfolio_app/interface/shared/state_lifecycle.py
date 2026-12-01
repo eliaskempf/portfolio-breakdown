@@ -74,6 +74,23 @@ def monitoring_mounted(key, state):
         not key.startswith('monitoring_browse_') or state.get('monitoring_view', 'Browse') == 'Browse')
 
 
+def targets_mounted(key, state):
+    if not tab('Rebalance', 'rebalance_tabs', 'Targets')(key, state):
+        return False
+    if key in {'targets_structure_open', 'targets_allocation_scope'}:
+        return True
+    if not state.get('targets_structure_open'):
+        return False
+    task = state.get('targets_manage_task', 'Edit categories')
+    if key.startswith('targets_create_category_'):
+        return task == 'Edit categories'
+    if key.startswith('targets_category_mode_'):
+        return task == 'Allocation method'
+    if key.startswith(('bulk_bucket_positions_', 'targets_positions_')):
+        return task == 'Move positions'
+    return True
+
+
 def exposure_mounted(key, state):
     if not tab('Exposure')(key, state):
         return False
@@ -170,8 +187,8 @@ FEATURES = (
         tour=Keys(prefixes=('rebalance_', 'planning_'), names=('ignore_empty_positions',)),
         tour_objects=Keys(names=('portfolio_contribution_result', 'planning_actual_preview', 'planning_exposure_preview'))),
     FeatureState('targets', Keys(prefixes=('targets_', 'bulk_bucket_')),
-        inputs=Keys(names=('targets_allocation_scope','targets_structure_open','targets_assignments_open'), prefixes=('bulk_bucket_positions_', 'targets_category_mode_', 'targets_create_category_'), predicate=lambda key: key.startswith('targets_') and key.endswith('_filter')),
-        mounted=tab('Rebalance', 'rebalance_tabs', 'Targets'),
+        inputs=Keys(names=('targets_allocation_scope','targets_structure_open','targets_manage_task'), prefixes=('bulk_bucket_positions_', 'targets_category_mode_', 'targets_create_category_'), predicate=lambda key: key.startswith('targets_') and key.endswith('_filter')),
+        mounted=targets_mounted,
         tour=Keys(names=('targets_allocation_scope',), prefixes=('bulk_bucket_positions_',), predicate=lambda key: key.startswith('targets_') and key.endswith('_filter')),
         tour_objects=Keys(names=('targets_drafts',))),
     FeatureState('position editor', Keys(prefixes=('position_edit_', 'position_draft'), names=('position_saved_notice',)),

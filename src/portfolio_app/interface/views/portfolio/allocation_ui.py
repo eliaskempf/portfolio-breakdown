@@ -309,20 +309,28 @@ def render_allocation_editor(path: Path, snapshot, config):
                       args=(path.parent, config, scope))
         else:
             st.caption('No members in this category.')
-    if node and not config.children(scope):
-        with st.expander('Internal allocation settings'):
+    render_target_dialog(path.parent)
+    manage = st.expander('Manage categories', key='targets_structure_open', on_change='rerun')
+    if not manage.open:
+        return
+    with manage:
+        tasks = ['Edit categories', 'Move positions']
+        if node and not config.children(scope):
+            tasks.append('Allocation method')
+        if st.session_state.get('targets_manage_task') not in tasks:
+            st.session_state['targets_manage_task'] = tasks[0]
+        task = st.segmented_control('Category management', tasks, required=True, key='targets_manage_task',
+                                    label_visibility='collapsed')
+        if task == 'Allocation method':
             render_member_editor(path, snapshot, config, stamp, scope)
-    structure = st.expander('Category structure', key='targets_structure_open', on_change='rerun')
-    if structure.open:
-        with structure:
+            return
+        if task == 'Edit categories':
             render_create_category(path, snapshot, config, stamp)
-            render_bulk_bucket_assignment(path, snapshot, config, stamp)
-            st.subheader('Categories')
             category_key = f'targets_categories_{stamp}_{snapshot.revision}'
             rows = _bucket_editor(config, category_key, snapshot.holdings)
             save, discard, _ = st.columns([1, 1, 3])
             discard.button('Discard changes', help='Restore the saved values and discard this editor’s changes.', key=category_key + '_discard', on_click=_discard_draft, args=(category_key,))
-            if save.button('Save categories', help='Validate and save the category hierarchy and its targets.', type='primary'):
+            if save.button('Save categories', help='Save the reviewed changes to the category hierarchy.', type='primary'):
                 try:
                     if revision(path) != snapshot.revision:
                         raise DataError('Positions changed. Reload before saving categories.')
@@ -333,13 +341,15 @@ def render_allocation_editor(path: Path, snapshot, config):
                     _discard_draft(category_key)
                     st.session_state['portfolio_save_notice'] = 'Categories saved.'
                     st.rerun()
-    render_target_dialog(path.parent)
-    if config.version == 3:
-        return
-    assignments = st.expander('Position assignments', key='targets_assignments_open', on_change='rerun')
-    if not assignments.open:
-        return
-    with assignments:
+            return
+        if snapshot.holdings.empty or not config.descendants():
+            st.caption('Add positions and categories to make an assignment.')
+            return
+        if config.version == 3:
+            render_bulk_bucket_assignment(path, snapshot, config, stamp)
+            return
+        with st.popover('Move several to one category'):
+            render_bulk_bucket_assignment(path, snapshot, config, stamp)
         positions = snapshot.holdings.copy()
         positions['bucket_id'] = positions.get('bucket_id', '')
         positions['within_bucket_target'] = positions.get('within_bucket_target', float('nan')) * 100
@@ -382,38 +392,35 @@ def _moved_targets(holdings, moves, key):
 
 
 def render_bulk_bucket_assignment(path, snapshot, config, stamp):
-    if snapshot.holdings.empty or not config.descendants():
-        return
-    with st.popover('Assign positions', help='Choose positions and a destination category; Assign saves the changes to holdings.'):
-        labels = {r.position_id: f'{r["name"]} · {r.account}' if r.account else r['name']
-                  for _, r in snapshot.holdings.iterrows()}
-        key = f'bulk_bucket_positions_{path}_{snapshot.revision}'
-        current = st.session_state.get(key, [])
-        all_button, clear_button, _ = st.columns([1, 1, 3])
-        all_button.button('Select all', disabled=len(current) == len(labels), help='Select every displayed position for this operation.', on_click=lambda: st.session_state.update({key: list(labels)}))
-        clear_button.button('Clear selection', disabled=not current, help='Deselect all positions without changing saved data.', on_click=lambda: st.session_state.update({key: []}))
-        selected = st.multiselect('Positions to assign', list(labels), help='Choose the holdings whose category assignment should change.', format_func=labels.get, key=key)
-        names = category_labels(config)
-        destination = st.selectbox('Destination category', sorted(config.descendants()),
-                                   format_func=lambda value: names[value],
-                                   help='Choose the category that will own these positions.')
-        changes = snapshot.holdings.loc[snapshot.holdings.position_id.isin(selected) &
-                                        snapshot.holdings.bucket_id.ne(destination), 'position_id'].tolist()
-        hint = ('Select positions to assign.' if not selected else 'These positions are already in this category.'
-                if not changes else 'Save the changed category assignments to holdings.')
-        choice = _moved_targets(snapshot.holdings, dict.fromkeys(changes,destination), key)
-        unit = 'position' if len(changes) == 1 else 'positions'
-        if st.button(f'Assign {len(changes)} {unit}', help=hint, disabled=not changes or choice is None, type='primary'):
-            try:
-                if revision(path.parent / 'allocation.yaml') != stamp:
-                    raise DataError('Category settings changed. Reload before assigning positions.')
-                from portfolio_app.portfolio.category_commands import move_category_positions
-                move_category_positions(path.parent, config, changes, destination, clear_targets=choice == 'Clear targets',
-                                        holdings_revision=snapshot.revision, allocation_revision=stamp)
-            except (DataError, OSError) as exc:
-                st.error(str(exc))
-            else:
-                st.rerun()
+    labels = {r.position_id: f'{r["name"]} · {r.account}' if r.account else r['name']
+              for _, r in snapshot.holdings.iterrows()}
+    key = f'bulk_bucket_positions_{path}_{snapshot.revision}'
+    current = st.session_state.get(key, [])
+    all_button, clear_button, _ = st.columns([1, 1, 3])
+    all_button.button('Select all', disabled=len(current) == len(labels), help='Select every displayed position for this operation.', on_click=lambda: st.session_state.update({key: list(labels)}))
+    clear_button.button('Clear selection', disabled=not current, help='Deselect all positions without changing saved data.', on_click=lambda: st.session_state.update({key: []}))
+    selected = st.multiselect('Positions to assign', list(labels), help='Choose the holdings whose category assignment should change.', format_func=labels.get, key=key)
+    names = category_labels(config)
+    destination = st.selectbox('Destination category', sorted(config.descendants()),
+                               format_func=lambda value: names[value],
+                               help='Choose the category that will own these positions.')
+    changes = snapshot.holdings.loc[snapshot.holdings.position_id.isin(selected) &
+                                    snapshot.holdings.bucket_id.ne(destination), 'position_id'].tolist()
+    hint = ('Select positions to assign.' if not selected else 'These positions are already in this category.'
+            if not changes else 'Save the changed category assignments to holdings.')
+    choice = _moved_targets(snapshot.holdings, dict.fromkeys(changes,destination), key)
+    unit = 'position' if len(changes) == 1 else 'positions'
+    if st.button(f'Assign {len(changes)} {unit}', help=hint, disabled=not changes or choice is None, type='primary'):
+        try:
+            if revision(path.parent / 'allocation.yaml') != stamp:
+                raise DataError('Category settings changed. Reload before assigning positions.')
+            from portfolio_app.portfolio.category_commands import move_category_positions
+            move_category_positions(path.parent, config, changes, destination, clear_targets=choice == 'Clear targets',
+                                    holdings_revision=snapshot.revision, allocation_revision=stamp)
+        except (DataError, OSError) as exc:
+            st.error(str(exc))
+        else:
+            st.rerun()
 
 
 def _category_summary(rows, holdings=None, config=None):

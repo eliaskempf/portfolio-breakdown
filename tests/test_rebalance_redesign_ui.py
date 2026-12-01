@@ -129,10 +129,15 @@ def test_category_add_discard_delete_and_block_in_use(workspace):
 def test_target_reassignment_remains_visible_in_draft_and_discard_restores(workspace):
     original = (workspace / 'holdings.csv').read_bytes()
     app = launch(workspace, tab='Rebalance', subtab='Targets')
-    app.session_state['targets_assignments_open'] = True
+    assert not any(widget.label == 'Save categories' for widget in app.button)
+    app.session_state['targets_structure_open'] = True
     app.run()
+    by_label(app.get('button_group'), 'Category management').set_value('Move positions').run()
     by_label(app.selectbox, 'Position category').set_value('active').run()
     edit(app, 'targets_positions_', {0: {'Category': 'Core category'}})
+    by_label(app.get('button_group'), 'Category management').set_value('Edit categories').run()
+    assert not any(widget.label == 'Save assignments' for widget in app.button)
+    by_label(app.get('button_group'), 'Category management').set_value('Move positions').run()
     by_label(app.selectbox, 'Position category').set_value('core').run()
     rows = next(item.value for item in app.dataframe if 'within_bucket_target' in item.value)
     assert rows.name.tolist() == ['Invented Asset', 'Invented Asset']

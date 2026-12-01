@@ -148,7 +148,8 @@ def test_flat_category_navigation_and_planning(category_page):
     choose(page,'Allocation category','Example sleeve')
     playwright.expect(page.get_by_text('100% assigned',exact=True)).to_be_visible()
     choose(page,'Allocation category','Example sleeve › Example chips')
-    page.get_by_text('Internal allocation settings',exact=True).click()
+    page.get_by_text('Manage categories',exact=True).click()
+    page.get_by_role('radio', name='Allocation method', exact=True).click()
     playwright.expect(page.get_by_role('radio',name='Flexible',exact=True)).to_be_checked()
     select_tab(page,'Plan')
     page.streamlit_reruns.click(page,page.get_by_role('button',name='Calculate plan',exact=True))
@@ -246,7 +247,7 @@ def test_create_category_and_return_to_flat_view(category_page):
     page,directory = category_page
     select_tab(page,'Rebalance')
     select_tab(page,'Targets')
-    page.get_by_text('Category structure',exact=True).click()
+    page.get_by_text('Manage categories',exact=True).click()
     page.get_by_role('button',name='Create category from selection',exact=True).click()
     panel = page.get_by_test_id('stPopoverBody')
     for label in ('Invented investment 0 · Account 0', 'Invented investment 1 · Account 1'):
