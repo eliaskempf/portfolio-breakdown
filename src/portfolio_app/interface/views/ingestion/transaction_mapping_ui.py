@@ -37,6 +37,11 @@ def _control(widget, *args, key, **kwargs):
     return review_control(widget, *args, key=key, **kwargs)
 
 
+def _remember_name(key):
+    # The same widget update can switch the holding and unmount its name field.
+    st.session_state['import_controls'][key] = st.session_state[key]
+
+
 def _suggest_default(key, suggestion):
     """Refresh an automatic suggestion without overwriting an edited value."""
     controls = st.session_state.setdefault('import_controls', {})
@@ -130,8 +135,10 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
             custom.setdefault(asset, {})[ticker] = listing
         fields = instrument_fields(listing, asset)
         if existing is None:
-            _suggest_default(key+'name', fields['name'])
-            fields['name'] = _control(name_col.text_input, 'Name · '+asset, value=fields['name'], key=key+'name',
+            name_key = key+'name'
+            _suggest_default(name_key, fields['name'])
+            fields['name'] = _control(name_col.text_input, 'Name · '+asset, value=fields['name'], key=name_key,
+                on_change=_remember_name, args=(name_key,),
                 label_visibility='collapsed', help='Name to save for this new holding. Editing it does not change the price listing.')
             selected = reserved.position_id if reserved else 'csv-position-'+digest((source, asset))[:24]
             addition = dict(position_key=selected, id=reserved.instrument_id if reserved else 'csv-asset-'+digest((source,asset))[:24], account='Portfolio', **fields)

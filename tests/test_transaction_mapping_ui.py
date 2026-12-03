@@ -98,3 +98,25 @@ def test_existing_preferred_pair_and_unrelated_crypto_results_need_no_extra_look
     assert sorted(queries) == ['ADA', 'LTC']
     assert listing_value(app, 'ADA') == 'ADA-EUR'
     assert listing_value(app, 'LTC') == ''
+
+
+def test_new_holding_name_survives_switch_in_same_update(tmp_path, monkeypatch):
+    from portfolio_app.interface.views.ingestion import transaction_mapping_ui
+
+    (tmp_path/'holdings.csv').write_text('id,name,ticker,instrument_type,shares\n'
+                                        'invented-position,Invented holding,LTC-EUR,crypto,1\n')
+    monkeypatch.setattr(transaction_mapping_ui, '_fetch', lambda *args: ([], ''))
+    app = AppTest.from_function(mapping_app, args=(str(tmp_path), 'EUR')).run()
+    holding = next(widget for widget in app.selectbox if widget.label == 'Holding · LTC')
+    original = holding.value
+    assert original
+    holding_key = holding.key
+    holding.set_value('').run()
+    name = next(widget for widget in app.text_input if widget.label == 'Name · LTC')
+    name_key = name.key
+    name.set_value('Invented separate holding')
+    app.selectbox(key=holding_key).set_value(original).run()
+    assert not any(widget.key == name_key for widget in app.text_input)
+    app.selectbox(key=holding_key).set_value('').run()
+    assert not app.exception
+    assert app.text_input(key=name_key).value == 'Invented separate holding'
