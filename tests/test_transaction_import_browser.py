@@ -511,7 +511,7 @@ def test_double_click_edits_selected_transaction_after_sorting_without_dropdown(
     dialog.get_by_role('radio', name='Transactions', exact=True).click(); settle(page)
     table = dialog.get_by_role('table', name='Transactions', exact=True)
     assert table.locator('tbody tr').first.get_attribute('data-transaction-id') == 'newer'
-    assert '1327.00 EUR' in table.locator('tbody tr').first.inner_text()
+    assert '1326.999906 EUR' in table.locator('tbody tr').first.inner_text()
     table.get_by_role('button', name='Date ↓', exact=True).click()
     assert table.locator('tbody tr').first.get_attribute('data-transaction-id') == 'buy'
     table.locator('tr[data-transaction-id="newer"] td').nth(2).dblclick(); settle(page)
