@@ -70,11 +70,11 @@ def test_complete_release_inventory_and_identical_installer_bytes(api):
     assert set(materials) == members | {'SHA256SUMS'}
     member_sums = dict(line.split('  ', 1)[::-1] for line in materials['SHA256SUMS'].decode().splitlines())
     assert member_sums == {name: sha256(materials[name]).hexdigest() for name in members}
-    manifest = json.loads(materials['linux-native-x64/manifest.json'])
-    assert manifest['run_id'] == '789'
-    for name in ['THIRD_PARTY_NOTICES.txt', 'dependencies.json',
-                 'portfolio_breakdown-0.1.0-py3-none-any.whl', 'portfolio_breakdown-0.1.0.tar.gz']:
-        assert sha256(materials['linux-native-x64/' + name]).hexdigest() == manifest['files'][name]
+    candidates = {'linux-x64': api.root / 'linux-x64', 'windows-x64': api.root / 'windows-x64',
+                  'linux-native-x64': api.native_folder, 'macos-arm64': api.mac_folder}
+    for member in members:
+        platform, name = member.split('/')
+        assert materials[member] == (candidates[platform] / name).read_bytes()
 
 
 @pytest.mark.parametrize('failure', [
