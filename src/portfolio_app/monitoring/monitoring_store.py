@@ -2,6 +2,7 @@
 from dataclasses import asdict
 from hashlib import sha256
 import json
+from time import sleep
 from uuid import uuid4
 
 from portfolio_app.workspace.atomic_file import staged_text
@@ -70,6 +71,22 @@ def load_monitoring(directory):
         raise DataError('Invalid monitoring.json; restore it from a backup. The existing file was retained.') from exc
 
 
+def _replace_monitoring(temporary, path, revision):
+    # Windows can refuse an atomic rename while another reader has monitoring.json open.
+    delays = iter((0.01, 0.02, 0.04, 0.08, 0.16))
+    while True:
+        if file_revision(path) != revision:
+            raise DataError('Monitoring changed during this update; retry.')
+        try:
+            temporary.replace(path)
+            return
+        except PermissionError as exc:
+            delay = next(delays, None)
+            if getattr(exc, 'winerror', None) not in (5, 32) or delay is None:
+                raise
+            sleep(delay)
+
+
 def _write(directory, document, revision, *, backup=False):
     content = json.dumps(document, allow_nan=False, sort_keys=True, indent=2)+'\n'
     if backup:
@@ -78,12 +95,9 @@ def _write(directory, document, revision, *, backup=False):
         # Observations are frequent; do not duplicate the entire growing log into
         # a new backup every minute. All writers hold the workspace lock.
         path = directory / FILE
-        current = sha256(path.read_bytes()).hexdigest() if path.exists() else None
-        if current != revision:
-            raise DataError('Monitoring changed during this update; retry.')
         directory.mkdir(parents=True, exist_ok=True)
         with staged_text(path, lambda handle: handle.write(content), sync=True) as temporary:
-            temporary.replace(path)
+            _replace_monitoring(temporary, path, revision)
         return sha256(content.encode('utf-8')).hexdigest()
 
 

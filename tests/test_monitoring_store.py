@@ -1,6 +1,8 @@
 """Private synthetic monitoring persistence and episode lifecycle."""
 from dataclasses import replace
+import errno
 import json
+import sys
 
 import pytest
 
@@ -227,3 +229,78 @@ def test_monitoring_read_preserves_numeric_inputs_without_reserializing_the_arch
     monkeypatch.setattr(store.json, 'dumps', unexpected_encode)
     doc, revision = load_monitoring(tmp_path)
     assert revision == digest and doc['observations'][0]['evaluation']['inputs'] == inputs
+
+
+@pytest.fixture
+def pending_event_id(tmp_path):
+    r = rule()
+    save_rule(tmp_path, r)
+    record_evaluations(tmp_path, r, [Evaluation('2026-10-09', -3., condition='triggered')], now=NOW)
+    return load_monitoring(tmp_path)[0]['events'][0]['id']
+
+
+@pytest.mark.parametrize('winerror, transient', [(5, True), (32, True), (5, False), (None, False)])
+def test_acknowledgement_replaces_busy_monitoring_file(tmp_path, pending_event_id, monkeypatch, winerror, transient):
+    from pathlib import Path
+
+    path = tmp_path / 'monitoring.json'
+    original = path.read_bytes()
+    attempts = []
+    replace = Path.replace
+
+    def busy(source, target):
+        assert target == path
+        attempts.append(source)
+        if transient and len(attempts) > 1:
+            return replace(source, target)
+        error = PermissionError(errno.EACCES, 'Synthetic file in use')
+        if winerror is not None:
+            error.winerror = winerror
+        raise error
+
+    monkeypatch.setattr(Path, 'replace', busy)
+    if transient:
+        mark_events(tmp_path, [pending_event_id], acknowledge=True)
+        event, = load_monitoring(tmp_path)[0]['events']
+        assert event['id'] == pending_event_id and event['acknowledged'] and event['read']
+        assert len(attempts) == 2
+    else:
+        with pytest.raises(PermissionError, match='Synthetic file in use'):
+            mark_events(tmp_path, [pending_event_id], acknowledge=True)
+        assert path.read_bytes() == original
+        if winerror is None:
+            assert len(attempts) == 1
+        else:
+            assert len(attempts) > 1
+    assert len(set(attempts)) == 1
+    assert not attempts[0].exists()
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='requires Windows file sharing')
+def test_acknowledgement_waits_for_a_windows_reader(tmp_path, pending_event_id, monkeypatch):
+    from portfolio_app.monitoring import monitoring_store as store
+
+    with (tmp_path / 'monitoring.json').open('rb') as reader:
+        # Keep a real Windows handle open until the first replace is refused.
+        monkeypatch.setattr(store, 'sleep', lambda delay: reader.close())
+        mark_events(tmp_path, [pending_event_id], acknowledge=True)
+    event, = load_monitoring(tmp_path)[0]['events']
+    assert event['id'] == pending_event_id and event['acknowledged']
+
+
+def test_busy_monitoring_write_preserves_intervening_edit(tmp_path, pending_event_id, monkeypatch):
+    from pathlib import Path
+    from portfolio_app.monitoring import monitoring_store as store
+
+    document, _ = load_monitoring(tmp_path)
+    document['notice_seen'].append('invented-notice')
+    path = tmp_path / 'monitoring.json'
+    def busy(source, target):
+        error = PermissionError(errno.EACCES, 'Synthetic file in use')
+        error.winerror = 5
+        raise error
+    monkeypatch.setattr(Path, 'replace', busy)
+    monkeypatch.setattr(store, 'sleep', lambda delay: path.write_text(json.dumps(document)))
+    with pytest.raises(DataError, match='Monitoring changed'):
+        mark_events(tmp_path, [pending_event_id], acknowledge=True)
+    assert load_monitoring(tmp_path)[0] == document
