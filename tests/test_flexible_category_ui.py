@@ -20,6 +20,24 @@ def workspace(tmp_path):
     return tmp_path
 
 
+def test_chart_toggle_keeps_unsaved_category_draft(workspace):
+    from portfolio_app.portfolio.allocation import load_allocation
+
+    app = launch(workspace, tab='Rebalance', subtab='Targets')
+    app.session_state['targets_structure_open'] = True
+    by_label(app.selectbox, 'Allocation category').set_value('group').run()
+    by_label(app.text_input, 'Category name').set_value('Invented draft')
+    by_label(app.button, 'Add to draft').click().run()
+    by_label(app.toggle, 'Show members individually in parent charts').set_value(True).run()
+    stored = load_allocation(workspace / 'allocation.yaml')
+    assert next(b for b in stored.buckets if b.id == 'group').show_chart_members
+    assert 'Invented draft' not in {b.name for b in stored.buckets}
+    by_label(app.button, 'Save categories').click().run()
+    stored = load_allocation(workspace / 'allocation.yaml')
+    assert 'Invented draft' in {b.name for b in stored.buckets}
+    assert next(b for b in stored.buckets if b.id == 'group').show_chart_members
+
+
 def test_overview_flat_view_keeps_scope_and_persists(workspace):
     app = launch(workspace, tab='Overview')
     by_label(app.selectbox,'Category').set_value('sleeve').run()

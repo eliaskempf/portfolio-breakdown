@@ -25,7 +25,13 @@ class Bucket:
     buy_priority: tuple[str, ...] = ()
     sell_priority: tuple[str, ...] = ()
 
+    show_chart_members: bool | None = None
+
     def __post_init__(self):
+        if self.show_chart_members is None:
+            object.__setattr__(self, 'show_chart_members', self.target is None)
+        elif type(self.show_chart_members) is not bool:
+            raise ValueError('Show members in parent charts must be true or false.')
         if not isinstance(self.buy_priority, (tuple, list)) or not isinstance(self.sell_priority, (tuple, list)):
             raise ValueError('Trade priorities must be ordered position lists.')
         object.__setattr__(self, 'buy_priority', tuple(self.buy_priority))

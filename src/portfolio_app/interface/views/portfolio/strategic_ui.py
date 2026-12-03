@@ -4,6 +4,7 @@ from portfolio_app.interface.shared.chart_hover import chart_hover
 from portfolio_app.interface.shared.currency_display import money, currency_symbol
 from portfolio_app.interface.shared.ui_help import column_help
 from hashlib import sha256
+from html import escape
 import json
 
 import pandas as pd
@@ -20,7 +21,7 @@ from portfolio_app.interface.shared.list_ui import ListColumn, frame_rows, rende
 from portfolio_app.interface.shared.presentation import value_metric
 from portfolio_app.interface.shared.number_format import return_percent
 from portfolio_app.performance.performance import position_performance, summarize_performance
-from portfolio_app.portfolio.strategic import bucket_paths, category_labels, bucket_positions, strategic_summary, strategic_tree, strategic_performance
+from portfolio_app.portfolio.strategic import allocation_chart_nodes, bucket_paths, category_labels, bucket_positions, strategic_summary, strategic_tree, strategic_performance
 
 
 def render_strategic_overview(valued, config, *, open_position=None, percent=False, on_toggle_gain=None, edit_position=None, position_context="overview", analytics=None, exposure_result=None, future=None, data_dir=None, leverage_enabled=True, open_exposure_targets=None, open_capital_targets=None, invest_in_category=None, current_valued=None, automatic_history=False, show_sold_positions=False, history_holdings=None, journal=None, observation_snapshot=None, input_revisions=None):
@@ -249,14 +250,27 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
             with chart_column:
                 chart_selection = bucket_positions(chart_positions, config, bucket) if partial else plotted_selection
                 values = chart_selection.current_value_reporting
-                if values.lt(0).any():
+                signed = values.lt(0).any()
+                has_chart = signed or values.gt(0).any()
+                if has_chart:
+                    allocation_tree = strategic_tree(chart_positions, config, bucket)
+                    nodes = allocation_chart_nodes(allocation_tree, config, signed=signed)
+                    nodes['navigation_hint'] = [
+                        '<br>Open ' + escape(names[group]) if group else '' for group in nodes.drill_group
+                    ]
+                    categories = {row.node_id: row.path[-1] for row in nodes.itertuples() if row.kind == 'category' and row.path}
+                    promoted = nodes.loc[nodes.drill_group.ne('')]
+                    categories.update(zip(promoted.node_id, promoted.drill_group))
+                    positions = {row.node_id: json.loads(row.node_id)[2] for row in nodes.itertuples()
+                                 if row.kind == 'holding' and not row.drill_group}
+                if signed:
                     from portfolio_app.interface.views.exposure.portfolio_exposure_ui import signed_chart
                     amount = 'Exposure' if market else 'Value'
-                    table = strategic_summary(chart_positions, config, bucket).rename(columns={'Value': amount})
-                    signed_chart(table, 'Category', amount, 'strategic_exposure_chart' if market else 'signed_capital_chart', fullscreen=True)
-                elif values.gt(0).any():
-                    allocation_tree = strategic_tree(chart_positions, config, bucket)
-                    tree = companion_nodes(sort_allocation_nodes(allocation_tree), future)
+                    chart_key = 'strategic_exposure_chart' if market else 'signed_capital_chart'
+                    table = nodes.rename(columns={'current_value': amount})
+                    signed_chart(table, 'label', amount, chart_key, fullscreen=True, navigable=True)
+                elif has_chart:
+                    tree = companion_nodes(sort_allocation_nodes(nodes), future)
                     figure = hierarchy_chart(tree, 'Sunburst', preserve_order=True)
                     reference = allocation_tree if not market and not bucket else strategic_tree(valued, config)
                     colors = dict(zip(reference.node_id, strategic_colors(reference, config)))
@@ -268,25 +282,26 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                         shade = colors.get(row.node_id, '#7b8493')
                         shades.append(linked_color if derivative and linked_color else shade)
                         patterns.append('/' if derivative else '')
-                    figure.update_traces(maxdepth=3, insidetextorientation='auto', marker_colors=shades,
+                    figure.update_traces(maxdepth=3, hovertext=tree.navigation_hint.tolist(), insidetextorientation='auto', marker_colors=shades,
                         leaf=dict(opacity=1),
                         marker_pattern=dict(shape=patterns, fillmode='overlay', bgcolor=shades,
                                             fgcolor=hatch_foregrounds(shades), fgopacity=1, size=8, solidity=.12),
-                        hovertemplate='%{label}<br>' + currency_symbol() + '%{value:,.2f}<br>%{customdata[0]:.2%} of ' + ('selected market exposure' if market else scope.replace('<', '&lt;')) + '<extra></extra>')
+                        hovertemplate='%{label}<br>' + currency_symbol() + '%{value:,.2f}<br>%{customdata[0]:.2%} of ' + ('selected market exposure' if market else escape(scope)) + '%{hovertext}<extra></extra>')
                     figure.update_layout(height=420, uniformtext=None, margin=dict(t=10, b=10, l=10, r=10))
                     if partial:
-                        figure.update_traces(hovertemplate='%{label}<br>Known exposure: ' + currency_symbol() + '%{value:,.2f}<extra></extra>')
+                        figure.update_traces(hovertemplate='%{label}<br>Known exposure: ' + currency_symbol() + '%{value:,.2f}%{hovertext}<extra></extra>')
                     signature = sha256(repr((config, list(plotted.position_id), bucket, market)).encode()).hexdigest()[:16]
                     chart_key = f'strategic_chart_{signature}'
                     st.plotly_chart(chart_hover(figure), width='stretch', height=420, theme='streamlit', key=chart_key, config=chart_config(fullscreen=True))
-                    categories = {row.node_id: row.path[-1] if row.path else '' for row in tree.itertuples() if row.kind == 'category'}
                     parent = paths[bucket][-2] if len(paths[bucket]) > 1 else ''
                     categories[tree.loc[tree.parent_id.eq(''), 'node_id'].iloc[0]] = parent
                     categories[''] = parent
-                    positions = {row.node_id: json.loads(row.node_id)[2] for row in tree.itertuples() if row.kind == 'holding'}
-                    sync_chart_category(chart_key, categories, key, positions=positions, open_position=lambda pid: render_future_position(future, data_dir) if pid == 'future:overlay' else open_position(pid) if open_position else None)
                 else:
                     st.info('No positive exposure in this category.' if market else 'No priced holdings in this category.' if missing else 'No current holdings in this category.')
+                if has_chart:
+                    sync_chart_category(chart_key, categories, key, positions=positions,
+                        event_name='plotly_click' if signed else 'plotly_sunburstclick',
+                        open_position=lambda pid: render_future_position(future, data_dir) if pid == 'future:overlay' else open_position(pid) if open_position else None)
             with table_column, st.container(key='overview_allocation_summary'):
                 title = 'Market exposure' if market else 'Allocation'
                 with st.container(horizontal=True, wrap=False, vertical_alignment='center', key='overview_allocation_heading'):

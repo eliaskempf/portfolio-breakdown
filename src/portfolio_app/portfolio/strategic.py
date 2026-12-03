@@ -92,6 +92,45 @@ def strategic_tree(valued: pd.DataFrame, config: Allocation, bucket: str = "", *
     return nodes.reset_index(drop=True)
 
 
+def allocation_chart_nodes(nodes, config, *, signed=False):
+    """Project the ownership tree into the parent chart; retain original IDs for navigation."""
+    subcategories = {item.id: item.show_chart_members for item in config.buckets if item.parent}
+    if nodes.empty:
+        return nodes
+    root = nodes.iloc[0].node_id
+    # strategic_tree emits each parent before its children. A hidden branch has
+    # no display parent; members of an expanded group inherit its display parent.
+    destinations = {}
+    displayed_parents = {}
+    expanded_top_levels = set()
+    promoted_holdings = {}
+    for row in nodes.itertuples():
+        parent = destinations.get(row.parent_id, '')
+        if parent is None:
+            destinations[row.node_id] = None
+            continue
+        setting = subcategories.get(row.path[-1]) if row.path and row.kind == 'category' and row.node_id != root else None
+        if setting is True:
+            destinations[row.node_id] = parent
+            expanded_top_levels.add(row.path[0])
+        else:
+            if row.kind == 'holding' and row.parent_id != parent:
+                promoted_holdings[row.node_id] = row.path[-1]
+            displayed_parents[row.node_id] = parent
+            destinations[row.node_id] = None if setting is False else row.node_id
+    shown = nodes.loc[nodes.node_id.isin(displayed_parents)].copy()
+    shown['parent_id'] = shown.node_id.map(displayed_parents)
+    shown['drill_group'] = [promoted_holdings.get(node, '') for node in shown.node_id]
+    if signed:
+        # A one-dimensional chart needs disjoint bars. Open the top-level
+        # container when it would otherwise hide a promoted member at Portfolio.
+        immediate = shown.parent_id.eq(root)
+        opened = shown.loc[immediate & shown.kind.eq('category') &
+                           shown.path.map(lambda path: len(path) == 1 and path[0] in expanded_top_levels), 'node_id']
+        return shown.loc[(immediate & ~shown.node_id.isin(opened)) | shown.parent_id.isin(opened)]
+    return shown
+
+
 def strategic_summary(valued: pd.DataFrame, config: Allocation, bucket: str = "", *, known_exposure=None, flat=False, hierarchy=False, identities=False) -> pd.DataFrame:
     """Scope-relative allocation rows, optionally including expandable descendants.
 

@@ -138,7 +138,8 @@ def test_flat_category_navigation_and_planning(category_page):
     labels=page.locator('.js-plotly-plot').first.evaluate('el => Array.from(el.data[0].labels)')
     assert 'Example chips' in labels
     assert page.get_by_role('radiogroup',name='Allocation view',exact=True).count() == 0
-    assert all(f'Invented investment {i}' in labels for i in range(3))
+    assert 'Invented investment 2' in labels
+    assert 'Invented investment 0' not in labels and 'Invented investment 1' not in labels
     choose(page,'Category','Example sleeve › Example chips')
     assert table.locator('tbody tr').count()==2
     page.streamlit_reruns.click(page,page.get_by_role('button',name='Up one level',exact=True))
@@ -349,3 +350,30 @@ def test_context_target_dialog_navigation_and_save(category_page):
     saved = load_exposure_targets(workspace,load_allocation(workspace/'allocation.yaml'))[0]
     assert saved.composition['group'] == .6 and saved.members['sleeve']['p3'] == .4
     assert not page.get_by_test_id('stException').count()
+
+
+def test_parent_chart_toggle_persists_and_preserves_selected_group(category_page):
+    page, workspace = category_page
+    select_tab(page, 'Rebalance')
+    select_tab(page, 'Targets')
+    choose(page, 'Allocation category', 'Example sleeve › Example chips')
+    page.get_by_text('Manage categories', exact=True).click()
+    toggle = page.get_by_text('Show members individually in parent charts', exact=True)
+    page.streamlit_reruns.click(page, toggle)
+    select_tab(page, 'Overview')
+    chart = page.locator('.js-plotly-plot').first
+    for scope in ('Portfolio', 'Example sleeve', 'Example sleeve › Example chips'):
+        choose(page, 'Category', scope)
+        labels = chart.evaluate('el => Array.from(el.data[0].labels)')
+        assert 'Invented investment 0' in labels and 'Invented investment 1' in labels
+        assert ('Example chips' in labels) == scope.endswith('Example chips')
+    choose(page, 'Category', 'Portfolio')
+    from test_ux_browser import click_slice
+    chart.get_by_role('button', name='Fullscreen', exact=True).click()
+    playwright.expect(chart.get_by_role('button', name='Close fullscreen', exact=True)).to_be_visible()
+    click_slice(page, 'Invented investment 0')
+    page.wait_for_function("document.querySelector('.js-plotly-plot')?.data[0]?.labels[0] === 'Example chips'")
+    click_slice(page, 'Invented investment 0')
+    playwright.expect(page.get_by_role('dialog')).to_contain_text('Invented investment 0')
+    from portfolio_app.portfolio.allocation import load_allocation
+    assert load_allocation(workspace / 'allocation.yaml').buckets[1].show_chart_members

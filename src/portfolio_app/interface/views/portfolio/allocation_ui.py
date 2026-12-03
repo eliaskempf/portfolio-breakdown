@@ -198,9 +198,10 @@ def _config_from_rows(rows, config):
         if parent not in {'Portfolio', *labels}:
             raise DataError('Choose an existing parent category.')
         key = text(row['ID']) or uuid4().hex
-        previous = next((b for b in config.buckets if b.id == key), Bucket(key, name))
+        target = None if pd.isna(row['Target (% of parent)']) else float(row['Target (% of parent)']) / 100
+        previous = next((b for b in config.buckets if b.id == key), Bucket(key, name, target=target))
         buckets.append(replace(previous, name=name, parent=labels.get(parent, ''),
-            target=None if pd.isna(row['Target (% of parent)']) else float(row['Target (% of parent)']) / 100,
+            target=target,
             sell_protected=False if pd.isna(row['Protect from selling']) else bool(row['Protect from selling'])))
     return Allocation(tuple(buckets), config.version)
 
@@ -325,8 +326,24 @@ def render_allocation_editor(path: Path, snapshot, config):
             render_member_editor(path, snapshot, config, stamp, scope)
             return
         if task == 'Edit categories':
+            if node and node.parent:
+                chart_key = f'category_chart_members_{scope}_{stamp}'
+                def save_chart_setting():
+                    updated = replace(node, show_chart_members=st.session_state[chart_key])
+                    buckets = tuple(updated if item.id == scope else item for item in config.buckets)
+                    try:
+                        save_allocation(config_path, replace(config, buckets=buckets), snapshot.holdings, stamp)
+                    except (DataError, OSError, ValueError) as exc:
+                        st.session_state[chart_key] = node.show_chart_members
+                        st.error(str(exc))
+                st.toggle('Show members individually in parent charts', value=node.show_chart_members,
+                          key=chart_key, on_change=save_chart_setting,
+                          help='Show the investments or subcategories in this group when viewing an ancestor’s allocation chart.')
             render_create_category(path, snapshot, config, stamp)
-            category_key = f'targets_categories_{stamp}_{snapshot.revision}'
+            # Saving a chart preference must keep unsaved hierarchy edits available.
+            structure = [(b.id, b.name, b.parent, b.target, b.sell_protected) for b in config.buckets]
+            editor_revision = sha256(repr((config_path, config.version, structure)).encode()).hexdigest()
+            category_key = f'targets_categories_{editor_revision}_{snapshot.revision}'
             rows = _bucket_editor(config, category_key, snapshot.holdings)
             save, discard, _ = st.columns([1, 1, 3])
             discard.button('Discard changes', help='Restore the saved values and discard this editor’s changes.', key=category_key + '_discard', on_click=_discard_draft, args=(category_key,))
