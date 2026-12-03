@@ -17,7 +17,7 @@ def launch_editor(path, action='Add position', *, manual=False):
     ).run()
     position_action(app, action)
     if manual and action == 'Add position':
-        by_label(app.button, 'Enter manually').click().run()
+        by_label(app.button, 'No match? Enter investment details').click().run()
     return app
 
 
@@ -153,13 +153,16 @@ def test_empty_or_failed_search_clears_old_results_and_keeps_manual_form(monkeyp
         search(app, "Nvidia")
         search(app, query)
         assert not any(item.label.startswith("Select ") for item in app.button)
-        assert by_label(app.button, "Enter manually") is not None
-    by_label(app.button, "Enter manually").click().run()
+        assert "leave it blank" in by_label(app.button, "No match? Enter investment details").help
+    by_label(app.button, "No match? Enter investment details").click().run()
+    ticker = by_label(app.text_input, "Ticker")
+    assert ticker.value == "" and not ticker.disabled and "quantity unit" in ticker.help
     by_label(app.text_input, "Instrument name").set_value("Manual example")
     by_label(app.text_input, "Quantity held (total)").set_value("0").run()
     by_label(app.button, "Save position").click().run()
     assert not app.exception
-    assert (tmp_path / "holdings.csv").exists()
+    holding = load_holdings(tmp_path / "holdings.csv").iloc[0]
+    assert holding["name"] == "Manual example" and holding.ticker == ""
 
 
 def test_search_cache_filter_and_stale_selection(monkeypatch, tmp_path):
@@ -229,3 +232,36 @@ def test_crypto_search_offers_eur_and_fills_crypto_form(monkeypatch, tmp_path, s
     assert by_label(app.text_input, "ISIN (optional)").value == ""
     assert by_label(app.selectbox, "Instrument type").value == "crypto"
     assert by_label(app.selectbox, "Underlying exposure").value == "non_equity"
+
+
+def test_crypto_pair_currency_guides_lookup_and_selection_notice(monkeypatch, tmp_path):
+    provider = stub_search(monkeypatch)
+    pairs = [Instrument('SYNTH-' + unit, 'Invented token', 'Synthetic venue', 'CRYPTOCURRENCY')
+             for unit in ('EUR', 'USD')]
+    monkeypatch.setattr(provider, 'search', lambda self, query: pairs)
+    app = launch_editor(tmp_path / 'holdings.csv')
+    app.session_state['reporting_currency'] = 'USD'
+    by_label(app.radio, 'Search for').set_value('Crypto').run()
+    search(app, 'SYNTH')
+    assert [button.label for button in app.button if button.label.startswith('Select ')] == [
+        'Select SYNTH-USD', 'Select SYNTH-EUR']
+    by_label(app.button, 'Select SYNTH-USD').click().run()
+    assert app.session_state['position_edit_search_notice'] == 'Price source: SYNTH-USD · Synthetic venue · USD.'
+
+
+def test_selected_quote_with_a_different_isin_preserves_the_draft(monkeypatch, tmp_path):
+    provider = stub_search(monkeypatch)
+    candidate = Instrument('SYNTH', 'Invented security')
+    monkeypatch.setattr(provider, 'search', lambda self, query: [candidate])
+    monkeypatch.setattr(provider, 'details', lambda self, item:
+                        Instrument(item.ticker, item.name, isin='US0378331005'))
+    path = tmp_path / 'holdings.csv'
+    app = launch_editor(path)
+    by_label(app.text_input, 'Quantity held (total)').set_value('3').run()
+    search(app, 'DE0005933931')
+    by_label(app.button, 'Select SYNTH').click().run()
+    assert not app.exception
+    assert any('SYNTH has ISIN US0378331005, which differs from DE0005933931' in w.value for w in app.warning)
+    assert 'position_edit_search_applied' not in app.session_state
+    assert by_label(app.text_input, 'Quantity held (total)').value == '3'
+    assert not path.exists()

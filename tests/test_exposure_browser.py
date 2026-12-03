@@ -25,16 +25,97 @@ def exposure_page(ux_page):
 
 def test_exposure_view_remains_selected_and_search_matches_its_scope(exposure_page):
     page, _ = exposure_page
-    companies = page.get_by_role('radio', name='Companies', exact=True)
-    companies.click()
+    assets = page.get_by_role('radio', name='Assets', exact=True)
+    filters = page.get_by_role('button', name='Filters', exact=True)
+    companies = page.get_by_role('checkbox', name='Companies only', exact=True)
+    playwright.expect(assets).to_be_checked()
+    playwright.expect(page.get_by_role('radio', name='Companies', exact=True)).to_have_count(0)
+    filters.click()
+    playwright.expect(companies).not_to_be_checked()
+    page.get_by_text('Companies only', exact=True).click()
     playwright.expect(companies).to_be_checked()
-    companies.click()
-    playwright.expect(companies).to_be_checked()
+    page.keyboard.press('Escape')
+    playwright.expect(page.get_by_text('Companies only · Funded ownership', exact=False)).to_be_visible()
     page.get_by_role('radio', name='Themes & sectors', exact=True).click()
     search = page.get_by_role('textbox', name='Search exposure', exact=True)
     playwright.expect(search).to_be_disabled()
-    page.get_by_role('radio', name='Assets', exact=True).click()
+    filters.click()
+    playwright.expect(companies).to_have_count(0)
+    page.keyboard.press('Escape')
+    assets.click()
     playwright.expect(search).to_be_enabled()
+    filters.click()
+    playwright.expect(companies).to_be_checked()
+    page.get_by_role('button', name='Clear filters', exact=True).click()
+    playwright.expect(companies).not_to_be_checked()
+    page.keyboard.press('Escape')
+    playwright.expect(page.get_by_role('table', name='Exposure assets', exact=True)).to_be_visible()
+
+
+def test_company_search_by_ticker_keeps_direct_and_fund_sources(exposure_page):
+    page, directory = exposure_page
+    holdings = directory / 'holdings.csv'
+    lines = holdings.read_text().splitlines()
+    holdings.write_text('\n'.join([lines[0] + ',instrument_type,isin', lines[1] + ',etf,',
+        lines[2] + ',etf,', lines[3] + ',equity,ZZ0000000002']) + '\n')
+    (directory / 'etfs' / 'invented.csv').write_text(
+        'constituent_id,name,ticker,isin,weight,instrument_type\n'
+        'c,Invented Satellite,EXAMPLE-ALT,ZZ0000000002,0.5,equity\n')
+    page.reload()
+    select_tab(page, 'Exposure')
+    search = page.get_by_role('textbox', name='Search exposure')
+    search.fill('SYNTH-C')
+    search.press('Enter')
+    page.get_by_role('button', name='Filters', exact=True).click()
+    page.get_by_text('Companies only', exact=True).click()
+    page.keyboard.press('Escape')
+    results = page.locator('.st-key-exposure_results')
+    table = results.get_by_role('table', name='Company exposure', exact=True)
+    row = table.get_by_role('row').filter(has_text='Invented Satellite').first
+    playwright.expect(row).to_contain_text('2 positions')
+    row.get_by_role('button', name='Show sources for Invented Satellite').click()
+    preview = table.get_by_role('region', name='Sources for Invented Satellite')
+    for label, amount, share in [('Invented Global', '€100.00', '55.56% of this exposure'),
+                                 ('Direct · Invented Satellite', '€80.00', '44.44% of this exposure')]:
+        source = preview.get_by_role('listitem').filter(has_text=label)
+        playwright.expect(source).to_contain_text(amount)
+        playwright.expect(source).to_contain_text(share)
+    row.get_by_role('button', name='Details for Invented Satellite').click()
+    dialog = page.get_by_role('dialog', name='Company sources')
+    playwright.expect(dialog.get_by_role('heading', name='Invented Satellite')).to_be_visible()
+    playwright.expect(dialog.get_by_test_id('stDataFrame').locator('canvas table tbody')).to_contain_text('ETF-derived')
+    dialog.get_by_role('button', name='Close company sources').click()
+    playwright.expect(dialog).to_have_count(0)
+    page.get_by_text('Company exposure by source', exact=True).click()
+    sources = results.get_by_test_id('stDataFrame').last.locator('canvas table tbody')
+    for term in ('example-alt', 'ZZ0000000002'):
+        search.fill(term)
+        search.press('Enter')
+        settle(page)
+        playwright.expect(row).to_contain_text('Invented Satellite')
+        playwright.expect(sources).to_contain_text('ETF-derived')
+        playwright.expect(sources).to_contain_text('Direct')
+        cells = row.locator('td').all_text_contents()
+        assert cells[1] == '180.00'
+        assert cells[-2:] == ['80.00', '100.00']
+    playwright.expect(results.get_by_text('Company coverage & identity', exact=True)).to_have_count(0)
+    playwright.expect(results.get_by_text('Holdings without a company breakdown', exact=True)).to_be_visible()
+    page.get_by_role('button', name='Data & settings', exact=True).click()
+    page.get_by_text('Show tickers', exact=True).click()
+    page.keyboard.press('Escape')
+    playwright.expect(table.get_by_role('columnheader', name='Tickers', exact=True)).to_be_visible()
+    page.get_by_role('button', name='Data & settings', exact=True).click()
+    page.get_by_text('Show largest exposures chart', exact=True).click()
+    page.keyboard.press('Escape')
+    chart = results.locator('.js-plotly-plot')
+    playwright.expect(chart).to_be_visible()
+    assert chart.evaluate('plot => Array.from(plot.data[0].y)') == ['Invented Satellite']
+    tickers = row.locator('td').nth(1)
+    playwright.expect(tickers).to_contain_text('EXAMPLE-ALT')
+    playwright.expect(tickers).to_contain_text('SYNTH-C')
+    search.fill('SYNTH-A')
+    search.press('Enter')
+    playwright.expect(page.get_by_text('No companies match this search.', exact=True)).to_be_visible()
 
 
 @pytest.mark.parametrize('ux_page', ['count_app_runs'], indirect=True)

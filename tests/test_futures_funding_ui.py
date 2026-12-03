@@ -30,7 +30,7 @@ def synthetic_funding_workspace(directory):
 
 def enter_study(app):
     by_label(app.number_input, 'Total study reserve (€)').set_value(1000.).run()
-    by_label(app.number_input, 'Baseline cash target or loss buffer (€)').set_value(700.).run()
+    by_label(app.number_input, 'Baseline broker cash target (€)').set_value(700.).run()
     by_label(app.text_input, 'Candidate broker targets (€; comma-separated)').set_value('400, 600').run()
     by_label(app.selectbox, 'Start spacing (observations)').set_value(21).run()
     return app
@@ -49,9 +49,12 @@ def test_default_setup_run_inspect_stale_save_and_no_portfolio_mutation(tmp_path
     assert not app.exception and not app.error
     assert len(app.get('plotly_chart')) == 3
     assert any('overlapping windows' in item.value for item in app.caption)
+    by_label(app.selectbox, 'Baseline policy').set_value('buffer').run()
+    assert by_label(app.number_input, 'Baseline loss buffer (€)').value == 700.
     by_label(app.button, 'Save funding study settings').click().run()
     (study, source), _ = load_funding_settings(sandbox)
     assert study.reserve == 1000 and len(study.candidates) == 2
+    assert (study.baseline.mode, study.baseline.amount) == ('buffer', 700.)
     by_label(app.get('button_group'), 'Futures analysis').set_value('Stress & history').run()
     assert not app.exception and not app.error
     assert len(app.get('plotly_chart')) == 2
@@ -70,6 +73,7 @@ def test_default_setup_run_inspect_stale_save_and_no_portfolio_mutation(tmp_path
         assert (sandbox/name).read_bytes() == content
     restarted = launch(sandbox)
     assert by_label(restarted.number_input, 'Total study reserve (€)').value == 1000
+    assert by_label(restarted.number_input, 'Baseline loss buffer (€)').value == 700.
     assert not restarted.exception
 
 

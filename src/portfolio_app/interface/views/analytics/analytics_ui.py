@@ -47,6 +47,9 @@ def display_value(metric, key):
     return f'{value:,.2f}' + (f' {metric.unit}' if metric.unit not in {'ratio', ''} else '')
 
 
+BENCHMARK_REQUIRED = f'Enter a benchmark ticker in Options. Use {DEFAULT_BENCHMARK} for MSCI ACWI Net Return.'
+
+
 def risk_settings(key):
     benchmark = st.text_input('Benchmark ticker', DEFAULT_BENCHMARK, help='MSCI:892400:NETR selects the MSCI ACWI net-return index in the reporting currency. Alternatively enter a quote ticker. This does not add a holding.', key=key + '_benchmark').strip().upper()
     years = st.selectbox('History window', [1, 3, 5], help='Historical period used to estimate returns and risk; insufficient data remains visible.', index=1,
@@ -65,8 +68,17 @@ def render_sources(snapshots):
                 'Retrieved': snapshot.fetched_at or 'Dated metadata',
                 'Status': snapshot.status, 'Note': metric.note or snapshot.note})
     if records:
-        st.dataframe(pd.DataFrame(records), hide_index=True, width='stretch',
-                     column_config={'Source': st.column_config.LinkColumn('Source')})
+        table = pd.DataFrame(records)
+        links = table.Source.str.startswith(('https://', 'http://'), na=False)
+        columns = {}
+        if links.any():
+            link_column = 'Source'
+            if (table.Source.fillna('').ne('') & ~links).any():
+                link_column = 'Source link'
+                table.insert(table.columns.get_loc('Source') + 1, link_column, table.Source.where(links))
+                table.loc[links, 'Source'] = ''
+            columns[link_column] = st.column_config.LinkColumn(link_column)
+        st.dataframe(table, hide_index=True, width='stretch', column_config=columns)
     st.caption('Missing values are unavailable, not zero. Company ratios and fund-reported ratios use different definitions. '
                'Issuer fee observations are dated; use the position’s Key metrics view to update an annual fee.')
 

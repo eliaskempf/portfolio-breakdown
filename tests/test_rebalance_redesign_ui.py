@@ -129,10 +129,15 @@ def test_category_add_discard_delete_and_block_in_use(workspace):
 def test_target_reassignment_remains_visible_in_draft_and_discard_restores(workspace):
     original = (workspace / 'holdings.csv').read_bytes()
     app = launch(workspace, tab='Rebalance', subtab='Targets')
-    app.session_state['targets_assignments_open'] = True
+    assert not any(widget.label == 'Save categories' for widget in app.button)
+    app.session_state['targets_structure_open'] = True
     app.run()
+    by_label(app.get('button_group'), 'Category management').set_value('Move positions').run()
     by_label(app.selectbox, 'Position category').set_value('active').run()
     edit(app, 'targets_positions_', {0: {'Category': 'Core category'}})
+    by_label(app.get('button_group'), 'Category management').set_value('Edit categories').run()
+    assert not any(widget.label == 'Save assignments' for widget in app.button)
+    by_label(app.get('button_group'), 'Category management').set_value('Move positions').run()
     by_label(app.selectbox, 'Position category').set_value('core').run()
     rows = next(item.value for item in app.dataframe if 'within_bucket_target' in item.value)
     assert rows.name.tolist() == ['Invented Asset', 'Invented Asset']
@@ -201,3 +206,65 @@ def test_category_plan_respects_ancestor_protection_with_unrelated_missing_price
     assert {item.label: item.value for item in app.metric} == before
     impact = next(item.value for item in app.dataframe if 'Category' in item.value and 'Gap (pp)' in item.value)
     assert impact['After %'].isna().all()
+
+
+@pytest.mark.parametrize('mixed', [False, True])
+def test_plan_repairs_nested_target_split_and_resumes(workspace, mixed):
+    path = workspace / 'allocation.yaml'
+    config = yaml.safe_load(path.read_text())
+    for row in config['buckets']:
+        row['parent'] = 'parent'
+    if mixed:
+        holdings = workspace / 'holdings.csv'
+        holdings.write_text(holdings.read_text().replace('First,core,1','First,parent,0'))
+    config['buckets'][0]['target'] = None
+    config['buckets'].insert(0, dict(id='parent', name='Invented group', target=1.))
+    path.write_text(yaml.safe_dump(config))
+
+    app = launch(workspace, tab='Rebalance', subtab='Plan')
+    by_label(app.number_input, 'Contribution (EUR)').set_value(125.).run()
+    by_label(app.button, 'Calculate plan').click().run()
+    assert any('Invented group' in error.value and '100%' in error.value for error in app.error)
+    by_label(app.button, 'Review targets').click().run()
+    assert by_label(app.selectbox, 'Allocation category').value == 'parent'
+    before = path.read_bytes()
+    app.button(key='targets_edit_capital').click().run()
+    app.button(key='overview_target_cancel').click().run()
+    assert path.read_bytes() == before
+    app.button(key='targets_edit_capital').click().run()
+    key = next(k for k in app.session_state.to_dict() if k.startswith('overview_target_editor_'))
+    grid = next(item.value for item in app.dataframe if 'identity' in item.value and 'core' in item.value.identity.values)
+    idx = grid.index[grid.identity == 'core'][0]
+    app.session_state[key] = dict(edited_rows={idx:{'Target':50.}},added_rows=[],deleted_rows=[])
+    app.button(key='overview_target_save').click().run()
+    assert not app.error and not app.exception
+    activate(app, 'Rebalance', 'Plan')
+    assert by_label(app.number_input, 'Contribution (EUR)').value == 125.
+    by_label(app.button, 'Calculate plan').click().run()
+    assert not app.error and not app.exception
+    assert not list_frame(app, 'Suggested trades').empty
+
+
+def test_flat_portfolio_target_repair_reopens_planning_without_migration(workspace):
+    (workspace / 'allocation.yaml').unlink()
+    holdings = workspace / 'holdings.csv'
+    holdings.write_text(
+        'position_key,id,name,ticker,shares,target_allocation\n'
+        'first,a,Invented First,SYN-A,2,1\n'
+        'second,b,Invented Second,SYN-B,1,\n')
+    app = launch(workspace, tab='Rebalance', subtab='Plan')
+    assert any('Portfolio · Set a target for every position' in notice.value for notice in app.info)
+    by_label(app.button, 'Review targets').click().run()
+    app.button(key='targets_edit_capital').click().run()
+    key = next(k for k in app.session_state.to_dict() if k.startswith('overview_target_editor_'))
+    grid = next(item.value for item in app.dataframe if 'identity' in item.value)
+    row = grid.index[grid.identity == 'second'][0]
+    app.session_state[key] = dict(edited_rows={row: {'Target': 0.}}, added_rows=[], deleted_rows=[])
+    app.button(key='overview_target_save').click().run()
+    assert not app.error and not app.exception
+    activate(app, 'Rebalance', 'Plan')
+    assert not (workspace / 'allocation.yaml').exists()
+    assert read_snapshot(holdings).holdings.target_allocation.tolist() == [1., 0.]
+    assert not any(b.label == 'Review targets' for b in app.button)
+    by_label(app.button, 'Calculate plan').click().run()
+    assert not app.error and not app.exception

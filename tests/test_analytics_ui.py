@@ -21,6 +21,30 @@ def no_live_analytics(monkeypatch):
     assert not calls, 'A demo UI attempted live analytics access'
 
 
+@pytest.mark.parametrize('sources,link_column', [
+    (['Synthetic demo'], None),
+    (['https://example.com/issuer', ''], 'Source'),
+    (['https://example.com/issuer', 'Printed statement'], 'Source link'),
+])
+def test_metric_sources_link_only_web_addresses(monkeypatch, sources, link_column):
+    from portfolio_app.analytics.fundamentals import Fundamentals, Metric
+    from portfolio_app.interface.views.analytics import analytics_ui
+
+    frames = []
+    monkeypatch.setattr(analytics_ui.st, 'dataframe', lambda frame, **options: frames.append((frame, options)))
+    monkeypatch.setattr(analytics_ui.st, 'caption', lambda message: None)
+    snapshots = {source: Fundamentals('INVENTED', metrics={'trailing_pe': Metric(12, source=source)})
+                 for source in sources}
+    analytics_ui.render_sources(snapshots)
+    frame, options = frames[0]
+    assert set(options['column_config']) == ({link_column} if link_column else set())
+    if link_column == 'Source link':
+        assert frame.Source.tolist() == ['', 'Printed statement']
+        assert frame[link_column].dropna().tolist() == ['https://example.com/issuer']
+    else:
+        assert frame.Source.tolist() == sources
+
+
 def test_position_presets_details_and_risk(sample_data_dir):
     app = launch(sample_data_dir)
     activate(app, 'Positions')
@@ -56,6 +80,9 @@ def test_position_presets_details_and_risk(sample_data_dir):
     by_label(app.get('button_group'), 'Position view').set_value('Income & fees').run()
     by_label(app.get('button_group'), 'Position view').set_value('Valuation').run()
     assert by_label(app.multiselect, 'Visible metrics').value == ['forward_pe']
+    reopened = launch(sample_data_dir, tab='Positions')
+    by_label(reopened.get('button_group'), 'Position view').set_value('Valuation').run()
+    assert by_label(reopened.multiselect, 'Visible metrics').value == ['forward_pe']
 
 
 def test_portfolio_analytics_uses_overview_scope_and_risk(sample_data_dir):
@@ -266,3 +293,39 @@ render_portfolio_analytics(holdings, Path({str(tmp_path)!r}), [])
         app.session_state['analytics_risk_refresh'].result.result(timeout=8)
         app.run()
     assert not app.exception and calls == ['SYNTH', benchmark, 'SYNTH']
+
+@pytest.mark.parametrize('positions', [True, False])
+def test_cleared_risk_benchmark_shows_recovery_and_skips_calculation(sample_data_dir, monkeypatch, positions):
+    from portfolio_app.interface.views.analytics import portfolio_analytics_ui, position_metrics_ui
+    from portfolio_app.analytics.risk import DEFAULT_BENCHMARK
+
+    app = launch(sample_data_dir, tab='Positions' if positions else 'Overview')
+    if positions:
+        by_label(app.get('button_group'), 'Position view').set_value('Risk').run()
+    else:
+        by_label(app.get('button_group'), 'Overview view').set_value('Analytics').run()
+        by_label(app.button, 'Calculate risk').click().run()
+    by_label(app.selectbox, 'History window').set_value(1).run()
+    module = position_metrics_ui if positions else portfolio_analytics_ui
+    calls = []
+    calculate = module.view_risk
+
+    def counted(*args, **kwargs):
+        calls.append(args[3])
+        return calculate(*args, **kwargs)
+
+    monkeypatch.setattr(module, 'view_risk', counted)
+    by_label(app.text_input, 'Benchmark ticker').set_value('  ').run()
+    assert by_label(app.text_input, 'Benchmark ticker').value == '  '
+    assert by_label(app.button, 'Refresh risk').disabled
+    assert not any(metric.label == 'Beta' for metric in app.metric)
+    assert not app.exception and not calls
+    assert any('Enter a benchmark ticker in Options' in item.value and DEFAULT_BENCHMARK in item.value
+               for item in app.caption)
+    assert not any('Calculate to view risk' in item.value for item in app.caption)
+    by_label(app.text_input, 'Benchmark ticker').set_value('synth-index').run()
+    assert not app.exception and calls == ['SYNTH-INDEX']
+    assert not any('Enter a benchmark ticker in Options' in item.value for item in app.caption)
+    by_label(app.text_input, 'Benchmark ticker').set_value(DEFAULT_BENCHMARK).run()
+    assert calls == ['SYNTH-INDEX', DEFAULT_BENCHMARK] and not app.exception
+    assert by_label(app.selectbox, 'History window').value == 1

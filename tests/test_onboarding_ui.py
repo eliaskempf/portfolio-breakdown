@@ -36,7 +36,7 @@ def test_welcome_demo_and_manual_save_are_isolated(tmp_path):
     assert app.session_state['main_tabs'] == 'Positions'
     by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
     assert not app.exception
-    by_label(app.button, 'Enter manually').click().run()
+    by_label(app.button, 'No match? Enter investment details').click().run()
     by_label(app.text_input, 'Instrument name').set_value('Invented first position')
     by_label(app.text_input, 'Quantity held (total)').set_value(str(2.)).run()
     by_label(app.button, 'Save position').click().run()

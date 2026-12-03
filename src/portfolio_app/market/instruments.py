@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 import yfinance as yf
 
 from portfolio_app.interface.shared.display_names import display_name
+from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.listing_quality import quote_issue
 
 
@@ -62,6 +63,7 @@ CATALOG = (
     Instrument("ANET", "Arista Networks", "NYSE", isin="US0404132054", currency="USD"),
 )
 CATALOG_BY_TICKER = {listing.ticker: listing for listing in CATALOG}
+_CATALOG_ORDER = {listing.ticker: index for index, listing in enumerate(CATALOG)}
 
 
 def normalized_query(query: str) -> str:
@@ -96,19 +98,63 @@ def merge_search_results(query: str, local: list[Instrument], remote: list[Instr
     return sorted(by_ticker.values(), key=lambda item: item.ticker != exact)[:24]
 
 
-def result_groups(results: list[Instrument]) -> list[dict]:
+def listing_currency(listing: Instrument) -> str:
+    if listing.currency:
+        return listing.currency
+    if listing.kind == 'CRYPTOCURRENCY' and '-' in listing.ticker:
+        return listing.ticker.rsplit('-', 1)[1]
+    return ''
+
+
+def preferred_listing(listings, *, query='', selected_ticker='', held_tickers=(), currency='') -> Instrument | None:
+    """Pick a price source among listings already identified as the same security."""
+    available = {item.ticker: item for item in listings if not quote_issue(item.ticker)}
+    if not available:
+        return None
+    exact = normalized_query(query).upper()
+    if exact in available:
+        return available[exact]
+    if selected_ticker in available:
+        return available[selected_ticker]
+    held = available.keys() & held_tickers
+    if len(held) == 1:
+        return available[held.pop()]
+
+    def rank(item):
+        unit = quote_unit(listing_currency(item))[0].upper()
+        # Catalog order is stable across provider result order changes. It is
+        # only a tie-breaker, not an estimate of liquidity or execution venue.
+        return (not unit or unit != currency, unit != 'USD', not unit,
+                _CATALOG_ORDER.get(item.ticker, len(CATALOG)), item.ticker)
+
+    return min(available.values(), key=rank)
+
+
+def result_groups(results: list[Instrument], *, query='', selected_ticker='', held_tickers=(), currency='') -> list[dict]:
     groups = {}
     seen = set()
     for item in results:
-        if item.ticker in seen:
+        if item.ticker in seen or quote_issue(item.ticker):
             continue
         seen.add(item.ticker)
-        key = valid_isin(item.isin) or item.ticker
-        if key not in groups:
-            groups[key] = {"name": display_name(item.name), "kind": {"ETF": "ETF", "ETC": "ETC", "CRYPTOCURRENCY": "Crypto"}.get(item.kind, "Equity"),
-                           "isin": item.isin, "ucits": "UCITS" in item.name.upper(), "listings": []}
-        groups[key]["listings"].append({"ticker": item.ticker, "exchange": item.exchange or "Exchange unavailable", "currency": item.currency})
-    return list(groups.values())[:10]
+        isin = valid_isin(item.isin)
+        key = (item.kind, 'isin', isin) if isin else (item.kind, 'ticker', item.ticker)
+        groups.setdefault(key, []).append(item)
+
+    cards = []
+    held = {str(ticker).strip().upper() for ticker in held_tickers}
+    for items in list(groups.values())[:10]:
+        item = items[0]
+        suggested = preferred_listing(items, query=query, selected_ticker=selected_ticker, held_tickers=held, currency=currency)
+        cards.append({
+            'name': display_name(item.name),
+            'kind': {'ETF': 'ETF', 'ETC': 'ETC', 'CRYPTOCURRENCY': 'Crypto'}.get(item.kind, 'Equity'),
+            'isin': valid_isin(item.isin), 'ucits': 'UCITS' in item.name.upper(),
+            'suggested_ticker': suggested.ticker,
+            'listings': [{'ticker': listing.ticker, 'exchange': listing.exchange or 'Exchange unavailable',
+                          'currency': listing_currency(listing)} for listing in items],
+        })
+    return cards
 
 
 def valid_isin(value: object) -> str:
@@ -201,9 +247,11 @@ class InstrumentSearch:
             if local:
                 return local
             raise
-        # An exact ISIN search associates the returned listing with that identifier.
+        # Search can return loosely related securities. Only an identifier from
+        # the listing's own metadata can place it in an ISIN group.
         if isin := valid_isin(query):
-            results = [replace(result, isin=isin) for result in results]
+            results = [item for item in results if not item.isin or item.isin == isin]
+            results.sort(key=lambda item: item.isin != isin)
         return merge_search_results(query, local, results)
 
     def details(self, listing: Instrument) -> Instrument:
@@ -229,7 +277,8 @@ class InstrumentSearch:
                 # Require a reverse lookup to this exact exchange-qualified symbol;
                 # never substitute an ordinary share for an ADR or another ETF.
                 for candidate in candidates[:3]:
-                    if any(item.ticker == listing.ticker for item in self.search(candidate)):
+                    if any(item.ticker == listing.ticker and item.isin in ('', candidate)
+                           for item in self.search(candidate)):
                         return replace(result, isin=candidate)
             except Exception:
                 break

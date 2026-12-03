@@ -1,7 +1,7 @@
 """Read-only end-of-day portfolio statements from applied history and dated marks."""
 from collections import defaultdict, OrderedDict
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from portfolio_app.performance.gain_accounting import GainSummary, summarize_known_gain
@@ -40,6 +40,35 @@ class PortfolioSnapshot:
     time_weighted: float | None
     return_reasons: tuple[str, ...]
     estimated_return: bool
+
+
+@dataclass(frozen=True)
+class DailyChange:
+    previous_date: str
+    previous_close: AmountResult
+    value_change: Decimal | None
+    net_flows: Decimal | None
+    investment_result: Decimal | None
+    flow_reasons: tuple[str, ...]
+    estimated: bool
+
+
+def daily_change(calculation: HistoryCalculation, scope: HistoryScope, view: PortfolioSnapshot) -> DailyChange:
+    """Compare two calendar-day closes using the ledger's classified external flows."""
+    start = (date.fromisoformat(view.stamp) - timedelta(days=1)).isoformat()
+    previous = calculation.value(scope, start, view.currency)
+    difference = None
+    if previous.amount is not None and view.value.amount is not None:
+        difference = view.value.amount - previous.amount
+
+    # Yesterday's closing equity already includes any first-day account funding.
+    flows, missing = calculation.dated_flows(scope, view.currency).interval(start, view.stamp, include_account_start=False)
+    reasons = tuple(dict.fromkeys((*calculation.coverage(scope, start, view.stamp), *missing)))
+    net = None if reasons else sum((flow.amount for flow in flows), Decimal(0))
+    result = difference - net if difference is not None and net is not None else None
+    estimated = any(flow.estimated for flow in flows) or calculation.estimated_account_payments(
+        scope, start, view.stamp, include_account_start=False)
+    return DailyChange(start, previous, difference, net, result, reasons, estimated)
 
 
 def portfolio_snapshot(calculation: HistoryCalculation, scope: HistoryScope, stamp: str,

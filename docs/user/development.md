@@ -159,7 +159,7 @@ explicit choice per position for the session, separately from the editor draft;
 clear these preferences when switching workspaces. Switching history type keeps
 the dialog and selector stable and replaces only the result beneath them.
 Position details keep one shared summary row above the chart selector: Position
-value with supported personal gain, Invested capital, and Annualized return.
+value with supported personal gain, Invested capital, and Annualized return · all history.
 These figures retain their current/all-history basis across tabs, chart types,
 periods and pointer movement. Dated value, capital, total gain and TWR remain in
 chart tooltips; position charts do not rewrite headline cards. Return on cost and
@@ -489,7 +489,7 @@ development requirements. These notes contain no working portfolio data.
 - Valuation and income follow risk. Direct-stock P/E excludes ETFs and
   nonpositive ratios. Fund fees and cash distribution yields do include eligible
   ETFs. Concentration and underlying company exposure are separate views of risk.
-- Positions has Holdings, Valuation, Income & fees, and Risk views. Optional
+- Positions has Holdings, Valuation, Yield & fund fees, and Risk views. Optional
   columns and settings live in Options. Selecting a row opens its existing
   details dialog; Key metrics contains fundamentals, definitions, provenance,
   and a private fund-fee editor. Holdings does not request analytics data.
@@ -752,7 +752,8 @@ precedence over the app default.
 
 The collection experiment compares the shipped default with forced collection
 in the same binary. Automatic garbage collection stays active in both trials.
-Each process makes five visits to the Companies grid and 80 Overview switches. Results include click-to-paint and settled times,
+Each process makes five visits to the **Companies only** ranking under
+**Exposure → Assets → Filters** and 80 Overview switches. Results include click-to-paint and settled times,
 chart digests, collection counts and five samples of server resident memory.
 Memory samples come from the Streamlit server PID after cleanup. Compare resident
 memory within each OS because working-set accounting differs by platform.
@@ -817,7 +818,8 @@ uses mixed-history on push. It also runs a separate native pair with the
 multi-account profile. That profile holds each of the 24 ETFs in four invented
 accounts alongside 24 direct shares. Its 120 positions have 3,000 purchases and
 87,720 price observations. Each listing has the same price history across its
-accounts. This additional pair opens Assets once and Companies twice, then
+accounts. This additional pair opens Assets once, enables **Companies only**
+twice from Filters, then
 repeats the Themes & sectors comparison with the same four-account scope. It
 checks the source disclosure for all 65,624 ownership contributions and compares
 every displayed sector label and value across binaries. It repeats the sector

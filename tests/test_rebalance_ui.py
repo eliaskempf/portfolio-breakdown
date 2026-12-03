@@ -42,6 +42,7 @@ def test_modes_tradeoff_selection_and_stale_plan_invalidation(rebalance_data):
     by_label(app.number_input, "Allowed deviation (pp)").set_value(0).run()
     calculate(app)
     assert metrics(app)["Trades"] == "3"
+    assert any("proposed allocation meets all target ranges" in msg.value for msg in app.success)
     assert metrics(app)["New money"] == "€0.00"
     by_label(app.selectbox, "Rebalancing mode").set_value(MODES[1]).run()
     assert "Trades" not in metrics(app)
@@ -57,6 +58,7 @@ def test_modes_tradeoff_selection_and_stale_plan_invalidation(rebalance_data):
     by_label(app.selectbox, "Plan to inspect").set_value(0).run()
     assert metrics(app)["Trades"] == "1"
     assert metrics(app)["Deviation outside ranges"] == "50.000 pp"
+    assert any("proposed allocation falls outside some target ranges" in msg.value for msg in app.info)
     by_label(app.number_input, "New money (EUR)").set_value(110).run()
     assert "Trades" not in metrics(app)
     assert (rebalance_data / "holdings.csv").read_bytes() == before

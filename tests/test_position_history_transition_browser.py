@@ -91,7 +91,7 @@ render_position_dialog(root/'holdings.csv',read_snapshot(root/'holdings.csv'),{}
                 sample();
             }''')
             expected_summary = metrics.all_text_contents()
-            assert dialog.get_by_test_id('stMetricLabel').all_text_contents() == ['Position value', 'Invested capital', 'Annualized return']
+            assert dialog.get_by_test_id('stMetricLabel').all_text_contents() == ['Position value', 'Invested capital', 'Annualized return · all history']
             chart = dialog.locator('.js-plotly-plot')
             assert chart.evaluate('e=>e.layout.meta.historyInspection.metrics.length') == 0
             chart.scroll_into_view_if_needed()

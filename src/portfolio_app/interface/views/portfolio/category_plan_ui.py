@@ -9,9 +9,9 @@ from portfolio_app.portfolio.category_rebalancing import category_plan
 from portfolio_app.portfolio.rebalancing import fixed_cash, RebalanceError
 from portfolio_app.portfolio.rebalance_tables import position_labels
 from portfolio_app.portfolio.strategic import bucket_positions, category_labels
-from portfolio_app.interface.views.portfolio.rebalance_results_ui import render_summary, render_trades, render_impact, show_table
+from portfolio_app.interface.views.portfolio.rebalance_results_ui import planned_range_status, render_summary, render_trades, render_impact, show_table
 from portfolio_app.interface.views.portfolio.rebalance_ui import MODES
-from portfolio_app.interface.shared.planning_ui import cash_plan_summary, planning_positions
+from portfolio_app.interface.shared.planning_ui import cash_plan_summary, planning_positions, show_plan_error
 from portfolio_app.interface.shared.view_state import persistent_editor
 
 
@@ -42,14 +42,14 @@ def render_category_plan(valued, config, scope):
                 plan = category_plan(positions, config, scope, **options)
             st.session_state['rebalance_category_rebalance_result'] = (fingerprint, plan)
         except RebalanceError as exc:
-            st.error(str(exc))
+            show_plan_error(exc, config)
     cached = st.session_state.get('rebalance_category_rebalance_result')
     if cached is None or cached[0] != fingerprint:
         return
     plan = cached[1]
     table = plan.table.rename(columns={'name':'Investment', 'account':'Account'}).drop(columns=['position_id','id','ticker','portfolio'], errors='ignore')
     render_summary(table, plan.new_money, plan.unallocated_cash, minimum=kind == 'minimum')
-    st.caption('All target ranges satisfied.' if plan.within_bands else 'Some target ranges remain outside tolerance.')
+    st.caption(planned_range_status(plan.within_bands))
     render_trades(table)
     after = valued.copy()
     after['current_value_reporting'] += after.position_id.map(plan.table.set_index('position_id').Trade).fillna(0.)

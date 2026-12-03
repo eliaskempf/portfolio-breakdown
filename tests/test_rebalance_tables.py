@@ -38,8 +38,11 @@ def test_trade_table_hides_identities_retains_holds_and_uses_whole_scope(positio
     assert position_labels(positions, config)['b'] == 'Invented Asset · Second · Growth › Right'
 
 
-def test_budgets_distinguish_reserved_invested_and_cash(positions, config):
+@pytest.mark.parametrize('with_position_column', [False, True])
+def test_budgets_distinguish_reserved_invested_and_cash(positions, config, with_position_column):
     budgets = pd.DataFrame({'Bucket ID': ['left', 'right', 'reserve'], 'Budget': [10., 30., 0.]})
+    if with_position_column:
+        budgets['Position ID'] = ''  # Flexible routing can return entirely category-level budgets.
     trades = pd.DataFrame({'position_id': ['a', 'b'], 'Trade': [0., 25.]})
     result = category_budgets(budgets, trades, positions, config)
     assert 'Bucket ID' not in result

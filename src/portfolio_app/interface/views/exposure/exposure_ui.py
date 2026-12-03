@@ -50,8 +50,22 @@ from portfolio_app.interface.views.exposure.geography_ui import render_geography
 from portfolio_app.exposure.sector_classification import sector_classifications
 
 
+def _dimension_title(name):
+    if name == 'bucket_id':
+        return 'Portfolio category'
+    title = name.replace('_', ' ').title()
+    return f'{title} (position field)' if title.casefold() == 'portfolio category' else title
+
+
+def _category_label(value, labels):
+    if pd.isna(value) or value in ('', 'unassigned'):
+        return 'Unassigned'
+    return labels.get(value, f'Unknown category ({value})')
+
+
 def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_service, refresh=False, source_valued=None, performance_percent=False, allocation=None, fund_revision=None, on_toggle_gain=None, exposure_result=None, leverage_context=None, current_view=None):
     dimensions = metadata_dimensions(holdings)
+    category_paths = category_labels(allocation) if allocation else {}
     unified = exposure_result is not None
     if unified:
         from portfolio_app.exposure.exposure_workspace import analysis_sources, analysis_contributions
@@ -68,11 +82,15 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
     elif source_valued is not None:
         holdings = holdings.loc[holdings.position_id.isin(source_valued.position_id)]
     measure, field = 'Funded value', 'market_exposure_reporting'
+    if st.session_state.get('exposure_view') == 'Companies':
+        st.session_state['exposure_view'] = 'Assets'
+        st.session_state['exposure_companies_only'] = True
+    view = st.session_state.get('exposure_view') or 'Assets'
 
     with st.container(key='exposure_toolbar'):
         scope_col, search_col, breakdown_col, filter_col, settings_col = st.columns([2, 2, 1.4, 1, 1.4], vertical_alignment='bottom')
         with scope_col:
-            scope_labels = {'': 'Entire portfolio', **(category_labels(allocation) if allocation else {})}
+            scope_labels = {'': 'Entire portfolio', **category_paths}
             if allocation:
                 if holdings.bucket_id.eq('').any():
                     scope_labels['unassigned'] = 'Unassigned'
@@ -82,27 +100,38 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                 st.session_state['exposure_scope'] = ''
             scope = st.selectbox('Source scope', list(scope_labels), help='Choose the portfolio positions contributing to this exposure calculation.', format_func=scope_labels.get, key='exposure_scope')
         with search_col:
-            themes = st.session_state.get('exposure_view') == 'Themes & sectors'
-            query = st.text_input('Search exposure', disabled=themes, key='exposure_search',
-                help='Search Assets, Companies or Geography. Source filters apply to every view.',
-                placeholder='Asset, ticker or ISIN…' if st.session_state.get('exposure_view', 'Assets') == 'Assets' else 'Search…')
+            query = st.text_input('Search exposure', disabled=view == 'Themes & sectors', key='exposure_search',
+                help='Search by name, ticker or ISIN in Assets, or by location or asset in Geography.',
+                placeholder={'Assets': 'Asset, ticker or ISIN…',
+                             'Geography': 'Region, country, asset or ticker…'}.get(view, 'Search…'))
         with breakdown_col, st.container(key='tour_etf_breakdown'):
             lookthrough = render_etf_toggle(data_dir, futures=unified and holdings.instrument_type.eq('future').any())
         with filter_col:
-            filters = st.popover('Filters', help='Limit the holdings contributing to the exposure analysis.', width='stretch')
+            filters = st.popover('Filters', help='Choose which positions contribute and which assets to display.', width='stretch')
         with settings_col:
             settings_panel = (st.expander('Data & settings', expanded=True) if st.session_state.get('exposure_notification_sources') else
                 st.popover('Data & settings', help='Configure fund breakdowns, refresh sources and exposure-specific settings.', width='stretch'))
     # Place results before the settings content in the page's document order.
     summary_area = st.container(key='exposure_summary')
     results_area = st.container(key='exposure_results')
+    companies_only = False
+    excluded_buckets = []
+    if view == 'Assets':
+        with filters:
+            companies_only = st.checkbox('Companies only', key='exposure_companies_only',
+                help='Show direct shares and company holdings inside the selected funds, ranked by funded value.')
+            if companies_only:
+                company_filters = st.container()
     with settings_panel:
-        if unified:
+        if unified and companies_only:
+            st.caption('Analysis measure · Funded value', help='Company ownership includes direct shares and fund holdings. Futures notional is excluded.')
+        elif unified:
             if st.session_state.get('exposure_measure') == 'Funded holdings analysis':
                 st.session_state['exposure_measure'] = 'Funded value'
             measure = st.selectbox('Analysis measure', ['Market exposure', 'Funded value'], key='exposure_measure',
                 help='Market exposure includes signed futures notional. Funded value shows capital, cash and claims.')
-            basis = st.segmented_control('Exposure basis', ['Total market', 'Equity only'], required=True, default='Total market',
+            basis = st.segmented_control('Exposure basis', ['Total market', 'Equity only'], required=True,
+                default=None if st.session_state.get('exposure_market_basis') else 'Total market',
                 key='exposure_market_basis') if measure == 'Market exposure' else 'Total market'
             field = 'exposure_reporting' if basis == 'Equity only' else 'market_exposure_reporting'
         show_tickers = st.checkbox('Show tickers', help='Display quote tickers alongside investment names.', value=False, key='display_tickers')
@@ -157,7 +186,7 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
     with filters:
         with st.container():
             metadata = {}
-            narrowed_metadata = False
+            source_filters = []
             for dimension in dimensions:
                 choices = sorted(holdings[dimension].unique())
                 meta_key = f'filter_meta_{dimension}'
@@ -166,10 +195,12 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                     st.session_state[meta_key] = choices
                 st.session_state[meta_key+'_options'] = choices
                 metadata[dimension] = st.multiselect(
-                    dimension.replace("_", " ").title(), choices, help='Filter contributing positions by this saved classification.', default=choices,
-                    format_func=lambda value: value or "Unspecified", key=f"filter_meta_{dimension}",
+                    _dimension_title(dimension), choices, help='Filter contributing positions by this saved classification.', default=choices,
+                    format_func=(lambda value: _category_label(value, category_paths)) if dimension == "bucket_id" else (lambda value: value or "Unspecified"),
+                    key=f"filter_meta_{dimension}",
                 )
-                narrowed_metadata |= len(metadata[dimension]) < len(choices)
+                if len(metadata[dimension]) < len(choices):
+                    source_filters.append(_dimension_title(dimension))
             ids = list(holdings["id"].unique())
             labels = {row.id: (f"{instrument_name(row)} ({row.ticker or row.id.upper()})" if show_tickers else instrument_name(row)) for row in holdings.itertuples()}
             counts = Counter(labels.values())
@@ -188,6 +219,13 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
             selected_ids = st.multiselect("Holdings", ids, default=defaults, format_func=labels.get, key=filter_key,
                                          help="Enable Show tickers to distinguish exchange listings with the same name.")
             st.session_state["filter_holdings_selection"] = selected_ids
+            if len(selected_ids) < len(ids):
+                if len(ids) - len(selected_ids) <= 2:
+                    included = set(selected_ids)
+                    excluded = ', '.join(labels[asset] for asset in ids if asset not in included)
+                    source_filters.append(f'Excluded holdings: {excluded}')
+                else:
+                    source_filters.append(f'{len(ids) - len(selected_ids)} holdings excluded')
             taxonomy_filters = {}
             with st.expander("Taxonomy branch filters"):
                 st.caption("Include whole instruments matching any selected branch, before ETF expansion. Filters across taxonomies are combined.")
@@ -198,6 +236,7 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                     )
                     if selected:
                         taxonomy_filters[name] = selected
+                        source_filters.append(f'{name} branches')
     with filters:
         st.caption('Source filters apply before ETF expansion. Search filters the resulting assets without changing their percentage denominator.')
         def clear_filters():
@@ -206,15 +245,19 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                     del st.session_state[key]
             st.session_state['exposure_scope'] = ''
             st.session_state['exposure_search'] = ''
+            st.session_state['exposure_companies_only'] = False
+            st.session_state['exposure_stock_excluded'] = []
             st.session_state[filter_key] = ids
             st.session_state['filter_holdings_selection'] = ids
             for dimension in dimensions:
                 st.session_state[f'filter_meta_{dimension}'] = sorted(holdings[dimension].unique())
             for name in names:
                 st.session_state[f'filter_taxonomy_{name}'] = []
-        active_filters = scope or query or narrowed_metadata or len(selected_ids) < len(ids) or taxonomy_filters
-        st.button('Clear filters', disabled=not active_filters, help='Reset source scope, holdings, classifications and search.',
+        active_filters = scope or query or source_filters or companies_only
+        st.button('Clear filters', disabled=not active_filters, help='Reset the source scope, filters and search.',
                   on_click=clear_filters)
+    if source_filters:
+        summary_area.caption("Source filters · " + " · ".join(source_filters))
     if price_service is None:
         try:
             from portfolio_app.market.market_data import provider_cache
@@ -233,6 +276,14 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
     selection = select_sources(valued, classifications, metadata=metadata, asset_ids=selected_ids,
                                taxonomy_branches=taxonomy_filters, scope=scope, allocation=allocation)
     selected = selection.positions
+    if companies_only:
+        buckets = sorted(set(selected.bucket_id.dropna()) - {''}) if 'bucket_id' in selected else []
+        with company_filters:
+            excluded_buckets = st.multiselect('Exclude source categories', buckets,
+                format_func=lambda value: category_paths.get(value, value), key='exposure_stock_excluded',
+                help='Exclude positions in these categories before calculating company ownership.')
+        if excluded_buckets:
+            summary_area.caption('Excluded from company ownership · ' + ', '.join(category_paths.get(b, b) for b in excluded_buckets))
     total, selected_total = selection.total, selection.selected_total
     missing, all_missing = selection.missing, selection.all_missing
     if not unified:
@@ -297,18 +348,20 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
         else:
             # The merge-plan signature covers the full resolver universe and fund snapshots.
             # Selected valued rows additionally cover quote, currency, metadata and scope changes.
-            resolved_components = (cached_input('resolved_fund_components', identity_key, dict, immutable=True)
-                                   if lookthrough else None)
             contribution_key = (analytical_signature(selected, (), signature), lookthrough, tuple(f.isin for f in expanded_funds))
-            exposures = cached_input('analysis_contributions', contribution_key,
-                lambda: named_contributions(prepare_exposures(selected, expanded_funds, holdings, lookthrough=lookthrough,
-                                                             resolved_components=resolved_components)))
+            exposures = None
+            if not companies_only:
+                resolved_components = (cached_input('resolved_fund_components', identity_key, dict, immutable=True)
+                                       if lookthrough else None)
+                exposures = cached_input('analysis_contributions', contribution_key,
+                    lambda: named_contributions(prepare_exposures(selected, expanded_funds, holdings, lookthrough=lookthrough,
+                                                                 resolved_components=resolved_components)))
     except DataError as exc:
         st.error(str(exc))
         return valued
     effective_exposures = exposures
     saved_classifications = classifications
-    mode = results_area.segmented_control('Exposure view', ['Assets', 'Companies', 'Themes & sectors', 'Geography'], help='Choose the exposure analysis to display.', required=True, default='Assets', key='exposure_view')
+    mode = results_area.segmented_control('Exposure view', ['Assets', 'Themes & sectors', 'Geography'], help='Choose the exposure analysis to display.', required=True, default=None if st.session_state.get('exposure_view') else 'Assets', key='exposure_view')
     targets, performance = None, None
     if mode == 'Themes & sectors':
         if display_group is not None:
@@ -336,17 +389,18 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
     match_note = '* Estimated company match · Review or undo in Data & settings → Company merges' if lookthrough and any(group.enabled and group.basis == 'Estimated name match' for group in plan.groups) else ''
     complete = missing == 0
     equity = result.denominator if unified else None
-    display_exposures = effective_exposures if unified or not missing else complete_exposures(effective_exposures, selected)
+    display_exposures = effective_exposures if unified or not missing or companies_only else complete_exposures(effective_exposures, selected)
     with results_area:
-        if mode == 'Companies':
+        if mode == 'Assets' and companies_only:
             def current_companies():
-                return st.session_state.get('exposure_view') == 'Companies' and current_view()
+                return st.session_state.get('exposure_view') == 'Assets' and st.session_state.get('exposure_companies_only') and current_view()
             render_stock_exposure(selected, expanded_funds, data_dir, query=query, allocation=allocation,
+                                  excluded_buckets=excluded_buckets, show_chart=show_chart, show_tickers=show_tickers,
                                   current_view=current_companies if current_view else None,
                                   contribution_key=contribution_key, identities=identities)
         elif mode == 'Geography':
             with st.container(key='tour_geography'):
-                render_geography(display_exposures, load_geography(), contribution_key=contribution_key, complete=complete, query=query,
+                render_geography(display_exposures, load_geography(), selected, contribution_key=contribution_key, complete=complete, query=query,
                     equity=equity, measure=measure if unified else None)
             if match_note:
                 st.caption(match_note)
@@ -359,14 +413,15 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
         else:
             render_theme_view(exposures, selected, holdings, classifications, names, dimensions, targets, performance,
                               total, all_missing, selected_total, show_tickers, performance_percent,
-                              measure=measure if unified else None, equity=equity, complete=complete)
+                              measure=measure if unified else None, equity=equity, complete=complete, category_paths=category_paths)
             if match_note:
                 st.caption(match_note)
     if unified:
         from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_company_move
         if measure == 'Market exposure':
             render_company_move(result, exposures)
-        provenance = st.expander('Exposure provenance & unresolved coverage', key='exposure_provenance_open', on_change='rerun')
+        provenance_area = settings_panel if companies_only else st
+        provenance = provenance_area.expander('Exposure provenance & unresolved coverage', key='exposure_provenance_open', on_change='rerun')
         if provenance.open:
             with provenance:
                 fields = {'source_position_id': 'Source', 'asset_name': 'Asset', 'value': measure_label,
@@ -399,11 +454,14 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
 
 
 def render_theme_view(exposures, selected, holdings, classifications, names, dimensions, targets, performance,
-                      total, all_missing, selected_total, show_tickers, performance_percent, *, measure=None, equity=None, complete=True):
+                      total, all_missing, selected_total, show_tickers, performance_percent, *, category_paths, measure=None, equity=None, complete=True):
     market = measure == 'Market exposure'
+    metadata_titles = {_dimension_title(name).casefold() for name in dimensions}
+    taxonomy_titles = {name: name.replace('_', ' ').title() for name in names}
     options = [('selected_labels', 'Selected labels'),
-               *[(f'taxonomy:{name}', name.replace('_', ' ').title()) for name in names],
-               *[(f'metadata:{name}', name.replace('_', ' ').title()) for name in dimensions],
+               *[(f'taxonomy:{name}', f'{title} (classification)' if title.casefold() in metadata_titles else title)
+                 for name, title in taxonomy_titles.items()],
+               *[(f'metadata:{name}', _dimension_title(name)) for name in dimensions],
                ('holding', 'Investment')]
     view_col, root_col, options_col = st.columns([2, 3, 1.4], vertical_alignment='bottom')
     view = view_col.selectbox('Group by', [key for key, _ in options], help='Choose the taxonomy or dimension used to combine exposures.', format_func=dict(options).get, key='exposure_group')
@@ -425,7 +483,9 @@ def render_theme_view(exposures, selected, holdings, classifications, names, dim
         with chart_settings:
             max_depth = max((len(path) - len(root) for path in roots if path[:len(root)] == root), default=0)
             depth = st.selectbox('View depth', [None, *range(1, max_depth + 1)], help='Number of hierarchy levels displayed beneath the current root.', format_func=lambda value: 'Full tree' if value is None else f'{value} level(s) below root', key=f'depth_{taxonomy}_{root}')
-            include_holdings = st.checkbox('Show holdings beneath labels', help='Include individual holdings as leaves beneath classification labels.', key='exposure_control_holdings')
+            include_holdings = st.checkbox('Show individual assets beneath labels',
+                help='Show the assets contributing to each label, including ETF constituents when fund breakdown is enabled.',
+                key='exposure_control_holdings')
             show_paths = st.checkbox('Show classification paths', help='Show the taxonomy breadcrumb for each category.', key='exposure_control_paths')
     if view != 'selected_labels':
         with chart_settings:
@@ -438,19 +498,25 @@ def render_theme_view(exposures, selected, holdings, classifications, names, dim
                                 performance=performance, performance_percent=performance_percent, measure=measure, equity=equity, complete=complete,
                                 ticker_holdings=holdings if show_tickers else None)
     else:
-        if view.startswith("taxonomy:"):
-            nodes = aggregate(chart_exposures, classifications, taxonomy=taxonomy, root=root, depth=depth, include_holdings=include_holdings and chart_type not in {"Bar", "Pie"})
-        else:
-            nodes = aggregate_dimension(exposures, "holding" if view == "holding" else view.removeprefix("metadata:"), show_tickers=show_tickers)
-            nodes.loc[nodes["parent_id"] == "", "label"] = "Selected holdings"
-        nodes = sort_allocation_nodes(nodes)
+        def display_nodes(rows):
+            if view.startswith('taxonomy:'):
+                nodes = aggregate(rows, classifications, taxonomy=taxonomy, root=root, depth=depth,
+                                  include_holdings=include_holdings and chart_type not in {'Bar', 'Pie'})
+            else:
+                dimension = 'holding' if view == 'holding' else view.removeprefix('metadata:')
+                nodes = aggregate_dimension(rows, dimension, show_tickers=show_tickers)
+                nodes.loc[nodes.parent_id.eq(''), 'label'] = 'Selected holdings'
+                if dimension == 'bucket_id':
+                    leaves = nodes.depth.eq(1)
+                    nodes.loc[leaves, 'label'] = nodes.loc[leaves, 'label'].map(lambda value: _category_label(value, category_paths))
+                    nodes['path'] = [(label,) if path else () for label, path in zip(nodes.label, nodes.path)]
+            return sort_allocation_nodes(nodes)
+
+        nodes = display_nodes(chart_exposures)
         chart_nodes = nodes
         if not complete:
             known = chart_exposures.assign(value=chart_exposures.value.fillna(0.))
-            chart_nodes = (aggregate(known, classifications, taxonomy=taxonomy, root=root, depth=depth,
-                include_holdings=include_holdings and chart_type not in {'Bar', 'Pie'}) if view.startswith('taxonomy:')
-                else aggregate_dimension(known, 'holding' if view == 'holding' else view.removeprefix('metadata:'), show_tickers=show_tickers))
-            chart_nodes = sort_allocation_nodes(chart_nodes)
+            chart_nodes = display_nodes(known)
         with st.container(key='exposure_theme_results'):
             chart_area, table_area = st.columns([1, 1.3], gap='large', vertical_alignment='center')
         if nodes.empty:
@@ -554,14 +620,22 @@ def render_source_positions(selected, valued, names, classifications, show_ticke
         columns += ['holdings_confirmed_on']
     if 'quantity_unit' in table and table.quantity_unit.ne('').any():
         columns += ['quantity_unit']
+    manual = table.price_status.eq('manual')
     if st.checkbox("Show price details", key="exposure_show_price_details", help="Quote timestamps, FX status and valuation notes"):
+        if manual.any():
+            saved_dates = table.get('manual_price_date')
+            table.loc[manual, 'price_observed_at'] = saved_dates.loc[manual] if saved_dates is not None else ''
         columns += ["price_status", "price_observed_at", "price_age_hours", "fx_status", "fx_observed_at", "fx_age_hours", "valuation_note"]
+    if 'bucket_id' in dimensions:
+        paths = category_labels(allocation) if allocation else {}
+        table['bucket_id'] = table.bucket_id.map(lambda value: _category_label(value, paths))
     st.dataframe(change_columns(table[columns], percent=["Performance"] if performance_percent else [], points=["Gap (pp)"]), hide_index=True, width="stretch", height="content", column_config={
-        "id": None, "name": "Investment", "ticker": "Ticker" if show_tickers else None, "shares": st.column_config.NumberColumn('Quantity', help='Number of held units, including fractional quantities.', format='%.10f'),
+        "bucket_id": "Portfolio category", "id": None, "name": "Investment", "ticker": "Ticker" if show_tickers else None, "shares": st.column_config.NumberColumn('Quantity', help='Number of held units, including fractional quantities.', format='%.10f'),
         'Current bucket %': st.column_config.NumberColumn('Current (% of category)', help='Current position value divided by the current value of its category.', format='%.2f %%'),
         'Target bucket %': st.column_config.NumberColumn('Target (% of category)', help='Desired share of this position’s assigned category.', format='%.2f %%'),
         'holdings_confirmed_on': 'Holdings last confirmed', 'quantity_unit': 'Quantity unit',
         "quote_currency": "Currency", "fx_to_reporting": None,
+        "price_observed_at": "Price observation date",
         "current_value_reporting": st.column_config.NumberColumn("Current value", help='Current quantity multiplied by its price and converted to the portfolio currency where available.', format=money_format()),
         "portfolio_weight": st.column_config.NumberColumn("Selected weight (%)", help='Share of the currently selected exposure, normalized within that selection.', format="%.2f %%"),
         "target_allocation": st.column_config.NumberColumn("Target allocation (% of whole portfolio)", help='Desired position value as a share of the entire portfolio.', format="%.2f %%"),
@@ -572,4 +646,10 @@ def render_source_positions(selected, valued, names, classifications, show_ticke
         "performance_note": st.column_config.TextColumn("Performance details", help='Reasons performance is incomplete or undefined, such as missing purchase cost or currency.'),
     } | {f"classification:{name}": (badge_column("Labels", taxonomy_colors(classifications, name)) if name == "labels" else
                                     "AI theme" if name == "ai" else name.replace("_", " ").title()) for name in names} | performance_column_config(percent=performance_percent))
-    st.caption("Latest available daily close · Prices may be delayed")
+    if manual.any():
+        note = 'Manual valuations use their saved unit price and date.'
+        if (~manual & table.price_observed_at.ne('')).any():
+            note += ' Provider prices use the latest available close and may be delayed.'
+        st.caption(note)
+    else:
+        st.caption("Latest available daily close · Prices may be delayed")

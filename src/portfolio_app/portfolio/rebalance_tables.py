@@ -61,8 +61,8 @@ def category_budgets(budgets, trades, positions, config):
     spent = trades.assign(category=trades.position_id.map(categories)).groupby('category')['Trade'].sum()
     rows['Category'] = rows['Bucket ID'].map(category_labels(config))
     rows['Invested'] = rows['Bucket ID'].map(spent).fillna(0.)
-    if 'Position ID' in rows:
-        direct = rows['Position ID'].ne('')
+    direct = rows.get('Position ID', pd.Series(dtype=str)).ne('')
+    if direct.any():
         labels = positions.set_index('position_id')['name']
         rows.loc[direct, 'Category'] = rows.loc[direct, 'Position ID'].map(labels)
         delta = trades.set_index('position_id')['Trade']

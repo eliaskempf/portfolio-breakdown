@@ -162,15 +162,9 @@ def render_exposure_targets(directory, config, result, *, active_basis):
             return
     from portfolio_app.interface.views.portfolio.target_dialog import request_target_edit, render_target_dialog
     if saved:
-        policy_label = 'Active policy' if active_basis == 'exposure' else 'Saved policy'
-        st.caption(f'{policy_label} · {saved.universe} exposure · {saved.multiple:g}× whole-portfolio net equity')
+        st.caption(f'{saved.universe.capitalize()} exposure · {saved.multiple:g}× whole-portfolio net equity')
         labels = {'': 'Portfolio', **category_labels(config)}
         scope = st.selectbox('Target hierarchy', list(labels), format_func=labels.get, key='exposure_control_target_hierarchy')
-        if valid:
-            edit_scope = '' if saved.policy == 'overlay_only' else scope
-            st.button('Edit targets', icon=':material/edit:', key='targets_edit_exposure',
-                      on_click=request_target_edit, args=(directory,config,edit_scope),
-                      kwargs={'market':True, 'exposure_result':result, 'policy_settings':True})
         try:
             gaps = exposure_gaps(result, saved, config, parent=scope)
             st.dataframe(gaps.drop(columns=['Bucket ID','Owner ID','Position ID'], errors='ignore'), hide_index=True, width='stretch',
@@ -180,9 +174,15 @@ def render_exposure_targets(directory, config, result, *, active_basis):
                     'Composition gap (pp)':st.column_config.NumberColumn(help='Desired minus current share of total exposure, in percentage points.')})
         except DataError as exc:
             st.warning(str(exc))
+        if valid:
+            overlay = saved.policy == 'overlay_only'
+            st.button('Edit targets', icon=':material/edit:', key='targets_edit_exposure',
+                      help='Change the total exposure multiple for the whole portfolio.' if overlay else None,
+                      on_click=request_target_edit, args=(directory, config, '' if overlay else scope),
+                      kwargs={'market': True, 'exposure_result': result, 'policy_settings': True})
     else:
-        st.info('Exposure targets are unset. Existing capital targets are unchanged.')
-    with st.expander('Policy settings', expanded=not saved or not valid):
+        st.info('Exposure targets are unset.')
+    with st.expander('Configure exposure targets', expanded=not saved or not valid):
         labels = category_labels(config)
         universe = st.selectbox('Target exposure universe', ['equity', 'market'], index=['equity', 'market'].index(saved.universe) if saved else 1,
             format_func=lambda value: {'equity': 'Equity only', 'market': 'Total market (including physical assets and crypto)'}[value], key='exposure_control_universe_' + str(revision))
@@ -204,22 +204,20 @@ def render_exposure_targets(directory, config, result, *, active_basis):
             st.button('Edit whole-portfolio leaf shares', on_click=request_target_edit, args=(directory,config,''),
                       kwargs={'market':True,'exposure_result':result,'policy_settings':True,'whole_leaf_split':True},
                       help='Set absolute shares of portfolio exposure, including branches with a zero current target.')
+        if saved and active_basis == 'exposure':
+            st.caption('To remove these targets, first switch the plan to category targets under Change planning policy.')
+        elif saved and confirm_removal('Clear exposure targets', scope=(directory, 'exposure targets', revision),
+                             keep='Keep exposure targets',
+                             consequence='Clearing removes the saved exposure policy, including its total multiple and target weights.'):
+            try:
+                if load_leverage_settings(directory)[0].active_basis == 'exposure':
+                    raise DataError('Activate the capital policy before clearing the active exposure policy.')
+                save_exposure_targets(directory, None, config, revision)
+            except (DataError, OSError) as exc:
+                st.error(str(exc))
+            else:
+                st.rerun()
     render_target_dialog(directory)
-    if saved is None:
-        return
-    if active_basis == 'exposure':
-        st.caption('To clear these targets, select Capital allocation under Active planning basis and save the policy.')
-    elif confirm_removal('Clear exposure targets', scope=(directory, 'exposure targets', revision),
-                         keep='Keep exposure targets',
-                         consequence='Clearing removes the saved exposure policy, including its total multiple and target weights.'):
-        try:
-            if load_leverage_settings(directory)[0].active_basis == 'exposure':
-                raise DataError('Activate the capital policy before clearing the active exposure policy.')
-            save_exposure_targets(directory, None, config, revision)
-        except (DataError, OSError) as exc:
-            st.error(str(exc))
-        else:
-            st.rerun()
 
 
 def _category_exposure_targets(directory, config, saved, revision, universe, weights, labels, converting, valid):
@@ -267,26 +265,47 @@ def _category_exposure_targets(directory, config, saved, revision, universe, wei
             st.rerun()
 
 
-def render_leverage_editor(directory, valued, *, future=None):
-    with st.expander('Recorded liabilities & leveraged funds'):
-        from portfolio_app.interface.views.studies.liabilities_ui import render_liabilities
+def render_leverage_editor(directory, valued, *, future=None, include_liabilities=True):
+    label = 'Recorded liabilities & leveraged funds' if include_liabilities else 'Leveraged fund settings'
+    section = st.expander(label, key='targets_leverage_records', on_change='rerun')
+    if section.open:
+        st.session_state['targets_leverage_records_loaded'] = True
+    # Keep an opened form mounted so collapsing it preserves unsubmitted edits.
+    if not st.session_state.get('targets_leverage_records_loaded'):
+        return
+    with section:
         from portfolio_app.interface.views.funds.leveraged_funds_ui import render_leveraged_funds
-        render_liabilities(directory, future=future)
+        if include_liabilities:
+            from portfolio_app.interface.views.studies.liabilities_ui import render_liabilities
+            render_liabilities(directory, future=future)
         render_leveraged_funds(directory, valued)
 
 
-def render_policy_settings(directory, settings, config, *, future=None, planning=False):
+def target_policy_labels(config):
+    return {'capital': 'Category targets' if config and config.buckets else 'Position targets',
+            'exposure': 'Exposure targets'}
+
+
+def render_policy_settings(directory, config, *, future=None, planning=False):
     from dataclasses import replace
+    if planning:
+        panel = st.expander('Active target policy', expanded=True)
+    else:
+        panel = st.popover('Change planning policy', key='targets_change_policy', on_change='rerun',
+                           help='Choose which targets drive the plan or enable leverage settings.')
+        if not panel.open:
+            return
     settings, revision = load_leverage_settings(directory, future=future)
-    with st.expander('Active target policy' if planning else 'Leverage & target policy', expanded=planning):
+    with panel:
         with st.form(('planning_policy_form_' if planning else 'targets_policy_form_') + str(revision)):
             required = requires_leverage(settings, future)
-            enabled = st.checkbox('Enable leverage', value=settings.enabled, disabled=required or planning)
+            enabled = st.checkbox('Enable leverage', value=settings.enabled, disabled=required or planning,
+                                  help='Enable separate targets for market or equity exposure, including leveraged holdings.')
             if required and not planning:
                 st.caption('Existing futures, liabilities or fund factors require leverage controls.')
-            basis = st.selectbox('Active planning basis', ['capital', 'exposure'], index=['capital', 'exposure'].index(settings.active_basis),
-                                 format_func=lambda value: 'Capital allocation' if value == 'capital' else 'Market / equity exposure') if settings.enabled else 'capital'
-            st.caption('Changing chart measure or editing the optional policy does not change this active basis.')
+            policies = target_policy_labels(config)
+            basis = st.selectbox('Targets used by plan', list(policies), index=list(policies).index(settings.active_basis),
+                                 format_func=policies.get, help='Saving this choice sets which targets drive rebalancing.') if settings.enabled else 'capital'
             save = st.form_submit_button('Save active policy')
         if save:
             try:

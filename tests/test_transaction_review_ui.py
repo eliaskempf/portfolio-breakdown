@@ -509,3 +509,12 @@ def test_save_only_keep_decisions_with_other_rows_deselected(tmp_path):
     assert len(journal.kept_imports) == 1 and journal.securities == saved.securities
     assert any(c.value == 'Kept current · 1' for c in app.caption)
     assert not (tmp_path/'holdings.csv').exists()
+
+
+def test_versioned_csv_review_displays_the_supplied_event_reference(tmp_path):
+    content = (b'schema_version,source_id,event_id,timestamp_utc,event_type,account_id,asset_id,quantity,gross_amount,currency,fee_amount\n'
+               b'1,Sample depot,TICKET-8,2024-01-03T10:00:00Z,buy,Demo,TEST,4,50,GBP,0\n')
+    app = launch(tmp_path, content)
+    assert not app.exception
+    preview = next(table.value for table in app.dataframe if 'CSV reference' in table.value.columns)
+    assert preview['CSV reference'].tolist() == ['TICKET-8']

@@ -58,7 +58,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     st.session_state['active_workspace_selection'] = context
     data_dir = chosen.directory
     icon = icon_path('favicon.svg')
-    st.set_page_config(page_title="Portfolio breakdown", layout="wide", page_icon=str(icon) if icon else None)
+    st.set_page_config(page_title="Portfolio Breakdown", layout="wide", page_icon=str(icon) if icon else None)
     apply_style()
     from portfolio_app.interface.shared.chart_inspection import install_chart_inspection
     install_chart_inspection()
@@ -360,7 +360,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     if positions.open:
         with positions:
             render_position_editor(data_dir / 'holdings.csv', snapshot, funds, demo=offline_demo, embedded=True,
-                                   allocation=allocation, valued=display_valued.loc[display_valued.shares.ne(0)].copy() if hide_empty else display_valued,
+                                   allocation=allocation, valued=display_valued, hide_empty=hide_empty,
                                    account_valued=valued, percent=percent, defer_dialog=True, journal=journal, has_accounts=broker_workspace, account_state=account_state)
     def open_valued_position(position_id, *, editing=False):
         from portfolio_app.ledger.bank_accounts import bank_detail_position
@@ -428,7 +428,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                                               edit_position=lambda position_id: open_valued_position(position_id, editing=True),
                                               analytics=lambda selected, scope, scoped_future, scoped: render_portfolio_analytics(
                                                   investment_risk_positions(selected, valued) if actual_active else selected, data_dir, funds, demo=offline_demo, scope=scope, future=scoped_future,
-                                                  portfolio_result=overview_exposure if actual_active or sandbox or leverage.liabilities else None,
+                                                  allocation=overview_config, portfolio_result=overview_exposure if actual_active or sandbox or leverage.liabilities else None,
                                                   portfolio_net_equity=(overview_exposure.net_equity if overview_exposure is not None else
                                                       valued.loc[valued.shares.gt(0), 'current_value_reporting'].sum(skipna=False)), scoped=scoped,
                                                   current_view=current_analytics if view_sources and not supplied_prices else None))
@@ -473,29 +473,33 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
             if targets_tab.open:
                 with targets_tab:
                     from portfolio_app.interface.views.portfolio.allocation_ui import render_allocation_editor
-                    from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_policy_settings
-                    if leverage_supported:
-                        render_policy_settings(data_dir, leverage, allocation, future=actual_future)
-                    else:
-                        st.caption('Leverage settings currently require EUR reporting.')
+                    from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_policy_settings, target_policy_labels
+                    policies = target_policy_labels(allocation)
+                    active_targets = policies[leverage.active_basis if leverage_supported else 'capital']
+                    with st.container(horizontal=True, vertical_alignment='center'):
+                        st.caption(f'Your plan uses {active_targets.lower()}.')
+                        if leverage_supported:
+                            render_policy_settings(data_dir, allocation, future=actual_future)
                     if st.session_state.get('exposure_target_mode') == 'Capital targets':
                         st.session_state['exposure_target_mode'] = 'Category targets'
-                    target_mode = st.segmented_control('Target measure', ['Category targets', 'Exposure targets'], required=True, default='Exposure targets' if leverage.active_basis == 'exposure' else 'Category targets', key='exposure_target_mode') if (leverage.enabled or broker_workspace) and leverage_supported else 'Category targets'
+                    target_mode = 'Category targets'
+                    if (leverage.enabled or broker_workspace) and leverage_supported:
+                        target_mode = st.segmented_control('Targets to edit', ['Category targets', 'Exposure targets'],
+                            format_func=lambda value: policies['capital'] if value == 'Category targets' else value, required=True,
+                            default='Exposure targets' if leverage.active_basis == 'exposure' else 'Category targets',
+                            key='exposure_target_mode', help='Choose which saved targets to view and edit. Change planning policy selects which targets the plan uses.')
                     if target_mode == 'Exposure targets':
                         render_exposure_targets(data_dir, allocation, exposure_result, active_basis=leverage.active_basis)
                     else:
                         render_allocation_editor(data_dir / 'holdings.csv', snapshot, allocation)
                     if (leverage.enabled or broker_workspace) and leverage_supported:
-                        if not broker_workspace and reporting_currency == 'EUR':
-                            render_leverage_editor(data_dir, valued, future=actual_future)
-                        else:
-                            from portfolio_app.interface.views.funds.leveraged_funds_ui import render_leveraged_funds
-                            render_leveraged_funds(data_dir, valued)
+                        render_leverage_editor(data_dir, valued, future=actual_future,
+                            include_liabilities=not broker_workspace and reporting_currency == 'EUR')
             if plan_tab.open:
                 with plan_tab:
                     if (leverage.enabled or broker_workspace) and leverage_supported:
                         from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_policy_settings
-                        render_policy_settings(data_dir, leverage, allocation, future=actual_future, planning=True)
+                        render_policy_settings(data_dir, allocation, future=actual_future, planning=True)
                     try:
                         if (leverage.enabled or broker_workspace) and leverage_supported and leverage.active_basis == 'exposure':
                             from portfolio_app.interface.views.exposure.exposure_plan_ui import render_exposure_plan
@@ -510,7 +514,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                                 st.caption('Capital plan · Recorded holdings only; excludes dedicated futures strategy cash. Notional is not spendable cash.')
                             render_scoped_rebalancing(capital_plan_positions(valued) if actual_active else valued, allocation)
                         else:
-                            render_rebalancing(capital_plan_positions(valued) if actual_active else valued)
+                            render_rebalancing(capital_plan_positions(valued) if actual_active else valued, target_scope='')
                     except RebalanceError as exc:
                         st.error(str(exc))
     if background_prices or market_coordinator.channel_state(market_workspace, 'valuation') != (market_revision, False):

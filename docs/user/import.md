@@ -43,7 +43,9 @@ Accepted fields are saved locally with revision checking and private backups.
 ## Connect a live listing later {#live-listings}
 
 Open **Positions → More actions → Connect live prices**, select the imported instrument, search
-for a listing, and verify the ISIN and exchange. Existing ISINs must match.
+for a listing, and review the proposed price source. The picker can preselect a
+matching ISIN or ticker. You can choose a different listing before confirming.
+Existing ISINs must match.
 Missing results do not invalidate the saved position. WKN-only or ISIN-only
 holdings can remain unpriced until a suitable listing is available.
 
@@ -108,6 +110,13 @@ The template has seven columns:
 | `amount` | Trade consideration excluding fees, income value, external transfer value, or starting acquisition cost. Blank means unknown. |
 | `currency` | Currency of the amount. |
 
+When a file repeats a reference with identical transaction details, the review
+shows the first CSV row and each skipped copy under **Repeated CSV rows skipped**.
+Give separate trades their own references, including fills with the same date,
+quantity and price. Different details or a mix of supplied and omitted order
+for one reference block the upload. Check the indicated
+rows against the broker record and upload the corrected file.
+
 Optional columns are `fee`, `fee_currency`, `fee_asset`, `received_asset`,
 `received_quantity`, `acquisition_cost`, `acquisition_currency`, `order`,
 `estimated` and `note`. Exchange rows need the received asset and quantity.
@@ -164,6 +173,13 @@ and you choose the final apply action. There is no separate completeness declara
 Estimates stay labelled, and missing prices or amounts still limit their dependent
 metrics. Application replaces the managed balance; it does not add the same
 trades to the existing snapshot again.
+
+The **CSV reference** in the upload review and saved imports comes from your file.
+For versioned CSVs it shows the transaction’s supplied `event_id`.
+In **Saved imports**, the Import picker shows the date range and can identify
+a versioned source by its supplied name. Other sources use numbered labels.
+After import, **Transactions → Transaction details** shows the same reference,
+including after an edit to the transaction.
 
 After import, use the normal **Transactions** list to edit or remove entries,
 regardless of whether they came from CSV, PDF or manual entry. Exchanges, transfers

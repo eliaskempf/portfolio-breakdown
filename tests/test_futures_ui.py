@@ -310,7 +310,7 @@ def test_ecb_spread_is_shared_saved_and_available_without_implied_history(tmp_pa
     assert any('financing 1.25%' in item.value for item in restarted.caption)
 
 
-def test_all_futures_views_share_live_assumptions_without_saving(tmp_path):
+def test_live_assumptions_follow_views_and_shock_saves_only_collateral_settings(tmp_path):
     import json
     from portfolio_app.studies.futures_workspace import save_sandbox
     from portfolio_app.studies.futures_history_data import HISTORY_FILE
@@ -340,11 +340,44 @@ def test_all_futures_views_share_live_assumptions_without_saving(tmp_path):
     open_analysis(app, 'Price scenarios')
     assert not app.exception
     assert by_label(app.number_input, 'Starting cash (€)').value == 14000
+    assert not any(n.label == 'Commission per contract per side (€)' for n in app.number_input)
+    assert not any(r.label == 'Financing source' for r in app.radio)
+    assert not any(n.label == 'Base portfolio beta (assumption)' for n in app.number_input)
+    by_label(app.radio, 'Scenario').set_value('Global market; both respond to assumed beta').run()
+    by_label(app.number_input, 'Futures beta (assumption)').set_value(0.5).run()
+    by_label(app.slider, 'Market move from current price (%)').set_value(-10.).run()
+    expected = -0.05 * load_sandbox(sandbox)[0].notional
+    assert by_label(app.metric, 'Additional futures gain / loss').value == f'€{expected:,.2f}'
+    by_label(app.radio, 'Scenario').set_value('Futures only; base holdings stay flat').run()
+    assert not any(n.label == 'Futures beta (assumption)' for n in app.number_input)
+    by_label(app.slider, 'Market move from current price (%)').set_value(-9.).run()
+    activate(app, 'Overview')
+    activate(app, 'Futures')
+    assert by_label(app.slider, 'Market move from current price (%)').value == -9.
+    by_label(app.radio, 'Scenario').set_value('Global market; both respond to assumed beta').run()
+    assert by_label(app.number_input, 'Futures beta (assumption)').value == 0.5
+    by_label(app.button, 'Save mock position').click().run()
+    assert load_sandbox(sandbox)[0].futures_beta == 0.5
+    by_label(app.number_input, 'Starting cash (€)').set_value(2000.).run()
+    by_label(app.number_input, 'Margin requirement multiplier').set_value(1.5).run()
+    by_label(app.checkbox, 'Scale margin with contract value').uncheck().run()
+    from portfolio_app.studies.futures_workspace import load_comparison
+    original = load_comparison(sandbox)[0]
+    by_label(app.button, 'Save collateral assumptions').click().run()
+    assert not app.exception
+    saved = load_comparison(sandbox)[0]
+    assert (saved.comparison_capital, saved.margin_stress, saved.scale_margin) == (2000., 1.5, False)
+    position = load_sandbox(sandbox)[0]
+    shock_gain = position.notional * position.futures_beta * -0.09
+    shortfall = max(0., 1.5 * position.maintenance_margin - 2000. - (position.lifetime_gain + shock_gain))
+    assert by_label(app.metric, 'Illustrative collateral shortfall').value == f'€{shortfall:,.2f}'
+    assert saved.roll_fee_per_side == original.roll_fee_per_side
     open_analysis(app, 'Collateral & savings')
+    assert by_label(app.number_input, 'Starting cash (€)').value == 2000.
     by_label(app.radio, 'Holding strategy').set_value('Single-contract / custom horizon').run()
     assert not app.exception
     assert by_label(app.number_input, 'Commission per contract per side (€)').value == 4
-    assert by_label(app.number_input, 'Futures financing rate (% per year)').value == 1.8
+    assert by_label(app.number_input, 'Futures financing rate (% per year)').value == pytest.approx(1.8)
     assert any('financing 1.80%' in item.value for item in app.caption)
     assert any('Growth source: historical MSCI World EUR proxy' in item.value for item in app.caption)
 

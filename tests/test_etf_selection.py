@@ -90,15 +90,15 @@ def test_master_expands_all_and_per_fund_switch_preserves_totals_and_choices(mul
     assert path.read_bytes() == before
 
 
-def test_stock_view_respects_individual_fund_expansion(multi_fund_workspace):
+def test_companies_only_respects_individual_fund_expansion(multi_fund_workspace):
     app = launch(multi_fund_workspace)
     app.session_state['exposure_individual_funds_open'] = True
     app.run()
     by_label(app.toggle, 'Break down ETFs').set_value(True).run()
     by_label(app.toggle, 'Synthetic World').set_value(False).run()
-    by_label(app.get('button_group'), 'Exposure view').set_value('Companies').run()
+    by_label(app.checkbox, 'Companies only').check().run()
     assert not app.exception and not app.error
-    companies = next(item.value for item in app.dataframe if 'Company ID' in item.value and 'Total' in item.value)
+    companies = list_frame(app, 'Company exposure')
     assert companies['Total'].sum() == 125.
     app.session_state['company_unresolved'] = True
     app.run()
@@ -118,15 +118,16 @@ def test_company_search_reuses_ownership_until_positions_or_fund_weights_change(
     monkeypatch.setattr(stock_ui, 'stock_exposure', count)
 
     app = launch(multi_fund_workspace)
-    by_label(app.get('button_group'), 'Exposure view').set_value('Companies').run()
+    assert not calls
+    by_label(app.checkbox, 'Companies only').check().run()
 
     def visible_totals():
         assert not app.exception and not app.error
-        return next(item.value for item in app.dataframe if 'Company ID' in item.value)['Total'].tolist()
+        return list_frame(app, 'Company exposure')['Total'].tolist()
 
     assert visible_totals() == [175.]
     by_label(app.text_input, 'Search exposure').set_value('absent synthetic name').run()
-    assert visible_totals() == []
+    assert any(info.value == 'No companies match this search.' for info in app.info)
     by_label(app.text_input, 'Search exposure').set_value('alpha').run()
     assert visible_totals() == [175.]
     assert len(calls) == 1
@@ -139,6 +140,50 @@ def test_company_search_reuses_ownership_until_positions_or_fund_weights_change(
     by_label(app.multiselect, 'Holdings').set_value(['company', 'world']).run()
     assert visible_totals() == [120.]
     assert len(calls) == 3
+
+
+def test_company_search_keeps_source_rows_with_their_company(multi_fund_workspace):
+    with (multi_fund_workspace / 'etfs' / 'world.csv').open('a') as holdings:
+        holdings.write('invented-beta,Invented Beta,BETA,ZZ5555555555,0.2,equity\n')
+    app = launch(multi_fund_workspace)
+    by_label(app.checkbox, 'Companies only').check().run()
+    app.session_state['company_sources'] = True
+    app.session_state['company_unresolved'] = True
+    app.run()
+
+    def sources():
+        return next(item.value for item in app.dataframe if 'Origin' in item.value)
+
+    def unresolved():
+        return next(item.value for item in app.dataframe if 'Exposure' in item.value and 'Status' in item.value)
+
+    assert set(sources().Company) == {'Invented Alpha', 'Invented Beta'}
+    coverage = unresolved()
+    def search(query):
+        by_label(app.text_input, 'Search exposure').set_value(query).run()
+
+    search(' aLPHA ')
+    assert not app.exception
+    summary = list_frame(app, 'Company exposure')
+    assert summary.Company.tolist() == ['Invented Alpha']
+    assert summary['Whole-portfolio %'].item() == pytest.approx(100 * 175 / 300)
+    detail = sources()
+    assert set(detail.Company) == {'Invented Alpha'}
+    assert detail.groupby('Origin').Value.sum().to_dict() == {'Direct': 100, 'ETF-derived': 75}
+    assert set(detail['Source instrument']) == {'Invented Alpha', 'Synthetic Emerging', 'Synthetic World'}
+    assert {'Source position', 'Company ID'}.isdisjoint(detail.columns)
+    assert unresolved().equals(coverage)
+
+    search('zz5555555555')
+    assert set(sources().Company) == {'Invented Beta'}
+    search('175.0')
+    assert any(info.value == 'No companies match this search.' for info in app.info)
+    assert not any('Origin' in item.value for item in app.dataframe)
+    assert unresolved().equals(coverage)
+    search('')
+    app.session_state['company_sources'] = True
+    app.run()
+    assert set(sources().Company) == {'Invented Alpha', 'Invented Beta'}
 
 
 def test_proxy_status_and_newly_supported_funds_default_on(multi_fund_workspace):
@@ -179,9 +224,9 @@ def test_reviewed_company_mapping_reaches_allocation_and_stock_ui(multi_fund_wor
     company = exposure_breakdown(app).loc[lambda x: x.Asset == 'Invented Alpha'].iloc[0]
     assert company['Direct'] == 100.
     assert company['ETF-derived'] == 100.
-    by_label(app.get('button_group'), 'Exposure view').set_value('Companies').run()
+    by_label(app.checkbox, 'Companies only').check().run()
     assert not app.exception
-    companies = next(item.value for item in app.dataframe if 'Company ID' in item.value and 'Total' in item.value)
+    companies = list_frame(app, 'Company exposure')
     assert companies['Total'].tolist() == [200.]
 
 
@@ -204,8 +249,8 @@ def test_estimated_merge_review_undo_restore_and_reload(multi_fund_workspace):
     assert not app.exception and not app.error
     assert not effective(app).Asset.str.endswith(' *').any()
     assert len(effective(app).loc[lambda x: x.Asset.str.contains('Photon')]) == 2
-    by_label(app.get('button_group'), 'Exposure view').set_value('Companies').run()
-    stock = next(item.value for item in app.dataframe if 'Company ID' in item.value and 'Total' in item.value)
+    by_label(app.checkbox, 'Companies only').check().run()
+    stock = list_frame(app, 'Company exposure')
     assert len(stock) == 3  # The original direct stock plus two separate fund stocks.
     reloaded = launch(multi_fund_workspace)
     by_label(reloaded.toggle, 'Break down ETFs').set_value(True).run()
@@ -214,6 +259,21 @@ def test_estimated_merge_review_undo_restore_and_reload(multi_fund_workspace):
     assert not reloaded.exception and not reloaded.error
     assert effective(reloaded).loc[lambda x: x.Asset.str.endswith(' *'), 'Total'].tolist() == [100.]
     assert all(path.read_bytes() == content for path, content in protected.items())
+
+
+def test_old_company_view_restores_assets_with_filter_and_can_be_cleared(multi_fund_workspace):
+    app = launch(multi_fund_workspace, tab='Overview')
+    app.session_state['exposure_view'] = 'Companies'
+    activate(app, 'Exposure')
+    assert not app.exception
+    view = by_label(app.get('button_group'), 'Exposure view')
+    assert view.value == 'Assets'
+    assert view.options == ['Assets', 'Themes & sectors', 'Geography']
+    assert by_label(app.checkbox, 'Companies only').value
+    assert list_frame(app, 'Company exposure').Total.tolist() == [175.]
+    by_label(app.button, 'Clear filters').click().run()
+    assert not by_label(app.checkbox, 'Companies only').value
+    assert effective(app).Total.sum() == 300.
 
 
 def test_interrupted_render_restores_missing_filter_widget_state(multi_fund_workspace):

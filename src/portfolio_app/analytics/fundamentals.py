@@ -33,7 +33,7 @@ DEFINITIONS = {
     'earnings_growth': MetricDefinition('Earnings growth', 'earningsGrowth', 'fraction', 'Provider-reported year-over-year quarterly earnings growth.'),
     'profit_margin': MetricDefinition('Profit margin', 'profitMargins', 'fraction', 'Provider-reported net income relative to revenue.'),
     'return_equity': MetricDefinition('Return on equity', 'returnOnEquity', 'fraction', 'Provider-reported trailing net income relative to shareholder equity.'),
-    'fee': MetricDefinition('TER / annual fund fee', '', 'fraction', 'Annual recurring fund cost; already reflected in fund prices. Fee definitions vary by source.'),
+    'fee': MetricDefinition('TER / annual fund fee', '', 'fraction', 'Annual recurring fund cost, already reflected in the fund price. Fee definitions vary by source. For charges paid on a trade, open the holding and choose Transactions.'),
     'fund_assets': MetricDefinition('Fund assets', 'totalAssets', 'currency', 'Provider-reported assets in fund reporting currency; unavailable when that currency is unspecified.'),
     'fund_pe': MetricDefinition('Fund-reported P/E', '', 'ratio', 'Provider aggregate valuation of fund holdings; methodology may differ from direct equities.'),
     'fund_pb': MetricDefinition('Fund-reported price / book', '', 'ratio', 'Provider aggregate book-value multiple of fund holdings.'),
@@ -88,13 +88,14 @@ def finite(value):
         return None
 
 
-def normalize_info(ticker: str, info: dict, fund_data=None) -> Fundamentals:
+def normalize_info(ticker: str, info: dict, fund_data=None, *, source: str | None = None) -> Fundamentals:
     kind = {'EQUITY': 'equity', 'ETF': 'etf', 'CRYPTOCURRENCY': 'crypto'}.get(info.get('quoteType'), 'unknown')
     allowed = (set(DEFINITIONS) - {'fee', 'fund_assets', 'fund_pe', 'fund_pb'}) if kind == 'equity' else (
         {'distribution_yield', 'fund_assets'} if kind == 'etf' else set())
     metrics = {}
     currency = str(info.get('currency') or '')
-    source = f'https://finance.yahoo.com/quote/{ticker}/'
+    if source is None:
+        source = f'https://finance.yahoo.com/quote/{ticker}/'
     for name in allowed:
         definition = DEFINITIONS[name]
         value = finite(info.get(definition.field))
@@ -151,7 +152,7 @@ class DemoFundamentalsProvider:
                     priceToSalesTrailing12Months=4., marketCap=1e9, currency='EUR',
                     trailingAnnualDividendYield=.02, payoutRatio=.4, revenueGrowth=.1,
                     earningsGrowth=.12, profitMargins=.2, returnOnEquity=.15)
-        return replace(normalize_info(ticker, info), note='Synthetic demo fundamentals')
+        return replace(normalize_info(ticker, info, source='Synthetic demo'), note='Synthetic demo fundamentals')
 
 
 def fee_key(row):

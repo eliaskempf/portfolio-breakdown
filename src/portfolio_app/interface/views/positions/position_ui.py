@@ -11,7 +11,7 @@ from portfolio_app.interface.shared.render_sections import render_sections
 from portfolio_app.interface.views.positions.position_entry_ui import (holding_amounts, optional_number, physical_pricing,
     purchase_rows, render_manual_price)
 from portfolio_app.portfolio.purchases import save_purchase_batch, read_opening
-from portfolio_app.interface.shared.display_names import display_name, instrument_name
+from portfolio_app.interface.shared.display_names import ambiguous_position_labels, display_name, instrument_name
 from portfolio_app.funds.etf import FundSnapshot, validate_fund_listings
 from portfolio_app.portfolio.physical_assets import is_unit_based_physical
 from portfolio_app.portfolio.holdings import DataError, metadata_dimensions
@@ -92,7 +92,7 @@ def _has_position_draft():
 
 
 def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False, allocation=None,
-                           valued=None, account_valued=None, percent=False, defer_dialog=False, has_accounts=False, journal=None, account_state=None):
+                           valued=None, account_valued=None, percent=False, defer_dialog=False, has_accounts=False, journal=None, account_state=None, hide_empty=False):
     dialog_baseline = position_dialog_sources(path.parent) if not defer_dialog else None
     account_valued = account_valued if account_valued is not None else valued
     _consume_position_event(path, snapshot, journal)
@@ -164,7 +164,7 @@ def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False,
             st.caption('No positions')
         else:
             with st.container(key='tour_position_list'):
-                render_position_list(path, snapshot, allocation, valued=valued, account_valued=account_valued, percent=percent, demo=demo)
+                render_position_list(path, snapshot, allocation, valued=valued, account_valued=account_valued, percent=percent, demo=demo, hide_empty=hide_empty)
     if workflow == 'Positions':
         from portfolio_app.ledger.account_journal import load_journal
         from portfolio_app.interface.views.derivatives.accounts_ui import render_actual_positions
@@ -373,10 +373,19 @@ def _render_position_dialog(path, snapshot, funds, *, demo, journal, values):
     title = st.session_state.get('position_edit_action', 'Details')
     if title == 'Details' or (actual_future and title == 'Edit position'):
         title = 'Position details'
-    if title == 'Position details' and not actual_future:
-        selected_title = snapshot.holdings.loc[snapshot.holdings.position_id.eq(st.session_state.get('position_edit_selected'))]
-        if not selected_title.empty:
-            title = instrument_name(selected_title.iloc[0])
+    qualified_name = None
+    if selected_id and not actual_future and not bank and title in ('Position details', 'Edit position'):
+        holdings = snapshot.holdings
+        selected = holdings.loc[holdings.position_id.eq(selected_id)]
+        if not selected.empty:
+            # Use all locations even when the opener was filtered to a single account.
+            qualified_name = ambiguous_position_labels(
+                (r.position_id, instrument_name(r), r.name, r.account) for r in holdings.itertuples()
+            ).get(selected_id)
+            if title == 'Position details':
+                title = qualified_name or instrument_name(selected.iloc[0])
+            elif qualified_name:
+                title = f'Edit position · {qualified_name}'
     if bank:
         title = bank.name
     @st.dialog(title, width='large', on_dismiss=_dismiss_dialog)
@@ -440,7 +449,7 @@ def _render_position_dialog(path, snapshot, funds, *, demo, journal, values):
                     checked_journal = _checked_position_journal(
                         path, sources, revisions, journal_snapshot, retry_on_change=input_error)
                     render_position_detail(row, path.parent, demo=demo, allocation=allocation, on_edit=edit_position, funds=funds,
-                                           input_revisions=revisions, checked_journal=checked_journal)
+                                           input_revisions=revisions, checked_journal=checked_journal, qualified_name=qualified_name)
                 close_dialog_button('Close', key='position_dialog_close')
             else:
                 rendered = render_position_form(path, read_snapshot(path), funds, demo=demo, allocation=allocation, action=action, valued=valued)
@@ -506,11 +515,16 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                 if view == 'Valuation':
                     _edit_physical_valuation(path, snapshot, row)
                     return True
-            from portfolio_app.interface.views.history.history_ui import render_position_history
+            from portfolio_app.interface.views.history.history_ui import discard_position_history_draft, render_position_history
             current = effective_holdings(holdings, history_journal.securities)
-            st.caption('Quantity and cost come from history. Use Replace balance for a new snapshot; categories and targets remain editable in Rebalance.')
+            st.caption('Correct acquisition cost on the starting balance or transaction that records it.',
+                       help='Add earlier history → Replace balance starts a new tracking interval. Edit categories and targets in Rebalance.')
             render_position_history(path.parent, current.loc[current.position_id == position_id].iloc[0])
-            return
+            if st.button('Close position editor', help='Close without saving this transaction.',
+                         on_click=discard_position_history_draft, args=(path.parent, position_id)):
+                _clear_editor()
+                st.rerun()
+            return True
         from portfolio_app.portfolio.csv_summary import CostRow, source_for
         row = CostRow(row.to_dict(), source_for(row))
         identity = row["id"]
@@ -530,8 +544,8 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         row = {column: row.get(column, "") for column in ("id", "name", "ticker", "isin", "instrument_type", "exposure_kind", "quantity_unit", "short_name", "price_source")}
     physical = is_unit_based_physical(row)
     if not editing and not identity:
-        entry = chooser.segmented_control('Position type', ['Listed investment', 'Cash account', 'Physical asset', 'Future'], help='Choose the kind of position to add.', required=True, default='Listed investment',
-                                     key='position_edit_fields_entry_kind', wrap=True) or 'Listed investment'
+        from portfolio_app.interface.views.positions.position_type_ui import position_type
+        entry = position_type(chooser)
         if entry == 'Cash account':
             from portfolio_app.interface.views.positions.bank_account_ui import render_bank_form
             render_bank_form(path.parent, snapshot, allocation, valued)
@@ -544,7 +558,8 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
     if not editing:
         purchase = st.segmented_control('Entry method', ['New purchase', 'Existing holding'],
             required=True, default='Existing holding' if st.session_state.get('onboarding_step') == 'position' else 'New purchase',
-            key='position_edit_fields_entry_mode') != 'Existing holding'
+            key='position_edit_fields_entry_mode',
+            help='New purchase records a dated trade with a unit price and fees. Existing holding records the total units you held on a date. Its buy-in is optional.') != 'Existing holding'
     if purchase and identity:
         destinations = holdings.loc[holdings.id.eq(identity)]
         bucket_names = category_labels(allocation) if allocation else {}
@@ -599,23 +614,25 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             manual = st.session_state.get(prefix + 'manual_entry', False)
             if search_open and not manual:
                 render_instrument_search(prefix, holdings, path.parent / '.cache' / 'yahoo', disabled=demo, compact=True)
-                if st.button('Enter manually', help='Enter an instrument without using search, including holdings without a live ticker.'):
+                if st.button('No match? Enter investment details',
+                             help='Use the name on your statement. You can enter a ticker yourself or leave it blank.'):
                     st.session_state[prefix + 'manual_entry'] = True
                     st.rerun()
             else:
-                if st.button('Search investments' if manual else 'Change investment', help='Choose another listing; your quantity, costs and allocation draft are retained.'):
+                if st.button('Search investments' if manual else 'Change investment',
+                             help='Choose a price listing. Your quantity, costs and category stay in the form.'):
                     st.session_state[prefix + 'search_open'] = True
                     st.session_state[prefix + 'manual_entry'] = False
                     st.rerun()
     with sections['fields']:
         if st.session_state.get('onboarding_step') == 'position':
             st.caption('2 of 2 · Add your first position')
-            st.write('Choose what you own, enter the quantity, and select its category. Buy-in and target details can wait.')
         price_source = row.get('price_source', '')
         manual_entry = st.session_state.get(prefix + 'manual_entry', False)
         name = st.session_state.get(prefix + 'name', row.get('name', ''))
         ticker = st.session_state.get(prefix + 'ticker', row.get('ticker', ''))
         identity_ready = bool(name) or manual_entry or physical or editing or bool(identity)
+        account_slot = st.container() if identity and not editing and not physical else None
         if identity_ready:
             name_column, ticker_column = st.columns([3, 2]) if not physical else (st, st)
             name = name_column.text_input('Instrument name', value=row.get('name', ''),
@@ -624,8 +641,10 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             if not physical:
                 ticker = ticker_column.text_input('Ticker', value=row.get('ticker', ''),
                     disabled=bool(identity) or not manual_entry, key=prefix + 'ticker',
-                    help='Exchange-qualified symbol used to retrieve prices. Use Change investment to select another listing. '
-                         'For saved holdings, use Connect live prices to review a listing change.')
+                    help=('Enter a ticker to look up online prices. For a manual value, enter the quantity unit, unit price, currency '
+                          'and date under More details.' if manual_entry else
+                          'Symbol used for online prices. Choose a search result to use its ticker. '
+                          'For saved holdings, use Connect live prices to review a listing change.'))
         if physical:
             ticker, isin = '', ''
 
@@ -666,7 +685,8 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                 isin = st.text_input('ISIN (optional)', value=row.get('isin', ''),
                     disabled=bool(identity) or not manual_entry, key=prefix + 'isin',
                     help='Optional security identifier retained from search. Prices use the ticker, so a missing ISIN does not prevent live pricing.')
-            account = st.text_input('Storage location (optional)' if physical else 'Account / broker', value=row.get('account', ''), key=prefix + 'account',
+            account_input = account_slot if account_slot is not None else st
+            account = account_input.text_input('Storage location (optional)' if physical else 'Account / broker', value=row.get('account', ''), key=prefix + 'account',
                 help='Optional location or account label. Use separate positions for holdings in different accounts.')
             if not physical:
                 manual_price, manual_currency, manual_date = render_manual_price(prefix, row)

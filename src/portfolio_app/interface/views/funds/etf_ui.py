@@ -119,7 +119,8 @@ def render_fund_details(funds: list[FundSnapshot], selected: pd.DataFrame, *, ho
                      for column in columns if column != 'ticker' or show_tickers]
             render_list(frame_rows(table[columns]), specs, key=f'{key_prefix}etf_holdings_{fund.fund_id}',
                         context=f'{key_prefix}etf_holdings_{fund.fund_id}', title=f'{label} holdings', max_height=BOUNDED_LIST_HEIGHT,
-                        default_sort='Fund allocation %', search_label='Filter ETF holdings', search_fields=['name', 'ticker'])
+                        default_sort='Fund allocation %', search_label='Filter ETF holdings',
+                        search_hint='Find by holding name or ticker…', search_fields=['name', 'ticker'])
             st.caption("Other retains the weight not assigned to named constituents, including cash and rounding residuals. Partial holdings are never scaled up to 100%.")
 
 

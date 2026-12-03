@@ -7,7 +7,7 @@ from streamlit.testing.v1 import AppTest
 
 from portfolio_app.studies.generalized_studies import ScenarioContract
 from portfolio_app.interface.views.studies.generalized_studies_ui import (
-    MODES, fetch_proxy_rows, load_study_settings, prepare_study, save_study_settings,
+    MODES, _bank_rate_rows, _benchmark_period, fetch_proxy_rows, load_study_settings, prepare_study, save_study_settings,
 )
 from portfolio_app.portfolio.holdings import DataError
 
@@ -126,3 +126,92 @@ def test_external_settings_change_cannot_overwrite_open_draft(tmp_path):
     assert load_study_settings(tmp_path)[0]['manual:EUR']['mark'] == 200.
     next(b for b in app.button if b.label == 'Reload saved study settings').click().run()
     assert next(n for n in app.number_input if n.label == 'Opening price in points').value == 200.
+
+
+def test_mode_switch_keeps_observations_and_calendar_drafts_separate(tmp_path):
+    saved = config('Rolling Monte Carlo')
+    save_study_settings(tmp_path, 'manual:EUR', saved, None)
+    script = ('from pathlib import Path\n'
+              'from portfolio_app.interface.views.studies.generalized_studies_ui import render_generalized_studies\n'
+              f'render_generalized_studies(Path({str(tmp_path)!r}))')
+    app = AppTest.from_string(script).run()
+
+    def field(widgets, label):
+        return next(widget for widget in widgets if widget.label == label)
+
+    def switch(mode):
+        field(app.selectbox, 'Study mode').select(mode).run()
+        assert not app.exception
+
+    def save():
+        field(app.button, 'Save study settings').click().run()
+        assert not app.exception and not app.error
+
+    field(app.number_input, 'Monte Carlo paths').set_value(7).run()
+    pools_key = next(k for k in app.session_state.to_dict() if k.endswith('_pools0'))
+    app.session_state[pools_key] = {'edited_rows': {1: {'fx': 1.25}}, 'added_rows': [], 'deleted_rows': []}
+    app.run()
+    switch('Forward Monte Carlo')
+    field(app.button, 'Run study').click().run()
+    assert not app.exception and not app.error
+    switch('Historical settlements')
+    assert all(w.label != 'Scenario start date' for w in app.text_input)
+    assert all(w.label != 'Monte Carlo paths' for w in app.number_input)
+    assert all(w.label != 'Load free proxy and dated FX' for w in app.button)
+    app.run()  # A blank first render must not consume the legacy import option.
+    field(app.button, 'Use previously saved observations').click().run()
+    assert field(app.text_input, 'Settlement price source').value == saved['history_source']
+    field(app.text_input, 'Settlement price source').set_value('Invented settlement record').run()
+    key = next(k for k in app.session_state.to_dict() if 'settlement_history1' in k)
+    app.session_state[key] = {'edited_rows': {1: {'price': 103.}}, 'added_rows': [], 'deleted_rows': []}
+    app.run()
+    switch('Historical proxy reconstruction')
+    assert field(app.text_input, 'Historical proxy source').value == ''
+    # An observed futures price must never become an underlying index level on switching.
+    assert not any('price' in grid.value and 103. in grid.value.price.values for grid in app.dataframe)
+    field(app.text_input, 'Historical proxy source').set_value('Invented index source').run()
+    switch('Funding policy cohorts')
+    assert field(app.text_input, 'Historical proxy source').value == 'Invented index source'
+    assert all(w.label != 'Prior volatility limit (%)' for w in app.number_input)
+    field(app.checkbox, 'Restrict cohorts using prior 20-return volatility').check().run()
+    field(app.number_input, 'Prior volatility limit (%)').set_value(11.).run()
+    switch('Rolling Monte Carlo')
+    assert field(app.number_input, 'Monte Carlo paths').value == 7
+    assert any('next_expiry' in grid.value and grid.value.next_expiry.tolist() == ['2026-09-17'] for grid in app.dataframe)
+    save()
+    persisted = load_study_settings(tmp_path)[0]['manual:EUR']
+    assert next(r['fx'] for r in persisted['pools'] if r['currency'] == 'USD') == 1.25
+    app = AppTest.from_string(script).run()
+    switch('Historical settlements')
+    assert field(app.text_input, 'Settlement price source').value == 'Invented settlement record'
+    assert any('price' in grid.value and 103. in grid.value.price.values for grid in app.dataframe)
+    switch('Funding policy cohorts')
+    assert field(app.number_input, 'Prior volatility limit (%)').value == 11.
+
+
+def test_historical_settlements_ignore_forward_dates_carry_rolls_and_opening_fx():
+    saved = config('Historical settlements')
+    saved.update(start='invalid', end='invalid', rolls=[{'date': 'bad'}], carry='invalid', day_count=None)
+    saved['pools'][0]['fx'] = None
+    contract = ScenarioContract('SYNTHETIC', 'EUR', 10., saved['expiry'], return_convention='price')
+    _, paths, _ = prepare_study(saved, contract, 'EUR')
+    assert [row.price for row in paths[0]] == [100., 101., 102.]
+
+
+def test_bank_benchmark_import_preserves_other_rates_and_uses_study_dates():
+    rows = [dict(date='2026-01-02', currency='USD', bank_credit=0.1),
+            dict(date='2026-01-02', currency='EUR', broker_credit=0.02, broker_debit=0.07)]
+    rates = SimpleNamespace(currency='EUR', source='Invented rates',
+        values=pd.Series([0.03, 0.04], index=pd.to_datetime(['2026-01-02','2026-01-03'])))
+    pool = dict(broker_credit=0.01, broker_debit=0.05)
+    updated = _bank_rate_rows(rows, rates, pool)
+    assert updated[0] == rows[0]
+    assert updated[1] == {**rows[1], 'bank_credit': 0.03, 'source': 'Invented rates'}
+    assert updated[2]['broker_debit'] == 0.05 and updated[2]['bank_credit'] == 0.04
+    with pytest.raises(DataError, match='broker credit and debit rates'):
+        _bank_rate_rows(rows, rates, {**pool, 'broker_credit': None})
+    history = config('Historical settlements')
+    history['end'] = 'inactive date'
+    assert _benchmark_period(history)[1].isoformat() == '2026-01-03'
+    history.update(mode='Funding policy cohorts', start='2026-01-20')
+    assert _benchmark_period(history)[1].isoformat() == '2026-01-22'

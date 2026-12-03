@@ -10,6 +10,11 @@ from portfolio_app.portfolio.rebalance_tables import portfolio_impact, suggested
 from portfolio_app.portfolio.strategic import category_labels
 
 
+def planned_range_status(within_bands):
+    return ('The proposed allocation meets all target ranges.' if within_bands
+            else 'The proposed allocation falls outside some target ranges.')
+
+
 def show_table(table, *, scope='portfolio', cap_scope='portfolio'):
     config = {column: st.column_config.NumberColumn(format=money_format()) for column in table if column in {'Trade', 'Current', 'After', 'Reserved', 'Invested', 'Unallocated', 'Budget', 'Value', 'Known subtotal'}}
     config.update({column: st.column_config.NumberColumn(

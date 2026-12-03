@@ -60,7 +60,21 @@ def test_monitoring_navigation_retains_drafts_without_reassigning_buttons():
     saved = dict(main_tabs='Positions', monitoring_browse_symbol='INVENTED',
                  monitoring_browse_save=False, monitoring_account_save=False,
                  monitoring_edit_invented_1_save=False, monitoring_browse_refresh=False)
-    assert set(retained_inputs(saved, returning=tuple(saved))) == {'monitoring_browse_symbol'}
+    assert set(retained_inputs(saved, returning=tuple(saved))) == {'main_tabs', 'monitoring_browse_symbol'}
+
+
+def test_monitoring_browse_draft_survives_sibling_views_and_clears_on_workspace_switch():
+    saved = dict(main_tabs='Monitoring', monitoring_view='Browse', monitoring_browse_holding='INVENTED',
+                 monitoring_browse_threshold=-3., monitoring_browse_save=False, monitoring_browse_refresh=False)
+    assert not list(retained_inputs(saved))
+    fields = {'monitoring_browse_holding', 'monitoring_browse_threshold'}
+    for view in ('Tracked rules', 'Account alerts', 'History'):
+        saved['monitoring_view'] = view
+        assert set(retained_inputs(saved)) == fields
+    saved['monitoring_view'] = 'Browse'
+    assert set(retained_inputs(saved, returning=fields)) == fields
+    transition(saved, 'workspace')
+    assert not saved
 
 
 def test_remount_is_restored_until_view_dispatch_completes(monkeypatch):
@@ -189,3 +203,14 @@ def test_policy_ownership_is_unambiguous_for_declared_names_and_representative_p
         assert sum(feature.owned.matches(key) for feature in FEATURES) == 1, key
     with pytest.raises(ValueError):
         transition({}, 'unknown')
+
+
+def test_reopening_transaction_history_retains_form_inputs_without_replaying_commands():
+    prefix = 'personal_history_invented_'
+    inputs = {prefix + 'quantity': '4', prefix + 'estimated': True}
+    commands = {prefix + action: False for action in ('buy', 'sell', 'import_pdf', 'add', 'starting', 'review_list')}
+    saved = dict(main_tabs='Positions', position_edit_dialog=False, **inputs, **commands)
+    unmounted = set(retained_inputs(saved))
+    assert unmounted == set(inputs)
+    saved['position_edit_dialog'] = True
+    assert set(retained_inputs(saved, returning=unmounted | commands.keys())) == set(inputs)

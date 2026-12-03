@@ -111,6 +111,29 @@ def test_bulk_conversion_preserves_planned_and_unknown_costs_and_targets(tmp_pat
     assert load_holdings(path).acquisition_price.iloc[0] == 600.
 
 
+def test_replacement_preview_matches_validated_balance_fields(tmp_path):
+    from portfolio_app.portfolio.balances import preview_replacement
+    path = tmp_path / 'holdings.csv'
+    sample_balances(path)
+    original = path.read_bytes()
+    snapshot = read_snapshot(path)
+    rows = snapshot.holdings.assign(total_buy_in=lambda frame: frame.shares * frame.acquisition_price,
+                                   holdings_confirmed_on='')
+    rows.loc[0, ['shares', 'total_buy_in']] = [.125, 75.]
+    changes = replacement_changes(rows, snapshot.holdings, total_buy_in=True, confirmed_on='2026-01-05')
+    preview = preview_replacement(path, changes, expected_revision=snapshot.revision)
+    assert [(field, before, after) for identity, field, before, after, _ in preview
+            if identity == rows.position_id.iloc[0]] == [
+                ('shares', '0.25', '0.125'), ('acquisition_price', '400', '600.0'),
+                ('holdings_confirmed_on', '', '2026-01-05')]
+    assert sum(field == 'holdings_confirmed_on' for _, field, *_ in preview) == 3
+    assert path.read_bytes() == original and not (tmp_path / '.backups').exists()
+    changes[rows.position_id.iloc[0]]['acquisition_currency'] = ''
+    with pytest.raises(DataError, match='changed buy-in'):
+        preview_replacement(path, changes, expected_revision=snapshot.revision)
+    assert path.read_bytes() == original
+
+
 def test_balance_editor_saves_total_cost_and_clears_missing_cost(monkeypatch, tmp_path):
     path = tmp_path / 'holdings.csv'
     sample_balances(path)

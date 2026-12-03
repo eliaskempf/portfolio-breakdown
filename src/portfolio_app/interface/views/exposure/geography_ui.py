@@ -10,12 +10,13 @@ from portfolio_app.interface.shared.charts import chart_config
 
 from portfolio_app.interface.shared.charts import style_figure
 from portfolio_app.exposure.exposure_tables import asset_search_mask
+from portfolio_app.interface.views.exposure.exposure_assets_ui import render_asset_sources
 from portfolio_app.exposure.geography import (
     COUNTRY_UNSPECIFIED, SPECIAL, UNKNOWN, Geography, geography_allocations, geography_table,
 )
 
 
-def render_geography(exposures: pd.DataFrame, geography: Geography, *, contribution_key, complete: bool, query: str = '', equity=None, measure=None):
+def render_geography(exposures: pd.DataFrame, geography: Geography, selected: pd.DataFrame, *, contribution_key, complete: bool, query: str = '', equity=None, measure=None):
     def prepare():
         allocations = geography_allocations(exposures, geography)
         total = exposures.value.sum()
@@ -27,11 +28,14 @@ def render_geography(exposures: pd.DataFrame, geography: Geography, *, contribut
     allocations, total, unknown, regional_only, special = cached_input(
         'geography_allocations', (contribution_key, complete), prepare, immutable=True)
     country_value = total - unknown - regional_only - special
-    if query.strip():
-        matching = set(exposures.loc[asset_search_mask(exposures.asset_name, exposures.ticker, query), 'asset_id'])
-        allocations = allocations.loc[allocations.asset_id.isin(matching)]
+    searching = bool(query.strip())
+    if searching:
+        matching_assets = exposures.loc[asset_search_mask(exposures.asset_name, exposures.ticker, query), 'asset_id']
+        term = query.strip().casefold()
+        matching_paths = {path for path in allocations.path.unique() if term in ' / '.join(path).casefold()}
+        allocations = allocations.loc[allocations.asset_id.isin(matching_assets) | allocations.path.isin(matching_paths)]
     if allocations.empty:
-        st.info('No assets match this search.')
+        st.info('No matching geography or asset.')
         return
     level_col, detail_col = st.columns([1, 2])
     level = level_col.segmented_control('Geography granularity', ['Regions', 'Countries'],
@@ -54,11 +58,13 @@ def render_geography(exposures: pd.DataFrame, geography: Geography, *, contribut
         table['Missing valuations'] = grouped.size() - grouped.count()
         table = table.reset_index().rename(columns={'asset_name': 'Asset'})
         table['% of selected portfolio'] = 100 * table['Value'] / total if complete and total > 0 else float('nan')
-        table['Source'] = table.asset_id.map(geography.sources).fillna('No local metadata')
+        table['Classification source'] = table.asset_id.map(geography.sources).fillna('No local metadata')
         table['Classification note'] = table.asset_id.map(geography.reasons).fillna('')
         residuals = set(exposures.loc[exposures.source_type.eq('etf_other'), 'asset_id'])
         table.loc[table.asset_id.isin(residuals), 'Classification note'] = 'Unresolved ETF residual'
-        table = table.drop(columns='asset_id').sort_values(['Value', 'Asset'], ascending=[False, True], na_position='last')
+        table = table.sort_values(['Value', 'Asset'], ascending=[False, True], na_position='last')
+        asset_names = table.set_index('asset_id')['Asset'].to_dict()
+        table = table.drop(columns='asset_id')
         category = 'Asset'
     else:
         table = geography_table(allocations, level='Countries' if root else level, root=root,
@@ -76,21 +82,34 @@ def render_geography(exposures: pd.DataFrame, geography: Geography, *, contribut
     if not plotted.empty:
         figure = style_figure(go.Figure(go.Bar(x=plotted['Value'], y=plotted[category], orientation='h',
                                               hovertemplate='%{y}<br>' + currency_symbol() + '%{x:,.2f}<extra></extra>')))
-        figure.update_layout(height=min(900, max(280, len(plotted) * 28)), xaxis_title='Exposure',
+        figure.update_layout(height=min(900, max(280, len(plotted) * 28)), xaxis_title='Matching exposure' if searching else 'Exposure',
                              margin=dict(t=12, b=20, l=12, r=12))
         chart_area.plotly_chart(chart_hover(figure), width='stretch', config=chart_config())
     else:
         chart_area.info('No nonzero priced exposure in this selection.')
     if not table['Missing valuations'].any():
         table = table.drop(columns='Missing valuations')
+    value_label = 'Matching value' if searching else 'Value'
+    if not complete:
+        value_label = 'Known ' + value_label.lower()
     table_area.dataframe(table, hide_index=True, width='stretch', column_config={
-        'Value': st.column_config.NumberColumn('Value' if complete else 'Known Value', help='Exposure in the portfolio currency with available valuations; unavailable prices remain excluded.', format=money_format()),
+        'Value': st.column_config.NumberColumn(value_label, help='Exposure in the portfolio currency with available valuations; unavailable prices remain excluded.', format=money_format()),
         '% of selected portfolio': st.column_config.NumberColumn(format='%.2f %%'),
     })
     if exposures.value.lt(0).any():
         st.caption('Signed exposure includes short positions. Unknown geography and non-geographic amounts remain separate; offsets can reduce totals.')
     elif total > 0:
-        st.caption((f'Country coverage: {country_value / total:.1%} of {"selected" if complete else "priced"} value · '
+        basis = "market exposure" if measure == "Market exposure" else "value"
+        st.caption((f'Country coverage: {country_value / total:.1%} of {"" if complete else "priced "}{basis} in the selected portfolio · '
                    f'Non-geographic: {money(special)} · Region only: {money(regional_only)} · Unknown geography: {money(unknown)}'))
     if not complete:
         st.caption('Amounts include known values only; full-portfolio percentages are unavailable while prices are missing.')
+    if assets:
+        field = 'exposure_geography_source_asset'
+        if st.session_state.get(field) is not None and st.session_state[field] not in asset_names:
+            st.session_state[field] = None
+        asset = st.selectbox('Source holdings across all geographies', list(asset_names),
+            index=None, placeholder='Choose an asset', format_func=asset_names.get, key=field, width=400,
+            help='Show the positions contributing to the whole asset within the selected portfolio scope.')
+        if asset is not None:
+            render_asset_sources(exposures, selected, asset, key='geography_asset', measure=measure)

@@ -6,11 +6,12 @@ import streamlit as st
 
 from portfolio_app.interface.shared.currency_display import money, money_label, reporting_currency
 from portfolio_app.interface.shared.input_cache import cached_input
+from portfolio_app.interface.shared.planning_ui import show_plan_error
 from portfolio_app.interface.views.portfolio.category_plan_ui import category_plan_options
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import render_trades, show_table
 from portfolio_app.portfolio.category_rebalancing import category_plan
 from portfolio_app.portfolio.rebalance_tables import portfolio_impact
-from portfolio_app.portfolio.rebalancing import RebalanceError, fixed_cash
+from portfolio_app.portfolio.rebalancing import RebalanceError, TargetSplitError, fixed_cash
 from portfolio_app.portfolio.strategic import bucket_positions, category_labels
 
 
@@ -108,15 +109,17 @@ def render_category_investment(capital, config, *, purchase_ids, accounts):
                 raise RebalanceError(f'The account is short by {money(-remaining)}.')
             funding_status.caption(f'{accounts[source].name} after purchases · {money(remaining)}')
     except RebalanceError as exc:
-        if not source:
-            results.info(str(exc))
+        if not source or isinstance(exc, TargetSplitError):
+            with results:
+                show_plan_error(exc, config, informational=True)
             return
         funding_status.warning(str(exc))
         source = None
         try:
             plan = preview()
         except RebalanceError as original_error:
-            results.info(str(original_error))
+            with results:
+                show_plan_error(original_error, config, informational=True)
             return
         results.caption('Category preview · outside contribution assumed')
     invested = plan.new_money - plan.unallocated_cash

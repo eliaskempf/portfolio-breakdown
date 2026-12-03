@@ -92,15 +92,20 @@ def test_browse_save_edit_pause_delete_and_recorded_history(tmp_path):
     assert len(doc['rules']) == 1 and doc['rules'][0]['window'] == 10
     assert doc['rules'][0]['period'] == 'months'
     assert app.session_state['monitoring_view'] == 'Tracked rules'
+    assert 'strictly above -1.00%' in by_label(app.metric, 'Rule status').help
     assert not by_label(app.button, 'Check all rules now').disabled
     by_label(app.button,'Edit rule').click().run()
     assert not app.exception
     by_label(app.text_input,'Rule name').set_value('Edited invented trend').run()
+    by_label(app.selectbox, 'Trigger direction').set_value('above').run()
+    by_label(app.number_input, 'Approaching band (percentage points)').set_value(0.).run()
     by_label(app.button,'Save changes').click().run()
     assert not app.exception
     assert load_monitoring(tmp_path)[0]['rules'][0]['revision'] == 2
+    assert 'strictly below -2.00%' in by_label(app.metric, 'Rule status').help
     by_label(app.button,'Pause rule').click().run()
     assert not load_monitoring(tmp_path)[0]['rules'][0]['enabled']
+    assert 'Resume the rule' in by_label(app.metric, 'Paused rule condition').help
     assert by_label(app.button, 'Check all rules now').disabled
     assert 'Resume a rule' in by_label(app.button, 'Check all rules now').help
     by_label(app.button,'Resume rule').click().run()
@@ -118,6 +123,26 @@ def test_browse_save_edit_pause_delete_and_recorded_history(tmp_path):
     by_label(app.button,'Confirm deletion').click().run()
     assert not app.exception and not load_monitoring(tmp_path)[0]['rules']
     assert 'Check all rules now' not in [button.label for button in app.button]
+
+
+def test_new_asset_request_and_removed_holding_clear_previous_condition(tmp_path):
+    app = launch(tmp_path)
+    by_label(app.number_input, 'Distance from SMA trigger (%)').set_value(-4.).run()
+    app.session_state['monitoring_seed_symbol'] = 'SYNTHETIC-NEW'
+    app.run()
+    assert by_label(app.text_input, 'Provider ticker').value == 'SYNTHETIC-NEW'
+    assert by_label(app.number_input, 'Distance from SMA trigger (%)').value is None
+
+    key = f"monitoring_browse_{app.session_state['monitoring_browse_id']}_"
+    app.session_state[key+'source'] = 'Portfolio assets'
+    app.session_state[key+'holding'] = 'SYNTHETIC-REMOVED'
+    app.session_state[key+'threshold'] = -4.
+    app.run()
+    assert not app.exception
+    assert by_label(app.selectbox, 'Portfolio asset').value == 'INVENTED'
+    assert by_label(app.number_input, 'Distance from SMA trigger (%)').value is None
+    assert by_label(app.button, 'Track rule').disabled
+    assert any('no longer held' in message.value for message in app.info)
 
 
 def test_msci_has_no_intraday_option_and_account_limits_require_input(tmp_path):
@@ -179,7 +204,7 @@ def test_historical_chart_uses_full_warmup_and_never_creates_events(tmp_path):
     numeric=np.frombuffer(base64.b64decode(sma['bdata']),dtype=sma['dtype']) if isinstance(sma,dict) else sma
     index=dates.get_loc(pd.Timestamp(first))
     assert numeric[0]==sum(values[index-199:index+1])/200
-    assert any(m.label=='Historical condition' for m in app.metric)
+    assert 'final close' in by_label(app.metric, 'Historical condition').help
     assert load_monitoring(tmp_path)[0]['events']==[]
     by_label(app.selectbox,'Chart period').select('Custom dates').run()
     by_label(app.date_input,'Start date').set_value(pd.Timestamp('2008-01-01').date()).run()
@@ -208,8 +233,11 @@ def test_first_visit_shows_plain_world_sma_until_a_threshold_is_entered(tmp_path
     assert by_label(app.button,'Track rule').disabled
     assert by_label(app.number_input,'Approaching band (percentage points)').disabled
     threshold.set_value(0.).run()
+    assert 'at -1% as the distance falls' in by_label(app.number_input, 'Approaching band (percentage points)').help
+    by_label(app.selectbox, 'Trigger direction').set_value('above').run()
+    assert 'at -3% as the distance rises' in by_label(app.number_input, 'Approaching band (percentage points)').help
     assert 'Trigger boundary' in traces() and 'Approaching boundary' in traces()
-    assert any(m.label=='Preview condition' for m in app.metric)
+    assert 'preview does not create alerts' in by_label(app.metric, 'Preview condition').help
     assert not by_label(app.button,'Track rule').disabled
     assert load_monitoring(tmp_path)[0]['rules']==[]
     by_label(app.number_input,'Distance from SMA trigger (%)').set_value(None).run()
@@ -257,3 +285,22 @@ def test_chart_range_and_threshold_reuse_full_monitoring_history(tmp_path, monke
     assert not app.exception and calls == [1]
     by_label(app.selectbox, 'SMA preset').set_value('10 months').run()
     assert not app.exception and calls == [1, 1]
+
+
+def test_account_rule_name_follows_account_and_metric_until_edited(tmp_path):
+    from test_monitoring_service import account_workspace
+    from test_ui import launch as launch_portfolio
+
+    account_workspace(tmp_path)
+    app = launch_portfolio(tmp_path, 'Monitoring')
+    by_label(app.get('button_group'), 'Monitoring view').set_value('Account alerts').run()
+    name = lambda: by_label(app.text_input, 'Account rule name')
+    assert name().value == 'Invented account LTV'
+    by_label(app.selectbox, 'Account metric').set_value('coverage').run()
+    assert name().value == 'Invented account maintenance headroom'
+    by_label(app.selectbox, 'Monitored account').set_value('unrelated').run()
+    assert name().value == 'Other invented account maintenance headroom'
+    name().set_value('My account alert').run()
+    by_label(app.selectbox, 'Account metric').set_value('ltv').run()
+    assert name().value == 'My account alert'
+    assert not app.exception

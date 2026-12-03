@@ -44,7 +44,7 @@ enter the actual interest and transfers when they occur.
 
 ## Record a purchase {#purchases-single}
 
-In **Positions → Add position**, **New purchase** is selected by default.
+Choose **Listed investment** for a stock, ETF, ETC or crypto holding. **Positions → Add position** defaults to **New purchase**. Guided setup starts with **Existing holding** so you can enter your balance as of a date.
 Choose the investment, enter its trade date, quantity bought, unit price, trade
 currency and fees, then choose **Save purchase**. The total paid includes fees
 once. Saving creates the position and its applied buy transaction together;
@@ -52,8 +52,9 @@ no separate review or history-application step is needed.
 
 For another purchase of an investment already saved, select **Existing instrument**
 and its **Purchase destination**. Choose **New account / holding** only when it
-belongs in a different account or portfolio. Existing categories and targets are
-preserved when adding a trade to an existing position.
+belongs in a different account or portfolio. Enter the broker in **Account / broker**
+above the trade fields. Existing categories and targets are preserved when adding a
+trade to an existing position.
 
 Open a position's **Transactions** view for **Add buy** or **Add sell**. These
 also update the holding immediately when saved. **Add sell** includes separate
@@ -70,16 +71,26 @@ position does not create cash balances or deposits.
 
 ## Add or edit an existing holding {#edit}
 
-In **Positions**, choose **Add position → Existing holding**. Search for an
-investment and use **Select investment**, or **Choose listing** when several exchanges are grouped
-under a verified ISIN. Verify the exchange and trading currency. **Enter manually**
-opens identity fields without requiring search. **Change investment** reopens
+In **Positions**, choose **Add position → Existing holding**. Search for a
+matching investment and choose **Use this investment**. The button shows the ticker,
+exchange and currency used for its market price. You can use it even if your
+statement leaves out the exchange. Enter the actual trade or buy-in currency separately.
+
+Where several listings have the same ISIN and product type, the app prefers an
+exact ticker you searched for, a price source you already chose in the draft,
+a single listing already used in your holdings, then a quote in your reporting
+currency. **Other price sources** lets you pick a
+different listing. The same choice is available in **Bulk add purchases**.
+If your statement’s investment is missing from the results, choose **No match? Enter investment details**.
+Enter its name and, if known, its price ticker. You can save the holding without a ticker
+and enter a manual unit price, currency, date and quantity unit under **More details**.
+**Change investment** reopens
 search while retaining your quantity, cost and allocation draft. Select an existing
 instrument when recording it in another account so its identity is reused.
 The name and price ticker appear together in one row. You can edit the name;
 a searched ticker is read-only. Use **Change investment** for another listing.
-Saved holdings use **Connect live prices** to review listing changes. Explicit
-manual entry permits typing a ticker. Optional ISIN metadata is retained under
+Saved holdings use **Connect live prices** to review listing changes.
+Optional ISIN metadata is retained under
 **More details**; provider omissions do not prevent ticker-based pricing.
 Names alone do not identify the same security.
 
@@ -88,9 +99,10 @@ rows for that instrument. Quantities can be fractional and nonnegative. Keep
 account/portfolio distinctions when the same instrument is held more than once.
 Enter quantity explicitly; zero keeps a planned position. Decimal points or
 commas are accepted without thousands separators. Average and total buy-in are
-visible together, followed by category and its target side by side. Account/broker,
-manual pricing and other optional fields are under **More details**. Physical
-assets using manual valuation keep their current price visible.
+visible together, followed by category and its target side by side. **Account / broker**
+appears in the main form when adding another holding of an existing listed instrument.
+For other listed positions it is under **More details**, alongside manual pricing.
+Physical assets using manual valuation keep their current price visible.
 
 **Holding as of** dates the current total, not its original purchases. Later
 buys and sells can be recorded directly after that date, without reconstructing
@@ -106,6 +118,14 @@ For assets without provider prices, supply a manual unit price with its currency
 date and quantity unit. A manual price overrides provider quotes; clearing it
 restores provider pricing. Instrument type and underlying exposure are distinct:
 an ETF may hold equity, non-equity or an unknown mixture.
+
+Open a position’s **Details** to see its quantity, market price and quote date.
+A manual or imported snapshot unit price shows its recorded valuation date.
+For a foreign quote, the exchange rate is expressed in portfolio-currency units
+per unit of quote currency, with its own observation date when available.
+Multiplying quantity, market price and that rate gives the position value.
+A missing market price or required rate leaves the value unknown. Purchase-date
+conversions appear separately under **Original costs and conversions**.
 
 ## Record the cost of the remaining holding {#buy-ins}
 
@@ -137,8 +157,7 @@ FIFO carrying costs and realized gains; it is not a tax-lot reporting service.
 In **Update balances**, **Manage history and linked balances** opens the transaction history or cash account that owns a managed balance.
 
 Use **Positions → More actions → Update balances** for several current summaries at once.
-Review quantities and optional buy-ins, select average or total cost entry, then
-confirm and save the snapshot. Repeating a balance snapshot replaces quantities;
+Enter quantities and optional average or total buy-ins. **Preview changes** compares the proposed fields with the saved balances. Return to editing, discard the draft, or save from the editor. Repeating a balance snapshot replaces quantities;
 it does not add purchases. Targets and classifications stay saved. Quantity
 confirmation dates are distinct from purchase dates and market-price timestamps. Changed quantities or buy-ins replace active cost components and invalidate incompatible conversions; they do not infer sales or splits. Metadata-only edits preserve conversions.
 
@@ -353,8 +372,24 @@ save and preserve the uploaded draft for review.
 
 **Edit transaction** opens a form directly from this list. Choose the transaction,
 change its date, quantity, amount or fees, then **Save changes**. The original
-record is retained, and a correction affects the holding only after review and
-application. The list shows the latest version, with pending edits labelled.
+record is retained. Saving a correction to an applied buy or sell updates the
+holding and any linked cash immediately. Other corrections take effect after
+review and application. The list shows the latest version, with pending edits labelled.
+
+If a buy or sell belongs to another holding or account, open its editor and
+choose **Wrong holding or account? → Review removal**. Check the affected
+holding and any linked cash. **Keep transactions** returns to the list.
+Before removal, note the original trade date, quantity, price or trade value,
+trade currency and charges. After a successful removal, record those details in
+the intended holding. For a separate cash settlement date, a specific same-day
+order or estimated amounts, use **Other transaction**. Under **Different fee
+currency or settlement date**, select **Cash settles later** and enter the
+**Cash settlement date** for the linked account when applicable. Under
+**Transaction details**, copy **Order within date** and **Estimated amounts**
+as needed. Choose **Save transaction**, then **Review against portfolio**.
+An existing cash settlement receipt can block removal. In that case the trade
+stays in place while you review the linked account’s activity.
+
 Money is displayed to two decimal places; the editor and calculations retain the
 full saved precision. Complex starting lots remain available in the advanced editor.
 
@@ -374,6 +409,10 @@ total acquisition cost when earlier transactions are unavailable. It is optional
 and saving it also leaves the current holding unchanged. A starting balance is
 an end-of-day boundary; its acquisition cost is separate from the market value
 used to start performance measurement. Earlier transactions are not inferred.
+To supply a cost for an existing starting balance, open **Edit position**, choose
+**Edit** on that starting balance and enter **Total acquisition cost** in the
+original currency. Leave it blank while unknown. **Cancel** returns to the
+transaction list and **Close position editor** leaves the holding.
 
 The review compares shares, remaining acquisition cost and average buy-in with
 the current portfolio, and checks linked cash where applicable. **Apply history**

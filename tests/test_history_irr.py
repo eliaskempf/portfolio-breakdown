@@ -184,3 +184,13 @@ def test_equal_monthly_contributions_need_only_three_bound_logarithms():
                and "'ln' of 'decimal.Decimal'" in entry.code)
     # Two distinct left ratios and one right ratio outside the starting bound.
     assert logs == 3
+
+@pytest.mark.parametrize('opening,ending,end,issue', [
+    (100, 100, '2026-01-01', 'duration'),
+    (100, 100, '2025-12-31', 'duration'),
+    (-1, 100, '2026-01-02', 'endpoint_equity'),
+    (100, -1, '2026-01-02', 'endpoint_equity'),
+])
+def test_annualization_reports_the_failing_endpoint_condition(opening, ending, end, issue):
+    rate, reason = xirr(D(opening), D(ending), (), '2026-01-01', end)
+    assert rate is None and reason.kind == issue

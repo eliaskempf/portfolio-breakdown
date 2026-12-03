@@ -1,5 +1,5 @@
 """Source-independent matching of CSV asset identifiers and public listings."""
-from portfolio_app.market.instruments import normalized_query, valid_isin
+from portfolio_app.market.instruments import listing_currency, normalized_query, preferred_listing, valid_isin
 
 
 def holding_label(row):
@@ -8,14 +8,6 @@ def holding_label(row):
 
 def listing_label(listing):
     return listing.ticker+' · '+instrument_fields(listing, listing.ticker)['name']
-
-
-def listing_currency(listing):
-    if listing.currency:
-        return listing.currency
-    if listing.kind == 'CRYPTOCURRENCY' and '-' in listing.ticker:
-        return listing.ticker.rsplit('-', 1)[1]
-    return ''
 
 
 def holding_index(holdings):
@@ -56,11 +48,11 @@ def suggested_listing(asset, listings, currency, *, kind=''):
     """Suggest only one identified instrument; currency variants are not assets."""
     exact = exact_listings(asset, listings, kind=kind)
     identities = {('crypto', x.ticker.rsplit('-', 1)[0]) if x.kind == 'CRYPTOCURRENCY'
-                  else ('isin', valid_isin(x.isin)) if valid_isin(x.isin) else ('ticker', x.ticker)
+                  else (x.kind, 'isin', valid_isin(x.isin)) if valid_isin(x.isin) else (x.kind, 'ticker', x.ticker)
                   for x in exact}
     if len(identities) != 1:
         return None
-    return min(exact, key=lambda x: (listing_currency(x) != currency, listing_currency(x) != 'USD', x.ticker))
+    return preferred_listing(exact, query=asset, currency=currency)
 
 
 def instrument_fields(listing, asset):

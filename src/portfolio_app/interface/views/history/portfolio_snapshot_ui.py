@@ -10,7 +10,7 @@ from portfolio_app.interface.shared.number_format import return_percent
 from portfolio_app.interface.views.history.history_ui import portfolio_history_scope, prepared_history_calculation
 from portfolio_app.performance.history_diagnostics import issue_kind
 from portfolio_app.performance.history_observations import load_observations
-from portfolio_app.performance.portfolio_snapshot import portfolio_snapshot
+from portfolio_app.performance.portfolio_snapshot import daily_change, portfolio_snapshot
 from portfolio_app.portfolio.holdings import DataError
 
 
@@ -65,6 +65,7 @@ def render_date_view(directory, config, holdings, displayed, journal, observatio
                 st.error(str(exc))
                 return
             _metrics(view, formatter)
+            _daily_change(view, calculation, scope, formatter)
             _holdings(view, names, currency, scope.key)
             _account_balances(view, names, scope.key)
             _coverage_details(view, names, formatter)
@@ -84,6 +85,34 @@ def _metrics(view, formatter):
     return_label = 'TWR' + (' · estimated' if view.estimated_return and view.time_weighted is not None else '')
     twr.metric(return_label, return_percent(view.time_weighted*100 if view.time_weighted is not None else None),
                help='\n'.join(formatter.format(view.return_reasons)) or f'Cumulative time-weighted return since {view.return_start}.')
+
+
+
+def _daily_change(view, calculation, scope, formatter):
+    panel = st.expander('Daily change', on_change='rerun')
+    if not panel.open:
+        return
+    change = daily_change(calculation, scope, view)
+    with panel:
+        st.caption(f'{change.previous_date} → {view.stamp} · Closing values')
+        total, flows, result = st.columns(3)
+        total.metric('Value change', money(change.value_change, signed=True, missing='Unavailable'),
+                     help=f'Previous close {money(change.previous_close.amount)} · Selected close {money(view.value.amount)}')
+        flows.metric('Net external flows', money(change.net_flows, signed=True, missing='Unavailable'),
+                     help='Recorded contributions less withdrawals, including assets moved into or out of this portfolio.')
+        result.metric('Investment result', money(change.investment_result, signed=True, missing='Unavailable'),
+                      help='Change in value after external flows. Includes market prices, exchange rates, income and fees.')
+        if change.estimated and change.net_flows is not None:
+            st.caption('Estimated · Uses estimated transaction amounts')
+        for stamp, close in ((change.previous_date, change.previous_close), (view.stamp, view.value)):
+            if close.supplied:
+                st.caption(f'{stamp} · Supplied total valuation')
+            carried = sorted({row.as_of for row in close.evidence if row.as_of != stamp})
+            if carried:
+                st.caption(f'{stamp} · Uses closing observations from {", ".join(carried)}')
+        reasons = (*change.previous_close.reasons, *view.value.reasons, *change.flow_reasons)
+        for reason in formatter.format(tuple(dict.fromkeys(reasons))):
+            st.caption(reason)
 
 
 

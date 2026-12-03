@@ -29,6 +29,20 @@ Positions opens on its holdings list. Keep **Add position** and **Import** besid
 
 For every changed surface, check the first action a user encounters, the action beside the relevant object, and the final action after completing the inputs. Try an empty, selected and invalid state. At a narrow width, the same actions must remain reachable in the same meaningful order. These conventions draw on the [GOV.UK button guidance](https://design-system.service.gov.uk/components/button/) and the [WAI-ARIA modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
 
+## Reviewing expandable sections
+
+Walk the task with every section closed. Before opening one, predict from its
+label what you will find there. A wrong first choice or a trip to the bottom
+of the page to find a routine action is worth investigating. Count the sections
+visible together in the running view. Setup, error recovery and other modes
+can share a source file while presenting different screens.
+
+Keep a missing-input action beside the affected result. Put a row’s supporting
+evidence on that row and a setting beside the figure it changes. A full report
+or an occasional maintenance task can have its own clearly named disclosure.
+For a proposed change, repeat the same task with keyboard navigation and a narrow
+window, including the case where the extra detail is actually needed.
+
 ## Financial meaning on screen
 
 - **Position**, **transaction** and **exposure** answer different questions. A saved holding is the editable position. A transaction records a dated event. Exposure may include several positions and ETF constituents. A constituent drilldown should identify its source and lead to the appropriate level of detail.

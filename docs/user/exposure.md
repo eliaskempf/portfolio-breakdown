@@ -1,6 +1,6 @@
 # Exposure and ETFs {#look-through}
 
-Use **Search exposure** in Assets to find a name, ticker or ISIN. Search keeps the selected portfolio denominator. A fund with a saved breakdown also shows its constituents under **Position details → Details → ETF breakdown**.
+Use **Search exposure** in **Assets** to find a name, ticker or ISIN. Expand a row’s **Sources** to see how much comes from each holding. Search keeps the selected portfolio denominator. A fund with a saved breakdown also shows its constituents under **Position details → Details → ETF breakdown**.
 
 ## Read direct and indirect exposure {#filters}
 
@@ -13,7 +13,7 @@ never creates owned positions or changes quantities and strategic categories.
 Each constituent contribution equals the fund position's reporting-currency value times the
 stored constituent weight. Matching identities combine direct and indirect value;
 source details preserve account and portfolio contributions. Source-position
-filters apply **before** expansion. Search hides resulting assets without changing
+filters apply **before** expansion. In Filters and Themes & sectors, **Portfolio category** uses the saved path of each source position, including fund positions whose constituents are displayed. Search hides resulting assets without changing
 the selected source scope's percentage denominator. Hierarchy navigation drills
 into the resulting allocations. Missing source valuations keep full-selection
 percentages unavailable.
@@ -21,7 +21,11 @@ percentages unavailable.
 Classifications use local taxonomy paths, with provider metadata as fallback.
 Unclassified is a lack of labels, not a missing price. Company-country geography
 is not revenue exposure; listing currency, exchange and fund domicile are not
-substitutes. Unknown geography and coverage remain visible. The stock-only view
+substitutes. Country coverage uses the selected portfolio as its denominator at every
+drill-down level. At a country or an unspecified-geography entry, **Classification
+source** identifies the evidence for the assignment. Choose an asset under **Source
+holdings across all geographies** to see its direct and fund contributions across
+all its assigned countries within the selected portfolio. The stock-only view
 excludes non-equity sources and reports unresolved coverage separately.
 
 The Sector view distinguishes **No business sector** from **Unclassified**.
@@ -195,17 +199,27 @@ method requires review rather than silently changing the economic interpretation
 
 ## Company ownership
 
-Choose **Exposure → Companies** for direct shares and supported equity holdings
-inside funds. No extra Show checkbox is required. Source scope, individual fund
-choices and company identity rules still apply. Additional category exclusions
-remove source positions before look-through. Search is available in Assets, Companies and Geography. In Themes & sectors, use source filters and hierarchy controls. Searching the displayed companies
-does not change percentage denominators.
+The **Assets** table already combines direct and indirect exposure. For a ranking
+limited to companies, choose **Exposure → Assets → Filters → Companies only**.
+The table shows direct shares and fund contributions side by side. Suppose you own €300 in a
+company’s shares and €10,000 in a fund that invests 2% in the same company.
+Your total exposure to the company is €500.
+Expand **Sources** on the company row to see the two contributions. Source scope, individual
+fund choices and company identity rules apply. Additional category exclusions
+remove source positions before look-through. Search by company name, or by a ticker
+or ISIN present in the holdings data, to narrow both the ranking and its source rows.
+Searching keeps the percentage denominators and unresolved coverage unchanged.
+In Geography, search by region, country, asset name or ticker. Geography results
+keep the selected portfolio denominator. In Themes & sectors, use source filters
+and hierarchy controls.
 
 This is a funded-ownership view: stock-universe percentages include unresolved
 equity residuals, while portfolio percentages use the selected source scope
 before the additional exclusions. Unknown totals leave percentages unavailable.
-Coverage stays beside the results; residuals, sources and identity explanations
-are expandable. Futures notional is not treated as funded company ownership.
+The coverage figure’s help explains how shares are matched to companies. Open
+**Holdings without a company breakdown** to inspect unresolved exposure, or
+**Company exposure by source** for the full contribution table. Futures
+notional is excluded from funded company ownership.
 
 ## Liabilities and leveraged funds
 

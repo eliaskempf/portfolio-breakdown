@@ -31,6 +31,26 @@ def test_episode_dedup_acknowledgment_escalation_and_recovery(tmp_path):
     assert load_monitoring(tmp_path)[0]['events'][0]['resolved']
 
 
+def test_trigger_first_episode_records_recovery_without_alerting_on_deescalation(tmp_path):
+    r = rule()
+    save_rule(tmp_path, r)
+    trigger = Evaluation('2026-10-09', -3., condition='triggered')
+    approaching = Evaluation('2026-10-12', -1.5, condition='approaching')
+    record_evaluations(tmp_path, r, [trigger], now=NOW)
+    event = load_monitoring(tmp_path)[0]['events'][0]
+    mark_events(tmp_path, [event['id']], acknowledge=True)
+
+    record_evaluations(tmp_path, r, [Evaluation('', quality='stale'), approaching, trigger], now=NOW)
+    doc, _ = load_monitoring(tmp_path)
+    assert [row['evaluation']['condition'] for row in doc['observations']][-2:] == ['approaching', 'triggered']
+    assert [(e['id'], e['acknowledged'], e['resolved']) for e in doc['events']] == [(event['id'], True, False)]
+
+    record_evaluations(tmp_path, r, [replace(approaching, value=0., condition='normal'), approaching, trigger], now=NOW)
+    events = load_monitoring(tmp_path)[0]['events']
+    assert [e['condition'] for e in events] == ['triggered', 'approaching', 'triggered']
+    assert events[0]['resolved'] and events[0]['episode'] != events[1]['episode'] == events[2]['episode']
+
+
 def test_rule_revision_conflicts_pause_delete_and_history_are_preserved(tmp_path):
     r=rule()
     save_rule(tmp_path,r)

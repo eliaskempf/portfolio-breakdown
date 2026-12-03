@@ -27,6 +27,19 @@ def return_metric(value, *, cash_balance=False) -> str:
     return 'N/A · Cash balance' if cash_balance else 'Unavailable'
 
 
+def annualized_qualifiers(value: float | None, days: int, estimated: bool) -> str:
+    """Qualify the annualized rate only when the headline can display it."""
+    if value is None or not isfinite(value):
+        return ''
+    text = ''
+    if 0 < days < 365:
+        unit = 'day' if days == 1 else 'days'
+        text = f' Annualized from a short interval of {days} {unit}.'
+    if estimated:
+        text += ' Estimated return uses supplied estimates in dated transaction inputs.'
+    return text
+
+
 def change_columns(frame, *, percent=(), points=()):
     """Style changes without converting numeric columns to sortable strings."""
     formats = {key: return_percent for key in percent if key in frame}

@@ -7,7 +7,7 @@ from hashlib import sha256
 import math
 
 import streamlit as st
-from portfolio_app.interface.shared.display_names import instrument_name
+from portfolio_app.interface.shared.display_names import ambiguous_position_labels, instrument_name
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.derivatives.futures_presentation import future_summary, future_name
 
@@ -55,10 +55,32 @@ def position_rows(holdings, allocation=None, *, percent=False):
     return rows
 
 
-def render_position_list(path, snapshot, allocation=None, *, valued=None, account_valued=None, percent=False, demo=False) -> None:
+def _sold_position_lookup(path, revision, hidden):
+    labels = {row.position_id: ' · '.join(value for value in (row.name, getattr(row, 'account', ''), getattr(row, 'ticker', ''))
+                                         if isinstance(value, str) and value) for row in hidden.itertuples()}
+    key = 'positions_hidden_lookup_' + list_context(path)
+
+    def open_transactions():
+        identity = st.session_state[key]
+        if identity in labels:
+            st.session_state[key] = None
+            st.session_state['position_edit_open_request'] = dict(id=identity, action='details', history_target='transactions',
+                                                                 context=list_context(path), revision=revision)
+
+    label = 'Find a sold or empty position'
+    st.selectbox(label, sorted(labels, key=labels.get), format_func=labels.get, index=None, placeholder=label,
+                 key=key, on_change=open_transactions, label_visibility='collapsed', width=290,
+                 help='Open a zero-unit position to review its transactions. Your display preference stays the same.')
+
+
+def render_position_list(path, snapshot, allocation=None, *, valued=None, account_valued=None, percent=False, demo=False, hide_empty=False) -> None:
     from portfolio_app.interface.views.analytics.position_metrics_ui import position_metric_toolbar, render_position_metric_sources
-    holdings = snapshot.holdings if valued is None else valued
+    all_holdings = snapshot.holdings if valued is None else valued
+    held = all_holdings.shares.ne(0) if hide_empty else None
+    holdings = all_holdings.loc[held] if hide_empty else all_holdings
     view, metric_columns, metrics, detail = position_metric_toolbar(holdings, path.parent, demo=demo, account_valued=account_valued)
+    if view in ('Holdings', 'History') and len(holdings) < len(all_holdings):
+        _sold_position_lookup(path, snapshot.revision, all_holdings.loc[~held])
     if view == 'History':
         from portfolio_app.interface.views.history.history_status_ui import render_history_status_list
         render_history_status_list(path, snapshot, holdings, demo=demo)
@@ -122,9 +144,12 @@ def render_overview_positions(valued, config, *, context, scope, open_position=N
 
 
 def _render_table(rows, columns, *, context, revision, on_open, interactive=True, editable=True, details_column=None, freshness_rows=None):
+    qualified = ambiguous_position_labels((row['id'], row['name'], row['fullName'], row['account']) for row in rows)
     for row in rows:
+        if row['id'] in qualified:
+            row['name_display'] = qualified[row['id']]
         row['title'] = ' · '.join(value for value in [row['fullName'], row['ticker'], row['isin'], row['account']] if value)
-        row['editLabel'] = 'Edit ' + row['name'] + (' · ' + row['account'] if row['account'] else '')
+        row['editLabel'] = 'Edit ' + qualified.get(row['id'], row['name'] + (' · ' + row['account'] if row['account'] else ''))
     from portfolio_app.analytics.fundamentals import DEFINITIONS
     def metric_help(field):
         definition = DEFINITIONS.get(field.removeprefix('metric_'))
@@ -137,7 +162,7 @@ def _render_table(rows, columns, *, context, revision, on_open, interactive=True
                               secondary='valuationLabel' if field == 'name' else '',
                               secondary_help='valuationDetail' if field == 'name' else '',
                               secondary_compact='valuationCompact' if field == 'name' else '',
-                              display=field + '_display' if field.startswith('metric_') else '',
+                              display=field + '_display' if field == 'name' or field.startswith('metric_') else '',
                               help={'name': 'Investment name; select a row for position details.',
                                     'quantity': 'Total units or currently open contracts; a futures investment retains its closed-contract history.',
                                     'exposure': 'Signed futures notional in portfolio currency. Exposure is separate from capital value.',
@@ -175,6 +200,7 @@ def _render_table(rows, columns, *, context, revision, on_open, interactive=True
                             if row['id'] in dynamic else row for row in rows]
         render_list(updated_rows, column_specs, key=f'position_list_{context}', context=context, title='Positions',
                     revision=revision, on_open=open_row if interactive else None, editable=editable,
-                    search_label='Filter positions', search_fields=['name', 'fullName', 'ticker', 'isin', 'account', 'portfolio', 'bucket'],
+                    search_label='Filter positions', search_hint='Find by name, ticker, ISIN, account or category…',
+                    search_fields=['name', 'fullName', 'ticker', 'isin', 'account', 'portfolio', 'bucket'],
                     default_sort='value' if any(field == 'value' for field, _ in columns) else 'allocation', details_column=details_column)
     render_freshness(freshness_rows, render)

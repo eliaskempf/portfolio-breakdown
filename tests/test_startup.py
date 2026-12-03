@@ -124,7 +124,7 @@ def test_demo_edits_survive_rerun_and_workspace_switch_but_not_new_start(tmp_pat
     activate(app, 'Positions')
     by_label(app.button, 'Add position').click().run()
     by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
-    by_label(app.button, "Enter manually").click().run()
+    by_label(app.button, "No match? Enter investment details").click().run()
     assert by_label(app.text_input, "Instrument name").value == ""
     by_label(app.text_input, "Instrument name").set_value("Synthetic personal position")
     by_label(app.text_input, "Quantity held (total)").set_value(str(4.)).run()
@@ -162,7 +162,7 @@ def test_switching_workspaces_discards_unsubmitted_form_and_filters(tmp_path):
     activate(app, "Exposure")
     by_label(app.multiselect, "Holdings").set_value([]).run()
     position_action(app, 'Add position')
-    by_label(app.button, "Enter manually").click().run()
+    by_label(app.button, "No match? Enter investment details").click().run()
     by_label(app.text_input, "Instrument name").set_value("Unsubmitted dummy edit")
     by_label(app.selectbox, "Portfolio workspace").set_value("My portfolio").run()
     assert not app.exception
@@ -170,7 +170,7 @@ def test_switching_workspaces_discards_unsubmitted_form_and_filters(tmp_path):
     assert "position_draft" not in app.session_state.to_dict()
     by_label(app.selectbox, "Portfolio workspace").set_value("Demo portfolio").run()
     position_action(app, 'Add position')
-    by_label(app.button, "Enter manually").click().run()
+    by_label(app.button, "No match? Enter investment details").click().run()
     assert by_label(app.text_input, "Instrument name").value == ""
     by_label(app.button, "Cancel").click().run()
     activate(app, "Exposure")

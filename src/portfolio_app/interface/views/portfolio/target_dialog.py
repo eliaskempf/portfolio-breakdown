@@ -76,10 +76,14 @@ def render_target_dialog(directory, *, manage_capital=None, manage_exposure=None
                     key='overview_target_multiple_'+request['token'])
             edited = draft.rows
             if len(edited):
+                kinds = set(edited.kind)
+                label = 'Investment'
+                if 'category' in kinds:
+                    label = 'Category' if len(kinds) == 1 else 'Category or investment'
                 edited = st.data_editor(edited,hide_index=True,width='stretch',num_rows='fixed',
                     key='overview_target_editor_'+request['token'],
                     disabled=['identity','kind','Investment','Account'],
-                    column_config={'identity':None,'kind':None,
+                    column_config={'identity':None,'kind':None,'Investment':label,
                         'Account': 'Account' if edited.Account.ne('').any() else None,
                         'Target':st.column_config.NumberColumn('Target (%)',min_value=0.,max_value=100.,
                             help=f'Share of {draft.label}. A complete split totals 100%.')})
@@ -118,7 +122,7 @@ def render_target_dialog(directory, *, manage_capital=None, manage_exposure=None
                 (draft.edits_multiple and multiple != draft.policy.multiple))
             if not complete and draft.policy is None and not draft.switch_to_members:
                 if st.button('Save incomplete split', type='tertiary', key='target_partial',
-                             help='Preserve blank and entered targets. Planning needs a complete split.'):
+                             help='Save the entered percentages and leave the remaining targets unassigned.'):
                     save(allow_partial=True)
             if can_manage:
                 st.button('Discard edits & manage targets' if dirty else 'Manage targets',type='tertiary',key='overview_target_manage',on_click=manage)

@@ -4,6 +4,26 @@ from test_transaction_import_commands import setup,save
 from test_transaction_mapping_ui import listing_value
 
 
+def test_saved_source_labels_use_explicit_names_and_keep_separate_identifiers():
+    from types import SimpleNamespace
+    from portfolio_app.interface.views.ingestion.csv_transaction_import_ui import _saved_source_labels
+    def receipt(source, explicit=True, day='2026-03-10'):
+        return SimpleNamespace(raw={'source_id': source} if explicit else {},
+                               facts={'source_id': source, 'effective_date': day})
+
+    labels = _saved_source_labels([receipt('Érable Statement'), receipt('Birch Q2 2026'),
+        receipt('transactions', False), receipt('deadbeef'), receipt('ACCT-123456'),
+        receipt('Legacy', False), receipt('Érable Statement', day='2026-01-15'),
+        receipt('Saved transactions 3'), receipt('Broker 2')])
+    assert labels['Érable Statement'] == 'Érable Statement · 2026-01-15 – 2026-03-10'
+    assert labels['Birch Q2 2026'] == 'Birch Q2 2026 · 2026-03-10 – 2026-03-10'
+    assert labels['Broker 2'] == 'Broker 2 · 2026-03-10 – 2026-03-10'
+    assert labels['Saved transactions 3'].startswith('Saved transactions 3 (CSV source) ·')
+    assert len(set(labels.values())) == len(labels)
+    for number, source in enumerate(('transactions', 'deadbeef', 'ACCT-123456', 'Legacy'), 3):
+        assert labels[source].startswith(f'Saved transactions {number} ·')
+
+
 def category_import_app(directory):
     from pathlib import Path
     import streamlit as st
@@ -102,6 +122,9 @@ def test_checkpoint_history_shows_estimates_and_unknown_observation(tmp_path):
     table = _transaction_table(list(book.records), book)
     assert table.iloc[0]['Transaction']=='Balance checkpoint'
     assert table.iloc[0]['Trade value']=='—'
+    from portfolio_app.interface.views.history.history_ui import _key
+    app.session_state[_key(tmp_path, book.position_id)+'details_open'] = True
+    app.run()
     details = app.dataframe[0].value
     assert details.iloc[0]['Estimated']
     assert details.iloc[0]['Observed'] == 'Unknown'

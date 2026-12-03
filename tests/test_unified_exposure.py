@@ -100,6 +100,15 @@ def test_unified_views_lazy_details_and_tour_restoration(tmp_path, measure):
     by_label(app.selectbox, 'Analysis measure').set_value(measure).run()
     expected = 140000 if measure == 'Market exposure' else 120000
     assert list_frame(app, 'Exposure assets').Total.sum() == expected
+    by_label(app.checkbox, 'Companies only').check().run()
+    assert not app.exception
+    assert not any(item.label == 'Analysis measure' for item in app.selectbox)
+    companies = list_frame(app, 'Company exposure')
+    assert companies['Direct'].sum() == 30000
+    assert companies['ETF-derived'].sum() == 48000
+    by_label(app.checkbox, 'Companies only').uncheck().run()
+    assert by_label(app.selectbox, 'Analysis measure').value == measure
+    assert list_frame(app, 'Exposure assets').Total.sum() == expected
     for view in ['Themes & sectors', 'Geography', 'Assets']:
         by_label(app.get('button_group'), 'Exposure view').set_value(view).run()
         assert not app.exception

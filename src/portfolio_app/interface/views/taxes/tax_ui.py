@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 
 from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.shared.input_cache import cached_input, file_stamp, observation_snapshot
 from portfolio_app.taxes.tax_evidence import (FILE, load_inputs, save_inputs, evidence_key, read_market,
     request_market, cache_path)
@@ -40,7 +41,7 @@ def _review(directory, raw, revision, item, year, manual, market, lots, fingerpr
     generation = st.session_state.get('tax_edit_generation', 0)
     prefix = f'tax_review_{token}_{generation}_'
     with st.form(prefix+'form'):
-        st.caption('EUR per share')
+        st.caption('Fund inputs apply across all accounts. Prices and payouts are in EUR per share.')
         is_fund = True if item.is_fund else st.checkbox('Investment fund', value=manual.get('is_fund', False), key=prefix+'fund')
         with st.expander('Price overrides'):
             a, b = st.columns(2)
@@ -62,7 +63,7 @@ def _review(directory, raw, revision, item, year, manual, market, lots, fingerpr
         source = st.text_input('Evidence / assumption', value=manual.get('source', ''), key=prefix+'source',
             help='Identify the fund document or state the assumption. Manual entries are not independently verified.')
         split_review = st.checkbox('Split quantities and per-share units reviewed', value=manual.get('split_units_reviewed', False), key=prefix+'split') if item.holding.splits or market.get('splits') else False
-        with st.expander('Acquisition lots'):
+        with st.expander(f'Acquisition lots · {item.account}'):
             ownership_key = evidence_key(year, item.key)
             override = raw.get('ownership', {}).get(ownership_key)
             use_lots = st.checkbox('Use reviewed remaining lots', value=bool(override), key=prefix+'use_lots',
@@ -108,6 +109,40 @@ def _review(directory, raw, revision, item, year, manual, market, lots, fingerpr
 
 
 
+def _automatic_accumulation(manual, market):
+    return manual.get('distribution_mode', 'Automatic') == 'Automatic' and market.get('distribution_policy') == 'Accumulating'
+
+
+def _fund_input_rows(item, manual, market, inputs, forecast):
+    manual_evidence = ' · '.join(filter(None, ['Manual override', manual.get('source')]))
+    def price_evidence(field, day, value):
+        if manual.get(field) not in ('', None):
+            return manual_evidence
+        return day if value is not None else ''
+
+    end_day = item.quote_date if forecast and item.current_price is not None else market.get('end_date', '')
+    mode = manual.get('distribution_mode', 'Automatic')
+    if inputs.distributions is None:
+        payout_evidence = ''
+    elif mode == 'Manual total':
+        payout_evidence = manual_evidence
+    elif mode == 'Accumulating / no distributions':
+        payout_evidence = ' · '.join(filter(None, ['Assumed no distributions', manual.get('source')]))
+    elif _automatic_accumulation(manual, market):
+        payout_evidence = 'Verified accumulating share class'
+    else:
+        payout_evidence = 'Market history' if mode == 'Automatic' else 'Market history (selected)'
+    if forecast and inputs.distributions is not None and number(manual.get('expected_distributions') or '0'):
+        payout_evidence += ' + expected payouts'
+    return [
+        ('Year-start price', money(inputs.start_price), price_evidence('start_price', market.get('start_date', ''), inputs.start_price)),
+        ('Year-end price', money(inputs.end_price), price_evidence('end_price', end_day, inputs.end_price)),
+        ('Payouts per share', money(inputs.distributions), payout_evidence),
+        ('Teilfreistellung', f'{inputs.exemption:.0%}', ''),
+        ('Price basis', inputs.basis, ''),
+    ]
+
+
 def _close_edit():
     st.session_state.pop('tax_edit_target', None)
     # A submitted native form can retain client values after the dialog unmounts.
@@ -115,14 +150,44 @@ def _close_edit():
 
 
 @st.dialog('Fund tax inputs', width='large', on_dismiss=_close_edit)
-def _edit_inputs(directory, raw, revision, entry, year, fingerprint):
+def _edit_inputs(directory, raw, revision, entry, year, forecast, fingerprint):
     item, manual, market, inputs, result, lots = entry
-    st.markdown(f'**{item.name}** · {item.account}')
+    st.markdown(f'**{item.name}** · {item.account} · {year}')
     if result.issues:
         st.caption(' · '.join(result.issues))
-    elif market.get('distribution_policy') == 'Accumulating':
+    elif _automatic_accumulation(manual, market) and inputs.distributions == 0:
         st.caption('Accumulating · payouts €0')
+    with st.expander('Inputs used in this estimate'):
+        st.dataframe(pd.DataFrame(_fund_input_rows(item, manual, market, inputs, forecast),
+            columns=['Input', 'Value', 'Evidence']), hide_index=True, width='stretch')
+        if market.get('distribution_source'):
+            st.markdown(f'[Income policy]({market["distribution_source"]}) · verified {market["distribution_verified_on"]}')
+        if market.get('source'):
+            st.caption(market['source'])
+        if market.get('error'):
+            st.caption(market['error'])
     _review(directory, raw, revision, item, year, manual, market, lots, fingerprint)
+
+
+def _scope_multiselect(label, options, key):
+    """Keep the chosen scope even while some holdings are temporarily ineligible."""
+    intent_key = 'tax_filter_intent_' + key
+    intent = st.session_state.get(intent_key)
+    visible = list(options) if intent is None else [value for value in intent if value in options]
+    # A remounted multiselect initializes its browser chips from default.
+    widget_key = key + '_' + sha256(repr(options).encode()).hexdigest()[:16]
+
+    def remember():
+        chosen = st.session_state[widget_key]
+        if chosen and len(chosen) == len(options):
+            st.session_state.pop(intent_key, None)
+        else:
+            st.session_state[intent_key] = {value: options[value] for value in chosen}
+
+    selected = st.multiselect(label, list(options), default=visible, format_func=options.get,
+                              key=widget_key, on_change=remember)
+    unavailable = [name for value, name in (intent or {}).items() if value not in options]
+    return selected, unavailable
 
 
 def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=False):
@@ -159,14 +224,13 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
             items = [c for c in all_items if include_other or c.is_fund or raw['funds'].get(evidence_key(year, c.instrument), {}).get('is_fund')]
             eligible_count = len(items)
             accounts = sorted({c.account for c in items})
-            account_key = 'tax_accounts_'+str(year)
-            if account_key in st.session_state:
-                st.session_state[account_key] = [a for a in st.session_state[account_key] if a in accounts]
-            chosen_accounts = st.multiselect('Broker / account', accounts, default=accounts, key=account_key)
+            workspace = sha256(str(directory.resolve()).encode()).hexdigest()[:16]
+            chosen_accounts, unavailable_accounts = _scope_multiselect('Broker / account',
+                {account: account for account in accounts}, 'tax_accounts_'+workspace)
             items = [c for c in items if c.account in chosen_accounts]
             options = {c.key: c for c in items}
-            scope_key = sha256(repr((year, tuple(options))).encode()).hexdigest()[:16]
-            selected = st.multiselect('ETFs', list(options), default=list(options), format_func=lambda k: options[k].label, key='tax_funds_'+scope_key)
+            selected, unavailable_funds = _scope_multiselect('ETFs',
+                {key: item.label for key, item in options.items()}, 'tax_funds_'+workspace)
         items = [options[k] for k in selected]
         selection = (str(directory), year, tuple(selected))
         st.session_state['tax_selection'] = selection
@@ -194,7 +258,15 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
             st.session_state.pop('tax_allowance_reset', None)
         elif st.session_state.get('tax_allowance_reset'):
             st.caption('Allowance reset to €0 for this selection. Adjust it in Tax settings.')
+        unavailable = unavailable_accounts + unavailable_funds
+        if unavailable:
+            summary = ', '.join(unavailable[:2])
+            if len(unavailable) > 2:
+                summary += f' (+{len(unavailable) - 2} more)'
+            st.caption(f'Outside this selection · {summary}', help=', '.join(unavailable))
         if not items:
+            if st.session_state.get('tax_edit_target'):
+                _close_edit()
             st.caption('No funds selected · adjust Filter')
             return
         from portfolio_app.analytics.fundamentals import load_fee_overrides
@@ -232,57 +304,51 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
         basis = next(iter(bases)) if len(bases) == 1 else 'Mixed price bases'
         scope = f' · {len(items)} of {eligible_count} fund holdings selected' if len(items) < eligible_count else ''
         st.caption(f'{"Forecast" if forecast else "Historical estimate"} · {basis}{scope} · {count}/{total} calculated · receipt {RULES[year].receipt_date}')
-        rows = []
+        fund_rows = []
         for item, manual, market, inputs, result, lots in prepared:
-            rows.append({'Fund': item.name, 'Account': item.account,
+            fund_rows.append({'id': item.key, 'Fund': item.name, 'Account': item.account,
+                'openLabel': f'Review inputs for {item.label}',
                 'Vorabpauschale': float(result.gross) if result.gross is not None else None,
                 'Tax before allowance': float(estimate_tax(result.taxable, church_rate=church).total) if result.taxable is not None else None,
-                'Status': '; '.join(result.issues) or ('No shares at year-end' if not lots and not forecast else
-                    'Accumulating' if market.get('distribution_policy') == 'Accumulating' else 'Calculated')})
-        st.dataframe(pd.DataFrame(rows), hide_index=True, width='stretch',
-            column_config={name: st.column_config.NumberColumn(format='€ %.2f') for name in ('Vorabpauschale', 'Tax before allowance')})
-        missing = next((entry for entry in prepared if entry[4].issues), None)
-        if missing and st.button('Resolve missing inputs', key='tax_resolve'):
-            st.session_state['tax_edit_target'] = (year, missing[0].key)
-        with st.expander('Fund details'):
-            lookup = {p[0].key: p for p in prepared}
-            review = st.selectbox('Fund / account', list(lookup), format_func=lambda k: lookup[k][0].label,
-                key='tax_review_selected_'+sha256(repr(selected).encode()).hexdigest()[:16])
-            entry = lookup[review]
-            item, manual, market, inputs, result, lots = entry
-            st.dataframe(pd.DataFrame([
-                ('Year-start price', money(inputs.start_price), market.get('start_date', '')),
-                ('Year-end price', money(inputs.end_price), item.quote_date if forecast and item.current_price is not None and not manual.get('end_price') else market.get('end_date', '')),
-                ('Payouts per share', money(inputs.distributions), market.get('distribution_policy', 'Downloaded' if market.get('distribution_count') else '')),
-                ('Teilfreistellung', f'{inputs.exemption:.0%}', ''),
-                ('Price basis', inputs.basis, ''),
-            ], columns=['Input', 'Value', 'Evidence']), hide_index=True, width='stretch')
-            if st.button('Edit inputs', key='tax_edit'):
-                st.session_state['tax_edit_target'] = (year, item.key)
-            if market.get('distribution_source'):
-                st.markdown(f'[Income policy]({market["distribution_source"]}) · verified {market["distribution_verified_on"]}')
-            if market.get('source'):
-                st.caption(market['source'])
-            if market.get('error'):
-                st.caption(market['error'])
+                'Status': ' · '.join(result.issues) or ('No shares at year-end' if not lots and not forecast else
+                    'Accumulating' if _automatic_accumulation(manual, market) and inputs.distributions == 0 else 'Calculated')})
+        context = f'tax_results_{workspace}_{year}'
+        def review_holding(event):
+            st.session_state['tax_edit_target'] = (context, event['id'])
+
+        columns = [
+            ListColumn('Fund', 'Fund'), ListColumn('Account', 'Account'),
+            ListColumn('Vorabpauschale', 'Vorabpauschale', numeric=True, prefix='€'),
+            ListColumn('Tax before allowance', 'Tax before allowance', numeric=True, prefix='€'),
+            ListColumn('Status', 'Status'),
+        ]
+        list_key = f'tax_results_{st.session_state.get("tax_edit_generation", 0)}'
+        render_list(fund_rows, columns, title='Fund tax estimates', key=list_key, context=context,
+                    on_open=review_holding, open_label='Review inputs')
         with st.expander('Calculation and sources'):
-            st.dataframe(pd.DataFrame([
-                ('Capital gains tax', money(tax.capital_tax)), ('Solidarity surcharge', money(tax.solidarity)),
-                ('Church tax', money(tax.church_tax)), ('Allowance used', money(tax.allowance_used)),
-                ('Basiszins', f'{RULES[year].basis_rate:.2%}'),
-            ], columns=['Component', 'Amount']), hide_index=True, width='stretch')
+            st.download_button('Download fund estimates',
+                data=lambda: pd.DataFrame(fund_rows, columns=[column.key for column in columns]).to_csv(index=False),
+                file_name=f'fund-tax-estimates-{year}.csv', mime='text/csv', on_click='ignore')
+            components = [('Capital gains tax', tax.capital_tax), ('Solidarity surcharge', tax.solidarity),
+                          ('Church tax', tax.church_tax), ('Allowance used', tax.allowance_used)]
+            rows = [(label, money(value if count else None)) for label, value in components]
+            rows.append(('Basiszins', f'{RULES[year].basis_rate:.2%}'))
+            amount_label = 'Amount' if count == total else f'Amount ({count}/{total} holdings calculated)'
+            st.dataframe(pd.DataFrame(rows, columns=['Component', amount_label]), hide_index=True, width='stretch')
             st.caption('Current-year forecasts keep holdings and prices unchanged. Observed payouts plus any additional expected payouts are used. Market prices are estimates; no tax is posted.')
             st.markdown(f'[§18 InvStG]({LAW}) · [BMF guidance]({GUIDANCE}) · [Basiszins]({RULES[year].source})')
             st.markdown('[Teilfreistellung](https://www.gesetze-im-internet.de/invstg_2018/__20.html) · [Tax formula](https://www.gesetze-im-internet.de/estg/__32d.html) · [Solidarity surcharge](https://www.gesetze-im-internet.de/solzg_1995/__4.html)')
         cache = st.session_state.get('parsed_inputs', {})
         for stale in [k for k in cache if k.startswith('tax_market:')][:-128]:
             cache.pop(stale, None)
+        target = st.session_state.get('tax_edit_target')
+        if target:
+            entry = next((entry for entry in prepared if entry[0].key == target[1]), None)
+            if target[0] == context and entry is not None:
+                _edit_inputs(directory, raw, revision, entry, year, forecast, fingerprint)
+                return
+            _close_edit()
         if pending:
             _poll(directory, selection, tuple(requested))
-        target = st.session_state.get('tax_edit_target')
-        if target and target[0] == year and target[1] in lookup:
-            _edit_inputs(directory, raw, revision, lookup[target[1]], year, fingerprint)
-        elif target:
-            _close_edit()
     except (DataError, ValueError) as exc:
         st.error(str(exc))

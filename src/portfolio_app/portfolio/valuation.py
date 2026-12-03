@@ -97,7 +97,8 @@ def value_holdings(holdings: pd.DataFrame, prices: PriceService, *, refresh: boo
         if position.get('instrument_type') == 'crypto' and mark['price_age_hours'] >= 24:
             notes.append('Crypto quote is at least 24 hours old; markets trade continuously.')
         if fx.quote is None:
-            notes.append(f"Missing {quote.currency}/{reporting_currency} exchange rate: {fx.error}")
+            missing = f'Missing {quote.currency}/{reporting_currency} exchange rate'
+            notes.append(f'{missing}: {fx.error}' if fx.error and fx.error != missing else missing)
         elif fx.quote.currency != reporting_currency:
             notes.append(f"FX quote must be expressed in {reporting_currency}")
         else:

@@ -48,7 +48,7 @@ You can then repeat these actions yourself:
 ### 1. Understand Overview
 
 1. The demo opens on **Overview → Allocation**. Choose **Performance**, then **1M**, **1Y** or **All**. Compare portfolio value with invested capital over 30 months of ownership. Gain includes recorded income and realized gains. Toggle the gain beside the value to see time-weighted return. Annualized return accounts for the timing and size of contributions.
-2. Choose **View holdings on a date** and pick a date two years ago. Inspect quantities and cash alongside the historical values. Move the date across a purchase or sale to see the units change. **Back to Performance** restores the chart.
+2. Choose **Holdings and daily change** and pick a date two years ago. Inspect quantities and cash alongside the historical values. Move the date across a purchase or sale to see the units change. **Back to Performance** restores the chart.
 3. Choose **Allocation** and select **Equities** in **Category**, or click its chart segment. The World and Emerging Markets targets are 70% and 30% of Equities. Return to **Portfolio** to see the targets for Equities (60%), Money market (20%), Gold (10%), Crypto (5%) and Cash (5%).
 4. In **Analytics**, choose **Calculate risk**. The default compares today's allocation with three years of the MSCI ACWI Net Return index. Check the displayed benchmark and coverage, including any ETF fallback. Offline history is invented.
 
@@ -145,7 +145,8 @@ investment and enter trade date, quantity, unit price, currency and fees.
 **Save purchase** saves both the position and its transaction immediately.
 
 To enter a total you already hold, choose **Existing holding**. Search and select
-the correct listing, checking its exchange and currency, or choose **Enter manually**.
+the listing that matches your statement. If the investment is missing from search,
+choose **No match? Enter investment details** and enter its name. The ticker is optional.
 Enter the quantity you currently hold and its **Holding as of** date. Buy-in cost
 and allocation targets are optional. **Save position** writes to My portfolio; check the saved row and its
 valuation status. A blank price is unknown, not zero. For an asset without a

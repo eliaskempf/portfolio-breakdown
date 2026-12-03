@@ -25,7 +25,8 @@ button{font:inherit;cursor:pointer;color:inherit}
 h3{font-size:14px;line-height:1.45;font-weight:600;margin:0 0 5px}.meta{opacity:.7;font-size:11px;display:flex;flex-wrap:wrap;gap:8px}.badge{background:var(--st-secondary-background-color);padding:1px 6px;border-radius:3px;font-weight:600}
 .listings{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.listing{border:1px solid color-mix(in srgb,currentColor 20%,transparent);background:var(--st-secondary-background-color);border-radius:4px;padding:8px 10px;text-align:left;font-size:12px}
 summary{cursor:pointer;margin-top:12px;font-weight:600;font-size:13px}summary:focus-visible{outline:2px solid var(--st-primary-color)}.listing strong{color:var(--st-primary-color)}.listing span{opacity:.7;padding-left:7px;font-size:11px}.listing:hover,.listing:focus-visible{border-color:var(--st-primary-color);outline:2px solid var(--st-primary-color);outline-offset:1px}
-.listing.selected{border-color:var(--st-primary-color)}@media(max-width:600px){.result{padding:12px}.listing{width:100%}.input-wrap{padding:2px 10px}}
+.suggested{margin-top:10px;display:inline-grid;gap:3px}
+.suggested span{padding-left:0}.listing.selected{border-color:var(--st-primary-color)}@media(max-width:600px){.result{padding:12px}.listing{width:100%}.input-wrap{padding:2px 10px}}
 """
 COMPACT_CSS = """
 section{padding:0;min-width:min(380px,70vw)}label{font-size:14px;margin-bottom:6px}
@@ -58,7 +59,7 @@ export default function(component) {
  if(data.compact){
   const add=(ticker,title,meta)=>{
    const button=element('button','','compact-listing');button.type='button';
-   button.setAttribute('aria-label',ticker?'Select '+ticker:'No price listing');
+   button.setAttribute('aria-label',ticker?'Select '+[title,meta].filter(Boolean).join(' · '):title);
    button.setAttribute('aria-pressed',String(data.selected===ticker));
    button.appendChild(element('strong',title));if(meta)button.appendChild(element('small',meta));
    button.onclick=()=>{if(normalize(input.value)===normalize(data.query))setTriggerValue('selected',{ticker,query:data.query});};
@@ -75,6 +76,25 @@ export default function(component) {
   };
   return;
  }
+ const priceButton=(group,listing,suggested)=>{
+  const button=element('button','','listing');
+  button.type='button';
+  button.classList.toggle('selected',data.selected===listing.ticker);
+  const currency=listing.currency||'Currency unavailable';
+  const source=[listing.ticker,listing.exchange,currency].join(' · ');
+  if(suggested){
+   button.classList.add('suggested');
+   button.append(element('strong','Use this investment'),element('span','Price source: '+source));
+   button.setAttribute('aria-label','Use this investment · '+group.name+' · Price source: '+source);
+  }else{
+   button.append(element('strong',listing.ticker),element('span',[listing.exchange,currency].join(' · ')));
+   button.setAttribute('aria-label','Select '+listing.ticker+' on '+listing.exchange+' · '+currency);
+  }
+  button.onclick=()=>{
+   if(normalize(input.value)===normalize(data.query))setTriggerValue('selected',{ticker:listing.ticker,query:data.query});
+  };
+  return button;
+ };
  for(const group of data.groups){
   const card=element('article','','result'),head=element('div','','head'),info=element('div'),meta=element('div','','meta');
   head.appendChild(element('div',group.name.split(' ').slice(0,2).map(w=>w[0]).join('').toUpperCase(),'monogram'));
@@ -82,25 +102,20 @@ export default function(component) {
   if(group.ucits)meta.appendChild(element('span','UCITS','badge'));
   if(group.isin)meta.appendChild(element('span',group.isin));
   info.appendChild(meta);head.appendChild(info);card.appendChild(head);
-  const listings=element('div','','listings');
-  let listingParent=card;
+  const suggested=group.listings.find(listing=>listing.ticker===group.suggested_ticker);
+  card.appendChild(priceButton(group,suggested,true));
   if(group.listings.length>1){
-   const chooser=element('details'),summary=element('summary','Choose listing · '+group.listings.length+' exchanges');
-   summary.title='Choose the exchange and trading currency used for this holding';
-   chooser.appendChild(summary);card.appendChild(chooser);listingParent=chooser;
+   const chooser=element('details'),summary=element('summary','Other price sources ('+(group.listings.length-1)+')');
+   const alternatives=element('div','','listings');
+   for(const listing of group.listings){
+    if(listing!==suggested)alternatives.appendChild(priceButton(group,listing,false));
+   }
+   chooser.append(summary,alternatives);card.appendChild(chooser);
   }
-  for(const listing of group.listings){
-   const button=element('button','','listing'+(data.selected===listing.ticker?' selected':''));button.type='button';
-   button.setAttribute('aria-label','Select '+listing.ticker+' on '+listing.exchange);
-   button.title='Use '+listing.ticker+' on '+listing.exchange+' to fill this holding’s investment details';
-   button.appendChild(element('strong',(group.listings.length===1?'Select investment · ':'Select · ')+listing.ticker));button.appendChild(element('span',listing.exchange+(listing.currency?' · '+listing.currency:'')));
-   button.onclick=()=>{if(normalize(input.value)===normalize(data.query))setTriggerValue('selected',{ticker:listing.ticker,query:data.query});};
-   listings.appendChild(button);
-  }
-  listingParent.appendChild(listings);results.appendChild(card);
+  results.appendChild(card);
  }
  results.onkeydown=event=>{
-  const buttons=Array.from(results.querySelectorAll('summary,details[open] button,article > .listings button')),index=buttons.indexOf(root.activeElement);
+  const buttons=Array.from(results.querySelectorAll('article > button,summary,details[open] button')),index=buttons.indexOf(root.activeElement);
   if(event.key==='ArrowDown'){event.preventDefault();buttons[Math.min(index+1,buttons.length-1)]?.focus();}
   if(event.key==='ArrowUp'){event.preventDefault();if(index<=0)input.focus();else buttons[index-1]?.focus();}
   if(event.key==='Escape')input.focus();

@@ -371,7 +371,7 @@ def test_hierarchy_controls_charts_and_branch_filters(sample_data_dir):
     assert "Classification path" not in table
     by_label(app.checkbox, "Show classification paths").check().run()
     assert "Classification path" in app.tabs[1].dataframe[-1].value
-    by_label(app.checkbox, "Show holdings beneath labels").check().run()
+    by_label(app.checkbox, "Show individual assets beneath labels").check().run()
     for kind in ("Sunburst", "Bar", "Treemap", "Pie"):
         by_label(app.selectbox, "Chart").set_value(kind).run()
         assert not app.exception
@@ -516,7 +516,7 @@ def test_etf_breakdown_and_look_through(tmp_path, sample_data_dir):
     by_label(app.selectbox, "Hierarchy root").set_value(("AI", "Compute", "GPUs")).run()
     assert not app.exception
     assert app.tabs[1].dataframe[-1].value.empty  # The selected leaf is shown as the separate total.
-    by_label(app.checkbox, "Show holdings beneath labels").check().run()
+    by_label(app.checkbox, "Show individual assets beneath labels").check().run()
     assert app.tabs[1].dataframe[-1].value.iloc[0]["Value"] == pytest.approx(800 + nvidia_indirect)
     by_label(app.selectbox, "Chart").set_value("Pie").run()
     assert not app.exception
@@ -570,7 +570,7 @@ def test_show_tickers_preserves_merged_hierarchy_leaf_across_exchanges(tmp_path,
     theme_view(app, 'holding')
     by_label(app.toggle, "Break down ETFs").set_value(True).run()
     by_label(app.selectbox, "Group by").set_value("taxonomy:test").run()
-    by_label(app.checkbox, "Show holdings beneath labels").check().run()
+    by_label(app.checkbox, "Show individual assets beneath labels").check().run()
     by_label(app.checkbox, "Show tickers").check().run()
     assert not app.exception
     table = app.tabs[1].dataframe[-1].value
@@ -622,7 +622,7 @@ def test_create_position_from_empty_app_and_reopen(tmp_path, sample_data_dir):
     # No holdings or classifications file is needed to create the first position.
     app = launch(tmp_path)
     assert not app.exception
-    by_label(app.button, "Enter manually").click().run()
+    by_label(app.button, "No match? Enter investment details").click().run()
     by_label(app.text_input, "Instrument name").set_value("New asset")
     by_label(app.text_input, "Quantity held (total)").set_value(str(1.23456789)).run()
     by_label(app.text_input, "Portfolio / sleeve").set_value("AI")
@@ -695,7 +695,7 @@ def test_edit_stale_file_prompts_reload_without_overwrite(tmp_path, sample_data_
 def test_new_ucits_position_rejects_bare_smh_before_save(tmp_path, sample_data_dir):
     shutil.copytree(sample_data_dir / "etfs", tmp_path / "etfs")
     app = launch(tmp_path)
-    by_label(app.button, "Enter manually").click().run()
+    by_label(app.button, "No match? Enter investment details").click().run()
     by_label(app.text_input, "Instrument name").set_value("VanEck UCITS")
     by_label(app.text_input, "Ticker").set_value("smh")
     by_label(app.text_input, "ISIN (optional)").set_value("IE00BMC38736")
@@ -712,7 +712,7 @@ def test_new_position_is_visible_after_filters_were_cleared(tmp_path, sample_dat
     app = launch(tmp_path)
     by_label(app.multiselect, "Holdings").set_value([]).run()
     position_action(app, 'Add position')
-    by_label(app.button, "Enter manually").click().run()
+    by_label(app.button, "No match? Enter investment details").click().run()
     by_label(app.text_input, "Instrument name").set_value("Arista")
     by_label(app.text_input, "Ticker").set_value("anet")
     by_label(app.text_input, "Quantity held (total)").set_value(str(1.0)).run()

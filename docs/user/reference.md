@@ -92,7 +92,9 @@ in the private YAML file; otherwise they appear under Unclassified.
 
 Zero-unit positions are hidden by default. The header’s **App menu → Preferences → Show sold positions**
 reveals them in Overview’s positions list, Positions and Exposure, including planned positions with no units.
-History, realized gains and targets are retained.
+For a one-off lookup, use **Find a sold or empty position** above the Holdings or History
+list in Positions. Choose a position to open its transaction history. The lookup appears
+when zero-unit positions are hidden. History, realized gains and targets are retained.
 The separate Rebalance option **Exclude empty positions and redistribute targets**
 removes zero-share rows from the planning calculation. Their combined target is divided equally among
 remaining unique asset IDs within each category (or the whole legacy portfolio),

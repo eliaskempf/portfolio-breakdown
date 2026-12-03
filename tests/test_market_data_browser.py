@@ -115,7 +115,7 @@ render_app(directory)
             playwright.expect(page.get_by_role('button',name='Edit targets',exact=True)).to_be_visible()
             timings['navigate_to_targets'] = time.monotonic() - start
             start = time.monotonic()
-            page.get_by_text('Category structure',exact=True).click()
+            page.get_by_text('Manage categories',exact=True).click()
             playwright.expect(page.get_by_role('button', name='Save categories')).to_be_visible()
             timings['open_structure'] = time.monotonic() - start
             # Opening the expander reruns Streamlit. Start the save interaction

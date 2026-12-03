@@ -3,6 +3,7 @@ from browser_support import open_app
 from browser_runtime import browser_session, start_server
 
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -67,6 +68,8 @@ render_position_editor(path, read_snapshot(path), [], demo=True, embedded=True)
 def test_pencil_after_sort_and_filter_opens_exact_account_and_renames(position_page):
     page, path = position_page
     table = page.get_by_role('table', name='Positions', exact=True)
+    for label in ('Invented <b>Token</b> · First', 'Invented <b>Token</b> · Second', 'Other invented token'):
+        playwright.expect(table.get_by_role('cell', name=label, exact=True)).to_be_visible()
     # Names are plain text, never markup, and identity survives client sorting.
     playwright.expect(table.locator('b')).to_have_count(0)
     table.get_by_role('button', name='Quantity', exact=True).click()
@@ -75,6 +78,7 @@ def test_pencil_after_sort_and_filter_opens_exact_account_and_renames(position_p
     rows = table.locator('tbody tr')
     playwright.expect(rows).to_have_count(1)
     rows.get_by_role('button', name='Edit Invented <b>Token</b> · Second', exact=True).click()
+    playwright.expect(page.get_by_role('dialog')).to_have_accessible_name('Edit position · Invented <b>Token</b> · Second')
     page.get_by_text('More details', exact=True).click()
     account = page.get_by_role('textbox', name='Account / broker', exact=True)
     playwright.expect(account).to_have_value('Second')
@@ -98,6 +102,8 @@ def test_keyboard_and_edit_button_open_rows_and_back_returns_to_list(position_pa
     table.locator('tbody tr').first.focus()
     page.keyboard.press('ArrowDown')
     page.keyboard.press('Enter')
+    playwright.expect(editor).to_have_accessible_name('Invented <b>Token</b> · Second')
+    playwright.expect(editor.get_by_role('heading', level=3, name='Invented <b>Token</b> · Second')).to_be_visible()
     editor.get_by_role('button', name='Edit position').click()
     name = editor.get_by_role('textbox', name='Instrument name', exact=True)
     playwright.expect(name).to_be_visible()
@@ -109,10 +115,25 @@ def test_keyboard_and_edit_button_open_rows_and_back_returns_to_list(position_pa
     playwright.expect(editor).to_have_count(0)
     playwright.expect(table).to_be_visible()
     table.get_by_role('button', name='Edit Other invented token · Third', exact=True).click()
+    playwright.expect(editor).to_have_accessible_name('Edit position')
     playwright.expect(name).to_have_value('Other invented token')
     editor.get_by_text('More details', exact=True).click()
     playwright.expect(account).to_have_value('Third')
     assert not page.page_errors()
+
+
+def test_matching_short_fund_names_reveal_the_share_class(position_page):
+    page, path = position_page
+    funds = ['Invented Cloud UCITS ETF Accumulating', 'Invented Cloud UCITS ETF Distributing']
+    path.write_text('position_key,id,name,shares,account\n' +
+                    ''.join(f'fund-{i},fund-{i},{name},4,Sample\n' for i, name in enumerate(funds)))
+    page.reload()
+    table = page.get_by_role('table', name='Positions', exact=True)
+    for name in funds:
+        playwright.expect(table.get_by_role('cell', name=name, exact=True)).to_be_visible()
+        playwright.expect(table.get_by_role('button', name='Edit ' + name, exact=True)).to_be_visible()
+    table.get_by_role('cell', name=funds[1], exact=True).click()
+    playwright.expect(page.get_by_role('dialog')).to_have_accessible_name(funds[1])
 
 
 def test_metric_columns_sort_numerically_keep_missing_last_and_preserve_identity(position_page):
@@ -169,3 +190,69 @@ def test_header_help_does_not_change_scroll_extent(position_page):
             playwright.expect(hint).to_be_visible()
             button.press('Escape')
             playwright.expect(hint).not_to_be_visible()
+
+
+def test_unknown_starting_cost_can_be_inspected_and_cancelled(tmp_path):
+    from dataclasses import replace
+    from test_history_data_browser import history_page
+    from test_history_ui import fixture
+    from portfolio_app.ledger.account_journal import load_journal, save_journal
+
+    fixture(tmp_path)
+    holdings = tmp_path / 'holdings.csv'
+    holdings.write_text('id,name,shares,acquisition_price,acquisition_currency\ninvented,Invented,10,,EUR\n')
+    journal, revision = load_journal(tmp_path)
+    book = journal.securities[0]
+    opening = replace(book.records[0], amount=None)
+    save_journal(tmp_path, replace(journal, securities=(replace(book, records=(opening,)),)), revision)
+    (tmp_path / 'demo_prices.json').write_text('{"prices": {}, "fx": {}}')
+    script = tmp_path / 'preview.py'
+    script.write_text('from pathlib import Path\nfrom portfolio_app.interface.ui import render_app\n'
+                      'render_app(Path(__file__).parent, demo=True)\n')
+    evidence = {path: path.read_bytes() for path in (holdings, tmp_path / 'account-journal.json')}
+    with history_page(script) as page:
+        page.get_by_role('button', name='Edit Invented', exact=True).click()
+        dialog = page.get_by_role('dialog')
+        opening_row = dialog.get_by_role('row').filter(has_text='Starting balance')
+        playwright.expect(opening_row).to_contain_text('Unknown')
+        opening_row.get_by_role('button').click()
+        field = dialog.get_by_role('textbox', name='Total acquisition cost')
+        playwright.expect(field).to_have_value('')
+        playwright.expect(dialog.get_by_role('textbox', name='Quantity')).to_have_value('10')
+        field.fill('96')
+        dialog.get_by_role('button', name='Cancel', exact=True).click()
+        playwright.expect(opening_row).to_contain_text('Unknown')
+        opening_row.get_by_role('button').click()
+        playwright.expect(field).to_have_value('')
+        field.fill('97')
+        dialog.get_by_role('button', name='Close position editor', exact=True).click()
+        playwright.expect(dialog).to_have_count(0)
+        page.get_by_role('button', name='Edit Invented', exact=True).click()
+        playwright.expect(opening_row).to_contain_text('Unknown')
+        playwright.expect(field).to_have_count(0)
+        opening_row.get_by_role('button').click()
+        playwright.expect(field).to_have_value('')
+        dialog.get_by_role('button', name='Close position editor', exact=True).click()
+        playwright.expect(dialog).to_have_count(0)
+        playwright.expect(page.get_by_role('tab', name='Overview')).to_have_attribute('aria-selected', 'true')
+        playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+    assert all(path.read_bytes() == before for path, before in evidence.items())
+
+
+def test_holdings_and_history_keep_their_own_filter(position_page):
+    page, _ = position_page
+    positions = page.get_by_role('searchbox', name='Filter positions')
+    playwright.expect(positions).to_have_accessible_description(re.compile('account'))
+    positions.fill('Second')
+    page.get_by_text('History', exact=True).first.click()
+    history = page.get_by_role('searchbox', name='Filter history')
+    playwright.expect(history).to_have_value('')
+    history.fill('Other invented token')
+    rows = page.get_by_role('table', name='History status').locator('tbody tr')
+    playwright.expect(rows).to_have_count(1)
+    rows.first.click()
+    dialog = page.get_by_role('dialog')
+    playwright.expect(dialog).to_contain_text('Other invented token')
+    dialog.get_by_role('button', name='Close', exact=True).last.click()
+    page.get_by_text('Holdings', exact=True).first.click()
+    playwright.expect(positions).to_have_value('Second')

@@ -125,10 +125,10 @@ def test_return_repairs_preserve_category_period_and_position(ux_page, width):
     page.set_viewport_size(dict(width=width, height=900))
     page.reload()
     select_tab(page, 'Overview')
-    category = page.get_by_role('combobox', name='Category', exact=True)
+    overview_scope = page.locator('.st-key-tour_overview_scope')
+    category = overview_scope.get_by_role('combobox', name='Category', exact=True)
     category.click()
-    page.get_by_role('option', name='ETF core', exact=False).click()
-    settle(page)
+    page.streamlit_reruns.click(page, page.get_by_role('option', name='ETF core', exact=True))
     page.get_by_role('radio', name='Allocation', exact=True).click()
     settle(page)
     page.get_by_role('button', name='Show gain as percentage', exact=True).click()
@@ -149,6 +149,7 @@ def test_return_repairs_preserve_category_period_and_position(ux_page, width):
     period.click()
     settle(page)
     annual = page.get_by_test_id('stColumn').filter(has=page.get_by_test_id('stMetric').filter(has_text='Annualized return'))
+    playwright.expect(page.get_by_role('button', name='Missing inputs (2)', exact=True)).to_have_count(1)
     annual.get_by_role('button', name='Missing inputs (2)', exact=True).click()
     rate_choice.check()
     settle(page)
@@ -168,6 +169,7 @@ def test_return_repairs_preserve_category_period_and_position(ux_page, width):
     position_period.click()
     settle(page)
     repair = dialog.locator('.st-key-position_summary').get_by_role('button', name='Add price', exact=True)
+    playwright.expect(dialog.get_by_role('button', name='Add price', exact=True)).to_have_count(1)
     playwright.expect(repair).to_be_visible()
     repair.click()
     playwright.expect(popup).to_contain_text('Invented Regional')
@@ -187,6 +189,15 @@ def test_return_repairs_preserve_category_period_and_position(ux_page, width):
     playwright.expect(annual.get_by_test_id('stMetricValue')).not_to_have_text('Unavailable')
     playwright.expect(period).to_be_checked()
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+    page.streamlit_reruns.click(page, overview_scope.get_by_role('button', name='Up one level', exact=True))
+    playwright.expect(category).to_have_value('Portfolio')
+    # Untracked siblings prevent a whole-portfolio history; keep the period for a supported scope.
+    playwright.expect(page.get_by_text('History chart needs two dated valuations.')).to_be_visible()
+    playwright.expect(period).to_have_count(0)
+    category.click()
+    page.streamlit_reruns.click(page, page.get_by_role('option', name='ETF core', exact=True))
+    playwright.expect(category).to_have_value('ETF core')
+    playwright.expect(period).to_be_checked()
     saved = load_observations(root)[0].observations
     assert any(o.kind == 'fx' and o.subject == 'USD/EUR' and o.date == first and o.amount == Decimal('.90') for o in saved)
     assert any(o.kind == 'price' and o.subject == 'fund-b' and o.date == first and o.amount == 10 for o in saved)
@@ -239,3 +250,73 @@ if st.button('Open position'):
         playwright.expect(amount).to_be_focused()
         playwright.expect(amount).to_have_value('12.')
         playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+@pytest.mark.parametrize('kind', ['price', 'fx'])
+def test_correction_draft_follows_its_dated_mark(tmp_path, kind):
+    from decimal import Decimal
+    from portfolio_app.interface.views.history.history_data_ui import save_manual_observation
+
+    journal, _, store, revision = fixture(tmp_path)
+    original = next(row for row in store.observations if row.id == ('p1' if kind == 'price' else 'fx1'))
+    second = replace(original, id='second-date', date='2024-01-02', amount=Decimal('2'))
+    save_observations(tmp_path, replace(store, observations=(*store.observations, second)), revision)
+    save_journal(tmp_path, journal, None)
+    script = tmp_path / 'preview.py'
+    script.write_text(f"""
+from pathlib import Path
+import streamlit as st
+from portfolio_app.ledger.account_journal import load_journal
+from portfolio_app.performance.history_observations import load_observations, HistoryScope
+from portfolio_app.interface.views.history.history_data_ui import _market_form
+root = Path(__file__).parent
+journal, _ = load_journal(root)
+store, revision = load_observations(root)
+_market_form(root, journal, HistoryScope(('position-0',)), store, revision, {{}}, 'EUR', 'test_',
+             kind={kind!r}, end='2024-01-01')
+st.checkbox('Show details')
+""")
+    with history_page(script) as page:
+        if kind == 'fx':
+            source = page.get_by_role('textbox', name='From currency', exact=True)
+            source.fill('USD')
+            source.press('Tab')
+        label = 'Price (USD)' if kind == 'price' else '1 USD equals (EUR)'
+        amount = page.get_by_role('textbox', name=label, exact=True)
+        amount.fill('1.11')
+        amount.press('Tab')
+        page.get_by_text('Show details', exact=True).click()
+        settle(page)
+        playwright.expect(amount).to_have_value('1.11')
+        picker = page.get_by_role('button', name='Choose date')
+        picker.focus()
+        page.keyboard.press('Enter')
+        calendar_day = page.get_by_role('button', name='Tuesday, January 2, 2024', exact=True)
+        calendar_day.focus()
+        page.keyboard.press('Enter')
+        settle(page)
+        playwright.expect(amount).to_have_value('')
+        amount.fill('2.25')
+        amount.press('Tab')
+        save = page.get_by_role('button', name='Replace saved value', exact=True)
+        save.focus()
+        page.keyboard.press('Enter')
+        settle(page)
+        updated, revision = load_observations(tmp_path)
+        assert updated.observations[:-1] == (*store.observations, second)
+        corrected = updated.observations[-1]
+        assert corrected.replaces == second.id and corrected.amount == Decimal('2.25')
+        playwright.expect(amount).to_have_value('')
+
+        # Another session replaces the mark shown to this editor before submission.
+        amount.fill('2.50')
+        amount.press('Tab')
+        settle(page)
+        concurrent = replace(corrected, id='concurrent', amount=Decimal('2.75'))
+        expected = save_manual_observation(tmp_path, updated, revision, concurrent, replace_existing=True)
+        save.focus()
+        page.keyboard.press('Enter')
+        settle(page)
+        assert load_observations(tmp_path)[0] == expected
+        playwright.expect(amount).to_have_value('')
+        playwright.expect(page.get_by_text('Saved:', exact=False)).to_contain_text('2.75')

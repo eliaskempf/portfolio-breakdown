@@ -468,3 +468,9 @@ def test_fixed_bank_balance_in_mixed_scope_is_never_traded():
     frame.loc[:1, 'target_allocation'] = [.5, 1 / 3]
     minimum = minimum_new_money(prepare_rebalance(frame, tolerance=0))
     assert minimum.table.After.tolist() == pytest.approx([60, 40, 20])
+    frame.loc[0, 'target_allocation'] = .9
+    with pytest.raises(RebalanceError, match='cannot exceed 100% with an untargeted cash balance'):
+        prepare_rebalance(frame)
+    frame.loc[0, 'target_allocation'] = np.nan
+    with pytest.raises(RebalanceError, match='Fixed cash balances can remain untargeted'):
+        prepare_rebalance(frame)

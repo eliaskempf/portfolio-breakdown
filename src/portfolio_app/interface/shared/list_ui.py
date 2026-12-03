@@ -62,6 +62,16 @@ td.number,th.number{text-align:right;font-variant-numeric:tabular-nums}td:first-
 .secondary.compact{display:inline-block;margin:0 0 0 6px;vertical-align:baseline}.secondary.compact summary{list-style:none;cursor:pointer}.secondary.compact summary::-webkit-details-marker{display:none}.secondary.compact[open]{display:block;text-align:left;max-width:300px}
 td.positive{color:var(--st-green-text-color,__GAIN_COLOR__)}td.negative{color:var(--st-red-text-color,__LOSS_COLOR__)}
 td button{border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:4px;background:transparent;padding:4px 10px;cursor:pointer}
+section.with-open-action{container-type:inline-size}
+.with-open-action td:first-child,.with-open-action td:has(+.open-action-cell){white-space:normal}
+.open-action-cell{text-align:right;width:1%}
+button[data-open-row]{min-height:28px;padding:2px 4px;border:0;color:var(--st-link-color,var(--st-primary-color));font-weight:500}
+button[data-open-row]:hover{text-decoration:underline}
+button.compact-open{display:none}
+@container (max-width:56rem){
+  .open-action-cell,.wide-row-name{display:none}
+  button.compact-open{display:inline-block;text-align:left;white-space:normal;width:max-content;max-width:58cqi;padding:2px 0;text-decoration:underline;text-underline-offset:2px}
+}
 button[data-detail-toggle]{border:0;background:transparent;padding:2px 7px;margin-left:4px;line-height:1}
 .hierarchy-label{display:flex;align-items:baseline;gap:4px}.hierarchy-label>span{min-width:0}
 button[data-group-toggle],.group-spacer{flex:0 0 24px;width:24px;padding:3px 0;border:0;text-align:center}
@@ -105,10 +115,16 @@ export default function({parentElement:root,data,setTriggerValue}) {
   const input=root.querySelector('input'), head=root.querySelector('thead tr'), body=root.querySelector('tbody');
   const section=root.querySelector('section'), viewport=root.querySelector('.scroll'), table=root.querySelector('table');
   section.dataset.interactive=String(data.interactive);
+  section.classList.toggle('with-open-action',Boolean(data.openLabel));
+  const hasActions=Boolean(data.editable || data.openLabel);
   section.setAttribute('aria-label',data.title);table.setAttribute('aria-label',data.title);
   viewport.style.maxHeight=data.maxHeight?data.maxHeight+'px':'none';
   viewport.style.overflowY=data.maxHeight?'auto':'';
-  input.hidden=!data.searchLabel;input.setAttribute('aria-label',data.searchLabel||'Filter list');input.placeholder=(data.searchLabel||'Filter list')+'…';
+  input.hidden=!data.searchLabel;
+  input.setAttribute('aria-label',data.searchLabel||'Filter list');
+  input.placeholder=data.searchHint||(data.searchLabel||'Filter list')+'…';
+  input.title=data.searchHint||'';
+  if(data.searchHint)input.setAttribute('aria-description',data.searchHint);else input.removeAttribute('aria-description');
   const storageKey='portfolio-list-'+data.context;
   let saved={};try{saved=JSON.parse(sessionStorage.getItem(storageKey)||'{}');}catch{}
   const state=root.listContext===data.context?root.listState:{key:data.defaultSort,direction:-1,query:'',...saved};
@@ -128,6 +144,13 @@ export default function({parentElement:root,data,setTriggerValue}) {
     const stale=Boolean(host.closest('[data-stale="true"]'));
     setTriggerValue('open',{id:row.id,action,revision:data.revision,context:data.context,stale});
   };
+  const openButton=(row,label)=>{
+    const button=element('button',label);
+    button.type='button';button.dataset.openRow='true';
+    button.setAttribute('aria-label',row.openLabel || data.openLabel+' for '+row[columns[0].key]);
+    button.onclick=()=>open(row);
+    return button;
+  };
   const groupRows=row=>data.children?.[row.id]||[];
   const expanded=row=>(state.expandedGroups||[]).includes(row.id);
   const toggleGroup=row=>{
@@ -144,7 +167,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
   };
   const detailRow=row=>{
     const tr=element('tr','');tr.className='contract-detail-row';tr.id=detailId(row);
-    const td=element('td','');td.colSpan=columns.length+(data.editable?1:0);
+    const td=element('td','');td.colSpan=columns.length+(hasActions?1:0);
     const details=element('dl','');details.className='contract-details';details.setAttribute('aria-label','Contract details for '+row.name);
     for(const detail of row.details){const item=element('div','');item.append(element('dt',detail.label),element('dd',detail.value));details.appendChild(item);}
     td.appendChild(details);tr.appendChild(td);tr.onclick=()=>open(row);return tr;
@@ -217,6 +240,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
     }
     body.querySelector('tr[data-position-id="'+CSS.escape(row.id)+'"] [data-preview-toggle]')?.focus({preventScroll:true});
   };
+  const entity=data.previews?.entity || 'asset';
   const activate=row=>data.previewColumn?preview(row):open(row);
   const alignPreview=(panel,row)=>{
     panel.style.gridTemplateColumns=Array.from(head.children,th=>th.getBoundingClientRect().width+'px').join(' ');
@@ -229,7 +253,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
   };
   const previewRow=row=>{
     const outer=element('tr','');outer.className='preview-row';
-    const td=element('td','');td.colSpan=columns.length+(data.editable?1:0);
+    const td=element('td','');td.colSpan=columns.length+(hasActions?1:0);
     const panel=element('section','');panel.className='preview-panel';panel.setAttribute('role','region');
     panel.setAttribute('aria-label','Sources for '+row[columns[0].key]);
     const [more,...sources]=data.previews.assets[row.id];
@@ -243,7 +267,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
       const amount=element('span','');amount.className='tree-branch tree-amount';
       amount.style.gridColumn=String(columns.findIndex(column=>column.key===data.previewValueColumn)+1);
       amount.appendChild(element('span',amountText));
-      const share=element('span',(shareValue==null?'—':shareValue.toFixed(2)+'%')+' of asset');share.className='tree-share';share.title='Share of this asset’s total exposure';
+      const share=element('span',(shareValue==null?'—':shareValue.toFixed(2)+'%')+' '+(data.previews.shareLabel || 'of asset'));share.className='tree-share';share.title='Share of this '+entity+'’s total exposure';
       share.style.gridColumn=String(columns.findIndex(column=>column.key===data.previewShareColumn)+1);
       item.append(label,amount,share);
       items.appendChild(item);
@@ -351,7 +375,11 @@ export default function({parentElement:root,data,setTriggerValue}) {
       button.onkeydown=event=>{if(event.key==='Escape'){hint.hidePopover();event.stopPropagation();}};
       th.append(button,hint);head.appendChild(th);
     }
-    if(data.editable){const actions=element('th','');actions.scope='col';actions.setAttribute('aria-label','Actions');head.appendChild(actions);}
+    if(hasActions){
+      const actions=element('th','');actions.scope='col';actions.setAttribute('aria-label','Actions');
+      if(!data.editable)actions.className='open-action-cell';
+      head.appendChild(actions);
+    }
     const pages=data.pageSize?Math.max(1,Math.ceil(rows.length/data.pageSize)):1;
     state.page=Math.min(Math.max(0,state.page||0),pages-1);
     const pageRows=data.pageSize?rows.slice(state.page*data.pageSize,(state.page+1)*data.pageSize):rows;
@@ -361,11 +389,11 @@ export default function({parentElement:root,data,setTriggerValue}) {
       previous.type=next.type='button';previous.disabled=state.page===0;next.disabled=state.page===pages-1;
       previous.onclick=()=>{state.page--;persist();render();root.querySelector('.pagination button:not(:disabled)')?.focus();};
       next.onclick=()=>{state.page++;persist();render();[...root.querySelectorAll('.pagination button:not(:disabled)')].at(-1)?.focus();};
-      pager.append(previous,element('span',` Page ${state.page+1} of ${pages} · ${rows.length} assets `),next);
+      pager.append(previous,element('span',` Page ${state.page+1} of ${pages} · ${rows.length} ${data.previews?.plural || 'assets'} `),next);
     }
     for(const row of pageRows){
       const group=groupRows(row).length>0;
-      const tr=document.createElement('tr');tr.tabIndex=data.interactive||group?0:-1;tr.dataset.positionId=row.id;
+      const tr=document.createElement('tr');tr.tabIndex=(data.interactive && !data.openLabel)||group?0:-1;tr.dataset.positionId=row.id;
       tr.dataset.group=String(group);
       const act=()=>group?toggleGroup(row):activate(row);
       tr.onclick=event=>{if(!event.target.closest('button,details'))act();};
@@ -377,6 +405,11 @@ export default function({parentElement:root,data,setTriggerValue}) {
       };
       for(const column of columns){
         const td=cell(row,column);
+        if(data.openLabel && column===columns[0]){
+          const name=element('span','');name.className='wide-row-name';name.append(...td.childNodes);
+          const compact=openButton(row,row[column.key]);compact.className='compact-open';
+          td.append(name,compact);
+        }
         if(data.children && column===columns[0]){
           const label=element('span','');label.append(...td.childNodes);
           const wrapper=element('div','');wrapper.className='hierarchy-label';wrapper.style.paddingLeft=(row.treeDepth*20)+'px';
@@ -402,14 +435,21 @@ export default function({parentElement:root,data,setTriggerValue}) {
           toggle.type='button';toggle.dataset.previewToggle='true';
           toggle.onclick=()=>preview(row);
           const details=element('button','Details');details.type='button';details.className='source-details';
-          details.setAttribute('aria-label','Details for '+row[columns[0].key]);details.title='Open asset details';details.onclick=()=>open(row);
+          details.setAttribute('aria-label','Details for '+row[columns[0].key]);details.title='Open '+entity+' details';details.onclick=()=>open(row);
           const actions=element('div','');actions.className='source-actions';actions.append(toggle,details);td.replaceChildren(actions);
         }
         tr.appendChild(td);
       }
-      if(data.editable){const td=element('td',''),button=element('button','✎');button.type='button';
-      button.setAttribute('aria-label',row.editLabel||'Edit '+String(row.name||row.id));
-      button.title='Edit';button.onclick=()=>open(row,'edit');td.appendChild(button);tr.appendChild(td);}
+      if(hasActions){
+        const td=element('td','');
+        if(data.openLabel)td.appendChild(openButton(row,data.openLabel));
+        if(data.editable){
+          const button=element('button','✎');button.type='button';
+          button.setAttribute('aria-label',row.editLabel||'Edit '+String(row.name||row.id));
+          button.title='Edit';button.onclick=()=>open(row,'edit');td.appendChild(button);
+        }else td.className='open-action-cell';
+        tr.appendChild(td);
+      }
       if(data.previewColumn)updateToggle(tr,row);
       body.appendChild(tr);
       if(row.id===state.detailId && row.details?.length)body.appendChild(detailRow(row));
@@ -427,7 +467,11 @@ export default function({parentElement:root,data,setTriggerValue}) {
   observer.observe(table);root.previewResizeObserver=observer;
   if(!retainRows&&state.focus&&!document.querySelector('[role="dialog"]')){
     const focused=body.querySelector('tr[data-position-id="'+CSS.escape(state.focus)+'"]');
-    (state.focusAction==='preview'?focused?.querySelector('[data-preview-toggle]'):state.focusAction==='disclosure'?focused?.querySelector('[data-detail-toggle]'):focused)?.focus({preventScroll:true});
+    let target=focused;
+    if(state.focusAction==='preview')target=focused?.querySelector('[data-preview-toggle]');
+    else if(state.focusAction==='disclosure')target=focused?.querySelector('[data-detail-toggle]');
+    else if(data.openLabel && focused)target=Array.from(focused.querySelectorAll('[data-open-row]')).find(button=>button.getClientRects().length);
+    target?.focus({preventScroll:true});
   }
   return ()=>{observer.disconnect();tooltipEvents.abort();hideHints();};
 }
@@ -455,8 +499,8 @@ def packed_frame_rows(table, *, id_column):
     return PackedFrameRows(payload, frozenset(table[id_column]))
 
 
-def render_list(rows, columns, *, key, context, title, on_open=None, editable=False,
-                revision=None, max_height=None, search_label=None, search_fields=(), default_sort=None,
+def render_list(rows, columns, *, key, context, title, on_open=None, open_label=None, editable=False,
+                revision=None, max_height=None, search_label=None, search_hint=None, search_fields=(), default_sort=None,
                 preview_column=None, preview_value_column=None, preview_share_column=None, previews=None, details_column=None, page_size=None, children=None):
     packed = isinstance(rows, PackedFrameRows)
     client_rows = rows.payload if packed else rows
@@ -489,6 +533,6 @@ def render_list(rows, columns, *, key, context, title, on_open=None, editable=Fa
     component = st.components.v2.component('portfolio_data_list', html=HTML, css=CSS, js=JS)
     component(key=key, data={'rows': client_rows, 'columns': specs,
         'revision': revision, 'context': context, 'title': title, 'interactive': bool(on_open),
-        'editable': editable, 'maxHeight': max_height, 'pageSize': page_size, 'searchLabel': search_label, 'children': children,
-        'searchFields': search_fields, 'defaultSort': default_sort, 'detailsColumn': details_column,
+        'editable': editable, 'openLabel': open_label, 'maxHeight': max_height, 'pageSize': page_size, 'searchLabel': search_label, 'children': children,
+        'searchHint': search_hint, 'searchFields': search_fields, 'defaultSort': default_sort, 'detailsColumn': details_column,
         'previewColumn': preview_column, 'previewValueColumn': preview_value_column, 'previewShareColumn': preview_share_column, 'previews': previews}, on_open_change=handle_open)

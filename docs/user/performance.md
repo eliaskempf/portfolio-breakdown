@@ -27,20 +27,23 @@ market closures. Crypto quotes older than 24 hours have a continuous-market note
 Choose **EUR**, **USD** or **GBP** during manual setup or in **App menu → Preferences → Portfolio currency**.
 Existing portfolios default to EUR. Changing this setting recalculates values and
 gains from original records; it does not change purchase amounts or currencies.
-Review affected positions before applying. Monetary planning inputs and previous
-plans are cleared when currency changes.
+Review affected positions before applying. Applying the change clears monetary
+planning inputs, calculated plans and any unsaved position edit. Cancel or press
+Escape to return to the view where you opened the review.
 
 Allocation and Performance **All** share total known gain: recorded realized and
 unrealized gains plus recorded distributions and interest, less recorded costs
 once. They use the same current valuation inputs, currency and scope, including
 retained closed positions. Quote and FX timestamps remain visible in price details;
 current inputs do not fill missing historical observations. Category comparison
-uses the same monetary calculation. ETF look-through does not redefine costs.
+shows total known gain to date or TWR over supported recorded history. Switching the historical chart period keeps these comparison measures on their own time basis. ETF look-through does not redefine costs.
+
+Switching between Portfolio and a category keeps the selected Performance period. Each scope uses its own dated evidence, so a newer category may cover less of that period.
 
 The Overview percentage is cumulative **time-weighted return (TWR)** over the
 supported recorded interval. It neutralizes external contributions and withdrawals
 using daily valuations and the daily cash-flow convention described below. It is not gain divided by remaining cost
-or net capital. **Annualized return** is separately money-weighted
+or net capital. **Annualized return · all history** is separately money-weighted
 (XIRR), reflecting contribution amounts and timing. Neither percentage is inferred
 from a partial monetary subtotal. Position details retain separately labelled
 unrealized gain and cost-based return.
@@ -127,7 +130,7 @@ history; explicit offline demo history is invented. The separate
 
 ## Past portfolio views {#past-portfolio}
 
-In **Overview → Performance**, choose **View holdings on a date** and set
+In **Overview → Performance**, choose **Holdings and daily change** and set
 **Portfolio date**. The view covers the whole portfolio at the end of that day.
 A holding sold since then can appear alongside cash held at the time. The value
 uses historical closing prices and exchange rates in your reporting currency.
@@ -137,6 +140,8 @@ Read the quantity and valuation coverage separately. A known holding can have
 an unavailable value when a price or exchange rate is missing. A supplied
 whole-portfolio value can also have an incomplete breakdown. Open the coverage
 details to see what the records support.
+
+Open **Daily change** to compare the previous calendar day's closing value with the selected close. **Net external flows** shows recorded contributions less withdrawals across the portfolio boundary. **Investment result** is the remaining change, including price and currency movements, income and fees. A missing close withholds the change in value. An unresolved transaction can leave that change visible while withholding the flow breakdown. Carried closing observations retain their dates.
 
 Recorded gain and cumulative time-weighted return end on the selected date.
 Each uses its own evidence requirements. A correction to an earlier transaction
@@ -174,7 +179,7 @@ view for that portfolio. Your selection is restored after a browser refresh or a
 restart. Choose **Performance** to explore recorded history.
 Allocation's percentage gain uses full-history TWR; when unavailable, its tooltip
 explains the missing evidence. Position details share one row above the chart selector: **Position value** with
-personal gain, **Invested capital**, and **Annualized return**. Switching chart type,
+personal gain, **Invested capital**, and **Annualized return · all history**. Switching chart type,
 range or hover does not change these headlines. Dated figures stay in the chart
 tooltip. **Details** contains return on cost and unrealized gain. Without applied
 history, capital is the recorded acquisition cost, gain is unrealized only, and
@@ -233,7 +238,7 @@ their dates. Click the gain badge to toggle between an amount and cumulative
 TWR. The metric name and period appear only in a concise tooltip. Gain beside the value shows the selected-period gain at rest and
 cumulative recorded gain to the hovered date during inspection. Ranges covering
 the entire holding period use total known gain, just like **All**. Leaving the chart
-restores the latest value and selected-period gain. **Annualized return** stays fixed across both period selection and hover; its tooltip gives
+restores the latest value and selected-period gain. **Annualized return · all history** stays fixed across both period selection and hover; its tooltip gives
 the calculation dates. Missing opening data or incomplete full-history coverage
 withholds this return rather than substituting a shorter interval. A quiet note below
 the chart indicates missing valuations; no values are interpolated for the boxes
@@ -246,7 +251,10 @@ recovers.
 
 **Correct market data** provides focused forms for missing or incorrect dated
 prices and exchange rates. Known dates, holdings and currencies are preselected;
-only the selected holdings' observations are shown. **Advanced corrections** retains
+only the selected holdings' observations are shown. Changing the holding, date or
+currency starts a fresh amount entry. When correcting a price's denomination,
+**Replace saved value** retains the original quote in its correction history.
+**Advanced corrections** retains
 whole-selection valuations, exact cash-flow boundary values and cash adjustment
 classification. Available prices and FX load automatically; **Retry prices** is
 shown after an unsuccessful refresh. Downloads include accepted exact-contract
@@ -389,7 +397,10 @@ Position **Details** separates recorded realized gain, net income, other expense
 purchase payments and net sale proceeds. Remaining acquisition cost belongs to
 the unsold FIFO lots; cumulative purchase payments include all recorded purchases
 and their charges. Sale proceeds include returned principal, whereas realized
-gain deducts the sold lots' costs. Buy fees enter lot cost, sell and distribution
+gain deducts the sold lots' costs. **Known realized gain (partial)** includes
+only disposals with sufficient cost, proceeds, charge and conversion evidence.
+A disposal with partly unknown cost is excluded in full.
+Buy fees enter lot cost, sell and distribution
 charges reduce their proceeds, and other expenses are deducted separately. These
 components reconcile to total gain for an ordinary complete trade history.
 Transfers preserve lot costs but cross performance scopes at market value, so

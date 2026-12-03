@@ -400,3 +400,40 @@ def test_explicit_reconsideration_uses_the_saved_version_after_a_later_order_cha
     assert recovered.transaction_imports[-1].facts['sequence'] == declined.facts['sequence']
     assert recovered.transaction_imports[-1].replaces == reordered.identity
     assert recovered.kept_imports == kept.kept_imports
+
+
+def test_repeated_csv_reference_uses_one_trade_at_its_first_implicit_order():
+    from portfolio_app.ingestion.transaction_csv import repeated_upload_rows
+    header = 'reference,date,type,asset,quantity,amount,currency\n'
+    first = 'test-first,2024-01-02,buy,AUR,1,7,EUR\n'
+    second = 'test-second,2024-01-02,buy,AUR,2,16,EUR\n'
+    rows = read_csv(header + first + second + first)
+    assert repeated_upload_rows(rows) == {4: 2}
+    mapping = {('Portfolio', 'AUR'): 'desk'}
+    result = prepare_import(Journal(), holdings(), rows, mapping, starts_at_zero=True,
+                            selected_ids=[r.identity for r in rows])
+    assert (result.added, result.duplicates, result.applied) == (2, 1, 2)
+    assert replay_securities(result.journal.securities).positions['desk'].quantity == 3
+    assert [r.facts['sequence'] for r in result.journal.transaction_imports] == ['0', '1']
+
+
+@pytest.mark.parametrize('second', ['1,8,EUR,1', '1,7,EUR,2'])
+def test_same_reference_with_different_amount_or_explicit_order_identifies_csv_rows(second):
+    header = 'reference,date,type,asset,quantity,amount,currency,order\n'
+    trade = 'test-ref,2024-01-02,buy,AUR,'
+    rows = read_csv(header + trade + '1,7,EUR,1\n' + trade + second + '\n')
+    with pytest.raises(DataError, match="CSV rows 2 and 3.*reference 'test-ref'.*upload a corrected CSV"):
+        prepare_import(Journal(), holdings(), rows, {})
+
+
+def test_repeated_reference_with_mixed_order_stays_ambiguous_on_reimport():
+    header = 'reference,date,type,asset,quantity,amount,currency,order\n'
+    trade = 'test-order,2024-01-02,buy,AUR,1,7,EUR,'
+    # The explicit order even happens to equal the second row's implicit order.
+    rows = read_csv(header + trade + '1\n' + trade + '\n')
+    saved = prepare_import(Journal(), holdings(), rows[:1], {}).journal
+    for journal in (Journal(), saved):
+        with pytest.raises(DataError, match="CSV rows 2 and 3 mix a supplied order and file order.*test-order"):
+            prepare_import(journal, holdings(), rows, {})
+    missing = read_csv((header + trade + '\n' + trade + '\n').replace('test-order,', ','))
+    assert missing[0].identity != missing[1].identity

@@ -5,7 +5,7 @@ import pandas as pd
 import numpy as np
 
 from portfolio_app.portfolio.category_rebalancing import category_plan
-from portfolio_app.portfolio.rebalancing import fixed_cash, RebalanceError, prepare_rebalance, balanced_cash_tradeoffs, _positive_cents
+from portfolio_app.portfolio.rebalancing import fixed_cash, RebalanceError, TargetSplitError, prepare_rebalance, balanced_cash_tradeoffs, _positive_cents
 from portfolio_app.portfolio.scoped_rebalancing import ScopedPlan, _route
 
 
@@ -79,7 +79,7 @@ def mixed_contribution(valued, config, amount, *, eligible_ids, minimum_purchase
         targets = [0. if isinstance(key, tuple) and key[1] in untargeted else target
                    for key, target, _, _ in entries]
         if any(t is None or not math.isfinite(t) or not 0 <= t <= 1 for t in targets) or not (math.isclose(sum(targets), 1., abs_tol=1e-9) or (untargeted and sum(targets) < 1)):
-            raise RebalanceError('Complete sibling targets, including direct investments, must total 100% for contribution routing.')
+            raise TargetSplitError.for_group(parent, untargeted_cash=bool(untargeted))
         values = np.array([entry[2]*100 for entry in entries])
         lower = [sum(floors[key] for key in entry[3]) for entry in entries]
         upper = [min(cents, sum(capacities[key] for key in entry[3])) for entry in entries]
@@ -117,7 +117,7 @@ def mixed_contribution(valued, config, amount, *, eligible_ids, minimum_purchase
         else:
             positions = positions.copy()
             positions['target_allocation'] = 1. if individual else positions.within_bucket_target
-            problem = prepare_rebalance(positions, tolerance=position_tolerance)
+            problem = prepare_rebalance(positions, tolerance=position_tolerance, target_scope=owner)
             plans = balanced_cash_tradeoffs(problem, cash/100, eligible_position_ids=ids,
                 minimum_purchase=minimum_purchase, buy_all=buy_all, no_new_positions=no_new_positions,
                 max_trades=min(maximum, len(positions)), max_allocations=caps)

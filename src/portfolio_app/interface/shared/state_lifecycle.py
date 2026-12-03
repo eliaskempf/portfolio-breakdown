@@ -69,11 +69,38 @@ def analytics_mounted(key, state):
     return mounted and (control not in {'benchmark', 'years'} or view == 'Risk')
 
 
+def monitoring_mounted(key, state):
+    return state.get('main_tabs') == 'Monitoring' and (
+        not key.startswith('monitoring_browse_') or state.get('monitoring_view', 'Browse') == 'Browse')
+
+
+def targets_mounted(key, state):
+    if not tab('Rebalance', 'rebalance_tabs', 'Targets')(key, state):
+        return False
+    if key in {'targets_structure_open', 'targets_allocation_scope'}:
+        return True
+    if not state.get('targets_structure_open'):
+        return False
+    task = state.get('targets_manage_task', 'Edit categories')
+    if key.startswith('targets_create_category_'):
+        return task == 'Edit categories'
+    if key.startswith('targets_category_mode_'):
+        return task == 'Allocation method'
+    if key.startswith(('bulk_bucket_positions_', 'targets_positions_')):
+        return task == 'Move positions'
+    return True
+
+
 def exposure_mounted(key, state):
     if not tab('Exposure')(key, state):
         return False
+    assets = state.get('exposure_view', 'Assets') == 'Assets'
+    if key == 'exposure_companies_only':
+        return assets
     if key == 'exposure_stock_excluded':
-        return state.get('exposure_view') == 'Companies'
+        return assets and state.get('exposure_companies_only', False)
+    if key in {'exposure_market_basis', 'exposure_measure'} and assets and state.get('exposure_companies_only'):
+        return False
     if key == 'exposure_show_price_details':
         return state.get('exposure_sources_open', False)
     return True
@@ -105,20 +132,37 @@ MONITORING_INPUTS = Keys(names=('monitoring_view', 'monitoring_selected'),
             predicate=lambda key: key.startswith(('monitoring_browse_', 'monitoring_account_', 'monitoring_edit_', 'monitoring_chart_')) and not key.endswith(('_save', '_refresh')))
 
 
+# Transaction commands are button triggers. Restoring even their inactive False
+# value prevents Streamlit from mounting the button when the history reopens.
+_HISTORY_COMMANDS = {
+    'buy', 'sell', 'import_pdf', 'add', 'earlier', 'review_list', 'starting', 'replace',
+    'back', 'review_start', 'keep', 'keep_pending', 'remove_pending', 'legacy_copy',
+    'review', 'review_record_removal',
+}
+
+
+def history_input(key):
+    if not key.startswith('personal_history_'):
+        return False
+    field = key.removeprefix('personal_history_').partition('_')[2]
+    return field not in _HISTORY_COMMANDS and not any(
+        token in field for token in ('save', 'reviewed', 'evidence', 'lots_', 'fetch', 'coverage'))
+
+
 FEATURES = (
     FeatureState('taxes', Keys(prefixes=('tax_',)),
         inputs=Keys(names=('tax_year', 'tax_include_other', 'tax_allowance', 'tax_church'),
                     prefixes=('tax_accounts_', 'tax_funds_', 'tax_review_selected_')),
         mounted=tab('Taxes'), tour=Keys(prefixes=('tax_',))),
     FeatureState('personal history', Keys(prefixes=('personal_history_',)),
-        inputs=Keys(predicate=lambda key: key.startswith('personal_history_') and not any(x in key for x in ('save', 'reviewed', 'evidence', 'lots_', 'fetch', 'coverage', 'class_save'))),
+        inputs=Keys(predicate=history_input),
         mounted=lambda key, state: state.get('position_edit_dialog', False) or (state.get('main_tabs') == 'Overview'
             and state.get('strategic_view') == 'Performance' and not state.get('strategic_historical_open')),
         currency=Keys(prefixes=('personal_history_',)),
         tour=Keys(predicate=lambda key: key.startswith('personal_history_') and key.endswith('_period'))),
     FeatureState('monitoring', Keys(prefixes=('monitoring_',)),
         inputs=MONITORING_INPUTS,
-        mounted=tab('Monitoring'),
+        mounted=monitoring_mounted,
         tour=MONITORING_INPUTS,
         tour_objects=Keys(names=('monitoring_presented', 'monitoring_editing'))),
     FeatureState('updates', Keys(prefixes=('updates_',)), workspace=False),
@@ -131,7 +175,7 @@ FEATURES = (
         inputs=Keys(names=('exposure_measure', 'exposure_market_basis', 'exposure_market_scope', 'exposure_market_view',
             'exposure_market_taxonomy', 'exposure_market_depth', 'exposure_scope', 'exposure_search', 'exposure_view',
             'exposure_group', 'exposure_show_chart', 'exposure_sources_open', 'exposure_stock_open', 'exposure_merges_open',
-            'exposure_provenance_open', 'exposure_company_open', 'exposure_show_price_details', 'exposure_stock_enabled', 'exposure_stock_excluded'),
+            'exposure_provenance_open', 'exposure_company_open', 'exposure_show_price_details', 'exposure_companies_only', 'exposure_stock_excluded'),
             prefixes=('filter_', 'label_compare_', 'allocation_group_', 'exposure_control_', 'exposure_root_')),
         mounted=exposure_mounted, tour=Keys(prefixes=('exposure_', 'filter_', 'label_compare_', 'allocation_group_'))),
     FeatureState('planning', Keys(prefixes=('rebalance_', 'planning_'), names=('ignore_empty_positions', 'portfolio_contribution_result')),
@@ -143,8 +187,8 @@ FEATURES = (
         tour=Keys(prefixes=('rebalance_', 'planning_'), names=('ignore_empty_positions',)),
         tour_objects=Keys(names=('portfolio_contribution_result', 'planning_actual_preview', 'planning_exposure_preview'))),
     FeatureState('targets', Keys(prefixes=('targets_', 'bulk_bucket_')),
-        inputs=Keys(names=('targets_allocation_scope','targets_structure_open','targets_assignments_open'), prefixes=('bulk_bucket_positions_', 'targets_category_mode_', 'targets_create_category_'), predicate=lambda key: key.startswith('targets_') and key.endswith('_filter')),
-        mounted=tab('Rebalance', 'rebalance_tabs', 'Targets'),
+        inputs=Keys(names=('targets_allocation_scope','targets_structure_open','targets_manage_task'), prefixes=('bulk_bucket_positions_', 'targets_category_mode_', 'targets_create_category_'), predicate=lambda key: key.startswith('targets_') and key.endswith('_filter')),
+        mounted=targets_mounted,
         tour=Keys(names=('targets_allocation_scope',), prefixes=('bulk_bucket_positions_',), predicate=lambda key: key.startswith('targets_') and key.endswith('_filter')),
         tour_objects=Keys(names=('targets_drafts',))),
     FeatureState('position editor', Keys(prefixes=('position_edit_', 'position_draft'), names=('position_saved_notice',)),
@@ -183,10 +227,11 @@ FEATURES = (
     FeatureState('editors', Keys(names=('view_editor_drafts', 'view_editor_bases')),
         tour_objects=Keys(names=('view_editor_drafts', 'view_editor_bases'))),
     FeatureState('workspace', Keys(names=('main_tabs', 'main_tab_navigation', 'portfolio_save_notice', 'confirm_stop', 'empty_overview_add_requested', 'parsed_inputs', 'show_sold_positions', 'hide_empty_positions', 'view_unmounted_inputs')),
+        inputs=Keys(names=('main_tabs',)), mounted=lambda key, state: True,
         tour_objects=Keys(names=('main_tabs', 'main_tab_navigation', 'show_sold_positions', 'hide_empty_positions'))),
     FeatureState('view preferences', Keys(prefixes=('depth_', 'geography_', 'etf_lookthrough_', 'etf_excluded_'),
         names=('display_tickers', 'active_portfolio', 'portfolio_workspace_context')), workspace=False,
-        inputs=Keys(prefixes=('depth_',), names=('display_tickers',)), mounted=tab('Exposure'),
+        inputs=Keys(prefixes=('depth_',), names=('display_tickers', 'geography_level', 'geography_detail')), mounted=tab('Exposure'),
         tour=Keys(prefixes=('depth_', 'geography_', 'etf_lookthrough_', 'etf_excluded_')),
         tour_objects=Keys(names=('display_tickers', 'active_portfolio', 'portfolio_workspace_context'))),
 )
@@ -198,6 +243,8 @@ def policy_for(key):
 
 def retained_inputs(state, *, returning=()):
     """Keys safe to reassign before rendering to survive Streamlit unmounts."""
+    # Currency review returns before the navigation tabs or any view can mount.
+    views_hidden = bool(state.get('currency_change_requested'))
     for key in list(state):
         policy = policy_for(key)
         safe_input = scalar(state[key]) or isinstance(state[key], date)
@@ -205,7 +252,7 @@ def retained_inputs(state, *, returning=()):
         # uploads/editor patches. Re-emit those inputs once on a view remount,
         # even when a delayed navigation request retained their backend values.
         review_input = policy and policy.owner == 'imports' and key in state.get('import_controls', {})
-        if policy and not trigger(key) and (policy.inputs.matches(key) or review_input) and safe_input and (key in returning or not policy.mounted(key, state)):
+        if policy and not trigger(key) and (policy.inputs.matches(key) or review_input) and safe_input and (views_hidden or key in returning or not policy.mounted(key, state)):
             yield key
 
 

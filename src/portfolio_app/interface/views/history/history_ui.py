@@ -12,6 +12,7 @@ import streamlit as st
 
 from portfolio_app.interface.shared.render_sections import render_sections
 
+from portfolio_app.ingestion.transaction_matching import holding_label
 from portfolio_app.ledger.account_journal import load_journal
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.ledger.history_commands import book_for, preview_activation, save_history, reconstruction_candidate
@@ -26,7 +27,7 @@ from portfolio_app.ledger.security_history import (
 )
 
 
-def _decimal(value, *, optional=False):
+def _decimal(value, *, optional=False, field=None):
     if value is None or str(value).strip() in ('', 'None', 'nan'):
         return None if optional else Decimal(0)
     try:
@@ -35,6 +36,8 @@ def _decimal(value, *, optional=False):
             raise ValueError
         return result
     except (InvalidOperation, ValueError):
+        if field:
+            raise DataError(f'{field} needs a finite decimal number without thousands separators.') from None
         raise DataError('Enter a finite decimal number without thousands separators.') from None
 
 
@@ -44,8 +47,26 @@ def _money(value, currency=''):
     return f'{value:.2f}' + (' '+currency if currency else '')
 
 
+def _recorded_money(value, currency=''):
+    """Retain significant subcent digits on an individual source amount."""
+    if value is not None and value.as_tuple().exponent < -2:
+        from portfolio_app.portfolio.position_entry import compact_decimal
+        exact = compact_decimal(value)
+        if 'E' in exact or len(exact.partition('.')[2]) > 2:
+            return exact + (' ' + currency if currency else '')
+    return _money(value, currency)
+
+
 def _key(directory, identity):
     return 'personal_history_' + sha256((str(directory.resolve())+identity).encode()).hexdigest()[:12] + '_'
+
+
+def discard_position_history_draft(directory, position_id):
+    """Clear the closing position's transaction screen and its unsaved widgets."""
+    prefix = _key(directory, position_id)
+    for field in list(st.session_state):
+        if field.startswith(prefix):
+            del st.session_state[field]
 
 
 def prepared_history_fingerprint(directory, journal, journal_revision):
@@ -154,23 +175,50 @@ def _visible_records(book):
     return list(current_records(book))
 
 
+def _recorded_charges(event):
+    entries = []
+    for charge in event.charges:
+        value = _recorded_money(charge.amount, charge.currency) if charge.amount is not None else f'Unknown {charge.currency}'
+        details = [charge.kind.title() + ' ' + value]
+        if charge.date:
+            details.append(charge.date)
+        if charge.external:
+            details.append('paid externally')
+        entries.append(' · '.join(details))
+    entries.extend(f'Fee {c.quantity} asset units' for c in event.asset_charges)
+    if not event.charges_known and event.kind in ('buy', 'sell', 'distribution'):
+        entries.append('Additional charges unknown' if entries else 'Unknown')
+    return ' / '.join(entries) or (_recorded_money(Decimal(0), event.currency) if event.charges_known else '—')
+
+
+def _distribution_receipt(event):
+    gross = 'Gross ' + _recorded_money(event.amount, event.currency)
+    if (event.amount is None or not event.charges_known or event.asset_charges
+            or any(c.amount is None or c.external or c.currency != event.currency
+                   or (c.date or event.date) != (event.value_date or event.date) for c in event.charges)):
+        return gross
+    net = event.amount - sum(c.amount for c in event.charges)
+    return gross + ' · Net ' + _recorded_money(net, event.currency)
+
+
 def _transaction_table(records, book):
-    columns = ['Date', 'Transaction', 'Shares', 'Trade value', 'Fees', 'Status']
+    columns = ['Date', 'Transaction', 'Shares', 'Trade value', 'Charges', 'Status']
     entries = []
     for e in records:
-        charges = ' + '.join(_money(c.amount, c.currency) for c in e.charges)
-        asset_fees = ' + '.join(f'{c.quantity} asset units' for c in e.asset_charges)
-        charges = ' + '.join(v for v in (charges,asset_fees) if v)
+        trade_value = _recorded_money(e.amount, e.currency) if e.amount is not None else _money(e.gross, e.currency)
         entries.append(dict(zip(columns, [e.date or 'Unknown', _KIND_LABELS.get(e.kind,e.kind.title()),
-            f'{e.quantity} → {e.received_quantity}' if e.kind == 'swap' else str(e.quantity) if e.quantity or e.kind in ('opening','checkpoint') else '—', '—' if e.kind in ('swap','reward','asset_fee','checkpoint','inventory_in','inventory_out') else _money(e.gross, e.currency),
-            charges or (_money(Decimal(0), e.currency) if e.charges_known else 'Unknown' if e.kind in ('buy','sell','distribution') else '—'),
+            f'{e.quantity} → {e.received_quantity}' if e.kind == 'swap' else str(e.quantity) if e.quantity or e.kind in ('opening','checkpoint') else '—', '—' if e.kind in ('swap','reward','asset_fee','checkpoint','inventory_in','inventory_out') else trade_value,
+            _recorded_charges(e),
             'Applied' if e.id in book.active_ids else 'Changes saved; not applied' if e.replaces else 'Saved; not applied'])))
         if e.kind == 'opening':
-            entries[-1]['Fees'] = '—'
+            entries[-1]['Charges'] = '—'
             if e.costs:
-                entries[-1]['Trade value'] = ' + '.join(_money(_decimal(p['amount'], optional=True), p['currency']) for p in e.costs)
+                entries[-1]['Trade value'] = ' + '.join(_recorded_money(_decimal(p['amount'], optional=True), p['currency']) for p in e.costs)
+        if e.kind == 'distribution':
+            entries[-1]['Trade value'] = _distribution_receipt(e)
         if e.kind in ('swap','reward'):
-            entries[-1]['Monetary valuation'] = _money(e.valuation_amount,e.valuation_currency)
+            format_valuation = _money if e.valuation_quality == 'estimated' else _recorded_money
+            entries[-1]['Monetary valuation'] = format_valuation(e.valuation_amount, e.valuation_currency)
             if e.valuation_quality == 'estimated':
                 entries[-1]['Monetary valuation'] += ' · estimated'
     return pd.DataFrame(entries).fillna('—') if entries else pd.DataFrame(columns=columns)
@@ -192,11 +240,15 @@ def _remove_transactions(directory, journal, revision, snapshot, book, row, key)
     for owner in journal.securities:
         records = [e for e in current_records(owner) if e.id in identities]
         if records:
-            frames.append(_transaction_table(records, owner))
+            frame = _transaction_table(records, owner)
+            holding = row if owner.position_id == row.position_id else history_holding(snapshot.holdings, owner.position_id)
+            frame.insert(0, 'Holding', holding_label(holding))
+            frames.append(frame)
             candidates.append(remove_transactions(owner, [e.id for e in records]))
     if not candidates:
         raise DataError('Choose current transactions to remove.')
-    st.markdown(f'**Remove {len(identities)} transactions?**')
+    subject = 'transaction' if len(identities) == 1 else 'transactions'
+    st.markdown(f'**Remove {len(identities)} {subject}?**')
     st.dataframe(pd.concat(frames, ignore_index=True).fillna('—'), hide_index=True, width='stretch')
     from portfolio_app.ledger.history_commands import changed_positions
     if not changed_positions(journal, candidates):
@@ -290,13 +342,18 @@ def render_position_history(directory, row):
                     render_transaction_list(records, frame, key=key+'transactions_'+str(revision),
                         revision=revision, on_edit=edit, on_remove=lambda ids: _request_removal(key, ids, revision))
                 if records:
-                    with st.expander('Transaction details'):
-                        st.dataframe(pd.DataFrame([dict(Date=e.date, Note=e.note, Source=_source_label(e.source),
+                    section = st.expander('Transaction details', key=key+'details_open', on_change='rerun')
+                    if section.open:
+                        details = pd.DataFrame([dict(Date=e.date, Note=e.note, Source=_source_label(e.source),
                             Estimated=e.estimated or e.valuation_quality == 'estimated' or any(p.get('quality') == 'estimated' for p in e.costs),
-                            Acquisition_cost=' + '.join(_money(_decimal(p.get('amount'), optional=True), p.get('currency', '')) for p in e.costs),
+                            Acquisition_cost=' + '.join(_recorded_money(_decimal(p.get('amount'), optional=True), p.get('currency', '')) for p in e.costs),
                             Observed=e.observed_at or ('Unknown' if e.kind == 'checkpoint' else '—'),
                             Cost_source='; '.join(dict.fromkeys(p.get('source', '') for p in e.costs)),
-                            Valuation_source=e.valuation_source) for e in records]), hide_index=True, width='stretch')
+                            Valuation_source=e.valuation_source) for e in records])
+                        references = _csv_references(journal, records, owners)
+                        if any(references):
+                            details.insert(3, 'CSV reference', references)
+                        section.dataframe(details, hide_index=True, width='stretch')
                 else:
                     st.caption('No transactions yet.')
                 if any(e.id not in owners[e.id].active_ids for e in records):
@@ -370,6 +427,20 @@ def _event_label(event):
     if event.source == 'confirmed_zero_start':
         return 'From first purchase (zero starting shares)'
     return f'{event.date or "Undated"} · {_KIND_LABELS.get(event.kind,event.kind.title())} · {event.quantity:g} units'
+
+
+def _csv_references(journal, records, owners):
+    from portfolio_app.ingestion.transaction_csv import source_reference
+    references = {r.id: reference for r in journal.transaction_imports if (reference := source_reference(r.raw))}
+    # Broker references survive manual edits. Use the closest imported receipt
+    # in the replacement chain and visit each relevant book only once.
+    if references:
+        corrected_books = {owners[e.id].position_id: owners[e.id] for e in records if e.replaces and e.id not in references}
+        for book in corrected_books.values():
+            for event in book.records:
+                if event.replaces in references and event.id not in references:
+                    references[event.id] = references[event.replaces]
+    return [references.get(e.id, '') for e in records]
 
 
 def _source_label(source):
@@ -701,6 +772,11 @@ def _complete_cost_fx(directory, costs, target, historical, key):
                 st.rerun()
 
 
+def _charge_label(label, currency_key, default_currency, trade_currency):
+    charge_currency = st.session_state.get(currency_key, default_currency).strip().upper()
+    return f'{label} ({charge_currency})' if charge_currency and charge_currency != trade_currency else label
+
+
 def _add_transaction(directory, journal, revision, snapshot, book, key):
     key += 'new_'
     st.markdown('**Add transaction**')
@@ -723,7 +799,8 @@ def _add_transaction(directory, journal, revision, snapshot, book, key):
     total_label = 'Total paid (including fees)' if kind == 'buy' else 'Total received (after fees)'
     amount_mode = left.selectbox('Amount entry', ['Unit price','Trade value (excluding fees)',total_label], key=key+'amount_mode') if kind in ('buy','sell') else 'Amount'
     amount = right.text_input(amount_mode, key=key+'amount') if kind != 'split' else ''
-    fee = st.text_input('Fees', placeholder='0 if none; blank if unknown',
+    fee_label = _charge_label('Fees', key+'fee_currency', '', currency)
+    fee = st.text_input(fee_label, placeholder='0 if none; blank if unknown',
         help='Enter the total transaction fees. For a total paid or received, these fees are already included and will not be counted twice. In the transaction currency unless specified below.', key=key+'fee')
     with st.expander('Different fee currency or settlement date'):
         left, right = st.columns(2)
@@ -735,17 +812,24 @@ def _add_transaction(directory, journal, revision, snapshot, book, key):
         deferred = st.checkbox('Cash settles later', key=key+'deferred') if book.account_id and kind in ('buy','sell') else False
         settlement = st.date_input('Cash settlement date', min_value=stamp, key=key+'settlement') if deferred else None
     with st.expander('Fees paid in units'):
-        from portfolio_app.interface.views.history.transaction_fields_ui import asset_fee_fields
+        from portfolio_app.interface.views.history.transaction_fields_ui import asset_fee_fields, parse_asset_fees
         asset_charges = asset_fee_fields(SecurityEvent('draft', kind, stamp.isoformat()), snapshot, key)
     with st.expander('Transaction details'):
         estimated = st.checkbox('Estimated amounts', key=key+'estimated')
-        from portfolio_app.interface.views.history.transaction_fields_ui import order_input
+        from portfolio_app.interface.views.history.transaction_fields_ui import order_input, parse_order, transaction_actions
         sequence = order_input(max([e.sequence for b in journal.securities for e in b.records]+[0])+1, key+'sequence')
     destinations = _holding_choices(snapshot, book)
     destination = st.selectbox('Destination holding', list(destinations), format_func=destinations.get,
         key=key+'destination') if kind == 'transfer' else ''
+    feedback = st.empty()
+    save = transaction_actions('Save transaction', key, _key(directory, book.position_id), revision,
+                               snapshot.revision, save_key='evidence')
     try:
-        qty, value, charge = _decimal(quantity), _decimal(amount, optional=True), _decimal(fee, optional=True)
+        qty = _decimal(quantity, field='New units per old unit' if kind == 'split' else 'Quantity')
+        value = _decimal(amount, optional=True, field=amount_mode)
+        charge = _decimal(fee, optional=True, field='Fees')
+        sequence = parse_order(sequence)
+        asset_charges = parse_asset_fees(asset_charges)
         known = charge is not None
         price, gross = (value, None) if amount_mode == 'Unit price' else (None, value)
         if amount_mode == total_label:
@@ -758,13 +842,12 @@ def _add_transaction(directory, journal, revision, snapshot, book, key):
             other_position_id=destination, value_date=settlement.isoformat() if settlement else '')
         event = SecurityEvent(_record_id(key+str(revision), fields), **fields)
         candidate = append_evidence(book, (event,))
-        if st.button('Save transaction', key=key+'evidence', type='primary',
-                     on_click=_capture_submit_revision, args=(key, revision, snapshot.revision)):
+        if save:
             expected = st.session_state.pop(key+'submitted_revision')
             _save_evidence(directory, candidate, *expected, screen='list')
             st.rerun()
     except (DataError, ValueError) as exc:
-        st.caption(str(exc))
+        (feedback.error if save else feedback.caption)(str(exc))
 
 
 def _edit_transaction(directory, journal, revision, snapshot, book, key):
@@ -780,12 +863,21 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
         st.caption('Return to transactions and choose the entry to edit.')
         return
     event = by_id[identity]
+    owner = history_holding(snapshot.holdings, book.position_id)
+    st.caption(f'{holding_label(owner)} · {_event_label(event)}')
+    if event.kind in ('buy', 'sell'):
+        with st.popover('Wrong holding or account?'):
+            st.write('Before removal, note the saved trade date, quantity, price or trade value, currency and charges. '
+                     'Re-enter them in the intended holding after removal.')
+            st.write('To preserve a separate settlement date or same-day order, choose **Other transaction** in that '
+                     'holding. Set **Cash settles later** or **Order within date** as needed, then save and review.')
+            st.button('Review removal', key=key+'review_record_removal', on_click=_request_removal,
+                      args=(key, (identity,), revision))
     from portfolio_app.interface.views.history.transaction_fields_ui import KINDS as NONCASH_KINDS, render_noncash_form
     if event.kind in NONCASH_KINDS:
         render_noncash_form(directory, journal, revision, snapshot, book, event, key+'edit_'+identity+'_',
                             editing=True, return_key=key)
         return
-    st.caption(_event_label(event))
     key += 'edit_'+identity+'_'
     left, right = st.columns(2)
     stamp = left.date_input('Transaction date', value=date.fromisoformat(event.date) if event.date else None,
@@ -803,28 +895,38 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
     charges = event.charges or ((Charge(Decimal(0) if event.charges_known else None, event.currency),) if event.currency and event.kind in ('buy','sell','distribution') else ())
     for index, charge in enumerate(charges):
         suffix = str(index)
-        fee = st.text_input('Fees' if len(charges) == 1 and charge.kind == 'fee' else f'{charge.kind.title()} {index+1}',
+        currency_key = key+'fee_currency_'+suffix
+        label = 'Fees' if len(charges) == 1 and charge.kind == 'fee' else f'{charge.kind.title()} {index+1}'
+        fee = st.text_input(_charge_label(label, currency_key, charge.currency, currency),
             value=str(charge.amount) if charge.amount is not None else '', placeholder='0 if none; blank if unknown', key=key+'fee_'+suffix)
         with st.expander('Fee currency and date' if len(charges) == 1 else f'{charge.kind.title()} {index+1} details'):
             left, right = st.columns(2)
-            fee_currency = left.text_input('Fee currency', value=charge.currency, key=key+'fee_currency_'+suffix).upper()
+            fee_currency = left.text_input('Fee currency', value=charge.currency, key=currency_key).upper()
             fee_date = right.date_input('Fee date', value=date.fromisoformat(charge.date) if charge.date else None,
                 max_value=date.today(), key=key+'fee_date_'+suffix,
                 help='Leave empty to use the transaction date.')
             external = st.checkbox('Fee paid outside the linked cash account', value=charge.external, key=key+'external_'+suffix) if book.account_id or charge.external else False
         fees.append((charge, fee, fee_currency, fee_date, external))
     with st.expander('Fees paid in units'):
-        from portfolio_app.interface.views.history.transaction_fields_ui import asset_fee_fields
+        from portfolio_app.interface.views.history.transaction_fields_ui import asset_fee_fields, parse_asset_fees
         asset_charges = asset_fee_fields(event, snapshot, key)
     with st.expander('Settlement and note'):
         settlement = st.date_input('Cash settlement date', value=date.fromisoformat(event.value_date) if event.value_date else None,
             key=key+'settlement', help='Leave empty for settlement on the transaction date.')
         note = st.text_input('Note', value=event.note, key=key+'note')
         estimated = st.checkbox('Estimated amounts', value=event.estimated, key=key+'estimated')
-        from portfolio_app.interface.views.history.transaction_fields_ui import order_input
+        from portfolio_app.interface.views.history.transaction_fields_ui import order_input, parse_order, transaction_actions
         sequence = order_input(event.sequence, key+'sequence')
+    preview = st.container()
+    direct = identity in book.active_ids and event.kind in ('buy', 'sell')
+    save = transaction_actions('Save changes', key, _key(directory, book.position_id), revision,
+                               snapshot.revision, help='Updates the holding and any linked cash immediately.' if direct else
+                               'Saves the correction for review against the portfolio.')
     try:
-        updated_fees = tuple(replace(c, amount=_decimal(v, optional=True), currency=currency,
+        quantity_value = _decimal(quantity, field='New units per old unit' if event.kind == 'split' else 'Quantity')
+        sequence = parse_order(sequence)
+        asset_charges = parse_asset_fees(asset_charges)
+        updated_fees = tuple(replace(c, amount=_decimal(v, optional=True, field=c.kind.title()), currency=currency,
             date=stamp.isoformat() if stamp else '', external=external) for c,v,currency,stamp,external in fees)
         known = all(c.amount is not None for c in updated_fees) if fees else event.charges_known
         # Preserve the absence of an explicitly confirmed zero fee on unchanged records.
@@ -832,14 +934,13 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
             updated_fees = ()
         if not event.charges and event.currency and updated_fees == (Charge(None, event.currency),):
             updated_fees = ()
-        price = _decimal(amount, optional=True) if mode == 'Unit price' else None
-        gross = _decimal(amount, optional=True) if mode != 'Unit price' else None
-        if mode == 'Unit price' and price == event.price and _decimal(quantity) == event.quantity:
+        price = _decimal(amount, optional=True, field=mode) if mode == 'Unit price' else None
+        gross = _decimal(amount, optional=True, field=mode) if mode != 'Unit price' else None
+        if mode == 'Unit price' and price == event.price and quantity_value == event.quantity:
             gross = event.amount
-        candidate = correct_transaction(book, identity, date=stamp.isoformat() if stamp else '', quantity=_decimal(quantity),
+        candidate = correct_transaction(book, identity, date=stamp.isoformat() if stamp else '', quantity=quantity_value,
             price=price, amount=gross, currency=currency, charges=updated_fees, charges_known=known, asset_charges=asset_charges,
             value_date=settlement.isoformat() if settlement else '', note=note, estimated=estimated, sequence=sequence)
-        direct = identity in book.active_ids and event.kind in ('buy', 'sell')
         accept_duplicate = False
         if direct and candidate != book:
             correction = candidate.records[-1]
@@ -847,36 +948,33 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
             candidate = select_trade_correction(book, candidate, identity)
             from portfolio_app.ledger.security_history import duplicate_candidates
             if any(correction.id in pair for pair in duplicate_candidates(candidate)):
-                accept_duplicate = st.checkbox('This is a separate trade', key=key+'duplicate')
+                accept_duplicate = preview.checkbox('This is a separate trade', key=key+'duplicate')
             if book.account_id:
                 from portfolio_app.ledger.account_journal import replay
                 from portfolio_app.ledger.history_commands import proposed_journal
                 before, after = replay(journal), replay(proposed_journal(journal, (candidate,)))
                 for cash_key in sorted(set(before.cash) | set(after.cash)):
                     if before.cash.get(cash_key) != after.cash.get(cash_key):
-                        st.caption('Linked cash ('+cash_key[1]+'): '+
+                        preview.caption('Linked cash ('+cash_key[1]+'): '+
                             ('Unknown' if cash_key in after.unknown_cash else _money(after.cash.get(cash_key), cash_key[1])))
-        with st.container(horizontal=True):
-            if st.button('Save changes', type='primary', key=key+'save',
-                         on_click=_capture_submit_revision, args=(key, revision, snapshot.revision)):
-                # Build from this submission's widget values. A callback argument
-                # prepared on the previous render can silently save stale input.
-                expected = st.session_state.pop(key+'submitted_revision')
-                if direct:
-                    save_history(directory, candidate, expected_journal_revision=expected[0],
-                        expected_holdings_revision=expected[1], activate=True, resolution='record',
-                        accept_balance_change=True, accept_cash_change=True, accept_duplicates=accept_duplicate)
-                    _history_action(_key(directory, book.position_id), 'list')
-                elif candidate != book or expected != (revision, snapshot.revision):
-                    _save_evidence(directory, candidate, *expected, screen='list')
-                else:
-                    _history_action(_key(directory, book.position_id), 'list')
-                st.rerun()
-            st.button('Cancel', key=key+'cancel', on_click=_history_action, args=(_key(directory, book.position_id),'list'))
+        if save:
+            # Build from this submission's widget values. A callback argument
+            # prepared on the previous render can silently save stale input.
+            expected = st.session_state.pop(key+'submitted_revision')
+            if direct:
+                save_history(directory, candidate, expected_journal_revision=expected[0],
+                    expected_holdings_revision=expected[1], activate=True, resolution='record',
+                    accept_balance_change=True, accept_cash_change=True, accept_duplicates=accept_duplicate)
+                _history_action(_key(directory, book.position_id), 'list')
+            elif candidate != book or expected != (revision, snapshot.revision):
+                _save_evidence(directory, candidate, *expected, screen='list')
+            else:
+                _history_action(_key(directory, book.position_id), 'list')
+            st.rerun()
         if not direct:
             st.caption('Full precision is preserved. Changes affect your holding only after Review against portfolio.')
     except (DataError, ValueError) as exc:
-        st.caption(str(exc))
+        (preview.error if save else preview.caption)(str(exc))
 
 
 def _replace_balance(directory, journal, revision, snapshot, book, row, key):
@@ -914,6 +1012,14 @@ def portfolio_history_scope(directory, holdings, config, journal, bucket, displa
     return replace(scope, unresolved=tuple(unresolved))
 
 
+def _overview_period(key):
+    return st.session_state.get(key) or st.session_state.get(key+'_selection') or '1Y'
+
+
+def _remember_overview_period(key):
+    st.session_state[key+'_selection'] = st.session_state[key]
+
+
 def prepare_portfolio_history(directory, holdings, *, config, journal=None, journal_revision=None, observation_snapshot=None, bucket='', displayed=None, current_valued=None, include_points=True, annualized=True):
     """Read once before choosing the initial Overview tab; no UI side effects."""
     from portfolio_app.interface.shared.currency_display import reporting_currency
@@ -924,7 +1030,8 @@ def prepare_portfolio_history(directory, holdings, *, config, journal=None, jour
         return None
     key = _key(directory, scope.key)
     observations, revision = observation_snapshot or load_observations(directory)
-    period = st.session_state.get(key+'period') or '1Y'
+    period_key = _key(directory, '') + 'overview_period'
+    period = _overview_period(period_key)
     calculation = prepared_history_calculation(directory, journal, observations, revision, journal_revision=journal_revision)
     view = prepared_history_view(directory,journal,scope,observations,revision,period,target=reporting_currency(),
                                  include_points=include_points,calculation=calculation,annualized=annualized,persist=True)
@@ -942,7 +1049,7 @@ def prepare_portfolio_history(directory, holdings, *, config, journal=None, jour
         current = cached_input('overview_current_gain', gain_key,
             lambda: summarize_known_gain(journal, scope, observations, date.today().isoformat(), reporting_currency(),
                 current_values=current_values, summary_rows=current_valued, calculation=calculation))
-    return dict(journal=journal, scope=scope, key=key, observations=observations, revision=revision, view=view,
+    return dict(journal=journal, scope=scope, key=key, period_key=period_key, observations=observations, revision=revision, view=view,
                 history_holdings=holdings, current_gain=current, current_valued=current_valued, calculation=calculation, current_values=current_values,
                 history_signature=(revision, period, date.today()))
 
@@ -952,8 +1059,8 @@ def render_portfolio_history(directory, prepared, *, label='Portfolio value', pe
         label=label, prepared=prepared, percent=percent, on_toggle_gain=on_toggle_gain, automatic=automatic, input_revisions=input_revisions)
 
 
-def render_history_results(directory, journal, scope, *, key, label='Historical value', prepared=None, percent=False, on_toggle_gain=None, automatic=False, show_summary=True, is_active=None, input_revisions=None):
-    options = dict(key=key, label=label, percent=percent, on_toggle_gain=on_toggle_gain, show_summary=show_summary)
+def render_history_results(directory, journal, scope, *, key, label='Historical value', prepared=None, percent=False, on_toggle_gain=None, automatic=False, show_summary=True, is_active=None, input_revisions=None, headline_repairs=None):
+    options = dict(key=key, label=label, percent=percent, on_toggle_gain=on_toggle_gain, show_summary=show_summary, headline_repairs=headline_repairs)
     if not automatic:
         _render_history_results(directory, journal, scope, prepared=prepared, **options)
         return
@@ -990,7 +1097,8 @@ def render_history_results(directory, journal, scope, *, key, label='Historical 
             observation_snapshot = read_observations(directory)
             observation_stamp = current_stamp
         observations, revision = observation_snapshot
-        period = st.session_state.get(key+'period') or '1Y'
+        period_key = prepared.get('period_key', key+'period') if prepared else key+'period'
+        period = _overview_period(period_key) if prepared and 'period_key' in prepared else st.session_state.get(period_key) or '1Y'
         current = revision, period, date.today()
         if current != signature:
             same_evidence = signature is not None and (signature[0], signature[2]) == (revision, current[2])
@@ -1075,18 +1183,22 @@ def render_history_results(directory, journal, scope, *, key, label='Historical 
         cached['view'], target, key)
 
 
-def _render_history_results(directory, journal, scope, *, key, label='Historical value', prepared=None, percent=False, on_toggle_gain=None, automatic=False, render_status=None, include_inputs=True, show_summary=True):
+def _render_history_results(directory, journal, scope, *, key, label='Historical value', prepared=None, percent=False, on_toggle_gain=None, automatic=False, render_status=None, include_inputs=True, show_summary=True, headline_repairs=None):
     from portfolio_app.interface.shared.currency_display import reporting_currency, money
     from portfolio_app.performance.history_view import PERIODS
-    from portfolio_app.interface.shared.number_format import return_metric
+    from portfolio_app.interface.shared.number_format import annualized_qualifiers, return_metric
     target = reporting_currency()
     observations, revision = (prepared['observations'],prepared['revision']) if prepared else load_observations(directory)
     # Reserve the summary above the controls, while reading the widget first.
     summary = st.container()
     period_area = (st.container(key='tour_history_period')
                    if label == 'Portfolio value' and 'tour_step' in st.session_state else st)
-    period = period_area.segmented_control('Period', PERIODS, default=st.session_state.get(key+'period') or '1Y',
-        required=True, key=key+'period', label_visibility='collapsed') or '1Y'
+    period_key = prepared.get('period_key', key+'period') if prepared else key+'period'
+    overview = bool(prepared and 'period_key' in prepared)
+    default = _overview_period(period_key) if overview else st.session_state.get(period_key) or '1Y'
+    period = period_area.segmented_control('Period', PERIODS, default=default, required=True,
+        key=period_key, label_visibility='collapsed', on_change=_remember_overview_period if overview else None,
+        args=(period_key,) if overview else ()) or '1Y'
     view = prepared['view'] if prepared else prepared_history_view(directory,journal,scope,observations,revision,period,target=target)
     start,end,result = view.start,view.end,view.result
     full = view.all_result
@@ -1124,8 +1236,11 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
         if not show_summary and twr is None:
             with st.container(horizontal=True, vertical_alignment='center'):
                 status = st.empty()
+                # The headline and chart can refresh independently; only share removals
+                # between controls rendered against the same observation revision.
+                offered = headline_repairs.get(revision, ()) if headline_repairs else ()
                 details = render_return_inputs(directory, journal, scope, observations, revision,
-                                               twr_result.time_weighted_reasons, key+'twr_', indexed=indexed)
+                                               twr_result.time_weighted_reasons, key+'twr_', indexed=indexed, exclude=offered)
                 if details or percent:
                     status.caption('TWR unavailable', help=explanation(twr_result.time_weighted_reasons))
         if show_summary:
@@ -1139,24 +1254,24 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
                         + explanation((full if view.covers_full_history else result).time_weighted_reasons if percent else known.reasons))
                 if known.partial and known.coverage_note != 'Estimated gain':
                     st.caption(known.coverage_note, help=known.coverage_help)
-            if percent and twr is None:
-                with cols[0]:
-                    render_return_inputs(directory, journal, scope, observations, revision,
-                        twr_result.time_weighted_reasons, key+'twr_', indexed=indexed)
             from portfolio_app.interface.shared.metric_interactions import toggle_gain_unit
             toggle_gain_unit(percent=percent, on_toggle=on_toggle_gain, container_key=value_key, interaction_key=interaction_key, tooltip=gain_tooltip)
             with cols[1].container(key=key+'hover_capital'):
                 st.metric('Invested capital', money(capital),
                     help=f'Known opening acquisition cost (account opening equity for cash/debt/futures), plus net external contributions. After sales this is not remaining acquisition cost and can be negative. Snapshot market value separately seeds returns. Current basis as of {known.as_of}; unchanged by chart period.')
-            cols[2].metric('Annualized return', return_metric(None if full.money_weighted is None else 100*full.money_weighted),
+            cols[2].metric('Annualized return · all history', return_metric(None if full.money_weighted is None else 100*full.money_weighted),
                 help=f'All history · {view.all_start} – {view.all_end}. Money-weighted; fixed across periods and hover.'
-                    + (f' Annualized from a short interval of {full.days} days.' if full.days < 365 else '')
-                    + (' Estimated return: uses supplied estimates in dated flows.' if full.estimated else '')
+                    + annualized_qualifiers(full.money_weighted, full.days, full.estimated)
                     + (' '+explanation(full.money_weighted_reasons) if full.money_weighted is None else ''))
+            annualized_repairs = set()
             if full.money_weighted is None:
                 with cols[2]:
                     render_return_inputs(directory, journal, scope, observations, revision,
-                                         full.money_weighted_reasons, key+'annualized_', indexed=indexed)
+                                         full.money_weighted_reasons, key+'annualized_', indexed=indexed, offered=annualized_repairs)
+            if percent and twr is None:
+                with cols[0]:
+                    render_return_inputs(directory, journal, scope, observations, revision,
+                                         twr_result.time_weighted_reasons, key+'twr_', indexed=indexed, exclude=annualized_repairs)
     # Keep sibling paths stable as the chart appears and loading/retry controls
     # change. Streamlit otherwise shows the new caption beside its stale copy
     # until the fragment finishes rendering.

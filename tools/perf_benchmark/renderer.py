@@ -645,18 +645,109 @@ def exercise_checklist(evaluate, trial):
     return dict(ready_at=ready_at, actions=actions)
 
 
+COMPANY_CONTEXT = TABLE_CONTEXT + """
+    const exposureControl = label => [...d.querySelectorAll('.st-key-exposure_results [role=radio], .st-key-exposure_results button')].find(e =>
+        visible(e) && e.textContent.trim() === label);
+    const filters = () => [...d.querySelectorAll('.st-key-exposure_toolbar button')].find(e =>
+        visible(e) && e.querySelector('p')?.textContent.trim() === 'Filters');
+    const companyToggle = () => [...d.querySelectorAll('[data-testid=stCheckbox] label')].find(e =>
+        visible(e) && e.querySelector('p')?.textContent.trim() === 'Companies only')?.querySelector('input');
+    const companyList = () => findTable('.st-key-exposure_results', 'Company exposure');
+    const legacyGrid = () => d.querySelector('.st-key-exposure_results [data-testid=stDataFrame] canvas table[role=grid]');
+"""
+
+
+def prepare_company_control(read):
+    """Expose the Assets filter, or use the Companies control in the reference binary."""
+    if read("return !!exposureControl('Companies');"):
+        return "exposureControl('Companies')"
+    if not read("return !!companyToggle();"):
+        read("filters().click(); return true;")
+        wait(lambda: read("return !!companyToggle();"))
+    return 'companyToggle()'
+
+
+def dismiss_company_filters(read):
+    read("if (companyToggle()) filters().click(); return true;")
+
+
+def measure_company_list(read):
+    control = prepare_company_control(read)
+    read("const control = " + control + """; control.scrollIntoView({block:'center'});
+        w.companyVisit = null;
+        const legacy = control.type !== 'checkbox', start = w.performance.now();
+        // The collection trial can revisit an already active filter after leaving Overview.
+        if (legacy ? !legacyGrid() : !control.checked) control.click();
+        let drawn = null;
+        function frame() {
+            const elapsed = w.performance.now() - start;
+            const table = legacy ? legacyGrid() : companyList();
+            const rows = table?.querySelectorAll(legacy ? 'tr:has([role=gridcell])' : 'tbody tr[data-position-id]');
+            if (rows?.length && visible(legacy ? table.closest('canvas') : table)) {
+                if (drawn === null) drawn = elapsed;
+                if (rows.length >= 3 && !running()) {
+                    w.companyVisit = {grid_ms:drawn, settled_ms:elapsed};
+                    return;
+                }
+            }
+            if (elapsed > 60000 || exception()) w.companyVisit = {error:'Company exposure table did not settle'};
+            else w.requestAnimationFrame(frame);
+        }
+        w.requestAnimationFrame(frame); return true;
+    """)
+    result = wait(lambda: read('return w.companyVisit;'), timeout=65)
+    if 'error' in result:
+        raise RuntimeError(result['error'])
+    result.update(read(r"""
+        const list = companyList();
+        if (!list) {
+            const grid = legacyGrid();
+            const first = Array.from(grid.querySelectorAll('tr:has([role=gridcell])')).slice(0,3);
+            return {companies:Number(grid.getAttribute('aria-rowcount'))-1,
+                sample:first.map(row => Array.from(row.querySelectorAll('[role=gridcell]'), cell => cell.textContent))};
+        }
+        // Use the unrounded fields underlying the three visible rows. The reference
+        // canvas exposes those fields directly through its accessibility grid.
+        let root = list;
+        while (root && !root.listData) root = root.parentNode;
+        const {columns, rows} = root.listData;
+        const keys = ['Company','Direct','ETF-derived','Total','Selected stock-universe %','Whole-portfolio %'];
+        const indices = keys.map(key => columns.findIndex(column => column.key === key));
+        const first = Array.from(list.querySelectorAll('tbody tr[data-position-id]')).slice(0,3);
+        const sample = first.map(tr => {
+            const row = rows.find(candidate => candidate.id === tr.dataset.positionId);
+            return keys.map((key,i) => {
+                const value = row[key], column = columns[indices[i]];
+                const display = column?.numeric ? value.toLocaleString(undefined, {
+                    minimumFractionDigits:column.decimals, maximumFractionDigits:column.decimals}) : value;
+                if (tr.cells[indices[i]]?.textContent.trim() !== display) throw Error('Incorrect company cell: ' + key);
+                return value;
+            });
+        });
+        const pages = list.closest('section').querySelector('.pagination');
+        const companies = pages && !pages.hidden ? Number(pages.textContent.match(/(\d+) companies/)?.[1]) : list.tBodies[0].rows.length;
+        return {companies, sample};
+    """))
+    dismiss_company_filters(read)
+    return result
+
+
 def exercise_exposure(evaluate, trial, variant, *, themes=False, company_accounts=False):
     """Time the first populated table frame and verify local source disclosure."""
-    context = TABLE_CONTEXT + """
+    context = COMPANY_CONTEXT + """
         const table = () => findTable('.st-key-tour_exposure_assets', 'Exposure assets');
     """
     def read(js):
         return evaluate('(() => {' + context + js + '})()')
 
     def back_to_assets():
-        read("""const assets = [...d.querySelectorAll('[role=radio], button')].find(e =>
-            visible(e) && e.textContent.trim() === 'Assets');
-            assets.scrollIntoView({block:'center'}); assets.click(); return true;""")
+        if read("return !!companyList();"):
+            prepare_company_control(read)
+            read("companyToggle().click(); return true;")
+            dismiss_company_filters(read)
+        else:
+            read("""const assets = exposureControl('Assets');
+                assets.scrollIntoView({block:'center'}); assets.click(); return true;""")
         wait(lambda: read("return !!table()?.querySelector('tr[data-position-id]') && !running();"))
 
     def set_ticker_display(enabled):
@@ -676,34 +767,7 @@ def exercise_exposure(evaluate, trial, variant, *, themes=False, company_account
         read(controls + "if (visible(checkbox?.closest('label'))) settings.click(); return true;")
 
     def company_visit(*, check_sources):
-        read("""
-            const button = [...d.querySelectorAll('[role=radio],button')].find(e =>
-                visible(e) && e.textContent.trim() === 'Companies');
-            button.scrollIntoView({block:'center'});
-            w.companyVisit = null;
-            const start = w.performance.now();
-            button.click();
-            let drawn = null;
-            function frame() {
-                const elapsed = w.performance.now() - start;
-                const canvas = d.querySelector('.st-key-exposure_results [data-testid=stDataFrame] canvas');
-                const grid = canvas?.querySelector('table[role=grid]');
-                const rows = [...(grid?.querySelectorAll('tr') || [])].map(r =>
-                    [...r.querySelectorAll('[role=gridcell]')].map(c => c.textContent)).filter(r => r.length);
-                if (visible(canvas) && rows.length && drawn === null) drawn = elapsed;
-                if (drawn !== null && rows.length >= 3 && !running()) {
-                    w.companyVisit = {grid_ms:drawn, settled_ms:elapsed, companies:Number(grid.getAttribute('aria-rowcount'))-1,
-                        sample:rows.slice(0,3)};
-                } else if (elapsed > 60000 || exception()) w.companyVisit = {error:'Company holdings grid did not settle: ' +
-                    JSON.stringify({selected:button.getAttribute('aria-checked'), running:running(), issuers:grid?.getAttribute('aria-rowcount'),
-                        sampledRows:rows.length, exception:exception()})};
-                else w.requestAnimationFrame(frame);
-            }
-            w.requestAnimationFrame(frame); return true;
-        """)
-        visit = wait(lambda: read('return w.companyVisit;'), timeout=65)
-        if 'error' in visit:
-            raise RuntimeError(visit['error'])
+        visit = measure_company_list(read)
         if check_sources:
             panel = """
                 const section = [...d.querySelectorAll('.st-key-exposure_results [data-testid=stExpander]')].find(e =>
@@ -931,11 +995,10 @@ def resident_bytes(pid):
 
 def exercise_collection(evaluate, trial):
     def read(js):
-        return evaluate('(() => {' + CONTEXT + """
+        return evaluate('(() => {' + COMPANY_CONTEXT + """
             const named = (selector, name) => [...d.querySelectorAll(selector)].find(e =>
                 visible(e) && e.textContent.trim() === name);
             const active = name => named('[role=tab]', name)?.getAttribute('aria-selected') === 'true';
-            const companyGrid = () => d.querySelector('.st-key-exposure_results canvas table[role=grid]');
         """ + js + '})()')
 
     def ready():
@@ -965,14 +1028,9 @@ def exercise_collection(evaluate, trial):
     series_digest = None
     for _batch in range(5):
         read("named('[role=tab]', 'Exposure').click(); return true;")
-        wait(lambda: read("return active('Exposure') && !!named('[role=radio],button', 'Companies') && !running();"))
-        read("""const button = named('[role=radio],button', 'Companies');
-            if (button.getAttribute('aria-checked') !== 'true' && !companyGrid()) button.click();
-            return true;""")
-        wait(lambda: read("""
-            const grid = companyGrid();
-            return visible(grid?.closest('canvas')) && grid.getAttribute('aria-rowcount') === '8951' && !!grid.querySelector('[role=gridcell]') && !running();
-        """))
+        wait(lambda: read("return active('Exposure') && exposureControl('Assets') && !running();"))
+        if measure_company_list(read)['companies'] != 8950:
+            raise AssertionError('Collection experiment did not load the full company ranking')
         read("named('[role=tab]', 'Overview').click(); return true;")
         wait(ready)
         for _ in range(8):

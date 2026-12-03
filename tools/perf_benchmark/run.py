@@ -472,7 +472,7 @@ def check_exposure(report, expected, surface, profile):
     for visit in report['companies']:
         sample = visit.pop('sample')
         if visit['companies'] != 8950 or len(sample) != 3 or any(len(row) != 6 for row in sample):
-            raise AssertionError('Company grid omitted synthetic issuers or financial fields')
+            raise AssertionError('Company ranking omitted synthetic issuers or financial fields')
         # Different summation algorithms can differ below display precision.
         cells = [[name, *(round(float(value), 8) for value in values)] for name, *values in sample]
         digest = hashlib.sha256(json.dumps(cells).encode()).hexdigest()
@@ -543,7 +543,7 @@ def check_comparison(report, expected, *, surface, name, profile, experiment):
         check_exposure(report, expected, surface, profile)
         print(surface, name, 'Exposure table ms', [round(v['table_ms']) for v in report['visits']],
               'sector chart ms', [round(v['chart_ms']) for v in report['themes']],
-              'company grid ms', [round(v['grid_ms']) for v in report['companies']], flush=True)
+              'company table ms', [round(v['grid_ms']) for v in report['companies']], flush=True)
         for visit in report['themes']:
             if visit.get('show_tickers'):
                 print(surface, name, 'ticker-enabled sector paint / settled ms',

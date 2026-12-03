@@ -198,7 +198,7 @@ def test_manual_fee_defaults_follow_trade_and_explicit_details_survive_edits(tmp
     label(app.text_input, 'Currency').set_value('USD').run()
     label(app.text_input, 'Quantity').set_value('1').run()
     label(app.text_input, 'Unit price').set_value('10').run()
-    label(app.text_input, 'Fees').set_value('1').run()
+    label(app.text_input, 'Fees (GBP)' if explicit_fee else 'Fees').set_value('1').run()
     label(app.button, 'Save transaction').click().run()
     assert not app.exception
     event = load_journal(tmp_path)[0].securities[0].records[-1]
@@ -207,6 +207,11 @@ def test_manual_fee_defaults_follow_trade_and_explicit_details_survive_edits(tmp
     assert event.charges == (expected,)
 
     open_transaction_editor(app, tmp_path)
+    assert label(app.text_input, 'Fees (GBP)' if explicit_fee else 'Fees').value == '1'
+    if explicit_fee:
+        label(app.text_input, 'Fee currency').set_value('EUR').run()
+        assert label(app.text_input, 'Fees (EUR)').value == '1'
+        label(app.text_input, 'Fee currency').set_value('GBP').run()
     label(app.date_input, 'Transaction date').set_value(date(2024, 2, 2)).run()
     label(app.button, 'Save changes').click().run()
     assert not app.exception
@@ -361,8 +366,8 @@ def test_direct_editor_preserves_precision_and_retains_original(tmp_path):
     book=SecurityBook('position-0','invented',('10','10','EUR'),records=(trade,))
     save_journal(tmp_path,Journal(version=2,securities=(book,)),None)
     app=launch(tmp_path)
-    assert transaction_rows(tmp_path)['Trade value'].tolist()==['1327.00 EUR']
-    assert transaction_rows(tmp_path).Fees.tolist()==['1.00 EUR']
+    assert transaction_rows(tmp_path)['Trade value'].tolist()==['1326.999906 EUR']
+    assert transaction_rows(tmp_path).Charges.tolist()==['Fee 1.00 EUR']
     open_transaction_editor(app, tmp_path)
     assert not app.exception
     assert label(app.text_input,'Trade value (excluding fees)').value=='1326.999906'
@@ -377,12 +382,40 @@ def test_direct_editor_preserves_precision_and_retains_original(tmp_path):
     assert saved.records[0]==trade and saved.records[-1].amount==D('1426.999906')
     assert not saved.active
     assert len(transaction_rows(tmp_path))==1
-    assert transaction_rows(tmp_path)['Trade value'].tolist()==['1427.00 EUR']
+    assert transaction_rows(tmp_path)['Trade value'].tolist()==['1426.999906 EUR']
     open_transaction_editor(app, tmp_path)
     assert label(app.text_input,'Trade value (excluding fees)').value=='1426.999906'
     label(app.text_input,'Trade value (excluding fees)').set_value('42').run()
     label(app.button,'Cancel').click().run()
     assert len(load_journal(tmp_path)[0].securities[0].records)==2
+
+
+def test_trade_editor_names_account_and_reviews_only_the_saved_record(tmp_path):
+    from portfolio_app.ledger.account_journal import load_journal
+
+    (tmp_path/'holdings.csv').write_text(
+        'position_key,id,name,account,shares,acquisition_price,acquisition_currency\n'
+        'first,asset,Invented share,Account A,2,10,EUR\n'
+        'second,asset,Invented share,Account B,2,10,EUR\n')
+    opening = E('opening', 'opening', '2024-01-01', quantity=D(2), amount=D(20), currency='EUR')
+    trade = E('buy', 'buy', '2024-01-02', quantity=D(1), price=D(10), currency='EUR', charges_known=True)
+    book = SecurityBook('first', 'asset', ('2', '10', 'EUR'), records=(opening, trade),
+                        active_ids=('opening', 'buy'))
+    save_journal(tmp_path, Journal(version=2, securities=(book,)), None)
+    revision = load_journal(tmp_path)[1]
+    app = launch(tmp_path)
+    open_transaction_editor(app, tmp_path)
+    assert any('Invented share · Account A' in item.value for item in app.caption)
+    guidance = ' '.join(item.value for item in app.markdown)
+    assert 'Other transaction' in guidance and 'Cash settles later' in guidance and 'Order within date' in guidance
+    label(app.text_input, 'Quantity').set_value('9').run()
+    label(app.button, 'Review removal').click().run()
+    assert not app.exception
+    reviewed = next(item.value for item in app.dataframe if 'Transaction' in item.value)
+    assert reviewed[['Holding', 'Shares']].values.tolist() == [['Invented share · Account A', '1']]
+    assert any('Invented share · Account A' in item.value for item in app.markdown)
+    label(app.button, 'Keep transactions').click().run()
+    assert load_journal(tmp_path)[1] == revision
 
 
 def test_transfer_entry_uses_holding_names_and_preserves_destination_identity(tmp_path):
@@ -658,3 +691,106 @@ def test_apply_waits_for_the_selected_similar_transactions_to_be_displayed(tmp_p
     label(app.button, 'Apply history').click().run()
     saved = load_journal(tmp_path)[0].securities[0]
     assert 'one' in saved.active_ids and 'two' not in saved.active_ids
+
+
+@pytest.mark.parametrize('kind,value_label', [('buy', 'Unit price'), ('reward', 'Monetary value')])
+def test_invalid_transaction_retains_inputs_and_can_be_corrected_or_cancelled(tmp_path, kind, value_label):
+    from portfolio_app.ledger.account_journal import load_journal
+    fixture(tmp_path)
+    original_revision = load_journal(tmp_path)[1]
+    app = launch(tmp_path)
+    label(app.button, 'Other transaction').click().run()
+    label(app.selectbox, 'Transaction').select(kind).run()
+    label(app.text_input, 'Quantity').set_value('1').run()
+    label(app.text_input, value_label).set_value('123.45').run()
+    label(app.text_input, 'Quantity').set_value('oops').run()
+    assert label(app.text_input, value_label).value == '123.45'
+    assert any('Quantity' in item.value for item in app.caption)
+    label(app.button, 'Save transaction').click().run()
+    assert any('Quantity' in item.value for item in app.error)
+    assert load_journal(tmp_path)[1] == original_revision
+    label(app.text_input, 'Quantity').set_value('2').run()
+    label(app.button, 'Save transaction').click().run()
+    journal, saved_revision = load_journal(tmp_path)
+    record = journal.securities[0].records[-1]
+    assert record.quantity == D(2)
+    assert (record.price if kind == 'buy' else record.valuation_amount) == D('123.45')
+
+    open_transaction_editor(app, tmp_path)
+    label(app.text_input, value_label).set_value('77').run()
+    label(app.text_input, 'Quantity').set_value('oops').run()
+    label(app.button, 'Save changes').click().run()
+    assert any('Quantity' in item.value for item in app.error)
+    assert label(app.text_input, value_label).value == '77'
+    label(app.button, 'Cancel').click().run()
+    assert not app.exception
+    assert label(app.button, 'Other transaction')
+    assert load_journal(tmp_path)[1] == saved_revision
+
+
+def test_transaction_details_keep_csv_reference_after_manual_corrections(tmp_path):
+    from portfolio_app.ingestion.csv_transaction_imports import prepare_import
+    from portfolio_app.ingestion.transaction_csv import read_csv
+    from portfolio_app.ledger.history_commands import correct_transaction, replace_book
+    from portfolio_app.ledger.account_journal import load_journal
+    fixture(tmp_path)
+    holdings = read_snapshot(tmp_path/'holdings.csv').holdings
+    journal, revision = load_journal(tmp_path)
+    rows = read_csv('reference,date,type,asset,quantity,amount,currency\n'
+                    'BROKER-42,2024-02-02,buy,Invented,1,9,USD\n')
+    applied = prepare_import(journal, holdings, rows, {('Portfolio', 'Invented'): holdings.iloc[0].position_id},
+                             selected_ids=[rows[0].identity], starts_at_zero=True).journal
+    book = correct_transaction(applied.securities[0], rows[0].identity, note='First edit')
+    book = correct_transaction(book, book.records[-1].id, note='Second edit')
+    save_journal(tmp_path, replace_book(applied, book), revision)
+    app = launch(tmp_path)
+    assert not app.exception
+    assert not any('Source' in table.value.columns for table in app.dataframe)
+    from portfolio_app.interface.views.history.history_ui import _key
+    app.session_state[_key(tmp_path, book.position_id)+'details_open'] = True
+    app.run()
+    details = next(table.value for table in app.dataframe if 'Source' in table.value.columns)
+    assert details.loc[details.Note.eq('Second edit'), 'CSV reference'].tolist() == ['BROKER-42']
+    assert not details.loc[~details.Note.eq('Second edit'), 'CSV reference'].any()
+
+
+def test_distribution_gross_net_and_charge_evidence():
+    from dataclasses import replace
+    from decimal import Decimal as D
+    from portfolio_app.ledger.security_history import Charge, SecurityBook, SecurityEvent
+    from portfolio_app.interface.views.history.history_ui import _transaction_table
+    distribution = SecurityEvent('payout', 'distribution', '2026-03-16', amount=D(18), currency='EUR',
+        charges=(Charge(D('1.50'), 'EUR'), Charge(D('2.25'), 'EUR', kind='tax')), charges_known=True)
+    book = SecurityBook('position', 'instrument', ('1', '10', 'EUR'))
+    def row(event):
+        return _transaction_table([event], book).iloc[0]
+    single = row(distribution)
+    assert single['Trade value'] == 'Gross 18.00 EUR · Net 14.25 EUR'
+    assert single['Charges'] == 'Fee 1.50 EUR / Tax 2.25 EUR'
+    alternatives = (
+        (replace(distribution, charges_known=False), 'Additional charges unknown'),
+        (replace(distribution, charges=(Charge(None, 'USD'),)), 'Fee Unknown USD'),
+        (replace(distribution, charges=(Charge(D(1), 'EUR', external=True),)), 'paid externally'),
+        (replace(distribution, charges=(Charge(D(1), 'USD', '2026-03-17'),)), 'Fee 1.00 USD · 2026-03-17'),
+        (replace(distribution, value_date='2026-03-17'), 'Tax 2.25 EUR'))
+    for event, evidence in alternatives:
+        result = row(event)
+        assert result['Trade value'] == 'Gross 18.00 EUR'
+        assert evidence in result['Charges']
+
+
+def test_transaction_evidence_keeps_subcent_recorded_amounts():
+    from portfolio_app.interface.views.history.history_ui import _transaction_table
+    from portfolio_app.ledger.security_history import Charge
+
+    events = (E('buy', 'buy', '2025-03-03', quantity=D('1.23456789'), amount=D('99.0080'), currency='EUR',
+                charges=(Charge(D('.1250'), 'EUR'), Charge(D('.0300'), 'USD')), charges_known=True),
+              E('gross', 'buy', '2025-03-04', quantity=D('.2'), price=D('2.015'), currency='EUR', charges_known=True),
+              E('income', 'distribution', '2025-03-05', amount=D('1.5550'), currency='GBP',
+                charges=(Charge(D('.005'), 'GBP'),), charges_known=True),
+              E('pending', 'buy', '2025-03-06', quantity=D(1), currency='EUR'))
+    book = SecurityBook('position-0', 'invented', ('0','',''), records=events, active_ids=tuple(e.id for e in events))
+    table = _transaction_table(events, book)
+    assert table['Shares'][0] == '1.23456789'
+    assert list(table['Trade value']) == ['99.008 EUR', '0.40 EUR', 'Gross 1.555 GBP · Net 1.55 GBP', 'Unknown']
+    assert list(table['Charges']) == ['Fee 0.125 EUR / Fee 0.03 USD', '0.00 EUR', 'Fee 0.005 GBP', 'Unknown']

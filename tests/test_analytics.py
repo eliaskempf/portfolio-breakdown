@@ -7,7 +7,7 @@ import pytest
 
 from portfolio_app.analytics.analytics import snapshot_analytics
 from portfolio_app.analytics.analytics_cache import AnalyticsCache
-from portfolio_app.analytics.fundamentals import (Fundamentals, FundamentalsService, FundFee, Metric, apply_fund_metadata,
+from portfolio_app.analytics.fundamentals import (DemoFundamentalsProvider, Fundamentals, FundamentalsService, FundFee, Metric, apply_fund_metadata,
     normalize_info, load_fee_overrides, save_fee_override)
 from portfolio_app.portfolio.holdings import DataError
 
@@ -64,6 +64,7 @@ def test_unknown_valuation_and_metric_are_not_zero():
 def test_normalization_preserves_percent_units_missing_and_losses():
     result = normalize_info('AAA', dict(quoteType='EQUITY', currency='USD', trailingPE=-10,
         trailingAnnualDividendYield=.015, dividendYield=99, profitMargins=-.2, revenueGrowth=float('inf'), marketCap=1e6))
+    assert {metric.source for metric in result.metrics.values()} == {'https://finance.yahoo.com/quote/AAA/'}
     assert result.metrics['distribution_yield'].value == .015
     assert result.metrics['profit_margin'].value == -.2
     assert result.metrics['revenue_growth'].value is None
@@ -72,6 +73,12 @@ def test_normalization_preserves_percent_units_missing_and_losses():
     assert normalize_info('X', {'quoteType': 'CRYPTOCURRENCY', 'trailingPE': 30}).metrics == {}
     assert normalize_info('X', {'quoteType': 'EQUITY', 'trailingAnnualDividendYield': 0}).metrics['distribution_yield'].value == 0
     assert normalize_info('X', {'quoteType': 'EQUITY', 'dividendYield': 5}).metrics['distribution_yield'].value is None
+
+
+def test_demo_equity_metrics_identify_their_synthetic_source():
+    result = DemoFundamentalsProvider().fetch('INVENTED.DEMO')
+    assert result.metrics['distribution_yield'].value == .02
+    assert {metric.source for metric in result.metrics.values()} == {'Synthetic demo'}
 
 
 def test_fund_statistics_do_not_become_stock_ratios():

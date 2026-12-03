@@ -4,7 +4,7 @@ from datetime import date
 import streamlit as st
 
 from portfolio_app.interface.shared.currency_display import money, reporting_currency
-from portfolio_app.interface.shared.number_format import return_metric
+from portfolio_app.interface.shared.number_format import annualized_qualifiers, return_metric
 
 
 def render_position_summary(row, directory, journal, *, has_history, input_revisions=None, demo=False, is_active=None):
@@ -24,9 +24,12 @@ def render_position_summary(row, directory, journal, *, has_history, input_revis
     from portfolio_app.performance.performance import is_cash_balance
     balance_only = not has_history and is_cash_balance(row)
 
+    offered_repairs = {}
+
     @st.fragment
     @local_dialog_updates()
     def summary():
+        offered_repairs.clear()
         if is_active is not None and not is_active():
             return
         # The row is the current valuation; the chart never supplies a different
@@ -35,7 +38,6 @@ def render_position_summary(row, directory, journal, *, has_history, input_revis
         gain = row.get('unrealized_gain_reporting')
         capital = row.get('cost_basis_reporting')
         annualized = None
-        estimated_return = False
         gain_note = 'Unrealized gain only'
         gain_help = 'Current value less recorded acquisition cost. Earlier realized gains, income and expenses are not reconstructed.'
         capital_help = 'Recorded acquisition cost of the current holding; earlier purchases and proceeds are not reconstructed.'
@@ -62,13 +64,9 @@ def render_position_summary(row, directory, journal, *, has_history, input_revis
                             'Includes sale proceeds, income and expenses; can be negative after withdrawals. '
                             'This is not remaining acquisition cost. Unchanged by chart type, range or hover.')
             full = view.all_result
-            estimated_return = full.estimated
             annualized = None if full.money_weighted is None else 100*full.money_weighted
             return_help = f'All history · {view.all_start} – {view.all_end}. Money-weighted; unchanged by chart type, range or hover.'
-            if full.days < 365:
-                return_help += f' Annualized from a short interval of {full.days} days.'
-            if estimated_return:
-                return_help += ' Estimated return: uses supplied estimates in dated transaction inputs.'
+            return_help += annualized_qualifiers(full.money_weighted, full.days, full.estimated)
             if annualized is None:
                 reasons = readable_reasons(directory, journal, scope, full.money_weighted_reasons)
                 return_help += ' ' + brief_reasons(reasons)
@@ -83,16 +81,19 @@ def render_position_summary(row, directory, journal, *, has_history, input_revis
             second.metric('Invested capital', money(capital), help=capital_help)
             if not has_history and row.get('cost_estimated'):
                 second.caption('Estimated cost', help=row.get('cost_note') or 'Acquisition cost uses an estimated conversion.')
-            third.metric('Annualized return', return_metric(annualized, cash_balance=balance_only), help=return_help)
+            third.metric('Annualized return · all history', return_metric(annualized, cash_balance=balance_only), help=return_help)
             if has_history and annualized is None:
                 from portfolio_app.interface.views.history.history_data_ui import render_return_inputs
+                offered_repairs[revision] = set()
                 with third:
                     render_return_inputs(directory, journal, scope, observations, revision,
-                                         full.money_weighted_reasons, 'position_edit_return_'+row.position_id+'_', indexed=calculation.observations)
+                                         full.money_weighted_reasons, 'position_edit_return_'+row.position_id+'_', indexed=calculation.observations,
+                                         offered=offered_repairs[revision])
 
         if has_history and not demo:
             _watch_summary_evidence(directory, stamp, revision, today, is_active)
     summary()
+    return offered_repairs
 
 
 def _watch_summary_evidence(directory, stamp, revision, today, is_active):

@@ -14,7 +14,7 @@ from portfolio_app.interface.shared.number_format import return_metric
 
 
 def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edit=None, funds=(),
-                           input_revisions=None, checked_journal=None):
+                           input_revisions=None, checked_journal=None, qualified_name=None):
     # Keep the native accessible dialog name; put visible actions alongside the
     # same asset heading, rather than in a separate, widely spaced metadata row.
     st.html('''<style>\n    [role="dialog"]:has(.st-key-position_detail_header) > h2[slot="title"] {display:none;}\n    [role="dialog"] .st-key-position_detail_header {padding-right:40px;}\n    /* Keep the window fixed while loading or switching differently sized views.
@@ -32,7 +32,7 @@ def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edi
     .st-key-position_summary [data-testid="stMetric"] {min-height:104px;}
     </style>''')
     with st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='center', key='position_detail_header'):
-        st.subheader(instrument_name(row), width='content')
+        st.subheader(qualified_name or instrument_name(row), width='content')
         actions = st.container(horizontal=True, width='content', gap='small')
     identifiers = [str(row.get(k) or '') for k in ('ticker', 'isin')]
     if any(identifiers):
@@ -57,7 +57,7 @@ def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edi
         default='History', required=True, key=view_key, label_visibility='collapsed') or views[0]
     from portfolio_app.performance.position_summary import render_position_summary
     view_guard = partial(_position_view_guard, row.position_id, checked_journal=checked_journal)
-    render_position_summary(row, data_dir, journal, has_history=has_history, demo=demo, input_revisions=input_revisions,
+    headline_repairs = render_position_summary(row, data_dir, journal, has_history=has_history, demo=demo, input_revisions=input_revisions,
                             is_active=view_guard(include_view=False))
     active_class = 'position_active_'+view.replace(' ', '_')
     # Native selection changes in the browser before Python finishes its rerun.
@@ -78,7 +78,7 @@ def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edi
         with body.container():
             with st.container(key=active_class):
                 _render_position_view(view, row, data_dir, journal, has_history, demo=demo, allocation=allocation, funds=funds,
-                                      input_revisions=input_revisions, view_guard=view_guard)
+                                      input_revisions=input_revisions, view_guard=view_guard, headline_repairs=headline_repairs)
                 st.html(f'<span hidden data-position-view-ready="{view}"></span>')
     # Header actions replace this dialog. Mount them after its body so a fast
     # click cannot interrupt the first render while it is still emitting rows.
@@ -108,9 +108,9 @@ def _position_view_guard(position_id, *, include_view=True, checked_journal=None
     return active
 
 
-def _render_position_view(view, row, data_dir, journal, has_history, *, demo, allocation, funds=(), input_revisions, view_guard):
+def _render_position_view(view, row, data_dir, journal, has_history, *, demo, allocation, funds=(), input_revisions, view_guard, headline_repairs=None):
     if view == 'History':
-        _render_history_view(row, data_dir, journal, has_history, demo=demo, allocation=allocation, input_revisions=input_revisions, view_guard=view_guard)
+        _render_history_view(row, data_dir, journal, has_history, demo=demo, allocation=allocation, input_revisions=input_revisions, view_guard=view_guard, headline_repairs=headline_repairs)
         return
     if view == 'Holdings':
         if not has_history:
@@ -125,7 +125,7 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
         from portfolio_app.interface.views.history.history_ui import render_history_results, _key
         from portfolio_app.performance.history_observations import HistoryScope
         render_history_results(data_dir,journal,HistoryScope((row.position_id,)),key=_key(data_dir,row.position_id)+'result_',label='Position value',automatic=not demo,show_summary=False,
-                               is_active=view_guard(), input_revisions=input_revisions)
+                               is_active=view_guard(), input_revisions=input_revisions, headline_repairs=headline_repairs)
         return
     if view == 'Transactions':
         from portfolio_app.interface.views.history.history_ui import render_position_history
@@ -149,16 +149,31 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
         return
     names = {b.id: b.name for b in allocation.buckets} if allocation else {}
     from portfolio_app.performance.performance import is_cash_balance
-    details = {'Quantity': f"{row.shares:g} {row.get('quantity_unit') or 'units'}", 'Account': row.get('account') or '—',
+    quote_currency = row.get('quote_currency')
+    target = row.get('reporting_currency') or reporting_currency()
+    manual = row.get('price_status') == 'manual'
+    if manual:
+        price_label = 'Snapshot unit price' if row.get('import_source') == 'snapshot' else 'Manual unit price'
+        date_label, observed = 'Valuation date', row.get('manual_price_date')
+    else:
+        price_label = 'Market price'
+        date_label, observed = 'Quote date', row.get('price_observed_at')
+    details = {'Quantity': f"{row.shares:g} {row.get('quantity_unit') or 'units'}",
+               price_label: money(row.get('current_price'), currency=quote_currency or ''),
+               date_label: observed if pd.notna(observed) and observed else '—'}
+    if isinstance(quote_currency, str) and quote_currency and quote_currency != target:
+        rate = row.get('fx_to_reporting')
+        details[f'Exchange rate ({target} per {quote_currency})'] = f'{rate:.12g}' if pd.notna(rate) else 'Unavailable'
+        if observed := row.get('fx_observed_at'):
+            details['Exchange rate date'] = observed
+    details.update({'Account': row.get('account') or '—',
                'Category': names.get(row.get('bucket_id'), row.get('portfolio') or 'Unassigned'),
                'Average buy-in': money(row.get('acquisition_price'), currency=row.get('acquisition_currency') or 'currency unspecified'),
                'Total buy-in': money(row.shares * row.acquisition_price, currency=row.get('acquisition_currency') or 'currency unspecified'),
                'Unrealized gain': money(row.get('unrealized_gain_reporting'), signed=True),
                'Return on cost': return_metric(row.get('return_pct'), cash_balance=is_cash_balance(row)),
                'Reporting buy-in': money(row.get('cost_basis_reporting')),
-               'Reporting average buy-in': money(row.get('cost_basis_reporting') / row.shares if row.shares else None),
-               'Market price': money(row.get('current_price'), currency=row.get('quote_currency') or ''),
-               'Quote date': row.get('price_observed_at') or '—'}
+               'Reporting average buy-in': money(row.get('cost_basis_reporting') / row.shares if row.shares else None)})
     if has_history:
         from datetime import date
         from portfolio_app.interface.shared.input_cache import observation_snapshot
@@ -171,7 +186,10 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
         from portfolio_app.performance.gain_accounting import amount
         components = security_gain_components(journal, row.position_id, observations, date.today().isoformat(),
             target, current_value=amount(row.get('current_value_reporting')), calculation=calculation)
-        details.update({'Recorded realized gain': money(components.realized, signed=True),
+        realized_label, realized = 'Recorded realized gain', components.realized
+        if realized is None and components.known_realized is not None:
+            realized_label, realized = 'Known realized gain (partial)', components.known_realized
+        details.update({realized_label: money(realized, signed=True),
                         'Recorded income (net)': money(components.income, signed=True),
                         'Other recorded expenses': money(components.expenses),
                         'Recorded purchase payments': money(components.purchase_payments),
@@ -202,14 +220,14 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
         st.caption(row.valuation_note)
 
 
-def _render_history_view(row, data_dir, journal, has_history, *, demo, allocation, input_revisions, view_guard):
+def _render_history_view(row, data_dir, journal, has_history, *, demo, allocation, input_revisions, view_guard, headline_repairs=None):
     from portfolio_app.interface.views.history.history_ui import _visible_records
     book = next((b for b in journal.securities if b.position_id == row.position_id), None)
     from portfolio_app.ledger.security_history import affected_positions, current_records
     related = any(affected_positions(owner, event).intersection({row.position_id})
                   for owner in journal.securities for event in current_records(owner))
     if book is None or not (_visible_records(book) or related):
-        _render_position_view('Price', row, data_dir, journal, has_history, demo=demo, allocation=allocation, input_revisions=input_revisions, view_guard=view_guard)
+        _render_position_view('Price', row, data_dir, journal, has_history, demo=demo, allocation=allocation, input_revisions=input_revisions, view_guard=view_guard, headline_repairs=headline_repairs)
         return
     key = f'position_edit_history_mode_{row.position_id}'
     preference = st.session_state.get('position_history_preferences', {}).get(row.position_id)
@@ -256,5 +274,5 @@ def _render_history_view(row, data_dir, journal, has_history, *, demo, allocatio
         for name in ('Holdings', 'Price'):
             with st.container(key='position_history_'+name):
                 if mode == name:
-                    _render_position_view(mode, row, data_dir, journal, has_history, demo=demo, allocation=allocation, input_revisions=input_revisions, view_guard=view_guard)
+                    _render_position_view(mode, row, data_dir, journal, has_history, demo=demo, allocation=allocation, input_revisions=input_revisions, view_guard=view_guard, headline_repairs=headline_repairs)
                     st.html(f'<span hidden data-position-history-ready="{mode}"></span>')

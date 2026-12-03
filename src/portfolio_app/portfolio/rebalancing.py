@@ -20,6 +20,18 @@ class RebalanceError(DataError):
     pass
 
 
+class TargetSplitError(RebalanceError):
+    def __init__(self, message, scope=None):
+        super().__init__(message)
+        self.scope = scope
+
+    @classmethod
+    def for_group(cls, scope, *, untargeted_cash):
+        total = ('With an untargeted cash balance, these targets can total up to 100%.'
+                 if untargeted_cash else 'Together they must total 100%.')
+        return cls(f'Set a target for each category and direct investment in this group. {total}', scope)
+
+
 def fixed_cash(positions):
     """Named account balances stay fixed in capital plans, including cash in transit."""
     if 'fixed_cash' in positions:
@@ -59,13 +71,15 @@ class RebalanceInput:
 
 
 def prepare_rebalance(valued: pd.DataFrame, *, tolerance: float = .5,
-                      tolerance_type: Literal["pp", "relative"] = "pp") -> RebalanceInput:
+                      tolerance_type: Literal["pp", "relative"] = "pp", target_scope: str | None = None) -> RebalanceInput:
     if valued.empty:
         raise RebalanceError("Add at least one position before calculating a rebalance.")
     if len(valued) > 100:
         raise RebalanceError("The interactive calculator supports up to 100 position rows.")
     if "target_allocation" not in valued or (valued.target_allocation.isna() & ~fixed_cash(valued)).any():
-        raise RebalanceError("Set a target for every position, including explicit zero targets, before calculating.")
+        message = ("Set a target for each investment, including explicit zero targets. Fixed cash balances can remain untargeted."
+                   if fixed_cash(valued).any() else "Set a target for every position, including explicit zero targets, before calculating.")
+        raise TargetSplitError(message, target_scope)
     values = valued.current_value_reporting.to_numpy(dtype=float)
     untargeted = valued.target_allocation.isna().to_numpy()
     targets = valued.target_allocation.fillna(0.).to_numpy(dtype=float)
@@ -75,9 +89,10 @@ def prepare_rebalance(valued: pd.DataFrame, *, tolerance: float = .5,
     if not np.isfinite(shares).all() or (shares < 0).any():
         raise RebalanceError("Share quantities must be finite and nonnegative.")
     if not np.isfinite(targets).all() or ((targets < 0) | (targets > 1)).any():
-        raise RebalanceError("Targets must be finite fractions between zero and one.")
+        raise TargetSplitError("Targets must be finite fractions between zero and one.", target_scope)
     if not math.isclose(math.fsum(targets), 1., abs_tol=1e-9, rel_tol=0) and not (untargeted.any() and sum(targets) < 1):
-        raise RebalanceError(f"Position targets must total 100% (currently {100 * math.fsum(targets):.2f}%). Targets are not automatically normalized.")
+        limit = 'cannot exceed 100% with an untargeted cash balance' if untargeted.any() else 'must total 100%'
+        raise TargetSplitError(f"Position targets {limit} (currently {100 * math.fsum(targets):.2f}%). Targets are not automatically normalized.", target_scope)
     if tolerance_type not in {"pp", "relative"} or not math.isfinite(tolerance) or not 0 <= tolerance <= 100:
         raise RebalanceError("Choose a finite tolerance between 0 and 100, in percentage points or relative percent.")
     margin = tolerance / 100 * (targets if tolerance_type == "relative" else np.ones(len(targets)))

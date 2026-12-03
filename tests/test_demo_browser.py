@@ -24,7 +24,7 @@ def test_public_demo_breakdown_sectors_geography_and_rebalance(intro_page):
     playwright.expect(page.locator('.st-key-overview_allocation .js-plotly-plot').first).to_be_visible()
     performance.click()
     playwright.expect(performance).to_be_checked()
-    playwright.expect(page.get_by_text('Annualized return', exact=True).first).to_be_visible()
+    playwright.expect(page.get_by_text('Annualized return · all history', exact=True).first).to_be_visible()
     playwright.expect(page.locator('.js-plotly-plot').first).to_be_visible()
     select_tab(page, 'Exposure')
     table = page.get_by_role('table', name='Exposure assets', exact=True)

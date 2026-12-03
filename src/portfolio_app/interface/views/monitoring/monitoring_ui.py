@@ -136,8 +136,19 @@ def _plot(rule, series, *, key='monitoring_chart_', show_condition=True, tracked
     reference_column = columns[2] if pair else b
     reference_column.metric(right_label, _value(reference, ' '+series.currency) if quality else '—')
     if show_condition:
-        columns[-1].metric('Historical condition' if historical else 'Rule status' if tracked else 'Preview condition', condition(float(value),rule).title() if quality else 'Unavailable',
-                 help='Preview and historical conditions do not create alerts. Monitoring begins only after you track the rule.')
+        if historical:
+            label, help_text = 'Historical condition', 'The final close in this chart period is shown for reference. Viewing it does not create alerts.'
+        elif not tracked:
+            label, help_text = 'Preview condition', 'This preview does not create alerts. Monitoring uses the saved rule.'
+        elif not rule.enabled:
+            label, help_text = 'Paused rule condition', 'This chart shows the latest eligible observation. Resume the rule to check for alerts.'
+        else:
+            label = 'Rule status'
+            side = 'above' if rule.direction == 'below' else 'below'
+            help_text = (f'After an alert, a valid check with the distance from SMA strictly {side} '
+                         f'{signed_percent(warning)} returns the rule to Normal and rearms it. '
+                         'Acknowledging silences the alert. Stale or unavailable data leaves the episode open.')
+        columns[-1].metric(label, condition(float(value), rule).title() if quality else 'Unavailable', help=help_text)
     if historical:
         st.caption('Historical close · '+observation_time(display.index[-1].date().isoformat()))
     elif current.quality != 'valid':
@@ -167,19 +178,47 @@ def _rule_controls(key, existing=None):
     direction = columns[0].selectbox('Trigger direction', ['below','above'], index=1 if existing and existing.direction == 'above' else 0, format_func=lambda x: 'At or '+x, key=key+'direction')
     a,b = columns[1:]
     threshold = a.number_input('Distance from SMA trigger (%)', value=float(existing.threshold) if existing else None, step=.5, key=key+'threshold', placeholder='Enter a threshold to create a rule', help='Leave empty to explore prices and SMA without rule bands. Negative values are below the SMA. Equality triggers the alert.')
-    warning = b.number_input('Approaching band (percentage points)', min_value=0., value=float(existing.warning_band) if existing else 1., step=.5, key=key+'warning', disabled=threshold is None, help='Distance before the trigger, in percentage points. For a -2% trigger and a 1 pp band, approaching begins at -1%.')
+    example = ('approaching begins at -1% as the distance falls' if direction == 'below'
+               else 'approaching begins at -3% as the distance rises')
+    warning = b.number_input('Approaching band (percentage points)', min_value=0., value=float(existing.warning_band) if existing else 1., step=.5, key=key+'warning', disabled=threshold is None,
+        help=f'For a -2% trigger and a 1 percentage point band, {example}. Use 0 for a trigger without an approaching warning.')
     return direction, threshold, warning
+
+
+def _update_suggested_name(name_key, suggestion_key, suggestion):
+    previous = st.session_state.get(suggestion_key)
+    if name_key not in st.session_state or st.session_state[name_key] == previous:
+        st.session_state[name_key] = suggestion
+    st.session_state[suggestion_key] = suggestion
+
+
+def browse_draft_key():
+    # A new draft needs new widget identities on both the server and the browser.
+    if 'monitoring_browse_id' not in st.session_state:
+        st.session_state['monitoring_browse_id'] = uuid4().hex
+    return 'monitoring_browse_' + st.session_state['monitoring_browse_id'] + '_'
+
+
+def _clear_browse_draft():
+    for key in list(st.session_state):
+        if key.startswith('monitoring_browse_'):
+            del st.session_state[key]
 
 
 def _browse(directory, holdings, *, demo=False, existing=None):
     from portfolio_app.monitoring.monitoring_catalog import BENCHMARKS, KNOWN_REFERENCES, portfolio_instruments
-    key = 'monitoring_edit_'+existing.id+'_'+str(existing.revision)+'_' if existing else 'monitoring_browse_'
+    key = 'monitoring_edit_'+existing.id+'_'+str(existing.revision)+'_' if existing else browse_draft_key()
     if existing:
         symbol, name = existing.series.symbol, existing.series.name
         st.markdown(f'**Edit {existing.name}**')
     else:
         holdings_choices = portfolio_instruments(holdings)
         seed = st.session_state.pop('monitoring_seed_symbol', '')
+        stale_holding = (st.session_state.get(key+'source') == 'Portfolio assets' and key+'holding' in st.session_state
+                         and st.session_state[key+'holding'] not in holdings_choices)
+        if seed or stale_holding:
+            _clear_browse_draft()
+            key = browse_draft_key()
         if seed:
             st.session_state[key+'source'] = 'Portfolio assets' if seed in holdings_choices else 'Market indices' if seed in BENCHMARKS else 'Provider ticker'
             if seed in holdings_choices:
@@ -189,6 +228,10 @@ def _browse(directory, holdings, *, demo=False, existing=None):
                 st.session_state[key+'index_currency'] = BENCHMARKS[seed].currency
             else:
                 st.session_state[key+'symbol'] = seed
+        elif stale_holding:
+            # A sold or removed asset's condition must not silently target another holding.
+            st.session_state[key+'source'] = 'Portfolio assets'
+            st.info('The selected asset is no longer held. Choose an instrument for a new rule.')
         source = st.segmented_control('Instrument source', ['Market indices','Portfolio assets','Provider ticker'],
             default=None if key+'source' in st.session_state else 'Market indices', required=True, key=key+'source',
             help='Market indices are a fixed set of broad equity benchmarks. Portfolio assets are the unique market tickers of your current nonzero holdings. Provider ticker accepts other instruments.') or 'Market indices'
@@ -272,12 +315,7 @@ def _browse(directory, holdings, *, demo=False, existing=None):
     with st.container(key='tour_monitoring_save'):
         name_slot, delivery_slot, save_slot = st.columns([3,2,1.3], vertical_alignment='bottom')
         name_key = key+'name_'+sha256((symbol+mode).encode()).hexdigest()[:10]
-        previous_suggestion = st.session_state.get(key+'suggested_name')
-        if name_key not in st.session_state or (
-            previous_suggestion != default_name and st.session_state[name_key] == previous_suggestion
-        ):
-            st.session_state[name_key] = default_name
-        st.session_state[key+'suggested_name'] = default_name
+        _update_suggested_name(name_key, key+'suggested_name', default_name)
         name_input = name_slot.text_input('Rule name', key=name_key)
         with delivery_slot:
             delivery = _delivery(key, existing)
@@ -287,6 +325,8 @@ def _browse(directory, holdings, *, demo=False, existing=None):
             saved = replace(rule, name=name_input, delivery=delivery, revision=existing.revision+1 if existing else 1,
                             enabled=existing.enabled if existing else True, created_at=utc_now().isoformat())
             save_rule(directory, saved, expected_rule_revision=existing.revision if existing else None)
+            if not existing:
+                _clear_browse_draft()
             st.session_state.pop('monitoring_editing', None)
             open_rule(saved.id)
             service.schedule(refresh=True)
@@ -334,7 +374,9 @@ def _account_editor(directory, holdings, journal, *, demo=False, existing=None):
         threshold_text = st.text_input('Trigger at headroom (%)', value=str(existing.threshold) if existing else '', key=key+'coverage_limit',
             help='Your own lower limit based on entered requirements. These alerts do not model a broker’s liquidation rules.')
         warning_text = st.text_input('Warn at headroom (%)', value=str(existing.threshold+existing.warning_band) if existing else '', key=key+'coverage_warning')
-    name = st.text_input('Account rule name', value=existing.name if existing else names[account]+' '+('LTV' if kind == 'ltv' else 'maintenance'), key=key+'name')
+    metric_name = 'LTV' if kind == 'ltv' else 'maintenance headroom'
+    _update_suggested_name(key+'name', key+'suggested_name', existing.name if existing else f'{names[account]} {metric_name}')
+    name = st.text_input('Account rule name', key=key+'name')
     delivery = _delivery(key, existing)
     with st.popover('Data freshness', icon=':material/schedule:'):
         age = _freshness(key+'age_', existing.max_age_minutes if existing else 10080, label='Maximum valuation / FX age')

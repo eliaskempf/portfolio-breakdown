@@ -483,6 +483,15 @@ def assert_gain_color(locator, *, positive):
     assert (channels[1] > channels[0]) if positive else (channels[0] > channels[1])
 
 
+def test_native_field_help_wraps_within_a_phone_viewport(ux_page):
+    page, _ = ux_page
+    page.set_viewport_size({'width': 390, 'height': 850})
+    select_tab(page, 'Rebalance')
+    page.get_by_role('button', name='Help for Contribution (EUR)', exact=True).focus()
+    tooltip = page.get_by_role('tooltip').filter(has_text='Additional money available for purchases')
+    playwright.expect(tooltip).to_be_in_viewport(ratio=1)
+
+
 @pytest.mark.parametrize('ux_page', ['count_app_runs'], indirect=True)
 def test_overview_switch_reuses_snapshot_until_external_quote_changes(ux_page):
     page, directory = ux_page
@@ -622,7 +631,7 @@ def test_category_scope_performance_and_tab_roundtrip(ux_page):
             && document.querySelector('.js-plotly-plot')?.data?.[0]?.labels?.[0] === 'ETF core';
     }""")
     page.get_by_role('radio', name='Performance', exact=True).click()
-    playwright.expect(page.get_by_text('Category comparison', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_text('Category comparison · total known gain to date', exact=True)).to_be_visible()
     playwright.expect(page.get_by_role('table')).to_have_count(0)
     assert page.locator('.js-plotly-plot').first.evaluate('el => el.data[0].type') == 'bar'
     playwright.expect(page.get_by_role('radio', name='Gain', exact=True)).to_be_checked()
@@ -666,7 +675,7 @@ def test_position_details_edit_cancel_and_preserved_filter(ux_page):
     value = dialog.get_by_test_id('stMetric').filter(has=page.get_by_text('Position value', exact=True))
     playwright.expect(value).to_contain_text('-€10.00')
     assert_gain_color(value.get_by_test_id('stMetricDelta'), positive=False)
-    annualized = dialog.get_by_test_id('stMetric').filter(has=page.get_by_text('Annualized return', exact=True))
+    annualized = dialog.get_by_test_id('stMetric').filter(has=page.get_by_text('Annualized return · all history', exact=True))
     playwright.expect(annualized.get_by_test_id('stMetricValue')).to_have_text('Unavailable')
     dialog.get_by_role('radio', name='Details', exact=True).click()
     playwright.expect(dialog.get_by_test_id('stDataFrame').first).to_be_visible()
@@ -957,7 +966,7 @@ def test_personal_history_is_visible_with_periods_ending_today(ux_page):
     assert page.get_by_test_id('stMetric').count() == 3
     assert not page.get_by_role('switch', name='Compare categories').count()
     assert not page.get_by_role('table').count()
-    playwright.expect(page.get_by_text('Category comparison',exact=True)).to_be_visible()
+    playwright.expect(page.get_by_text('Category comparison · total known gain to date',exact=True)).to_be_visible()
     assert page.locator('.js-plotly-plot').nth(1).evaluate('el=>el.data[0].type') == 'bar'
     summary_gain=history_value.get_by_test_id('stMetricDelta').inner_text()
     assert '€' in summary_gain and 'TWR' not in summary_gain

@@ -4,6 +4,7 @@ from unittest.mock import patch
 from streamlit.testing.v1 import AppTest
 
 from tax_sample import create_tax_sample
+from list_helpers import list_data, list_frame
 from test_ui import by_label, activate
 from portfolio_app.taxes.tax_evidence import load_inputs
 
@@ -16,6 +17,14 @@ def launch(tmp_path):
     activate(app, 'Taxes')
     assert not app.exception and not app.error
     return app
+
+
+def review_inputs(app, account='Invented broker A'):
+    # AppTest exposes custom component payloads. Chromium exercises the row button.
+    table = list_data(app, 'Fund tax estimates')
+    row = next(row for row in table['rows'] if row['Fund'] == 'Invented Alpha ETF' and row['Account'] == account)
+    app.session_state['tax_edit_target'] = (table['context'], row['id'])
+    app.run()
 
 
 def test_broker_selection_and_allowance_reset(tmp_path):
@@ -52,6 +61,60 @@ def test_refresh_requires_a_selected_fund_with_a_ticker(tmp_path, monkeypatch):
     assert 'linked ticker' in by_label(app.button, 'Refresh').help
 
 
+def test_tax_components_distinguish_partial_and_missing_subtotals_from_zero(tmp_path):
+    from portfolio_app.taxes.tax_evidence import save_inputs
+
+    app = launch(tmp_path)
+    by_label(app.selectbox, 'Calculation year').set_value(2025).run()
+
+    def breakdown():
+        frame = next(item.value for item in app.dataframe if 'Component' in item.value).set_index('Component')
+        return frame.iloc[:, 0]
+
+    assert breakdown()['Church tax'] == '€0.00'
+    for instrument, calculated in [('SYNTHETIC001', 1), ('SYNTHETIC002', 0)]:
+        raw, revision = load_inputs(tmp_path)
+        raw['funds']['2025:' + instrument]['distribution_mode'] = 'Unknown'
+        save_inputs(tmp_path, raw, revision)
+        app.run()
+        assert not app.exception
+        amounts = breakdown()
+        assert amounts.name == f'Amount ({calculated}/3 holdings calculated)'
+        assert amounts['Basiszins'] == '2.53%'
+        if calculated:
+            assert amounts['Church tax'] == '€0.00'
+            assert amounts['Capital gains tax'] != '€0.00'
+        else:
+            assert set(amounts.drop('Basiszins')) == {'Unavailable'}
+
+
+def test_fund_export_leaves_unknowns_blank_and_keeps_calculated_zero(tmp_path, monkeypatch):
+    import csv
+    import io
+    import streamlit as st
+    from portfolio_app.taxes.tax_evidence import save_inputs
+
+    app = launch(tmp_path)
+    exports = []
+    original = st.download_button
+    def capture(label, *args, **kwargs):
+        if label == 'Download fund estimates':
+            exports.append(kwargs['data'])
+        return original(label, *args, **kwargs)
+    monkeypatch.setattr(st, 'download_button', capture)
+    raw, revision = load_inputs(tmp_path)
+    raw['funds']['2025:SYNTHETIC001']['distribution_mode'] = 'Unknown'
+    raw['funds']['2025:SYNTHETIC002']['end_price'] = '90'
+    save_inputs(tmp_path, raw, revision)
+    by_label(app.selectbox, 'Calculation year').set_value(2025).run()
+    by_label(app.multiselect, 'Broker / account').set_value(['Invented broker A']).run()
+    records = list(csv.DictReader(io.StringIO(exports[-1]())))
+    assert list(records[0]) == ['Fund', 'Account', 'Vorabpauschale', 'Tax before allowance', 'Status']
+    assert [row['Vorabpauschale'] for row in records] == ['', '0.0']
+    assert [row['Tax before allowance'] for row in records] == ['', '0.0']
+    assert {row['Account'] for row in records} == {'Invented broker A'}
+
+
 def test_tax_header_reflects_effective_price_bases(tmp_path):
     from portfolio_app.taxes.tax_evidence import save_inputs
     app = launch(tmp_path)
@@ -68,13 +131,41 @@ def test_tax_header_reflects_effective_price_bases(tmp_path):
     assert any('Historical estimate · Redemption prices' in item.value for item in app.caption)
 
 
+def test_fund_details_show_the_evidence_used_for_each_input(tmp_path, monkeypatch):
+    from portfolio_app.analytics.fundamentals import FundFee
+    from portfolio_app.taxes.tax_evidence import save_inputs
+
+    app = launch(tmp_path)
+    by_label(app.selectbox, 'Calculation year').set_value(2025).run()
+    policy = FundFee(.001, 'https://example.invalid/invented-policy', '2025-01-02', accumulating=True)
+    monkeypatch.setattr('portfolio_app.analytics.fundamentals.PUBLIC_FEES', {'SYNTHETIC001': policy})
+    market = {'start_price': '77', 'start_date': '2025-01-03', 'end_price': '75', 'end_date': '2025-12-29',
+              'distributions': '0.40', 'distribution_count': 2}
+    monkeypatch.setattr('portfolio_app.interface.views.taxes.tax_ui.read_market', lambda *_: market)
+    app.session_state['parsed_inputs'].clear()
+    raw, revision = load_inputs(tmp_path)
+    raw['funds']['2025:SYNTHETIC001'].update(start_price='101', end_price='', distribution_mode='Manual total',
+                                           distributions='1.20', source='Invented annual report')
+    save_inputs(tmp_path, raw, revision)
+    app.run()
+    assert not app.exception
+    review_inputs(app)
+    detail = next(item.value for item in app.dataframe if 'Evidence' in item.value).set_index('Input')
+    assert detail.loc['Year-start price'].tolist() == ['€101.00', 'Manual override · Invented annual report']
+    assert detail.loc['Year-end price'].tolist() == ['€75.00', '2025-12-29']
+    assert detail.loc['Payouts per share'].tolist() == ['€1.20', 'Manual override · Invented annual report']
+    summary = list_frame(app, 'Fund tax estimates')
+    assert set(summary.loc[summary.Fund.eq('Invented Alpha ETF'), 'Status']) == {'Calculated'}
+    assert not any('Accumulating · payouts €0' in caption.value for caption in app.caption)
+
+
 def test_save_review_and_forecast(tmp_path):
     app = launch(tmp_path)
     before = (tmp_path/'account-journal.json').read_bytes()
     by_label(app.selectbox, 'Calculation year').set_value(2026).run()
     assert by_label(app.metric, 'Vorabpauschale').value == '€560.00'
     by_label(app.selectbox, 'Church tax').set_value(D('.09')).run()
-    by_label(app.button, 'Edit inputs').click().run()
+    review_inputs(app)
     by_label(app.text_input, 'Year-start price override').set_value('120')
     by_label(app.text_input, 'Evidence / assumption').set_value('Invented edited assumption')
     by_label(app.button, 'Save tax inputs').click().run()
@@ -85,14 +176,38 @@ def test_save_review_and_forecast(tmp_path):
     assert (tmp_path/'account-journal.json').read_bytes() == before
 
 
+def test_editing_filtered_fund_discloses_shared_and_account_inputs(tmp_path):
+    app = launch(tmp_path)
+    by_label(app.selectbox, 'Calculation year').set_value(2025).run()
+    by_label(app.multiselect, 'Broker / account').set_value(['Invented broker A']).run()
+    review_inputs(app)
+    assert any('**Invented Alpha ETF** · Invented broker A · 2025' == item.value for item in app.markdown)
+    assert any('Fund inputs apply across all accounts' in item.value for item in app.caption)
+    assert by_label(app.expander, 'Acquisition lots · Invented broker A')
+    by_label(app.text_input, 'Year-start price override').set_value('102')
+    by_label(app.checkbox, 'Use reviewed remaining lots').check()
+    by_label(app.button, 'Save tax inputs').click().run()
+    assert not app.exception and not app.error
+
+    by_label(app.multiselect, 'Broker / account').set_value(['Invented broker B']).run()
+    review_inputs(app, 'Invented broker B')
+    assert by_label(app.text_input, 'Year-start price override').value == '102'
+    assert by_label(app.expander, 'Acquisition lots · Invented broker B')
+    assert not by_label(app.checkbox, 'Use reviewed remaining lots').value
+    by_label(app.button, 'Cancel').click().run()
+    raw, _ = load_inputs(tmp_path)
+    assert raw['funds']['2026:SYNTHETIC001']['start_price'] == '100'
+    assert len(raw['ownership']) == 1
+
+
 def test_cancel_fund_input_changes_preserves_saved_values(tmp_path):
     app = launch(tmp_path)
     before = load_inputs(tmp_path)
-    by_label(app.button, 'Edit inputs').click().run()
+    review_inputs(app)
     by_label(app.text_input, 'Year-start price override').set_value('987')
     by_label(app.button, 'Cancel').click().run()
     assert not app.exception and load_inputs(tmp_path) == before
-    by_label(app.button, 'Edit inputs').click().run()
+    review_inputs(app)
     assert by_label(app.text_input, 'Year-start price override').value != '987'
 
 
@@ -136,10 +251,10 @@ def test_accumulating_funds_calculate_automatically_with_existing_metadata(tmp_p
     app.run()
     assert not app.exception and not app.error
     assert by_label(app.metric, 'Vorabpauschale').value == '€560.00'
-    assert not any(b.label == 'Resolve missing inputs' for b in app.button)
+    assert set(list_frame(app, 'Fund tax estimates')['Status']) == {'Accumulating'}
     by_label(app.selectbox, 'Calculation year').set_value(2025).run()
     assert by_label(app.metric, 'Vorabpauschale').value == '€442.75'
-    assert not any(b.label == 'Resolve missing inputs' for b in app.button)
+    assert set(list_frame(app, 'Fund tax estimates')['Status']) == {'Accumulating'}
 
 
 def test_tax_interactions_reuse_price_index_until_evidence_changes(tmp_path, monkeypatch):
@@ -203,3 +318,27 @@ def test_allowance_edits_reuse_projected_ownership(tmp_path, monkeypatch):
     assert by_label(app.metric, 'Estimated tax').value == '€55.36'
     assert previous.keys() == observed.keys() and observed
     assert all(holding is previous[key] for key, holding in observed.items())
+
+
+def test_year_change_keeps_selected_accounts_and_funds_and_resets_allowance(tmp_path):
+    app = launch(tmp_path)
+    year = lambda: by_label(app.selectbox, 'Calculation year')
+    accounts = lambda: by_label(app.multiselect, 'Broker / account')
+    funds = lambda: by_label(app.multiselect, 'ETFs')
+    year().set_value(2025).run()
+    accounts().set_value(['Invented broker A']).run()
+    selected = funds().value[:1]
+    funds().set_value(selected).run()
+    by_label(app.number_input, 'Available allowance · 2026 (€)').set_value(50.).run()
+    year().set_value(2024).run()
+    assert accounts().value == ['Invented broker A'] and funds().value == selected
+    assert by_label(app.number_input, 'Available allowance · 2025 (€)').value == 0
+    accounts().set_value(['Invented broker B']).run()
+    assert not funds().value
+    assert any('Outside this selection' in caption.value for caption in app.caption)
+    accounts().set_value(['Invented broker A']).run()
+    assert funds().value == selected
+    funds().set_value([]).run()
+    year().set_value(2025).run()
+    assert not funds().value and accounts().value == ['Invented broker A']
+    assert not app.exception and not app.error

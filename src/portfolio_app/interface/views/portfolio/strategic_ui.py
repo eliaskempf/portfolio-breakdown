@@ -163,7 +163,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
         if source and (source.events or any(book.active for book in source.securities)
                        or (history and history['view'].useful)):
             from portfolio_app.interface.views.history.portfolio_snapshot_ui import open_date_view
-            view_controls.button('View holdings on a date', key='historical_portfolio_open', type='tertiary',
+            view_controls.button('Holdings and daily change', key='historical_portfolio_open', type='tertiary',
                                  icon=':material/calendar_month:', on_click=open_date_view,
                                  args=(history['view'].all_end if history else None,))
         if has_history:
@@ -186,10 +186,21 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                     config, history['journal'], history['observations'],
                     current_valued if current_valued is not None else valued, bucket, target=reporting_currency(),
                     calculation=history['calculation'], current_values=history['current_values'])
-            st.markdown('**Category comparison**', help='Total known gain includes retained closed holdings and recorded income. Return is full recorded-history time-weighted return (TWR), not gain divided by remaining cost. Current category membership does not reconstruct past assignments; unsupported account splits remain unavailable.')
-            measure = st.segmented_control('Chart measure', ['Return (%)', 'Gain'], help='Cumulative TWR uses daily valuations and recorded cash flows. Gain shows supported monetary subtotals, with coverage.',
+            heading = st.empty()
+            if history is not None:
+                chart_help = ('Gain includes supported recorded income and retained closed holdings. '
+                              'Return is cumulative time-weighted return over the full supported history. '
+                              'The selected chart period does not limit the comparison. Current category membership applies, '
+                              'and unsupported account splits remain unavailable.')
+                measure_help = 'TWR uses dated valuations and cash flows. Gain shows supported monetary subtotals.'
+            else:
+                chart_help = 'Compares the available purchase costs and valuations of the current holdings in each category.'
+                measure_help = 'Gain and return use the purchase costs available for the displayed holdings.'
+            measure = st.segmented_control('Chart measure', ['Return (%)', 'Gain'], help=measure_help,
                 required=True, default='Gain', key='strategic_performance_measure') or 'Gain'
             chart_percent = measure == 'Return (%)'
+            basis = ('TWR over recorded history' if chart_percent else 'total known gain to date') if history is not None else 'current holdings'
+            heading.markdown(f'**Category comparison · {basis}**', help=chart_help)
             available = table.dropna(subset=[measure]).sort_values(measure)
             if not available.empty:
                 hover = [[money(row["Cost"]), money(row["Gain"], signed=True),
@@ -198,14 +209,14 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                 figure = style_figure(go.Figure(go.Bar(x=available[measure], y=available.Category, orientation='h',
                     marker_color=[LOSS_COLOR if row[measure] < 0 else GAIN_COLOR for _, row in available.iterrows()],
                     text=[return_percent(value) if chart_percent else money(value, signed=True) for value in available[measure]], textposition='auto',
-                    customdata=hover, hovertemplate='%{y}<br>TWR: %{customdata[2]}<br>Gain: %{customdata[1]}<br>Capital basis: %{customdata[0]}<br>Coverage: %{customdata[3]} · %{customdata[4]}<extra></extra>')))
+                    customdata=hover, hovertemplate='%{y}<br>' + ('TWR' if history is not None else 'Return') + ': %{customdata[2]}<br>Gain: %{customdata[1]}<br>Capital basis: %{customdata[0]}<br>Coverage: %{customdata[3]} · %{customdata[4]}<extra></extra>')))
                 figure.update_layout(height=max(260, 36 * len(available)), xaxis_title=measure, margin=dict(l=12, r=12, t=40, b=30))
                 st.plotly_chart(chart_hover(figure), width='stretch', config=chart_config(fullscreen=True), key='category_performance_chart')
                 from portfolio_app.interface.shared.freshness_ui import render_comparison_freshness
                 render_comparison_freshness(valued, table.attrs.get('valuation_members', {}),
                     available.Category.tolist(), chart_key='category_performance_chart')
             elif chart_percent and table['Gain'].notna().any():
-                st.caption('TWR unavailable', help='Choose Gain to see supported monetary results.')
+                st.caption('TWR unavailable' if history is not None else 'Return unavailable', help='Choose Gain to see supported monetary results.')
             elif performance.cash_only:
                 st.caption('N/A · Cash balance', help='Purchase-based return needs a recorded acquisition or conversion basis. Interest is separate.')
             elif chart_percent:

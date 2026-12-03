@@ -1,6 +1,7 @@
 """Purchase-first form behavior with invented holdings only."""
 from datetime import date
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 from portfolio_app.ledger.account_journal import load_journal
@@ -24,7 +25,7 @@ def test_new_position_defaults_to_purchase_and_saves_trade(tmp_path):
     app = editor(tmp_path)
     assert by_label(app.get('button_group'), 'Entry method').value == 'New purchase'
     assert by_label(app.date_input, 'Trade date').value == date.today()
-    by_label(app.button, 'Enter manually').click().run()
+    by_label(app.button, 'No match? Enter investment details').click().run()
     by_label(app.text_input, 'Instrument name').set_value('Invented simple purchase')
     by_label(app.text_input, 'Quantity bought').set_value('2.5')
     by_label(app.text_input, 'Unit price').set_value('100')
@@ -42,7 +43,7 @@ def test_new_position_defaults_to_purchase_and_saves_trade(tmp_path):
 def test_snapshot_then_new_trade_is_one_save_without_history_review(tmp_path):
     app = editor(tmp_path)
     by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
-    by_label(app.button, 'Enter manually').click().run()
+    by_label(app.button, 'No match? Enter investment details').click().run()
     by_label(app.text_input, 'Instrument name').set_value('Invented starting holding')
     by_label(app.text_input, 'Quantity held (total)').set_value('10')
     by_label(app.text_input, 'Average buy-in per unit (optional)').set_value('90')
@@ -85,6 +86,26 @@ def test_existing_transactions_have_direct_buy_sell_and_secondary_backfill(tmp_p
     assert effective_holdings(read_snapshot(tmp_path/'holdings.csv').holdings, journal.securities).iloc[0].shares == 11
     by_label(app.button, 'Enter earlier transactions').click().run()
     assert any(b.label == 'Save transaction' for b in app.button)
+
+
+@pytest.mark.parametrize('action,quantity_label,save', [
+    ('Add buy', 'Quantity bought', 'Save purchase'),
+    ('Add sell', 'Quantity sold', 'Save sale'),
+])
+def test_trade_validation_matches_the_field_and_its_zero_rule(tmp_path, action, quantity_label, save):
+    from test_history_ui import fixture, launch
+    fixture(tmp_path)
+    app = launch(tmp_path)
+    by_label(app.button, action).click().run()
+    before = load_journal(tmp_path)[1]
+    for quantity in ('', '0'):
+        by_label(app.text_input, quantity_label).set_value(quantity).run()
+        by_label(app.button, save).click().run()
+        assert [error.value for error in app.error] == [f'{quantity_label}: enter a value greater than zero.']
+    by_label(app.text_input, quantity_label).set_value('0.5').run()
+    by_label(app.button, save).click().run()
+    assert [error.value for error in app.error] == ['Unit price: enter a value (zero is allowed).']
+    assert load_journal(tmp_path)[1] == before
 
 
 def test_new_trade_rejects_changed_journal(tmp_path):

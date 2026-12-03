@@ -53,14 +53,17 @@ def test_saved_overlay_default_allocation_signed_views_and_navigation(tmp_path):
     activate(app, 'Rebalance')
     assert any('Capital plan' in x.value for x in app.caption)
     activate(app, 'Rebalance', 'Targets')
-    by_label(app.get('button_group'), 'Target measure').set_value('Exposure targets').run()
+    by_label(app.get('button_group'), 'Targets to edit').set_value('Exposure targets').run()
     assert not app.exception
+    assert any(c.value == 'Your plan uses category targets.' for c in app.caption)
+    assert not any(box.label == 'Targets used by plan' for box in app.selectbox)
     by_label(app.selectbox, 'Exposure policy').set_value('overlay_only').run()
     assert by_label(app.number_input, 'Desired total exposure (× net equity)').value is None
     by_label(app.number_input, 'Desired total exposure (× net equity)').set_value(1.2)
     by_label(app.selectbox, 'Overlay destination (overlay-only policy)').set_value('core')
     by_label(app.button, 'Save exposure targets').click().run()
     assert not app.exception and not app.error, [x.value for x in app.error]
+    assert any(c.value == 'Your plan uses category targets.' for c in app.caption)
     assert load_exposure_targets(sandbox, CONFIG)[0].multiple == 1.2
     assert (source/'holdings.csv').read_bytes() == original
     assert not (source/'exposure-targets.json').exists()
@@ -134,19 +137,21 @@ def test_ordinary_workflow_enablement_and_chart_policy_independence(tmp_path):
     assert not any(x.label == 'Allocation measure' for x in app.get('button_group'))
     assert not any('leverage' in x.label for x in app.metric)
     activate(app, 'Rebalance', 'Targets')
-    assert not any(x.label == 'Target measure' for x in app.get('button_group'))
-    assert not any(x.label == 'Active planning basis' for x in app.selectbox)
+    assert not any(x.label == 'Targets to edit' for x in app.get('button_group'))
+    assert not any(x.label == 'Targets used by plan' for x in app.selectbox)
+    assert any(c.value == 'Your plan uses category targets.' for c in app.caption)
+    open_popover(app, 'Change planning policy')
     by_label(app.checkbox, 'Enable leverage').check()
     by_label(app.button, 'Save active policy').click().run()
     assert not app.error and load_leverage_settings(source)[0].enabled
     saved = ExposureTargets(1.1, 'composition', {'core': .6, 'stocks': .4}, version=2, universe='market')
     save_exposure_targets(source, saved, CONFIG, None)
     app.run()
-    by_label(app.selectbox, 'Active planning basis').set_value('exposure')
+    by_label(app.selectbox, 'Targets used by plan').set_value('exposure')
     by_label(app.button, 'Save active policy').click().run()
     assert not app.error
     activate(app, 'Rebalance', 'Plan')
-    assert by_label(app.selectbox, 'Active planning basis').value == 'exposure'
+    assert by_label(app.selectbox, 'Targets used by plan').value == 'exposure'
     by_label(app.multiselect, 'Permitted instruments').set_value(['fund']).run()
     by_label(app.number_input, 'External contribution (EUR)').set_value(1000.).run()
     by_label(app.button, 'Calculate exposure plan').click().run()
@@ -161,17 +166,19 @@ def test_ordinary_workflow_enablement_and_chart_policy_independence(tmp_path):
     assert (source/'exposure-targets.json').read_bytes() == policy_bytes
     assert all((source/name).read_bytes() == data for name, data in before.items())
     activate(app, 'Rebalance', 'Targets')
-    by_label(app.get('button_group'), 'Target measure').set_value('Exposure targets').run()
+    by_label(app.get('button_group'), 'Targets to edit').set_value('Exposure targets').run()
     assert not any(item.proto.popover.label == 'Clear exposure targets' for item in app.get('popover'))
     assert (source/'exposure-targets.json').read_bytes() == policy_bytes
-    assert any('To clear these targets, select Capital allocation' in caption.value for caption in app.caption)
-    by_label(app.selectbox, 'Active planning basis').set_value('capital')
+    assert any('To remove these targets, first switch' in caption.value for caption in app.caption)
+    assert any(c.value == 'Your plan uses exposure targets.' for c in app.caption)
+    open_popover(app, 'Change planning policy')
+    by_label(app.selectbox, 'Targets used by plan').set_value('capital')
     by_label(app.button, 'Save active policy').click().run()
     open_popover(app, 'Clear exposure targets')
     assert by_label(app.button, 'Keep exposure targets')
     activate(app, 'Overview')
     activate(app, 'Rebalance', 'Targets')
-    by_label(app.get('button_group'), 'Target measure').set_value('Exposure targets').run()
+    by_label(app.get('button_group'), 'Targets to edit').set_value('Exposure targets').run()
     assert not any(button.label == 'Keep exposure targets' for button in app.button)
     assert (source/'exposure-targets.json').read_bytes() == policy_bytes
     open_popover(app, 'Clear exposure targets')
@@ -194,8 +201,10 @@ def test_active_future_cannot_disable_and_planner_requires_declared_collateral(t
     save_exposure_targets(sandbox, ExposureTargets(1.5, 'composition', {'core': 1.}, version=2, universe='market'), CONFIG, None)
     app = launch(sandbox, open_futures=False)
     activate(app, 'Rebalance', 'Targets')
+    from test_ui import open_popover
+    open_popover(app, 'Change planning policy')
     assert by_label(app.checkbox, 'Enable leverage').disabled
-    by_label(app.selectbox, 'Active planning basis').set_value('exposure')
+    by_label(app.selectbox, 'Targets used by plan').set_value('exposure')
     by_label(app.button, 'Save active policy').click().run()
     activate(app, 'Rebalance', 'Plan')
     by_label(app.multiselect, 'Permitted instruments').set_value(['future:overlay']).run()

@@ -85,8 +85,17 @@ def test_source_scope_filters_before_expansion_search_retains_denominator(multi_
     assert by_label(app.text_input, 'Search exposure').value == ''
     assert effective(app)['Total'].sum() == 300
     assert by_label(app.button, 'Clear filters').disabled
+    picker = by_label(app.multiselect, 'Holdings')
+    selected_ids = picker.value
+    picker.set_value(selected_ids[1:]).run()
+    assert any('Excluded holdings: Invented Alpha' in c.value for c in app.caption)
     by_label(app.multiselect, 'Holdings').set_value([]).run()
     assert not by_label(app.button, 'Clear filters').disabled
+    assert any(f'{len(selected_ids)} holdings excluded' in c.value for c in app.caption)
+    by_label(app.button, 'Clear filters').click().run()
+    assert not any(c.value.startswith('Source filters ·') for c in app.caption)
+    by_label(app.multiselect, 'Portfolio').set_value(['Core']).run()
+    assert any(c.value == 'Source filters · Portfolio' for c in app.caption)
 
 
 def test_missing_source_value_stays_visible_and_percentages_are_unavailable(multi_fund_workspace):
@@ -107,3 +116,35 @@ def test_refresh_controls_open_from_a_notification(multi_fund_workspace):
     app.run()
     assert not app.exception
     assert by_label(app.button, 'Refresh ETF holdings now').disabled  # Offline demo.
+
+
+def test_saved_category_filters_and_chart_keep_distinct_source_ids(multi_fund_workspace):
+    import yaml
+
+    directory = multi_fund_workspace
+    holdings = pd.read_csv(directory / 'holdings.csv')
+    holdings['bucket_id'] = ['Unspecified', 'lower', '', '']
+    holdings['portfolio_category'] = 'Core'
+    holdings.loc[holdings.id.eq('unsupported'), 'shares'] = 1  # Unpriced and unassigned.
+    holdings.to_csv(directory / 'holdings.csv', index=False)
+    (directory / 'allocation.yaml').write_text(yaml.safe_dump({'version': 2, 'buckets': [
+        {'id': 'north', 'name': 'North', 'target': .5}, {'id': 'south', 'name': 'South', 'target': .5},
+        {'id': 'Unspecified', 'name': 'Listed', 'parent': 'north', 'target': 1},
+        {'id': 'lower', 'name': 'Listed', 'parent': 'south', 'target': 1},
+    ]}))
+    app = launch(directory)
+    category = by_label(app.multiselect, 'Portfolio category')
+    assert set(category.options) == {'North › Listed', 'South › Listed', 'Unassigned'}
+    assert by_label(app.multiselect, 'Portfolio Category (position field)').options == ['Core']
+    by_label(app.get('button_group'), 'Exposure view').set_value('Themes & sectors').run()
+    grouping = by_label(app.selectbox, 'Group by')
+    assert 'Portfolio category' in grouping.options and 'Portfolio Category (position field)' in grouping.options
+    grouping.set_value('metadata:bucket_id').run()
+    assert not app.exception
+    values = next(item.value for item in app.dataframe if 'Category' in item.value and 'Value' in item.value)
+    amounts = values.set_index(values.Category.str.strip()).Value
+    assert amounts['North › Listed'] == 100 and amounts['South › Listed'] == 100
+    assert amounts['Unassigned'] == 100
+    by_label(app.multiselect, 'Portfolio category').set_value(['lower']).run()
+    assert selected_value(app) == '€100.00'
+    assert any(c.value == 'Source filters · Portfolio category' for c in app.caption)

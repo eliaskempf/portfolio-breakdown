@@ -3,7 +3,7 @@ import json
 
 import yaml
 
-from browser_support import select_tab
+from browser_support import select_tab, settle_layout
 from test_ux_browser import ux_page as ux_page, playwright
 
 
@@ -42,9 +42,31 @@ def test_classification_and_geography_controls_render_and_drill(ux_page):
     playwright.expect(chart).to_contain_text('Germany')
     playwright.expect(chart).to_contain_text('United Kingdom')
     page.screenshot(path=str(directory / 'geography.png'), full_page=True)
+    search = page.get_by_role('textbox', name='Search exposure', exact=True)
+    search.fill('Germany')
+    search.press('Enter')
+    playwright.expect(chart).to_contain_text('Germany')
+    playwright.expect(chart).not_to_contain_text('United Kingdom')
+    page.get_by_role('radio', name='Regions', exact=True).click()
+    playwright.expect(chart).to_contain_text('Europe')
+    playwright.expect(chart).to_contain_text('Matching exposure')
+    page.get_by_role('radio', name='Countries', exact=True).click()
     page.get_by_role('combobox', name='Geography detail', exact=True).click()
     page.get_by_role('option', name='Europe › Germany', exact=True).click()
     playwright.expect(chart).to_contain_text('Invented Satellite')
+    picker = page.get_by_role('combobox', name='Source holdings across all geographies', exact=True)
+    picker.scroll_into_view_if_needed()
+    settle_layout(page)
+    picker.press('ArrowDown')
+    playwright.expect(page.get_by_role('option', name='Invented Satellite', exact=True)).to_be_visible()
+    page.keyboard.press('Enter')
+    sources = page.get_by_role('table', name='Exposure sources', exact=True)
+    playwright.expect(sources.get_by_role('row').filter(has_text='Invented Satellite')).to_contain_text('Direct')
+    playwright.expect(search).to_have_value('Germany')
     page.get_by_role('button', name='Back to geography overview', exact=True).click()
     playwright.expect(page.get_by_role('combobox', name='Geography detail', exact=True)).to_have_value('Entire selection')
+    search.fill('')
+    search.press('Enter')
+    playwright.expect(chart).to_contain_text('United Kingdom')
+    playwright.expect(chart).not_to_contain_text('Matching exposure')
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)

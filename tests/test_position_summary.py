@@ -47,10 +47,10 @@ def headlines(app):
 def test_personal_headlines_are_identical_across_charts_ranges_and_tabs(tmp_path, estimated):
     app, result = launch(tmp_path, estimated=estimated)
     expected = [('Position value', '€300.00', '+€220.00'), ('Invested capital', '€80.00', ''),
-                ('Annualized return', return_percent(100*result.money_weighted), '')]
+                ('Annualized return · all history', return_percent(100*result.money_weighted), '')]
     assert headlines(app) == expected
     assert ('estimates' in by_label(app.metric, 'Position value').proto.help) == estimated
-    assert ('Estimated return' in by_label(app.metric, 'Annualized return').proto.help) == estimated
+    assert ('Estimated return' in by_label(app.metric, 'Annualized return · all history').proto.help) == estimated
     assert not any(c.value.startswith('Estimated') for c in app.caption)
     by_label(app.get('button_group'), 'History type').set_value('Price').run()
     assert headlines(app) == expected
@@ -121,7 +121,7 @@ def test_recorded_details_reuse_the_validated_ledger_and_observations(tmp_path, 
 def test_summary_only_uses_recorded_cost_and_leaves_annualized_return_unknown(tmp_path):
     app, _ = launch(tmp_path, history=False)
     assert headlines(app) == [('Position value', '€300.00', '+€220.00'),
-        ('Invested capital', '€80.00', ''), ('Annualized return', 'Unavailable', '')]
+        ('Invested capital', '€80.00', ''), ('Annualized return · all history', 'Unavailable', '')]
     assert not any(c.label == 'History type' for c in app.get('button_group'))
     assert any(c.value == 'Unrealized gain only' for c in app.caption)
 
@@ -130,7 +130,7 @@ def test_applied_history_shows_gain_and_return_without_confirmation(tmp_path):
     app, result = launch(tmp_path, complete=False)
     before = headlines(app)
     assert before[0] == ('Position value', '€300.00', '+€220.00')
-    assert before[2] == ('Annualized return', return_percent(100*result.money_weighted), '')
+    assert before[2] == ('Annualized return · all history', return_percent(100*result.money_weighted), '')
     by_label(app.get('button_group'), 'History type').set_value('Price').run()
     assert headlines(app) == before
     assert not any(c.value == 'History not confirmed' for c in app.caption)
@@ -171,7 +171,7 @@ row = position_performance(cash()).iloc[0]
 render_position_summary(row, Path({str(tmp_path)!r}), Journal(), has_history=False, demo=True)
 """).run()
     assert not app.exception
-    assert 'cash balance' in by_label(app.metric, 'Annualized return').proto.help.lower()
+    assert 'cash balance' in by_label(app.metric, 'Annualized return · all history').proto.help.lower()
     assert not app.get('popover')
 
 
@@ -313,3 +313,91 @@ def test_open_position_reuses_inputs_until_the_selected_sources_change(tmp_path,
     source.unlink()
     with pytest.raises(RefreshOwner):
         current()
+
+
+@pytest.mark.parametrize('currency,has_rate', [('USD', True), ('GBP', False), ('EUR', True)])
+def test_position_details_explain_the_current_quote_conversion(tmp_path, currency, has_rate):
+    import json
+    (tmp_path/'holdings.csv').write_text(
+        'id,name,ticker,shares,acquisition_price,acquisition_currency\n'
+        'invented,Invented Loom,TEST-LOOM,4,19,GBP\n')
+    quote_date, rate_date = '2025-03-07T10:00:00+00:00', '2025-03-06T09:00:00+00:00'
+    (tmp_path/'prices.json').write_text(json.dumps({
+        'prices': {'TEST-LOOM': {'price': 25, 'currency': currency, 'observed_at': quote_date}},
+        'fx': {'USD': {'price': .8, 'currency': 'EUR', 'observed_at': rate_date}},
+    }))
+    app = AppTest.from_string(f"""
+from pathlib import Path
+from portfolio_app.interface.views.positions.position_detail import render_position_detail
+from portfolio_app.market.prices import PriceService, StaticProvider
+from portfolio_app.portfolio.positions import read_snapshot
+from portfolio_app.portfolio.valuation import value_holdings
+from portfolio_app.performance.performance import position_performance
+root = Path({str(tmp_path)!r})
+valued = value_holdings(read_snapshot(root/'holdings.csv').holdings, PriceService(StaticProvider(root/'prices.json')))
+render_position_detail(position_performance(valued).iloc[0], root, demo=True)
+""").run()
+    by_label(app.get('button_group'), 'Position detail view').set_value('Details').run()
+    assert not app.exception
+    details = app.dataframe[0].value.set_index('Position').Details
+    assert details['Quote date'] == quote_date
+    assert details['Average buy-in'] == '£19.00'
+    if currency == 'EUR':
+        assert not any(key.startswith('Exchange rate') for key in details.index)
+    elif has_rate:
+        assert details['Exchange rate (EUR per USD)'] == '0.8'
+        assert details['Exchange rate date'] == rate_date
+    else:
+        assert details['Exchange rate (EUR per GBP)'] == 'Unavailable'
+        assert 'Exchange rate date' not in details.index
+        assert any(caption.value == 'Missing GBP/EUR exchange rate' for caption in app.caption)
+
+
+@pytest.mark.parametrize('source,label', [('', 'Manual unit price'), ('snapshot', 'Snapshot unit price')])
+def test_position_details_use_the_recorded_date_for_manual_prices(tmp_path, source, label):
+    (tmp_path/'prices.json').write_text('{"prices": {}, "fx": {}}')
+    (tmp_path/'holdings.csv').write_text(
+        'id,name,ticker,shares,quantity_unit,manual_price,manual_price_date,manual_price_currency,import_source\n'
+        f'invented,Invented Loom,TEST-LOOM,2,pieces,275,2026-03-08,EUR,{source}\n')
+    app = AppTest.from_string(f"""
+from pathlib import Path
+from portfolio_app.interface.views.positions.position_detail import render_position_detail
+from portfolio_app.market.prices import PriceService, StaticProvider
+from portfolio_app.portfolio.positions import read_snapshot
+from portfolio_app.portfolio.valuation import value_holdings
+from portfolio_app.performance.performance import position_performance
+root = Path({str(tmp_path)!r})
+valued = value_holdings(read_snapshot(root/'holdings.csv').holdings, PriceService(StaticProvider(root/'prices.json')))
+render_position_detail(position_performance(valued).iloc[0], root, demo=True)
+""").run()
+    by_label(app.get('button_group'), 'Position detail view').set_value('Details').run()
+    assert not app.exception
+    details = app.dataframe[0].value.set_index('Position').Details
+    assert details[label] == '€275.00'
+    assert details['Valuation date'] == '2026-03-08'
+    assert 'Market price' not in details and 'Quote date' not in details
+
+
+@pytest.mark.parametrize('known_gross,realized_label,realized_amount', [
+    (None, 'Recorded realized gain', '—'),
+    (42, 'Known realized gain (partial)', '+€0.00'),
+    (60, 'Known realized gain (partial)', '+€18.00'),
+])
+def test_realized_gain_discloses_only_covered_disposals(tmp_path, known_gross, realized_label, realized_amount):
+    from portfolio_app.ledger.security_history import Charge, SecurityEvent
+
+    app, _ = launch(tmp_path, history=False)
+    initial = journal()
+    events = (SecurityEvent('opening', 'opening', '2024-01-01', quantity=2, currency='EUR'),
+              SecurityEvent('purchase', 'buy', '2024-02-01', quantity=4, amount=80, currency='EUR', charges_known=True),
+              SecurityEvent('mixed-sale', 'sell', '2024-03-01', quantity=3, amount=90, currency='EUR', charges_known=True))
+    if known_gross is not None:
+        events += (SecurityEvent('known-sale', 'sell', '2024-04-01', quantity=2, amount=known_gross, currency='EUR',
+                                 charges=(Charge(2, 'EUR'),), charges_known=True),)
+    book = replace(initial.securities[0], records=events, active_ids=tuple(e.id for e in events))
+    save_journal(tmp_path, replace(initial, securities=(book,)), None)
+    by_label(app.get('button_group'), 'Position detail view').set_value('Details').run()
+    assert not app.exception
+    details = app.dataframe[0].value.set_index('Position').Details
+    assert details[realized_label] == realized_amount
+    assert details['Recorded sale proceeds (net)'] == {None:'€90.00', 42:'€130.00', 60:'€148.00'}[known_gross]
