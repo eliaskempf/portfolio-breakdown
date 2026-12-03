@@ -360,9 +360,10 @@ def windows_setup_smoke(directory, reference_bundle, evidence, *, previous=None)
             for relative, checksum in legacy_payload.items():
                 if not (installation / relative).is_file() or digest(installation / relative) != checksum:
                     raise ValueError(f'Previous installed payload differs from pinned release: {relative}')
-            # An unknown file keeps the obsolete namespace directory present.
-            # The new runtime must ignore it; Setup/uninstall must preserve it.
-            for relative in ('_internal/httptools/invented-user-file.txt', 'invented-user-file.txt'):
+            # Leave an unrelated file inside the previous bundle’s actual runtime.
+            from frozen_runtime import bundle_runtime
+            old_runtime = bundle_runtime(old_bundle).name
+            for relative in (f'{old_runtime}/httptools/invented-user-file.txt', 'invented-user-file.txt'):
                 target = installation / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text('Deliberately invented unrelated file; preserve me.', encoding='utf-8')

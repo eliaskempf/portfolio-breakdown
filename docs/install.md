@@ -1,21 +1,19 @@
 # Install, launch and recover
 
-## Packaged candidates (no Python or uv required)
+## Packaged application (no Python or uv required)
 
-Before the first official release, open the successful **Build candidate** run
-under GitHub Actions. Download `candidate-windows-x64` or `candidate-linux-x64`
-while signed into GitHub. These are test artifacts, not official releases.
-While Actions is unavailable, a verified local candidate can supply the same
-installer and archives directly. Its manifest and SHA256SUMS identify the source
-and exact files; retain its test/acceptance record. Local build and acceptance instructions are
-in [the release procedure](release-plan.md).
-Inside that download, extract the platform application archive. Keep the entire
-`portfolio-app` directory together; the executable needs its bundled runtime folder
-(`_internal` or `_internal-<build>`).
-Use a permanent application location outside your portfolio folder.
+Download your platform's installer or portable archive from the
+[latest stable release](https://github.com/eliaskempf/portfolio-breakdown/releases/latest).
+The release includes `SHA256SUMS` for verifying each file. For a portable
+installation, extract the entire archive to a permanent location outside your
+portfolio folder. Keep the executable and its bundled runtime directory together.
+
+For candidate testing, download the accepted platform artifact from the
+corresponding workflow run. See [the release procedure](release-plan.md) for
+build and acceptance instructions.
 
 On Windows, run `portfolio-breakdown-<version>-windows-x64-setup.exe` from the
-candidate download. Setup installs for the current user, adds the Start Menu
+release assets. Setup installs for the current user, adds the Start Menu
 shortcut and offers an optional desktop shortcut. It detects WebView2 and offers
 Microsoft's Evergreen bootstrapper if needed. Deselect that prerequisite to use
 the browser fallback. The default **Portfolio Breakdown** shortcut opens the

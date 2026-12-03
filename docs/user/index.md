@@ -35,8 +35,6 @@ channel. **Development** follows ongoing work. **Candidate** and **release**
 copies refer to fixed source commits. Use the help linked by your installed
 version; a newer development guide may describe different controls.
 
-This guide covers version 0.3.0, including dated portfolio views, cash accounts,
-personal performance, monitoring, and Vorabpauschale estimates.
-The [release notes](releases.md) explain the changes and upgrade precautions.
-A package version alone may be shared by several candidates: the source commit
-distinguishes them.
+The [release notes](releases.md) explain what changed and how to upgrade from
+your installed version. If two candidates share a version, use the source
+commit to identify the matching guide.
