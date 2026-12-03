@@ -14,7 +14,7 @@ import pytest
 from test_monitoring_service import account_workspace
 from portfolio_app.monitoring.monitoring_service import MonitoringService
 from portfolio_app.monitoring.monitoring_store import load_monitoring
-from browser_support import settle
+from browser_support import open_app, select_tab, settle
 
 playwright = pytest.importorskip('playwright.sync_api')
 
@@ -134,18 +134,19 @@ def test_indicator_browse_save_and_notification_destination(monitoring_page):
     # Start navigation from an existing alert produced by the real offline evaluator.
     MonitoringService(root, demo=True).evaluate()
     assert load_monitoring(root)[0]['events'][0]['condition'] == 'triggered'
-    page.goto(url)
+    open_app(page, url)
     page.get_by_role('dialog',name='Monitoring alert').get_by_role('button',name='View rule',exact=True).click()
     playwright.expect(page.get_by_role('dialog',name='Monitoring alert')).to_have_count(0)
     page.get_by_role('radio',name='Browse',exact=True).click()
     page.get_by_role('radio',name='Provider ticker',exact=True).click()
-    page.get_by_role('textbox',name='Provider ticker',exact=True).fill('INVENTED')
-    page.get_by_role('textbox',name='Provider ticker',exact=True).press('Enter')
-    playwright.expect(page.locator('.js-plotly-plot').first).to_be_visible(timeout=20000)
-    page.get_by_role('tab',name='Positions',exact=True).click()
+    ticker = page.get_by_role('textbox', name='Provider ticker', exact=True)
+    page.streamlit_reruns.commit_text(page, ticker, 'INVENTED')
+    chart = page.locator('.st-key-tour_monitoring_chart .js-plotly-plot')
+    playwright.expect(chart).to_be_visible(timeout=20000)
+    assert chart.evaluate('plot => plot.layout.meta.symbol') == 'INVENTED'
+    select_tab(page, 'Positions')
     playwright.expect(page.get_by_role('button',name='Track rule',exact=True)).to_have_count(0)
-    page.wait_for_function("document.querySelector('[data-testid=stApp]')?.getAttribute('data-test-script-state') === 'notRunning'")
-    page.get_by_role('tab',name='Monitoring',exact=True).click()
+    select_tab(page, 'Monitoring')
     playwright.expect(page.get_by_role('textbox',name='Provider ticker',exact=True)).to_have_value('INVENTED')
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
     playwright.expect(page.get_by_role('button',name='Track rule',exact=True)).to_be_disabled()

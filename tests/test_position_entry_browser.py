@@ -4,7 +4,7 @@ import re
 import pytest
 
 from test_ux_browser import playwright, ux_page  # noqa: F401
-from browser_support import open_app, open_app_menu, select_tab, settle
+from browser_support import open_app, open_app_menu, select_tab, settle, settle_layout
 
 
 def add_manually(page, *, purchase=False):
@@ -292,7 +292,11 @@ def test_search_selection_and_settings_help(ux_page):
     suggested.click()
     playwright.expect(dialog.get_by_role('button', name='Change investment', exact=True)).to_be_visible()
     playwright.expect(ticker).to_have_value('SMH.L')
-    assert abs(name.bounding_box()['y'] - ticker.bounding_box()['y']) < 6
+    playwright.expect(search).to_have_count(0)
+    settle_layout(page)
+    # Read both tops in one render frame after the search results collapse.
+    name_y, ticker_y = name.or_(ticker).evaluate_all('fields => fields.map(field => field.getBoundingClientRect().top)')
+    assert abs(name_y - ticker_y) < 6
     playwright.expect(dialog.get_by_text('Investment details', exact=True)).to_have_count(0)
     playwright.expect(dialog.get_by_text('VanEck Semiconductor UCITS ETF', exact=True)).to_have_count(0)
     enter(dialog, 'Instrument name', 'Invented display name')

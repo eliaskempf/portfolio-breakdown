@@ -162,6 +162,44 @@ def test_normal_and_sandbox_exposure_controls(ux_page):  # noqa: F811
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
+def test_promoted_negative_bar_drills_to_group_then_opens_future(ux_page):
+    import yaml
+    from test_ux_browser import check_chart_fullscreen
+
+    page, directory = ux_page
+    path = directory / 'allocation.yaml'
+    config = yaml.safe_load(path.read_text())
+    config['buckets'].extend([
+        dict(id='strategies', name='Strategies'),
+        dict(id='hedges', name='Hedges', parent='strategies', show_chart_members=True),
+    ])
+    path.write_text(yaml.safe_dump(config))
+    future = FuturePosition(contracts=-1, entry_price=5., mark_price=5., bucket_id='hedges')
+    (directory / SANDBOX_FILE).write_text(json.dumps(dict(version=2, simulation=True,
+        instrument='FMWN', position=asdict(future))))
+
+    page.reload()
+    chart = page.locator('.st-key-strategic_exposure_chart .js-plotly-plot')
+    playwright.expect(chart).to_be_visible()
+    check_chart_fullscreen(page, chart)
+
+    def click_short_future():
+        index = chart.evaluate("""plot => plot.data[0].customdata.findIndex(
+            (label, i) => label === 'FMWN future' && plot.data[0].x[i] < 0)""")
+        assert index >= 0
+        # Plotly receives pointer events on a transparent layer over its bars.
+        bar = chart.locator('.barlayer .point path').nth(index).bounding_box()
+        page.mouse.click(bar['x'] + bar['width'] / 2, bar['y'] + bar['height'] / 2)
+
+    click_short_future()
+    playwright.expect(page.get_by_role('button', name='Hedges', exact=True)).to_be_disabled()
+    playwright.expect(page.get_by_role('dialog')).to_have_count(0)
+    settle(page)
+    click_short_future()
+    playwright.expect(page.get_by_role('dialog')).to_contain_text('FMWN')
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
 def test_funded_strategy_value_return_close_and_negative_chart(ux_page):
     page, directory = ux_page
     from test_futures_returns import write_synthetic_return_history

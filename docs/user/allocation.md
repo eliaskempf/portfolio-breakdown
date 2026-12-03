@@ -66,6 +66,12 @@ chart to enlarge it. **Close fullscreen** restores the chart to its original siz
 Selecting a category in the enlarged Allocation chart opens its Overview with
 the chart, table and positions in scope.
 
+Under **Rebalance → Targets**, select a subcategory and open **Manage categories → Edit categories** to set **Show members individually in parent charts**.
+It starts on for a subcategory with a blank parent target and off for a defined target, including zero.
+Later target edits preserve the choice. The parent chart can show individual investments alongside
+the parent's direct holdings. Click a displayed member to open its subcategory and see the group’s allocation.
+Inside that subcategory, click the investment to open its details.
+
 The allocation table shows immediate subcategories alongside directly owned investments.
 Category rows start collapsed. Open a row's chevron to reveal its investments
 and subcategories, slightly indented beneath the combined value and target.
