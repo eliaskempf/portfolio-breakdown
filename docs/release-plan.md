@@ -205,10 +205,13 @@ release approval. Then **Publish tested candidate** takes:
 - `experimental_macos=true`: acknowledgment of its disclosed limitations.
 
 The publisher creates the version tag and publishes the release; it is not a
-draft-preview operation. Do not create the tag separately. It attaches Setup,
-portable ZIP, Linux browser archive, .deb, selected DMG, documentation, matching
-source, platform notices/manifests and aggregate `SHA256SUMS`. Native source and
-notices use `linux-native-x64` and `macos-arm64` prefixes to avoid collisions.
+draft-preview operation. Do not create the tag separately. The release notes open with direct installer links for Windows,
+Ubuntu and, when included, macOS. Portable downloads, the offline guide, the Python
+wheel and source distribution keep their individual filenames for update detection
+and direct downloads. The versioned release-materials ZIP groups the candidate
+manifests, dependency inventories, third-party notices and native Python packages
+by platform. Its internal `SHA256SUMS` covers the enclosed files. The top-level
+`SHA256SUMS` covers the ZIP and every other uploaded download.
 Inspect interrupted drafts before retrying: existing assets are never overwritten.
 
 After publication, rerun **Publish reviewed documentation** with the same SHA,

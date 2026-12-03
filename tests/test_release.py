@@ -352,6 +352,11 @@ class FakeGitHub:
         self.uploaded[path.name] = path.read_bytes()
 
 
+def material_files(api):
+    with zipfile.ZipFile(BytesIO(api.uploaded['portfolio-breakdown-0.1.0-release-materials.zip'])) as archive:
+        return {name: archive.read(name) for name in archive.namelist()}
+
+
 def test_promotion_uploads_identical_tested_bytes(tmp_path):
     api = FakeGitHub(tmp_path)
     promote.promote(api, 'invented/project', '123', linux_native_run_id='789')
@@ -390,7 +395,7 @@ def test_failed_job_rerun_reuses_successful_platform_bytes(tmp_path, windows_att
         suffix = '.zip' if platform == 'windows-x64' else '.tar.gz'
         name = f'portfolio-breakdown-0.1.0-{platform}{suffix}'
         assert api.uploaded[name] == (tmp_path / platform / name).read_bytes()
-    assert json.loads(api.uploaded['linux-x64-manifest.json'])['run_attempt'] == '1'
+    assert json.loads(material_files(api)['linux-x64/manifest.json'])['run_attempt'] == '1'
 
 
 @pytest.mark.parametrize('changes', [dict(run_attempt='0'), dict(run_attempt='3'),
@@ -506,7 +511,7 @@ def test_retained_native_job_uses_original_build_evidence(tmp_path, monkeypatch,
         assert api.mutations == [] and api.uploaded == {}
     else:
         promote.promote(api, 'invented/project', '123', linux_native_run_id='789')
-        manifest = json.loads(api.uploaded['linux-native-x64-manifest.json'])
+        manifest = json.loads(material_files(api)['linux-native-x64/manifest.json'])
         assert manifest['run_attempt'] == '1'
     assert len(queried) == 1
 
