@@ -136,15 +136,17 @@ render_position_dialog(root/'holdings.csv',read_snapshot(root/'holdings.csv'),{}
             assert not dialog.get_by_text('History inputs', exact=True).count()
             dialog.get_by_role('radio', name='Transactions', exact=True).click(); settle(page)
             reveal_earlier_history(page)
-            dialog.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
-            assert dialog.get_by_role('button', name='Apply history', exact=True).count() == 1
-            assert not dialog.get_by_role('checkbox').count()
-            assert not page.get_by_test_id('stException').count()
+            dialog.get_by_role('button', name='Review against portfolio', exact=True).click()
+            apply_history = dialog.get_by_role('button', name='Apply history', exact=True)
+            playwright.expect(apply_history).to_be_visible()
+            settle(page)
+            playwright.expect(dialog.get_by_role('checkbox')).to_have_count(0)
+            playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
             # A long review remains scrollable without growing the outer window.
             assert dialog.evaluate('e=>{const s=e.lastElementChild; return s.scrollHeight>=s.clientHeight && getComputedStyle(s).overflowY==="auto";}')
             if viewport['height'] == 720:
                 assert dialog.evaluate('e=>e.lastElementChild.scrollHeight>e.lastElementChild.clientHeight')
-            dialog.get_by_role('button', name='Apply history', exact=True).scroll_into_view_if_needed()
+            apply_history.scroll_into_view_if_needed()
             bounds = page.evaluate('cancelAnimationFrame(window.dialogFrame); window.dialogBounds')
             assert max(b['height'] for b in bounds)-min(b['height'] for b in bounds) <= 1
             assert max(b['top'] for b in bounds)-min(b['top'] for b in bounds) <= 1
