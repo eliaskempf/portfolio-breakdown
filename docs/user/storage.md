@@ -227,5 +227,5 @@ records, observations, coverage reviews and closed positions are included. A
 failed first activation may leave stable position keys, but never a partially
 applied trade or duplicate cash posting.
 
-See the [version 0.3.0 upgrade notes](releases.md#upgrade-030) before updating or
+See the [release and upgrade notes](releases.md) before updating or
 downgrading an installation.

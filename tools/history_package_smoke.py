@@ -27,8 +27,8 @@ def create_acceptance_workspace(directory: Path):
     path = directory / 'holdings.csv'
     import pandas as pd
     frame = pd.read_csv(path, dtype=str, keep_default_na=False)
-    # This workspace is opened by v0.2.1 before the candidate. Keep the old
-    # journal format and exercise a real parser difference with invented text.
+    # Model a workspace carried forward from v0.2.1, including its journal
+    # format and an acquisition price parsed differently by later releases.
     frame.loc[frame.position_key == 'demo-world', 'acquisition_price'] = '85.52261818181817999'
     frame['ticker'] = ''  # Installed acceptance needs no market-data network.
     frame['manual_price'] = [140, 52]

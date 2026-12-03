@@ -140,6 +140,13 @@ not a pending manual task.
 - [ ] Choose a past portfolio date on either side of a trade. Compare holdings,
       cash and historical value to independently calculated balances. Check
       the gain and TWR interval, missing quote coverage and Back to Performance.
+- [ ] Open a workspace with history and no saved Overview selection. Check that
+      Allocation opens first and that a chart returns to its selected category
+      after entering and closing fullscreen.
+- [ ] In Exposure → Assets, enable Companies only and find a company held both
+      directly and through a fund. Check that the source rows explain the total.
+- [ ] Open Review inputs on a tax estimate for a specific fund and account.
+      Confirm the year and account scope, then cancel and check the original selection.
 - [ ] Demo, all main tabs/modes, dialogs, charts and lists work.
 - [ ] Optional tour invitation, Not now and Help replay work. All tour steps,
       chart interaction, chapter navigation and light/dark spotlights work in

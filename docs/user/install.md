@@ -2,13 +2,9 @@
 
 ## Packaged application {#packaged}
 
-Download a release from the repository's Releases page. Before the first official
-release, download a successful **Build candidate** Actions artifact while signed
-into GitHub. Extract that download once to find the installer and portable archive;
-candidates are test builds, not official releases.
-Verified local candidates may also be provided directly when Actions is
-unavailable. Use the installer supplied with that candidate's checksum and test
-record; a Windows Setup EXE does not need an additional ZIP wrapper.
+Choose the installer or portable archive for your platform from the
+[latest stable release](https://github.com/eliaskempf/portfolio-breakdown/releases/latest).
+Each release includes a `SHA256SUMS` file for checking the download.
 
 **Windows:** run `portfolio-breakdown-<version>-windows-x64-setup.exe`. Setup installs
 for your current user, creates a Start Menu entry, and optionally a desktop
@@ -45,9 +41,8 @@ Automated packaged-app checks do not establish that first-install experience.
 Consult the release notes before downloading; experimental Mac builds may be
 omitted from a release if their automated checks fail.
 
-Initial acceptance targets are Windows 11 and Ubuntu 22.04/24.04 x64. An unsigned
-candidate may trigger Windows reputation warnings; a successful build alone is
-not native acceptance. Verify that the file came from the intended candidate.
+Windows may show a reputation warning for an unsigned installer. Check the
+filename and SHA-256 checksum against the release you chose before running Setup.
 
 ## Launch and stop {#launch-stop}
 
@@ -139,7 +134,7 @@ closes its server and opens Windows Setup. Complete the wizard and
 reopen your workspace. If a download fails verification, you can retry it or
 open **View release**. Portable builds and other platforms use the release page.
 
-Read the [version 0.3.0 release and upgrade notes](releases.md#upgrade-030)
+Read the [release and upgrade notes](releases.md)
 before updating an existing workspace. When upgrading from 0.1.0, also review
 the [transaction-history and account upgrade notes](releases.md#upgrade-020).
 

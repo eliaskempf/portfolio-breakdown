@@ -1,5 +1,30 @@
 # Release and upgrade notes {#releases}
 
+## Position entry, exposure and planning in 0.3.1 {#version-031}
+
+- **Positions** shows the exchange and trading currency when choosing a listing
+  and can suggest a price source. When correcting a trade, the editor identifies
+  the holding and account and keeps your entries if validation fails. See [Positions](positions.md).
+- **Overview** opens on Allocation by default. Allocation and Performance charts
+  have a fullscreen control. **Rebalance → Invest in a category** previews how
+  an investment from outside the portfolio or from a tracked cash account would
+  change the selected category. See [category investment planning](rebalance.md#invest-in-a-saved-category).
+- **Exposure → Assets → Filters → Companies only** shows direct shares and
+  holdings through funds together. Search for a company and inspect the positions
+  contributing to its total. See [Exposure and ETFs](exposure.md).
+- **Rebalance → Targets** shows which targets the plan uses. A blocked plan can
+  open the split that needs repair. Under **Taxes**, choose **Review inputs**
+  on a fund/account row to inspect the evidence behind that estimate. See
+  [Rebalance](rebalance.md) and [Vorabpauschale estimates](taxes.md).
+
+### Upgrade from 0.3.0 {#upgrade-031}
+
+Save any open edits, then [back up your workspace](storage.md#backup). If you installed v0.3.0 with Windows Setup, **App menu → Help → Check
+for updates** offers **Download update**. Once the download is verified, choose
+**Exit and update** to open Setup. For portable installs, Ubuntu or macOS,
+follow the [platform update steps](install.md#update). Reopen the same workspace
+and check the version, holdings and targets.
+
 ## Version 0.3.0 {#version-030}
 
 ### Portfolio workflows and performance

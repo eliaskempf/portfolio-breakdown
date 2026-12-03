@@ -579,8 +579,9 @@ def test_setup_lifecycle_checks_exact_payload_preservation_and_cleans_failure(tm
         (reference / name).write_bytes(('Invented payload: ' + name).encode())
     previous_bundle = tmp_path / 'previous-portable'
     previous_bundle.mkdir()
-    (previous_bundle / '_internal/httptools/parser').mkdir(parents=True)
-    (previous_bundle / '_internal/httptools/parser/old.pyd').write_bytes(b'Invented retired parser')
+    old_runtime = '_internal-0123456789ab'
+    (previous_bundle / old_runtime / 'httptools/parser').mkdir(parents=True)
+    (previous_bundle / old_runtime / 'httptools/parser/old.pyd').write_bytes(b'Invented retired parser')
     previous_setup = tmp_path / 'previous-setup.exe'
     previous_setup.write_bytes(b'Invented previous setup')
     owned = tmp_path / 'synthetic-owned'
@@ -645,7 +646,7 @@ def test_setup_lifecycle_checks_exact_payload_preservation_and_cleans_failure(tm
     assert report['status'] == ('failed' if failure else 'passed')
     assert not registered[0]
     if failure and upgrade:
-        assert (installation / '_internal/httptools/invented-user-file.txt').is_file()
+        assert (installation / old_runtime / 'httptools/invented-user-file.txt').is_file()
     else:
         assert not installation.exists()
     assert any(command[0].endswith('unins000.exe') for command in calls)
