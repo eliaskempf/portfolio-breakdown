@@ -209,9 +209,12 @@ def render_import(path, snapshot, funds, *, demo=False):
 
 
 def finish_import():
-    if st.session_state.pop('import_tx_pending_complete', None):
-        clear_import()
-        st.session_state['portfolio_save_notice'] = 'Reviewed transactions applied.'
+    if completion := st.session_state.get('import_tx_save'):
+        if completion.result():
+            clear_import()
+            st.session_state['portfolio_save_notice'] = 'Reviewed transactions applied.'
+        else:
+            st.session_state.pop('import_tx_save', None)
     if st.session_state.pop('import_pending_complete', False):
         clear_import()
         st.session_state['import_complete'] = True

@@ -34,6 +34,26 @@ if not hasattr(presentation, '_synthetic_empty_overview'):
             time.sleep(.01)
     presentation.empty_overview = gated_overview
 ''' if delayed_navigation else ''
+    if getattr(request, 'param', None) == 'delayed_transaction_save':
+        gate = """
+import time
+from portfolio_app.interface.views.ingestion import csv_transaction_import_ui as transaction_ui
+root = Path(__file__).parent
+if (root / 'transaction-saved').exists():
+    (root / 'next-render').touch()
+if not hasattr(transaction_ui, '_synthetic_save'):
+    transaction_ui._synthetic_save = transaction_ui.save_transaction_import
+    def gated_save(*args, **kwargs):
+        result = transaction_ui._synthetic_save(*args, **kwargs)
+        (root / 'transaction-saved').touch()
+        deadline = time.monotonic() + 15
+        while not (root / 'next-render').exists():
+            if time.monotonic() >= deadline:
+                raise RuntimeError('Expected another render during the synthetic save')
+            time.sleep(.01)
+        return result
+    transaction_ui.save_transaction_import = gated_save
+"""
     app.write_text('from pathlib import Path\n' + gate + '''
 from portfolio_app.interface.ui import render_app
 from portfolio_app.market.prices import PriceService, UnavailableProvider

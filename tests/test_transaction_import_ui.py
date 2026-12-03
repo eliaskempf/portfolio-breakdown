@@ -28,10 +28,34 @@ def category_import_app(directory):
     from pathlib import Path
     import streamlit as st
     from portfolio_app.interface.views.ingestion.csv_transaction_import_ui import render_transaction_import
+    from portfolio_app.interface.views.ingestion.import_ui import finish_import
+    finish_import()
     st.session_state['import_tx_content'] = ('invented.csv',
         b'reference,date,type,asset,quantity,amount,currency\n'
         b'b,2024-01-01,buy,AUR,2,20,EUR\ns,2024-01-02,sell,AUR,2,30,EUR\n')
     render_transaction_import(Path(directory), demo=True)
+
+
+def test_rejected_apply_keeps_the_review_available_for_retry(tmp_path, monkeypatch):
+    from portfolio_app.interface.views.ingestion import csv_transaction_import_ui
+    from portfolio_app.portfolio.holdings import DataError
+    from portfolio_app.ledger.account_journal import load_journal
+
+    def reject_save(*args, **kwargs):
+        raise DataError('Invented write failure')
+
+    app = AppTest.from_function(category_import_app, args=(str(tmp_path),)).run()
+    next(b for b in app.button if b.label == 'Review against portfolio').click().run()
+    with monkeypatch.context() as patch:
+        patch.setattr(csv_transaction_import_ui, 'save_transaction_import', reject_save)
+        next(b for b in app.button if b.label == 'Apply history').click().run()
+    assert not app.exception and any(w.value == 'Invented write failure' for w in app.warning)
+    app.run()
+    assert not load_journal(tmp_path)[0].transaction_imports
+    assert 'portfolio_save_notice' not in app.session_state
+    next(b for b in app.button if b.label == 'Apply history').click().run()
+    assert not app.exception and len(load_journal(tmp_path)[0].transaction_imports) == 2
+    assert app.session_state['portfolio_save_notice'] == 'Reviewed transactions applied.'
 
 
 def test_new_import_category_is_optional_persistent_and_independent_of_type(tmp_path):

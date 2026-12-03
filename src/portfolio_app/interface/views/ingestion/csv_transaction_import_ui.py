@@ -1,4 +1,5 @@
 """CSV extraction and mapping feeding the ordinary transaction history."""
+from concurrent.futures import Future
 from datetime import date
 from pathlib import Path
 import re
@@ -340,14 +341,22 @@ def _review_import(directory, draft):
             known_positions=frozenset(snapshot.holdings.position_id),
             checkpoints=preview.checkpoints, warnings=preview.warnings, starting_note=note, excluded=preview.excluded)
     def apply(excluded):
-        save_transaction_import(directory, draft['rows'], draft['mapping'], expected_journal_revision=revision,
-            expected_holdings_revision=snapshot.revision, additions=draft['additions'], listing_changes=draft['listing_changes'],
-            accept_reconciliation=True, accept_checkpoints=True, comparison_date=date.today().isoformat(),
-            expected_observations_revision=observation_revision,
-            expected_allocation_revision=allocation_revision,
-            expected_reporting_currency=target, **options(excluded))
-        st.session_state['import_tx_pending_complete'] = True
-        _return_to_import()
+        reviewed_options = options(excluded)
+        # A tab click can replace this script while the journal is being written.
+        # Publish the outcome before touching Streamlit again after the write.
+        completion = Future()
+        st.session_state['import_tx_save'] = completion
+        saved = False
+        try:
+            save_transaction_import(directory, draft['rows'], draft['mapping'], expected_journal_revision=revision,
+                expected_holdings_revision=snapshot.revision, additions=draft['additions'], listing_changes=draft['listing_changes'],
+                accept_reconciliation=True, accept_checkpoints=True, comparison_date=date.today().isoformat(),
+                expected_observations_revision=observation_revision,
+                expected_allocation_revision=allocation_revision,
+                expected_reporting_currency=target, **reviewed_options)
+            saved = True
+        finally:
+            completion.set_result(saved)
         st.rerun()
     render_history_review(build, key=review_key, apply=apply, keep=_return_to_import, keep_label='Back to import',
                           decisions_pending=bool(draft['options'].get('keep_ids')))

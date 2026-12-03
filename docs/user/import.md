@@ -96,7 +96,9 @@ exclude transactions from the import.
 
 Before upload, there is no review to cancel. After upload, **Discard review** clears
 the file and unsaved choices and returns to the uploader. Changing tabs retains
-the draft. Saved transactions are not deleted by discarding their review.
+the draft. After **Apply history**, **Reviewed transactions applied** confirms
+the save. You can then open **Positions → Import** for the next file.
+Discarding a review leaves previously saved transactions intact.
 
 The template has seven columns:
 

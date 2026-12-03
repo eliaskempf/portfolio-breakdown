@@ -4,6 +4,7 @@ import csv
 from io import StringIO
 import os
 import re
+import time
 import pytest
 from test_import_browser import import_page
 from portfolio_app.ledger.account_journal import load_journal
@@ -175,14 +176,22 @@ def test_correction_target_is_reachable_after_expansion():
             browser.close()
 
 
+@pytest.mark.parametrize('import_page', ['delayed_transaction_save'], indirect=True)
 def test_second_same_day_file_has_order_review_before_apply(import_page):
     page,path = import_page
     header = b'reference,date,type,asset,quantity,amount,currency\n'
     upload(page,header+b'a,2024-01-02,buy,BTC,2,20,EUR\n')
     page.get_by_role('button',name='Review against portfolio',exact=True).click(); settle(page)
-    page.get_by_role('button',name='Apply history',exact=True).click(); settle(page)
-    page.get_by_role('tab',name='Positions',exact=True).click(); settle(page)
-    page.get_by_role('button',name='Import',exact=True).click(); settle(page)
+    page.get_by_role('button',name='Apply history',exact=True).click()
+    # Navigate after the journal is written, before the saving script resumes.
+    saved = path.parent.parent / 'transaction-saved'
+    deadline = time.monotonic() + 10
+    while not saved.exists():
+        assert time.monotonic() < deadline, 'First transaction was not saved'
+        page.wait_for_timeout(20)
+    page.get_by_role('tab',name='Positions',exact=True).click()
+    playwright.expect(page.get_by_text('Reviewed transactions applied.', exact=True)).to_be_visible()
+    page.streamlit_reruns.click(page, page.get_by_role('button',name='Import',exact=True))
     page.locator('input[type=file]').set_input_files({'name':'invented-second.csv','mimeType':'text/csv',
         'buffer':header+b'b,2024-01-02,sell,BTC,1,30,EUR\n'})
     settle(page)

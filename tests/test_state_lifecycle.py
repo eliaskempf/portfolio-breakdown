@@ -115,14 +115,14 @@ def test_import_review_remount_restores_current_values_once(monkeypatch):
         import_kind='Holdings snapshot', import_example_shares='Adjusted',
         import_controls={'import_kind': 'Holdings snapshot', 'import_example_shares': 'Original'},
         import_uploads='upload handle', import_example_rows={'edited_rows': {}},
-        import_tx_pending_complete=True)
+        import_tx_save=object())
     monkeypatch.setattr(view_state, 'st', SimpleNamespace(session_state=saved))
     review = {'import_kind', 'import_example_shares'}
     view_state.preserve_view_inputs()
     assert not review.intersection(writes)
     saved['main_tabs'] = 'Overview'
     assert review <= set(retained_inputs(saved))
-    assert not {'import_uploads', 'import_example_rows', 'import_tx_pending_complete'} & set(retained_inputs(saved))
+    assert not {'import_uploads', 'import_example_rows', 'import_tx_save'} & set(retained_inputs(saved))
     view_state.preserve_view_inputs()
     view_state.finish_view_inputs()
     saved['main_tabs'] = 'Positions'
