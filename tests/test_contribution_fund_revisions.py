@@ -44,18 +44,25 @@ def test_same_date_correction_invalidates_mounted_weights_and_publishers(tmp_pat
     assert weights(reopened) == weights(corrected) == .6
 
 
-def test_editing_a_manual_csv_invalidates_mounted_weights_without_a_manifest_change(tmp_path):
-    published = first_disclosure(tmp_path)
+def test_editing_a_manual_csv_invalidates_mounted_weights_without_a_manifest_change(tmp_path, monkeypatch):
+    from pathlib import Path
+    from portfolio_app.interface.shared import input_cache
+
+    directory = tmp_path / 'etfs'
+    directory.mkdir()
+    monkeypatch.setattr(input_cache.st, 'session_state', {})
+    published = first_disclosure(directory)
     manifest = published.manifest_path
     raw = yaml.safe_load(manifest.read_bytes())
-    original = tmp_path / raw['holdings_file']
-    manual = tmp_path / 'manual.csv'
+    original = directory / raw['holdings_file']
+    manual = directory / 'manual.csv'
     original.rename(manual)
     raw['holdings_file'] = manual.name
     manifest.write_text(yaml.safe_dump(raw))
 
     catalog = FundCatalog()
-    mounted, = catalog.load(tmp_path)
+    mounted, = catalog.load(directory)
+    session_revision = input_cache.fund_sources(tmp_path)
     archive = ContributionArchive()
 
     def weight(snapshot):
@@ -63,13 +70,19 @@ def test_editing_a_manual_csv_invalidates_mounted_weights_without_a_manifest_cha
                              lambda frame: frame.weight.item(), archive)[snapshot.as_of]
 
     assert weight(mounted) == .4
+    # Some filesystems give same-size writes in rapid succession identical timestamps.
+    original_stat = Path.stat
+    unchanged = manual.stat()
+    monkeypatch.setattr(Path, 'stat', lambda path, *args, **kwargs: unchanged if path == manual
+                        else original_stat(path, *args, **kwargs))
     manual.write_bytes(manual.read_bytes().replace(b'0.4', b'0.6'))
     with pytest.raises(DataError, match='Reopen Exposure'):
         weight(mounted)
     with pytest.raises(DataError, match='reload before updating'):
         publish_snapshot(mounted, mounted.constituents, mounted.as_of, prior=manifest.read_bytes())
-    reopened, = catalog.load(tmp_path)
+    reopened, = catalog.load(directory)
     assert weight(reopened) == .6
+    assert input_cache.fund_sources(tmp_path) != session_revision
 
 
 def test_empty_prior_manifest_cannot_replace_the_disclosure(tmp_path):

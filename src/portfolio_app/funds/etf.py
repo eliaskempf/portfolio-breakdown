@@ -70,12 +70,16 @@ def validate_constituents(frame: pd.DataFrame, *, allow_signed: bool = False) ->
     return result
 
 
-def _read_constituents(path: Path, *, allow_signed: bool = False) -> tuple[pd.DataFrame, str]:
-    content = path.read_bytes()
+def _parse_constituents(path, content, *, allow_signed):
     source = BytesIO(content)
     source.name = path.name
     frame = pd.read_csv(source, dtype=str, keep_default_na=False)
-    return validate_constituents(frame, allow_signed=allow_signed), sha256(content).hexdigest()
+    return validate_constituents(frame, allow_signed=allow_signed)
+
+
+def _read_constituents(path: Path, *, allow_signed: bool = False) -> tuple[pd.DataFrame, str]:
+    content = path.read_bytes()
+    return _parse_constituents(path, content, allow_signed=allow_signed), sha256(content).hexdigest()
 
 
 class FundCatalog:
@@ -88,14 +92,16 @@ class FundCatalog:
         current = {}
 
         def read(path: Path, *, allow_signed: bool = False) -> tuple[pd.DataFrame, str]:
-            stat = path.stat()
-            key = (path.resolve(), allow_signed)
-            version = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
-            previous = current.get(key) or self._files.get(key)
-            if previous is None or previous[0] != version:
-                previous = (version, _read_constituents(path, allow_signed=allow_signed))
-            current[key] = previous
-            frame, revision = previous[1]
+            key = path.resolve(), allow_signed
+            if key not in current:
+                content = path.read_bytes()
+                revision = sha256(content).hexdigest()
+                previous = self._files.get(key)
+                if previous is None or previous[1] != revision:
+                    frame = _parse_constituents(path, content, allow_signed=allow_signed)
+                    previous = frame, revision
+                current[key] = previous
+            frame, revision = current[key]
             return frame.copy(), revision
 
         funds = _load_funds(directory, read)
