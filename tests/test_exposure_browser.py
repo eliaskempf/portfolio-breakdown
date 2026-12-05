@@ -99,7 +99,7 @@ def test_company_search_by_ticker_keeps_direct_and_fund_sources(exposure_page):
         playwright.expect(sources).to_contain_text('Direct')
         cells = row.locator('td').all_text_contents()
         assert cells[1] == '180.00'
-        assert cells[-2:] == ['80.00', '100.00']
+        assert cells[-3:] == ['80.00', '100.00', 'Details']
     playwright.expect(results.get_by_text('Company coverage & identity', exact=True)).to_have_count(0)
     playwright.expect(results.get_by_text('Holdings without a company breakdown', exact=True)).to_be_visible()
     page.get_by_role('button', name='Data & settings', exact=True).click()
@@ -429,12 +429,29 @@ def test_stock_wealth_estimate_in_both_exposure_details(exposure_page):
         ranking = page.get_by_role('table', name='Company exposure' if companies else 'Exposure assets', exact=True)
         name = ranking.get_by_role('button', name='Details for Invented Satellite', exact=True)
         playwright.expect(name).to_have_text('Details')
+        row = name.locator('xpath=ancestor::tr')
+        playwright.expect(row.locator('td').last.get_by_role('button')).to_have_text('Details')
+        hint = page.locator('#exposure-details-hint:popover-open')
+        name.hover()
+        playwright.expect(hint).to_contain_text('holdings')
+        name.focus()
+        playwright.expect(name).to_have_accessible_description(hint.inner_text())
+        name.press('Escape')
+        playwright.expect(hint).to_have_count(0)
+        page.set_viewport_size({'width': 390, 'height': 850})
+        assert name.evaluate("""el => {
+            const edge = el.closest('.scroll').getBoundingClientRect().right;
+            const right = el.getBoundingClientRect().right;
+            return right <= window.innerWidth && edge - right >= 0 && edge - right < 24;
+        }""")
+        page.set_viewport_size({'width': 1440, 'height': 1000})
         name.press('Enter')
         dialog = page.get_by_role('dialog')
         playwright.expect(dialog.get_by_role('tab', name='Contribution')).to_have_attribute('aria-selected', 'true')
         close_box = dialog.get_by_role('button', name='Close', exact=True).bounding_box()
         dialog_box = dialog.bounding_box()
         assert close_box['x'] + close_box['width'] <= dialog_box['x'] + dialog_box['width']
+        playwright.expect(dialog.get_by_role('radio', name='All', exact=True)).to_be_checked()
         from portfolio_app.performance.history_view import PERIODS
         for option in PERIODS:
             playwright.expect(dialog.get_by_text(option, exact=True)).to_be_visible()

@@ -29,7 +29,7 @@ def render_stock_detail_views(asset, *, key, sources, contribution):
     with source_tab:
         sources(source_tab.open)
     if contribution_tab.open:
-        with contribution_tab:
+        with contribution_tab, st.spinner('Estimating contribution…'):
             contribution(asset)
 
 
@@ -52,7 +52,7 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
     from portfolio_app.portfolio.holdings import DataError
     from portfolio_app.ledger.security_history import selected_events
     from portfolio_app.performance.history_view import PERIODS, period_start
-    period = st.segmented_control('Contribution period', PERIODS, default='1Y', required=True,
+    period = st.segmented_control('Contribution period', PERIODS, default='All', required=True,
                                   key=key+'_range', label_visibility='collapsed')
     lifetime = period == 'All'
     today = date.today()

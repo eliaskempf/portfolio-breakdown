@@ -41,6 +41,7 @@ HTML = """
   <div class="scroll"><table>
     <thead><tr></tr></thead><tbody></tbody>
   </table></div>
+  <span id="exposure-details-hint" class="header-help" role="tooltip" popover="manual">See which holdings make up this exposure and, for eligible stocks, estimated gains from direct shares and ETFs.</span>
   <p class="empty" hidden>No matching rows.</p>
   <nav class="pagination" aria-label="Table pages" hidden></nav>
 </section>
@@ -67,7 +68,9 @@ section.with-open-action{container-type:inline-size}
 .open-action-cell{text-align:right;width:1%}
 button[data-open-row]{min-height:28px;padding:2px 4px;border:0;color:var(--st-link-color,var(--st-primary-color));font-weight:500}
 button[data-open-row]:hover{text-decoration:underline}
-.exposure-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.exposure-action-cell{position:sticky;right:0;width:5rem;text-align:right;background:var(--st-background-color);box-shadow:-1px 0 color-mix(in srgb,currentColor 12%,transparent)}
+th.exposure-action-cell,tbody tr:hover>.exposure-action-cell{background:var(--st-secondary-background-color)}
+th.exposure-action-cell{z-index:2}
 button[data-preview-toggle]{display:flex;align-items:baseline;gap:6px;min-width:0;min-height:28px;padding:3px 0;border:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
 button.exposure-details{flex:none;padding:2px 8px;border:1px solid color-mix(in srgb,currentColor 22%,transparent);color:inherit;font-size:12px}
 button.exposure-details:hover{background:var(--st-background-color);text-decoration:none}
@@ -120,7 +123,8 @@ export default function({parentElement:root,data,setTriggerValue}) {
   const section=root.querySelector('section'), viewport=root.querySelector('.scroll'), table=root.querySelector('table');
   section.dataset.interactive=String(data.interactive);
   section.classList.toggle('with-open-action',Boolean(data.openLabel));
-  const hasActions=Boolean(data.editable || data.openLabel);
+  const hasActions=Boolean(data.editable || data.openLabel || data.previewColumn);
+  const detailHint=root.querySelector('#exposure-details-hint');
   section.setAttribute('aria-label',data.title);table.setAttribute('aria-label',data.title);
   viewport.style.maxHeight=data.maxHeight?data.maxHeight+'px':'none';
   viewport.style.overflowY=data.maxHeight?'auto':'';
@@ -137,17 +141,31 @@ export default function({parentElement:root,data,setTriggerValue}) {
   const columns=data.columns;
   const sized=columns.some(column=>column.width);
   table.classList.toggle('sized',sized);
-  table.style.minWidth=sized?(columns.reduce((sum,column)=>sum+(column.width||160),0)+'px'):'';
+  table.style.minWidth=sized?(columns.reduce((sum,column)=>sum+(column.width||160),data.previewColumn?80:0)+'px'):'';
   if (!columns.some(column => column.key === state.key)) {state.key=data.defaultSort;state.direction=-1;}
   const numeric=new Set(columns.filter(column=>column.numeric).map(column=>column.key));
   const element=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;return node;};
   const open=(row,action='details')=>{
     if(!data.interactive)return;
+    hideHints();
     state.focus=row.id;state.focusAction=action;persist();
     if(data.previewColumn)root.awaitingDialogClose=true;
     const host=section.getRootNode().host || section;
     const stale=Boolean(host.closest('[data-stale="true"]'));
     setTriggerValue('open',{id:row.id,action,revision:data.revision,context:data.context,stale});
+  };
+  const attachHint=(hoverTarget,button,hint)=>{
+    const showHint=()=>{
+      hideHints();hint.showPopover();
+      const anchor=button.getBoundingClientRect(),box=hint.getBoundingClientRect();
+      hint.style.left=Math.max(8,Math.min(anchor.left,window.innerWidth-box.width-8))+'px';
+      hint.style.top=Math.max(8,anchor.bottom+6+box.height<=window.innerHeight-8
+        ?anchor.bottom+6:anchor.top-box.height-6)+'px';
+    };
+    hoverTarget.onmouseenter=showHint;button.onfocus=showHint;
+    hoverTarget.onmouseleave=()=>{if(!hoverTarget.matches(':focus-within'))hint.hidePopover();};
+    button.onblur=()=>hint.hidePopover();
+    button.onkeydown=event=>{if(event.key==='Escape'){hint.hidePopover();event.stopPropagation();}};
   };
   const openButton=(row,label)=>{
     const button=element('button',label);
@@ -365,22 +383,13 @@ export default function({parentElement:root,data,setTriggerValue}) {
       button.setAttribute('aria-description',explanation);
       const hint=element('span',explanation);hint.className='header-help';hint.setAttribute('role','tooltip');hint.setAttribute('aria-hidden','true');
       hint.setAttribute('popover','manual');
-      const showHint=()=>{
-        hideHints();hint.showPopover();
-        const anchor=button.getBoundingClientRect(),box=hint.getBoundingClientRect();
-        hint.style.left=Math.max(8,Math.min(anchor.left,window.innerWidth-box.width-8))+'px';
-        hint.style.top=Math.max(8,anchor.bottom+6+box.height<=window.innerHeight-8
-          ?anchor.bottom+6:anchor.top-box.height-6)+'px';
-      };
-      th.onmouseenter=showHint;button.onfocus=showHint;
-      th.onmouseleave=()=>{if(!th.matches(':focus-within'))hint.hidePopover();};
-      button.onblur=()=>hint.hidePopover();
-      button.onkeydown=event=>{if(event.key==='Escape'){hint.hidePopover();event.stopPropagation();}};
+      attachHint(th,button,hint);
       th.append(button,hint);head.appendChild(th);
     }
     if(hasActions){
       const actions=element('th','');actions.scope='col';actions.setAttribute('aria-label','Actions');
-      if(!data.editable)actions.className='open-action-cell';
+      if(data.previewColumn)actions.className='exposure-action-cell';
+      else if(!data.editable)actions.className='open-action-cell';
       head.appendChild(actions);
     }
     const pages=data.pageSize?Math.max(1,Math.ceil(rows.length/data.pageSize)):1;
@@ -417,9 +426,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
           const toggle=element('button','');toggle.type='button';toggle.dataset.previewToggle='true';
           const arrow=element('span','');arrow.setAttribute('aria-hidden','true');
           toggle.append(arrow,element('span',row[column.key]));toggle.onclick=()=>preview(row);
-          const details=openButton(row,'Details');details.className='exposure-details';
-          const actions=element('div','');actions.className='exposure-actions';
-          actions.append(toggle,details);td.replaceChildren(actions);
+          td.replaceChildren(toggle);
         }
         if(data.openLabel && column===columns[0]){
           const name=element('span','');name.className='wide-row-name';name.append(...td.childNodes);
@@ -450,12 +457,18 @@ export default function({parentElement:root,data,setTriggerValue}) {
       }
       if(hasActions){
         const td=element('td','');
+        if(data.previewColumn){
+          td.className='exposure-action-cell';
+          const details=openButton(row,'Details');details.className='exposure-details';
+          details.setAttribute('aria-describedby',detailHint.id);
+          attachHint(details,details,detailHint);td.appendChild(details);
+        }
         if(data.openLabel)td.appendChild(openButton(row,data.openLabel));
         if(data.editable){
           const button=element('button','✎');button.type='button';
           button.setAttribute('aria-label',row.editLabel||'Edit '+String(row.name||row.id));
           button.title='Edit';button.onclick=()=>open(row,'edit');td.appendChild(button);
-        }else td.className='open-action-cell';
+        }else if(!data.previewColumn)td.className='open-action-cell';
         tr.appendChild(td);
       }
       if(data.previewColumn)updateToggle(tr,row);
