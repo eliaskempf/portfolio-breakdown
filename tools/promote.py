@@ -288,7 +288,7 @@ def download_notes(repository, version, commit, run_id, linux_run, mac_run):
                   f'[Linux browser archive]({download}/{package}-linux-x64.tar.gz)', '',
                   f'[Release and upgrade notes for {tag}]({base}/blob/{commit}/docs/user/releases.md) · '
                   f'[Offline guide]({download}/{package}-docs.zip) · [SHA256 checksums]({download}/SHA256SUMS)', '',
-                  'Ubuntu installs the package and menu entry under `portfolio-breakdown-experimental`.'])
+                  'On Ubuntu, open **Portfolio Breakdown Experimental** from the applications menu.'])
     if mac_run:
         lines.extend(['', 'The macOS DMG passed automated checks on macOS 15 and 26. It has no Developer ID '
                       'signature or notarization. Gatekeeper may block launch. Personal Mac installation is unverified.'])
