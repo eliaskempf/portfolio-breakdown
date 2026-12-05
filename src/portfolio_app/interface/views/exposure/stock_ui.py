@@ -25,7 +25,7 @@ def _company_previews(sources, valued):
     return preview_facts(exposures, valued)
 
 
-def _render_ranking(companies, sources, facts, labels, list_key, current_view, show_tickers):
+def _render_ranking(companies, sources, facts, labels, list_key, current_view, show_tickers, wealth_detail):
     def pack():
         def count_label(company):
             more, *visible = facts['assets'][company]
@@ -74,6 +74,8 @@ def _render_ranking(companies, sources, facts, labels, list_key, current_view, s
             @st.dialog('Company sources', width='large')
             def details():
                 st.subheader(companies.loc[companies['Company ID'].eq(company), 'Company'].iloc[0])
+                if wealth_detail:
+                    wealth_detail(company)
                 render_company_sources(sources.loc[sources['Company ID'].eq(company)], labels)
                 close_dialog_button('Close company sources', key='exposure_company_sources_close')
             details()
@@ -82,7 +84,7 @@ def _render_ranking(companies, sources, facts, labels, list_key, current_view, s
 
 
 def render_stock_exposure(valued, funds, data_dir, *, query='', allocation=None, current_view=None,
-                          contribution_key=None, identities=None, excluded_buckets=(), show_chart=False, show_tickers=False):
+                          contribution_key=None, identities=None, excluded_buckets=(), show_chart=False, show_tickers=False, wealth_detail=None):
     labels = category_labels(allocation) if allocation else {}
     try:
         if identities is None:
@@ -117,7 +119,7 @@ def render_stock_exposure(valued, funds, data_dir, *, query='', allocation=None,
         st.info('No companies match this search.' if query else 'No identified companies in the selected holdings.')
     else:
         facts = cached_input('company_source_previews', key, lambda: _company_previews(result.sources, valued), immutable=True)
-        _render_ranking(companies, result.sources, facts, labels, (key, query.casefold(), show_tickers), current_view, show_tickers)
+        _render_ranking(companies, result.sources, facts, labels, (key, query.casefold(), show_tickers), current_view, show_tickers, wealth_detail)
         if show_chart:
             render_ranked_exposure_chart(companies, 'Company')
     if not companies.empty:

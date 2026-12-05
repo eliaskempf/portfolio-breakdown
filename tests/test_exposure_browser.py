@@ -393,3 +393,44 @@ def test_sources_show_direct_and_each_etf_with_asset_relative_percentages(exposu
     page.get_by_role('textbox', name='Search exposure').press('Enter')
     playwright.expect(page.get_by_text('2 matching assets', exact=False)).to_be_visible()
     playwright.expect(preview).to_have_count(0)
+
+
+def test_stock_wealth_estimate_in_both_exposure_details(exposure_page):
+    from dataclasses import replace
+    from datetime import date, timedelta
+    from portfolio_app.ledger.account_journal import Journal, save_journal
+    from portfolio_app.ledger.history_commands import book_for
+    from portfolio_app.ledger.security_history import SecurityEvent
+    from portfolio_app.portfolio.positions import read_snapshot
+
+    page, directory = exposure_page
+    path = directory / 'holdings.csv'
+    lines = path.read_text().splitlines()
+    path.write_text('\n'.join([lines[0] + ',instrument_type', lines[1] + ',etf', lines[2] + ',etf',
+                               lines[3] + ',equity']) + '\n')
+    holdings = read_snapshot(path).holdings
+    start = date.today() - timedelta(days=20)
+    books = []
+    for _, row in holdings.iterrows():
+        event = SecurityEvent(row.position_id+'-opening', 'opening', str(start), quantity=str(row.shares))
+        books.append(replace(book_for(Journal(), row), records=(event,), active_ids=(event.id,)))
+    save_journal(directory, Journal(version=2, securities=tuple(books)), None)
+    manifest = directory / 'etfs/invented.yaml'
+    manifest.write_text(yaml.safe_dump(dict(yaml.safe_load(manifest.read_text()), equity_fund=True, as_of=str(start))))
+    page.reload()
+    select_tab(page, 'Exposure')
+    for companies in (False, True):
+        if companies:
+            page.get_by_role('button', name='Filters', exact=True).click()
+            page.get_by_text('Companies only', exact=True).click()
+            page.keyboard.press('Escape')
+        page.get_by_role('button', name='Show sources for Invented Satellite', exact=True).click()
+        page.get_by_role('button', name='Details for Invented Satellite', exact=True).click()
+        dialog = page.get_by_role('dialog')
+        dialog.get_by_text('Estimated contribution to wealth', exact=True).click()
+        dialog.get_by_text('1 month', exact=True).click()
+        for label in ('Combined estimate', 'Direct shares', 'ETF-derived'):
+            metric = dialog.get_by_test_id('stMetric').filter(has_text=label)
+            playwright.expect(metric.get_by_test_id('stMetricValue')).to_contain_text('€')
+        assert not page.get_by_test_id('stException').count()
+        dialog.get_by_role('button', name='Close company sources' if companies else 'Close exposure details').click()

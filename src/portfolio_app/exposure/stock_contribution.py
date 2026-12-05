@@ -1,0 +1,113 @@
+"""Close-to-close monetary contribution from funded shares and ETF holdings."""
+from bisect import bisect_right
+from dataclasses import dataclass
+from datetime import date, timedelta
+from math import fsum, isfinite
+
+from portfolio_app.ledger.security_history import SecurityTimeline, selected_events
+
+
+MAX_WEIGHT_AGE = timedelta(days=31)
+
+
+@dataclass(frozen=True)
+class Weight:
+    listing: str
+    fraction: float
+
+
+@dataclass
+class Source:
+    position: str
+    listing: str
+    # None denotes direct ownership. An empty or unknown snapshot is distinct
+    # from an exhaustive snapshot that establishes zero exposure.
+    weights: dict[date, tuple[Weight, ...] | None] | None = None
+
+
+@dataclass(frozen=True)
+class Estimate:
+    amount: float
+    start: date
+    end: date
+
+
+@dataclass(frozen=True)
+class Contribution:
+    direct: Estimate | None
+    etf: Estimate | None
+    combined: Estimate | None
+    common_split: tuple[float, float] | None
+    by_position: dict[str, Estimate | None]
+
+
+def latest_interval(days, amounts):
+    """Report the latest uninterrupted supported interval and its actual endpoints."""
+    stop = next((i + 1 for i in reversed(range(len(amounts))) if amounts[i] is not None), 0)
+    if not stop:
+        return None
+    start = stop - 1
+    while start and amounts[start - 1] is not None:
+        start -= 1
+    return Estimate(fsum(amounts[start:stop]), days[start], days[stop])
+
+
+def estimate_contribution(sources, books, start, end, market, *, saved_price=None):
+    """Market callbacks supply as-traded opening prices and dividend-adjusted return factors in report currency."""
+    days = [start + timedelta(days=n) for n in range((end - start).days + 1)]
+    timeline = SecurityTimeline(books)
+    resets = {book.position_id: {date.fromisoformat(event.date) for event in selected_events(book)
+                                if event.kind in ('opening', 'checkpoint', 'note')} for book in books}
+    dates = {s.position: sorted(s.weights) for s in sources if s.weights is not None}
+    channels = [[s for s in sources if s.weights is None], [s for s in sources if s.weights is not None]]
+
+    def amount(source, opening, closing, balances):
+        balance = balances.get(source.position)
+        known_balance = balance and balance.boundary and not balance.has_issues and closing not in resets.get(source.position, ())
+        if known_balance and not balance.quantity:
+            return 0.
+        if source.weights is None:
+            weights = (Weight(source.listing, 1.),)
+        else:
+            stamps = dates[source.position]
+            index = bisect_right(stamps, opening) - 1
+            if index < 0 or opening - stamps[index] > MAX_WEIGHT_AGE:
+                return None
+            weights = source.weights[stamps[index]]
+        if weights == ():
+            return 0.
+        if weights is None or not known_balance:
+            return None
+        movements = []
+        for weight in weights:
+            change = market.change(weight.listing, opening, closing)
+            if change is None:
+                return None
+            movements.append(weight.fraction * change)
+        price = saved_price(source.position, opening) if saved_price else None
+        if price is None:
+            price = market.price(source.listing, opening)
+        if price is None or not isfinite(price) or price <= 0:
+            return None
+        return float(balance.quantity) * price * fsum(movements)
+
+    values = [[], [], []]
+    by_position = {s.position: [] for s in sources}
+    for opening, closing in zip(days, days[1:]):
+        balances = timeline.at(opening.isoformat()).positions
+        for items, amounts in zip(channels, values):
+            parts = []
+            for source in items:
+                value = amount(source, opening, closing, balances)
+                by_position[source.position].append(value)
+                parts.append(value)
+            amounts.append(fsum(parts) if None not in parts else None)
+        direct, indirect = values[0][-1], values[1][-1]
+        values[2].append(direct + indirect if direct is not None and indirect is not None else None)
+    direct, indirect, combined = (latest_interval(days, amounts) for amounts in values)
+    split = None
+    if combined:
+        first, stop = (combined.start - start).days, (combined.end - start).days
+        split = tuple(fsum(channel[first:stop]) for channel in values[:2])
+    return Contribution(direct, indirect, combined, split,
+                        {key: latest_interval(days, amounts) for key, amounts in by_position.items()})

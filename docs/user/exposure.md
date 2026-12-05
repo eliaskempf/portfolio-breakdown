@@ -259,3 +259,35 @@ counting includes the full value in each matching label and percentages can tota
 more than 100%. Overlap uses bars rather than a pie/sunburst implying a partition.
 Coverage identifies value outside the selected labels. AI theme membership
 indicates a business role, not a measured percentage of company revenue from AI.
+
+## Estimate a stock’s contribution to wealth
+
+In **Exposure → Assets**, select a stock, open **Details**, then expand
+**Estimated contribution to wealth**. The same estimate is available under
+**Companies only**. Choose a month (30 days), year to date, or a year (365 days).
+The combined amount and its direct-share and ETF-derived components cover the
+dates shown, through at most yesterday’s close.
+
+Each daily estimate multiplies the opening value of the selected position by
+the stock’s weight and its dividend- and split-adjusted return in the reporting
+currency. Direct shares have a weight of 100%. Applied, dated security balances
+determine the shares held at each close. Buys and sales change exposure on
+subsequent days. Opening values use dated position prices and FX when available,
+with historical market closes as a fallback. A merged company can include
+several securities, each with its own return.
+
+The selection includes direct shares and enabled physical equity ETFs. Source
+filters and **Show sold positions** affect which positions participate. Fund
+fees, tax, trading differences, leverage and futures proxies fall outside the
+estimate. ETF contributions describe part of the fund’s movement and are never
+added to portfolio, category or position gains.
+
+A holdings snapshot can support opening weights from its holdings date for up
+to 31 days, or until a newer snapshot takes effect. ETF refresh preserves the
+last published revision for each superseded date going forward. A legacy
+workspace starts with its active snapshot. A stock missing from a partial
+breakdown has unknown weight. Each amount uses its latest continuous covered
+interval. When coverage differs, the combined amount uses the overlap, and
+**Coverage by source** shows independently supported estimates. Missing inputs
+leave gaps. A portfolio with only current balances needs applied, dated holding
+quantities before a historical contribution can be estimated.

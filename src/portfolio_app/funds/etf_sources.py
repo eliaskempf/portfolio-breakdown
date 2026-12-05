@@ -106,6 +106,28 @@ def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, so
     if raw['isin'].upper() != fund.isin:
         raise DataError('ETF configuration changed; reload before updating')
     payloads = []
+    if prior and stamp > date.fromisoformat(str(raw['as_of'])):
+        # Keep the effective (possibly corrected) revision for each past holdings date.
+        # Orphaned CSVs alone cannot establish the fund or its replication method.
+        previous = manifest.parent / raw['holdings_file']
+        try:
+            content = previous.read_bytes() if previous.resolve().is_relative_to(manifest.parent.resolve()) else None
+        except FileNotFoundError:
+            content = None
+        entry = {'physical': False, 'equity': False}
+        if content is not None:
+            digest = sha256(content).hexdigest()
+            prefix = f'{manifest.stem}-holdings_file-{raw["as_of"]}-'
+            filename = f'{prefix}{digest[:12]}.csv'
+            # A damaged versioned file cannot establish the previous weights.
+            if previous.name == filename or not previous.name.startswith(prefix):
+                if previous.name != filename:
+                    payloads.append((manifest.parent / filename, content))
+                entry = dict(file=filename, sha256=digest,
+                             equity=bool(raw.get('equity_fund') or raw.get('asset_class') == 'equity'),
+                             physical=raw.get('breakdown_basis', 'holdings') == 'holdings' and
+                             not raw.get('proxy_source') and raw.get('replication', '') in ('', 'physical'))
+        raw.setdefault('holdings_history', {})[str(raw['as_of'])] = entry
     for key, table in [('holdings_file', frame), ('basket_file', basket)]:
         if table is None:
             raw.pop(key, None)

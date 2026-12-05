@@ -1,0 +1,159 @@
+"""Resolve a selected Exposure identity against dated whole-fund holdings."""
+from datetime import date
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+
+import pandas as pd
+import yaml
+
+from portfolio_app.exposure.stock_contribution import MAX_WEIGHT_AGE, Source, Weight
+from portfolio_app.funds.constituents import text
+from portfolio_app.funds.etf import constituent_resolver, matching_fund, validate_constituents
+from portfolio_app.market.instruments import catalog_search
+from portfolio_app.portfolio.holdings import DataError
+
+
+def physical_equity(fund):
+    return ((fund.equity_fund or fund.asset_class == 'equity') and not fund.proxy_source
+            and fund.breakdown_basis == 'holdings' and fund.replication in ('', 'physical'))
+
+
+def dated_weights(fund, start, end, project):
+    weights = {fund.as_of: project(fund.constituents) if physical_equity(fund) else None}
+    if not fund.manifest_path:
+        return weights
+    raw = yaml.safe_load(fund.manifest_path.read_bytes())
+    if not isinstance(raw, dict) or raw.get('isin', '').upper() != fund.isin or str(raw.get('as_of')) != str(fund.as_of):
+        raise DataError('Fund holdings changed. Reopen Exposure to use the latest breakdown.')
+    history = raw.get('holdings_history', {})
+    if not isinstance(history, dict):
+        raise DataError('Invalid dated holdings index.')
+    for day, entry in history.items():
+        stamp = date.fromisoformat(str(day))
+        if not start - MAX_WEIGHT_AGE <= stamp < min(fund.as_of, end):
+            continue
+        weights[stamp] = None
+        if not isinstance(entry, dict):
+            continue
+        if entry.get('physical') is True and entry.get('equity') is True:
+            name = entry.get('file')
+            if not isinstance(name, str) or Path(name).name != name:
+                raise DataError('Invalid historical fund holdings reference.')
+            try:
+                content = (fund.manifest_path.parent / name).read_bytes()
+            except FileNotFoundError:
+                continue
+            if sha256(content).hexdigest() == entry.get('sha256'):
+                frame = pd.read_csv(BytesIO(content), dtype=str, keep_default_na=False)
+                weights[stamp] = project(validate_constituents(frame))
+    return weights
+
+
+def contribution_sources(asset, selected, holdings, funds, start, end, *, companies=False, identities=None):
+    """Use the selected source scope, including funds that have since sold the stock."""
+    resolve = constituent_resolver(holdings)
+    identities = identities or {}
+
+    def company(key, isin):
+        security = 'security:' + isin if isin else 'instrument:' + key
+        return identities.get(security, security)
+
+    def direct_key(row):
+        return text(row.get('analysis_asset_id')) or (
+            company(row['id'], row.get('isin', '')) if companies else row['id'])
+
+    listings = {row.isin: row.ticker for row in holdings.itertuples()
+                if getattr(row, 'instrument_type', '') == 'equity' and row.isin and row.ticker}
+    def direct_member(row):
+        kind = text(row.get('instrument_type'))
+        # Assets can already have established stock identity from an ETF row even when
+        # a legacy direct listing lacks an explicit type. A fund is never its own stock.
+        if direct_key(row) != asset:
+            return False
+        return kind == 'equity' or (not companies and kind in ('', 'unknown') and matching_fund(row, funds) is None)
+
+    direct_members = [r for r in holdings.to_dict('records') if direct_member(r)]
+    isins = {r['isin'] for r in direct_members if r.get('isin')}
+    tickers = {r['ticker'] for r in direct_members if r.get('ticker')}
+    ids = {asset, *(r['id'] for r in direct_members)}
+    if companies:
+        for reference in (asset, *(k for k, v in identities.items() if v == asset)):
+            kind, _, key = reference.partition(':')
+            if kind == 'security':
+                isins.add(key)
+            elif kind == 'instrument':
+                ids.add(key)
+    # Apply a current reviewed link to an archived row whose provider ID changed,
+    # only if the original security has one unambiguous analytical identity.
+    linked_isins = set()
+    for fund in funds:
+        rows = fund.constituents
+        if 'analysis_asset_id' in rows:
+            linked_isins.update(rows.loc[rows.analysis_asset_id.eq(asset), 'isin'])
+    linked_isins.discard('')
+    if linked_isins:
+        for fund in funds:
+            for item in fund.constituents.loc[fund.constituents['isin'].isin(linked_isins)].to_dict('records'):
+                identity = text(item.get('analysis_asset_id')) or (
+                    company(item['constituent_id'], item['isin']) if companies else resolve(item)[0])
+                if identity != asset:
+                    linked_isins.discard(item['isin'])
+    isins.update(linked_isins)
+    sources = []
+    histories = {}
+    for position in selected.to_dict('records'):
+        if position.get('exposure_kind') == 'non_equity':
+            continue
+        ticker = text(position.get('ticker'))
+        if direct_member(position):
+            sources.append(Source(position['position_id'], ticker))
+            continue
+        fund = matching_fund(position, funds)
+        if fund is None or not physical_equity(fund):
+            continue
+        if fund.isin not in histories:
+            # Merge choices belong to this particular security/fund. Never use
+            # one merged share class's return for another class or for an ADR.
+            current = {row.constituent_id: (row.isin, text(getattr(row, 'analysis_asset_id', '')))
+                       for row in fund.constituents.itertuples()}
+
+            member_ids = ids.union(key for key, (_, link) in current.items() if link == asset)
+            member_isins = isins.union(isin for isin, link in current.values() if isin and link == asset)
+
+            def project(frame):
+                weights = []
+                match = (frame.constituent_id.isin(member_ids) | frame['isin'].isin(member_isins) |
+                         frame.ticker.isin(tickers))
+                if 'company_asset_id' in frame:
+                    match |= frame.company_asset_id.eq(asset)
+                for item in frame.loc[match].to_dict('records'):
+                    if item.get('instrument_type') not in (None, '', 'equity') or not item['weight']:
+                        continue
+                    key, isin = item['constituent_id'], item['isin']
+                    current_isin, link = current.get(key, ('', ''))
+                    identity = link if current_isin == isin else ''
+                    if not identity and isin in linked_isins and key not in current:
+                        identity = asset
+                    if not identity:
+                        identity = company(key, isin) if companies else resolve(item)[0]
+                    if identity != asset:
+                        continue
+                    symbol = listings.get(isin) or item['ticker']
+                    if not symbol and isin:
+                        symbol = next((r.ticker for r in catalog_search(isin)
+                                       if r.isin == isin and r.kind == 'EQUITY'), '')
+                    # ISIN resolution is deferred until a dated holding needs a return.
+                    weights.append(Weight(symbol or ('isin:' + isin if isin else ''), item['weight']))
+                if weights:
+                    return tuple(weights)
+                # A nested fund or unidentified security can contain the stock.
+                kinds = frame.get('instrument_type')
+                exhaustive = kinds is None or not kinds.isin(('etf', 'unknown')).any()
+                if exhaustive and frame.weight.sum() >= 1 - 1e-12:
+                    return tuple(weights)
+                return None
+
+            histories[fund.isin] = dated_weights(fund, start, end, project)
+        sources.append(Source(position['position_id'], ticker, histories[fund.isin]))
+    return sources

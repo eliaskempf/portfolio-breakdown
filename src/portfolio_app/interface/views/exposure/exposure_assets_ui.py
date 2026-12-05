@@ -76,7 +76,22 @@ def render_ranked_exposure_chart(table, name_column):
     st.plotly_chart(chart_hover(figure), width='stretch', config=chart_config())
 
 
-def render_assets(exposures, selected, holdings, funds, classifications, *, query='', show_tickers=False, show_chart=False, complete=True, breakdown=False, context='exposure', footer='', load_geography, measure=None, equity=None, contribution_key, current_view=None):
+def _stock_detail(asset, rows, holdings, funds):
+    types = rows.get('instrument_type', pd.Series('', index=rows.index))
+    if (types.eq('equity') & rows.source_type.isin(('instrument', 'etf_constituent'))).any():
+        return True
+    if not (types.eq('etf') & rows.source_type.eq('etf_constituent')).any():
+        return False
+    # Unified market rows can carry the parent ETF's instrument type.
+    from portfolio_app.funds.constituents import fund_kind, interpret_constituent
+    from portfolio_app.funds.etf import constituent_records, constituent_resolver
+    resolve = constituent_resolver(holdings)
+    return any(interpret_constituent(item, fallback_kind=fund_kind(fund)).kind == 'equity'
+               and resolve(item)[0] == asset
+               for fund in funds for item in constituent_records(fund.constituents))
+
+
+def render_assets(exposures, selected, holdings, funds, classifications, *, query='', show_tickers=False, show_chart=False, complete=True, breakdown=False, context='exposure', footer='', load_geography, measure=None, equity=None, contribution_key, current_view=None, wealth_detail=None):
     default = 'labels' if any('labels' in item for item in classifications.values()) else 'sector'
     titles = {'labels': 'Themes', 'sector': 'Sector', 'geography': 'Geography'}
     taxonomy = st.selectbox('Asset classifications', list(titles), help='Inspect the classifications used to aggregate this asset’s exposure.', index=list(titles).index(default),
@@ -165,6 +180,12 @@ def render_assets(exposures, selected, holdings, funds, classifications, *, quer
             row = table.loc[table.asset_id.eq(asset)].iloc[0]
             st.subheader(row.Asset)
             st.caption('Unknown values remain unavailable; they are not treated as zero.') if pd.isna(row['Total']) else st.metric('Total exposure', money(row["Total"]), help='Combined direct and indirect exposure to this asset in the portfolio currency.')
+            asset_rows = exposures.loc[exposures.asset_id.eq(asset)]
+            source_positions = selected.loc[selected.position_id.isin(asset_rows.source_position_id)]
+            relevant = {f.isin for position in source_positions.to_dict('records') if (f := matching_fund(position, funds)) is not None}
+            relevant_funds = [f for f in funds if f.isin in relevant]
+            if wealth_detail and _stock_detail(asset, asset_rows, holdings, relevant_funds):
+                wealth_detail(asset)
             geography = load_geography()
             labels = geographic_labels(geography)
             for name in taxonomy_names(labels):
@@ -174,14 +195,11 @@ def render_assets(exposures, selected, holdings, funds, classifications, *, quer
                 st.caption(reason)
             st.caption('Asset weight uses each source’s selected measure, including signed notional for futures in market exposure. The final percentage is that source’s share of this asset’s total.')
             render_asset_sources(exposures, selected, asset, key=key, measure=measure)
-            asset_rows = exposures.loc[exposures.asset_id.eq(asset)]
             if 'method' in asset_rows:
                 provenance = asset_rows.loc[asset_rows.source_type.eq('future'), ['method', 'as_of', 'status']].drop_duplicates()
                 for row in provenance.fillna('').itertuples():
                     st.caption(' · '.join(str(x) for x in (row.method, row.as_of, row.status) if x))
-            source_positions = selected.loc[selected.position_id.isin(asset_rows.source_position_id)]
-            relevant = {f.isin for position in source_positions.to_dict('records') if (f := matching_fund(position, funds)) is not None}
-            render_fund_details([f for f in funds if f.isin in relevant], source_positions, holdings=holdings,
+            render_fund_details(relevant_funds, source_positions, holdings=holdings,
                                 classifications=labels, show_tickers=show_tickers)
             close_dialog_button('Close exposure details', key='exposure_asset_detail_close')
         details()
