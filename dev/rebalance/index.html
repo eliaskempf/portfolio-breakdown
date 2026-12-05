@@ -890,6 +890,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#invest-in-a-saved-category" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Invest in a saved category
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#modes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1266,6 +1277,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#invest-in-a-saved-category" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Invest in a saved category
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#modes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1327,19 +1349,40 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
+<p><strong>Development documentation</strong> · app 0.3.1 · source <code>c0156c7201b78c8764fdedda72ed43f1128ce236</code></p>
 </blockquote>
 <h1 id="planning">Rebalance</h1>
-<p>Under <strong>Rebalance → Targets</strong>, select a category and use <strong>Edit targets</strong> to change
-the same scoped percentages shown in Overview. Use <strong>Category structure</strong> for
-membership and <strong>Policy settings</strong> for the structure of a separate exposure policy.
-See <a href="../allocation/#targets">Categories and targets</a>. Then open <strong>Rebalance → Plan</strong>.
+<p>Under <strong>Rebalance → Targets</strong>, the status shows which targets the plan uses.
+For category targets, choose the portfolio or a category, then <strong>Edit targets</strong>
+to change the same split shown in Overview. <strong>Manage categories</strong> lets you
+organize categories and move positions.</p>
+<p>When exposure planning is available, <strong>Targets to edit</strong> lets you inspect
+either set of targets. Editing the active set updates the targets used by the
+plan. To switch which set the plan uses, open <strong>Change planning policy</strong>, choose <strong>Targets used by plan</strong>, and save. <strong>Configure exposure targets</strong> sets the universe and weight
+convention for an exposure policy. See <a href="../allocation/#targets">Categories and targets</a>.</p>
+<p>Open <strong>Rebalance → Plan</strong> to calculate a plan.
 The default <strong>Portfolio contribution</strong> scope offers <strong>Contribution</strong> in the reporting currency and
 <strong>Options</strong>, then <strong>Calculate plan</strong>. To use <strong>Rebalancing mode</strong>, select
 <strong>Within a category</strong> and choose a <strong>Planning category</strong>. Legacy portfolios
 without categories show the mode selector directly. Source instrument/account rows are the tradable units;
 Overview/Exposure filters and ETF display groups do not alter this scope.
 A calculated exposure plan stays visible across reruns while its prices, policy and planning inputs still match.</p>
+<h2 id="invest-in-a-saved-category">Invest in a saved category</h2>
+<p>In Overview, select <strong>Capital allocation</strong>, choose a saved category, and click
+<strong>Invest in this category</strong>. You can also open <strong>Rebalance → Invest in a category</strong>
+and choose the category there. Enter the <strong>Amount to invest</strong> and select
+<strong>Calculate plan</strong>. Purchases use the category’s saved capital targets. A flexible
+category has a shared target and uses its saved buy priorities. <strong>Options</strong> holds
+purchase limits, eligible positions, tolerances and temporary caps.</p>
+<p><strong>Portfolio impact</strong> shows projected portfolio capital and category weights. With
+no tracked cash accounts, the preview assumes an outside contribution. If you
+track cash accounts, choose an outside contribution or a named account. A cap
+relative to the whole portfolio needs this choice before calculation.</p>
+<p>An outside contribution adds the full budget to capital. Buying from a tracked
+account reduces its posted balance by the purchases and leaves any unused
+budget there. Funding from inside the selected category also changes the
+category calculation. A shortfall or missing account valuation appears beside
+the funding choice. All balances and trades shown here are previews.</p>
 <h2 id="modes">Choose scope and mode</h2>
 <p>Within-category planning uses that category's post-contribution value. Portfolio
 contributions first allocate budgets across categories and then within them.

@@ -1361,17 +1361,13 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
+<p><strong>Development documentation</strong> · app 0.3.1 · source <code>c0156c7201b78c8764fdedda72ed43f1128ce236</code></p>
 </blockquote>
 <h1 id="install">Install and run</h1>
 <h2 id="packaged">Packaged application</h2>
-<p>Download a release from the repository's Releases page. Before the first official
-release, download a successful <strong>Build candidate</strong> Actions artifact while signed
-into GitHub. Extract that download once to find the installer and portable archive;
-candidates are test builds, not official releases.
-Verified local candidates may also be provided directly when Actions is
-unavailable. Use the installer supplied with that candidate's checksum and test
-record; a Windows Setup EXE does not need an additional ZIP wrapper.</p>
+<p>Choose the installer or portable archive for your platform from the
+<a href="https://github.com/eliaskempf/portfolio-breakdown/releases/latest">latest stable release</a>.
+Each release includes a <code>SHA256SUMS</code> file for checking the download.</p>
 <p><strong>Windows:</strong> run <code>portfolio-breakdown-&lt;version&gt;-windows-x64-setup.exe</code>. Setup installs
 for your current user, creates a Start Menu entry, and optionally a desktop
 shortcut. Python and uv are not required. Keep the proposed application directory;
@@ -1402,9 +1398,8 @@ interactive approval and real browser-download installation remain unverified.
 Automated packaged-app checks do not establish that first-install experience.
 Consult the release notes before downloading; experimental Mac builds may be
 omitted from a release if their automated checks fail.</p>
-<p>Initial acceptance targets are Windows 11 and Ubuntu 22.04/24.04 x64. An unsigned
-candidate may trigger Windows reputation warnings; a successful build alone is
-not native acceptance. Verify that the file came from the intended candidate.</p>
+<p>Windows may show a reputation warning for an unsigned installer. Check the
+filename and SHA-256 checksum against the release you chose before running Setup.</p>
 <h2 id="launch-stop">Launch and stop</h2>
 <p>Launch the installed app from its Start Menu entry or shortcut. To stop it,
 close the standalone window, or choose <strong>App menu → Workspace →
@@ -1472,7 +1467,7 @@ other Portfolio Breakdown windows, and choose <strong>Exit and update</strong>. 
 closes its server and opens Windows Setup. Complete the wizard and
 reopen your workspace. If a download fails verification, you can retry it or
 open <strong>View release</strong>. Portable builds and other platforms use the release page.</p>
-<p>Read the <a href="../releases/#upgrade-030">version 0.3.0 release and upgrade notes</a>
+<p>Read the <a href="../releases/">release and upgrade notes</a>
 before updating an existing workspace. When upgrading from 0.1.0, also review
 the <a href="../releases/#upgrade-020">transaction-history and account upgrade notes</a>.</p>
 <ol>

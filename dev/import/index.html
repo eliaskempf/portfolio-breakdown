@@ -1339,7 +1339,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
+<p><strong>Development documentation</strong> · app 0.3.1 · source <code>c0156c7201b78c8764fdedda72ed43f1128ce236</code></p>
 </blockquote>
 <h1 id="import">Import holdings and transactions</h1>
 <p>Open <strong>Positions → Import</strong> and choose the file you have. <strong>Transaction CSV</strong> reviews dated transactions. <strong>Statement PDFs</strong> asks for the existing holding and opens its Consorsbank buy/sale statement review. <strong>Holdings snapshot</strong> initializes an empty portfolio from a current holdings report. The same PDF review is available in the holding's <strong>Transactions</strong> view.</p>
@@ -1378,7 +1378,9 @@ completion or workspace switching clears them. Cancel writes no holdings.
 Accepted fields are saved locally with revision checking and private backups.</p>
 <h2 id="live-listings">Connect a live listing later</h2>
 <p>Open <strong>Positions → More actions → Connect live prices</strong>, select the imported instrument, search
-for a listing, and verify the ISIN and exchange. Existing ISINs must match.
+for a listing, and review the proposed price source. The picker can preselect a
+matching ISIN or ticker. You can choose a different listing before confirming.
+Existing ISINs must match.
 Missing results do not invalidate the saved position. WKN-only or ISIN-only
 holdings can remain unpriced until a suitable listing is available.</p>
 <p>Linking can retain the dated manual price. Explicitly choose the switch to live
@@ -1423,7 +1425,9 @@ table by asset, including received exchange legs and asset fees. It does not
 exclude transactions from the import.</p>
 <p>Before upload, there is no review to cancel. After upload, <strong>Discard review</strong> clears
 the file and unsaved choices and returns to the uploader. Changing tabs retains
-the draft. Saved transactions are not deleted by discarding their review.</p>
+the draft. After <strong>Apply history</strong>, <strong>Reviewed transactions applied</strong> confirms
+the save. You can then open <strong>Positions → Import</strong> for the next file.
+Discarding a review leaves previously saved transactions intact.</p>
 <p>The template has seven columns:</p>
 <table>
 <thead>
@@ -1463,6 +1467,12 @@ the draft. Saved transactions are not deleted by discarding their review.</p>
 </tr>
 </tbody>
 </table>
+<p>When a file repeats a reference with identical transaction details, the review
+shows the first CSV row and each skipped copy under <strong>Repeated CSV rows skipped</strong>.
+Give separate trades their own references, including fills with the same date,
+quantity and price. Different details or a mix of supplied and omitted order
+for one reference block the upload. Check the indicated
+rows against the broker record and upload the corrected file.</p>
 <p>Optional columns are <code>fee</code>, <code>fee_currency</code>, <code>fee_asset</code>, <code>received_asset</code>,
 <code>received_quantity</code>, <code>acquisition_cost</code>, <code>acquisition_currency</code>, <code>order</code>,
 <code>estimated</code> and <code>note</code>. Exchange rows need the received asset and quantity.
@@ -1515,6 +1525,12 @@ and you choose the final apply action. There is no separate completeness declara
 Estimates stay labelled, and missing prices or amounts still limit their dependent
 metrics. Application replaces the managed balance; it does not add the same
 trades to the existing snapshot again.</p>
+<p>The <strong>CSV reference</strong> in the upload review and saved imports comes from your file.
+For versioned CSVs it shows the transaction’s supplied <code>event_id</code>.
+In <strong>Saved imports</strong>, the Import picker shows the date range and can identify
+a versioned source by its supplied name. Other sources use numbered labels.
+After import, <strong>Transactions → Transaction details</strong> shows the same reference,
+including after an edit to the transaction.</p>
 <p>After import, use the normal <strong>Transactions</strong> list to edit or remove entries,
 regardless of whether they came from CSV, PDF or manual entry. Exchanges, transfers
 and fees paid from another asset are reviewed with all affected holdings. Original

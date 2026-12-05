@@ -1327,7 +1327,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
+<p><strong>Development documentation</strong> · app 0.3.1 · source <code>c0156c7201b78c8764fdedda72ed43f1128ce236</code></p>
 </blockquote>
 <h1 id="categories">Categories and targets</h1>
 <h2 id="targets">Build the strategic tree</h2>
@@ -1343,10 +1343,10 @@ imply a 10% portfolio target. <strong>Save</strong> applies a complete 100% spli
 split</strong> stores unfinished capital targets for later. Blank means unspecified and
 zero means an explicit zero target. Rebalancing requires complete targets for the
 scope being planned.</p>
-<p><strong>Category structure</strong> holds names, parents, sale protection, grouping and
-assignment. Save new categories before selecting them as parents. Move child
-categories and investments before deleting a parent. In older category portfolios,
-<strong>Position assignments</strong> also supports reviewing several assignments in one draft.
+<p>Open <strong>Manage categories → Edit categories</strong> to change names, parents or sale
+protection, or to group investments. Save new categories before selecting them as parents. Move child
+categories and investments before deleting a parent. <strong>Manage categories → Move positions</strong> lets you reassign holdings. In older
+category portfolios, you can review moves to different destinations in one draft.
 Saving a percentage edit preserves the workspace's existing allocation version.</p>
 <p>When moving a position with an assigned target, choose <strong>Keep percentages</strong> or
 <strong>Clear targets</strong>. A kept percentage uses its new category as the denominator.
@@ -1363,10 +1363,10 @@ allocation. Only its combined target matters; differing member weights do not
 trigger internal rebalancing. Set <strong>Buy priority</strong> and <strong>Sell priority</strong> separately,
 using rank 1 for the first choice. Before planning a direction, rank every member
 or leave all ranks blank until ready. A single member needs no ordering.</p>
-<p>Select a category and open <strong>Internal allocation settings</strong> to change its mode
+<p>Select a category and open <strong>Manage categories → Allocation method</strong> to change its mode
 or priorities. <strong>Save priorities</strong> applies flexible allocation and the chosen order.
 <strong>Review member targets</strong> opens the percentage editor before switching back to
-fixed targets. <strong>Assign positions</strong> moves investments. To dissolve a category,
+fixed targets. <strong>Move positions</strong> changes investment assignments. To dissolve a category,
 move its positions out, then delete the empty category.</p>
 <p>Switching to Flexible preserves saved member target numbers but stops using them.
 Switching back to <strong>Member targets</strong> requires reviewing a complete 100% split.
@@ -1378,11 +1378,20 @@ and target percentages use the selected category as their denominator. <strong>U
 the category selector, or the chart center returns to a parent. Parent rows
 include descendants: adding parent and child values double-counts them.
 Missing prices suppress complete percentages; the chart represents known value.
-Exposure filters and ETF expansion do not alter strategic ownership.</p>
+Exposure filters and ETF expansion do not alter strategic ownership.
+Choose <strong>Fullscreen</strong> in the upper-right corner of an Allocation or Performance
+chart to enlarge it. <strong>Close fullscreen</strong> restores the chart to its original size.
+Selecting a category in the enlarged Allocation chart opens its Overview with
+the chart, table and positions in scope.</p>
+<p>Under <strong>Rebalance → Targets</strong>, select a subcategory and open <strong>Manage categories → Edit categories</strong> to set <strong>Show members individually in parent charts</strong>.
+It starts on for a subcategory with a blank parent target and off for a defined target, including zero.
+Later target edits preserve the choice. The parent chart can show individual investments alongside
+the parent's direct holdings. Click a displayed member to open its subcategory and see the group’s allocation.
+Inside that subcategory, click the investment to open its details.</p>
 <p>The allocation table shows immediate subcategories alongside directly owned investments.
 Category rows start collapsed. Open a row's chevron to reveal its investments
 and subcategories, slightly indented beneath the combined value and target.
-Closed positions are hidden in expanded and flattened groups unless <strong>Show sold positions</strong> is enabled under <strong>App menu → Preferences</strong>. Their history and targets remain retained. Account subtitles are prefixed <strong>Account:</strong> to distinguish them from category ownership.
+Closed positions are hidden in expanded and flattened groups unless <strong>Show sold positions</strong> is enabled under <strong>App menu → Preferences</strong>. Their history and targets remain retained. When the account differs from the displayed investment name, its subtitle is prefixed <strong>Account:</strong>.
 Expansion changes only the table; the chart, selection and percentage denominator
 stay unchanged. Sorting keeps members beneath their category. Click an investment
 to open its details. Member rows are included in their parent totals, not additional
@@ -1415,7 +1424,7 @@ category structure and member priorities. With unsaved edits, <strong>Discard ed
 Hover over the heading for its measure definition. Exposure targets are a separate policy under
 <strong>Rebalance → Targets → Exposure targets</strong>. Select a hierarchy level and choose
 <strong>Edit targets</strong> for a saved policy. At Portfolio, the same editor sets the total
-multiple. <strong>Policy settings</strong> configures the universe, weight convention and
+multiple. <strong>Configure exposure targets</strong> sets the universe, weight convention and
 optional member breakdown. Creating or replacing a policy previews all required
 weights together before saving. Capital targets stay unchanged.</p>
 <p>Target amounts always use the saved whole-portfolio policy. Within a selected
@@ -1433,14 +1442,15 @@ Their shares must total 100% within each parent. Flexible categories retain one 
 exposure target. For other categories without subcategories, <strong>Categories with individual
 exposure targets</strong> optionally enables a member split. Exposure targets remain independent
 of capital targets; changing a chart measure does not activate a planning policy.
-To remove a saved exposure policy, save <strong>Capital allocation</strong> under <strong>Active planning
-basis</strong>. In the exposure target editor, select <strong>Clear exposure targets</strong> to review the
-removal, then keep or clear the policy.</p>
+If the plan uses exposure targets, open <strong>Change planning policy</strong>, choose
+<strong>Category targets</strong> under <strong>Targets used by plan</strong>, and save. To remove the
+saved exposure policy, open <strong>Configure exposure targets → Clear exposure targets</strong>
+and review the confirmation.</p>
 <p>Existing leaf and category-only policies retain their saved meaning. If grouping or moving
 positions makes one invalid, select the mixed convention and explicitly save the new
 split in the editor. No targets are silently redistributed. Moved, missing or newly added
 investments in a scope with individual targets require review, including zero balances.
-For a leaf-based policy, <strong>Policy settings → Edit whole-portfolio leaf shares</strong>
+For a leaf-based policy, <strong>Configure exposure targets → Edit whole-portfolio leaf shares</strong>
 opens all leaves against a single portfolio denominator. This also lets you give
 a zero-budget branch an explicit split. A saved equity-only policy is labeled as
 such and is not compared against the broader Market exposure view. Switching its

@@ -1717,7 +1717,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
+<p><strong>Development documentation</strong> · app 0.3.1 · source <code>c0156c7201b78c8764fdedda72ed43f1128ce236</code></p>
 </blockquote>
 <h1 id="source-development">Source development</h1>
 <p>This page is for contributors working in a source checkout. Installed-app users
@@ -1865,7 +1865,7 @@ explicit choice per position for the session, separately from the editor draft;
 clear these preferences when switching workspaces. Switching history type keeps
 the dialog and selector stable and replaces only the result beneath them.
 Position details keep one shared summary row above the chart selector: Position
-value with supported personal gain, Invested capital, and Annualized return.
+value with supported personal gain, Invested capital, and Annualized return · all history.
 These figures retain their current/all-history basis across tabs, chart types,
 periods and pointer movement. Dated value, capital, total gain and TWR remain in
 chart tooltips; position charts do not rewrite headline cards. Return on cost and
@@ -2157,7 +2157,7 @@ development requirements. These notes contain no working portfolio data.</p>
 <li>Valuation and income follow risk. Direct-stock P/E excludes ETFs and
   nonpositive ratios. Fund fees and cash distribution yields do include eligible
   ETFs. Concentration and underlying company exposure are separate views of risk.</li>
-<li>Positions has Holdings, Valuation, Income &amp; fees, and Risk views. Optional
+<li>Positions has Holdings, Valuation, Yield &amp; fund fees, and Risk views. Optional
   columns and settings live in Options. Selecting a row opens its existing
   details dialog; Key metrics contains fundamentals, definitions, provenance,
   and a private fund-fee editor. Holdings does not request analytics data.</li>
@@ -2432,7 +2432,8 @@ Explicit configuration files, environment options and command-line flags take
 precedence over the app default.</p>
 <p>The collection experiment compares the shipped default with forced collection
 in the same binary. Automatic garbage collection stays active in both trials.
-Each process makes five visits to the Companies grid and 80 Overview switches. Results include click-to-paint and settled times,
+Each process makes five visits to the <strong>Companies only</strong> ranking under
+<strong>Exposure → Assets → Filters</strong> and 80 Overview switches. Results include click-to-paint and settled times,
 chart digests, collection counts and five samples of server resident memory.
 Memory samples come from the Streamlit server PID after cleanup. Compare resident
 memory within each OS because working-set accounting differs by platform.</p>
@@ -2492,7 +2493,8 @@ uses mixed-history on push. It also runs a separate native pair with the
 multi-account profile. That profile holds each of the 24 ETFs in four invented
 accounts alongside 24 direct shares. Its 120 positions have 3,000 purchases and
 87,720 price observations. Each listing has the same price history across its
-accounts. This additional pair opens Assets once and Companies twice, then
+accounts. This additional pair opens Assets once, enables <strong>Companies only</strong>
+twice from Filters, then
 repeats the Themes &amp; sectors comparison with the same four-account scope. It
 checks the source disclosure for all 65,624 ownership contributions and compares
 every displayed sector label and value across binaries. It repeats the sector
@@ -2618,8 +2620,9 @@ empty directory.</p>
 <p>Open <strong>Overview → Performance</strong> for total
 value, opening capital plus net contributions, investment gain, annualized
 money-weighted return across all recorded history. Positions with useful history
-open directly on the <strong>History</strong> tab. The playground
-opens portfolio <strong>Performance</strong> by default. Both views use periods ending today.
+open directly on the <strong>History</strong> tab. Like other portfolios, the playground opens
+on <strong>Allocation</strong> until you choose another Overview view. Both history views use
+periods ending today.
 <strong>Edit transaction</strong> opens the individual transaction form.</p>
 <p>The demo includes exact flow-boundary observations for the portfolio and the
 fee-free money-market holding. The equity holding has a money-weighted return;

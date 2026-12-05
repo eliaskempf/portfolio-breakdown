@@ -1305,20 +1305,21 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
+<p><strong>Development documentation</strong> · app 0.3.1 · source <code>c0156c7201b78c8764fdedda72ed43f1128ce236</code></p>
 </blockquote>
 <h1 id="vorabpauschale-estimates">Vorabpauschale estimates</h1>
 <p><strong>Taxes → Vorabpauschale</strong> estimates the annual fund amount and its German
 private-investor tax charge. Select a calculation year, broker/accounts and ETFs.
 The result includes capital gains tax, solidarity surcharge and optional church
 tax. Results come first; <strong>Filter</strong> selects accounts and funds, <strong>Tax settings</strong>
-contains the allowance and church tax, and <strong>Fund details → Edit inputs</strong> opens
-overrides for one fund. It does not book transactions or claim to reproduce a
+contains the allowance and church tax. Choose <strong>Review inputs</strong> on a fund/account
+row to see its evidence or correct its inputs. On a narrow screen, select the
+underlined fund name. The estimate does not book transactions or claim to reproduce a
 bank's tax statement.</p>
 <p>Completed years use ownership at 31 December. The current-year forecast keeps
 current shares and the latest available price unchanged through year-end, with
 no future trades. It uses observed distributions plus any additional expected
-amount entered in <strong>Edit inputs</strong>. The price date and forecast basis remain
+amount entered in <strong>Review inputs</strong>. The price date and forecast basis remain
 visible. The supported calculation years are 2018–2026; a new year needs its own
 published rate, never the previous year's rate.</p>
 <h2 id="inputs-and-completeness">Inputs and completeness</h2>
@@ -1333,9 +1334,11 @@ combining accounts; allocation sleeves are not separate tax depots.</p>
 <p>Year-start and year-end <strong>redemption prices</strong> are the legally preferred fund
 prices. Market prices are the statutory fallback when no redemption price is set
 (or it is not set continuously at least monthly). Otherwise the app's market
-prices are an explicitly labelled approximation. <strong>Edit inputs</strong> accepts EUR
+prices are an explicitly labelled approximation. <strong>Review inputs</strong> accepts EUR
 per-share price overrides and an evidence source or assumption. <strong>Save tax inputs</strong>
-applies the changes to the selected fund and year. <strong>Cancel</strong> discards the edits.
+applies fund inputs to that fund and year across all accounts, including accounts
+outside the filter. Reviewed acquisition lots apply only to the account named in
+<strong>Acquisition lots</strong> for that year. <strong>Cancel</strong> discards the edits.
 Foreign-currency market observations are converted using dated ECB reference rates, with the last
 published rate on or before non-publication days (at most seven days old).</p>
 <p>Distributions mean the fund's whole-year gross distributions per share, including
@@ -1346,11 +1349,11 @@ app's existing issuer metadata and private verified income-policy overrides by
 exact share class. The verification date records when metadata was checked, not
 when the share-class policy began. Calculations use that known policy across the
 selected history; supply a year-specific override if the policy changed. Its
-source and verification date are shown in <strong>Fund details</strong>. Conflicting payout
+source and verification date are shown under <strong>Review inputs → Inputs used in this estimate</strong>. Conflicting payout
 observations require review.</p>
 <p>Downloaded fund observations remain separate from transactions. An empty download
-without a known accumulating policy does not prove zero. <strong>Resolve missing inputs</strong>
-opens the affected fund. Select <strong>Accumulating / no distributions</strong> when applicable,
+without a known accumulating policy does not prove zero. The <strong>Status</strong> column identifies missing evidence for each fund/account.
+Use <strong>Review inputs</strong> on that row. Select <strong>Accumulating / no distributions</strong> when applicable,
 enter a <strong>Manual total</strong>, or explicitly select <strong>Market history</strong> to use the observed
 amount as an assumption. Manual overrides take precedence. For a forecast, a manual total is
 observed distributions so far; additional expected distributions are added once.
@@ -1384,8 +1387,12 @@ capital gains tax base rate through the statutory formula. Solidarity surcharge
 is included. Loss offsets, foreign-tax credits and personal income-tax assessment
 are not modelled.</p>
 <p>The estimate identifies the price basis used by the selected holdings. When
-the summary shows <strong>Mixed price bases</strong>, open fund details to see each basis.
-Narrowing the filter shows the number of eligible holdings selected.</p>
+the summary shows <strong>Mixed price bases</strong>, choose <strong>Review inputs</strong> on a fund row to inspect its price basis.
+Under <strong>Calculation and sources</strong>, <strong>Download fund estimates</strong> exports the selected
+fund/account rows as CSV. Unavailable amounts remain blank. Narrowing the filter
+shows the number of eligible holdings selected. The account
+and fund selections carry across calculation years. A selected holding outside
+the available scope is omitted and is included again when it becomes eligible.</p>
 <p><strong>Available allowance</strong> is the amount still available for the selected scope in
 the <em>receipt year</em>, which follows the calculation year. It defaults to €0 and is
 applied once to the combined taxable amount. Changing the selection or year resets

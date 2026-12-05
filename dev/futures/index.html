@@ -1559,7 +1559,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
+<p><strong>Development documentation</strong> · app 0.3.1 · source <code>c0156c7201b78c8764fdedda72ed43f1128ce236</code></p>
 </blockquote>
 <h1 id="futures-and-leverage-development">Futures and leverage</h1>
 <p>Record futures trades and account balances in your portfolio workspace. You can
@@ -2020,17 +2020,21 @@ and broker cash by EUR/USD/GBP, opening FX, optional dedicated noncash collatera
 margin, credit/debit interest, execution costs and manually scheduled payments.
 Do not include the same scenario asset in both cash and noncash collateral.
 Running a study never changes actual holdings or account transactions.</p>
-<p>Position, horizon, mode and <strong>Run study</strong> sit above the results. Detailed contract,
-cash/collateral, funding/cost and history assumptions are grouped below them.
-Policy components and path accounting are expandable. Changing inputs invalidates
-the displayed generalized-study result until another run. Saved scenarios retain
-all their explicit inputs and evidence requirements. Legacy sandbox funding
-studies similarly keep reserve and candidate controls beside results, with policy
-rules and history settings below; any retained prior result is marked stale.</p>
-<p>Available modes are <strong>Forward Monte Carlo</strong>, <strong>Rolling Monte Carlo</strong>,
-<strong>Historical settlements</strong>, <strong>Historical proxy reconstruction</strong> and
-<strong>Funding policy cohorts</strong>. Rolling modes need an explicit roll calendar.
-Historical modes require dated observations and identified sources. Free proxy
+<p>Choose a position and <strong>Study mode</strong>, then <strong>Run study</strong>. The mode determines
+which dates, assumptions and historical inputs are shown. Monte Carlo studies
+use growth, volatility and a path count. Rolling Monte Carlo also needs a roll
+calendar. <strong>Historical settlements</strong> uses observed contract prices and recorded
+rolls. <strong>Historical proxy reconstruction</strong> and <strong>Funding policy cohorts</strong> share
+identified proxy levels and dated FX. Cohort window, spacing and the optional
+volatility filter appear in <strong>Funding policy cohorts</strong>.</p>
+<p>Switching modes retains your drafts. <strong>Save study settings</strong> keeps those inputs
+for your next session. If an older scenario contains historical prices saved
+while in a Monte Carlo mode, check their source before choosing <strong>Use previously
+saved observations</strong> in the intended historical mode. Changing assumptions used
+by a result requires another run. Expand the result to inspect policy components
+or path accounting. In the legacy sandbox, reserve and candidate controls sit
+beside funding study results. A retained result is marked stale when its inputs change.</p>
+<p>Historical modes require dated observations and identified sources. Free proxy
 and dated FX downloads are available, but downloading an ETF does not establish
 that it matches a contract's underlying index, currency or price/net/gross-return
 convention. An incompatible proxy cannot silently substitute for the index.
@@ -2071,7 +2075,20 @@ independent legacy sandbox, stop the source portfolio and choose a new destinati
 <p>The source is preserved; the copy contains a simulated FMWN position. Existing
 sandboxes open with <code>--data-dir</code>. Review dated prices, funding and assumptions.
 The legacy views retain <strong>Funding policies</strong>, <strong>Stress &amp; history</strong> and
-<strong>Investment outcomes</strong>, with the saved mock editor separate from study inputs.</p>
+<strong>Investment outcomes</strong>, with the saved mock editor separate from study inputs.
+In <strong>Funding policies</strong> and <strong>Stress &amp; history → Funding replay</strong>, choose the
+<strong>Baseline policy</strong> beside the amount. <strong>Broker cash target</strong> sets the total desired broker balance.
+<strong>Loss buffer above maintenance</strong> adds the amount to current maintenance margin.
+Initial margin and opening costs can require a higher opening balance.</p>
+<p>For an instantaneous shock, choose <strong>Stress &amp; history → Price scenarios</strong>.
+Move the slider to change the futures price. <strong>Global market</strong> also exposes the
+assumed sensitivities of the funded holdings and the future. Choose <strong>Save mock
+position</strong> to retain beta or position edits. <strong>Mock position</strong> lets you check the contracts, entry price and current mark used in the scenario.
+Beside the results, <strong>Scenario values</strong> shows other moves, <strong>Starting portfolio</strong>
+shows the valuation before the shock, and <strong>Collateral assumptions</strong> sets the
+starting cash, margin multiplier and price-scaling rule. These three inputs also
+apply to the other sandbox studies. <strong>Save collateral assumptions</strong> persists
+them for the next session. Recorded debt stays fixed during the shock.</p>
 <p>The legacy funded-strategy formula remains reference capital plus net funding
 plus closed/current contract P&amp;L less fees. Reference capital stays fixed;
 funding changes wealth rather than gain. Daily MTM shows observed settlements for

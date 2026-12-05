@@ -1146,6 +1146,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reviewing-expandable-sections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reviewing expandable sections
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#financial-meaning-on-screen" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1299,6 +1310,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#reviewing-expandable-sections" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reviewing expandable sections
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#financial-meaning-on-screen" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1349,7 +1371,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
+<p><strong>Development documentation</strong> · app 0.3.1 · source <code>c0156c7201b78c8764fdedda72ed43f1128ce236</code></p>
 </blockquote>
 <h1 id="designing-portfolio-workflows">Designing portfolio workflows</h1>
 <p>Use this guide when adding a screen, moving an action, or presenting a familiar figure in a new place. Design for the investor who understands their holdings and has never seen this menu, then try the same task as someone doing it for the twentieth time. The <a href="../development/#interface-design">interface design contract</a> defines the app's chart, dialog, rendering and financial presentation details.</p>
@@ -1429,6 +1451,17 @@
 </table>
 <p>Positions opens on its holdings list. Keep <strong>Add position</strong> and <strong>Import</strong> beside it. Put portfolio maintenance under <strong>More actions</strong> and give each task a named return to the list. Returning must preserve its filter, order and row. Select a journal row by click or keyboard to see its facts before offering correction or reversal.</p>
 <p>For every changed surface, check the first action a user encounters, the action beside the relevant object, and the final action after completing the inputs. Try an empty, selected and invalid state. At a narrow width, the same actions must remain reachable in the same meaningful order. These conventions draw on the <a href="https://design-system.service.gov.uk/components/button/">GOV.UK button guidance</a> and the <a href="https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/">WAI-ARIA modal dialog pattern</a>.</p>
+<h2 id="reviewing-expandable-sections">Reviewing expandable sections</h2>
+<p>Walk the task with every section closed. Before opening one, predict from its
+label what you will find there. A wrong first choice or a trip to the bottom
+of the page to find a routine action is worth investigating. Count the sections
+visible together in the running view. Setup, error recovery and other modes
+can share a source file while presenting different screens.</p>
+<p>Keep a missing-input action beside the affected result. Put a row’s supporting
+evidence on that row and a setting beside the figure it changes. A full report
+or an occasional maintenance task can have its own clearly named disclosure.
+For a proposed change, repeat the same task with keyboard navigation and a narrow
+window, including the case where the extra detail is actually needed.</p>
 <h2 id="financial-meaning-on-screen">Financial meaning on screen</h2>
 <ul>
 <li><strong>Position</strong>, <strong>transaction</strong> and <strong>exposure</strong> answer different questions. A saved holding is the editable position. A transaction records a dated event. Exposure may include several positions and ETF constituents. A constituent drilldown should identify its source and lead to the appropriate level of detail.</li>

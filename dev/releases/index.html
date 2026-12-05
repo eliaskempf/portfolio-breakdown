@@ -399,6 +399,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#version-031" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Position entry, exposure and planning in 0.3.1
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Position entry, exposure and planning in 0.3.1">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-031" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade from 0.3.0
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#version-030" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1383,6 +1411,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#version-031" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Position entry, exposure and planning in 0.3.1
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Position entry, exposure and planning in 0.3.1">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-031" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade from 0.3.0
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#version-030" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1561,9 +1617,36 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.3.0 · source <code>844451f3f3a7cb2614b0a52d67eb112e37372653</code></p>
+<p><strong>Development documentation</strong> · app 0.3.1 · source <code>c0156c7201b78c8764fdedda72ed43f1128ce236</code></p>
 </blockquote>
 <h1 id="releases">Release and upgrade notes</h1>
+<h2 id="version-031">Position entry, exposure and planning in 0.3.1</h2>
+<ul>
+<li><strong>Positions</strong> shows the exchange and trading currency when choosing a listing
+  and can suggest a price source. When correcting a trade, the editor identifies
+  the holding and account and keeps your entries if validation fails. See <a href="../positions/">Positions</a>.</li>
+<li><strong>Overview</strong> opens on Allocation by default. Allocation and Performance charts
+  have a fullscreen control. <strong>Rebalance → Invest in a category</strong> previews how
+  an investment from outside the portfolio or from a tracked cash account would
+  change the selected category. See <a href="../rebalance/#invest-in-a-saved-category">category investment planning</a>.</li>
+<li><strong>Overview → Allocation</strong> can show a subcategory’s investments in its parent
+  chart. Select an investment to open its subcategory, then select it again to
+  open the holding. Choose which subcategories expand in <strong>Rebalance → Targets
+  → Manage categories → Edit categories</strong>. See <a href="../allocation/#overview">allocation charts</a>.</li>
+<li><strong>Exposure → Assets → Filters → Companies only</strong> shows direct shares and
+  holdings through funds together. Search for a company and inspect the positions
+  contributing to its total. See <a href="../exposure/">Exposure and ETFs</a>.</li>
+<li><strong>Rebalance → Targets</strong> shows which targets the plan uses. A blocked plan can
+  open the split that needs repair. Under <strong>Taxes</strong>, choose <strong>Review inputs</strong>
+  on a fund/account row to inspect the evidence behind that estimate. See
+  <a href="../rebalance/">Rebalance</a> and <a href="../taxes/">Vorabpauschale estimates</a>.</li>
+</ul>
+<h3 id="upgrade-031">Upgrade from 0.3.0</h3>
+<p>Save any open edits, then <a href="../storage/#backup">back up your workspace</a>. If you installed v0.3.0 with Windows Setup, <strong>App menu → Help → Check
+for updates</strong> offers <strong>Download update</strong>. Once the download is verified, choose
+<strong>Exit and update</strong> to open Setup. For portable installs, Ubuntu or macOS,
+follow the <a href="../install/#update">platform update steps</a>. Reopen the same workspace
+and check the version, holdings and targets.</p>
 <h2 id="version-030">Version 0.3.0</h2>
 <h3 id="portfolio-workflows-and-performance">Portfolio workflows and performance</h3>
 <ul>
