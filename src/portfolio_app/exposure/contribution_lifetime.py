@@ -37,7 +37,7 @@ def _purchase_history_issue(events):
     return ''
 
 
-def _from_purchases(source, events, end, daily, market, saved_price):
+def _from_purchases(source, events, end, daily, market):
     buys = [e for e in events if e.kind == 'buy']
     if not buys:
         return Lifetime(Estimate(0., date.fromisoformat(events[0].date), end), 0.)
@@ -64,9 +64,7 @@ def _from_purchases(source, events, end, daily, market, saved_price):
                 cost = paid * fraction
             costs.append(cost)
         if direct:
-            close = saved_price(source.position, day) if saved_price else None
-            if close is None:
-                close = market.price(source.listing, day)
+            close = market.price(source.listing, day)
             if close is None or paid is None or event.date in splits:
                 return Lifetime(None, None, 'Needs comparable trade amounts, FX and closes for every direct trade.')
             difference = float(event.quantity) * close - paid
@@ -100,5 +98,5 @@ def since_first_purchase(sources, books, end, market, *, saved_price=None):
         daily = estimate_contribution(eligible, books, start, end, market, saved_price=saved_price).by_position
         for source in eligible:
             position = source.position
-            results[position] = _from_purchases(source, events[position], end, daily[position], market, saved_price)
+            results[position] = _from_purchases(source, events[position], end, daily[position], market)
     return results

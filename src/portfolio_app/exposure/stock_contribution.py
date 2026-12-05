@@ -65,12 +65,23 @@ def estimate_contribution(sources, books, start, end, market, *, saved_price=Non
     """Market callbacks supply as-traded opening prices and dividend-adjusted return factors in report currency."""
     days = [start + timedelta(days=n) for n in range((end - start).days + 1)]
     timeline = SecurityTimeline(books)
-    resets = {book.position_id: {date.fromisoformat(event.date) for event in selected_events(book)
-                                if event.kind in ('opening', 'checkpoint', 'note')} for book in books}
+    from portfolio_app.performance.personal_performance import confirmed_empty_before
+    resets, confirmed_starts = {}, {}
+    selected = {s.position for s in sources}
+    for book in books:
+        if book.position_id not in selected:
+            continue
+        events = selected_events(book)
+        resets[book.position_id] = {date.fromisoformat(e.date) for e in events
+                                    if e.kind in ('opening', 'checkpoint', 'note')}
+        if confirmed_empty_before(book, start.isoformat(), events=events):
+            confirmed_starts[book.position_id] = date.fromisoformat(events[0].date)
     dates = {s.position: sorted(s.weights) for s in sources if s.weights is not None}
     channels = [[s for s in sources if s.weights is None], [s for s in sources if s.weights is not None]]
 
     def amount(source, opening, closing, balances):
+        if opening < confirmed_starts.get(source.position, date.min):
+            return 0.
         balance = balances.get(source.position)
         known_balance = balance and balance.boundary and not balance.has_issues and closing not in resets.get(source.position, ())
         if known_balance and not balance.quantity:
@@ -86,7 +97,8 @@ def estimate_contribution(sources, books, start, end, market, *, saved_price=Non
             if change is None:
                 return None
             movements.append(weight.fraction * change)
-        price = saved_price(source.position, opening) if saved_price else None
+        # Direct opening values and returns must refer to the same listing and FX marks.
+        price = saved_price(source.position, opening) if saved_price and source.weights is not None else None
         if price is None:
             price = market.price(source.listing, opening)
         if price is None or not isfinite(price) or price <= 0:

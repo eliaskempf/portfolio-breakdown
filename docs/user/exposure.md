@@ -272,8 +272,10 @@ Each daily estimate multiplies the opening value of the selected position by
 the stock’s weight and its dividend- and split-adjusted return in the reporting
 currency. Direct shares have a weight of 100%. Applied, dated security balances
 determine the shares held at each close. Buys and sales change exposure on
-subsequent days. Opening values use dated position prices and FX when available,
-with historical market closes as a fallback. A merged company can include
+subsequent days. Direct shares use the same listing's as-traded close and adjusted return.
+For ETF opening values the app prefers a dated position price and falls back
+to the fund's historical close. Dated currency conversions use saved closing
+rates when available, with historical market FX as a fallback. A merged company can include
 several securities, each with its own return.
 
 The selection includes direct shares and enabled physical equity ETFs. Source
@@ -296,8 +298,10 @@ quantities before a historical contribution can be estimated.
 purchase cost** for the selected sources. This view needs a dated history
 starting at zero, with each buy and sale recorded. A nonzero opening snapshot
 alone cannot establish what happened before it. If a source lacks history, its
-lifetime gain and the combined lifetime gain are unavailable. Other covered
-sources keep their own results.
+lifetime gain and the combined lifetime gain are unavailable. A labeled subtotal shows gains from sources with complete purchase histories
+and uses the costs of those same sources for its percentage. On shorter ranges
+a subtotal requires identical covered dates. When dates differ, the view lists
+the sources individually.
 
 Recurring purchases increase the share count from the purchase-day close.
 For lifetime direct gain the app also includes the difference between each

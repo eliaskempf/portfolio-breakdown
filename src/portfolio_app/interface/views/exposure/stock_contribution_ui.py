@@ -72,7 +72,6 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
             if start >= end:
                 st.caption('This period has no completed close-to-close interval yet.')
                 return
-        market = ContributionMarket(directory, currency, demo=demo, start=start)
         archive = cached_input('contribution_archive', str(directory.resolve()), ContributionArchive, immutable=True)
         sources = contribution_sources(asset, selected, holdings, funds, start, end, archive=archive,
                                        companies=companies, identities=identities)
@@ -84,7 +83,9 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
             st.caption('Unavailable · Applied, dated holding quantities are needed for this estimate.')
             return
         selected_books = {s.position: books[s.position] for s in sources if s.position in books}
-        saved_price = saved_opening_prices(selected_books, observation_snapshot(directory)[0], currency)
+        observations, _ = observation_snapshot(directory)
+        market = ContributionMarket(directory, currency, demo=demo, start=start, observations=observations)
+        saved_price = saved_opening_prices(selected_books, observations, currency)
         if lifetime:
             from portfolio_app.exposure.contribution_lifetime import since_first_purchase
             estimates = since_first_purchase(sources, journal.securities, end, market, saved_price=saved_price)
@@ -96,86 +97,123 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
         st.caption(f'Estimate unavailable · {exc}')
         return
 
+    _render_period(result, sources, selected, missing, start, end, market.notes)
+
+
+def _covered_period_subtotal(estimates):
+    from math import fsum
+    from portfolio_app.exposure.stock_contribution import Estimate
+    if not estimates:
+        return None
+    first = estimates[0]
+    if any((e.start, e.end) != (first.start, first.end) for e in estimates):
+        return None
+    return Estimate(fsum(e.amount for e in estimates), first.start, first.end)
+
+
+def _render_period(result, sources, selected, missing, start, end, market_notes):
     combined = result.combined
-    partial = not combined or combined.start > start or combined.end < end
+    covered = [e for e in result.by_position.values() if e is not None]
+    shown = combined or _covered_period_subtotal(covered)
+    show_sources = not combined and bool(covered)
     with st.container(key='stock_contribution_result'):
-        st.metric('Estimated contribution to wealth', money(combined.amount, signed=True) if combined else 'Unavailable',
+        label = 'Contribution from covered sources' if show_sources and shown else 'Estimated contribution to wealth'
+        st.metric(label, money(shown.amount, signed=True) if shown else 'Unavailable',
                   help='Direct shares plus eligible ETF holdings over the same covered dates. '
                        'The estimate uses opening exposure and daily stock returns including dividends and currency movements.')
         if combined:
+            partial = combined.start > start or combined.end < end
             st.caption(('Partial period · ' if partial else '') + _dates(combined))
+        elif shown:
+            st.caption(f'{len(covered)} of {len(sources)} sources · {_dates(shown)}')
+        elif covered:
+            st.caption('Source estimates cover different dates. Each amount appears with its own period below.')
         else:
-            st.caption('No shared covered period. Available estimates appear below.')
+            st.caption('No shared covered period.')
 
-    channel_rows = []
-    for i, (label, channel) in enumerate((('Direct shares', result.direct), ('ETF-derived', result.etf))):
-        amount = result.common_split[i] if combined else channel.amount if channel else None
-        note = ''
-        if not any((source.weights is None) == (i == 0) for source in sources):
-            note = 'No selected source'
-        elif not combined and channel:
-            note = _dates(channel)
-        channel_rows.append((label, amount, note))
-    _render_split(channel_rows, comparable=bool(combined))
+    if combined:
+        channel_rows = []
+        for i, label in enumerate(('Direct shares', 'ETF-derived')):
+            has_source = any((s.weights is None) == (i == 0) for s in sources)
+            channel_rows.append((label, result.common_split[i], '' if has_source else 'No selected source'))
+        _render_split(channel_rows, comparable=True)
 
+    rows = []
+    names = selected.set_index('position_id')
+    for source in sources:
+        estimate = result.by_position[source.position]
+        detail = _dates(estimate)
+        if source.position in missing:
+            detail = 'Missing dated quantity history'
+        elif not estimate and source.weights:
+            detail = f'Latest fund holdings {max(source.weights):%d %b %Y} · No covered interval'
+        position = names.loc[source.position]
+        rows.append({'Position': position['name'], 'Source': 'Direct' if source.weights is None else 'ETF',
+                     'Covered period': detail,
+                     'Estimate': money(estimate.amount, signed=True) if estimate else 'Unavailable'})
+    if show_sources:
+        st.dataframe(rows, hide_index=True, width='stretch')
     with st.popover('Coverage by source'):
         st.caption(f'Requested period · {start:%d %b %Y} – {end:%d %b %Y}')
-        rows = []
-        names = selected.set_index('position_id')
-        for source in sources:
-            estimate = result.by_position[source.position]
-            detail = _dates(estimate)
-            if source.position in missing:
-                detail = 'Missing dated quantity history'
-            elif not estimate and source.weights:
-                detail = f'Latest fund holdings {max(source.weights):%d %b %Y} · No covered interval'
-            position = names.loc[source.position]
-            rows.append({'Position': position['name'], 'Source': 'Direct' if source.weights is None else 'ETF',
-                         'Covered period': detail,
-                         'Estimate': money(estimate.amount, signed=True) if estimate else 'Unavailable'})
-        st.dataframe(rows, hide_index=True, width='stretch')
-        if combined:
-            for label, estimate in (('Direct shares', result.direct), ('ETF-derived', result.etf)):
-                if estimate and (estimate.start, estimate.end) != (combined.start, combined.end):
-                    st.caption(f'{label} · {money(estimate.amount, signed=True)} · {_dates(estimate)}')
-        if market.notes:
-            st.caption(' '.join(sorted(market.notes)))
+        if not show_sources:
+            st.dataframe(rows, hide_index=True, width='stretch')
+        for direct, label, estimate in ((True, 'Direct shares', result.direct), (False, 'ETF-derived', result.etf)):
+            has_sources = any((s.weights is None) == direct for s in sources)
+            if estimate and has_sources and (not combined or (estimate.start, estimate.end) != (combined.start, combined.end)):
+                st.caption(f'{label} · {money(estimate.amount, signed=True)} · {_dates(estimate)}')
+        if market_notes:
+            st.caption(' '.join(sorted(market_notes)))
         st.caption('Direct shares and enabled physical equity ETFs. Trades change the next day’s exposure. '
                    'Fund weights are carried forward for up to 31 days. Figures exclude fees and taxes.')
 
 
 def _render_lifetime(estimates, sources, selected, end):
     from portfolio_app.exposure.contribution_lifetime import total_lifetime
-    total = total_lifetime(list(estimates.values()), end)
+    covered = [result for result in estimates.values() if result.gain is not None]
+    incomplete = len(covered) < len(estimates)
+    show_sources = incomplete and bool(covered)
+    total = total_lifetime(covered, end)
     gain, percentage = st.columns(2)
-    gain.metric('Estimated gain since first purchase', money(total.gain.amount, signed=True) if total.gain else 'Unavailable')
+    gain_label = 'Lifetime gain from covered sources' if show_sources else 'Estimated gain since first purchase'
+    gain.metric(gain_label, money(total.gain.amount, signed=True) if total.gain else 'Unavailable')
     rate = total.return_on_cost
-    percentage.metric('Return on purchase cost', f'{rate:+.2%}' if rate is not None else 'Unavailable',
-                      help='Estimated gain divided by all gross purchases attributed to this stock. Sales do not reduce that cost.')
+    percentage.metric('Return on covered purchase cost' if show_sources else 'Return on purchase cost',
+                      f'{rate:+.2%}' if rate is not None else 'Unavailable',
+                      help='Estimated gain divided by all gross purchases attributed to this stock for the displayed sources.')
     if total.gain:
+        count = f'{len(covered)} of {len(sources)} sources · ' if incomplete else ''
         cost = ' · Attributed purchase cost ' + money(total.cost) if total.cost is not None else ''
-        st.caption(_dates(total.gain) + cost)
+        st.caption(count + _dates(total.gain) + cost)
     else:
         st.caption('Lifetime history is incomplete. See coverage by source for the missing evidence.')
+    if not incomplete:
+        rows = []
+        for direct, label in ((True, 'Direct shares'), (False, 'ETF-derived')):
+            members = [estimates[s.position] for s in sources if (s.weights is None) == direct]
+            result = total_lifetime(members, end)
+            amount = result.gain.amount if result.gain else 0.
+            note = '' if members else 'No selected source'
+            if result.return_on_cost is not None:
+                note = f'{result.return_on_cost:+.2%} on {money(result.cost)} purchased'
+            rows.append((label, amount, note))
+        _render_split(rows, comparable=True)
+
+    names = selected.set_index('position_id')['name']
     rows = []
-    for direct, label in ((True, 'Direct shares'), (False, 'ETF-derived')):
-        members = [estimates[s.position] for s in sources if (s.weights is None) == direct]
-        result = total_lifetime(members, end)
-        amount = result.gain.amount if result.gain else None if members else 0.
-        note = 'No selected source' if not members else ''
-        if result.return_on_cost is not None:
-            note = f'{result.return_on_cost:+.2%} on {money(result.cost)} purchased'
-        rows.append((label, amount, note))
-    _render_split(rows, comparable=bool(total.gain))
+    for source in sources:
+        result = estimates[source.position]
+        period = _dates(result.gain) if result.gain else result.reason
+        rows.append({'Position': names.loc[source.position], 'Source': 'Direct' if source.weights is None else 'ETF',
+                     'Covered period': period, 'Gain': money(result.gain.amount, signed=True) if result.gain else 'Unavailable'})
+    if show_sources:
+        st.dataframe(rows, hide_index=True, width='stretch')
     with st.popover('Coverage by source'):
-        names = selected.set_index('position_id')['name']
+        if not show_sources:
+            st.dataframe(rows, hide_index=True, width='stretch')
         for source in sources:
             result = estimates[source.position]
-            st.markdown('**' + str(names.loc[source.position]) + '**')
-            if result.gain:
-                st.write(f'{money(result.gain.amount, signed=True)} · {_dates(result.gain)}')
-            if result.reason:
-                st.caption(result.reason)
+            if result.gain and result.reason:
+                st.caption(f'{names.loc[source.position]} · {result.reason}')
         st.caption('Direct gain includes trade-price differences from the close. ETF gain starts at the purchase-day close. '
                    'Each fund purchase uses the stock weight on that date. Fund rebalancing adds no investor purchase cost. '
                    'All figures are gross of fees and taxes.')

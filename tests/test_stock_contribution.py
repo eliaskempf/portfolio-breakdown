@@ -164,7 +164,7 @@ def test_reviewed_company_keeps_archived_share_identity_after_provider_key_chang
     linked = replace(fund, constituents=fund.constituents.assign(constituent_id='new-id', analysis_asset_id='issuer',
                                                                  analysis_asset_name='Invented company'))
     source, = contribution_sources('issuer', held, held, [linked], DAY, DAY+timedelta(days=3))
-    assert source.weights[DAY] == (Weight('BBB', .4),)
+    assert source.weights[DAY] == (Weight('isin:ZZ0000000002', .4),)
 
 
 def test_since_purchase_uses_recurring_buys_actual_fills_and_dated_etf_weights():

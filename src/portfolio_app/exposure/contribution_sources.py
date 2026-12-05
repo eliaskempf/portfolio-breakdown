@@ -35,16 +35,22 @@ class ContributionArchive:
         self._frames = OrderedDict()
         self._manifests = OrderedDict()
 
-    def manifest(self, path):
+    def manifest(self, path, expected_revision):
         # Parse only a byte-for-byte identical revision once.
         content = path.read_bytes()
         previous = self._manifests.get(path)
         if previous is None or previous[0] != content:
-            previous = (content, yaml.safe_load(content))
+            try:
+                document = yaml.safe_load(content)
+            except yaml.YAMLError as exc:
+                raise DataError('Invalid ETF manifest for historical holdings.') from exc
+            previous = (content, document, sha256(content).hexdigest())
             self._manifests[path] = previous
         self._manifests.move_to_end(path)
         if len(self._manifests) > 8:
             self._manifests.popitem(last=False)
+        if expected_revision and previous[2] != expected_revision:
+            raise DataError('Fund holdings changed. Reopen Exposure to use the latest breakdown.')
         return previous[1]
 
     def frame(self, path, digest):
@@ -57,8 +63,13 @@ class ContributionArchive:
         if digest in self._frames:
             self._frames.move_to_end(digest)
             return self._frames[digest][0]
-        frame = pd.read_csv(BytesIO(content), usecols=_ARCHIVE_COLUMNS.__contains__, dtype=str, keep_default_na=False)
-        frame = validate_constituents(frame)
+        try:
+            frame = pd.read_csv(BytesIO(content), usecols=_ARCHIVE_COLUMNS.__contains__, dtype=str, keep_default_na=False)
+            frame = validate_constituents(frame)
+        except ValueError:
+            # Even a checksum-matching document can be malformed. Its date must
+            # interrupt any earlier weight until the next valid disclosure.
+            return None
         size = int(frame.memory_usage(deep=True).sum())
         if size <= self.budget:
             while self._size + size > self.budget:
@@ -72,7 +83,7 @@ def dated_weights(fund, start, end, project, archive):
     weights = {fund.as_of: project(fund.constituents) if physical_equity(fund) else None}
     if not fund.manifest_path:
         return weights
-    raw = archive.manifest(fund.manifest_path)
+    raw = archive.manifest(fund.manifest_path, fund.manifest_revision)
     if not isinstance(raw, dict) or raw.get('isin', '').upper() != fund.isin or str(raw.get('as_of')) != str(fund.as_of):
         raise DataError('Fund holdings changed. Reopen Exposure to use the latest breakdown.')
     history = raw.get('holdings_history', {})
@@ -130,20 +141,28 @@ def contribution_sources(asset, selected, holdings, funds, start, end, *, compan
                 isins.add(key)
             elif kind == 'instrument':
                 ids.add(key)
-    # Apply a current reviewed link to an archived row whose provider ID changed,
-    # only if the original security has one unambiguous analytical identity.
+    # A provider may rename its row or reuse its ID for a different security.
+    # Carry the stock's verified ISIN across dates and funds only when current
+    # snapshots agree on its analytical identity (including explicit separations).
+    def current_identity(item):
+        return text(item.get('analysis_asset_id')) or (
+            company(item['constituent_id'], item['isin']) if companies else resolve(item)[0])
+
     linked_isins = set()
     for fund in funds:
         rows = fund.constituents
-        if 'analysis_asset_id' in rows:
-            linked_isins.update(rows.loc[rows.analysis_asset_id.eq(asset), 'isin'])
+        candidates = rows.constituent_id.isin(ids) | rows['isin'].isin(isins) | rows.ticker.isin(tickers)
+        for column in ('analysis_asset_id', 'company_asset_id'):
+            if column in rows:
+                candidates |= rows[column].eq(asset)
+        for item in rows.loc[candidates & rows['isin'].ne('')].to_dict('records'):
+            if current_identity(item) == asset:
+                linked_isins.add(item['isin'])
     linked_isins.discard('')
     if linked_isins:
         for fund in funds:
             for item in fund.constituents.loc[fund.constituents['isin'].isin(linked_isins)].to_dict('records'):
-                identity = text(item.get('analysis_asset_id')) or (
-                    company(item['constituent_id'], item['isin']) if companies else resolve(item)[0])
-                if identity != asset:
+                if current_identity(item) != asset:
                     linked_isins.discard(item['isin'])
     isins.update(linked_isins)
     sources = []
@@ -178,19 +197,24 @@ def contribution_sources(asset, selected, holdings, funds, start, end, *, compan
                         continue
                     key, isin = item['constituent_id'], item['isin']
                     current_isin, link = current.get(key, ('', ''))
+                    if isin and current_isin and isin != current_isin and isin not in linked_isins:
+                        continue
+                    if isin and key in ids and member_isins and isin not in member_isins:
+                        continue
                     identity = link if current_isin == isin else ''
-                    if not identity and isin in linked_isins and key not in current:
+                    if not identity and isin in linked_isins:
                         identity = asset
                     if not identity:
                         identity = company(key, isin) if companies else resolve(item)[0]
                     if identity != asset:
                         continue
-                    symbol = listings.get(isin) or item['ticker']
-                    if not symbol and isin:
-                        symbol = next((r.ticker for r in catalog_search(isin)
-                                       if r.isin == isin and r.kind == 'EQUITY'), '')
-                    # ISIN resolution is deferred until a dated holding needs a return.
-                    weights.append(Weight(symbol or ('isin:' + isin if isin else ''), item['weight']))
+                    # A fund's local ticker can name another security on the price feed.
+                    # Known ISINs use the held listing, catalogue, or a deferred verified lookup.
+                    if isin and isin not in listings:
+                        listings[isin] = next((r.ticker for r in catalog_search(isin)
+                                               if r.isin == isin and r.kind == 'EQUITY'), 'isin:' + isin)
+                    symbol = listings[isin] if isin else item['ticker']
+                    weights.append(Weight(symbol, item['weight']))
                 if weights:
                     return tuple(weights)
                 # A nested fund or unidentified security can contain the stock.

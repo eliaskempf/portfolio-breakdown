@@ -197,7 +197,7 @@ def normalize_results(quotes: list[dict]) -> list[Instrument]:
     return list(results.values())
 
 
-def parse_isin_candidates(payload: str) -> list[str]:
+def parse_isin_candidates(payload: str, *, exact_stock_symbol: str = '') -> list[str]:
     """Read the suggestion endpoint's quoted fields without executing JavaScript."""
     quoted = r'"(?:[^"\\]|\\.)*"'
     rows = re.findall(r"new Array\((" + quoted + r"(?:\s*,\s*" + quoted + r")*)\)", payload)
@@ -209,13 +209,16 @@ def parse_isin_candidates(payload: str) -> list[str]:
             continue
         if len(fields) < 3 or fields[1] not in {"Stocks", "ETFs", "Funds"}:
             continue
-        for token in fields[2].split("|"):
+        tokens = fields[2].split("|")
+        if exact_stock_symbol and (fields[1] != 'Stocks' or tokens[0].strip().upper() != exact_stock_symbol.upper()):
+            continue
+        for token in tokens:
             if (isin := valid_isin(token)) and isin not in candidates:
                 candidates.append(isin)
     return candidates
 
 
-def lookup_isin_candidates(query: str) -> list[str]:
+def lookup_isin_candidates(query: str, *, exact_stock_symbol: str = '') -> list[str]:
     # Same public endpoint used by yfinance.get_isin, but with bounded requests
     # and explicit candidates instead of accepting its loose name fallback.
     url = "https://markets.businessinsider.com/ajax/SearchController_Suggest?" + urlencode({"max_results": 10, "query": query})
@@ -223,7 +226,7 @@ def lookup_isin_candidates(query: str) -> list[str]:
         payload = response.read(500_001)
     if len(payload) > 500_000:
         return []
-    return parse_isin_candidates(payload.decode("utf-8"))
+    return parse_isin_candidates(payload.decode("utf-8"), exact_stock_symbol=exact_stock_symbol)
 
 
 class InstrumentSearch:

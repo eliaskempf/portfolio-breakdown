@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
+from hashlib import sha256
 import math
 from pathlib import Path
 
@@ -36,6 +37,7 @@ class FundSnapshot:
     wkn: str = ''
     summaries: dict = field(default_factory=dict)
     basket: pd.DataFrame | None = None
+    manifest_revision: str = ''
 
 
 def snapshot_age_days(fund: FundSnapshot, today: date | None = None) -> int:
@@ -103,7 +105,8 @@ def _load_funds(directory, read_constituents):
     funds = []
     for manifest in sorted(directory.glob("*.yaml")):
         try:
-            raw = yaml.safe_load(manifest.read_text(encoding="utf-8"))
+            content = manifest.read_bytes()
+            raw = yaml.safe_load(content)
             frame = read_constituents(manifest.parent / raw["holdings_file"])
             fund = FundSnapshot(
                 fund_id=raw["fund_id"], name=raw["name"], isin=raw["isin"].upper(),
@@ -111,6 +114,7 @@ def _load_funds(directory, read_constituents):
                 as_of=date.fromisoformat(str(raw["as_of"])), source=raw["source"],
                 constituents=frame,
                 manifest_path=manifest,
+                manifest_revision=sha256(content).hexdigest(),
                 equity_fund=raw.get('equity_fund', False),
                 proxy_source=raw.get('proxy_source', ''), notes=raw.get('notes', ''),
                 **{key: raw.get(key, default) for key, default in {
