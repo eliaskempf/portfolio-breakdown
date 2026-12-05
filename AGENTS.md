@@ -346,7 +346,16 @@ used when handing work back to the user.
 ### Session cleanup
 
 Each session owns cleanup of the worktrees, processes and temporary files it
-creates. Cleanup is part of finishing a task, including a failed run or a handoff.
+creates. Run final cleanup when the task is complete or the user ends it.
+
+**Pause and resume.** When the user pauses a verification, keep its worktree,
+environment, exact candidate builds, inputs, partial results and logs needed
+to continue or diagnose a failure. Keep files whose role is uncertain.
+The same applies across days and handoffs.
+Record the last completed step, retained paths, any outstanding job IDs and
+the next step in the external handoff. For multi-day runs, keep irreplaceable
+checkpoints in a durable private location outside Git. On resume, verify the
+checkpoint before continuing. Elapsed time alone never authorizes deletion.
 
 - Use one identifiable scratch directory per task for test output, browser
   downloads, build products and any task-specific caches. Before a large build
