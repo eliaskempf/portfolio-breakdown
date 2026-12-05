@@ -44,9 +44,9 @@ def _dates(estimate):
 def render_stock_contribution(asset, selected, holdings, funds, directory, *, demo, companies, identities):
     key = f'stock_contribution_{companies}_{asset}'
     from portfolio_app.exposure.contribution_market import ContributionMarket, saved_opening_prices
-    from portfolio_app.exposure.contribution_sources import contribution_sources
+    from portfolio_app.exposure.contribution_sources import ContributionArchive, contribution_sources
     from portfolio_app.exposure.stock_contribution import estimate_contribution
-    from portfolio_app.interface.shared.input_cache import observation_snapshot
+    from portfolio_app.interface.shared.input_cache import cached_input, observation_snapshot
     from portfolio_app.ledger.account_journal import load_journal
     from portfolio_app.portfolio.holdings import DataError
     from portfolio_app.ledger.security_history import selected_events
@@ -73,7 +73,8 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
                 st.caption('This period has no completed close-to-close interval yet.')
                 return
         market = ContributionMarket(directory, currency, demo=demo, start=start)
-        sources = contribution_sources(asset, selected, holdings, funds, start, end,
+        archive = cached_input('contribution_archive', str(directory.resolve()), ContributionArchive, immutable=True)
+        sources = contribution_sources(asset, selected, holdings, funds, start, end, archive=archive,
                                        companies=companies, identities=identities)
         if not sources:
             st.caption('No eligible funded shares or physical equity ETFs in this selection.')

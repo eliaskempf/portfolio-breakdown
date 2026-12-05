@@ -1,4 +1,5 @@
 """Resolve a selected Exposure identity against dated whole-fund holdings."""
+from collections import OrderedDict
 from datetime import date
 from hashlib import sha256
 from io import BytesIO
@@ -19,11 +20,59 @@ def physical_equity(fund):
             and fund.breakdown_basis == 'holdings' and fund.replication in ('', 'physical'))
 
 
-def dated_weights(fund, start, end, project):
+# Other constituent metadata (country, duration, sector, etc.) is not consumed
+# by the historical stock projection or the common constituent validator.
+_ARCHIVE_COLUMNS = frozenset(('constituent_id', 'name', 'isin', 'ticker', 'weight', 'instrument_type',
+                              'analysis_asset_id', 'analysis_asset_name', 'company_asset_id'))
+
+
+class ContributionArchive:
+    """Bounded, session-owned cache of verified holding files, shared across stocks and periods."""
+
+    def __init__(self, budget=48 * 1024 * 1024):
+        self.budget = budget
+        self._size = 0
+        self._frames = OrderedDict()
+        self._manifests = OrderedDict()
+
+    def manifest(self, path):
+        # Parse only a byte-for-byte identical revision once.
+        content = path.read_bytes()
+        previous = self._manifests.get(path)
+        if previous is None or previous[0] != content:
+            previous = (content, yaml.safe_load(content))
+            self._manifests[path] = previous
+        self._manifests.move_to_end(path)
+        if len(self._manifests) > 8:
+            self._manifests.popitem(last=False)
+        return previous[1]
+
+    def frame(self, path, digest):
+        try:
+            content = path.read_bytes()
+        except FileNotFoundError:
+            return None
+        if sha256(content).hexdigest() != digest:
+            return None
+        if digest in self._frames:
+            self._frames.move_to_end(digest)
+            return self._frames[digest][0]
+        frame = pd.read_csv(BytesIO(content), usecols=_ARCHIVE_COLUMNS.__contains__, dtype=str, keep_default_na=False)
+        frame = validate_constituents(frame)
+        size = int(frame.memory_usage(deep=True).sum())
+        if size <= self.budget:
+            while self._size + size > self.budget:
+                self._size -= self._frames.popitem(last=False)[1][1]
+            self._frames[digest] = frame, size
+            self._size += size
+        return frame
+
+
+def dated_weights(fund, start, end, project, archive):
     weights = {fund.as_of: project(fund.constituents) if physical_equity(fund) else None}
     if not fund.manifest_path:
         return weights
-    raw = yaml.safe_load(fund.manifest_path.read_bytes())
+    raw = archive.manifest(fund.manifest_path)
     if not isinstance(raw, dict) or raw.get('isin', '').upper() != fund.isin or str(raw.get('as_of')) != str(fund.as_of):
         raise DataError('Fund holdings changed. Reopen Exposure to use the latest breakdown.')
     history = raw.get('holdings_history', {})
@@ -40,18 +89,15 @@ def dated_weights(fund, start, end, project):
             name = entry.get('file')
             if not isinstance(name, str) or Path(name).name != name:
                 raise DataError('Invalid historical fund holdings reference.')
-            try:
-                content = (fund.manifest_path.parent / name).read_bytes()
-            except FileNotFoundError:
-                continue
-            if sha256(content).hexdigest() == entry.get('sha256'):
-                frame = pd.read_csv(BytesIO(content), dtype=str, keep_default_na=False)
-                weights[stamp] = project(validate_constituents(frame))
+            frame = archive.frame(fund.manifest_path.parent / name, entry.get('sha256'))
+            if frame is not None:
+                weights[stamp] = project(frame)
     return weights
 
 
-def contribution_sources(asset, selected, holdings, funds, start, end, *, companies=False, identities=None):
+def contribution_sources(asset, selected, holdings, funds, start, end, *, companies=False, identities=None, archive=None):
     """Use the selected source scope, including funds that have since sold the stock."""
+    archive = archive if archive is not None else ContributionArchive()
     resolve = constituent_resolver(holdings)
     identities = identities or {}
 
@@ -154,6 +200,6 @@ def contribution_sources(asset, selected, holdings, funds, start, end, *, compan
                     return tuple(weights)
                 return None
 
-            histories[fund.isin] = dated_weights(fund, start, end, project)
+            histories[fund.isin] = dated_weights(fund, start, end, project, archive)
         sources.append(Source(position['position_id'], ticker, histories[fund.isin]))
     return sources
