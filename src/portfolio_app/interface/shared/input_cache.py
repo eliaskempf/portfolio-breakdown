@@ -3,7 +3,9 @@
     Cached values are copied so downstream analysis cannot change saved inputs.
 """
 from copy import deepcopy
+from hashlib import sha256
 from pathlib import Path
+import re
 
 import streamlit as st
 import yaml
@@ -102,9 +104,24 @@ def loaded_fund_sources():
     return saved[0] if saved is not None else None
 
 
+# Published CSV names include their content digest. Manual CSVs and manifests
+# can change in place without a distinguishable filesystem timestamp.
+_PUBLISHED_FUND_CSV = re.compile(r'-(?:holdings_file|basket_file)-\d{4}-\d{2}-\d{2}-[0-9a-f]{12}\.csv$')
+
+
+def _fund_stamp(path):
+    stamp = file_stamp(path)
+    if _PUBLISHED_FUND_CSV.search(path.name):
+        return stamp
+    try:
+        return (*stamp, sha256(path.read_bytes()).digest())
+    except FileNotFoundError:
+        return str(path.resolve()), None
+
+
 def fund_sources(directory):
     manifests = sorted((directory / 'etfs').glob('*.yaml'))
-    manifest_stamp = tuple(file_stamp(p) for p in manifests)
+    manifest_stamp = tuple(_fund_stamp(p) for p in manifests)
     def holdings_files():
         files = []
         for manifest in manifests:
@@ -119,4 +136,4 @@ def fund_sources(directory):
     except (OSError, ValueError, yaml.YAMLError):
         # Use the canonical loader's validation/error reporting.
         files = []
-    return str(directory.resolve()), manifest_stamp, tuple(file_stamp(p) for p in files)
+    return str(directory.resolve()), manifest_stamp, tuple(_fund_stamp(p) for p in files)

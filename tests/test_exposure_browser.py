@@ -2,7 +2,7 @@
 import json
 import yaml
 import pytest
-from browser_support import select_tab, settle
+from browser_support import select_tab, settle, show_asset_sources
 
 from test_ux_browser import ux_page as ux_page, playwright
 
@@ -35,6 +35,7 @@ def test_exposure_view_remains_selected_and_search_matches_its_scope(exposure_pa
     page.get_by_text('Companies only', exact=True).click()
     playwright.expect(companies).to_be_checked()
     page.keyboard.press('Escape')
+    playwright.expect(assets).to_be_checked()
     playwright.expect(page.get_by_text('Companies only · Funded ownership', exact=False)).to_be_visible()
     page.get_by_role('radio', name='Themes & sectors', exact=True).click()
     search = page.get_by_role('textbox', name='Search exposure', exact=True)
@@ -81,10 +82,11 @@ def test_company_search_by_ticker_keeps_direct_and_fund_sources(exposure_page):
         playwright.expect(source).to_contain_text(amount)
         playwright.expect(source).to_contain_text(share)
     row.get_by_role('button', name='Details for Invented Satellite').click()
-    dialog = page.get_by_role('dialog', name='Company sources')
+    dialog = page.get_by_role('dialog', name='Company details')
     playwright.expect(dialog.get_by_role('heading', name='Invented Satellite')).to_be_visible()
+    dialog.get_by_role('tab', name='Sources', exact=True).click()
     playwright.expect(dialog.get_by_test_id('stDataFrame').locator('canvas table tbody')).to_contain_text('ETF-derived')
-    dialog.get_by_role('button', name='Close company sources').click()
+    dialog.get_by_role('button', name='Close company details').click()
     playwright.expect(dialog).to_have_count(0)
     page.get_by_text('Company exposure by source', exact=True).click()
     sources = results.get_by_test_id('stDataFrame').last.locator('canvas table tbody')
@@ -97,7 +99,7 @@ def test_company_search_by_ticker_keeps_direct_and_fund_sources(exposure_page):
         playwright.expect(sources).to_contain_text('Direct')
         cells = row.locator('td').all_text_contents()
         assert cells[1] == '180.00'
-        assert cells[-2:] == ['80.00', '100.00']
+        assert cells[-3:] == ['80.00', '100.00', 'Details']
     playwright.expect(results.get_by_text('Company coverage & identity', exact=True)).to_have_count(0)
     playwright.expect(results.get_by_text('Holdings without a company breakdown', exact=True)).to_be_visible()
     page.get_by_role('button', name='Data & settings', exact=True).click()
@@ -126,11 +128,8 @@ def test_read_only_asset_dialog_reuses_parent_until_fund_evidence_changes(exposu
     row = table.locator('tr[data-position-id="c"]')
     panel = page.get_by_role('dialog')
     def open_details():
-        toggle = row.locator('[data-preview-toggle]')
-        if toggle.get_attribute('aria-expanded') != 'true':
-            toggle.click()
         row.get_by_role('button', name='Details for Invented Satellite').click()
-        panel.get_by_role('table', name='Exposure sources').wait_for()
+        show_asset_sources(panel)
         settle(page)
     def passes():
         return len((directory / 'full-runs.log').read_text().splitlines())
@@ -178,10 +177,10 @@ def test_assets_first_filters_breakdown_and_source_dialog(exposure_page):
     value_card.get_by_role('button', name='Show gain as amount', exact=True).press('Enter')
     playwright.expect(value_card.get_by_test_id('stMetricDelta')).to_contain_text('+€60.00')
     page.screenshot(path=str(directory / 'exposure.png'))
-    table.locator('tr[data-position-id="c"]').click()
-    page.get_by_role('button', name='Details for Invented Satellite', exact=True).click()
+    table.get_by_role('button', name='Details for Invented Satellite', exact=True).click()
     dialog = page.get_by_role('dialog')
     playwright.expect(dialog.get_by_role('heading', name='Invented Satellite', exact=True)).to_be_visible()
+    show_asset_sources(dialog)
     playwright.expect(dialog.get_by_text('Total exposure', exact=True)).to_be_visible()
     page.screenshot(path=str(directory / 'exposure-detail.png'))
     dialog.get_by_role('button', name='Close exposure details').click()
@@ -293,7 +292,7 @@ def test_sources_show_direct_and_each_etf_with_asset_relative_percentages(exposu
     sent.clear()
     # The DOM must expand in the click handler itself, without a server response.
     assert row.evaluate("""el => {
-        el.querySelector('[data-preview-toggle]').click();
+        el.querySelector('td.number').click();
         return !!el.nextElementSibling?.querySelector('.preview-panel');
     }""")
     preview = page.get_by_role('region', name='Sources for Invented Satellite', exact=True)
@@ -329,7 +328,7 @@ def test_sources_show_direct_and_each_etf_with_asset_relative_percentages(exposu
             const pctParent = el.children[pctIndex].getBoundingClientRect();
             const pctChild = panel.querySelector('.tree-share').getBoundingClientRect();
             const first = panel.querySelector('li').getBoundingClientRect();
-            const details = el.querySelector('.source-details').getBoundingClientRect();
+            const details = el.querySelector('[data-open-row]').getBoundingClientRect();
             const toggle = el.querySelector('[data-preview-toggle]').getBoundingClientRect();
             return {parent: parent.toJSON(), child: child.toJSON(), first: first.toJSON(), details: details.toJSON(), parentText: parentText.toJSON(), childText: childText.toJSON(), branch, pctParent: pctParent.toJSON(), pctChild: pctChild.toJSON(), decimals, toggle: toggle.toJSON()};
         }""")
@@ -339,7 +338,7 @@ def test_sources_show_direct_and_each_etf_with_asset_relative_percentages(exposu
         assert boxes['childText']['x'] - boxes['parentText']['x'] >= 19
         assert max(boxes['decimals']) - min(boxes['decimals']) < 1
         assert abs(boxes['pctParent']['right'] - boxes['pctChild']['right']) < 2
-        assert 0 < boxes['details']['x'] - boxes['toggle']['right'] <= 16
+        assert boxes['details']['x'] >= boxes['toggle']['right']
         assert boxes['details']['bottom'] <= boxes['parent']['bottom']
         assert abs(boxes['details']['y'] + boxes['details']['height']/2 - boxes['toggle']['y'] - boxes['toggle']['height']/2) < 2
     assert_tree_alignment()
@@ -352,8 +351,9 @@ def test_sources_show_direct_and_each_etf_with_asset_relative_percentages(exposu
     page.screenshot(path=str(directory / 'exposure-source-preview.png'))
     page.get_by_role('button', name='Hide sources for Invented Satellite', exact=True).click()
     playwright.expect(preview).to_have_count(0)
-    playwright.expect(row.get_by_role('button', name='Details for Invented Satellite', exact=True)).not_to_be_visible()
-    page.get_by_role('button', name='Show sources for Invented Satellite', exact=True).click()
+    playwright.expect(row.get_by_role('button', name='Details for Invented Satellite', exact=True)).to_be_visible()
+    playwright.expect(row.get_by_role('button', name='All sources', exact=False)).to_have_count(0)
+    row.get_by_text('3 positions', exact=True).click()
     playwright.expect(preview).to_be_visible()
     assert not sent, 'Expanding and collapsing must not send Streamlit rerun requests'
     page.get_by_role('button', name='Data & settings', exact=True).click()
@@ -369,6 +369,7 @@ def test_sources_show_direct_and_each_etf_with_asset_relative_percentages(exposu
     page.set_viewport_size({'width': 1440, 'height': 1000})
     row.get_by_role('button', name='Details for Invented Satellite', exact=True).click()
     dialog = page.get_by_role('dialog')
+    show_asset_sources(dialog)
     sources = dialog.get_by_role('table', name='Exposure sources', exact=True)
     playwright.expect(sources.locator('tbody tr')).to_have_count(3)
     playwright.expect(sources.get_by_role('columnheader', name='Position (EUR)', exact=True)).to_be_visible()
@@ -385,6 +386,7 @@ def test_sources_show_direct_and_each_etf_with_asset_relative_percentages(exposu
     dialog.get_by_role('button', name='Close exposure details').click()
     playwright.expect(preview).to_be_visible()
     row.get_by_role('button', name='Details for Invented Satellite', exact=True).click()
+    show_asset_sources(dialog)
     playwright.expect(sources).to_be_visible()
     dialog.get_by_role('button', name='Close exposure details').click()
     playwright.expect(dialog).to_have_count(0)
@@ -393,3 +395,99 @@ def test_sources_show_direct_and_each_etf_with_asset_relative_percentages(exposu
     page.get_by_role('textbox', name='Search exposure').press('Enter')
     playwright.expect(page.get_by_text('2 matching assets', exact=False)).to_be_visible()
     playwright.expect(preview).to_have_count(0)
+
+
+def test_stock_wealth_estimate_in_both_exposure_details(exposure_page):
+    from dataclasses import replace
+    from datetime import date, timedelta
+    from portfolio_app.ledger.account_journal import Journal, save_journal
+    from portfolio_app.ledger.history_commands import book_for
+    from portfolio_app.ledger.security_history import SecurityEvent
+    from portfolio_app.portfolio.positions import read_snapshot
+
+    page, directory = exposure_page
+    path = directory / 'holdings.csv'
+    lines = path.read_text().splitlines()
+    path.write_text('\n'.join([lines[0] + ',instrument_type', lines[1] + ',etf', lines[2] + ',etf',
+                               lines[3] + ',equity']) + '\n')
+    holdings = read_snapshot(path).holdings
+    start = date.today() - timedelta(days=20)
+    books = []
+    for _, row in holdings.iterrows():
+        event = SecurityEvent(row.position_id+'-opening', 'opening', str(start), quantity=str(row.shares))
+        books.append(replace(book_for(Journal(), row), records=(event,), active_ids=(event.id,)))
+    save_journal(directory, Journal(version=2, securities=tuple(books)), None)
+    manifest = directory / 'etfs/invented.yaml'
+    manifest.write_text(yaml.safe_dump(dict(yaml.safe_load(manifest.read_text()), equity_fund=True, as_of=str(start))))
+    page.reload()
+    select_tab(page, 'Exposure')
+    for companies in (False, True):
+        if companies:
+            page.get_by_role('button', name='Filters', exact=True).click()
+            page.get_by_text('Companies only', exact=True).click()
+            page.keyboard.press('Escape')
+        ranking = page.get_by_role('table', name='Company exposure' if companies else 'Exposure assets', exact=True)
+        name = ranking.get_by_role('button', name='Details for Invented Satellite', exact=True)
+        playwright.expect(name).to_have_text('Details')
+        row = name.locator('xpath=ancestor::tr')
+        playwright.expect(row.locator('td').last.get_by_role('button')).to_have_text('Details')
+        hint = page.locator('#exposure-details-hint:popover-open')
+        name.hover()
+        # A final scroll event may arrive after the browser scrolled the button into view.
+        name.evaluate("el=>el.closest('.scroll').dispatchEvent(new Event('scroll'))")
+        playwright.expect(hint).to_contain_text('holdings')
+        name.focus()
+        playwright.expect(name).to_have_accessible_description(hint.inner_text())
+        name.press('Escape')
+        playwright.expect(hint).to_have_count(0)
+        page.set_viewport_size({'width': 390, 'height': 850})
+        assert name.evaluate("""el => {
+            const edge = el.closest('.scroll').getBoundingClientRect().right;
+            const right = el.getBoundingClientRect().right;
+            return right <= window.innerWidth && edge - right >= 0 && edge - right < 24;
+        }""")
+        page.set_viewport_size({'width': 1440, 'height': 1000})
+        name.press('Enter')
+        dialog = page.get_by_role('dialog')
+        playwright.expect(dialog.get_by_role('tab', name='Contribution')).to_have_attribute('aria-selected', 'true')
+        close_box = dialog.get_by_role('button', name='Close', exact=True).bounding_box()
+        dialog_box = dialog.bounding_box()
+        assert close_box['x'] + close_box['width'] <= dialog_box['x'] + dialog_box['width']
+        playwright.expect(dialog.get_by_role('radio', name='All', exact=True)).to_be_checked()
+        from portfolio_app.performance.history_view import PERIODS
+        for option in PERIODS:
+            playwright.expect(dialog.get_by_text(option, exact=True)).to_be_visible()
+        dialog.get_by_text('1M', exact=True).click()
+        panel = dialog.get_by_role('tabpanel', name='Contribution')
+        playwright.expect(panel.get_by_test_id('stMetricValue')).to_contain_text('€')
+        split = panel.get_by_role('region', name='Contribution by source')
+        for label in ('Direct shares', 'ETF-derived'):
+            playwright.expect(split.locator('dl > div').filter(has_text=label)).to_contain_text('€')
+        playwright.expect(split.locator('.split-track')).to_have_count(1)
+        total = panel.get_by_test_id('stMetric').bounding_box()
+        channels = split.bounding_box()
+        assert channels['x'] >= total['x'] + total['width']
+        assert abs(channels['y'] - total['y']) < 5
+        page.set_viewport_size({'width': 390, 'height': 850})
+        assert panel.evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+        playwright.expect(split.locator('.split-track')).to_be_visible()
+        page.set_viewport_size({'width': 1440, 'height': 1000})
+        playwright.expect(dialog.get_by_text('Partial period', exact=False)).to_be_visible()
+        dialog.get_by_role('button', name='Coverage by source').click()
+        playwright.expect(dialog.get_by_text('Requested period', exact=False)).to_be_visible()
+        page.keyboard.press('Escape')
+        dialog.get_by_text('All', exact=True).click()
+        playwright.expect(panel.get_by_text('Lifetime history is incomplete.', exact=False)).to_be_visible()
+        playwright.expect(panel.get_by_text('Return on purchase cost', exact=False)).to_be_visible()
+        dialog.get_by_role('tab', name='Sources', exact=True).click()
+        source_panel = dialog.get_by_role('tabpanel', name='Sources')
+        if companies:
+            playwright.expect(source_panel.get_by_test_id('stDataFrame')).to_be_visible()
+        else:
+            playwright.expect(source_panel.get_by_role('table', name='Exposure sources')).to_contain_text('Invented Satellite')
+            playwright.expect(source_panel.get_by_text('Classifications', exact=True)).to_be_visible()
+        playwright.expect(split).to_have_count(0)
+        assert not page.get_by_test_id('stException').count()
+        page.keyboard.press('Escape')
+        playwright.expect(dialog).to_have_count(0)
+        playwright.expect(name).to_be_focused()

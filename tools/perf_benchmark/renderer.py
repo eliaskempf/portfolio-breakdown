@@ -818,15 +818,19 @@ def exercise_exposure(evaluate, trial, variant, *, themes=False, company_account
         first_event = event_count(trial)
         read("""
             const row = table().querySelector('tbody tr[data-position-id]');
-            const toggle = row.querySelector('[data-preview-toggle]');
-            if (toggle.getAttribute('aria-expanded') !== 'true') toggle.click();
             w.detailVisit = null;
             const start = w.performance.now();
-            row.querySelector('.source-details').click();
+            row.querySelector('[data-open-row]').click();
+            let requestedSources = false;
             let drawn = null;
             function frame() {
                 const elapsed = w.performance.now() - start;
                 const dialog = d.querySelector('[role="dialog"]');
+                const tab = dialog && [...dialog.querySelectorAll('[role=tab]')].find(t => t.textContent.trim() === 'Sources');
+                if (tab && !requestedSources && tab.getAttribute('aria-selected') !== 'true') {
+                    requestedSources = true;
+                    tab.click();
+                }
                 const hosts = dialog ? [...dialog.querySelectorAll('.stBidiComponent')] : [];
                 const selector = 'table[aria-label="Exposure sources"]';
                 const sources = hosts.map(h => h.querySelector(selector) || [h,...h.querySelectorAll('*')]

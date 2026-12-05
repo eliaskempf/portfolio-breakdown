@@ -1,6 +1,6 @@
 # Exposure and ETFs {#look-through}
 
-Use **Search exposure** in **Assets** to find a name, ticker or ISIN. Expand a row’s **Sources** to see how much comes from each holding. Search keeps the selected portfolio denominator. A fund with a saved breakdown also shows its constituents under **Position details → Details → ETF breakdown**.
+Use **Search exposure** in **Assets** to find a name, ticker or ISIN. Expand an asset row to see how much comes from each holding. Search keeps the selected portfolio denominator. A fund with a saved breakdown also shows its constituents under **Position details → Details → ETF breakdown**.
 
 ## Read direct and indirect exposure {#filters}
 
@@ -39,7 +39,7 @@ custom themes are not automatically assigned.
 
 With futures or leverage enabled, Exposure opens the same Assets table with
 **Market exposure** selected. Contributions from direct holdings, ETFs and
-futures proxies combine under the same company. Expand Sources to distinguish
+futures proxies combine under the same company. Expand the row to distinguish
 those channels; details retain proxy dates, methods and unresolved weights.
 Proxy composition is approximate, not a claim to own the index constituents.
 
@@ -204,7 +204,7 @@ limited to companies, choose **Exposure → Assets → Filters → Companies onl
 The table shows direct shares and fund contributions side by side. Suppose you own €300 in a
 company’s shares and €10,000 in a fund that invests 2% in the same company.
 Your total exposure to the company is €500.
-Expand **Sources** on the company row to see the two contributions. Source scope, individual
+Expand the company row to see the two contributions. Source scope, individual
 fund choices and company identity rules apply. Additional category exclusions
 remove source positions before look-through. Search by company name, or by a ticker
 or ISIN present in the holdings data, to narrow both the ranking and its source rows.
@@ -259,3 +259,66 @@ counting includes the full value in each matching label and percentages can tota
 more than 100%. Overlap uses bars rather than a pie/sunburst implying a partition.
 Coverage identifies value outside the selected labels. AI theme membership
 indicates a business role, not a measured percentage of company revenue from AI.
+
+## Estimate a stock’s contribution to wealth
+
+In **Exposure → Assets**, expand a stock or company row to see its contributing holdings.
+Select **Details** at the right edge of the row to open **Contribution**. The **Sources** tab
+contains the full list. Both actions are also available in **Companies only**. The period control uses the same calendar ranges as Performance: 1M, 3M, 6M, YTD, 1Y, 3Y, 5Y and All. It opens on **All**, showing gain since the first purchase and return on purchase cost.
+The combined amount and its direct-share and ETF-derived components cover the
+dates shown, through at most yesterday’s close. If that date is still open at a
+required stock or FX venue, All shows the last common completed date and includes
+purchases and sales through that date.
+
+Each daily estimate multiplies the opening value of the selected position by
+the stock’s weight and its dividend- and split-adjusted return in the reporting
+currency. Direct shares have a weight of 100%. Applied, dated security balances
+determine the shares held at each close. Buys and sales change exposure on
+subsequent days. Direct shares use the same listing's as-traded close and adjusted return.
+For ETF opening values the app prefers a dated position price and falls back
+to the fund's historical close. A saved closing FX rate carries across market closures.
+The app uses historical market FX when a saved rate does not cover the date. A merged company can include
+several securities, each with its own return. A split can appear on different dates in
+the ledger and the market history. The estimate reconciles the share counts when the
+records establish the same split. An unresolved difference interrupts coverage.
+
+An issuer’s local constituent ticker can name another company on the price feed.
+Live estimates require an identifiable market listing. For an ISIN-less row in a manual
+holdings CSV, an explicit `yahoo_ticker` can identify the intended listing.
+
+The selection includes direct shares and enabled physical equity ETFs. Source
+filters and **Show sold positions** affect which positions participate. Fund
+currency hedges, fees, tax, trading differences, leverage and futures proxies fall outside the
+estimate. ETF contributions describe part of the fund’s movement and are never
+added to portfolio, category or position gains.
+
+A holdings snapshot can support opening weights from its holdings date for up
+to 31 days, or until a newer snapshot takes effect. ETF refresh preserves the
+last published revision for each superseded date going forward. A legacy
+workspace starts with its active snapshot. A stock missing from a partial
+breakdown has unknown weight. Each amount uses its latest continuous covered
+interval. When coverage differs, the combined amount uses the overlap, and
+**Coverage by source** shows independently supported estimates. Missing inputs
+leave gaps. A portfolio with only current balances needs applied, dated holding
+quantities before a historical contribution can be estimated.
+
+**All** shows the estimated lifetime gain and **Return on
+purchase cost** for the selected sources. This view needs a dated history
+starting at zero, with each buy and sale recorded. A nonzero opening snapshot
+alone cannot establish what happened before it. If a source lacks history, its
+lifetime gain and the combined lifetime gain are unavailable. A labeled subtotal shows gains from sources with complete purchase histories
+and uses the costs of those same sources for its percentage. On shorter ranges
+a subtotal requires identical covered dates. When dates differ, the view lists
+the sources individually.
+
+Recurring purchases increase the share count from the purchase-day close.
+For lifetime direct gain the app also includes the difference between each
+execution and that day's close, including on sales. ETF gain uses the fund
+units held at each close and the stock weight then in effect. The app estimates
+attributed purchase cost by adding every gross direct purchase and the stock's
+share of every ETF purchase at its purchase-date weight. A €500 ETF purchase
+at a 4% weight adds €20 to that stock's purchase cost. Rebalancing changes
+subsequent exposure without adding investor purchase cost. Sales retain earlier
+gains and leave cumulative purchase cost intact. The percentage is cumulative
+estimated gain divided by attributed purchase cost, before fees and taxes.
+A missing or zero denominator leaves the percentage unavailable.

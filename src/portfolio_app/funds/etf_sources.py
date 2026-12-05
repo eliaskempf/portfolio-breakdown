@@ -85,6 +85,17 @@ def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, so
     if stamp < fund.as_of or stamp > (today or date.today()):
         raise DataError('Provider returned an older or future snapshot; keeping the previous holdings')
     manifest = fund.manifest_path
+    raw = yaml.safe_load(prior) if prior else {
+        'fund_id': fund.fund_id, 'name': fund.name, 'isin': fund.isin, 'tickers': list(fund.tickers),
+    }
+    if prior == b'' or not isinstance(raw, dict) or str(raw.get('isin', '')).upper() != fund.isin:
+        raise DataError('ETF configuration changed; reload before updating')
+    if prior is not None and (str(raw.get('as_of')) != fund.as_of.isoformat() or
+                              (fund.manifest_revision and sha256(prior).hexdigest() != fund.manifest_revision)):
+        raise DataError('ETF configuration changed; reload before updating')
+    # A same-date metadata refresh can republish the mounted frame. A manual CSV
+    # may have been corrected in place without changing its manifest.
+    mounted_file = manifest.parent / raw['holdings_file'] if prior and source is None and stamp == fund.as_of else None
     prior_ids = {r.isin: r.constituent_id for r in fund.constituents.itertuples() if r.isin}
     frame = frame.copy()
     frame['constituent_id'] = [prior_ids.get(r.isin, r.constituent_id) if r.isin else r.constituent_id for r in frame.itertuples()]
@@ -100,29 +111,53 @@ def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, so
                           breakdown_basis='proxy' if source.proxy_source else source.breakdown_basis,
                           summaries=source.summaries, wkn=source.wkn or fund.wkn,
                           tickers=tuple(dict.fromkeys((*fund.tickers, *source.tickers))))
-    raw = yaml.safe_load(prior) if prior else {
-        'fund_id': fund.fund_id, 'name': fund.name, 'isin': fund.isin, 'tickers': list(fund.tickers),
-    }
-    if raw['isin'].upper() != fund.isin:
-        raise DataError('ETF configuration changed; reload before updating')
     payloads = []
+    if prior and stamp > date.fromisoformat(str(raw['as_of'])):
+        # Keep the effective (possibly corrected) revision for each past holdings date.
+        # Orphaned CSVs alone cannot establish the fund or its replication method.
+        previous = manifest.parent / raw['holdings_file']
+        try:
+            content = previous.read_bytes() if previous.resolve().is_relative_to(manifest.parent.resolve()) else None
+        except FileNotFoundError:
+            content = None
+        entry = {'physical': False, 'equity': False}
+        if content is not None:
+            digest = sha256(content).hexdigest()
+            prefix = f'{manifest.stem}-holdings_file-{raw["as_of"]}-'
+            filename = f'{prefix}{digest[:12]}.csv'
+            # A damaged versioned file cannot establish the previous weights.
+            if previous.name == filename or not previous.name.startswith(prefix):
+                if previous.name != filename:
+                    payloads.append((manifest.parent / filename, content))
+                entry = dict(file=filename, sha256=digest,
+                             equity=bool(raw.get('equity_fund') or raw.get('asset_class') == 'equity'),
+                             physical=raw.get('breakdown_basis', 'holdings') == 'holdings' and
+                             not raw.get('proxy_source') and raw.get('replication', '') in ('', 'physical'))
+        raw.setdefault('holdings_history', {})[str(raw['as_of'])] = entry
     for key, table in [('holdings_file', frame), ('basket_file', basket)]:
         if table is None:
             raw.pop(key, None)
             continue
         csv = validate_constituents(table, allow_signed=key == 'basket_file').to_csv(
             index=False, lineterminator='\n').encode('utf-8')
-        filename = f'{manifest.stem}-{key}-{stamp}-{sha256(csv).hexdigest()[:12]}.csv'
+        revision = sha256(csv).hexdigest()
+        if key == 'holdings_file':
+            updated = replace(updated, holdings_revision=revision)
+        filename = f'{manifest.stem}-{key}-{stamp}-{revision[:12]}.csv'
         raw[key] = filename
         payloads.append((manifest.parent / filename, csv))
     raw.update(as_of=stamp.isoformat(), tickers=list(updated.tickers))
     for key in ('source', 'equity_fund', 'proxy_source', 'notes', 'provider', 'product_url', 'asset_class',
                 'replication', 'breakdown_basis', 'wkn', 'summaries'):
         raw[key] = getattr(updated, key)
-    payloads.append((manifest, yaml.safe_dump(raw, sort_keys=False).encode('utf-8')))
+    manifest_bytes = yaml.safe_dump(raw, sort_keys=False).encode('utf-8')
+    payloads.append((manifest, manifest_bytes))
     from portfolio_app.workspace.workspace_lock import workspace_lock
     with workspace_lock(manifest.parent.parent):
         manifest.parent.mkdir(parents=True, exist_ok=True)
+        if mounted_file is not None and fund.holdings_revision:
+            if not mounted_file.is_file() or sha256(mounted_file.read_bytes()).hexdigest() != fund.holdings_revision:
+                raise DataError('ETF holdings changed; reload before updating')
         staged = []
         try:
             for destination, payload in payloads:
@@ -140,7 +175,7 @@ def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, so
         finally:
             for path in staged:
                 path.unlink(missing_ok=True)
-    return updated
+    return replace(updated, manifest_revision=sha256(manifest_bytes).hexdigest())
 
 
 def record_aliases(fund: FundSnapshot, source: Source) -> FundSnapshot:

@@ -10,6 +10,8 @@ from portfolio_app.interface.shared.dialog_runtime import close_dialog_button, r
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+
+from portfolio_app.interface.views.exposure.stock_contribution_ui import render_stock_detail_views, stock_detail_heading
 from portfolio_app.interface.shared.charts import chart_config
 
 from portfolio_app.interface.shared.charts import style_figure
@@ -76,7 +78,22 @@ def render_ranked_exposure_chart(table, name_column):
     st.plotly_chart(chart_hover(figure), width='stretch', config=chart_config())
 
 
-def render_assets(exposures, selected, holdings, funds, classifications, *, query='', show_tickers=False, show_chart=False, complete=True, breakdown=False, context='exposure', footer='', load_geography, measure=None, equity=None, contribution_key, current_view=None):
+def _stock_detail(asset, rows, holdings, funds):
+    types = rows.get('instrument_type', pd.Series('', index=rows.index))
+    if (types.eq('equity') & rows.source_type.isin(('instrument', 'etf_constituent'))).any():
+        return True
+    if not (types.eq('etf') & rows.source_type.eq('etf_constituent')).any():
+        return False
+    # Unified market rows can carry the parent ETF's instrument type.
+    from portfolio_app.funds.constituents import fund_kind, interpret_constituent
+    from portfolio_app.funds.etf import constituent_records, constituent_resolver
+    resolve = constituent_resolver(holdings)
+    return any(interpret_constituent(item, fallback_kind=fund_kind(fund)).kind == 'equity'
+               and resolve(item)[0] == asset
+               for fund in funds for item in constituent_records(fund.constituents))
+
+
+def render_assets(exposures, selected, holdings, funds, classifications, *, query='', show_tickers=False, show_chart=False, complete=True, breakdown=False, context='exposure', footer='', load_geography, measure=None, equity=None, contribution_key, current_view=None, wealth_detail=None):
     default = 'labels' if any('labels' in item for item in classifications.values()) else 'sector'
     titles = {'labels': 'Themes', 'sector': 'Sector', 'geography': 'Geography'}
     taxonomy = st.selectbox('Asset classifications', list(titles), help='Inspect the classifications used to aggregate this asset’s exposure.', index=list(titles).index(default),
@@ -107,6 +124,8 @@ def render_assets(exposures, selected, holdings, funds, classifications, *, quer
     key = f'exposure_assets_{signature}'
     host_key = 'exposure_asset_dialog_host'
     def select(event):
+        tab_key = f"asset_detail_view_{event['id']}"
+        st.session_state[tab_key] = 'Contribution'
         st.session_state['exposure_asset_detail'] = event['id']
         st.session_state['exposure_asset_dialog_generation'] = st.session_state.get('exposure_asset_dialog_generation', 0) + 1
         if current_view and st.session_state.get('exposure_asset_dialog_host_ready'):
@@ -163,26 +182,34 @@ def render_assets(exposures, selected, holdings, funds, classifications, *, quer
                 st.rerun()
             drawn = True
             row = table.loc[table.asset_id.eq(asset)].iloc[0]
-            st.subheader(row.Asset)
-            st.caption('Unknown values remain unavailable; they are not treated as zero.') if pd.isna(row['Total']) else st.metric('Total exposure', money(row["Total"]), help='Combined direct and indirect exposure to this asset in the portfolio currency.')
-            geography = load_geography()
-            labels = geographic_labels(geography)
-            for name in taxonomy_names(labels):
-                st.write(f'{titles.get(name, name.replace("_", " ").title())}: {describe(labels, asset, name)}')
-            st.caption('Geography source: ' + geography.sources.get(asset, 'No local metadata'))
-            if reason := geography.reasons.get(asset):
-                st.caption(reason)
-            st.caption('Asset weight uses each source’s selected measure, including signed notional for futures in market exposure. The final percentage is that source’s share of this asset’s total.')
-            render_asset_sources(exposures, selected, asset, key=key, measure=measure)
+            stock_detail_heading(row.Asset)
             asset_rows = exposures.loc[exposures.asset_id.eq(asset)]
-            if 'method' in asset_rows:
-                provenance = asset_rows.loc[asset_rows.source_type.eq('future'), ['method', 'as_of', 'status']].drop_duplicates()
-                for row in provenance.fillna('').itertuples():
-                    st.caption(' · '.join(str(x) for x in (row.method, row.as_of, row.status) if x))
             source_positions = selected.loc[selected.position_id.isin(asset_rows.source_position_id)]
             relevant = {f.isin for position in source_positions.to_dict('records') if (f := matching_fund(position, funds)) is not None}
-            render_fund_details([f for f in funds if f.isin in relevant], source_positions, holdings=holdings,
-                                classifications=labels, show_tickers=show_tickers)
+            relevant_funds = [f for f in funds if f.isin in relevant]
+            def show_sources(active):
+                st.caption('Unknown values remain unavailable; they are not treated as zero.') if pd.isna(row['Total']) else st.metric('Total exposure', money(row["Total"]), help='Combined direct and indirect exposure to this asset in the portfolio currency.')
+                render_asset_sources(exposures, selected, asset, key=key, measure=measure)
+                if not active:
+                    return
+                geography = load_geography()
+                labels = geographic_labels(geography)
+                with st.expander('Classifications'):
+                    for name in taxonomy_names(labels):
+                        st.write(f'{titles.get(name, name.replace("_", " ").title())}: {describe(labels, asset, name)}')
+                    st.caption('Geography source: ' + geography.sources.get(asset, 'No local metadata'))
+                    if reason := geography.reasons.get(asset):
+                        st.caption(reason)
+                if 'method' in asset_rows:
+                    provenance = asset_rows.loc[asset_rows.source_type.eq('future'), ['method', 'as_of', 'status']].drop_duplicates()
+                    for item in provenance.fillna('').itertuples():
+                        st.caption(' · '.join(str(x) for x in (item.method, item.as_of, item.status) if x))
+                render_fund_details(relevant_funds, source_positions, holdings=holdings,
+                                    classifications=labels, show_tickers=show_tickers)
+
+            eligible = wealth_detail and _stock_detail(asset, asset_rows, holdings, relevant_funds)
+            render_stock_detail_views(asset, key=f'asset_detail_view_{asset}', sources=show_sources,
+                                     contribution=wealth_detail if eligible else None)
             close_dialog_button('Close exposure details', key='exposure_asset_detail_close')
         details()
 

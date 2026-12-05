@@ -3,6 +3,8 @@
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
+from hashlib import sha256
+from io import BytesIO
 import math
 from pathlib import Path
 
@@ -36,6 +38,8 @@ class FundSnapshot:
     wkn: str = ''
     summaries: dict = field(default_factory=dict)
     basket: pd.DataFrame | None = None
+    manifest_revision: str = ''
+    holdings_revision: str = ''
 
 
 def snapshot_age_days(fund: FundSnapshot, today: date | None = None) -> int:
@@ -66,9 +70,16 @@ def validate_constituents(frame: pd.DataFrame, *, allow_signed: bool = False) ->
     return result
 
 
-def _read_constituents(path: Path, *, allow_signed: bool = False) -> pd.DataFrame:
-    frame = pd.read_csv(path, dtype=str, keep_default_na=False)
+def _parse_constituents(path, content, *, allow_signed):
+    source = BytesIO(content)
+    source.name = path.name
+    frame = pd.read_csv(source, dtype=str, keep_default_na=False)
     return validate_constituents(frame, allow_signed=allow_signed)
+
+
+def _read_constituents(path: Path, *, allow_signed: bool = False) -> tuple[pd.DataFrame, str]:
+    content = path.read_bytes()
+    return _parse_constituents(path, content, allow_signed=allow_signed), sha256(content).hexdigest()
 
 
 class FundCatalog:
@@ -80,15 +91,18 @@ class FundCatalog:
     def load(self, directory: Path) -> list[FundSnapshot]:
         current = {}
 
-        def read(path: Path, *, allow_signed: bool = False) -> pd.DataFrame:
-            stat = path.stat()
-            key = (path.resolve(), allow_signed)
-            version = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
-            previous = current.get(key) or self._files.get(key)
-            if previous is None or previous[0] != version:
-                previous = (version, _read_constituents(path, allow_signed=allow_signed))
-            current[key] = previous
-            return previous[1].copy()
+        def read(path: Path, *, allow_signed: bool = False) -> tuple[pd.DataFrame, str]:
+            key = path.resolve(), allow_signed
+            if key not in current:
+                content = path.read_bytes()
+                revision = sha256(content).hexdigest()
+                previous = self._files.get(key)
+                if previous is None or previous[1] != revision:
+                    frame = _parse_constituents(path, content, allow_signed=allow_signed)
+                    previous = frame, revision
+                current[key] = previous
+            frame, revision = current[key]
+            return frame.copy(), revision
 
         funds = _load_funds(directory, read)
         self._files = current
@@ -103,21 +117,24 @@ def _load_funds(directory, read_constituents):
     funds = []
     for manifest in sorted(directory.glob("*.yaml")):
         try:
-            raw = yaml.safe_load(manifest.read_text(encoding="utf-8"))
-            frame = read_constituents(manifest.parent / raw["holdings_file"])
+            content = manifest.read_bytes()
+            raw = yaml.safe_load(content)
+            frame, holdings_revision = read_constituents(manifest.parent / raw["holdings_file"])
             fund = FundSnapshot(
                 fund_id=raw["fund_id"], name=raw["name"], isin=raw["isin"].upper(),
                 tickers=tuple(ticker.upper() for ticker in raw["tickers"]),
                 as_of=date.fromisoformat(str(raw["as_of"])), source=raw["source"],
                 constituents=frame,
                 manifest_path=manifest,
+                manifest_revision=sha256(content).hexdigest(),
+                holdings_revision=holdings_revision,
                 equity_fund=raw.get('equity_fund', False),
                 proxy_source=raw.get('proxy_source', ''), notes=raw.get('notes', ''),
                 **{key: raw.get(key, default) for key, default in {
                     'provider': '', 'product_url': '', 'asset_class': '', 'replication': '',
                     'breakdown_basis': 'holdings', 'wkn': '', 'summaries': {},
                 }.items()},
-                basket=read_constituents(manifest.parent / raw['basket_file'], allow_signed=True) if raw.get('basket_file') else None,
+                basket=read_constituents(manifest.parent / raw['basket_file'], allow_signed=True)[0] if raw.get('basket_file') else None,
             )
             if not fund.fund_id or not fund.name or len(fund.isin) != 12:
                 raise ValueError("Fund ID, name, and a 12-character ISIN are required")
