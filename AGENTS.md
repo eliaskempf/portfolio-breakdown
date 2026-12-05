@@ -342,3 +342,34 @@ the owning checkout before restarting a preview. Do not let independent sessions
 write to the same private portfolio directory; use independent sandbox copies
 when they need to mutate portfolio data. Report the worktree, branch and preview
 used when handing work back to the user.
+
+### Session cleanup
+
+Each session owns cleanup of the worktrees, processes and temporary files it
+creates. Cleanup is part of finishing a task, including a failed run or a handoff.
+
+- Use one identifiable scratch directory per task for test output, browser
+  downloads, build products and any task-specific caches. Before a large build
+  or audit, check free space on the filesystem that will hold its outputs
+  (`df -h PATH`). During repeated runs, remove superseded copies as soon as
+  the required evidence is secured.
+- Keep required release artifacts and receipts according to `docs/release-plan.md`.
+  Prefer a commit, checksum or durable artifact reference when it suffices.
+  Keep exact bytes when validation or recovery requires them. External notes
+  should explain how to find the evidence without duplicating whole environments
+  or downloads.
+- Before removing a worktree, check its branch or detached HEAD, staged and
+  unstaged changes, untracked and ignored files, and any process or session
+  using it. Preserve unique source changes on a branch or verify that a private
+  recovery copy outside Git restores them, including untracked files. Leave
+  private portfolio data, shared caches and other sessions' files alone.
+- Stop session-owned previews and workers once their work is done. Remove
+  disposable environments, fixtures and scratch outputs. From another checkout,
+  run `git worktree remove PATH` for each finished worktree. Verify removal
+  with `git worktree list` and check the scratch path. Avoid forced removal
+  and wildcard sweeps.
+- When work must stay live, record the path, owner, reason and cleanup trigger
+  in the external handoff. Confirm the receiving session accepts ownership
+  before transferring it. On resume, review retained paths and remove them
+  when the trigger is met. At closeout, report what remains and why. For a
+  large run, include its retained size (`du -sh PATH`) and free disk space.
