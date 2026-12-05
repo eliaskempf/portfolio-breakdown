@@ -212,7 +212,12 @@ class ContributionMarket:
             if saved is not None:
                 return float(saved)
         quote = self._quote(unit + self.target + '=X', day, fx=True)
-        return quote[0][0] if quote and quote[1] == self.target else None
+        if quote and quote[1] == self.target:
+            return quote[0][0]
+        inverse = self._quote(self.target + unit + '=X', day, fx=True)
+        if inverse and inverse[1] == unit and inverse[0][0] > 0:
+            return 1. / inverse[0][0]
+        return None
 
     def price(self, ticker, day):
         return self._converted(ticker, day, 0)

@@ -106,6 +106,7 @@ def test_adjusted_return_in_reporting_currency_uses_unadjusted_opening_value(tmp
     result = estimate_contribution([Source('stock', 'AAA')], [book('stock', 2)], DAY, end, market)
     assert result.direct.amount == result.combined.amount == pytest.approx(360 * (81 * .95 / (80 * .9) - 1))
     market.series['USDEUR=X'] = data('EUR', [(str(DAY), [.9, .9])])
+    market.series['EURUSD=X'] = (None, [])
     assert market.change('AAA', DAY, end) is None
 
 

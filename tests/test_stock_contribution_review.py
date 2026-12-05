@@ -100,3 +100,12 @@ def test_renamed_and_reused_provider_keys_follow_verified_security_across_funds(
     assert sources[0].weights[START] == ()
     assert sources[1].weights[START][0].listing == 'isin:'+a
     assert sources[1].weights[START+timedelta(days=1)] == ()
+
+
+def test_inverse_market_fx_fills_only_dates_with_eligible_exchange_evidence(tmp_path):
+    market = ContributionMarket(tmp_path, 'EUR')
+    market.series['TWDEUR=X'] = (None, [])
+    day = str(START)
+    market.series['EURTWD=X'] = (dict(currency='TWD', calendar='', prices={day: [35., 35.]}), [day])
+    assert market.fx('TWD', START) == pytest.approx(1/35)
+    assert market.fx('TWD', START+timedelta(days=1)) is None
