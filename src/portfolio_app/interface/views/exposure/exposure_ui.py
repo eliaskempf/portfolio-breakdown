@@ -85,7 +85,9 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
     if st.session_state.get('exposure_view') == 'Companies':
         st.session_state['exposure_view'] = 'Assets'
         st.session_state['exposure_companies_only'] = True
-    view = st.session_state.get('exposure_view') or 'Assets'
+    if not st.session_state.get('exposure_view'):
+        st.session_state['exposure_view'] = 'Assets'
+    view = st.session_state['exposure_view']
 
     with st.container(key='exposure_toolbar'):
         scope_col, search_col, breakdown_col, filter_col, settings_col = st.columns([2, 2, 1.4, 1, 1.4], vertical_alignment='bottom')
@@ -361,7 +363,7 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
         return valued
     effective_exposures = exposures
     saved_classifications = classifications
-    mode = results_area.segmented_control('Exposure view', ['Assets', 'Themes & sectors', 'Geography'], help='Choose the exposure analysis to display.', required=True, default=None if st.session_state.get('exposure_view') else 'Assets', key='exposure_view')
+    mode = results_area.segmented_control('Exposure view', ['Assets', 'Themes & sectors', 'Geography'], help='Choose the exposure analysis to display.', required=True, key='exposure_view')
     targets, performance = None, None
     if mode == 'Themes & sectors':
         if display_group is not None:
@@ -390,6 +392,17 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
     complete = missing == 0
     equity = result.denominator if unified else None
     display_exposures = effective_exposures if unified or not missing or companies_only else complete_exposures(effective_exposures, selected)
+    def wealth_detail(asset):
+        from portfolio_app.interface.views.exposure.stock_contribution_ui import render_stock_contribution
+        positions = selected
+        if companies_only and excluded_buckets:
+            positions = positions.loc[~positions.bucket_id.isin(excluded_buckets)]
+        if unified and leverage_context.settings.fund_factors:
+            factors = {f.position_id for f in leverage_context.settings.fund_factors}
+            positions = positions.loc[~positions.position_id.isin(factors)]
+        render_stock_contribution(asset, positions, holdings, expanded_funds, data_dir,
+                                  demo=demo, companies=companies_only, identities=identities)
+
     with results_area:
         if mode == 'Assets' and companies_only:
             def current_companies():
@@ -397,7 +410,7 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
             render_stock_exposure(selected, expanded_funds, data_dir, query=query, allocation=allocation,
                                   excluded_buckets=excluded_buckets, show_chart=show_chart, show_tickers=show_tickers,
                                   current_view=current_companies if current_view else None,
-                                  contribution_key=contribution_key, identities=identities)
+                                  contribution_key=contribution_key, identities=identities, wealth_detail=wealth_detail)
         elif mode == 'Geography':
             with st.container(key='tour_geography'):
                 render_geography(display_exposures, load_geography(), selected, contribution_key=contribution_key, complete=complete, query=query,
@@ -409,7 +422,7 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                 render_assets(display_exposures, selected, holdings, funds, saved_classifications,
                               query=query, show_tickers=show_tickers, show_chart=show_chart, complete=missing == 0,
                               breakdown=lookthrough, context=str(data_dir.resolve()) + measure, footer=match_note, load_geography=load_geography,
-                              measure=measure if unified else None, equity=equity, contribution_key=contribution_key, current_view=current_view)
+                              measure=measure if unified else None, equity=equity, contribution_key=contribution_key, current_view=current_view, wealth_detail=wealth_detail)
         else:
             render_theme_view(exposures, selected, holdings, classifications, names, dimensions, targets, performance,
                               total, all_missing, selected_total, show_tickers, performance_percent,

@@ -3,6 +3,8 @@ from hashlib import sha256
 
 import streamlit as st
 
+from portfolio_app.interface.views.exposure.stock_contribution_ui import render_stock_detail_views, stock_detail_heading
+
 from portfolio_app.exposure.exposure_tables import asset_search_mask
 from portfolio_app.exposure.exposure_workspace import analytical_signature
 from portfolio_app.exposure.stock_exposure import load_company_identities, stock_exposure
@@ -25,7 +27,7 @@ def _company_previews(sources, valued):
     return preview_facts(exposures, valued)
 
 
-def _render_ranking(companies, sources, facts, labels, list_key, current_view, show_tickers):
+def _render_ranking(companies, sources, facts, labels, list_key, current_view, show_tickers, wealth_detail):
     def pack():
         def count_label(company):
             more, *visible = facts['assets'][company]
@@ -61,6 +63,8 @@ def _render_ranking(companies, sources, facts, labels, list_key, current_view, s
         previews['assets'] = {company: facts['assets'][company] for company in rows.ids}
 
     def open_company(event):
+        tab_key = f"company_detail_view_{event['id']}"
+        st.session_state[tab_key] = 'Contribution'
         st.session_state['exposure_open_company'] = event['id']
 
     def draw():
@@ -71,18 +75,20 @@ def _render_ranking(companies, sources, facts, labels, list_key, current_view, s
                     previews=previews)
         company = st.session_state.pop('exposure_open_company', None)
         if company in rows.ids:
-            @st.dialog('Company sources', width='large')
+            @st.dialog('Company details', width='large')
             def details():
-                st.subheader(companies.loc[companies['Company ID'].eq(company), 'Company'].iloc[0])
-                render_company_sources(sources.loc[sources['Company ID'].eq(company)], labels)
-                close_dialog_button('Close company sources', key='exposure_company_sources_close')
+                stock_detail_heading(companies.loc[companies['Company ID'].eq(company), 'Company'].iloc[0])
+                render_stock_detail_views(company, key=f'company_detail_view_{company}',
+                    sources=lambda active: render_company_sources(sources.loc[sources['Company ID'].eq(company)], labels),
+                    contribution=wealth_detail)
+                close_dialog_button('Close company details', key='exposure_company_sources_close')
             details()
 
     render_view_fragment('exposure_company_list', draw, current=current_view)
 
 
 def render_stock_exposure(valued, funds, data_dir, *, query='', allocation=None, current_view=None,
-                          contribution_key=None, identities=None, excluded_buckets=(), show_chart=False, show_tickers=False):
+                          contribution_key=None, identities=None, excluded_buckets=(), show_chart=False, show_tickers=False, wealth_detail=None):
     labels = category_labels(allocation) if allocation else {}
     try:
         if identities is None:
@@ -117,7 +123,7 @@ def render_stock_exposure(valued, funds, data_dir, *, query='', allocation=None,
         st.info('No companies match this search.' if query else 'No identified companies in the selected holdings.')
     else:
         facts = cached_input('company_source_previews', key, lambda: _company_previews(result.sources, valued), immutable=True)
-        _render_ranking(companies, result.sources, facts, labels, (key, query.casefold(), show_tickers), current_view, show_tickers)
+        _render_ranking(companies, result.sources, facts, labels, (key, query.casefold(), show_tickers), current_view, show_tickers, wealth_detail)
         if show_chart:
             render_ranked_exposure_chart(companies, 'Company')
     if not companies.empty:
