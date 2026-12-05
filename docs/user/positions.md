@@ -268,8 +268,8 @@ and **Add starting balance** are under **Add earlier history**.
 **Import PDFs** accepts a batch of Consorsbank stock/ETF buy and sale statements
 for the selected position and account (up to 100 PDFs / 100 MB per batch,
 20 MB per file). Files are read locally; original PDFs are not stored in history
-or sent to a service. Ready statements are hidden by default; **Show ready
-statements** reveals them. Problems and statements needing review come first,
+or sent to a service. The preview shows every statement before saving. Clear **Show ready
+statements** to hide reconciled rows. Problems and statements needing review come first,
 with newest dates first within each group. Ready, review and excluded counts
 always describe the whole batch; hiding a ready statement does not exclude it.
 Select a table row to inspect its amounts or change **Include this transaction**. Identical imports and invalid statements cannot be included.

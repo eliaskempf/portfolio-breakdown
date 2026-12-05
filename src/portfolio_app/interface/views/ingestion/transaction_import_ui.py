@@ -112,7 +112,7 @@ def render_pdf_import(directory, row, book, journal, revision, snapshot, key):
     ready = [i for i in included if not needs_review(i)]
     st.caption(f'{len(ready)} ready · {len(pending)} to check · {len(files)-len(included)} excluded')
     passed = [i for i in included if status(i) == 'Ready']
-    show_ready = st.checkbox(f'Show ready statements ({len(passed)})', key=review_key+'show_ready') if passed else False
+    show_ready = st.checkbox(f'Show ready statements ({len(passed)})', value=True, key=review_key+'show_ready') if passed else False
     # Keep the displayed-row mapping independent of upload order. Changing this
     # mapping resets the table selection, so a decision never targets another PDF.
     ordered = sorted((i for i in range(len(drafts)) if show_ready or i not in passed),
