@@ -25,6 +25,8 @@ def scalar(value):
 
 
 def trigger(key):
+    if key.startswith(('planning_level_', 'planning_invest_level_')) and key.endswith(('_apply', '_batch', '_review', '_clear')):
+        return True
     return key in {'planning_calculate', 'rebalance_calculate', 'planning_invest_calculate', 'rebalance_category_calculate', 'strategic_invest_category'} or key.startswith('strategic_crumb_') or key.endswith(('_refresh', '_risk_calculate'))
 
 

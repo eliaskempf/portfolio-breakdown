@@ -66,6 +66,32 @@ def _route(values, targets, budget, lower, upper, margin):
     return bounded_projection(second.x[:n], int(spend), np.asarray(lower), np.asarray(upper))
 
 
+def trade_count_choices(frontiers, max_trades):
+    """Best invested amount, error and selected plans at each attainable trade count."""
+    states = {0: (0., 0., [])}
+    for frontier in frontiers:
+        updated = {}
+        for used, (invested, error, selected) in states.items():
+            for count, spend, gap, plan in frontier:
+                key = used + count
+                if key > max_trades:
+                    continue
+                candidate = (invested + spend, error + gap, selected + ([plan] if plan is not None else []))
+                if key not in updated or (-candidate[0], candidate[1]) < (-updated[key][0], updated[key][1]):
+                    updated[key] = candidate
+        states = updated
+    return states
+
+
+def combine_trade_candidates(frontiers, max_trades):
+    """Maximize invested money, then minimize error and trade count."""
+    states = trade_count_choices(frontiers, max_trades)
+    if not states:
+        raise RebalanceError('No plan fits the shared trade limit and purchase intent.')
+    _, (_, _, selected) = min(states.items(), key=lambda item: (-item[1][0], item[1][1], item[0]))
+    return selected
+
+
 def portfolio_contribution(valued: pd.DataFrame, config: Allocation, amount: float, *,
                            eligible_ids: list[str], minimum_purchase: float = .01,
                            buy_all: bool = False, no_new_positions: bool = False,
@@ -161,23 +187,8 @@ def portfolio_contribution(valued: pd.DataFrame, config: Allocation, amount: flo
             frontiers.append([(0, 0., 0., None), *[(p.trade_count, cash / 100 - p.unallocated_cash, p.target_rms**2, p) for p in plans]])
         else:
             frontiers.append([(p.trade_count, cash / 100 - p.unallocated_cash, p.target_rms**2, p) for p in plans])
-    # Dynamic program: most invested cash, then equal-per-bucket squared error.
-    states = {0: (0., 0., [])}
-    for frontier in frontiers:
-        updated = {}
-        for used, (invested, error, selected) in states.items():
-            for count, spend, gap, plan in frontier:
-                key = used + count
-                if key > max_trades:
-                    continue
-                candidate = (invested + spend, error + gap, selected + ([plan] if plan is not None else []))
-                if key not in updated or (-candidate[0], candidate[1]) < (-updated[key][0], updated[key][1]):
-                    updated[key] = candidate
-        states = updated
-    if not states:
-        raise RebalanceError('No plan fits the shared trade limit and purchase intent.')
-    best = min(states.items(), key=lambda item: (-item[1][0], item[1][1], item[0]))[1]
-    tables = [p.table for p in best[2]]
+    chosen = combine_trade_candidates(frontiers, max_trades)
+    tables = [p.table for p in chosen]
     trades = pd.concat(tables, ignore_index=True) if tables else pd.DataFrame(columns=['position_id', 'Trade'])
     after = valued.copy()
     delta = trades.set_index('position_id')['Trade'] if not trades.empty else pd.Series(dtype=float)

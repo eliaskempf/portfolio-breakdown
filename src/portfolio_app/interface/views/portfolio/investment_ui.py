@@ -9,7 +9,7 @@ from portfolio_app.interface.shared.input_cache import cached_input
 from portfolio_app.interface.shared.planning_ui import show_plan_error
 from portfolio_app.interface.views.portfolio.category_plan_ui import category_plan_options
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import render_trades, show_table
-from portfolio_app.portfolio.category_rebalancing import category_plan
+from portfolio_app.portfolio.category_rebalancing import category_plan, covered_members
 from portfolio_app.portfolio.rebalance_tables import portfolio_impact
 from portfolio_app.portfolio.rebalancing import RebalanceError, TargetSplitError, fixed_cash
 from portfolio_app.portfolio.strategic import bucket_positions, category_labels
@@ -40,6 +40,8 @@ def render_category_investment(capital, config, *, purchase_ids, accounts):
     if positions.empty:
         st.info('Add positions to this category before planning.')
         return
+    if purchase_ids is None:
+        purchase_ids = positions.position_id.tolist()
     if not (positions.position_id.isin(purchase_ids) & ~fixed_cash(positions)).any():
         st.info('This category has no investments available to buy.')
         return
@@ -47,7 +49,12 @@ def render_category_investment(capital, config, *, purchase_ids, accounts):
                                                purchase_ids=purchase_ids)
     if positions.empty:
         return
+    options['purchase_ids'] = tuple(sorted(set(purchase_ids).intersection(positions.position_id)))
+    covered = covered_members(positions, purchase_ids)
+    weight_scope = names[scope] if covered.all() else 'holdings covered by targets'
     whole_cap = bool(options['max_allocations']) and options['cap_scope'] == 'portfolio'
+    by_level = st.toggle('Plan by level', key='planning_invest_by_level',
+                         help='Review category budgets and choose how to distribute each one.')
     source = None if accounts else ''
     funding_status = None
     if whole_cap:
@@ -56,7 +63,7 @@ def render_category_investment(capital, config, *, purchase_ids, accounts):
             st.info('Whole-portfolio caps require a complete, positive capital valuation.')
             return
         options['portfolio_value'] = float(total)
-        if accounts:
+        if accounts and not by_level:
             source = funding_choice(accounts)
             funding_status = st.empty()
             if source is None:
@@ -65,6 +72,25 @@ def render_category_investment(capital, config, *, purchase_ids, accounts):
               'current_value_reporting', 'fixed_cash']
     signature = sha256((repr((config, scope, options, reporting_currency()))
                         + positions.filter(items=fields).to_json(double_precision=15)).encode()).hexdigest()
+    if by_level:
+        from portfolio_app.interface.views.portfolio.level_plan_ui import render_level_plan
+        if accounts:
+            source = funding_choice(accounts)
+            if source is None:
+                st.caption('Choose how to fund this contribution.')
+                return
+        if source and source in set(positions.position_id) and config.children(scope):
+            st.caption('Category budgets assume the available funding is used. Portfolio impact uses proposed purchases.')
+        if not covered.all():
+            separate = positions.loc[~covered, 'current_value_reporting'].sum(skipna=False)
+            st.caption(f'Separately managed capital · {money(separate)}')
+        level_options = {key: value for key, value in options.items()
+                         if key not in {'mode', 'amount', 'category_tolerance', 'portfolio_value'}}
+        level_options.update(macro_tolerance=options['category_tolerance'], investment_preview=True, funding=source or None)
+        funding_values = capital.loc[capital.position_id.eq(source), 'current_value_reporting'].tolist() if source else []
+        render_level_plan(positions, config, scope, amount, level_options, entry='invest', portfolio=capital,
+                          signature=(signature, source, tuple(funding_values)))
+        return
     if st.button('Calculate plan', key='planning_invest_calculate', type='primary',
                  disabled=whole_cap and source is None):
         st.session_state['planning_invest_request'] = signature
@@ -111,7 +137,7 @@ def render_category_investment(capital, config, *, purchase_ids, accounts):
     except RebalanceError as exc:
         if not source or isinstance(exc, TargetSplitError):
             with results:
-                show_plan_error(exc, config, informational=True)
+                show_plan_error(exc, config, informational=True, budget_key='planning_invest_by_level')
             return
         funding_status.warning(str(exc))
         source = None
@@ -119,7 +145,7 @@ def render_category_investment(capital, config, *, purchase_ids, accounts):
             plan = preview()
         except RebalanceError as original_error:
             with results:
-                show_plan_error(original_error, config, informational=True)
+                show_plan_error(original_error, config, informational=True, budget_key='planning_invest_by_level')
             return
         results.caption('Category preview · outside contribution assumed')
     invested = plan.new_money - plan.unallocated_cash
@@ -133,16 +159,21 @@ def render_category_investment(capital, config, *, purchase_ids, accounts):
             node = next(category for category in config.buckets if category.id == scope)
             target = f'{node.target:.1%} of {names.get(node.parent, "Portfolio")}' if node.target is not None else 'unspecified'
             st.caption(f'{node.name} · shared target {target}')
+        if not covered.all():
+            separate = positions.loc[~covered, 'current_value_reporting'].sum(skipna=False)
+            st.caption(f'Separately managed capital · {money(separate)}')
         weights = table[['Investment', 'Account', 'Current %', 'After %', 'Target %']]
         if config.children(scope):
             scoped_after = positions.assign(current_value_reporting=positions.position_id.map(
                 plan.table.set_index('position_id').After))
-            allocation = portfolio_impact(positions, scoped_after, config, parent=scope)
-            show_table(allocation.rename(columns={'Category': 'Category or investment'}), scope=names[scope])
+            participating = covered | positions.bucket_id.ne(scope)
+            allocation = portfolio_impact(positions.loc[participating], scoped_after.loc[participating], config, parent=scope)
+            show_table(allocation.rename(columns={'Category': 'Category or investment'}),
+                       scope=names[scope] if participating.all() else weight_scope)
             with st.expander('Investment weights'):
-                show_table(weights, scope=names[scope])
+                show_table(weights, scope=names[scope] if covered.all() else 'covered holdings in its parent')
         else:
-            show_table(weights, scope=names[scope])
+            show_table(weights, scope=weight_scope)
         for note in plan.priority_notes:
             st.caption(note)
     if impact.open and source is not None:
