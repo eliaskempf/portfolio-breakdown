@@ -208,8 +208,14 @@ class _ObservationIndex:
         return frozenset(reciprocal)
 
 
+def _existing_index(store):
+    # A running session can keep an index built before Streamlit reloaded this module.
+    return store if hasattr(store, 'closing_prices') else vars(store).get('index')
+
+
 def index_observations(store):
-    return store if isinstance(store, _ObservationIndex) else store.index
+    index = _existing_index(store)
+    return index if index is not None else store.index
 
 
 def from_dict(raw, *, previous=()):
@@ -358,7 +364,8 @@ def add_observation(store, observation):
 def rate(store, source, target, stamp, *, side=None):
     if source == target:
         return Decimal(1)
-    values = (store.fx.get(stamp, ()) if isinstance(store, _ObservationIndex) else
+    index = _existing_index(store)
+    values = (index.fx.get(stamp, ()) if index is not None else
               [o for o in active_observations(store) if o.kind == 'fx' and o.date == stamp])
     if side is not None:
         values = [o for o in values if o.side == side]
@@ -370,7 +377,7 @@ def rate(store, source, target, stamp, *, side=None):
 
 
 def lookup(store, kind, subject, stamp, *, side='close', boundary='', currency=None):
-    index = store if isinstance(store, _ObservationIndex) else vars(store).get('index')
+    index = _existing_index(store)
     if index is None:
         # A single manual correction or supplied valuation need not index the entire history.
         matches = [o for o in active_observations(store) if o.kind == kind and o.subject == subject
@@ -382,7 +389,7 @@ def lookup(store, kind, subject, stamp, *, side='close', boundary='', currency=N
         values = series.get(stamp, ()) if series is not None else ()
     else:
         values = index.values.get((kind, subject, stamp, side, boundary), ())
-    if isinstance(values, Observation):
+    if not isinstance(values, (list, tuple)):
         row = values
     elif len(values) == 1:
         row = values[0]
