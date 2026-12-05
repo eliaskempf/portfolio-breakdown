@@ -429,7 +429,10 @@ def test_stock_wealth_estimate_in_both_exposure_details(exposure_page):
         dialog = page.get_by_role('dialog')
         playwright.expect(dialog.get_by_text('Contribution period', exact=True)).to_have_count(0)
         dialog.get_by_role('tab', name='Contribution', exact=True).click()
-        dialog.get_by_text('30 days', exact=True).click()
+        from portfolio_app.performance.history_view import PERIODS
+        for option in PERIODS:
+            playwright.expect(dialog.get_by_text(option, exact=True)).to_be_visible()
+        dialog.get_by_text('1M', exact=True).click()
         panel = dialog.get_by_role('tabpanel', name='Contribution')
         playwright.expect(panel.get_by_test_id('stMetricValue')).to_contain_text('€')
         split = panel.get_by_role('region', name='Contribution by source')
@@ -440,7 +443,7 @@ def test_stock_wealth_estimate_in_both_exposure_details(exposure_page):
         dialog.get_by_role('button', name='Coverage by source').click()
         playwright.expect(dialog.get_by_text('Requested period', exact=False)).to_be_visible()
         page.keyboard.press('Escape')
-        dialog.get_by_text('Since first purchase', exact=True).click()
+        dialog.get_by_text('All', exact=True).click()
         playwright.expect(panel.get_by_text('Lifetime history is incomplete.', exact=False)).to_be_visible()
         playwright.expect(panel.get_by_text('Return on purchase cost', exact=True)).to_be_visible()
         dialog.get_by_role('tab', name='Sources', exact=True).click()

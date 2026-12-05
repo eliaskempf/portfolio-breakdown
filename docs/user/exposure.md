@@ -264,7 +264,7 @@ indicates a business role, not a measured percentage of company revenue from AI.
 
 In **Exposure → Assets**, select a stock, open **Details**, then choose
 **Contribution**. The same estimate is available under
-**Companies only**. Choose 30 days, year to date, 365 days, or since first purchase.
+**Companies only**. The period control uses the same calendar ranges as Performance: 1M, 3M, 6M, YTD, 1Y, 3Y, 5Y and All. It opens on 1Y.
 The combined amount and its direct-share and ETF-derived components cover the
 dates shown, through at most yesterday’s close.
 
@@ -292,7 +292,7 @@ interval. When coverage differs, the combined amount uses the overlap, and
 leave gaps. A portfolio with only current balances needs applied, dated holding
 quantities before a historical contribution can be estimated.
 
-**Since first purchase** shows the estimated lifetime gain and **Return on
+**All** shows the estimated lifetime gain and **Return on
 purchase cost** for the selected sources. This view needs a dated history
 starting at zero, with each buy and sale recorded. A nonzero opening snapshot
 alone cannot establish what happened before it. If a source lacks history, its

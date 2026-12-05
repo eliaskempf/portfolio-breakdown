@@ -50,10 +50,12 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
     from portfolio_app.ledger.account_journal import load_journal
     from portfolio_app.portfolio.holdings import DataError
     from portfolio_app.ledger.security_history import selected_events
-    period = st.segmented_control('Contribution period', ['30 days', 'Year to date', '365 days', 'Since first purchase'],
-                                  default='Year to date', required=True, key=key+'_period')
-    lifetime = period == 'Since first purchase'
-    end = date.today() - timedelta(days=1)
+    from portfolio_app.performance.history_view import PERIODS, period_start
+    period = st.segmented_control('Contribution period', PERIODS, default='1Y', required=True,
+                                  key=key+'_range', label_visibility='collapsed')
+    lifetime = period == 'All'
+    today = date.today()
+    end = today - timedelta(days=1)
     currency = reporting_currency()
     try:
         journal, _ = load_journal(directory)
@@ -66,8 +68,10 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
                             if e.kind == 'buy' and e.date <= end.isoformat()), default=str(end))
             start = date.fromisoformat(earliest)
         else:
-            start = {'Year to date': date((end + timedelta(days=1)).year, 1, 1) - timedelta(days=1),
-                     '30 days': end - timedelta(days=30), '365 days': end - timedelta(days=365)}[period]
+            start = period_start(period, today, date.min)
+            if start >= end:
+                st.caption('This period has no completed close-to-close interval yet.')
+                return
         market = ContributionMarket(directory, currency, demo=demo, start=start)
         sources = contribution_sources(asset, selected, holdings, funds, start, end,
                                        companies=companies, identities=identities)
