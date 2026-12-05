@@ -10,7 +10,7 @@ import yaml
 
 from portfolio_app.exposure.stock_contribution import MAX_WEIGHT_AGE, Source, Weight
 from portfolio_app.funds.constituents import text
-from portfolio_app.funds.etf import constituent_resolver, matching_fund, validate_constituents
+from portfolio_app.funds.etf import constituent_resolver, group_fund_positions, matching_fund, validate_constituents
 from portfolio_app.market.instruments import catalog_search
 from portfolio_app.portfolio.holdings import DataError
 
@@ -121,7 +121,7 @@ def dated_weights(fund, start, end, project, archive, scope=None):
     return weights
 
 
-def contribution_sources(asset, selected, holdings, funds, start, end, *, companies=False, identities=None, archive=None):
+def contribution_sources(asset, selected, holdings, funds, start, end, *, companies=False, identities=None, archive=None, first_purchases=None):
     """Use the selected source scope, including funds that have since sold the stock."""
     archive = archive if archive is not None else ContributionArchive()
     resolve = constituent_resolver(holdings)
@@ -183,7 +183,12 @@ def contribution_sources(asset, selected, holdings, funds, start, end, *, compan
     sources = []
     histories = {}
     identity_revision = None
-    for position in selected.to_dict('records'):
+    positions = selected.to_dict('records')
+    fund_starts = {}
+    if first_purchases is not None:
+        for fund, members in zip(funds, group_fund_positions(funds, positions)):
+            fund_starts[fund.isin] = min((first_purchases.get(p['position_id'], end) for p in members), default=end)
+    for position in positions:
         if position.get('exposure_kind') == 'non_equity':
             continue
         ticker = text(position.get('ticker'))
@@ -246,8 +251,10 @@ def contribution_sources(asset, selected, holdings, funds, start, end, *, compan
                     # Include the complete resolver inputs, reviewed links and current fund
                     # metadata. Historical weights depend on those identities across funds.
                     from portfolio_app.exposure.exposure_workspace import analytical_signature
-                    identity_revision = analytical_signature(holdings, funds, identities, companies)
+                    inputs = holdings if holdings.index.is_unique else holdings.reset_index(drop=True)
+                    identity_revision = analytical_signature(inputs, funds, identities, companies)
                 scope = (identity_revision, asset, fund.isin)
-            histories[fund.isin] = dated_weights(fund, start, end, project, archive, scope)
+            first = fund_starts.get(fund.isin, start)
+            histories[fund.isin] = dated_weights(fund, first, end, project, archive, scope)
         sources.append(Source(position['position_id'], ticker, histories[fund.isin]))
     return sources

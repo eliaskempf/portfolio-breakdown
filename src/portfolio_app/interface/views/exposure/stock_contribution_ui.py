@@ -63,10 +63,15 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
         if not any(pid in books for pid in selected.position_id):
             st.caption('Unavailable · Applied, dated holding quantities are needed for this estimate.')
             return
+        first_purchases = None
         if lifetime:
-            earliest = min((e.date for pid in selected.position_id if pid in books for e in selected_events(books[pid])
-                            if e.kind == 'buy' and e.date <= end.isoformat()), default=str(end))
-            start = date.fromisoformat(earliest)
+            first_purchases = {}
+            for pid in selected.position_id:
+                if pid in books:
+                    first = next((e.date for e in selected_events(books[pid]) if e.kind == 'buy'), None)
+                    if first and first <= end.isoformat():
+                        first_purchases[pid] = date.fromisoformat(first)
+            start = end
         else:
             start = period_start(period, today, date.min)
             if start >= end:
@@ -74,7 +79,7 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
                 return
         archive = cached_input('contribution_archive', str(directory.resolve()), ContributionArchive, immutable=True)
         sources = contribution_sources(asset, selected, holdings, funds, start, end, archive=archive,
-                                       companies=companies, identities=identities)
+                                       companies=companies, identities=identities, first_purchases=first_purchases)
         if not sources:
             st.caption('No eligible funded shares or physical equity ETFs in this selection.')
             return
@@ -83,6 +88,8 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
             st.caption('Unavailable · Applied, dated holding quantities are needed for this estimate.')
             return
         selected_books = {s.position: books[s.position] for s in sources if s.position in books}
+        if lifetime:
+            start = min((first_purchases.get(s.position, end) for s in sources), default=end)
         observations, _ = observation_snapshot(directory)
         market = ContributionMarket(directory, currency, demo=demo, start=start, observations=observations)
         saved_price = saved_opening_prices(selected_books, observations, currency)

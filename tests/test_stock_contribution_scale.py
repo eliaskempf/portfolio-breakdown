@@ -147,3 +147,24 @@ def test_oversized_snapshot_is_validated_each_time_without_exceeding_cache_budge
     assert first.equals(second) and first is not second
     assert archive.project(path, '0' * 64, identity) is None
     assert archive.project(tmp_path / 'missing.csv', digest, identity) is None
+
+
+def test_recent_etf_plan_loads_disclosures_only_from_its_first_selected_purchase(tmp_path, monkeypatch):
+    months, _, positions, funds = broad_fund(tmp_path)
+    archive = history.ContributionArchive()
+    visited = []
+    original = archive.project
+    def track(path, *args):
+        visited.append(path)
+        return original(path, *args)
+    monkeypatch.setattr(archive, 'project', track)
+    # The same ETF is held through two accounts with different inception dates.
+    second = positions.assign(position_id='second')
+    selected = pd.concat([positions, second])
+    end = date(2024, 12, 31)
+    dates = {'fund': months[-1], 'second': months[-2], 'unrelated': months[0]}
+    sources = history.contribution_sources('c0', selected, selected, funds, months[0], end,
+                                          archive=archive, first_purchases=dates)
+    assert len(visited) == 2  # One prior snapshot within 31 days, one November snapshot.
+    assert sorted(sources[0].weights) == months[-3:]
+    assert sources[1].weights is sources[0].weights
