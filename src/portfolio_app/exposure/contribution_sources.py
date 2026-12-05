@@ -31,7 +31,7 @@ def dated_weights(fund, start, end, project):
         raise DataError('Invalid dated holdings index.')
     for day, entry in history.items():
         stamp = date.fromisoformat(str(day))
-        if not start - MAX_WEIGHT_AGE <= stamp < min(fund.as_of, end):
+        if stamp >= fund.as_of or not start - MAX_WEIGHT_AGE <= stamp <= end:
             continue
         weights[stamp] = None
         if not isinstance(entry, dict):

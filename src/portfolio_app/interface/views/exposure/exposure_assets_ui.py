@@ -185,9 +185,11 @@ def render_assets(exposures, selected, holdings, funds, classifications, *, quer
             source_positions = selected.loc[selected.position_id.isin(asset_rows.source_position_id)]
             relevant = {f.isin for position in source_positions.to_dict('records') if (f := matching_fund(position, funds)) is not None}
             relevant_funds = [f for f in funds if f.isin in relevant]
-            def show_sources():
+            def show_sources(active):
                 st.caption('Unknown values remain unavailable; they are not treated as zero.') if pd.isna(row['Total']) else st.metric('Total exposure', money(row["Total"]), help='Combined direct and indirect exposure to this asset in the portfolio currency.')
                 render_asset_sources(exposures, selected, asset, key=key, measure=measure)
+                if not active:
+                    return
                 geography = load_geography()
                 labels = geographic_labels(geography)
                 with st.expander('Classifications'):

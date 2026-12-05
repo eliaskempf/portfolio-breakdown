@@ -264,7 +264,7 @@ indicates a business role, not a measured percentage of company revenue from AI.
 
 In **Exposure → Assets**, select a stock, open **Details**, then choose
 **Contribution**. The same estimate is available under
-**Companies only**. Choose 30 days, year to date, or 365 days.
+**Companies only**. Choose 30 days, year to date, 365 days, or since first purchase.
 The combined amount and its direct-share and ETF-derived components cover the
 dates shown, through at most yesterday’s close.
 
@@ -291,3 +291,22 @@ interval. When coverage differs, the combined amount uses the overlap, and
 **Coverage by source** shows independently supported estimates. Missing inputs
 leave gaps. A portfolio with only current balances needs applied, dated holding
 quantities before a historical contribution can be estimated.
+
+**Since first purchase** shows the estimated lifetime gain and **Return on
+purchase cost** for the selected sources. This view needs a dated history
+starting at zero, with each buy and sale recorded. A nonzero opening snapshot
+alone cannot establish what happened before it. If a source lacks history, its
+lifetime gain and the combined lifetime gain are unavailable. Other covered
+sources keep their own results.
+
+Recurring purchases increase the share count from the purchase-day close.
+For lifetime direct gain the app also includes the difference between each
+execution and that day's close, including on sales. ETF gain uses the fund
+units held at each close and the stock weight then in effect. The app estimates
+attributed purchase cost by adding every gross direct purchase and the stock's
+share of every ETF purchase at its purchase-date weight. A €500 ETF purchase
+at a 4% weight adds €20 to that stock's purchase cost. Rebalancing changes
+subsequent exposure without adding investor purchase cost. Sales retain earlier
+gains and leave cumulative purchase cost intact. The percentage is cumulative
+estimated gain divided by attributed purchase cost, before fees and taxes.
+A missing or zero denominator leaves the percentage unavailable.

@@ -41,6 +41,15 @@ class Contribution:
     by_position: dict[str, Estimate | None]
 
 
+def opening_weights(source, day, stamps):
+    if source.weights is None:
+        return (Weight(source.listing, 1.),)
+    index = bisect_right(stamps, day) - 1
+    if index < 0 or day - stamps[index] > MAX_WEIGHT_AGE:
+        return None
+    return source.weights[stamps[index]]
+
+
 def latest_interval(days, amounts):
     """Report the latest uninterrupted supported interval and its actual endpoints."""
     stop = next((i + 1 for i in reversed(range(len(amounts))) if amounts[i] is not None), 0)
@@ -66,14 +75,7 @@ def estimate_contribution(sources, books, start, end, market, *, saved_price=Non
         known_balance = balance and balance.boundary and not balance.has_issues and closing not in resets.get(source.position, ())
         if known_balance and not balance.quantity:
             return 0.
-        if source.weights is None:
-            weights = (Weight(source.listing, 1.),)
-        else:
-            stamps = dates[source.position]
-            index = bisect_right(stamps, opening) - 1
-            if index < 0 or opening - stamps[index] > MAX_WEIGHT_AGE:
-                return None
-            weights = source.weights[stamps[index]]
+        weights = opening_weights(source, opening, dates.get(source.position, ()))
         if weights == ():
             return 0.
         if weights is None or not known_balance:

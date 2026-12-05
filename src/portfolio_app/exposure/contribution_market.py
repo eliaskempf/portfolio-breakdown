@@ -30,8 +30,11 @@ def saved_opening_prices(books, store, currency):
 
 
 class ContributionMarket:
-    def __init__(self, directory, target, *, demo=False):
+    def __init__(self, directory, target, *, demo=False, start=None):
         self.target, self.demo = target, demo
+        recent = date.today() - timedelta(days=380)
+        self.start = recent if start is None or start >= recent + timedelta(days=10) else date(start.year - 1, 12, 1)
+        self.range_key = '' if self.start == recent else str(self.start) + ':'
         self.cache = AnalyticsCache(None if demo else directory / '.cache' / 'stock-contribution')
         self.series = {}
         self.notes = set()
@@ -49,8 +52,7 @@ class ContributionMarket:
             return dict(currency=sample.currency, calendar='XNYS', prices=rows)
         import yfinance as yf
         instrument = yf.Ticker(ticker)
-        start = date.today() - timedelta(days=380)
-        frame = instrument.history(start=str(start), auto_adjust=False, back_adjust=False, actions=True,
+        frame = instrument.history(start=str(self.start), auto_adjust=False, back_adjust=False, actions=True,
                                    repair=False, timeout=10, raise_errors=True)
         meta = instrument.history_metadata
         unit, factor = quote_unit(meta.get('currency', ''))
@@ -82,7 +84,7 @@ class ContributionMarket:
                 else:
                     result = self.cache.get(ticker, lambda: self._listing(isin))
                     symbol = (result.data or {}).get('ticker', '')
-            data = self.cache.get('prices:' + symbol, lambda: self._fetch(symbol)).data if symbol else None
+            data = self.cache.get('prices:' + self.range_key + symbol, lambda: self._fetch(symbol)).data if symbol else None
             self.series[ticker] = (data, sorted(data['prices'])) if data else (None, [])
         return self.series[ticker]
 
@@ -114,6 +116,12 @@ class ContributionMarket:
                 return prices[field] * fx[0][0]
         self.notes.add('A listing, closing price or exchange rate is missing.')
         return None
+
+    def fx(self, unit, day):
+        if unit == self.target:
+            return 1.
+        quote = self._quote(unit + self.target + '=X', day, fx=True)
+        return quote[0][0] if quote and quote[1] == self.target else None
 
     def price(self, ticker, day):
         return self._converted(ticker, day, 0)

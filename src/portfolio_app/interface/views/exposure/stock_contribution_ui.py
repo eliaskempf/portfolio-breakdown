@@ -20,14 +20,13 @@ def stock_detail_heading(name):
 
 
 def render_stock_detail_views(asset, *, key, sources, contribution):
-    """Mount only the selected view. Market requests start on the Contribution tab."""
+    """Keep the source list ready on tab switch. Fetch market data only on demand."""
     if contribution is None:
-        sources()
+        sources(True)
         return
     source_tab, contribution_tab = st.tabs(['Sources', 'Contribution'], key=key, on_change='rerun')
-    if source_tab.open:
-        with source_tab:
-            sources()
+    with source_tab:
+        sources(source_tab.open)
     if contribution_tab.open:
         with contribution_tab:
             contribution(asset)
@@ -50,20 +49,26 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
     from portfolio_app.interface.shared.input_cache import observation_snapshot
     from portfolio_app.ledger.account_journal import load_journal
     from portfolio_app.portfolio.holdings import DataError
-    headline, periods = st.columns([1.15, 1])
-    period = periods.segmented_control('Contribution period', ['30 days', 'Year to date', '365 days'],
-                                  default='Year to date', selection_mode='single', required=True, key=key+'_period')
+    from portfolio_app.ledger.security_history import selected_events
+    period = st.segmented_control('Contribution period', ['30 days', 'Year to date', '365 days', 'Since first purchase'],
+                                  default='Year to date', required=True, key=key+'_period')
+    lifetime = period == 'Since first purchase'
     end = date.today() - timedelta(days=1)
-    start = {'Year to date': date((end + timedelta(days=1)).year, 1, 1) - timedelta(days=1),
-             '30 days': end - timedelta(days=30), '365 days': end - timedelta(days=365)}[period]
     currency = reporting_currency()
-    market = ContributionMarket(directory, currency, demo=demo)
     try:
         journal, _ = load_journal(directory)
         books = {b.position_id: b for b in journal.securities if b.active}
         if not any(pid in books for pid in selected.position_id):
             st.caption('Unavailable · Applied, dated holding quantities are needed for this estimate.')
             return
+        if lifetime:
+            earliest = min((e.date for pid in selected.position_id if pid in books for e in selected_events(books[pid])
+                            if e.kind == 'buy' and e.date <= end.isoformat()), default=str(end))
+            start = date.fromisoformat(earliest)
+        else:
+            start = {'Year to date': date((end + timedelta(days=1)).year, 1, 1) - timedelta(days=1),
+                     '30 days': end - timedelta(days=30), '365 days': end - timedelta(days=365)}[period]
+        market = ContributionMarket(directory, currency, demo=demo, start=start)
         sources = contribution_sources(asset, selected, holdings, funds, start, end,
                                        companies=companies, identities=identities)
         if not sources:
@@ -75,6 +80,11 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
             return
         selected_books = {s.position: books[s.position] for s in sources if s.position in books}
         saved_price = saved_opening_prices(selected_books, observation_snapshot(directory)[0], currency)
+        if lifetime:
+            from portfolio_app.exposure.contribution_lifetime import since_first_purchase
+            estimates = since_first_purchase(sources, journal.securities, end, market, saved_price=saved_price)
+            _render_lifetime(estimates, sources, selected, end)
+            return
         result = estimate_contribution(
             sources, journal.securities, start, end, market, saved_price=saved_price)
     except (DataError, OSError, ValueError) as exc:
@@ -83,7 +93,7 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
 
     combined = result.combined
     partial = not combined or combined.start > start or combined.end < end
-    with headline.container(key='stock_contribution_result'):
+    with st.container(key='stock_contribution_result'):
         st.metric('Estimated contribution to wealth', money(combined.amount, signed=True) if combined else 'Unavailable',
                   help='Direct shares plus eligible ETF holdings over the same covered dates. '
                        'The estimate uses opening exposure and daily stock returns including dividends and currency movements.')
@@ -129,35 +139,81 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
                    'Fund weights are carried forward for up to 31 days. Figures exclude fees and taxes.')
 
 
+def _render_lifetime(estimates, sources, selected, end):
+    from portfolio_app.exposure.contribution_lifetime import total_lifetime
+    total = total_lifetime(list(estimates.values()), end)
+    gain, percentage = st.columns(2)
+    gain.metric('Estimated gain since first purchase', money(total.gain.amount, signed=True) if total.gain else 'Unavailable')
+    rate = total.return_on_cost
+    percentage.metric('Return on purchase cost', f'{rate:+.2%}' if rate is not None else 'Unavailable',
+                      help='Estimated gain divided by all gross purchases attributed to this stock. Sales do not reduce that cost.')
+    if total.gain:
+        cost = ' · Attributed purchase cost ' + money(total.cost) if total.cost is not None else ''
+        st.caption(_dates(total.gain) + cost)
+    else:
+        st.caption('Lifetime history is incomplete. See coverage by source for the missing evidence.')
+    rows = []
+    for direct, label in ((True, 'Direct shares'), (False, 'ETF-derived')):
+        members = [estimates[s.position] for s in sources if (s.weights is None) == direct]
+        result = total_lifetime(members, end)
+        amount = result.gain.amount if result.gain else None if members else 0.
+        note = 'No selected source' if not members else ''
+        if result.return_on_cost is not None:
+            note = f'{result.return_on_cost:+.2%} on {money(result.cost)} purchased'
+        rows.append((label, amount, note))
+    _render_split(rows, comparable=bool(total.gain))
+    with st.popover('Coverage by source'):
+        names = selected.set_index('position_id')['name']
+        for source in sources:
+            result = estimates[source.position]
+            st.markdown('**' + str(names.loc[source.position]) + '**')
+            if result.gain:
+                st.write(f'{money(result.gain.amount, signed=True)} · {_dates(result.gain)}')
+            if result.reason:
+                st.caption(result.reason)
+        st.caption('Direct gain includes trade-price differences from the close. ETF gain starts at the purchase-day close. '
+                   'Each fund purchase uses the stock weight on that date. Fund rebalancing adds no investor purchase cost. '
+                   'All figures are gross of fees and taxes.')
+
+
 def _render_split(rows, *, comparable):
     from html import escape
-    # Anchor signed bars on a shared zero. Incomplete intervals have no common scale.
-    amounts = [amount for _, amount, _ in rows if amount is not None]
-    low, high = min([0., *amounts]), max([0., *amounts])
-    extent = high - low
-    body = []
-    for label, amount, note in rows:
-        bar = ''
-        if comparable and extent and amount is not None:
-            left = (min(0., amount) - low) / extent * 100
-            width = abs(amount) / extent * 100
-            bar = (f'<span class="contribution-bar" style="left:{left:.4f}%;width:{width:.4f}%"></span>'
-                   f'<span class="contribution-zero" style="left:{-low / extent * 100:.4f}%"></span>')
-        detail = f'<small>{escape(note)}</small>' if note else ''
+    magnitude = sum(abs(amount) for _, amount, _ in rows if amount is not None)
+    chart = comparable and magnitude > 0 and all(amount is not None for _, amount, _ in rows)
+    mixed = chart and min(amount for _, amount, _ in rows) < 0 < max(amount for _, amount, _ in rows)
+    segments, labels = [], []
+    for i, (label, amount, note) in enumerate(rows):
         value = escape(money(amount, signed=True)) if amount is not None else 'Unavailable'
-        body.append(f'<tr><th scope="row">{label}{detail}</th><td aria-hidden="true"><div>{bar}</div></td>'
-                    f'<td>{value}</td></tr>')
+        details = []
+        if chart and amount:
+            share = abs(amount) / magnitude
+            order = 0 if mixed and amount < 0 else i + 1
+            segments.append(f'<span class="split-color-{i}" style="width:{share:.6%};order:{order}"></span>')
+            if not mixed:
+                details.append(f'{share:.0%} of {"loss" if amount < 0 else "gain"}')
+        if note:
+            details.append(escape(note))
+        labels.append(f'<div><dt><i class="split-color-{i}"></i>{label}</dt><dd>{value}</dd>'
+                      f'<small>{" · ".join(details)}</small></div>')
+    track = ''
+    if chart:
+        marker = ''
+        caption = ''
+        if mixed:
+            zero = sum(-amount for _, amount, _ in rows if amount < 0) / magnitude
+            marker = f'<b class="split-zero" style="left:{zero:.6%}"></b>'
+            caption = '<small>Loss on the left · gain on the right</small>'
+        track = f'<div class="split-track" aria-hidden="true">{"".join(segments)}{marker}</div>{caption}'
     st.html('''<style>
-    table.contribution-split {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
-    table.contribution-split :is(td,th) {border:0;border-top:1px solid color-mix(in srgb,currentColor 15%,transparent);
-      padding:.65rem .15rem;font-size:.95rem;}
-    .contribution-split th {text-align:left;font-weight:500;}
-    .contribution-split small {display:block;font-weight:400;}
-    .contribution-split td:last-child {text-align:right;font-weight:600;white-space:nowrap;}
-    .contribution-split td:nth-child(2) {width:34%;padding-inline:.8rem;}
-    .contribution-split td div {height:.45rem;position:relative;}
-    .contribution-bar,.contribution-zero {position:absolute;height:100%;}
-    .contribution-bar {background:#667db5;border-radius:2px;}
-    .contribution-zero {border-left:1px solid currentColor;}
-    </style>''' + '<table class="contribution-split" aria-label="Contribution by source"><tbody>'
-            + ''.join(body) + '</tbody></table>')
+    .contribution-split {color:inherit;font-variant-numeric:tabular-nums;}
+    .contribution-split dl {display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:.75rem 0 0;}
+    .contribution-split dt {display:flex;align-items:center;gap:.45rem;font-weight:500;}
+    .contribution-split dd {margin:0;font-size:1.15rem;font-weight:600;}
+    .contribution-split small {color:var(--st-text-color);opacity:.8;}
+    .contribution-split i {width:.65rem;height:.65rem;border-radius:2px;display:inline-block;}
+    .split-color-0 {background:#3877ac;} .split-color-1 {background:#c78639;}
+    .split-zero {position:absolute;height:100%;border-left:2px solid currentColor;}
+    .split-track {position:relative;display:flex;height:.85rem;overflow:hidden;border-radius:.25rem;}
+    .split-track span + span {box-shadow:inset 1px 0 var(--st-background-color);}
+    </style>''' + '<section class="contribution-split" aria-label="Contribution by source">'
+            + track + '<dl>' + ''.join(labels) + '</dl></section>')
