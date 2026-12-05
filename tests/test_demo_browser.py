@@ -2,7 +2,7 @@
 import pytest
 
 from test_intro_browser import intro_page as intro_page, intro_server as intro_server, playwright
-from browser_support import select_tab, settle
+from browser_support import show_asset_sources, select_tab, settle
 
 
 @pytest.mark.parametrize('intro_server', ['public-demo'], indirect=True)
@@ -33,9 +33,9 @@ def test_public_demo_breakdown_sectors_geography_and_rebalance(intro_page):
     playwright.expect(table).to_contain_text('No business sector')
     playwright.expect(page.get_by_role('combobox', name='Asset classifications', exact=True)).to_have_value('Sector')
     settle(page)
-    table.get_by_role('button', name='Show sources for Nvidia', exact=True).click()
-    page.get_by_role('button', name='All sources for Nvidia', exact=True).click()
+    table.get_by_role('button', name='Details for Nvidia', exact=True).click()
     dialog = page.get_by_role('dialog')
+    show_asset_sources(dialog)
     dialog.get_by_text('ETF breakdown:', exact=False).click()
     playwright.expect(dialog.get_by_role('table', name='Xtrackers MSCI World holdings', exact=True)).to_contain_text('Nvidia')
     dialog.get_by_role('radio', name='Summary', exact=True).click()

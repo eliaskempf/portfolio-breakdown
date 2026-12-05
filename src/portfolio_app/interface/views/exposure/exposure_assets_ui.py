@@ -125,7 +125,7 @@ def render_assets(exposures, selected, holdings, funds, classifications, *, quer
     host_key = 'exposure_asset_dialog_host'
     def select(event):
         tab_key = f"asset_detail_view_{event['id']}"
-        st.session_state[tab_key] = 'Sources' if event['action'] == 'sources' else 'Contribution'
+        st.session_state[tab_key] = 'Contribution'
         st.session_state['exposure_asset_detail'] = event['id']
         st.session_state['exposure_asset_dialog_generation'] = st.session_state.get('exposure_asset_dialog_generation', 0) + 1
         if current_view and st.session_state.get('exposure_asset_dialog_host_ready'):

@@ -64,7 +64,7 @@ def _render_ranking(companies, sources, facts, labels, list_key, current_view, s
 
     def open_company(event):
         tab_key = f"company_detail_view_{event['id']}"
-        st.session_state[tab_key] = 'Sources' if event['action'] == 'sources' else 'Contribution'
+        st.session_state[tab_key] = 'Contribution'
         st.session_state['exposure_open_company'] = event['id']
 
     def draw():

@@ -117,6 +117,16 @@ def open_app(page, url, **kwargs):
     settle(page)
 
 
+def show_asset_sources(dialog):
+    """Stock details have two tabs. Other assets open directly on their sources."""
+    tab = dialog.get_by_role('tab', name='Sources', exact=True)
+    table = dialog.get_by_role('table', name='Exposure sources', exact=True)
+    tab.or_(table).first.wait_for()
+    if tab.is_visible():
+        tab.click()
+    table.wait_for()
+
+
 def select_tab(page, name):
     settle(page)
     tab = page.get_by_role('tab', name=name, exact=True)

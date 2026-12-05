@@ -1,6 +1,6 @@
 # Exposure and ETFs {#look-through}
 
-Use **Search exposure** in **Assets** to find a name, ticker or ISIN. Expand a row’s **Sources** to see how much comes from each holding. Search keeps the selected portfolio denominator. A fund with a saved breakdown also shows its constituents under **Position details → Details → ETF breakdown**.
+Use **Search exposure** in **Assets** to find a name, ticker or ISIN. Expand an asset row to see how much comes from each holding. Search keeps the selected portfolio denominator. A fund with a saved breakdown also shows its constituents under **Position details → Details → ETF breakdown**.
 
 ## Read direct and indirect exposure {#filters}
 
@@ -39,7 +39,7 @@ custom themes are not automatically assigned.
 
 With futures or leverage enabled, Exposure opens the same Assets table with
 **Market exposure** selected. Contributions from direct holdings, ETFs and
-futures proxies combine under the same company. Expand Sources to distinguish
+futures proxies combine under the same company. Expand the row to distinguish
 those channels; details retain proxy dates, methods and unresolved weights.
 Proxy composition is approximate, not a claim to own the index constituents.
 
@@ -204,7 +204,7 @@ limited to companies, choose **Exposure → Assets → Filters → Companies onl
 The table shows direct shares and fund contributions side by side. Suppose you own €300 in a
 company’s shares and €10,000 in a fund that invests 2% in the same company.
 Your total exposure to the company is €500.
-Expand **Sources** on the company row to see the two contributions. Source scope, individual
+Expand the company row to see the two contributions. Source scope, individual
 fund choices and company identity rules apply. Additional category exclusions
 remove source positions before look-through. Search by company name, or by a ticker
 or ISIN present in the holdings data, to narrow both the ranking and its source rows.
@@ -262,9 +262,9 @@ indicates a business role, not a measured percentage of company revenue from AI.
 
 ## Estimate a stock’s contribution to wealth
 
-In **Exposure → Assets**, select the stock name to open **Contribution**. Company
-names open the same view in **Companies only**. Use **Sources** in the ranking
-for an inline breakdown or **All sources** there to inspect the full list. The period control uses the same calendar ranges as Performance: 1M, 3M, 6M, YTD, 1Y, 3Y, 5Y and All. It opens on 1Y.
+In **Exposure → Assets**, expand a stock or company row to see its contributing holdings.
+Select **Details** beside the name to open **Contribution**. The **Sources** tab
+contains the full list. Both actions are also available in **Companies only**. The period control uses the same calendar ranges as Performance: 1M, 3M, 6M, YTD, 1Y, 3Y, 5Y and All. It opens on 1Y.
 The combined amount and its direct-share and ETF-derived components cover the
 dates shown, through at most yesterday’s close.
 

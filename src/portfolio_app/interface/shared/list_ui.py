@@ -67,7 +67,10 @@ section.with-open-action{container-type:inline-size}
 .open-action-cell{text-align:right;width:1%}
 button[data-open-row]{min-height:28px;padding:2px 4px;border:0;color:var(--st-link-color,var(--st-primary-color));font-weight:500}
 button[data-open-row]:hover{text-decoration:underline}
-button.exposure-name{max-width:100%;padding:2px 0;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;text-align:left;text-decoration:underline;text-underline-offset:3px}
+.exposure-actions{display:flex;align-items:center;justify-content:space-between;gap:8px}
+button[data-preview-toggle]{display:flex;align-items:baseline;gap:6px;min-width:0;min-height:28px;padding:3px 0;border:0;text-align:left;white-space:normal;overflow-wrap:anywhere}
+button.exposure-details{flex:none;padding:2px 8px;border:1px solid color-mix(in srgb,currentColor 22%,transparent);color:inherit;font-size:12px}
+button.exposure-details:hover{background:var(--st-background-color);text-decoration:none}
 button.compact-open{display:none}
 @container (max-width:56rem){
   .open-action-cell,.wide-row-name{display:none}
@@ -90,8 +93,8 @@ tr[data-group="true"]{cursor:pointer}tr[data-group="true"]>td:first-child{font-w
 .tree-total-parent{padding-right:40px}.tree-amount{justify-content:flex-end;padding-left:calc(var(--tree-value-root,12px) + 20px);font-variant-numeric:tabular-nums;white-space:nowrap}
 .tree-amount::before,.tree-amount::after{left:var(--tree-value-root,12px)}
 .tree-share{padding:5px 12px;align-self:center;text-align:right;opacity:.75;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px}
-.source-actions{display:flex;align-items:center;gap:14px}.source-details{border:0;padding:3px 0;color:var(--st-primary-color);font-weight:500}.source-details:hover{text-decoration:underline}.preview-more{grid-column:1/-1;margin:2px 12px 0 32px;font-size:12px;opacity:.65}
-button[data-preview-toggle]{border:0;background:transparent;padding:0;font-weight:500}.empty{font-size:14px;opacity:.65}.badges{display:flex;gap:5px;flex-wrap:wrap;max-width:340px}.badge{font-size:12px;white-space:normal;border-radius:4px;padding:3px 6px;background:color-mix(in srgb,var(--badge-color) 15%,transparent);color:var(--st-text-color);border:1px solid color-mix(in srgb,var(--badge-color) 45%,transparent)}
+.preview-more{grid-column:1/-1;margin:2px 12px 0 32px;font-size:12px;opacity:.65}
+.empty{font-size:14px;opacity:.65}.badges{display:flex;gap:5px;flex-wrap:wrap;max-width:340px}.badge{font-size:12px;white-space:normal;border-radius:4px;padding:3px 6px;background:color-mix(in srgb,var(--badge-color) 15%,transparent);color:var(--st-text-color);border:1px solid color-mix(in srgb,var(--badge-color) 45%,transparent)}
 """.replace("__GAIN_COLOR__", GAIN_COLOR).replace("__LOSS_COLOR__", LOSS_COLOR)
 
 JS = """
@@ -220,10 +223,9 @@ export default function({parentElement:root,data,setTriggerValue}) {
     const toggle=tr.querySelector('[data-preview-toggle]');
     if(!toggle)return;
     const expanded=row.id===state.expandedId;
-    toggle.textContent=(expanded?'▾ ':'▸ ')+String(row[data.previewColumn]??'Sources');
+    toggle.firstElementChild.textContent=expanded?'▾':'▸';
     toggle.setAttribute('aria-label',(expanded?'Hide':'Show')+' sources for '+row[columns[0].key]);
     toggle.setAttribute('aria-expanded',String(expanded));
-    const details=tr.querySelector('.source-details');if(details)details.hidden=!expanded;
   };
   const preview=row=>{
     state.focus=row.id;state.focusAction='preview';
@@ -274,7 +276,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
       items.appendChild(item);
     }
     panel.appendChild(items);
-    if(more){const note=element('p','+'+more+' more in All sources');note.className='preview-more';panel.appendChild(note);}
+    if(more){const note=element('p','+'+more+' more in Details');note.className='preview-more';panel.appendChild(note);}
     td.appendChild(panel);outer.appendChild(td);return outer;
   };
   const freshnessKeys=new Set(['valuationLabel','valuationDetail','valuationQualified','valuationCompact','note']);
@@ -396,20 +398,28 @@ export default function({parentElement:root,data,setTriggerValue}) {
       const group=groupRows(row).length>0;
       const tr=document.createElement('tr');tr.tabIndex=(data.interactive && !data.openLabel && !data.previewColumn)||group?0:-1;tr.dataset.positionId=row.id;
       tr.dataset.group=String(group);
-      const act=()=>group?toggleGroup(row):open(row);
+      const act=()=>{
+        if(group)toggleGroup(row);
+        else if(data.previewColumn)preview(row);
+        else open(row);
+      };
       tr.onclick=event=>{if(!event.target.closest('button,details'))act();};
       tr.onkeydown=event=>{
-        const fromName=data.previewColumn && event.target.matches('.exposure-name');
+        const fromName=data.previewColumn && event.target.matches('[data-preview-toggle]');
         if(event.target!==tr && !fromName)return;
         if(event.target===tr && (event.key==='Enter'||(group&&event.key===' '))){event.preventDefault();act();}
         if(group && ((event.key==='ArrowRight'&&!expanded(row))||(event.key==='ArrowLeft'&&expanded(row)))){event.preventDefault();toggleGroup(row);}
-        if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();let next=event.key==='ArrowDown'?tr.nextElementSibling:tr.previousElementSibling;while(next&&!next.dataset.positionId)next=event.key==='ArrowDown'?next.nextElementSibling:next.previousElementSibling;(fromName?next?.querySelector('.exposure-name'):next)?.focus();}
+        if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();let next=event.key==='ArrowDown'?tr.nextElementSibling:tr.previousElementSibling;while(next&&!next.dataset.positionId)next=event.key==='ArrowDown'?next.nextElementSibling:next.previousElementSibling;(fromName?next?.querySelector('[data-preview-toggle]'):next)?.focus();}
       };
       for(const column of columns){
         const td=cell(row,column);
         if(data.previewColumn && column===columns[0]){
-          const name=openButton(row,row[column.key]);name.className='exposure-name';
-          name.title='Open details for '+row[column.key];td.replaceChildren(name);
+          const toggle=element('button','');toggle.type='button';toggle.dataset.previewToggle='true';
+          const arrow=element('span','');arrow.setAttribute('aria-hidden','true');
+          toggle.append(arrow,element('span',row[column.key]));toggle.onclick=()=>preview(row);
+          const details=openButton(row,'Details');details.className='exposure-details';
+          const actions=element('div','');actions.className='exposure-actions';
+          actions.append(toggle,details);td.replaceChildren(actions);
         }
         if(data.openLabel && column===columns[0]){
           const name=element('span','');name.className='wide-row-name';name.append(...td.childNodes);
@@ -436,14 +446,6 @@ export default function({parentElement:root,data,setTriggerValue}) {
           toggle.onclick=event=>{event.stopPropagation();toggleDetails(row);};td.append(toggle);
         }
         if(column.key===data.previewValueColumn)td.classList.add('tree-total-parent');
-        if(column.key===data.previewColumn){
-          const toggle=element('button','');
-          toggle.type='button';toggle.dataset.previewToggle='true';
-          toggle.onclick=()=>preview(row);
-          const details=element('button','All sources');details.type='button';details.className='source-details';
-          details.setAttribute('aria-label','All sources for '+row[columns[0].key]);details.onclick=()=>open(row,'sources');
-          const actions=element('div','');actions.className='source-actions';actions.append(toggle,details);td.replaceChildren(actions);
-        }
         tr.appendChild(td);
       }
       if(hasActions){
@@ -476,7 +478,6 @@ export default function({parentElement:root,data,setTriggerValue}) {
     let target=focused;
     if(state.focusAction==='preview')target=focused?.querySelector('[data-preview-toggle]');
     else if(state.focusAction==='disclosure')target=focused?.querySelector('[data-detail-toggle]');
-    else if(state.focusAction==='sources')target=focused?.querySelector('.source-details');
     else if((data.openLabel || data.previewColumn) && focused)target=Array.from(focused.querySelectorAll('[data-open-row]')).find(button=>button.getClientRects().length);
     target?.focus({preventScroll:true});
   };
@@ -545,7 +546,7 @@ def render_list(rows, columns, *, key, context, title, on_open=None, open_label=
             st.warning('The list changed. Select the row again from the refreshed list.')
             return
         action = event.get('action')
-        if action == 'details' or (preview_column and action == 'sources') or (editable and action == 'edit'):
+        if action == 'details' or (editable and action == 'edit'):
             on_open(event)
 
     from portfolio_app.interface.shared.currency_display import money_label
