@@ -175,7 +175,10 @@ def _visible_records(book):
     return list(current_records(book))
 
 
-def _recorded_charges(event):
+def _recorded_charges(event, *, summarize_zero=False):
+    if (summarize_zero and event.currency and event.charges_known and not event.asset_charges
+            and all(charge.amount == 0 for charge in event.charges)):
+        return _recorded_money(Decimal(0), event.currency)
     entries = []
     for charge in event.charges:
         value = _recorded_money(charge.amount, charge.currency) if charge.amount is not None else f'Unknown {charge.currency}'
@@ -208,7 +211,7 @@ def _transaction_table(records, book):
         trade_value = _recorded_money(e.amount, e.currency) if e.amount is not None else _money(e.gross, e.currency)
         entries.append(dict(zip(columns, [e.date or 'Unknown', _KIND_LABELS.get(e.kind,e.kind.title()),
             f'{e.quantity} → {e.received_quantity}' if e.kind == 'swap' else str(e.quantity) if e.quantity or e.kind in ('opening','checkpoint') else '—', '—' if e.kind in ('swap','reward','asset_fee','checkpoint','inventory_in','inventory_out') else trade_value,
-            _recorded_charges(e),
+            _recorded_charges(e, summarize_zero=True),
             'Applied' if e.id in book.active_ids else 'Changes saved; not applied' if e.replaces else 'Saved; not applied'])))
         if e.kind == 'opening':
             entries[-1]['Charges'] = '—'
@@ -346,6 +349,7 @@ def render_position_history(directory, row):
                     if section.open:
                         details = pd.DataFrame([dict(Date=e.date, Note=e.note, Source=_source_label(e.source),
                             Estimated=e.estimated or e.valuation_quality == 'estimated' or any(p.get('quality') == 'estimated' for p in e.costs),
+                            Charges=_recorded_charges(e) if e.kind != 'opening' else '—',
                             Acquisition_cost=' + '.join(_recorded_money(_decimal(p.get('amount'), optional=True), p.get('currency', '')) for p in e.costs),
                             Observed=e.observed_at or ('Unknown' if e.kind == 'checkpoint' else '—'),
                             Cost_source='; '.join(dict.fromkeys(p.get('source', '') for p in e.costs)),
