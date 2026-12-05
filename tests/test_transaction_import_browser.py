@@ -174,7 +174,7 @@ def test_fee_free_purchase_needs_no_manual_confirmation(transaction_page):
     dialog = page.get_by_role('dialog')
     dialog.get_by_role('radio', name='Transactions', exact=True).click(); settle(page)
     dialog.get_by_role('button', name='Import PDFs', exact=True).click(); settle(page)
-    source = root/'invented-savings-plan.pdf'
+    source = root/'synthetic-monthly-savings-plan-statement-000000123.pdf'
     source.write_bytes(with_margin_reference(statement(fees=False, price='50,000001', extra=(
         'Bestand zugunsten Wertpapierrechnung Luxemburg', 'CBL 000123',
         'BIC 00000000', '00000 SYNTHETIC Seite: 2 VON 4',
@@ -183,6 +183,7 @@ def test_fee_free_purchase_needs_no_manual_confirmation(transaction_page):
     dialog.locator('input[type=file]').set_input_files([source]); settle(page)
     preview = dialog.get_by_test_id('stDataFrame').first
     expect(preview).to_be_visible()
+    expect(preview.get_by_text('synthetic…000000123.pdf', exact=True)).to_have_count(1)
     expect(dialog.get_by_test_id('stText').get_by_text(source.name, exact=True)).to_be_visible()
     expect(dialog.get_by_text('Debit', exact=True)).to_be_visible()
     assert load_journal(root) == before

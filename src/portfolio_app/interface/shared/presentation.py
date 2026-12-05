@@ -104,9 +104,10 @@ h3 {font-size:1rem!important;font-weight:600!important;}
   & > button:focus-visible {outline:2px solid currentColor;outline-offset:-2px;}
   /* Paint the glyph in a square viewBox. Keep Plotly's native button and tooltip. */
   & svg.icon {
-    width:1.125rem;height:1.125rem;top:0;background:currentColor;
+    width:1.125rem;height:1.125rem;top:0;background:currentColor;opacity:.65;
     mask:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 10V4h6v2H6v4zm10-6h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z'/%3E%3C/svg%3E");
   }
+  & > button:is(:hover,:focus-visible) svg.icon {opacity:1;}
   & [data-title="Close fullscreen"] svg.icon {
     mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 9h5V4h2v7H4zm9-5h2v5h5v2h-7zM4 13h7v7H9v-5H4zm9 0h7v2h-5v5h-2z'/%3E%3C/svg%3E");
   }
