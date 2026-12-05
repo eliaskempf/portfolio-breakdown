@@ -11,7 +11,7 @@ import yaml
 from portfolio_app.exposure.stock_contribution import MAX_WEIGHT_AGE, Source, Weight
 from portfolio_app.funds.constituents import text
 from portfolio_app.funds.etf import constituent_resolver, group_fund_positions, matching_fund, validate_constituents
-from portfolio_app.market.instruments import catalog_search
+from portfolio_app.market.instruments import CATALOG_BY_TICKER, catalog_search
 from portfolio_app.portfolio.holdings import DataError
 
 
@@ -23,7 +23,7 @@ def physical_equity(fund):
 # Other constituent metadata (country, duration, sector, etc.) is not consumed
 # by the historical stock projection or the common constituent validator.
 _ARCHIVE_COLUMNS = frozenset(('constituent_id', 'name', 'isin', 'ticker', 'weight', 'instrument_type',
-                              'analysis_asset_id', 'analysis_asset_name', 'company_asset_id'))
+                              'analysis_asset_id', 'analysis_asset_name', 'company_asset_id', 'yahoo_ticker'))
 
 
 class ContributionArchive:
@@ -103,6 +103,14 @@ def dated_weights(fund, start, end, project, archive, scope=None):
     raw = archive.manifest(fund.manifest_path, fund.manifest_revision)
     if not isinstance(raw, dict) or raw.get('isin', '').upper() != fund.isin or str(raw.get('as_of')) != str(fund.as_of):
         raise DataError('Fund holdings changed. Reopen Exposure to use the latest breakdown.')
+    if fund.holdings_revision:
+        current = fund.manifest_path.parent / raw['holdings_file']
+        try:
+            revision = sha256(current.read_bytes()).hexdigest()
+        except FileNotFoundError:
+            revision = None
+        if revision != fund.holdings_revision:
+            raise DataError('Fund holdings changed. Reopen Exposure to use the latest breakdown.')
     history = raw.get('holdings_history', {})
     if not isinstance(history, dict):
         raise DataError('Invalid dated holdings index.')
@@ -135,8 +143,28 @@ def contribution_sources(asset, selected, holdings, funds, start, end, *, compan
         return text(row.get('analysis_asset_id')) or (
             company(row['id'], row.get('isin', '')) if companies else row['id'])
 
-    listings = {row.isin: row.ticker for row in holdings.itertuples()
-                if getattr(row, 'instrument_type', '') == 'equity' and row.isin and row.ticker}
+    # Reuse a held listing only for the same instrument type and security.
+    listings = {(row.instrument_type, row.isin): row.ticker for row in holdings.itertuples()
+                if getattr(row, 'instrument_type', '') in ('equity', 'etf') and row.isin and row.ticker}
+
+    # Issuer-local symbols can collide across exchanges. Only a matching security ID
+    # and full name can corroborate an ISIN-less row against a held stock listing.
+    held_by_identity = {}
+    for row in holdings.itertuples():
+        if getattr(row, 'instrument_type', '') == 'equity' and row.ticker:
+            held_by_identity.setdefault((row.id, row.name.strip().casefold()), set()).add(row.ticker)
+
+    def listing_for(isin, kind):
+        if not isin:
+            return ''
+        key = kind, isin
+        if key not in listings:
+            # Unknown stock listings are resolved only when a dated return is needed.
+            fallback = 'isin:' + isin if kind == 'equity' else ''
+            listings[key] = next((r.ticker for r in catalog_search(isin)
+                                  if r.isin == isin and r.kind == kind.upper()), fallback)
+        return listings[key]
+
     def direct_member(row):
         kind = text(row.get('instrument_type'))
         # Assets can already have established stock identity from an ETF row even when
@@ -193,7 +221,7 @@ def contribution_sources(asset, selected, holdings, funds, start, end, *, compan
             continue
         ticker = text(position.get('ticker'))
         if direct_member(position):
-            sources.append(Source(position['position_id'], ticker))
+            sources.append(Source(position['position_id'], ticker or listing_for(text(position.get('isin')), 'equity')))
             continue
         fund = matching_fund(position, funds)
         if fund is None or not physical_equity(fund):
@@ -207,14 +235,28 @@ def contribution_sources(asset, selected, holdings, funds, start, end, *, compan
             member_ids = ids.union(key for key, (_, link) in current.items() if link == asset)
             member_isins = isins.union(isin for isin, link in current.values() if isin and link == asset)
 
+            def share_class(key, isin):
+                return ('isin', isin) if isin else ('constituent', key)
+
+            current_rows = fund.constituents
+            candidates = (current_rows.constituent_id.isin(member_ids) | current_rows['isin'].isin(member_isins)
+                          | current_rows.ticker.isin(tickers))
+            if 'company_asset_id' in current_rows:
+                candidates |= current_rows.company_asset_id.eq(asset)
+            known_classes = {share_class(row['constituent_id'], row['isin'])
+                             for row in current_rows.loc[candidates].to_dict('records')
+                             if row.get('instrument_type') in (None, '', 'equity') and row['weight']
+                             and current_identity(row) == asset}
+
             def project(frame):
                 weights = []
+                disclosed_classes = set()
                 match = (frame.constituent_id.isin(member_ids) | frame['isin'].isin(member_isins) |
                          frame.ticker.isin(tickers))
                 if 'company_asset_id' in frame:
                     match |= frame.company_asset_id.eq(asset)
                 for item in frame.loc[match].to_dict('records'):
-                    if item.get('instrument_type') not in (None, '', 'equity') or not item['weight']:
+                    if item.get('instrument_type') not in (None, '', 'equity'):
                         continue
                     key, isin = item['constituent_id'], item['isin']
                     current_isin, link = current.get(key, ('', ''))
@@ -231,12 +273,18 @@ def contribution_sources(asset, selected, holdings, funds, start, end, *, compan
                         continue
                     # A fund's local ticker can name another security on the price feed.
                     # Known ISINs use the held listing, catalogue, or a deferred verified lookup.
-                    if isin and isin not in listings:
-                        listings[isin] = next((r.ticker for r in catalog_search(isin)
-                                               if r.isin == isin and r.kind == 'EQUITY'), 'isin:' + isin)
-                    symbol = listings[isin] if isin else item['ticker']
+                    disclosed_classes.add(share_class(key, isin))
+                    if not item['weight']:
+                        continue
+                    symbol = listing_for(isin, 'equity') if isin else text(item.get('yahoo_ticker')).strip().upper()
+                    if not symbol and not isin:
+                        held_symbols = held_by_identity.get((key, item['name'].strip().casefold()), ())
+                        if len(held_symbols) == 1:
+                            symbol = next(iter(held_symbols))
+                        elif item['ticker']:
+                            symbol = 'local:' + item['ticker']
                     weights.append(Weight(symbol, item['weight']))
-                if weights:
+                if weights and (len(known_classes) <= 1 or known_classes <= disclosed_classes):
                     return tuple(weights)
                 # A nested fund or unidentified security can contain the stock.
                 kinds = frame.get('instrument_type')
@@ -256,5 +304,15 @@ def contribution_sources(asset, selected, holdings, funds, start, end, *, compan
                 scope = (identity_revision, asset, fund.isin)
             first = fund_starts.get(fund.isin, start)
             histories[fund.isin] = dated_weights(fund, first, end, project, archive, scope)
+        if not ticker:
+            ticker = listing_for(fund.isin, 'etf')
+            if not ticker:
+                for alias in fund.tickers:
+                    known = CATALOG_BY_TICKER.get(alias)
+                    if known and (known.kind != 'ETF' or known.isin != fund.isin):
+                        continue
+                    if alias and matching_fund({'ticker': alias}, funds) is fund:
+                        ticker = alias
+                        break
         sources.append(Source(position['position_id'], ticker, histories[fund.isin]))
     return sources

@@ -433,6 +433,8 @@ def test_stock_wealth_estimate_in_both_exposure_details(exposure_page):
         playwright.expect(row.locator('td').last.get_by_role('button')).to_have_text('Details')
         hint = page.locator('#exposure-details-hint:popover-open')
         name.hover()
+        # A final scroll event may arrive after the browser scrolled the button into view.
+        name.evaluate("el=>el.closest('.scroll').dispatchEvent(new Event('scroll'))")
         playwright.expect(hint).to_contain_text('holdings')
         name.focus()
         playwright.expect(name).to_have_accessible_description(hint.inner_text())

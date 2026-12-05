@@ -266,7 +266,9 @@ In **Exposure → Assets**, expand a stock or company row to see its contributin
 Select **Details** at the right edge of the row to open **Contribution**. The **Sources** tab
 contains the full list. Both actions are also available in **Companies only**. The period control uses the same calendar ranges as Performance: 1M, 3M, 6M, YTD, 1Y, 3Y, 5Y and All. It opens on **All**, showing gain since the first purchase and return on purchase cost.
 The combined amount and its direct-share and ETF-derived components cover the
-dates shown, through at most yesterday’s close.
+dates shown, through at most yesterday’s close. If that date is still open at a
+required stock or FX venue, All shows the last common completed date and includes
+purchases and sales through that date.
 
 Each daily estimate multiplies the opening value of the selected position by
 the stock’s weight and its dividend- and split-adjusted return in the reporting
@@ -274,13 +276,19 @@ currency. Direct shares have a weight of 100%. Applied, dated security balances
 determine the shares held at each close. Buys and sales change exposure on
 subsequent days. Direct shares use the same listing's as-traded close and adjusted return.
 For ETF opening values the app prefers a dated position price and falls back
-to the fund's historical close. Dated currency conversions use saved closing
-rates when available, with historical market FX as a fallback. A merged company can include
-several securities, each with its own return.
+to the fund's historical close. A saved closing FX rate carries across market closures.
+The app uses historical market FX when a saved rate does not cover the date. A merged company can include
+several securities, each with its own return. A split can appear on different dates in
+the ledger and the market history. The estimate reconciles the share counts when the
+records establish the same split. An unresolved difference interrupts coverage.
+
+An issuer’s local constituent ticker can name another company on the price feed.
+Live estimates require an identifiable market listing. For an ISIN-less row in a manual
+holdings CSV, an explicit `yahoo_ticker` can identify the intended listing.
 
 The selection includes direct shares and enabled physical equity ETFs. Source
 filters and **Show sold positions** affect which positions participate. Fund
-fees, tax, trading differences, leverage and futures proxies fall outside the
+currency hedges, fees, tax, trading differences, leverage and futures proxies fall outside the
 estimate. ETF contributions describe part of the fund’s movement and are never
 added to portfolio, category or position gains.
 

@@ -24,7 +24,7 @@ def holding(key, *events):
 def flat_market(tmp_path, price):
     market = ContributionMarket(tmp_path, 'EUR')
     stamps = [str(START + timedelta(days=n)) for n in range(10)]
-    market.series['A'] = (dict(currency='EUR', calendar='XNYS',
+    market.series['A'] = (dict(currency='EUR', calendar='XNYS', splits={},
                                prices={day: [price(n), price(n)] for n, day in enumerate(stamps)}), stamps)
     return market
 

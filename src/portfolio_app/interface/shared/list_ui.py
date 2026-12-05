@@ -117,7 +117,6 @@ export default function({parentElement:root,data,setTriggerValue}) {
   const tooltipEvents=new AbortController();root.tooltipEvents=tooltipEvents;
   // Top-layer help cannot enlarge or be clipped by the table's scroll viewport.
   const hideHints=()=>root.querySelectorAll('.header-help:popover-open').forEach(hint=>hint.hidePopover());
-  window.addEventListener('scroll',hideHints,{capture:true,signal:tooltipEvents.signal});
   window.addEventListener('resize',hideHints,{signal:tooltipEvents.signal});
   const input=root.querySelector('input'), head=root.querySelector('thead tr'), body=root.querySelector('tbody');
   const section=root.querySelector('section'), viewport=root.querySelector('.scroll'), table=root.querySelector('table');
@@ -154,13 +153,28 @@ export default function({parentElement:root,data,setTriggerValue}) {
     const stale=Boolean(host.closest('[data-stale="true"]'));
     setTriggerValue('open',{id:row.id,action,revision:data.revision,context:data.context,stale});
   };
+  let detailAnchor=null;
+  const placeHint=(button,hint)=>{
+    const anchor=button.getBoundingClientRect(),box=hint.getBoundingClientRect();
+    hint.style.left=Math.max(8,Math.min(anchor.left,window.innerWidth-box.width-8))+'px';
+    hint.style.top=Math.max(8,anchor.bottom+6+box.height<=window.innerHeight-8
+      ?anchor.bottom+6:anchor.top-box.height-6)+'px';
+  };
+  window.addEventListener('scroll',()=>{
+    // Scrolling a sticky Details button into view can finish after mouseenter or focus.
+    if(detailHint.matches(':popover-open') && detailAnchor?.matches(':hover,:focus')){
+      const rect=detailAnchor.getBoundingClientRect();
+      if(rect.top<window.innerHeight && rect.bottom>0 && rect.left<window.innerWidth && rect.right>0){
+        placeHint(detailAnchor,detailHint);return;
+      }
+    }
+    hideHints();
+  },{capture:true,signal:tooltipEvents.signal});
   const attachHint=(hoverTarget,button,hint)=>{
     const showHint=()=>{
       hideHints();hint.showPopover();
-      const anchor=button.getBoundingClientRect(),box=hint.getBoundingClientRect();
-      hint.style.left=Math.max(8,Math.min(anchor.left,window.innerWidth-box.width-8))+'px';
-      hint.style.top=Math.max(8,anchor.bottom+6+box.height<=window.innerHeight-8
-        ?anchor.bottom+6:anchor.top-box.height-6)+'px';
+      if(hint===detailHint)detailAnchor=button;
+      placeHint(button,hint);
     };
     hoverTarget.onmouseenter=showHint;button.onfocus=showHint;
     hoverTarget.onmouseleave=()=>{if(!hoverTarget.matches(':focus-within'))hint.hidePopover();};

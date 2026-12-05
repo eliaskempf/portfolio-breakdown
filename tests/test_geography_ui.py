@@ -61,6 +61,7 @@ def test_assets_expose_sector_geography_and_all_detail_classifications(geography
     assert table.loc['company', 'Labels'] == ['Europe › Germany']
     assert table.loc['crypto', 'Labels'] == ['Crypto']
     app.session_state['exposure_asset_detail'] = 'company'
+    app.session_state['asset_detail_view_company'] = 'Sources'
     app.run()
     assert not app.exception
     assert any('Themes: Invented AI > Compute' in item.value for item in app.markdown)

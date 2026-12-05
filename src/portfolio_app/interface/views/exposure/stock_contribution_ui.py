@@ -95,9 +95,8 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
         market = ContributionMarket(directory, currency, demo=demo, start=start, observations=observations)
         saved_price = saved_opening_prices(selected_books, observations, currency)
         if lifetime:
-            from portfolio_app.exposure.contribution_lifetime import since_first_purchase
-            estimates = since_first_purchase(sources, journal.securities, end, market, saved_price=saved_price)
-            _render_lifetime(estimates, sources, selected, end)
+            estimates, as_of = _completed_lifetime(sources, journal.securities, end, market, saved_price)
+            _render_lifetime(estimates, sources, selected, as_of, requested=end)
             return
         result = estimate_contribution(
             sources, journal.securities, start, end, market, saved_price=saved_price)
@@ -106,6 +105,28 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
         return
 
     _render_period(result, sources, selected, missing, start, end, market.notes)
+
+
+def _completed_lifetime(sources, books, end, market, saved_price=None):
+    from portfolio_app.exposure.contribution_lifetime import since_first_purchase
+    from portfolio_app.ledger.security_history import selected_events
+
+    while True:
+        market.pending_end = None
+        estimates = since_first_purchase(sources, books, end, market, saved_price=saved_price)
+        through = market.pending_end or end
+        # A first ETF purchase has a cost but no close-to-close return yet. It
+        # still belongs after the previous completed close if its venue is open.
+        open_trades = {s.position: day for s in sources if (day := market.completed_through(s.listing, end)) < end}
+        if open_trades:
+            for book in books:
+                if book.position_id in open_trades and any(
+                    e.date == str(end) and e.kind in ('buy', 'sell') for e in selected_events(book)
+                ):
+                    through = min(through, open_trades[book.position_id])
+        if through >= end:
+            return estimates, end
+        end = through
 
 
 def _covered_period_subtotal(estimates):
@@ -179,7 +200,7 @@ def _render_period(result, sources, selected, missing, start, end, market_notes)
                    'Fund weights are carried forward for up to 31 days. Figures exclude fees and taxes.')
 
 
-def _render_lifetime(estimates, sources, selected, end):
+def _render_lifetime(estimates, sources, selected, end, *, requested=None):
     from portfolio_app.exposure.contribution_lifetime import total_lifetime
     covered = [result for result in estimates.values() if result.gain is not None]
     incomplete = len(covered) < len(estimates)
@@ -201,6 +222,8 @@ def _render_lifetime(estimates, sources, selected, end):
         summary.caption(count + _dates(total.gain) + cost)
     else:
         summary.caption('Lifetime history is incomplete. See coverage by source for the missing evidence.')
+    if requested and end < requested:
+        summary.caption(f'As of {end:%d %b %Y} · Awaiting a completed market close or exchange rate.')
     if not incomplete:
         rows = []
         for direct, label in ((True, 'Direct shares'), (False, 'ETF-derived')):

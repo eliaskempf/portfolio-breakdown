@@ -23,6 +23,9 @@ def book(position, quantity, *more):
 
 
 class Market:
+    def unit_splits(self, listing, start, end):
+        return start, end, {}, set()
+
     def change(self, listing, opening, closing):
         return {'AAA': .1, 'BBB': -.05}.get(listing)
 
@@ -69,7 +72,7 @@ def test_replacement_boundary_and_unresolved_events():
 
 def test_archive_rebalance_corrections_absence_and_scope(tmp_path):
     def frame(ticker, weight):
-        return pd.DataFrame([dict(constituent_id=ticker, name=ticker, ticker=ticker, isin='', weight=weight)])
+        return pd.DataFrame([dict(constituent_id=ticker, name=ticker, ticker=ticker, yahoo_ticker=ticker, isin='', weight=weight)])
     path = tmp_path / 'invented.yaml'
     fund = FundSnapshot('invented', 'Invented equity ETF', 'ZZ1234567890', ('FUND',), date.min,
                         'invented', frame('AAA', .5), path, equity_fund=True)
@@ -114,7 +117,7 @@ def test_etf_only_company_uses_each_linked_securitys_return_and_counts_funds_onc
     holdings = pd.DataFrame([dict(position_id='p1', id='f1', name='First fund', ticker='ONE', isin='', instrument_type='etf'),
                              dict(position_id='p2', id='f2', name='Second fund', ticker='TWO', isin='', instrument_type='etf')])
     def fund(key, ticker, share, fraction):
-        frame = pd.DataFrame([dict(constituent_id=share, name='Invented company', ticker=share, isin='',
+        frame = pd.DataFrame([dict(constituent_id=share, name='Invented company', ticker=share, yahoo_ticker=share, isin='',
                                    weight=fraction, analysis_asset_id='reviewed-company')])
         return FundSnapshot(key, 'Invented fund', key.zfill(12), (ticker,), DAY, 'invented', frame, equity_fund=True)
     sources = contribution_sources('reviewed-company', holdings, holdings,

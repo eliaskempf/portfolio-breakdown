@@ -1,9 +1,10 @@
 """Close-to-close monetary contribution from funded shares and ETF holdings."""
 from bisect import bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from math import fsum, isfinite
 
+from portfolio_app.exposure.contribution_units import UnitBasis, unit_bases
 from portfolio_app.ledger.security_history import SecurityTimeline, selected_events
 
 
@@ -39,6 +40,7 @@ class Contribution:
     combined: Estimate | None
     common_split: tuple[float, float] | None
     by_position: dict[str, Estimate | None]
+    unit_bases: dict[str, UnitBasis] = field(default_factory=dict)
 
 
 def opening_weights(source, day, stamps):
@@ -76,6 +78,10 @@ def estimate_contribution(sources, books, start, end, market, *, saved_price=Non
                                     if e.kind in ('opening', 'checkpoint', 'note')}
         if confirmed_empty_before(book, start.isoformat(), events=events):
             confirmed_starts[book.position_id] = date.fromisoformat(events[0].date)
+    cutoff = start - MAX_WEIGHT_AGE
+    owned = [s for s in sources if s.weights is None or
+             any(cutoff <= day <= end and weights for day, weights in s.weights.items())]
+    bases = unit_bases(owned, books, start, end, market, timeline)
     dates = {s.position: sorted(s.weights) for s in sources if s.weights is not None}
     channels = [[s for s in sources if s.weights is None], [s for s in sources if s.weights is not None]]
 
@@ -84,11 +90,16 @@ def estimate_contribution(sources, books, start, end, market, *, saved_price=Non
             return 0.
         balance = balances.get(source.position)
         known_balance = balance and balance.boundary and not balance.has_issues and closing not in resets.get(source.position, ())
-        if known_balance and not balance.quantity:
+        factor = bases[source.position].factor(opening) if source.position in bases else 1.
+        if known_balance and not balance.quantity and factor is not None:
             return 0.
         weights = opening_weights(source, opening, dates.get(source.position, ()))
         if weights == ():
             return 0.
+        if factor is None:
+            if hasattr(market, 'notes'):
+                market.notes.add('Holding units could not be verified against dated split and balance evidence.')
+            return None
         if weights is None or not known_balance:
             return None
         movements = []
@@ -98,17 +109,17 @@ def estimate_contribution(sources, books, start, end, market, *, saved_price=Non
                 return None
             movements.append(weight.fraction * change)
         # Direct opening values and returns must refer to the same listing and FX marks.
-        price = saved_price(source.position, opening) if saved_price and source.weights is not None else None
+        price = saved_price(source.position, opening) if saved_price and source.weights is not None and factor == 1. else None
         if price is None:
             price = market.price(source.listing, opening)
         if price is None or not isfinite(price) or price <= 0:
             return None
-        return float(balance.quantity) * price * fsum(movements)
+        return float(balance.quantity) * factor * price * fsum(movements)
 
     values = [[], [], []]
     by_position = {s.position: [] for s in sources}
     for opening, closing in zip(days, days[1:]):
-        balances = timeline.at(opening.isoformat()).positions
+        balances = timeline.closing_positions(selected, opening.isoformat())
         for items, amounts in zip(channels, values):
             parts = []
             for source in items:
@@ -124,4 +135,4 @@ def estimate_contribution(sources, books, start, end, market, *, saved_price=Non
         first, stop = (combined.start - start).days, (combined.end - start).days
         split = tuple(fsum(channel[first:stop]) for channel in values[:2])
     return Contribution(direct, indirect, combined, split,
-                        {key: latest_interval(days, amounts) for key, amounts in by_position.items()})
+                        {key: latest_interval(days, amounts) for key, amounts in by_position.items()}, bases)

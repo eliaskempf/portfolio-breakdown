@@ -88,11 +88,14 @@ def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, so
     raw = yaml.safe_load(prior) if prior else {
         'fund_id': fund.fund_id, 'name': fund.name, 'isin': fund.isin, 'tickers': list(fund.tickers),
     }
-    if raw['isin'].upper() != fund.isin:
+    if prior == b'' or not isinstance(raw, dict) or str(raw.get('isin', '')).upper() != fund.isin:
         raise DataError('ETF configuration changed; reload before updating')
-    if prior is not None and (str(raw['as_of']) != fund.as_of.isoformat() or
+    if prior is not None and (str(raw.get('as_of')) != fund.as_of.isoformat() or
                               (fund.manifest_revision and sha256(prior).hexdigest() != fund.manifest_revision)):
         raise DataError('ETF configuration changed; reload before updating')
+    # A same-date metadata refresh can republish the mounted frame. A manual CSV
+    # may have been corrected in place without changing its manifest.
+    mounted_file = manifest.parent / raw['holdings_file'] if prior and source is None and stamp == fund.as_of else None
     prior_ids = {r.isin: r.constituent_id for r in fund.constituents.itertuples() if r.isin}
     frame = frame.copy()
     frame['constituent_id'] = [prior_ids.get(r.isin, r.constituent_id) if r.isin else r.constituent_id for r in frame.itertuples()]
@@ -137,7 +140,10 @@ def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, so
             continue
         csv = validate_constituents(table, allow_signed=key == 'basket_file').to_csv(
             index=False, lineterminator='\n').encode('utf-8')
-        filename = f'{manifest.stem}-{key}-{stamp}-{sha256(csv).hexdigest()[:12]}.csv'
+        revision = sha256(csv).hexdigest()
+        if key == 'holdings_file':
+            updated = replace(updated, holdings_revision=revision)
+        filename = f'{manifest.stem}-{key}-{stamp}-{revision[:12]}.csv'
         raw[key] = filename
         payloads.append((manifest.parent / filename, csv))
     raw.update(as_of=stamp.isoformat(), tickers=list(updated.tickers))
@@ -149,6 +155,9 @@ def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, so
     from portfolio_app.workspace.workspace_lock import workspace_lock
     with workspace_lock(manifest.parent.parent):
         manifest.parent.mkdir(parents=True, exist_ok=True)
+        if mounted_file is not None and fund.holdings_revision:
+            if not mounted_file.is_file() or sha256(mounted_file.read_bytes()).hexdigest() != fund.holdings_revision:
+                raise DataError('ETF holdings changed; reload before updating')
         staged = []
         try:
             for destination, payload in payloads:

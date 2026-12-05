@@ -3,10 +3,11 @@ from dataclasses import replace
 from datetime import date
 
 import pandas as pd
+import yaml
 import pytest
 
 from portfolio_app.exposure.contribution_sources import ContributionArchive, dated_weights
-from portfolio_app.funds.etf import FundSnapshot, load_funds
+from portfolio_app.funds.etf import FundCatalog, FundSnapshot, load_funds
 from portfolio_app.funds.etf_sources import publish_snapshot
 from portfolio_app.portfolio.holdings import DataError
 
@@ -43,6 +44,42 @@ def test_same_date_correction_invalidates_mounted_weights_and_publishers(tmp_pat
     assert weights(reopened) == weights(corrected) == .6
 
 
+def test_editing_a_manual_csv_invalidates_mounted_weights_without_a_manifest_change(tmp_path):
+    published = first_disclosure(tmp_path)
+    manifest = published.manifest_path
+    raw = yaml.safe_load(manifest.read_bytes())
+    original = tmp_path / raw['holdings_file']
+    manual = tmp_path / 'manual.csv'
+    original.rename(manual)
+    raw['holdings_file'] = manual.name
+    manifest.write_text(yaml.safe_dump(raw))
+
+    catalog = FundCatalog()
+    mounted, = catalog.load(tmp_path)
+    archive = ContributionArchive()
+
+    def weight(snapshot):
+        return dated_weights(snapshot, snapshot.as_of, snapshot.as_of,
+                             lambda frame: frame.weight.item(), archive)[snapshot.as_of]
+
+    assert weight(mounted) == .4
+    manual.write_bytes(manual.read_bytes().replace(b'0.4', b'0.6'))
+    with pytest.raises(DataError, match='Reopen Exposure'):
+        weight(mounted)
+    with pytest.raises(DataError, match='reload before updating'):
+        publish_snapshot(mounted, mounted.constituents, mounted.as_of, prior=manifest.read_bytes())
+    reopened, = catalog.load(tmp_path)
+    assert weight(reopened) == .6
+
+
+def test_empty_prior_manifest_cannot_replace_the_disclosure(tmp_path):
+    published = first_disclosure(tmp_path)
+    published.manifest_path.write_bytes(b'')
+    with pytest.raises(DataError, match='reload before updating'):
+        publish_snapshot(published, published.constituents, published.as_of, prior=b'')
+    assert published.manifest_path.read_bytes() == b''
+
+
 def test_stale_snapshot_cannot_roll_back_newer_published_date(tmp_path):
     stale = first_disclosure(tmp_path)
     current = publish_snapshot(stale, stale.constituents, date(2025, 2, 3),
@@ -62,7 +99,6 @@ def test_stale_snapshot_cannot_roll_back_newer_published_date(tmp_path):
                                      b'\xff\xfe\xff'])
 def test_invalid_historical_csv_limits_only_its_own_disclosure(tmp_path, bad_csv):
     from hashlib import sha256
-    import yaml
     from portfolio_app.exposure.stock_contribution import Source, Weight, opening_weights
 
     first = first_disclosure(tmp_path)

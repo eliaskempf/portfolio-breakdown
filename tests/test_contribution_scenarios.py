@@ -19,7 +19,7 @@ def make_book(key, start, events):
 
 def market_series(currency, rows):
     prices = {str(day): (float(close), float(adjusted)) for day, close, adjusted in rows}
-    return dict(currency=currency, calendar='XNYS', prices=prices), sorted(prices)
+    return dict(currency=currency, calendar='XNYS', splits={}, prices=prices), sorted(prices)
 
 
 def test_five_year_savings_plans_reconcile_with_month_ends_and_execution_cash(tmp_path):
@@ -99,6 +99,7 @@ def test_split_dividend_and_full_sale_reconcile_with_actual_cash(tmp_path):
     # Day 1 goes ex-dividend at €4 per old share. Day 2 splits two-for-one.
     adjusted = [100., 102., 102 * 1.05, 102 * 1.05 * 50 / 51.45]
     market.series['STOCK'] = market_series('EUR', zip(days, close, adjusted))
+    market.series['STOCK'][0]['splits'] = {str(days[2]): 2.}
     trades = [
         SecurityEvent('b', 'buy', str(start), sequence=1, quantity=2, price=98, currency='EUR'),
         SecurityEvent('div', 'distribution', str(days[1]), amount=8, currency='EUR'),

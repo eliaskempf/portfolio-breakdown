@@ -16,15 +16,15 @@ from portfolio_app.ledger.security_history import SecurityBook, SecurityEvent
 def broad_fund(directory):
     months = [d.date() for d in pd.date_range('2019-01-01', '2024-12-01', freq='MS')]
     size = 1600
-    header = 'constituent_id,name,ticker,isin,instrument_type,weight\n'
-    rest = ''.join(f'c{i},Invented {i},FAKE{i},,equity,0.000625\n' for i in range(2, size))
+    header = 'constituent_id,name,ticker,yahoo_ticker,isin,instrument_type,weight\n'
+    rest = ''.join(f'c{i},Invented {i},FAKE{i},FAKE{i},,equity,0.000625\n' for i in range(2, size))
     archived = {}
     weights = []
     for i, month in enumerate(months):
         weight = .0004 + i * .000001
         weights.append(weight)
-        contents = (header + f'c0,Invented 0,FAKE0,,equity,{weight:.6f}\n'
-                    + f'c1,Invented 1,FAKE1,,equity,{.00125 - weight:.6f}\n' + rest).encode()
+        contents = (header + f'c0,Invented 0,FAKE0,FAKE0,,equity,{weight:.6f}\n'
+                    + f'c1,Invented 1,FAKE1,FAKE1,,equity,{.00125 - weight:.6f}\n' + rest).encode()
         digest = sha256(contents).hexdigest()
         filename = f'invented-{month}-{digest[:12]}.csv'
         (directory / filename).write_bytes(contents)
@@ -40,6 +40,9 @@ def broad_fund(directory):
 
 
 class InventedMarket:
+    def unit_splits(self, listing, start, end):
+        return start, end, {}, set()
+
     def fx(self, unit, day):
         assert unit == 'EUR'
         return 1.
