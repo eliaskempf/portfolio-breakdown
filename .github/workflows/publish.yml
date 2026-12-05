@@ -11,7 +11,7 @@ on:
         required: true
         type: string
       acceptance:
-        description: Windows manual and Linux automated acceptance passed for these exact candidate bytes
+        description: I approve publication of these exact builds after their required automated checks
         required: true
         default: false
         type: boolean

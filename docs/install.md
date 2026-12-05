@@ -191,7 +191,7 @@ uv run python tools/release.py test
 Build on the target OS. CI builds Linux on Ubuntu 22.04 and also tests the resulting
 archive on Ubuntu 24.04. A successful build is not proof of UI correctness: the
 package test starts the extracted executable and visits the actual app in Chromium.
-Refer to release-plan.md and release-checklist.md for manual clean-machine gates.
+See the [release checklist](release-checklist.md) for installer and upgrade checks.
 
 ## License
 

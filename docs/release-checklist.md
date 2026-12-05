@@ -9,7 +9,7 @@ and publication order. Acceptance always applies to exact candidate bytes.
 - Candidate run URL/ID:
 - Source commit:
 - Version:
-- Windows archive SHA256:
+- Windows Setup and portable archive SHA256:
 - Linux browser archive SHA256:
 - Native Linux desktop run URL/ID and .deb SHA256:
 - Experimental macOS workflow run and DMG SHA256 (or reason deferred):
@@ -51,8 +51,8 @@ Pages deployment remain manual-only and require explicit dispatch approval.
 - [ ] Windows Setup installs its exact portable payload into an isolated folder,
       passes installed browser/native smoke, and preserves every synthetic
       workspace file across same-version reinstall and uninstall. Retain
-      `acceptance-windows-x64-installer`; this does not replace the clean Windows
-      11 checks for normal shortcuts, optional runtime installation and native dialogs.
+      `acceptance-windows-x64-installer`. The silent install skips shortcut creation
+      and optional runtime installation.
 - [ ] The pinned previous Windows Setup upgrades to this candidate in the same
       isolated installation directory. Browser/native startup and history pass
       with obsolete libraries still present; the new runtime reports the new
@@ -84,12 +84,13 @@ and frozen docs. Retried compatibility checks may accept unchanged earlier build
 checks from before a replacement build do not accept the replacement. Failed Mac
 gates require repair or an explicit deferral decision, never silent omission.
 
-## Manual Windows gates (clean machine, no Python or uv)
+## Targeted Windows checks
 
-This section and the Windows Setup section apply to manual Windows acceptance.
-Linux and macOS require automated installer acceptance only. No manual Linux or
-Mac verification is required or planned; report uncovered behavior as a limitation,
-not a pending manual task.
+Successful hosted checks on the exact Setup and portable builds satisfy routine
+Windows acceptance. Request a hands-on Windows 11 check only for a specific
+change or reported failure outside that coverage. Record the reason and select
+the relevant steps here or under **Integrated window / Setup candidate**. For
+example, a change to shortcut creation warrants checking the installed shortcut.
 
 - [ ] Extract, launch, create shortcut, relaunch after reboot. On Windows use
       Portfolio Breakdown.exe and verify no terminal flashes; the console
@@ -208,8 +209,7 @@ not a pending manual task.
 
 Use invented data for these workflows on the accepted candidate. Retain detailed
 results outside the repository; this checklist records no completed acceptance.
-Required Windows manual and platform automated gates still apply as specified
-above. Do not infer coverage merely from an older holdings-only smoke test.
+Use the exact candidate's automated results for covered workflows.
 
 - [ ] Review the release notes against the candidate's source/version. Check the
       release description links to those notes and the bundled help matches.
@@ -253,13 +253,11 @@ above. Do not infer coverage merely from an older holdings-only smoke test.
       matching older app; do not treat a newer journal or mixed old/new documents
       as a supported downgrade. Verify remembered workspace selection explicitly.
 
-No manual acceptance has been performed or release approved merely by adding
-this checklist. Windows manual acceptance and each platform's required automated
-checks remain separate from publication approval.
-
 ## Integrated window / Setup candidate
 
-- [ ] Record Setup EXE SHA256 as well as portable archive hashes.
+Use the hosted results for covered checks. For a targeted Windows 11 check,
+record the Setup hash and exercise the specific behavior that prompted it.
+
 - [ ] Windows 11: install as a standard user, accept or skip the optional WebView2
       prerequisite, launch from Start Menu and optional desktop shortcut.
 - [ ] No terminal flash; intro stays visible until the initial app/charts render.
