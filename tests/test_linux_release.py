@@ -2,13 +2,14 @@
 from hashlib import sha256
 import importlib.util
 import json
+import re
 import zipfile
 
 import pytest
 import yaml
 
 from test_macos_release import MacGitHub
-from test_release import ROOT, promote, rewrite_candidate_manifest
+from test_release import ROOT, material_files, promote, rewrite_candidate_manifest
 
 
 @pytest.fixture
@@ -45,11 +46,13 @@ def test_complete_release_inventory_and_identical_installer_bytes(api):
                 'portfolio-breakdown-experimental_0.1.0_amd64.deb',
                 'portfolio-breakdown-experimental-0.1.0-macos-arm64.dmg',
                 'portfolio_breakdown-0.1.0-py3-none-any.whl', 'portfolio_breakdown-0.1.0.tar.gz'}
+    expected.add('portfolio-breakdown-0.1.0-release-materials.zip')
+    members = set()
     for platform in ['linux-x64', 'windows-x64', 'linux-native-x64', 'macos-arm64']:
-        expected.update(f'{platform}-{name}' for name in
+        members.update(f'{platform}/{name}' for name in
                         ['manifest.json', 'THIRD_PARTY_NOTICES.txt', 'dependencies.json'])
     for platform in ['linux-native-x64', 'macos-arm64']:
-        expected.update(f'{platform}-{name}' for name in
+        members.update(f'{platform}/{name}' for name in
                         ['portfolio_breakdown-0.1.0-py3-none-any.whl', 'portfolio_breakdown-0.1.0.tar.gz'])
     assert set(api.uploaded) == expected
     assert api.uploaded['portfolio-breakdown-experimental_0.1.0_amd64.deb'] == b'Invented tested Debian package'
@@ -58,11 +61,20 @@ def test_complete_release_inventory_and_identical_installer_bytes(api):
     assert set(sums) == expected - {'SHA256SUMS'}
     for name, digest in sums.items():
         assert sha256(api.uploaded[name]).hexdigest() == digest
-    manifest = json.loads(api.uploaded['linux-native-x64-manifest.json'])
-    assert manifest['run_id'] == '789'
-    for name in ['THIRD_PARTY_NOTICES.txt', 'dependencies.json',
-                 'portfolio_breakdown-0.1.0-py3-none-any.whl', 'portfolio_breakdown-0.1.0.tar.gz']:
-        assert sha256(api.uploaded['linux-native-x64-' + name]).hexdigest() == manifest['files'][name]
+    body = api.mutations[-1][1]['body']
+    linked = re.findall(r'https://github.com/invented/project/releases/download/v0\.1\.0/([^)]*)\)', body)
+    assert linked[:3] == ['portfolio-breakdown-0.1.0-windows-x64-setup.exe',
+                          'portfolio-breakdown-experimental_0.1.0_amd64.deb', api.dmg_name]
+    assert set(linked) == expected
+    materials = material_files(api)
+    assert set(materials) == members | {'SHA256SUMS'}
+    member_sums = dict(line.split('  ', 1)[::-1] for line in materials['SHA256SUMS'].decode().splitlines())
+    assert member_sums == {name: sha256(materials[name]).hexdigest() for name in members}
+    candidates = {'linux-x64': api.root / 'linux-x64', 'windows-x64': api.root / 'windows-x64',
+                  'linux-native-x64': api.native_folder, 'macos-arm64': api.mac_folder}
+    for member in members:
+        platform, name = member.split('/')
+        assert materials[member] == (candidates[platform] / name).read_bytes()
 
 
 @pytest.mark.parametrize('failure', [

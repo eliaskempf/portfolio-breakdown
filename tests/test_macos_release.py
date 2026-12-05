@@ -7,7 +7,7 @@ import zipfile
 
 import pytest
 
-from test_release import ROOT, FakeGitHub, promote, rewrite_candidate_manifest
+from test_release import ROOT, FakeGitHub, material_files, promote, rewrite_candidate_manifest
 
 
 class MacGitHub(FakeGitHub):
@@ -84,14 +84,15 @@ def test_macos_publishes_exact_bytes_and_limitations_despite_unrelated_linux_fai
     api.existing_draft = existing_draft
     promote.promote(api, 'invented/project', '123', linux_native_run_id='789', macos_run_id='456')
     assert api.uploaded[api.dmg_name] == b'Invented tested DMG bytes'
-    assert 'macos-arm64-THIRD_PARTY_NOTICES.txt' in api.uploaded
-    assert 'macos-arm64-portfolio_breakdown-0.1.0.tar.gz' in api.uploaded
-    assert json.loads(api.uploaded['macos-arm64-manifest.json'])['run_id'] == '456'
+    materials = material_files(api)
+    assert 'macos-arm64/THIRD_PARTY_NOTICES.txt' in materials
+    assert 'macos-arm64/portfolio_breakdown-0.1.0.tar.gz' in materials
+    assert json.loads(materials['macos-arm64/manifest.json'])['run_id'] == '456'
     body = api.mutations[-1][1]['body']
     assert 'Experimental macOS installer' in body
     assert 'Gatekeeper' in body and 'unverified' in body
     if existing_draft:
-        assert body.startswith('Existing reviewed notes.')
+        assert body.startswith('## Downloads') and 'Existing reviewed notes.' in body
     assert sha256(api.uploaded[api.dmg_name]).hexdigest().encode() in api.uploaded['SHA256SUMS']
 
 
@@ -140,6 +141,8 @@ def test_mac_can_be_deferred_without_blocking_supported_release(tmp_path, monkey
     api.jobs[0]['conclusion'] = 'failure'
     promote.promote(api, 'invented/project', '123', linux_native_run_id='789')
     assert not any('macos' in name for name in api.uploaded)
+    assert 'macOS' not in api.mutations[-1][1]['body']
+    assert not any(name.startswith('macos-arm64/') for name in material_files(api))
     assert api.mutations[-1][1]['draft'] is False
     assert 'Experimental macOS' not in api.mutations[-1][1].get('body', '')
 

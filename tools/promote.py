@@ -255,6 +255,56 @@ def source_reference(api, repository, run_id, commit, lock):
     source_run(api, repository, reference['source_run'], commit, lock)
 
 
+def release_materials(root, version, members):
+    """Keep the original verified files under their candidate platform names."""
+    path = root / f'portfolio-breakdown-{version}-release-materials.zip'
+    with zipfile.ZipFile(path, 'x') as archive:
+        checksums = []
+        for member in sorted(members):
+            name = member.relative_to(root).as_posix()
+            data = member.read_bytes()
+            # Stable entries keep the archive checksum reproducible across publication retries.
+            archive.writestr(zipfile.ZipInfo(name), data, compress_type=zipfile.ZIP_DEFLATED)
+            checksums.append(f'{sha256(data).hexdigest()}  {name}\n')
+        archive.writestr(zipfile.ZipInfo('SHA256SUMS'), ''.join(checksums), compress_type=zipfile.ZIP_DEFLATED)
+    return path
+
+
+def download_notes(repository, version, commit, run_id, linux_run, mac_run):
+    tag = f'v{version}'
+    base = f'https://github.com/{repository}'
+    download = f'{base}/releases/download/{tag}'
+    package = f'portfolio-breakdown-{version}'
+    desktop = 'portfolio-breakdown-experimental'
+    lines = [
+        '## Downloads', '',
+        f'- [Windows Setup (x64)]({download}/{package}-windows-x64-setup.exe)',
+        f'- [Ubuntu 22.04/24.04 installer (x64)]({download}/{desktop}_{version}_amd64.deb)',
+    ]
+    if mac_run:
+        lines.append(f'- [Experimental macOS installer (Apple Silicon, macOS 15+)]'
+                     f'({download}/{desktop}-{version}-macos-arm64.dmg)')
+    lines.extend(['', f'Portable downloads · [Windows ZIP]({download}/{package}-windows-x64.zip) · '
+                  f'[Linux browser archive]({download}/{package}-linux-x64.tar.gz)', '',
+                  f'[Release and upgrade notes for {tag}]({base}/blob/{commit}/docs/user/releases.md) · '
+                  f'[Offline guide]({download}/{package}-docs.zip) · [SHA256 checksums]({download}/SHA256SUMS)', '',
+                  'On Ubuntu, open **Portfolio Breakdown Experimental** from the applications menu.'])
+    if mac_run:
+        lines.extend(['', 'The macOS DMG passed automated checks on macOS 15 and 26. It has no Developer ID '
+                      'signature or notarization. Gatekeeper may block launch. Personal Mac installation is unverified.'])
+    lines.extend(['', '## Source and build information', '',
+                  f'[Python wheel]({download}/portfolio_breakdown-{version}-py3-none-any.whl) · '
+                  f'[Source distribution]({download}/portfolio_breakdown-{version}.tar.gz)', '',
+                  f'[Release materials (ZIP)]({download}/{package}-release-materials.zip) include platform manifests, '
+                  'dependency inventories, third-party notices and corresponding native source packages. '
+                  f'[Build instructions]({base}/blob/{commit}/docs/release-plan.md) · GPL-3.0-only.', '',
+                  f'Build records · [Windows and Linux browser archive]({base}/actions/runs/{run_id}) · '
+                  f'[Desktop installers]({base}/actions/runs/{linux_run})'])
+    if mac_run and mac_run != linux_run:
+        lines[-1] += f' · [macOS installer]({base}/actions/runs/{mac_run})'
+    return '\n'.join(lines)
+
+
 def promote(api, repository, run_id, *, linux_native_run_id, macos_run_id=None):
     if not str(linux_native_run_id).isdecimal():
         raise ValueError('A numeric native Linux candidate run ID is required.')
@@ -270,6 +320,7 @@ def promote(api, repository, run_id, *, linux_native_run_id, macos_run_id=None):
         root = Path(temporary)
         manifests = []
         uploads = []
+        materials = []
         for platform in ['linux-x64', 'windows-x64']:
             matches = [a for a in artifacts if a['name'] == 'candidate-' + platform and not a['expired']]
             if len(matches) != 1:
@@ -285,13 +336,10 @@ def promote(api, repository, run_id, *, linux_native_run_id, macos_run_id=None):
             for name in manifest['files']:
                 path = folder / name
                 if name in {'THIRD_PARTY_NOTICES.txt', 'dependencies.json'}:
-                    path.rename(folder / f'{platform}-{name}')
-                    uploads.append(folder / f'{platform}-{name}')
+                    materials.append(path)
                 elif platform == 'linux-x64' or name.endswith(('-windows-x64.zip', '-windows-x64-setup.exe')):
                     uploads.append(path)
-            path = folder / 'manifest.json'
-            path.rename(folder / f'{platform}-manifest.json')
-            uploads.append(folder / f'{platform}-manifest.json')
+            materials.append(folder / 'manifest.json')
         browser_candidate_gates(api, repository, run_id, commit, manifests[0]['lock_sha256'], manifests)
         desktop_candidates = [('linux-native-x64', linux_native_run_id, 'build-linux-x64', '.deb')]
         if macos_run_id:
@@ -332,18 +380,16 @@ def promote(api, repository, run_id, *, linux_native_run_id, macos_run_id=None):
                 if name.endswith(suffix):
                     uploads.append(path)
                 elif name in {'THIRD_PARTY_NOTICES.txt', 'dependencies.json'} or name.startswith('portfolio_breakdown-'):
-                    path.rename(folder / f'{platform}-{name}')
-                    uploads.append(folder / f'{platform}-{name}')
-            path = folder / 'manifest.json'
-            path.rename(folder / f'{platform}-manifest.json')
-            uploads.append(folder / f'{platform}-manifest.json')
+                    materials.append(path)
+            materials.append(folder / 'manifest.json')
         if len({m['version'] for m in manifests}) != 1 or len({m['lock_sha256'] for m in manifests}) != 1:
             raise ValueError('Platforms were built from different versions or dependency locks.')
         if len({m['documentation']['build_info_sha256'] for m in manifests}) != 1:
             raise ValueError('Platforms have different documentation contents.')
-        tag = 'v' + manifests[0]['version']
-        release_notes = (f'\n\n[Release and upgrade notes for {tag}]'
-                         f'(https://github.com/{repository}/blob/{commit}/docs/user/releases.md)')
+        version = manifests[0]['version']
+        tag = 'v' + version
+        uploads.append(release_materials(root, version, materials))
+        notes = download_notes(repository, version, commit, run_id, linux_native_run_id, macos_run_id)
         sums = root / 'SHA256SUMS'
         sums.write_text(''.join(f'{sha256(p.read_bytes()).hexdigest()}  {p.name}\n' for p in uploads), encoding='utf-8')
         uploads.append(sums)
@@ -358,37 +404,23 @@ def promote(api, repository, run_id, *, linux_native_run_id, macos_run_id=None):
             raise ValueError('Release tag already points elsewhere.')
         if not existing:
             api.call('/git/refs', method='POST', body={'ref': 'refs/tags/' + tag, 'sha': commit})
-        mac_note = (f'\n\nExperimental macOS installer (Apple Silicon, macOS 15+): '
-            f'https://github.com/{repository}/actions/runs/{macos_run_id}\n'
-            'Automated packaged-app checks passed on macOS 15 and 26. '
-            'No Developer ID signing or notarization; Gatekeeper may block normal launch. '
-            'Interactive installation/download approval on a personal Mac remains unverified.' if macos_run_id else '')
-        linux_note = (f'\n\nUbuntu 22.04/24.04 x64 native installer: '
-            f'https://github.com/{repository}/actions/runs/{linux_native_run_id}\n'
-            'The .deb retains the portfolio-breakdown-experimental package and application-menu name. '
-            'The Linux browser archive remains available.')
         try:
             release = api.call('/releases/tags/' + tag)
         except HTTPError as exc:
             if exc.code != 404:
                 raise
             release = api.call('/releases', method='POST', body=dict(tag_name=tag, target_commitish=commit,
-                name=tag, draft=True, body=f'Tested candidate: https://github.com/{repository}/actions/runs/{run_id}\n\n'
-                    'GPL-3.0-only. Corresponding source, build instructions and dependency notices are attached.' + release_notes + linux_note + mac_note))
+                name=tag, draft=True, body=notes))
         if not release['draft']:
             raise ValueError('An official release already exists; it will not be overwritten.')
         if release.get('assets'):
             raise ValueError('Draft already contains assets. Inspect the interrupted publication before retrying.')
         for path in uploads:
             api.upload(release['id'], path)
-        publication = {'draft': False}
-        body = release.get('body', '')
-        for note in [release_notes, linux_note, mac_note]:
-            if note and note not in body:
-                body += note
-        if body != release.get('body', ''):
-            publication['body'] = body
-        api.call(f'/releases/{release["id"]}', method='PATCH', body=publication)
+        existing_body = release.get('body') or ''
+        if existing_body:
+            notes = existing_body if notes in existing_body else notes + '\n\n' + existing_body
+        api.call(f'/releases/{release["id"]}', method='PATCH', body={'draft': False, 'body': notes})
         print(f'Published {tag} from candidate run {run_id}; no artifacts were rebuilt.')
 
 
