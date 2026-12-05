@@ -44,7 +44,7 @@ values = {'a': Lifetime(Estimate(20., start, end), 100.), 'b': Lifetime(None, No
 _render_lifetime(values, sources, selected, end)
 """).run()
     assert not app.exception
-    assert [(m.label, m.value) for m in app.metric] == [('Lifetime gain from covered sources', '+€20.00'),
-                                                        ('Return on covered purchase cost', '+20.00%')]
-    assert app.caption[0].value.startswith('1 of 3 sources')
+    assert [(m.label, m.value) for m in app.metric] == [('Lifetime gain from covered sources', '+€20.00')]
+    assert app.caption[0].value == 'Return on covered purchase cost · **+20.00%**'
+    assert app.caption[1].value.startswith('1 of 3 sources')
     assert app.dataframe[0].value['Gain'].tolist() == ['+€20.00', 'Unavailable', 'Unavailable']

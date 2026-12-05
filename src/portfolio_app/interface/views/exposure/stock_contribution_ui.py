@@ -10,10 +10,11 @@ def stock_detail_heading(name):
     with st.container(key='exposure_detail_heading'):
         st.subheader(name)
     st.html('''<style>
-    [role="dialog"]:has(.st-key-exposure_detail_heading) {max-width:min(60rem, calc(100vw - 1rem));}
+    [data-testid="stDialog"] > div:has(.st-key-exposure_detail_heading) {max-width:min(60rem, calc(100vw - 1rem));}
     [role="dialog"]:has(.st-key-exposure_detail_heading) > h2[slot="title"] {display:none;}
     .st-key-exposure_detail_heading {padding-right:2.5rem;}
     .st-key-exposure_detail_heading h3 {font-size:1.35rem!important;}
+    .st-key-stock_contribution_result [data-testid="stColumn"] [data-testid="stVerticalBlock"] {gap:.4rem;}
     .st-key-stock_contribution_result [data-testid="stMetric"] {border:0;padding:0;}
     .st-key-stock_contribution_result [data-testid="stMetricValue"] {font-size:2rem;}
     </style>''')
@@ -24,7 +25,7 @@ def render_stock_detail_views(asset, *, key, sources, contribution):
     if contribution is None:
         sources(True)
         return
-    source_tab, contribution_tab = st.tabs(['Sources', 'Contribution'], key=key, on_change='rerun')
+    contribution_tab, source_tab = st.tabs(['Contribution', 'Sources'], key=key, on_change='rerun')
     with source_tab:
         sources(source_tab.open)
     if contribution_tab.open:
@@ -123,7 +124,10 @@ def _render_period(result, sources, selected, missing, start, end, market_notes)
     covered = [e for e in result.by_position.values() if e is not None]
     shown = combined or _covered_period_subtotal(covered)
     show_sources = not combined and bool(covered)
-    with st.container(key='stock_contribution_result'):
+    summary = st.container(key='stock_contribution_result')
+    if combined:
+        summary, split = summary.columns([2, 3], gap='medium')
+    with summary:
         label = 'Contribution from covered sources' if show_sources and shown else 'Estimated contribution to wealth'
         st.metric(label, money(shown.amount, signed=True) if shown else 'Unavailable',
                   help='Direct shares plus eligible ETF holdings over the same covered dates. '
@@ -143,7 +147,8 @@ def _render_period(result, sources, selected, missing, start, end, market_notes)
         for i, label in enumerate(('Direct shares', 'ETF-derived')):
             has_source = any((s.weights is None) == (i == 0) for s in sources)
             channel_rows.append((label, result.common_split[i], '' if has_source else 'No selected source'))
-        _render_split(channel_rows, comparable=True)
+        with split:
+            _render_split(channel_rows, comparable=True)
 
     rows = []
     names = selected.set_index('position_id')
@@ -180,19 +185,22 @@ def _render_lifetime(estimates, sources, selected, end):
     incomplete = len(covered) < len(estimates)
     show_sources = incomplete and bool(covered)
     total = total_lifetime(covered, end)
-    gain, percentage = st.columns(2)
+    summary = st.container(key='stock_contribution_result')
+    if not incomplete:
+        summary, split = summary.columns([2, 3], gap='medium')
     gain_label = 'Lifetime gain from covered sources' if show_sources else 'Estimated gain since first purchase'
-    gain.metric(gain_label, money(total.gain.amount, signed=True) if total.gain else 'Unavailable')
+    summary.metric(gain_label, money(total.gain.amount, signed=True) if total.gain else 'Unavailable')
     rate = total.return_on_cost
-    percentage.metric('Return on covered purchase cost' if show_sources else 'Return on purchase cost',
-                      f'{rate:+.2%}' if rate is not None else 'Unavailable',
-                      help='Estimated gain divided by all gross purchases attributed to this stock for the displayed sources.')
+    rate_label = 'Return on covered purchase cost' if show_sources else 'Return on purchase cost'
+    rate_text = f'{rate:+.2%}' if rate is not None else 'Unavailable'
+    summary.caption(f'{rate_label} · **{rate_text}**',
+                    help='Estimated gain divided by all gross purchases attributed to this stock for the displayed sources.')
     if total.gain:
         count = f'{len(covered)} of {len(sources)} sources · ' if incomplete else ''
         cost = ' · Attributed purchase cost ' + money(total.cost) if total.cost is not None else ''
-        st.caption(count + _dates(total.gain) + cost)
+        summary.caption(count + _dates(total.gain) + cost)
     else:
-        st.caption('Lifetime history is incomplete. See coverage by source for the missing evidence.')
+        summary.caption('Lifetime history is incomplete. See coverage by source for the missing evidence.')
     if not incomplete:
         rows = []
         for direct, label in ((True, 'Direct shares'), (False, 'ETF-derived')):
@@ -203,7 +211,8 @@ def _render_lifetime(estimates, sources, selected, end):
             if result.return_on_cost is not None:
                 note = f'{result.return_on_cost:+.2%} on {money(result.cost)} purchased'
             rows.append((label, amount, note))
-        _render_split(rows, comparable=True)
+        with split:
+            _render_split(rows, comparable=True)
 
     names = selected.set_index('position_id')['name']
     rows = []
@@ -256,14 +265,14 @@ def _render_split(rows, *, comparable):
         track = f'<div class="split-track" aria-hidden="true">{"".join(segments)}{marker}</div>{caption}'
     st.html('''<style>
     .contribution-split {color:inherit;font-variant-numeric:tabular-nums;}
-    .contribution-split dl {display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin:.75rem 0 0;}
-    .contribution-split dt {display:flex;align-items:center;gap:.45rem;font-weight:500;}
+    .contribution-split dl {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow-wrap:anywhere;gap:1rem;margin:0 0 .6rem;padding:0;}
+    .contribution-split dt {display:flex;align-items:center;gap:.45rem;font-size:.875rem;font-weight:500;}
     .contribution-split dd {margin:0;font-size:1.15rem;font-weight:600;}
     .contribution-split small {color:var(--st-text-color);opacity:.8;}
     .contribution-split i {width:.65rem;height:.65rem;border-radius:2px;display:inline-block;}
     .split-color-0 {background:#3877ac;} .split-color-1 {background:#c78639;}
     .split-zero {position:absolute;height:100%;border-left:2px solid currentColor;}
-    .split-track {position:relative;display:flex;height:.85rem;overflow:hidden;border-radius:.25rem;}
+    .split-track {position:relative;display:flex;height:.5rem;overflow:hidden;border-radius:.25rem;}
     .split-track span + span {box-shadow:inset 1px 0 var(--st-background-color);}
     </style>''' + '<section class="contribution-split" aria-label="Contribution by source">'
-            + track + '<dl>' + ''.join(labels) + '</dl></section>')
+            + '<dl>' + ''.join(labels) + '</dl>' + track + '</section>')

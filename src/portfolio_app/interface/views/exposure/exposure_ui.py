@@ -85,7 +85,9 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
     if st.session_state.get('exposure_view') == 'Companies':
         st.session_state['exposure_view'] = 'Assets'
         st.session_state['exposure_companies_only'] = True
-    view = st.session_state.get('exposure_view') or 'Assets'
+    if not st.session_state.get('exposure_view'):
+        st.session_state['exposure_view'] = 'Assets'
+    view = st.session_state['exposure_view']
 
     with st.container(key='exposure_toolbar'):
         scope_col, search_col, breakdown_col, filter_col, settings_col = st.columns([2, 2, 1.4, 1, 1.4], vertical_alignment='bottom')
@@ -361,7 +363,7 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
         return valued
     effective_exposures = exposures
     saved_classifications = classifications
-    mode = results_area.segmented_control('Exposure view', ['Assets', 'Themes & sectors', 'Geography'], help='Choose the exposure analysis to display.', required=True, default=None if st.session_state.get('exposure_view') else 'Assets', key='exposure_view')
+    mode = results_area.segmented_control('Exposure view', ['Assets', 'Themes & sectors', 'Geography'], help='Choose the exposure analysis to display.', required=True, key='exposure_view')
     targets, performance = None, None
     if mode == 'Themes & sectors':
         if display_group is not None:

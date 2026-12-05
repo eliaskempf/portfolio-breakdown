@@ -63,6 +63,8 @@ def _render_ranking(companies, sources, facts, labels, list_key, current_view, s
         previews['assets'] = {company: facts['assets'][company] for company in rows.ids}
 
     def open_company(event):
+        tab_key = f"company_detail_view_{event['id']}"
+        st.session_state[tab_key] = 'Sources' if event['action'] == 'sources' else 'Contribution'
         st.session_state['exposure_open_company'] = event['id']
 
     def draw():
@@ -73,13 +75,13 @@ def _render_ranking(companies, sources, facts, labels, list_key, current_view, s
                     previews=previews)
         company = st.session_state.pop('exposure_open_company', None)
         if company in rows.ids:
-            @st.dialog('Company sources', width='large')
+            @st.dialog('Company details', width='large')
             def details():
                 stock_detail_heading(companies.loc[companies['Company ID'].eq(company), 'Company'].iloc[0])
                 render_stock_detail_views(company, key=f'company_detail_view_{company}',
                     sources=lambda active: render_company_sources(sources.loc[sources['Company ID'].eq(company)], labels),
                     contribution=wealth_detail)
-                close_dialog_button('Close company sources', key='exposure_company_sources_close')
+                close_dialog_button('Close company details', key='exposure_company_sources_close')
             details()
 
     render_view_fragment('exposure_company_list', draw, current=current_view)

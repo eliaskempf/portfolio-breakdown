@@ -80,8 +80,8 @@ render_app(Path(__file__).parent, demo=True, price_service=PriceService(Unavaila
 
 def detail(page, asset, fund):
     table = page.get_by_role('table', name='Exposure assets', exact=True)
-    table.get_by_text(asset, exact=True).click()
-    page.get_by_role('button', name=f'Details for {asset}', exact=True).click()
+    table.get_by_role('button', name=f'Show sources for {asset}', exact=True).click()
+    page.get_by_role('button', name=f'All sources for {asset}', exact=True).click()
     dialog = page.get_by_role('dialog')
     dialog.get_by_text(f'ETF breakdown: {fund}', exact=True).click()
     return dialog

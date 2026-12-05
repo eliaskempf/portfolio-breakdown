@@ -262,9 +262,9 @@ indicates a business role, not a measured percentage of company revenue from AI.
 
 ## Estimate a stock’s contribution to wealth
 
-In **Exposure → Assets**, select a stock, open **Details**, then choose
-**Contribution**. The same estimate is available under
-**Companies only**. The period control uses the same calendar ranges as Performance: 1M, 3M, 6M, YTD, 1Y, 3Y, 5Y and All. It opens on 1Y.
+In **Exposure → Assets**, select the stock name to open **Contribution**. Company
+names open the same view in **Companies only**. Use **Sources** in the ranking
+for an inline breakdown or **All sources** there to inspect the full list. The period control uses the same calendar ranges as Performance: 1M, 3M, 6M, YTD, 1Y, 3Y, 5Y and All. It opens on 1Y.
 The combined amount and its direct-share and ETF-derived components cover the
 dates shown, through at most yesterday’s close.
 

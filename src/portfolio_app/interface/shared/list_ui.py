@@ -67,6 +67,7 @@ section.with-open-action{container-type:inline-size}
 .open-action-cell{text-align:right;width:1%}
 button[data-open-row]{min-height:28px;padding:2px 4px;border:0;color:var(--st-link-color,var(--st-primary-color));font-weight:500}
 button[data-open-row]:hover{text-decoration:underline}
+button.exposure-name{max-width:100%;padding:2px 0;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;text-align:left;text-decoration:underline;text-underline-offset:3px}
 button.compact-open{display:none}
 @container (max-width:56rem){
   .open-action-cell,.wide-row-name{display:none}
@@ -139,7 +140,8 @@ export default function({parentElement:root,data,setTriggerValue}) {
   const element=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;return node;};
   const open=(row,action='details')=>{
     if(!data.interactive)return;
-    state.focus=row.id;state.focusAction='details';persist();
+    state.focus=row.id;state.focusAction=action;persist();
+    if(data.previewColumn)root.awaitingDialogClose=true;
     const host=section.getRootNode().host || section;
     const stale=Boolean(host.closest('[data-stale="true"]'));
     setTriggerValue('open',{id:row.id,action,revision:data.revision,context:data.context,stale});
@@ -147,7 +149,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
   const openButton=(row,label)=>{
     const button=element('button',label);
     button.type='button';button.dataset.openRow='true';
-    button.setAttribute('aria-label',row.openLabel || data.openLabel+' for '+row[columns[0].key]);
+    button.setAttribute('aria-label',row.openLabel || (data.openLabel || 'Details')+' for '+row[columns[0].key]);
     button.onclick=()=>open(row);
     return button;
   };
@@ -241,7 +243,6 @@ export default function({parentElement:root,data,setTriggerValue}) {
     body.querySelector('tr[data-position-id="'+CSS.escape(row.id)+'"] [data-preview-toggle]')?.focus({preventScroll:true});
   };
   const entity=data.previews?.entity || 'asset';
-  const activate=row=>data.previewColumn?preview(row):open(row);
   const alignPreview=(panel,row)=>{
     panel.style.gridTemplateColumns=Array.from(head.children,th=>th.getBoundingClientRect().width+'px').join(' ');
     const parent=body.querySelector('tr[data-position-id="'+CSS.escape(row.id)+'"]');
@@ -273,7 +274,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
       items.appendChild(item);
     }
     panel.appendChild(items);
-    if(more){const note=element('p','+'+more+' more in Details');note.className='preview-more';panel.appendChild(note);}
+    if(more){const note=element('p','+'+more+' more in All sources');note.className='preview-more';panel.appendChild(note);}
     td.appendChild(panel);outer.appendChild(td);return outer;
   };
   const freshnessKeys=new Set(['valuationLabel','valuationDetail','valuationQualified','valuationCompact','note']);
@@ -393,18 +394,23 @@ export default function({parentElement:root,data,setTriggerValue}) {
     }
     for(const row of pageRows){
       const group=groupRows(row).length>0;
-      const tr=document.createElement('tr');tr.tabIndex=(data.interactive && !data.openLabel)||group?0:-1;tr.dataset.positionId=row.id;
+      const tr=document.createElement('tr');tr.tabIndex=(data.interactive && !data.openLabel && !data.previewColumn)||group?0:-1;tr.dataset.positionId=row.id;
       tr.dataset.group=String(group);
-      const act=()=>group?toggleGroup(row):activate(row);
+      const act=()=>group?toggleGroup(row):open(row);
       tr.onclick=event=>{if(!event.target.closest('button,details'))act();};
       tr.onkeydown=event=>{
-        if(event.target!==tr)return;
-        if(event.key==='Enter'||(group&&event.key===' ')){event.preventDefault();act();}
+        const fromName=data.previewColumn && event.target.matches('.exposure-name');
+        if(event.target!==tr && !fromName)return;
+        if(event.target===tr && (event.key==='Enter'||(group&&event.key===' '))){event.preventDefault();act();}
         if(group && ((event.key==='ArrowRight'&&!expanded(row))||(event.key==='ArrowLeft'&&expanded(row)))){event.preventDefault();toggleGroup(row);}
-        if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();let next=event.key==='ArrowDown'?tr.nextElementSibling:tr.previousElementSibling;while(next&&!next.dataset.positionId)next=event.key==='ArrowDown'?next.nextElementSibling:next.previousElementSibling;next?.focus();}
+        if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();let next=event.key==='ArrowDown'?tr.nextElementSibling:tr.previousElementSibling;while(next&&!next.dataset.positionId)next=event.key==='ArrowDown'?next.nextElementSibling:next.previousElementSibling;(fromName?next?.querySelector('.exposure-name'):next)?.focus();}
       };
       for(const column of columns){
         const td=cell(row,column);
+        if(data.previewColumn && column===columns[0]){
+          const name=openButton(row,row[column.key]);name.className='exposure-name';
+          name.title='Open details for '+row[column.key];td.replaceChildren(name);
+        }
         if(data.openLabel && column===columns[0]){
           const name=element('span','');name.className='wide-row-name';name.append(...td.childNodes);
           const compact=openButton(row,row[column.key]);compact.className='compact-open';
@@ -434,8 +440,8 @@ export default function({parentElement:root,data,setTriggerValue}) {
           const toggle=element('button','');
           toggle.type='button';toggle.dataset.previewToggle='true';
           toggle.onclick=()=>preview(row);
-          const details=element('button','Details');details.type='button';details.className='source-details';
-          details.setAttribute('aria-label','Details for '+row[columns[0].key]);details.title='Open '+entity+' details';details.onclick=()=>open(row);
+          const details=element('button','All sources');details.type='button';details.className='source-details';
+          details.setAttribute('aria-label','All sources for '+row[columns[0].key]);details.onclick=()=>open(row,'sources');
           const actions=element('div','');actions.className='source-actions';actions.append(toggle,details);td.replaceChildren(actions);
         }
         tr.appendChild(td);
@@ -465,15 +471,33 @@ export default function({parentElement:root,data,setTriggerValue}) {
     if(panel)alignPreview(panel,{id:state.expandedId});
   });
   observer.observe(table);root.previewResizeObserver=observer;
-  if(!retainRows&&state.focus&&!document.querySelector('[role="dialog"]')){
+  const restoreFocus=()=>{
     const focused=body.querySelector('tr[data-position-id="'+CSS.escape(state.focus)+'"]');
     let target=focused;
     if(state.focusAction==='preview')target=focused?.querySelector('[data-preview-toggle]');
     else if(state.focusAction==='disclosure')target=focused?.querySelector('[data-detail-toggle]');
-    else if(data.openLabel && focused)target=Array.from(focused.querySelectorAll('[data-open-row]')).find(button=>button.getClientRects().length);
+    else if(state.focusAction==='sources')target=focused?.querySelector('.source-details');
+    else if((data.openLabel || data.previewColumn) && focused)target=Array.from(focused.querySelectorAll('[data-open-row]')).find(button=>button.getClientRects().length);
     target?.focus({preventScroll:true});
+  };
+  if(!retainRows&&state.focus&&!document.querySelector('[role="dialog"]'))restoreFocus();
+  // Mobile tab and period switches can temporarily unmount the dialog.
+  // Keep the opener until the next interaction in the underlying application.
+  const appRoot=document.getElementById('root');
+  let dialogFocus;
+  if(data.previewColumn && appRoot){
+    const forgetOpener=()=>{root.awaitingDialogClose=false;};
+    for(const type of ['pointerdown','keydown']){
+      appRoot.addEventListener(type,forgetOpener,{capture:true,signal:tooltipEvents.signal});
+    }
+    dialogFocus=new MutationObserver(()=>{
+      if(root.awaitingDialogClose && !appRoot.inert)requestAnimationFrame(()=>{
+        if(root.awaitingDialogClose && !appRoot.inert && document.activeElement===document.body)restoreFocus();
+      });
+    });
+    dialogFocus.observe(appRoot,{attributes:true,attributeFilter:['inert']});
   }
-  return ()=>{observer.disconnect();tooltipEvents.abort();hideHints();};
+  return ()=>{dialogFocus?.disconnect();observer.disconnect();tooltipEvents.abort();hideHints();};
 }
 """
 
@@ -520,7 +544,8 @@ def render_list(rows, columns, *, key, context, title, on_open=None, open_label=
                 or not contains_row(event.get('id'))):
             st.warning('The list changed. Select the row again from the refreshed list.')
             return
-        if event.get('action') == 'details' or (editable and event.get('action') == 'edit'):
+        action = event.get('action')
+        if action == 'details' or (preview_column and action == 'sources') or (editable and action == 'edit'):
             on_open(event)
 
     from portfolio_app.interface.shared.currency_display import money_label
