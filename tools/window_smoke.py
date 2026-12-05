@@ -1,7 +1,7 @@
 """Exercise the real frozen WebView2 window outside the checkout, with invented data.
 
 The debug port is enabled only in this test process's environment. Normal app
-launches do not enable remote debugging. Windows 11 human acceptance stays separate.
+launches do not enable remote debugging.
 """
 import argparse
 import ctypes

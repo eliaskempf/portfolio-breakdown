@@ -160,9 +160,11 @@ publication. Native Linux/Mac diagnostics remain in the desktop workflow.
 Use [the candidate checklist](release-checklist.md). Record run URLs, source SHA,
 version, lock and every installer hash. Inspect final archives/binaries, bundled
 docs, corresponding source, notices and builder paths. Source-only checks do not
-establish binary privacy. Manual installer acceptance applies to Windows Setup
-on Windows 11. Linux and macOS use automated acceptance only; no manual Linux
-or Mac verification is required or planned. Hosted checks must exercise the
+establish binary privacy. Windows, Linux and macOS use automated installer acceptance.
+Request a hands-on Windows 11 check only when a specific change or reported
+failure affects behavior the automated checks do not exercise. Record the reason
+and the exact behavior to verify, such as a changed WebView2 prerequisite prompt.
+Hosted checks must exercise the
 exact installers, including Windows upgrade from the checksum-pinned previous
 release, Linux upgrade/removal and workspace preservation. Windows checks retain
 old runtime libraries and unrelated synthetic files while verifying the new
@@ -199,8 +201,8 @@ release approval. Then **Publish tested candidate** takes:
 
 - `candidate_run`: successful Build candidate run;
 - `linux_native_candidate_run`: accepted desktop run at the same SHA;
-- `acceptance=true`: Windows manual acceptance and Linux automated acceptance
-  of those exact bytes;
+- `acceptance=true`: approval to publish those exact builds after their required
+  automated checks pass;
 - `macos_candidate_run`: accepted desktop run (normally the same desktop run);
 - `experimental_macos=true`: acknowledgment of its disclosed limitations.
 

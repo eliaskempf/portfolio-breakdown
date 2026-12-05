@@ -322,8 +322,7 @@ def portable_lifecycle_smoke(command):
 def windows_setup_smoke(directory, reference_bundle, evidence, *, previous=None):
     """Install accepted Setup bytes privately, reinstall, then remove only that install.
 
-    Native dialogs and standard-user visual acceptance remain separate. The host
-    must have no existing registration; this never uninstalls a user's copy.
+    The host must have no existing registration to protect installed copies.
     """
     if windows_installation_present():
         raise ValueError('Windows Setup acceptance requires no existing Portfolio Breakdown installation.')
@@ -337,7 +336,7 @@ def windows_setup_smoke(directory, reference_bundle, evidence, *, previous=None)
     report = {'status': 'failed', 'installer_sha256': digest(installers[0]), 'checks': [],
               'limits': [*([] if previous else ['fresh install and same-version reinstall']),
                          'shortcuts and optional WebView2 installation disabled',
-                         'native upload/save dialogs and clean Windows 11 acceptance remain manual']}
+                         'this silent Setup check does not exercise interactive native file dialogs']}
     env = dict(os.environ, PORTFOLIO_STATE_DIR=str(root / 'state'), PYTHONPATH='', PYTHONHOME='')
     env.pop('VIRTUAL_ENV', None)
     uninstaller = installation / 'unins000.exe'

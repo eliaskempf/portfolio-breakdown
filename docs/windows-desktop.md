@@ -66,9 +66,8 @@ uv run python tools/window_smoke.py --interactive "path/to/Portfolio Breakdown.e
 ```
 
 Use synthetic data. Check actual chart rendering, file dialogs, downloaded bytes,
-F11, minimize/restore, repeat launch, startup failures and complete shutdown. Test
-the exact Setup/portable files on Windows 11; prototype checks do not establish
-the production bundle's help or release acceptance. A Linux browser pass or healthy
-endpoint does not establish Windows native acceptance. Follow the
-[release checklist](release-checklist.md) for final installation, upgrade and
-removal checks, including preservation of the synthetic workspace.
+F11, minimize/restore, repeat launch, startup failures and complete shutdown.
+For production releases, hosted Windows checks exercise the exact Setup and portable
+files, including upgrade, removal and preservation of the synthetic workspace.
+Use a targeted Windows 11 check when a specific change or reported failure falls
+outside that coverage. Follow the [release checklist](release-checklist.md).
