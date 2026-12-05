@@ -33,6 +33,7 @@ class ContributionArchive:
         self.budget = budget
         self._size = 0
         self._frames = OrderedDict()
+        self._projections = OrderedDict()
         self._manifests = OrderedDict()
 
     def manifest(self, path, expected_revision):
@@ -53,13 +54,29 @@ class ContributionArchive:
             raise DataError('Fund holdings changed. Reopen Exposure to use the latest breakdown.')
         return previous[1]
 
-    def frame(self, path, digest):
+    def project(self, path, digest, project, scope=None):
+        """Keep small per-stock weights even when the underlying frames exceed the budget."""
         try:
             content = path.read_bytes()
         except FileNotFoundError:
             return None
         if sha256(content).hexdigest() != digest:
             return None
+        key = scope, digest
+        if key in self._projections:
+            self._projections.move_to_end(key)
+            return self._projections[key]
+        frame = self._validated_frame(content, digest)
+        if frame is None:
+            return None
+        weights = project(frame)
+        if scope is not None and (weights is None or len(weights) <= 16):
+            self._projections[key] = weights
+            if len(self._projections) > 8192:
+                self._projections.popitem(last=False)
+        return weights
+
+    def _validated_frame(self, content, digest):
         if digest in self._frames:
             self._frames.move_to_end(digest)
             return self._frames[digest][0]
@@ -79,7 +96,7 @@ class ContributionArchive:
         return frame
 
 
-def dated_weights(fund, start, end, project, archive):
+def dated_weights(fund, start, end, project, archive, scope=None):
     weights = {fund.as_of: project(fund.constituents) if physical_equity(fund) else None}
     if not fund.manifest_path:
         return weights
@@ -100,9 +117,7 @@ def dated_weights(fund, start, end, project, archive):
             name = entry.get('file')
             if not isinstance(name, str) or Path(name).name != name:
                 raise DataError('Invalid historical fund holdings reference.')
-            frame = archive.frame(fund.manifest_path.parent / name, entry.get('sha256'))
-            if frame is not None:
-                weights[stamp] = project(frame)
+            weights[stamp] = archive.project(fund.manifest_path.parent / name, entry.get('sha256'), project, scope)
     return weights
 
 
@@ -167,6 +182,7 @@ def contribution_sources(asset, selected, holdings, funds, start, end, *, compan
     isins.update(linked_isins)
     sources = []
     histories = {}
+    identity_revision = None
     for position in selected.to_dict('records'):
         if position.get('exposure_kind') == 'non_equity':
             continue
@@ -224,6 +240,14 @@ def contribution_sources(asset, selected, holdings, funds, start, end, *, compan
                     return tuple(weights)
                 return None
 
-            histories[fund.isin] = dated_weights(fund, start, end, project, archive)
+            scope = None
+            if fund.manifest_path:
+                if identity_revision is None:
+                    # Include the complete resolver inputs, reviewed links and current fund
+                    # metadata. Historical weights depend on those identities across funds.
+                    from portfolio_app.exposure.exposure_workspace import analytical_signature
+                    identity_revision = analytical_signature(holdings, funds, identities, companies)
+                scope = (identity_revision, asset, fund.isin)
+            histories[fund.isin] = dated_weights(fund, start, end, project, archive, scope)
         sources.append(Source(position['position_id'], ticker, histories[fund.isin]))
     return sources

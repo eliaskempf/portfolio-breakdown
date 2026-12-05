@@ -102,14 +102,48 @@ def test_six_year_global_etf_savings_plan_shares_verified_archives_across_stocks
     assert sources('c0', months[0])[0].weights[months[0]] is None
 
 
+def test_warm_stock_projection_survives_frame_eviction_and_respects_reviewed_links(tmp_path, monkeypatch):
+    from dataclasses import replace
+    months, _, positions, funds = broad_fund(tmp_path)
+    archive = history.ContributionArchive(budget=1)
+    validated = []
+    original = history.validate_constituents
+    def validate(frame):
+        validated.append(len(frame))
+        return original(frame)
+    monkeypatch.setattr(history, 'validate_constituents', validate)
+
+    def stock(asset, selected_funds):
+        source, = history.contribution_sources(asset, positions, positions, selected_funds,
+                                               months[-4], months[-1], archive=archive)
+        return source.weights[months[-4]]
+    assert stock('c0', funds)[0].listing == 'FAKE0'
+    reads = len(validated)
+    assert reads >= 3
+    assert stock('c0', funds)[0].listing == 'FAKE0'
+    assert len(validated) == reads
+
+    current = funds[0].constituents.copy()
+    current.loc[current.constituent_id.eq('c0'), ['analysis_asset_id', 'analysis_asset_name']] = ['issuer', 'Invented issuer']
+    current['analysis_asset_id'] = current.analysis_asset_id.fillna('')
+    current['analysis_asset_name'] = current.analysis_asset_name.fillna('')
+    reviewed = [replace(funds[0], constituents=current)]
+    assert stock('c0', reviewed) == ()
+    assert stock('issuer', reviewed)[0].listing == 'FAKE0'
+    assert len(validated) > reads
+
+
 def test_oversized_snapshot_is_validated_each_time_without_exceeding_cache_budget(tmp_path):
     contents = b'constituent_id,name,ticker,isin,weight\na,Invented Alpha,FAKEA,,1\n'
     path = tmp_path / 'invented.csv'
     path.write_bytes(contents)
     digest = sha256(contents).hexdigest()
     archive = history.ContributionArchive(budget=1)
-    first = archive.frame(path, digest)
-    second = archive.frame(path, digest)
+    def identity(frame):
+        return frame
+
+    first = archive.project(path, digest, identity)
+    second = archive.project(path, digest, identity)
     assert first.equals(second) and first is not second
-    assert archive.frame(path, '0' * 64) is None
-    assert archive.frame(tmp_path / 'missing.csv', digest) is None
+    assert archive.project(path, '0' * 64, identity) is None
+    assert archive.project(tmp_path / 'missing.csv', digest, identity) is None
