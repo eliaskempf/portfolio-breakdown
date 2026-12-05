@@ -42,7 +42,7 @@ def render_category_plan(valued, config, scope):
                 plan = category_plan(positions, config, scope, **options)
             st.session_state['rebalance_category_rebalance_result'] = (fingerprint, plan)
         except RebalanceError as exc:
-            show_plan_error(exc, config)
+            show_plan_error(exc, config, budget_key='planning_category_by_level' if kind == 'contribution' else None)
     cached = st.session_state.get('rebalance_category_rebalance_result')
     if cached is None or cached[0] != fingerprint:
         return
@@ -63,7 +63,7 @@ def render_category_plan(valued, config, scope):
 
 def category_plan_options(positions, config, scope, kind, amount, options_col, *, purchase_ids=None):
     with options_col.popover('Options', width='stretch'):
-        positions = planning_positions(positions, config)
+        positions = planning_positions(positions, config, purchase_ids=purchase_ids)
         if positions.empty:
             st.info('All positions are excluded. Disable empty-position exclusion to plan purchases.')
             return positions, {}

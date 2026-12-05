@@ -18,6 +18,32 @@ without categories show the mode selector directly. Source instrument/account ro
 Overview/Exposure filters and ETF display groups do not alter this scope.
 A calculated exposure plan stays visible across reruns while its prices, policy and planning inputs still match.
 
+## Plan a contribution by level
+
+Turn on **Plan by level** at Portfolio, within a category, or in **Invest in a category**.
+Choose **Allocate budget** to reserve money among immediate categories and direct investments.
+Use **Budget to distribute** to open a funded category. **Suggest purchases** uses its
+saved member targets or flexible buy priorities. **Distribute ready budgets** uses the
+remaining complete splits and respects the shared trade limit. Reviewed splits stay fixed.
+
+When member targets are blank, **Enter amounts** lets you distribute as much of the
+budget as you wish. **Apply amounts** changes this preview only. **Undistributed** shows
+the part of the original contribution still awaiting purchases. A budget may remain
+in a category while you work on another. Changing the contribution requires a new
+split. Changing a category’s reserved amount clears its previous purchases.
+
+Use **Category limits** at a parent to set how many children may receive money and the
+minimum contribution to each funded child. Individual category amounts override the
+shared minimum. For example, a €2,000 category minimum skips that category on a
+€1,000 contribution. Purchase minimums apply separately to individual orders. If a
+partly distributed category has purchases below its minimum, its purchases are provisional.
+
+A reservation can stay open even when the category has no eligible purchase. With a
+shared trade limit, distributing the reserved budgets can invest less than calculating
+one plan for the whole scope. In Portfolio contribution, a local allocation cap uses
+the category value plus its reserved budget. In **Invest in a category**, a local cap
+uses the actual category value after the purchases and any funding transfer.
+
 ## Invest in a saved category
 
 In Overview, select **Capital allocation**, choose a saved category, and click
@@ -37,6 +63,14 @@ account reduces its posted balance by the purchases and leaves any unused
 budget there. Funding from inside the selected category also changes the
 category calculation. A shortfall or missing account valuation appears beside
 the funding choice. All balances and trades shown here are previews.
+
+A separately managed future with no member target keeps its funded value in
+**Portfolio impact**. The member percentages apply to the holdings covered by the
+split. For example, two funds worth €500 and €300 with 60/40 targets receive €40
+and €60 from a €100 contribution, including when a separately managed future
+holds another €200 of category capital.
+When allocating between child categories, each child contributes its full funded
+capital to the comparison. The future is managed separately within its own category.
 
 ## Choose scope and mode {#modes}
 

@@ -5,12 +5,14 @@ from portfolio_app.portfolio.allocation import analysis_targets, ignore_empty_by
 from portfolio_app.portfolio.rebalancing import fixed_cash, ignore_empty_positions, TargetSplitError
 
 
-def show_plan_error(error, allocation, *, informational=False):
+def show_plan_error(error, allocation, *, informational=False, budget_key=None):
     message = st.info if informational else st.error
     if isinstance(error, TargetSplitError) and error.scope is not None:
         from portfolio_app.portfolio.strategic import category_labels
         label = category_labels(allocation)[error.scope] if error.scope else 'Portfolio'
         message(f'{label} · {error}')
+        if budget_key:
+            st.button('Allocate a category budget', on_click=st.session_state.update, kwargs={budget_key: True})
         st.button('Review targets', on_click=st.session_state.update, kwargs={
             'main_tabs': 'Rebalance', 'rebalance_tabs': 'Targets', 'exposure_target_mode': 'Category targets',
             'targets_allocation_scope': error.scope})
@@ -33,11 +35,18 @@ def plan_preview(key, signature, requested, calculate):
     return None
 
 
-def planning_positions(valued, allocation=None):
+def planning_positions(valued, allocation=None, *, purchase_ids=None):
     redistribute = st.toggle('Exclude empty positions and redistribute targets', key='ignore_empty_positions',
                              help='Temporarily redistribute targets among held positions within each category. Saved targets stay unchanged.')
     if not redistribute:
         return valued
+    if purchase_ids is not None:
+        from portfolio_app.portfolio.category_rebalancing import covered_members
+        covered = covered_members(valued, purchase_ids)
+        if not covered.all():
+            import pandas as pd
+            kept = ignore_empty_by_bucket(valued.loc[covered], allocation)
+            return analysis_targets(pd.concat([kept, valued.loc[~covered]]), allocation)
     return analysis_targets(ignore_empty_by_bucket(valued, allocation), allocation) if allocation else ignore_empty_positions(valued)
 
 

@@ -1,5 +1,5 @@
 """Category target constraints over tradable source rows, including flexible leaves."""
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 import math
 
 import numpy as np
@@ -26,17 +26,29 @@ def needs_category_planner(config, positions, scope=''):
                (config.children(b.id) and positions.bucket_id.eq(b.id).any())) for b in config.buckets) or bool(config.children(scope))
 
 
-def target_constraints(positions, config, scope='', *, category_tolerance=.5, position_tolerance=.5, relative=False):
+def covered_members(positions, purchase_ids):
+    """Keep structural target membership independent of temporary buy restrictions."""
+    if purchase_ids is None:
+        return pd.Series(True, index=positions.index)
+    return positions.position_id.isin(purchase_ids) | fixed_cash(positions) | positions.within_bucket_target.notna()
+
+
+def target_constraints(positions, config, scope='', *, category_tolerance=.5, position_tolerance=.5, relative=False,
+                       purchase_ids=None, actual_scope=False):
     """Each sibling partition includes child categories and directly owned positions."""
     validate_allocation(config)
     labels = category_labels(config)
+    covered = covered_members(positions, purchase_ids)
     specs = []
     def visit(key):
-        parent_mask = None if key == scope else positions.bucket_id.isin(config.descendants(key)).to_numpy(dtype=float)
+        # A child category contributes its full funded capital at its parent.
+        # Only separately managed direct members leave this level's target split.
+        members = positions.bucket_id.isin(config.descendants(key)) & (covered | positions.bucket_id.ne(key))
+        parent_mask = members.to_numpy(dtype=float) if actual_scope or key != scope else None
         if config.flexible(key):
             return
         children = config.children(key)
-        direct = positions.loc[positions.bucket_id.eq(key)] if key else positions.iloc[:0]
+        direct = positions.loc[covered & positions.bucket_id.eq(key)] if key else positions.iloc[:0]
         entries = [(labels[b.id], positions.bucket_id.isin(config.descendants(b.id)).to_numpy(dtype=float), b.target, category_tolerance) for b in children]
         untargeted = fixed_cash(direct) & direct.within_bucket_target.isna()
         direct = direct.loc[~untargeted]
@@ -82,7 +94,7 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
                   category_tolerance=.5, position_tolerance=.5, relative=False,
                   eligible_ids=None, no_new_positions=False, max_trades=None,
                   minimum_purchase=.01, buy_all=False, max_allocations=None, cap_scope='portfolio',
-                  portfolio_value=None, investment_preview=False, funding_position=None):
+                  portfolio_value=None, investment_preview=False, funding_position=None, purchase_ids=None):
     """Solve category bands directly; never assign synthetic member weights.
 
     Hard-band modes prove their cash/trade objective. Contributions first invest
@@ -102,17 +114,15 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
     if category_tolerance > 100 or position_tolerance > 100 or minimum_purchase <= 0:
         raise RebalanceError('Tolerances must not exceed 100 and minimum purchases must be positive.')
     specs = target_constraints(positions, config, scope, category_tolerance=category_tolerance,
-                               position_tolerance=position_tolerance, relative=relative)
+                               position_tolerance=position_tolerance, relative=relative, purchase_ids=purchase_ids,
+                               actual_scope=investment_preview)
     values = positions.current_value_reporting.to_numpy(dtype=float)
     if not np.isfinite(values).all() or (values < 0).any():
         raise RebalanceError('Every held position needs a finite, nonnegative valuation.')
     n, k = len(values), len(specs)
     if funding_position is not None and not (investment_preview and mode == 'contribution'):
         raise RebalanceError('Cash-account funding requires a category investment preview.')
-    if investment_preview:
-        # Unused budget sits outside the category, or stays in the funding account.
-        # Target each share of the actual final holdings in this category.
-        specs = [replace(spec, parent=np.ones(n)) if spec.parent is None else spec for spec in specs]
+    covered = covered_members(positions, purchase_ids)
     initial = math.fsum(values)
     ids = positions.position_id.tolist()
     funding_index = ids.index(funding_position) if funding_position in ids else None
@@ -122,6 +132,8 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
     if not eligible <= set(ids):
         raise RebalanceError('Selected purchase positions changed. Review the selection.')
     tradable = ~fixed_cash(positions).to_numpy()
+    if purchase_ids is not None:
+        tradable &= positions.position_id.isin(purchase_ids).to_numpy()
     allowed = np.array([key in eligible for key in ids]) & tradable
     held = positions.shares.to_numpy(dtype=float) > 0
     if no_new_positions:
@@ -333,6 +345,17 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
     table['Trade'], table['Current'], table['After'] = delta, values, final
     table['Current %'] = 100*values/initial if initial else np.nan
     table['After %'] = 100*final/final_scope if final_scope > 0 else np.nan
+    if investment_preview and not covered.all():
+        # Show the same immediate-parent comparisons used by the target equations.
+        targets = positions.within_bucket_target.where(
+            ~positions.bucket_id.map(config.flexible)).to_numpy(dtype=float)
+        for column, amounts in (('Current %', values), ('After %', final)):
+            table[column] = np.nan
+            for owner, group in positions.loc[covered].groupby('bucket_id'):
+                participating = positions.bucket_id.isin(config.descendants(owner)) & (covered | positions.bucket_id.ne(owner))
+                base = amounts[participating].sum()
+                if base > 0:
+                    table.loc[group.index, column] = 100 * amounts[group.index] / base
     table['Target %'] = 100*targets
     table['Gap (pp)'] = table['After %']-table['Target %']
     table['Lower %'] = table['Upper %'] = np.nan

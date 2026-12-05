@@ -1,0 +1,449 @@
+"""Session-local, parent-first contribution drafts with fixed sibling budgets."""
+from dataclasses import dataclass, field
+from collections import deque
+import math
+from time import monotonic
+
+import numpy as np
+import pandas as pd
+
+from portfolio_app.portfolio.category_rebalancing import category_plan, covered_members
+from portfolio_app.portfolio.level_routing import Destination, route_level
+from portfolio_app.portfolio.rebalancing import (
+    RebalanceError, _positive_cents, balanced_cash_tradeoffs, fixed_cash, prepare_rebalance,
+)
+from portfolio_app.portfolio.scoped_rebalancing import trade_count_choices
+from portfolio_app.portfolio.strategic import bucket_positions
+
+
+@dataclass(frozen=True)
+class LevelRules:
+    maximum_categories: int | None = None
+    minimum: int = 0
+    overrides: dict = field(default_factory=dict)  # Category IDs to cents.
+
+    def floor(self, child):
+        return self.overrides.get(child, self.minimum)
+
+
+@dataclass(frozen=True)
+class Split:
+    amounts: dict
+    rules: LevelRules
+
+
+@dataclass(frozen=True)
+class LevelDraft:
+    root: str
+    cents: int
+    splits: dict = field(default_factory=dict)
+
+    def budgets(self):
+        result = {self.root: self.cents}
+        for split in self.splits.values():
+            result.update({key: value for (kind, key), value in split.amounts.items() if kind == 'category'})
+        return result
+
+    def purchases(self):
+        return {key: value for split in self.splits.values()
+                for (kind, key), value in split.amounts.items() if kind == 'position'}
+
+
+def _funded_combinations(frontiers, slots, open_floors):
+    """Keep distinct outside debits and progress toward floors shared with the payer."""
+    choices = [(0, 0, 0., {})]
+    for frontier in frontiers:
+        updated = {}
+        for used, invested, error, selected in choices:
+            for count, spend, gap, purchases in frontier:
+                if used + count > slots:
+                    continue
+                parts = {**selected, **purchases}
+                progress = tuple(min(floor, sum(sum(amounts.values()) for key, amounts in parts.items()
+                                                if key in subtree)) for floor, subtree in open_floors)
+                state = (used+count, invested+spend, progress)
+                if state not in updated or error+gap < updated[state][2]:
+                    updated[state] = (used+count, invested+spend, error+gap, parts)
+                if len(updated) > 1024:
+                    raise RebalanceError('Too many funded purchase combinations to compare. Distribute one branch first.')
+        choices = updated.values()
+    return choices
+
+
+class LevelPlanner:
+    def __init__(self, valued, config, root, amount, *, eligible_ids, minimum_purchase=25.,
+                 max_trades=100, buy_all=False, no_new_positions=False, max_allocations=None,
+                 cap_scope='portfolio', macro_tolerance=.5, position_tolerance=.5,
+                 portfolio=None, purchase_ids=None, investment_preview=False, funding=None, relative=False):
+        self.config = config
+        self.empty = LevelDraft(root, _positive_cents(amount, 'contribution'))
+        self.rows = bucket_positions(valued, config, root)
+        self.portfolio = valued if portfolio is None else portfolio
+        self.purchase_ids = purchase_ids
+        self.investment_preview = investment_preview
+        self.relative = relative
+        if self.rows.position_id.duplicated().any() or not set(self.rows.bucket_id) <= config.descendants():
+            raise RebalanceError('Assign each source position to one saved category before planning.')
+        values = self.rows.current_value_reporting
+        if not np.isfinite(values).all() or (values < 0).any():
+            raise RebalanceError('This scope needs complete, nonnegative capital valuations.')
+        selected = self.rows.position_id.isin(eligible_ids) & ~fixed_cash(self.rows)
+        if purchase_ids is not None:
+            selected &= self.rows.position_id.isin(purchase_ids)
+        if buy_all and no_new_positions and (selected & self.rows.shares.eq(0)).any():
+            raise RebalanceError('Buying every selected position conflicts with existing positions only.')
+        if no_new_positions:
+            selected &= self.rows.shares.gt(0)
+        self.eligible = set(self.rows.loc[selected, 'position_id'])
+        self.trade_limit = max_trades
+        if type(max_trades) is not int or max_trades < 1:
+            raise RebalanceError('Maximum trades must be a positive whole number.')
+        self.minimum = _positive_cents(minimum_purchase, 'minimum purchase')
+        self.required = self.eligible if buy_all else set()
+        if len(self.required) > max_trades or len(self.required)*self.minimum > self.empty.cents:
+            raise RebalanceError('The contribution or trade limit cannot cover every required purchase.')
+        self.caps = max_allocations or {}
+        self.cap_scope = cap_scope
+        if cap_scope not in {'portfolio', 'bucket'} or any(
+                not math.isfinite(cap) or not 0 <= cap <= 1 for cap in self.caps.values()):
+            raise RebalanceError('Choose a cap basis and maximum allocations between zero and 100%.')
+        if not all(math.isfinite(v) and 0 <= v <= 100 for v in (macro_tolerance, position_tolerance)):
+            raise RebalanceError('Category and position tolerances must be between zero and 100%.')
+        self.funding = funding
+        self.posted = None
+        if funding is not None:
+            account = self.portfolio.loc[self.portfolio.position_id.eq(funding)]
+            if len(account) != 1 or not fixed_cash(account).all() or not math.isfinite(account.current_value_reporting.iloc[0]):
+                raise RebalanceError('Funding requires a known posted account balance in the reporting currency.')
+            self.posted = float(account.current_value_reporting.iloc[0])
+            if self.posted < 0:
+                raise RebalanceError('The selected funding account has a negative balance.')
+        self.portfolio_final = self.portfolio.current_value_reporting.sum(skipna=False) + (amount if funding is None else 0)
+        if self.caps and cap_scope == 'portfolio' and not math.isfinite(self.portfolio_final):
+            raise RebalanceError('Whole-portfolio caps need complete portfolio valuations.')
+        self.macro_margin = macro_tolerance / 100
+        self.member_margin = position_tolerance / 100
+        self.owner = self.rows.set_index('position_id').bucket_id.to_dict()
+        self.direct = {key: group for key, group in self.rows.groupby('bucket_id', sort=False)}
+        self.values = values.groupby(self.rows.bucket_id).sum().to_dict()
+        self.covered = covered_members(self.rows, purchase_ids)
+        self.required_count = {key: len(self.required.intersection(group.position_id)) for key, group in self.direct.items()}
+        self.buyable_count = {key: len(self.eligible.intersection(group.position_id)) for key, group in self.direct.items()}
+        # Aggregate over the tree once. Categories without holdings retain their identity.
+        children = {}
+        for bucket in config.buckets:
+            children.setdefault(bucket.parent, []).append(bucket.id)
+        def rollup(parent):
+            value = self.values.get(parent, 0.)
+            count = self.required_count.get(parent, 0)
+            buyable = self.buyable_count.get(parent, 0)
+            for child in children.get(parent, ()):
+                rollup(child)
+                value += self.values[child]
+                count += self.required_count[child]
+                buyable += self.buyable_count[child]
+            self.values[parent], self.required_count[parent] = value, count
+            self.buyable_count[parent] = buyable
+        rollup(root)
+
+    def _expected_debit(self, owners):
+        if self.funding is None or self.owner.get(self.funding) not in owners:
+            return 0.
+        return min(self.posted, self.empty.cents / 100)
+
+    def _margin(self, margin, target):
+        return margin * target if self.relative and pd.notna(target) else margin
+
+    def destinations(self, draft, parent, rules):
+        budget = draft.budgets()[parent]
+        children = self.config.children(parent)
+        if ((rules.maximum_categories is not None and rules.maximum_categories < 0)
+                or min([rules.minimum, *rules.overrides.values()]) < 0
+                or set(rules.overrides) - {child.id for child in children}):
+            raise RebalanceError('Review the limits for these categories.')
+        entries = []
+        for child in children:
+            required = self.required_count.get(child.id, 0)
+            minimum = max(rules.floor(child.id), required*self.minimum)
+            current = self.values[child.id] - self._expected_debit(self.config.descendants(child.id))
+            entries.append(Destination('category', child.id, child.name, current, child.target,
+                                       self._margin(self.macro_margin, child.target), minimum, budget, bool(required)))
+        # A category reservation gives an upper bound on final capital. Invest checks
+        # the actual cap again once branch purchases and the funding debit are known.
+        denominator = self.portfolio_final if self.cap_scope == 'portfolio' else self.values[parent] + budget/100
+        direct = self.direct.get(parent, self.rows.iloc[:0])
+        direct = direct.loc[self.covered.loc[direct.index]]
+        for row, cash in zip(direct.itertuples(), fixed_cash(direct)):
+            upper = budget if row.position_id in self.eligible else 0
+            if row.position_id in self.caps:
+                headroom = self.caps[row.position_id]*denominator - row.current_value_reporting
+                upper = min(upper, max(0, math.floor(headroom*100 + 1e-7)))
+            account = getattr(row, 'account', '')
+            name = f'{row.name} · {account}' if isinstance(account, str) and account else row.name
+            current = row.current_value_reporting
+            if row.position_id == self.funding:
+                current -= self._expected_debit({parent})
+            entries.append(Destination('position', row.position_id, name, current,
+                                       row.within_bucket_target, self._margin(self.member_margin, row.within_bucket_target), self.minimum, upper,
+                                       row.position_id in self.required, cash and pd.isna(row.within_bucket_target)))
+        return entries
+
+    def slots(self, draft, parent):
+        direct = set(self.direct[parent].position_id) if parent in self.direct else set()
+        outside = (set(draft.purchases()) | self.required) - direct
+        return self.trade_limit - len(outside)
+
+    def distribute(self, draft, parent, rules, manual=None):
+        """Return a verified replacement. Failures leave the accepted draft intact."""
+        budget = draft.budgets()[parent]
+        entries = self.destinations(draft, parent, rules)
+        limit = len(entries) if rules.maximum_categories is None else rules.maximum_categories
+        slots = self.slots(draft, parent)
+        if manual is not None:
+            amounts = {key: value for key, value in manual.items() if value}
+        elif self.config.children(parent):
+            # A changed reservation releases the reviewed trades beneath it.
+            subtree = self.config.descendants(parent)
+            outside = {pid for pid in draft.purchases() if self.owner[pid] not in subtree}
+            required_elsewhere = {pid for pid in self.required if self.owner[pid] != parent}
+            potential = self.trade_limit - len(outside | required_elsewhere)
+            amounts = route_level(entries, budget, parent, category_limit=limit, trade_slots=potential)
+            retained = self._retained(draft, parent, amounts)
+            if sum(kind == 'position' for kind, _ in amounts) > self.slots(retained, parent):
+                amounts = route_level(entries, budget, parent, category_limit=limit, trade_slots=slots)
+        elif entries:
+            candidates = self._leaf_candidates(draft, parent, budget, entries, slots)
+            amounts = self._buys(candidates[-1]) if candidates else {}
+        else:
+            amounts = {}
+        by_key = {entry.key: entry for entry in entries}
+        if set(amounts) - set(by_key) or sum(amounts.values()) > budget:
+            raise RebalanceError('The split exceeds its budget or contains an unknown destination.')
+        if sum(kind == 'category' for kind, _ in amounts) > limit:
+            raise RebalanceError('This split exceeds the maximum number of funded categories.')
+        retained = self._retained(draft, parent, amounts)
+        if sum(kind == 'position' for kind, _ in amounts) > self.slots(retained, parent):
+            raise RebalanceError('This split exceeds the remaining trade slots.')
+        for key, entry in by_key.items():
+            value = amounts.get(key, 0)
+            if not isinstance(value, int) or value < 0 or value > entry.maximum:
+                raise RebalanceError(f'{entry.name} exceeds its purchase capacity or has an invalid amount.')
+            if (value or entry.required) and value < max(1, entry.minimum):
+                raise RebalanceError(f'{entry.name} requires at least {entry.minimum / 100:,.2f}.')
+        return LevelDraft(draft.root, draft.cents, {**retained.splits, parent: Split(amounts, rules)})
+
+    def _retained(self, draft, parent, amounts):
+        splits = draft.splits.copy()
+        old = splits.pop(parent, None)
+        if old is not None:
+            for child in self.config.children(parent):
+                key = ('category', child.id)
+                if old.amounts.get(key) != amounts.get(key):
+                    for descendant in self.config.descendants(child.id):
+                        splits.pop(descendant, None)
+        return LevelDraft(draft.root, draft.cents, splits)
+
+    @staticmethod
+    def _buys(plan):
+        return {('position', r.position_id): round(100*r.Trade) for r in plan.table.itertuples() if r.Trade > 0}
+
+    def _leaf_candidates(self, draft, parent, budget, entries, slots):
+        positions = self.direct[parent].copy()
+        positions['target_allocation'] = positions.within_bucket_target
+        flexible = self.config.flexible(parent)
+        if not flexible and not self.investment_preview:
+            problem = prepare_rebalance(positions, tolerance=self.member_margin*100, target_scope=parent)
+        ids = [e.id for e in entries if e.id in self.eligible]
+        if not slots or not any(e.maximum >= self.minimum for e in entries):
+            return []
+        caps = {pid: self.caps[pid] for pid in ids if pid in self.caps}
+        final = self.values[parent] + budget/100
+        if self.cap_scope == 'portfolio' and not self.investment_preview:
+            caps = {pid: min(1., cap*self.portfolio_final/final) for pid, cap in caps.items()}
+        options = dict(minimum_purchase=self.minimum/100, buy_all=bool(self.required),
+                       max_trades=min(slots, len(positions)), max_allocations=caps)
+        if self.investment_preview:
+            if self.funding in set(positions.position_id):
+                other = sum(v for pid, v in draft.purchases().items() if self.owner[pid] != parent)
+                positions.loc[positions.position_id.eq(self.funding), 'current_value_reporting'] -= other/100
+            plan = category_plan(positions, self.config, parent, amount=budget/100, eligible_ids=ids,
+                                 position_tolerance=self.member_margin*100, relative=self.relative,
+                                 investment_preview=True, purchase_ids=self.purchase_ids, funding_position=self.funding,
+                                 portfolio_value=self.portfolio_final - (budget/100 if self.funding is None else 0),
+                                 cap_scope=self.cap_scope, **options)
+        elif flexible:
+            plan = category_plan(positions, self.config, parent, amount=budget/100, eligible_ids=ids,
+                                 cap_scope='bucket', **options)
+        else:
+            return balanced_cash_tradeoffs(problem, budget/100, eligible_position_ids=ids, **options)
+        return [plan]
+
+    def distribute_ready(self, draft):
+        """Keep reviewed splits pinned; compare newly funded leaves under one trade limit."""
+        issues = {}
+        todo = deque(draft.budgets())
+        leaves = []
+        while todo:
+            parent = todo.popleft()
+            if parent in draft.splits:
+                continue
+            if not self.config.children(parent):
+                leaves.append(parent)
+                continue
+            try:
+                draft = self.distribute(draft, parent, LevelRules())
+                todo.extend(key for kind, key in draft.splits[parent].amounts if kind == 'category')
+            except RebalanceError as error:
+                issues[parent] = str(error)
+
+        budgets = draft.budgets()
+        buys = draft.purchases()
+        occupied = set(buys) | {pid for pid in self.required if self.owner[pid] not in leaves}
+        free = self.trade_limit - len(occupied)
+        payer = self.owner.get(self.funding)
+        dependent = payer if payer in leaves else None
+        floors = {child: split.rules.floor(child) for split in draft.splits.values()
+                  for kind, child in split.amounts if kind == 'category' and split.rules.floor(child)}
+        owners = {child: self.config.descendants(child) for child in floors}
+        pinned = {child: sum(value for pid, value in buys.items() if self.owner[pid] in subtree)
+                  for child, subtree in owners.items()}
+        entries = {key: self.destinations(draft, key, LevelRules()) for key in leaves}
+        independent_plans = {}
+        payer_plans = {}
+
+        def options(key, slots, current, *, compare=False):
+            """Spend, error and buys, with reduced-count alternatives only on request."""
+            available = min(slots, self.slots(current, key))
+            plans = []
+            if available > 0 and entries[key]:
+                try:
+                    if key != dependent and key in independent_plans:
+                        plans = independent_plans[key].copy()
+                    elif key == dependent:
+                        debit = sum(value for pid, value in current.purchases().items() if self.owner[pid] != key)
+                        basis = (available, debit)
+                        if basis not in payer_plans:
+                            payer_plans[basis] = self._leaf_candidates(current, key, budgets[key], entries[key], available)
+                        plans = payer_plans[basis].copy()
+                    else:
+                        plans = self._leaf_candidates(current, key, budgets[key], entries[key], available)
+                        independent_plans[key] = plans.copy()
+                except RebalanceError as error:
+                    issues[key] = str(error)
+            if compare and plans and (self.investment_preview or self.config.flexible(key)):
+                for count in range(max(1, self.required_count[key]), plans[-1].trade_count):
+                    try:
+                        plans.extend(self._leaf_candidates(current, key, budgets[key], entries[key], count))
+                    except RebalanceError:
+                        continue
+            result = [(p.trade_count, sum(amounts.values()), p.target_rms**2, {key: amounts})
+                      for p in plans for amounts in [self._buys(p)]]
+            if not self.required_count[key] or not result:
+                result.append((0, 0, 0., {}))
+            return result
+
+        def trial(selected):
+            splits = {key: Split(amounts, LevelRules()) for key, amounts in selected.items() if amounts}
+            return LevelDraft(draft.root, draft.cents, {**draft.splits, **splits})
+
+        def meets_floors(selected):
+            for child, floor in floors.items():
+                spend = sum(sum(amounts.values()) for key, amounts in selected.items() if key in owners[child])
+                if spend and pinned[child] + spend < floor:
+                    return False
+            return True
+
+        # The payer leaf depends on actual purchases outside it, including pins.
+        independent = [key for key in leaves if key != dependent]
+        def best(choices):
+            return min(choices, key=lambda x: (-x[1], x[2], x[0]))
+        selected = {}
+        for key in independent:
+            selected.update(best(options(key, free, draft))[3])
+        used = sum(map(len, selected.values()))
+        if dependent and used <= free:
+            selected.update(best(options(dependent, free-used, trial(selected)))[3])
+        payer_contends = dependent and used and free-used < sum(e.id in self.eligible for e in entries[dependent])
+        if used > free or not meets_floors(selected) or payer_contends:
+            deadline = monotonic() + 10.
+            # Collapse independent subtrees bottom-up. Enforce each category's
+            # aggregate minimum before it competes with siblings for trade slots.
+            def frontier(key):
+                if key == dependent:
+                    return [(0, 0, 0., {})]
+                if key in entries:
+                    choices = options(key, free, draft, compare=True)
+                else:
+                    children = [child.id for child in self.config.children(key) if child.id in budgets]
+                    branches = [frontier(child) for child in children]
+                    if dependent:
+                        open_floors = [(max(0, floor-pinned[node]), owners[node]) for node, floor in floors.items()
+                                       if dependent in owners[node]]
+                        choices = _funded_combinations(branches, free, open_floors)
+                    else:
+                        states = trade_count_choices(branches, free)
+                        choices = [(count, spend, error, {k: v for group in groups for k, v in group.items()})
+                                   for count, (spend, error, groups) in states.items()]
+                if key in floors and dependent not in owners[key]:
+                    choices = [item for item in choices if not item[1] or pinned[key]+item[1] >= floors[key]]
+                return choices
+
+            alternatives = []
+            for count, spend, error, parts in frontier(draft.root):
+                if dependent and monotonic() >= deadline:
+                    raise RebalanceError('The funded purchase comparison reached its time limit. Distribute one branch first.')
+                payer_options = options(dependent, free-count, trial(parts)) if dependent else [(0, 0, 0., {})]
+                for n, value, gap, payer_part in payer_options:
+                    combined = {**parts, **payer_part}
+                    if meets_floors(combined):
+                        alternatives.append((count+n, spend+value, error+gap, combined))
+            selected = best(alternatives)[3] if alternatives else {}
+
+        for key in leaves:
+            amounts = selected.get(key)
+            if amounts:
+                try:
+                    draft = self.distribute(draft, key, LevelRules(), manual=amounts)
+                    issues.pop(key, None)
+                except RebalanceError as error:
+                    issues[key] = str(error)
+            elif budgets[key]:
+                issues.setdefault(key, 'No purchases under the remaining budget, minimums and trade limit.')
+        return draft, issues
+
+    def pending(self, draft):
+        """Explain minimums that still need purchases before the draft is actionable."""
+        buys = draft.purchases()
+        missing = self.required - set(buys)
+        reasons = [f'{len(missing)} required purchases outstanding.'] if missing else []
+        spent = sum(buys.values()) / 100
+        if self.posted is not None and spent > self.posted + 1e-7:
+            reasons.append(f'The funding account is short by {spent-self.posted:,.2f}.')
+        if self.investment_preview and self.cap_scope == 'bucket' and self.caps:
+            after = self.after(draft)
+            balances = after.set_index('position_id').current_value_reporting
+            for pid, cap in self.caps.items():
+                if pid in buys:
+                    owners = self.config.descendants(self.owner[pid])
+                    final_value = after.loc[after.bucket_id.isin(owners), 'current_value_reporting'].sum(skipna=False)
+                    if balances[pid] > final_value*cap + 1e-7:
+                        reasons.append('A purchase exceeds its cap on actual final category capital.')
+                        break
+        for split in draft.splits.values():
+            for (kind, key), amount in split.amounts.items():
+                if kind != 'category' or not split.rules.floor(key):
+                    continue
+                owners = self.config.descendants(key)
+                invested = sum(value for pid, value in buys.items() if self.owner[pid] in owners)
+                if 0 < invested < split.rules.floor(key):
+                    name = next(b.name for b in self.config.buckets if b.id == key)
+                    reasons.append(f'{name} needs another {(split.rules.floor(key)-invested)/100:,.2f} in purchases.')
+        return reasons
+
+    def after(self, draft):
+        after = self.portfolio.copy()
+        buys = draft.purchases()
+        after['current_value_reporting'] += after.position_id.map(buys).fillna(0)/100
+        if self.funding is not None:
+            after.loc[after.position_id.eq(self.funding), 'current_value_reporting'] -= sum(buys.values())/100
+        return after

@@ -36,6 +36,10 @@ def render_scoped_rebalancing(valued, config):
         if st.session_state.get('planning_bucket') not in leaves:
             st.session_state['planning_bucket'] = leaves[0]
         selected = st.selectbox('Planning category', help='Category within which purchases and target deviations are calculated.', key='planning_bucket', options=leaves, format_func=names.get)
+        if st.toggle('Plan by level', key='planning_category_by_level',
+                     help='Reserve an outside contribution here, then choose which branches to distribute.'):
+            _render_contribution(valued, config, selected, by_level=True)
+            return
         from portfolio_app.portfolio.category_rebalancing import needs_category_planner
         if needs_category_planner(config, valued, selected):
             from portfolio_app.interface.views.portfolio.category_plan_ui import render_category_plan
@@ -55,9 +59,18 @@ def render_scoped_rebalancing(valued, config):
         except RebalanceError as exc:
             st.info(str(exc))
         return
-    if cash_plan_summary(valued, portfolio_value=total):
+    by_level = st.toggle('Plan by level', key='planning_portfolio_by_level',
+                         help='Review each category budget and distribute it by targets, priority or one-time amounts.')
+    _render_contribution(valued, config, '', by_level=by_level)
+
+
+def _render_contribution(valued, config, root, *, by_level):
+    from portfolio_app.portfolio.strategic import bucket_positions
+    portfolio = valued
+    valued = bucket_positions(valued, config, root) if root else valued
+    if cash_plan_summary(valued, portfolio_value=portfolio.current_value_reporting.sum(skipna=False)):
         return
-    st.caption('Buy-only plan · Allocate new money across category targets, then among their holdings.')
+    st.caption('Outside contribution · Buy only' if by_level else 'Buy-only plan · Allocate new money across category targets, then among their holdings.')
     amount_col, options_col = st.columns([3, 1], vertical_alignment='bottom')
     amount = amount_col.number_input(money_label('Contribution'), help='Additional money available for purchases within the chosen planning scope.', key='planning_amount', min_value=.01, value=500., step=50.)
     original = valued
@@ -76,7 +89,7 @@ def render_scoped_rebalancing(valued, config):
         minimum = st.number_input(money_label('Minimum purchase'), help='Minimum size of each suggested purchase; this affects which plans are feasible.', key='planning_minimum', min_value=.01, value=25.)
         max_trades = int(st.number_input('Maximum trades', help='Upper limit on the number of suggested purchases.', key=f'planning_max_trades_{len(valued)}',
                          min_value=1, max_value=max(1, len(valued)), value=max(1, len(valued))))
-        fewer = st.toggle('Compare fewer trades', key='planning_fewer')
+        fewer = not by_level and st.toggle('Compare fewer trades', key='planning_fewer')
         st.markdown('**Tolerances & caps**')
         macro_tolerance = st.number_input('Category tolerance (pp of parent)', key='planning_macro_tolerance', min_value=0., max_value=100., value=.5,
             help='A 10% target with 0.5 percentage points of tolerance has a 9.5–10.5% range.')
@@ -84,7 +97,7 @@ def render_scoped_rebalancing(valued, config):
         caps, cap_scope = {}, 'portfolio'
         if st.toggle('Temporary allocation caps', key='planning_caps_enabled'):
             cap_scope = st.selectbox('Cap denominator', help='Choose the total against which contribution caps are measured.', key='planning_cap_scope', options=['portfolio', 'bucket'],
-                                     format_func=lambda value: '% of portfolio' if value == 'portfolio' else '% of category')
+                                     format_func=lambda value: '% of portfolio' if value == 'portfolio' else '% of category including reserved budget')
             rows = pd.DataFrame({'position_id': ids, 'Position': [labels[k] for k in ids], 'Maximum %': [float('nan')] * len(ids)})
             edited = persistent_editor(rows, disabled=['position_id', 'Position'], hide_index=True, height='content',
                 key='portfolio_caps_' + sha256(repr((identity, ids)).encode()).hexdigest(),
@@ -97,17 +110,23 @@ def render_scoped_rebalancing(valued, config):
         st.info('All positions have zero shares. Disable target redistribution to allocate new money to them.')
         return
     fields = [c for c in ('position_id', 'id', 'name', 'ticker', 'account', 'portfolio', 'shares', 'fixed_cash', 'current_value_reporting', 'target_allocation', 'bucket_id', 'within_bucket_target') if c in valued]
-    fingerprint = sha256((valued[fields].to_json() + repr((config, amount, ids, buy_all, minimum, no_new, max_trades, macro_tolerance, position_tolerance, caps, cap_scope, fewer,
+    fingerprint = sha256((valued[fields].to_json(double_precision=15) + repr((config, root, amount, ids, buy_all, minimum, no_new, max_trades, macro_tolerance, position_tolerance, caps, cap_scope, fewer,
+                                                         portfolio.current_value_reporting.sum(skipna=False),
                                                          st.session_state.get('ignore_empty_positions')))).encode()).hexdigest()
+    options = dict(eligible_ids=ids, minimum_purchase=minimum, buy_all=buy_all, no_new_positions=no_new,
+                   macro_tolerance=macro_tolerance, position_tolerance=position_tolerance,
+                   max_allocations=caps, cap_scope=cap_scope)
+    if by_level:
+        from portfolio_app.interface.views.portfolio.level_plan_ui import render_level_plan
+        render_level_plan(valued, config, root, amount, dict(options, max_trades=max_trades),
+                          signature=fingerprint, portfolio=portfolio)
+        return
     from portfolio_app.interface.views.onboarding.tour import demo_plan_requested
     tour_result = demo_plan_requested()
     calculate = st.button('Calculate plan', help='Calculate suggestions from the current inputs; no holdings are changed and no trades are placed.', key='planning_calculate', type='primary')
     if calculate or (tour_result and st.session_state.get('portfolio_contribution_result', (None,))[0] != fingerprint):
         st.session_state.pop('portfolio_contribution_result', None)
         try:
-            options = dict(eligible_ids=ids, minimum_purchase=minimum, buy_all=buy_all, no_new_positions=no_new,
-                           macro_tolerance=macro_tolerance, position_tolerance=position_tolerance,
-                           max_allocations=caps, cap_scope=cap_scope)
             plans = []
             with st.spinner('Calculating your trade plan…'):
                 for limit in (range(1, max_trades + 1) if fewer else [max_trades]):
@@ -118,7 +137,7 @@ def render_scoped_rebalancing(valued, config):
                             raise
             st.session_state['portfolio_contribution_result'] = (fingerprint, plans)
         except RebalanceError as exc:
-            show_plan_error(exc, config)
+            show_plan_error(exc, config, budget_key='planning_portfolio_by_level')
     saved = st.session_state.get('portfolio_contribution_result')
     if not saved or saved[0] != fingerprint:
         return

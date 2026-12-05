@@ -42,6 +42,29 @@ def test_budget_caps_and_internal_funding():
     assert inside.table.Trade.tolist() == [1000., 1000., 0.]
 
 
+@pytest.mark.parametrize('backing', [200., 1000.])
+def test_separately_managed_future_keeps_capital_and_excludes_it_from_member_targets(backing):
+    rows, config = example()
+    rows = rows.iloc[:3].copy()
+    rows['bucket_id'] = 'stocks'
+    rows['current_value_reporting'] = [500., 300., backing]
+    rows['within_bucket_target'] = [.6, .4, float('nan')]
+    options = dict(amount=100., investment_preview=True, purchase_ids=['A', 'B'], position_tolerance=0.)
+    plan = category_plan(rows, config, 'stocks', **options)
+    assert plan.table.Trade.tolist() == [40., 60., 0.]
+    assert plan.table.After.sum() == 900. + backing
+    assert plan.table['After %'].iloc[:2].tolist() == [60., 40.]
+    assert plan.table['Gap (pp)'].iloc[:2].tolist() == [0., 0.]
+    assert pd.isna(plan.table['After %'].iloc[2])
+    assert plan.target_rms == pytest.approx(0.)
+    flexible = replace(config, buckets=(replace(config.buckets[0], allocation_mode='flexible',
+                                                 buy_priority=('B', 'A')), *config.buckets[1:]))
+    assert category_plan(rows, flexible, 'stocks', **options).table.Trade.tolist() == [0., 100., 0.]
+    capped = category_plan(rows, config, 'stocks', eligible_ids=['A'], cap_scope='bucket',
+                           max_allocations={'A': .5}, **options)
+    assert capped.table.Trade.iloc[0] == (0. if backing == 200. else 100.)
+
+
 def test_in_scope_funding_changes_target_mix_and_preserves_group_priorities():
     rows, config = example()
     rows.loc[rows.position_id.eq('savings'), 'bucket_id'] = 'stocks'
@@ -69,6 +92,19 @@ def launch_investment(rows, config, accounts):
     by_label(app.selectbox, 'Category').set_value('stocks').run()
     by_label(app.number_input, 'Amount to invest (EUR)').set_value(5000.).run()
     return app
+
+
+def test_fixed_cash_and_future_have_independent_denominators():
+    rows, config = example()
+    rows['bucket_id'] = 'stocks'
+    rows['current_value_reporting'] = [500., 300., 200., 200.]
+    rows['within_bucket_target'] = [.5, .3, float('nan'), float('nan')]
+    plan = category_plan(rows, config, 'stocks', amount=100., investment_preview=True,
+                         purchase_ids=['A','B'], eligible_ids=['A','B'], position_tolerance=0.)
+    assert plan.table.After.sum() == 1300.
+    assert plan.table['After %'].iloc[3] == pytest.approx(100*200/1100)
+    assert pd.isna(plan.table['After %'].iloc[2])
+    assert plan.table['After %'].sum() == pytest.approx(100.)
 
 
 def test_funding_projection_reuses_stock_plan_and_explains_shortfall(monkeypatch):

@@ -132,6 +132,40 @@ def test_invest_in_saved_category_from_overview_and_rebalance(ux_page):
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
+def test_budget_drilldown_and_manual_remainder(ux_page):
+    page, directory = ux_page
+    holdings = directory / 'holdings.csv'
+    holdings.write_text(holdings.read_text().replace('First,active,1', 'First,active,'))
+    initial = holdings.read_bytes()
+    page.reload()
+    page.locator('.js-plotly-plot').first.wait_for(timeout=45000)
+    page.get_by_role('tab', name='Rebalance', exact=True).click()
+    page.get_by_role('button', name='Calculate plan', exact=True).wait_for()
+    settle(page)
+    page.get_by_text('Plan by level', exact=True).click()
+    page.get_by_role('button', name='Allocate budget', exact=True).click()
+    page.get_by_role('button', name='Distribute ready budgets').click()
+    metric = page.get_by_test_id('stMetric').filter(has=page.get_by_text('Undistributed', exact=True))
+    playwright.expect(metric).to_contain_text('169.00')
+    group = page.get_by_role('combobox', name='Budget to distribute')
+    group.click()
+    page.get_by_role('option', name='Satellites', exact=True).click()
+    playwright.expect(page.get_by_text('Incomplete target split', exact=False).first).to_be_visible()
+    entry = page.get_by_role('spinbutton', name='Invented Satellite · First (EUR)')
+    entry.fill('100')
+    entry.press('Enter')
+    page.get_by_role('button', name='Apply amounts', exact=True).click()
+    playwright.expect(metric).to_contain_text('69.00')
+    page.set_viewport_size({'width': 700, 'height': 950})
+    field = page.get_by_role('spinbutton', name='Contribution (EUR)', exact=True)
+    field.fill('600')
+    field.press('Enter')
+    playwright.expect(metric).to_contain_text('600.00')
+    playwright.expect(page.get_by_role('combobox', name='Budget to distribute')).to_have_value('Portfolio')
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+    assert holdings.read_bytes() == initial
+
+
 def test_missing_nested_targets_link_to_the_affected_split(ux_page):
     import yaml
 
