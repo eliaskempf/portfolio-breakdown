@@ -3,6 +3,8 @@ from hashlib import sha256
 
 import streamlit as st
 
+from portfolio_app.interface.views.exposure.stock_contribution_ui import render_stock_detail_views, stock_detail_heading
+
 from portfolio_app.exposure.exposure_tables import asset_search_mask
 from portfolio_app.exposure.exposure_workspace import analytical_signature
 from portfolio_app.exposure.stock_exposure import load_company_identities, stock_exposure
@@ -73,10 +75,10 @@ def _render_ranking(companies, sources, facts, labels, list_key, current_view, s
         if company in rows.ids:
             @st.dialog('Company sources', width='large')
             def details():
-                st.subheader(companies.loc[companies['Company ID'].eq(company), 'Company'].iloc[0])
-                if wealth_detail:
-                    wealth_detail(company)
-                render_company_sources(sources.loc[sources['Company ID'].eq(company)], labels)
+                stock_detail_heading(companies.loc[companies['Company ID'].eq(company), 'Company'].iloc[0])
+                render_stock_detail_views(company, key=f'company_detail_view_{company}',
+                    sources=lambda: render_company_sources(sources.loc[sources['Company ID'].eq(company)], labels),
+                    contribution=wealth_detail)
                 close_dialog_button('Close company sources', key='exposure_company_sources_close')
             details()
 

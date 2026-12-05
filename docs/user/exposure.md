@@ -262,9 +262,9 @@ indicates a business role, not a measured percentage of company revenue from AI.
 
 ## Estimate a stock’s contribution to wealth
 
-In **Exposure → Assets**, select a stock, open **Details**, then expand
-**Estimated contribution to wealth**. The same estimate is available under
-**Companies only**. Choose a month (30 days), year to date, or a year (365 days).
+In **Exposure → Assets**, select a stock, open **Details**, then choose
+**Contribution**. The same estimate is available under
+**Companies only**. Choose 30 days, year to date, or 365 days.
 The combined amount and its direct-share and ETF-derived components cover the
 dates shown, through at most yesterday’s close.
 
