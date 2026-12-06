@@ -126,7 +126,7 @@ def test_missing_targets_and_incomplete_redistribution_are_explained(rebalance_d
     path = rebalance_data / "holdings.csv"
     path.write_text(path.read_text().replace("1,0.4", "1,"))
     app = launch(rebalance_data)
-    assert any("target for every position" in item.value for item in app.info)
+    assert any("target for every held investment" in item.value for item in app.info)
     assert not any(item.label == "Calculate plan" for item in app.button)
     with path.open("a") as file:
         file.write("d,Synthetic D,UNQUOTED,0,0.2\n")

@@ -9,7 +9,7 @@ from portfolio_app.exposure.exposure_targets import load_exposure_targets, save_
 from portfolio_app.exposure.mixed_exposure_targets import validate_source_membership
 from portfolio_app.portfolio.allocation import load_allocation, migration_preview
 from portfolio_app.portfolio.category_commands import publish_category_edit
-from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.portfolio.holdings import DataError, empty_investments
 from portfolio_app.portfolio.positions import read_snapshot
 from portfolio_app.portfolio.strategic import category_labels
 from portfolio_app.workspace.storage import revision
@@ -44,6 +44,13 @@ def target_holdings(holdings):
     defaults = {'bucket_id':'', 'within_bucket_target':float('nan'), 'target_allocation':float('nan')}
     missing = {column:value for column,value in defaults.items() if column not in holdings}
     return holdings.assign(**missing) if missing else holdings
+
+
+def participating_targets(rows, holdings):
+    """Keep zero-unit rows editable for a buyback, but accept blanks on those rows."""
+    empty_ids = holdings.loc[empty_investments(holdings), 'position_id']
+    optional = rows.kind.eq('position') & rows.identity.isin(empty_ids) & rows.Target.isna()
+    return rows.loc[~optional, 'Target']
 
 
 def capital_target_rows(config, scope, holdings):
@@ -146,9 +153,11 @@ def save_target_edit(draft, edited, *, multiple=None, allow_partial=False):
         values = pd.to_numeric(edited.Target,errors='coerce')
         missing = values.isna()
         invalid = (edited.Target.notna() & missing).any() or not values.dropna().between(0,100).all()
-        if invalid or (missing.any() and not allow_partial):
-            raise DataError('Enter a target from 0% to 100% for every row.')
-        if not allow_partial and not math.isclose(float(values.sum()),100.,abs_tol=1e-7):
+        participating = participating_targets(edited, draft.holdings) if draft.policy is None else values
+        if invalid or (participating.isna().any() and not allow_partial):
+            raise DataError('Enter a target from 0% to 100% for each participating row.')
+        requires_total = not participating.empty or draft.switch_to_members
+        if not allow_partial and requires_total and not math.isclose(float(values.sum()),100.,abs_tol=1e-7):
             raise DataError('Targets must total 100% before saving.')
     elif not draft.edits_multiple:
         raise DataError('There are no targets to edit in this category.')

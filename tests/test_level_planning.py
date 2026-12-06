@@ -20,6 +20,35 @@ def example():
     return rows, config
 
 
+def test_target_plan_membership_uses_units_and_the_account_row_target():
+    from portfolio_app.portfolio.allocation import target_plan_positions
+
+    rows, cfg = example()
+    rows['shares'] = [0., 0., 0., 1.]
+    rows['current_value_reporting'] = [0., 0., 0., 0.]
+    rows['within_bucket_target'] = [None, .5, 0., None]
+    assert target_plan_positions(rows, cfg).position_id.tolist() == ['a2', 'b1', 'b2']
+    flexible = Allocation((replace(cfg.buckets[0], allocation_mode='flexible'), cfg.buckets[1]))
+    assert target_plan_positions(rows, flexible).equals(rows)
+    for column, value in [('shares', .000001), ('current_value_reporting', 10.), ('fixed_cash', True)]:
+        changed = rows.copy()
+        changed.loc[0, column] = value
+        assert target_plan_positions(changed, cfg).equals(changed)
+
+
+def test_category_with_only_exited_members_keeps_its_budget_open():
+    from portfolio_app.portfolio.allocation import target_plan_positions
+
+    rows, cfg = example()
+    rows.loc[rows.bucket_id.eq('b'), ['shares', 'current_value_reporting']] = 0.
+    inputs = target_plan_positions(rows, cfg)
+    planner = LevelPlanner(inputs, cfg, '', 1000., eligible_ids=inputs.position_id)
+    draft, issues = planner.distribute_ready(planner.empty)
+    assert set(issues) == {'b'}
+    assert ('b', None, draft.budgets()['b']) in draft.breakdown()
+    assert sum(value for _, _, value in draft.breakdown()) == 100000
+
+
 def test_dynamic_plan_breaks_down_complete_branches_and_preserves_partial_budgets():
     rows, _ = example()
     rows['current_value_reporting'] = [120., 80., 60., 40.]

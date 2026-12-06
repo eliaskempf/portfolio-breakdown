@@ -288,7 +288,7 @@ def render_allocation_editor(path: Path, snapshot, config):
         return
     from portfolio_app.interface.views.portfolio.category_editor import render_create_category, render_member_editor
     from portfolio_app.interface.views.portfolio.target_dialog import request_target_edit, render_target_dialog, target_split_status
-    from portfolio_app.portfolio.target_edit import capital_target_rows
+    from portfolio_app.portfolio.target_edit import capital_target_rows, participating_targets
     names = {'': 'Portfolio', **category_labels(config)}
     if st.session_state.get('targets_allocation_scope', '') not in names:
         st.session_state['targets_allocation_scope'] = ''
@@ -305,7 +305,7 @@ def render_allocation_editor(path: Path, snapshot, config):
             st.dataframe(frame, hide_index=True, width='stretch', column_config={'identity':None, 'kind':None,
                          'Account':'Account' if frame.Account.ne('').any() else None,
                          'Target':st.column_config.NumberColumn('Target (%)',format='%.2f')})
-            st.caption(target_split_status(frame.Target)[1])
+            st.caption(target_split_status(participating_targets(frame, snapshot.holdings))[1])
             st.button('Edit targets', icon=':material/edit:', key='targets_edit_capital', on_click=request_target_edit,
                       args=(path.parent, config, scope))
         else:

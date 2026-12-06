@@ -95,6 +95,9 @@ reveals them in Overview’s positions list, Positions and Exposure, including p
 For a one-off lookup, use **Find a sold or empty position** above the Holdings or History
 list in Positions. Choose a position to open its transaction history. The lookup appears
 when zero-unit positions are hidden. History, realized gains and targets are retained.
+In capital plans that use position targets, a zero-share investment with a blank
+target stays outside the split. A positive target on an empty position can still
+produce a buy. Flexible categories use their own purchase rules.
 The separate Rebalance option **Exclude empty positions and redistribute targets**
 removes zero-share rows from the planning calculation. Their combined target is divided equally among
 remaining unique asset IDs within each category (or the whole legacy portfolio),
@@ -103,8 +106,8 @@ This is an equal percentage-point increment, not a proportional scaling. For
 example, removing an invented 20% planned target adds 10 pp to each of two
 remaining assets. Saved positions and targets remain unchanged and editable in
 **Positions**. Visibility never changes targets. Redistribution
-requires complete targets if any targets have been entered; it never treats an
-unknown target as zero. With no targets, the option simply hides empty positions.
+requires complete targets among participating investments if any targets have
+been entered. With no targets, the option simply hides empty positions.
 
 ### Planning contracts
 

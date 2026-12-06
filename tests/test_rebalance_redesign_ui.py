@@ -31,6 +31,30 @@ def editor_key(app, prefix):
     return next(key for key in app.session_state.to_dict() if key.startswith(prefix) and re.search(r'_rows_\d+$', key))
 
 
+def test_sold_untargeted_account_row_does_not_block_plan_or_target_save(workspace):
+    path = workspace/'holdings.csv'
+    with path.open('a') as f:
+        f.write('exited,a,Invented Asset,SYN-A,0,Closed account,core,\n')
+    before = path.read_bytes()
+    app = launch(workspace, tab='Rebalance', subtab='Plan')
+    assert 'exited' not in by_label(app.multiselect, 'Positions eligible for buying').value
+    by_label(app.button, 'Calculate plan').click().run()
+    assert not app.exception and not app.error
+    purchases = next(item.value for item in app.dataframe if 'Purchase' in item.value)
+    assert purchases.Purchase.sum() == 500. and 'Still to assign' not in purchases
+    assert path.read_bytes() == before
+    activate(app, 'Rebalance', 'Targets')
+    by_label(app.selectbox, 'Allocation category').set_value('core').run()
+    assert any(item.value == '100% assigned' for item in app.caption)
+    app.button(key='targets_edit_capital').click().run()
+    assert not any(b.label == 'Save incomplete split' for b in app.button)
+    app.button(key='overview_target_save').click().run()
+    assert not app.error and not app.exception
+    saved = read_snapshot(path).holdings.set_index('position_id')
+    assert saved.at['first', 'within_bucket_target'] == 1.
+    assert saved.loc[['exited'], 'within_bucket_target'].isna().all()
+
+
 def test_skip_cash_redistribute_and_undo_restore_the_displayed_plan(workspace):
     saved = [(path, path.read_bytes()) for path in (workspace/'allocation.yaml', workspace/'holdings.csv')]
     app = launch(workspace, tab='Rebalance', subtab='Plan')
@@ -288,7 +312,7 @@ def test_flat_portfolio_target_repair_reopens_planning_without_migration(workspa
         'first,a,Invented First,SYN-A,2,1\n'
         'second,b,Invented Second,SYN-B,1,\n')
     app = launch(workspace, tab='Rebalance', subtab='Plan')
-    assert any('Portfolio · Set a target for every position' in notice.value for notice in app.info)
+    assert any('Portfolio · Set a target for every held investment' in notice.value for notice in app.info)
     by_label(app.button, 'Review targets').click().run()
     app.button(key='targets_edit_capital').click().run()
     key = next(k for k in app.session_state.to_dict() if k.startswith('overview_target_editor_'))

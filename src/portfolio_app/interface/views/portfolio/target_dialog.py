@@ -5,12 +5,14 @@ import math
 import streamlit as st
 
 from portfolio_app.portfolio.holdings import DataError
-from portfolio_app.portfolio.target_edit import prepare_target_edit, save_target_edit
+from portfolio_app.portfolio.target_edit import participating_targets, prepare_target_edit, save_target_edit
 
 STATE = 'overview_target_dialog'
 
 
-def target_split_status(percentages):
+def target_split_status(percentages, *, require_total=False):
+    if percentages.empty and not require_total:
+        return True, 'No active position targets'
     missing = int(percentages.isna().sum())
     total = float(percentages.sum())
     complete = not missing and math.isclose(total,100.,abs_tol=1e-7)
@@ -86,8 +88,11 @@ def render_target_dialog(directory, *, manage_capital=None, manage_exposure=None
                     column_config={'identity':None,'kind':None,'Investment':label,
                         'Account': 'Account' if edited.Account.ne('').any() else None,
                         'Target':st.column_config.NumberColumn('Target (%)',min_value=0.,max_value=100.,
-                            help=f'Share of {draft.label}. A complete split totals 100%.')})
-                complete, status = target_split_status(edited.Target)
+                            help=(f'Share of {draft.label}. A complete split totals 100%.'
+                                  + (' Zero-share investments may stay blank until you plan to buy them.'
+                                     if draft.policy is None else '')))})
+                targets = participating_targets(edited, draft.holdings) if draft.policy is None else edited.Target
+                complete, status = target_split_status(targets, require_total=draft.switch_to_members)
                 st.caption(status)
             if draft.edits_multiple and multiple is None:
                 st.caption('Total exposure required')

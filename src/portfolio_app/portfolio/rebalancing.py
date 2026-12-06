@@ -11,7 +11,7 @@ from scipy.optimize import Bounds, LinearConstraint, linprog, milp
 
 from portfolio_app.portfolio.contributions import contribution_candidates
 from portfolio_app.portfolio.capped_contributions import capped_candidates
-from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.portfolio.holdings import DataError, fixed_cash
 
 SOLVER_TOL = 2e-6
 
@@ -29,14 +29,7 @@ class TargetSplitError(RebalanceError):
     def for_group(cls, scope, *, untargeted_cash):
         total = ('With an untargeted cash balance, these targets can total up to 100%.'
                  if untargeted_cash else 'Together they must total 100%.')
-        return cls(f'Set a target for each category and direct investment in this group. {total}', scope)
-
-
-def fixed_cash(positions):
-    """Named account balances stay fixed in capital plans, including cash in transit."""
-    if 'fixed_cash' in positions:
-        return positions.fixed_cash.eq(True)
-    return pd.Series(False, index=positions.index)
+        return cls(f'Set a target for each category and directly held investment in this group. {total}', scope)
 
 
 def ignore_empty_positions(holdings: pd.DataFrame) -> pd.DataFrame:
@@ -77,8 +70,9 @@ def prepare_rebalance(valued: pd.DataFrame, *, tolerance: float = .5,
     if len(valued) > 100:
         raise RebalanceError("The interactive calculator supports up to 100 position rows.")
     if "target_allocation" not in valued or (valued.target_allocation.isna() & ~fixed_cash(valued)).any():
-        message = ("Set a target for each investment, including explicit zero targets. Fixed cash balances can remain untargeted."
-                   if fixed_cash(valued).any() else "Set a target for every position, including explicit zero targets, before calculating.")
+        message = "Set a target for every held investment, including an explicit 0% where appropriate."
+        if fixed_cash(valued).any():
+            message += " Fixed cash balances can remain untargeted."
         raise TargetSplitError(message, target_scope)
     values = valued.current_value_reporting.to_numpy(dtype=float)
     untargeted = valued.target_allocation.isna().to_numpy()

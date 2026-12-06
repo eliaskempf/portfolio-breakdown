@@ -227,7 +227,7 @@ def test_flat_portfolio_plan_links_to_position_targets(ux_page):
     before = holdings.read_bytes()
     page.reload()
     page.get_by_role('tab', name='Rebalance', exact=True).click()
-    playwright.expect(page.get_by_test_id('stAlert').filter(has_text='Portfolio')).to_contain_text('Set a target for every position')
+    playwright.expect(page.get_by_test_id('stAlert').filter(has_text='Portfolio')).to_contain_text('Set a target for every held investment')
     page.get_by_role('button', name='Review targets', exact=True).click()
     page.get_by_role('button', name='Edit targets', exact=True).click()
     dialog = page.get_by_role('dialog', name='Edit allocation targets')

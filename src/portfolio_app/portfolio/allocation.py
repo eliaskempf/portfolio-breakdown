@@ -8,7 +8,7 @@ from uuid import uuid4
 import pandas as pd
 import yaml
 
-from portfolio_app.portfolio.holdings import DataError, parse_holdings
+from portfolio_app.portfolio.holdings import DataError, empty_investments, parse_holdings
 from portfolio_app.portfolio.positions import EMPTY_CSV
 from portfolio_app.workspace.storage import revision, save_document
 from portfolio_app.workspace.workspace_lock import document_write
@@ -207,6 +207,18 @@ def analysis_targets(holdings: pd.DataFrame, config: Allocation) -> pd.DataFrame
     result['target_allocation'] = [config.global_target(key) * target if key and not config.flexible(key) else float('nan')
                                    for key, target in zip(result.bucket_id, result.within_bucket_target)]
     return result
+
+
+def target_plan_positions(positions, allocation=None):
+    """Omit dormant rows from member-target plans while preserving flexible buy candidates."""
+    target = 'within_bucket_target' if allocation else 'target_allocation'
+    empty = empty_investments(positions)
+    if target in positions:
+        empty &= positions[target].isna()
+    if allocation:
+        flexible = [b.id for b in allocation.buckets if b.allocation_mode == 'flexible']
+        empty &= ~positions.bucket_id.isin(flexible)
+    return positions.loc[~empty] if empty.any() else positions
 
 
 def ignore_empty_by_bucket(holdings: pd.DataFrame, config: Allocation | None = None) -> pd.DataFrame:

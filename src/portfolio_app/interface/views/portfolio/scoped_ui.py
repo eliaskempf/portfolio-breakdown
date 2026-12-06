@@ -107,7 +107,7 @@ def _render_contribution(valued, config, root, *, by_level):
         st.caption(PLANNING_HELP)
     restriction_summary(no_new=no_new, caps=caps, selected=len(ids), maximum=max_trades)
     if valued.empty:
-        st.info('All positions have zero shares. Disable target redistribution to allocate new money to them.')
+        st.info('All positions have zero shares. To plan a purchase, give a position a target and include empty positions.')
         return
     fields = [c for c in ('position_id', 'id', 'name', 'ticker', 'account', 'portfolio', 'shares', 'fixed_cash', 'current_value_reporting', 'target_allocation', 'bucket_id', 'within_bucket_target') if c in valued]
     fingerprint = sha256((valued[fields].to_json(double_precision=15) + repr((config, root, amount, ids, buy_all, minimum, no_new, max_trades, macro_tolerance, position_tolerance, caps, cap_scope, fewer,

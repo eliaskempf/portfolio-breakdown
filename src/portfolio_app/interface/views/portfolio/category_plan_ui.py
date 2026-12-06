@@ -68,7 +68,7 @@ def category_plan_options(positions, config, scope, kind, amount, options_col, *
                       help='Split each category as far as its targets and purchase rules allow.')
         positions = planning_positions(positions, config, purchase_ids=purchase_ids)
         if positions.empty:
-            st.info('All positions are excluded. Disable empty-position exclusion to plan purchases.')
+            st.info('No positions in this split. To plan a purchase, give a position a target or buy priority and include empty positions.')
             return positions, {}
         can_buy = ~fixed_cash(positions)
         if purchase_ids is not None:

@@ -1,7 +1,7 @@
 """Common planning controls; saved targets are never changed here."""
 import streamlit as st
 
-from portfolio_app.portfolio.allocation import analysis_targets, ignore_empty_by_bucket
+from portfolio_app.portfolio.allocation import analysis_targets, ignore_empty_by_bucket, target_plan_positions
 from portfolio_app.portfolio.rebalancing import fixed_cash, ignore_empty_positions, TargetSplitError
 
 
@@ -36,6 +36,7 @@ def plan_preview(key, signature, requested, calculate):
 
 
 def planning_positions(valued, allocation=None, *, purchase_ids=None):
+    valued = target_plan_positions(valued, allocation)
     redistribute = st.toggle('Exclude empty positions and redistribute targets', key='ignore_empty_positions',
                              help='Temporarily redistribute targets among held positions within each category. Saved targets stay unchanged.')
     if not redistribute:

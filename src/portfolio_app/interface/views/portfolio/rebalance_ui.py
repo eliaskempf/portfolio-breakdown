@@ -96,7 +96,7 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
     restriction_summary(no_new=no_new, caps=max_allocations, selected=None if eligible_ids is None else len(eligible_ids),
                         maximum=max_trades if mode == MODES[2] and (not spreading or prefer_fewer) else None)
     if valued.empty:
-        st.info('All positions have zero shares or this category has no positions. Disable target redistribution or add positions to allocate new money.')
+        st.info('All positions have zero shares or this category has no positions. To plan a purchase, give a position a target and include empty positions.')
         return
     try:
         problem = prepare_rebalance(valued, tolerance=tolerance, tolerance_type="relative" if relative else "pp", target_scope=target_scope)
