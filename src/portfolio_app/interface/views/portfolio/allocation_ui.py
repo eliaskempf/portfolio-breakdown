@@ -289,7 +289,7 @@ def render_allocation_editor(path: Path, snapshot, config):
                 st.rerun()
         return
     from portfolio_app.interface.views.portfolio.category_editor import render_create_category, render_member_editor
-    from portfolio_app.interface.views.portfolio.target_dialog import request_target_edit, render_target_dialog, target_split_status
+    from portfolio_app.interface.views.portfolio.target_dialog import request_target_edit, render_target_dialog, target_split_status, target_table_height
     from portfolio_app.portfolio.target_edit import capital_target_rows, participating_targets
     names = {'': 'Portfolio', **category_labels(config)}
     if st.session_state.get('targets_allocation_scope', '') not in names:
@@ -301,10 +301,11 @@ def render_allocation_editor(path: Path, snapshot, config):
     records = capital_target_rows(config, owner, snapshot.holdings)
     with st.container(key='tour_position_targets'):
         if records:
-            frame = pd.DataFrame(records)
+            frame = pd.DataFrame(records).sort_values('Target', ascending=False, kind='stable', ignore_index=True)
             if owner != scope:
                 st.caption(f'Shared target · {names[owner]}')
-            st.dataframe(frame, hide_index=True, width='stretch', column_config={'identity':None, 'kind':None,
+            st.dataframe(frame, hide_index=True, width='stretch', height=target_table_height(frame), row_height=35,
+                         column_config={'identity':None, 'kind':None,
                          'Account':'Account' if frame.Account.ne('').any() else None,
                          'Target':st.column_config.NumberColumn('Target (%)',format='%.2f')})
             st.caption(target_split_status(participating_targets(frame, snapshot.holdings))[1])

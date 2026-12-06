@@ -162,15 +162,17 @@ def render_exposure_targets(directory, config, result, *, active_basis):
         except DataError as read_error:
             st.error(str(read_error))
             return
-    from portfolio_app.interface.views.portfolio.target_dialog import request_target_edit, render_target_dialog
+    from portfolio_app.interface.views.portfolio.target_dialog import request_target_edit, render_target_dialog, target_table_height
     if saved:
         st.caption(f'{saved.universe.capitalize()} exposure · {saved.multiple:g}× whole-portfolio net equity')
         labels = {'': 'Portfolio', **category_labels(config)}
         scope = st.selectbox('Target hierarchy', list(labels), format_func=labels.get, key='exposure_control_target_hierarchy')
         try:
             gaps = exposure_gaps(result, saved, config, parent=scope)
+            if not gaps.empty:
+                gaps = gaps.sort_values('Desired (% equity)', ascending=False, kind='stable', ignore_index=True)
             st.dataframe(gaps.drop(columns=['Bucket ID','Owner ID','Position ID'], errors='ignore'), hide_index=True, width='stretch',
-                column_config={f'Gap ({result.reporting_currency})':st.column_config.NumberColumn(
+                height=target_table_height(gaps), row_height=35, column_config={f'Gap ({result.reporting_currency})':st.column_config.NumberColumn(
                     help='Desired minus current exposure in reporting currency. A cash trade can require a different amount.'),
                     'Gap (pp)':st.column_config.NumberColumn(help='Desired minus current exposure as a percentage of net equity.'),
                     'Composition gap (pp)':st.column_config.NumberColumn(help='Desired minus current share of total exposure, in percentage points.')})

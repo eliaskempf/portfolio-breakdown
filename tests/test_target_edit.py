@@ -124,11 +124,13 @@ def test_legacy_whole_portfolio_targets_do_not_enable_categories(tmp_path, origi
     app = launch(tmp_path,tab=origin,subtab='Targets' if origin == 'Rebalance' else None)
     key = 'overview_capital_targets' if origin == 'Overview' else 'targets_edit_capital'
     app.button(key=key).click().run()
-    assert app.session_state['overview_target_dialog']['draft'].rows.Target.tolist() == [30.,70.]
+    assert app.session_state['overview_target_dialog']['draft'].rows.Target.tolist() == [70.,30.]
+    if origin == 'Overview':
+        assert app.button(key='overview_target_manage').label == 'Manage targets'
     editor = next(grid for grid in app.dataframe if 'Investment' in grid.value)
     assert json.loads(editor.proto.columns)['Investment']['label'] == 'Investment'
     editor = next(k for k in app.session_state.to_dict() if k.startswith('overview_target_editor_'))
-    app.session_state[editor] = dict(edited_rows={0:{'Target':25.},1:{'Target':75.}},added_rows=[],deleted_rows=[])
+    app.session_state[editor] = dict(edited_rows={0:{'Target':75.},1:{'Target':25.}},added_rows=[],deleted_rows=[])
     app.button(key='overview_target_save').click().run()
     assert not app.exception and not app.error
     assert read_snapshot(tmp_path/'holdings.csv').holdings.target_allocation.tolist() == [.25,.75]
@@ -186,3 +188,15 @@ def test_changed_exposure_source_rejects_open_scope(exposure_workspace):
     with pytest.raises(DataError,match='changed while editing'):
         save_target_edit(draft,draft.rows)
     assert load_exposure_targets(exposure_workspace,config)[0] == policy
+
+
+def test_targets_sort_high_to_low_with_stable_ties_and_blank_last(workspace):
+    config = load_allocation(workspace / 'allocation.yaml')
+    added = (Bucket('unset', 'Unset'), Bucket('zero', 'Zero', target=0.),
+             Bucket('tie-1', 'Tie first', target=.2), Bucket('tie-2', 'Tie second', target=.2))
+    original = tuple(replace(b, target=.6) if not b.parent else b for b in config.buckets)
+    (workspace / 'allocation.yaml').write_text(allocation_content(replace(config, buckets=(*added, *original))))
+    app = launch(workspace, tab='Rebalance', subtab='Targets')
+    assert not app.exception
+    table = next(grid.value for grid in app.dataframe if 'identity' in grid.value)
+    assert table.identity.tolist() == ['sleeve', 'tie-1', 'tie-2', 'zero', 'unset']

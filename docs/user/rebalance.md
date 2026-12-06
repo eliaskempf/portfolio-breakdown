@@ -3,7 +3,8 @@
 Under **Rebalance → Targets**, the status shows which targets the plan uses.
 For category targets, choose the portfolio or a category, then **Edit targets**
 to change the same split shown in Overview. **Manage categories** lets you
-organize categories and move positions.
+organize categories and move positions. The target table shows the largest target first,
+with blank targets below explicit zeros. Equal targets keep their original order.
 
 When exposure planning is available, **Targets to edit** lets you inspect
 either set of targets. Editing the active set updates the targets used by the

@@ -455,3 +455,22 @@ def test_flat_portfolio_plan_links_to_position_targets(ux_page):
     playwright.expect(page.get_by_role('button', name='Review targets', exact=True)).to_be_visible()
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
     assert holdings.read_bytes() == before and not (directory / 'allocation.yaml').exists()
+
+
+def test_long_target_table_scrolls_with_the_page(ux_page):
+    import yaml
+
+    page, directory = ux_page
+    path = directory / 'allocation.yaml'
+    config = yaml.safe_load(path.read_text())
+    config['buckets'].extend(dict(id=f'example-{i}', name=f'Example {i}', target=0.) for i in range(300))
+    path.write_text(yaml.safe_dump(config))
+    page.get_by_role('tab', name='Rebalance', exact=True).click()
+    page.get_by_role('tab', name='Targets', exact=True).click()
+    table = page.locator('.st-key-tour_position_targets [data-testid="stDataFrame"]')
+    table.wait_for()
+    settle(page)
+    assert table.bounding_box()['height'] >= len(config['buckets']) * 35
+    assert table.evaluate("""grid => [...grid.querySelectorAll('*')].every(el =>
+        !['auto', 'scroll'].includes(getComputedStyle(el).overflowY)
+        || el.clientHeight === 0 || el.scrollHeight <= el.clientHeight + 1)""")

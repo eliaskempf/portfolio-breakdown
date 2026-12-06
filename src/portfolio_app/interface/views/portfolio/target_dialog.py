@@ -1,4 +1,5 @@
 """Scoped target editor shared by Overview and Rebalance."""
+from dataclasses import replace
 from uuid import uuid4
 import math
 
@@ -8,6 +9,13 @@ from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.portfolio.target_edit import participating_targets, prepare_target_edit, save_target_edit
 
 STATE = 'overview_target_dialog'
+
+
+def target_table_height(rows):
+    # Streamlit caps content height at 10,000 px. Size longer grids explicitly
+    # with room for the header, borders and a horizontal scrollbar.
+    height = 35 * (len(rows) + 1) + 18
+    return height if height > 10_000 else 'content'
 
 
 def target_split_status(percentages, *, require_total=False):
@@ -26,6 +34,9 @@ def request_target_edit(directory, config, scope, *, market=False, exposure_resu
         draft = prepare_target_edit(directory,config,scope,market=market,
             exposure_result=exposure_result,displayed_positions=displayed_positions,policy_settings=policy_settings,
             switch_to_members=switch_to_members,whole_leaf_split=whole_leaf_split)
+        if not draft.rows.empty:
+            draft = replace(draft, rows=draft.rows.sort_values(
+                'Target', ascending=False, kind='stable', ignore_index=True))
         error = None
     except (DataError,OSError) as exc:
         draft, error = None, str(exc)
@@ -83,6 +94,7 @@ def render_target_dialog(directory, *, manage_capital=None, manage_exposure=None
                 if 'category' in kinds:
                     label = 'Category' if len(kinds) == 1 else 'Category or investment'
                 edited = st.data_editor(edited,hide_index=True,width='stretch',num_rows='fixed',
+                    row_height=35, height=target_table_height(edited),
                     key='overview_target_editor_'+request['token'],
                     disabled=['identity','kind','Investment','Account'],
                     column_config={'identity':None,'kind':None,'Investment':label,
