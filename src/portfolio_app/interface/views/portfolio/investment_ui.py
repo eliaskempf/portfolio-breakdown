@@ -80,7 +80,8 @@ def render_category_investment(capital, config, *, purchase_ids, accounts):
                 st.caption('Choose how to fund this contribution.')
                 return
         if source and source in set(positions.position_id) and config.children(scope):
-            st.caption('Category budgets assume the available funding is used. Portfolio impact uses proposed purchases.')
+            st.caption('Budget basis · Available funding',
+                       help='Budgets assume the available transfer. Portfolio impact debits only proposed purchases.')
         if not covered.all():
             separate = positions.loc[~covered, 'current_value_reporting'].sum(skipna=False)
             st.caption(f'Separately managed capital · {money(separate)}')

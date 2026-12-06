@@ -152,7 +152,7 @@ def test_ordinary_workflow_enablement_and_chart_policy_independence(tmp_path):
     assert not app.error
     activate(app, 'Rebalance', 'Plan')
     assert not any(box.label == 'Targets used by plan' for box in app.selectbox)
-    assert any('Using exposure targets' in item.value for item in app.caption)
+    assert any('Planning basis · Exposure targets' in item.value for item in app.caption)
     by_label(app.multiselect, 'Permitted instruments').set_value(['fund']).run()
     by_label(app.number_input, 'External contribution (EUR)').set_value(1000.).run()
     by_label(app.button, 'Calculate exposure plan').click().run()

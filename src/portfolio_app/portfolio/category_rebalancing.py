@@ -301,7 +301,7 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
             if changed and len(members) > 1 and not members <= set(priority):
                 raise RebalanceError(f'Set the complete {direction} priority for {b.name} before calculating these trades.')
             if any(priority and ids[i] != priority[0] for i in changed):
-                notes.append(f'{b.name}: {direction} priority used additional members to satisfy planning restrictions.')
+                notes.append(f'{direction.capitalize()} priority fallback · {b.name}')
     unallocated = max(0., amount-float(delta.sum()))
     if funding_index is not None:
         final[funding_index] -= float(delta.sum())

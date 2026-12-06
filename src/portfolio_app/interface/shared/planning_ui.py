@@ -59,9 +59,9 @@ def cash_plan_summary(positions, *, portfolio_value=None):
     values = positions.loc[fixed, 'current_value_reporting']
     balance = values.sum(skipna=False)
     amount = money(balance, missing='Unknown')
-    share = f' · {balance / portfolio_value:.1%} of portfolio' if values.notna().all() and portfolio_value is not None and portfolio_value > 0 else ''
-    st.metric('Cash held in accounts', amount)
-    st.caption('Held at current balances in this plan' + share)
+    st.metric('Cash held in accounts', amount, help='Fixed balance in this plan.')
+    if values.notna().all() and portfolio_value is not None and portfolio_value > 0:
+        st.caption(f'{balance / portfolio_value:.1%} of portfolio')
     return fixed.all()
 
 
@@ -81,6 +81,4 @@ def restriction_summary(*, no_new, caps, selected=None, maximum=None):
         st.caption(' · '.join(parts))
 
 
-PLANNING_HELP = ('Read-only preview; no orders are placed and saved holdings stay unchanged. '
-                 'Plans allow fractional quantities and exclude fees, taxes, spreads and lot-size rules. '
-                 'Overview and Exposure filters do not affect the planning scope.')
+PLANNING_HELP = 'Read-only estimate using fractional quantities. Excludes fees, taxes, spreads and lot-size rules.'

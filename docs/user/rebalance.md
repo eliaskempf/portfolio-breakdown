@@ -29,7 +29,7 @@ and these open amounts together account for the entire contribution.
 
 For an unrestricted group of categories with equal percentage-point tolerances,
 money first reduces the largest shortfall against the post-contribution targets.
-Other categories start sharing when their gaps catch up. **Why this split?** shows
+Other categories start sharing when their gaps catch up. **Allocation details** shows
 current, target and projected percentages and the reserved budget. The sharing
 threshold refers to a total contribution to the selected parent, before rounding
 to cents. The amount required to bring the first category exactly to its target
@@ -55,8 +55,7 @@ policies are managed under **Rebalance → Targets**.
 
 Use **Category limits** at a parent to set how many children may receive money and the
 minimum contribution to each funded child. Individual category amounts override the
-shared minimum. For example, a €2,000 category minimum skips that category on a
-€1,000 contribution. Purchase minimums apply separately to individual orders. If a
+shared minimum. Purchase minimums apply separately to individual orders. If a
 partly distributed category has purchases below its minimum, its purchases are provisional.
 
 A reservation can stay open even when the category has no eligible purchase. With a

@@ -200,7 +200,7 @@ def test_investment_caps_use_actual_funded_capital(inside):
     assert after.loc[after.position_id.eq('payer'), 'current_value_reporting'].item() == 100.
     assert after.current_value_reporting.sum() == rows.current_value_reporting.sum()
     draft = planner.distribute(planner.empty, 'a', LevelRules(), manual={('position','a1'): 45000})
-    assert any('short by 50.00' in reason for reason in planner.pending(draft))
+    assert 'Funding shortfall · 50.00' in planner.pending(draft)
 
 
 @pytest.mark.parametrize('automatic', [True, False])

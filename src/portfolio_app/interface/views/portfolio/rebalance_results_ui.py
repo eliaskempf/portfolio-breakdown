@@ -11,8 +11,7 @@ from portfolio_app.portfolio.strategic import category_labels
 
 
 def planned_range_status(within_bands):
-    return ('The proposed allocation meets all target ranges.' if within_bands
-            else 'The proposed allocation falls outside some target ranges.')
+    return 'Within target ranges' if within_bands else 'Outside target ranges'
 
 
 def show_table(table, *, scope='portfolio', cap_scope='portfolio'):
@@ -38,8 +37,6 @@ def render_summary(table, amount, cash, *, minimum=False):
                       help='New money invested, excluding sale proceeds reinvested within the plan.')
     columns[3].metric('Unallocated cash', money(cash),
                       help='Included in the final planning value. This preview does not create a saved cash holding.')
-    if cash:
-        st.info('Some contribution remains unallocated under the purchase rules. It is included in the final planning value.')
 
 
 def render_trades(table):
@@ -66,6 +63,6 @@ def render_impact(before, after, allocation, *, cash=0., key):
         if st.session_state.get(key, '') not in parents:
             st.session_state[key] = ''
         parent = st.selectbox('Compare categories within', parents, help='Choose the parent whose child-category allocations should be compared.', format_func=names.get, key=key)
-        st.caption(f'Percentages of {names[parent]}. Planned values include this plan’s trades.' +
-                   (' Unallocated contribution is included in the portfolio total.' if cash and not parent else ''))
+        if cash and not parent:
+            st.caption(f'Unallocated cash included · {money(cash)}')
         show_table(portfolio_impact(before, after, allocation, extra_cash=cash, parent=parent), scope=names[parent])

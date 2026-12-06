@@ -493,7 +493,7 @@ class LevelPlanner:
         reasons = [f'{len(missing)} required purchases outstanding.'] if missing else []
         spent = sum(buys.values()) / 100
         if self.posted is not None and spent > self.posted + 1e-7:
-            reasons.append(f'The funding account is short by {spent-self.posted:,.2f}.')
+            reasons.append(f'Funding shortfall · {spent-self.posted:,.2f}')
         if self.investment_preview and self.cap_scope == 'bucket' and self.caps:
             after = self.after(draft)
             balances = after.set_index('position_id').current_value_reporting
@@ -512,7 +512,7 @@ class LevelPlanner:
                 invested = sum(value for pid, value in buys.items() if self.owner[pid] in owners)
                 if 0 < invested < split.rules.floor(key):
                     name = next(b.name for b in self.config.buckets if b.id == key)
-                    reasons.append(f'{name} needs another {(split.rules.floor(key)-invested)/100:,.2f} in purchases.')
+                    reasons.append(f'Category minimum shortfall · {name} · {(split.rules.floor(key)-invested)/100:,.2f}')
         return reasons
 
     def after(self, draft):

@@ -42,7 +42,7 @@ def test_modes_tradeoff_selection_and_stale_plan_invalidation(rebalance_data):
     by_label(app.number_input, "Allowed deviation (pp)").set_value(0).run()
     calculate(app)
     assert metrics(app)["Trades"] == "3"
-    assert any("proposed allocation meets all target ranges" in msg.value for msg in app.success)
+    assert any("Within target ranges" in msg.value for msg in app.success)
     assert metrics(app)["New money"] == "€0.00"
     by_label(app.selectbox, "Rebalancing mode").set_value(MODES[1]).run()
     assert "Trades" not in metrics(app)
@@ -58,7 +58,7 @@ def test_modes_tradeoff_selection_and_stale_plan_invalidation(rebalance_data):
     by_label(app.selectbox, "Plan to inspect").set_value(0).run()
     assert metrics(app)["Trades"] == "1"
     assert metrics(app)["Deviation outside ranges"] == "50.000 pp"
-    assert any("proposed allocation falls outside some target ranges" in msg.value for msg in app.info)
+    assert any("Outside target ranges" in msg.value for msg in app.info)
     by_label(app.number_input, "New money (EUR)").set_value(110).run()
     assert "Trades" not in metrics(app)
     assert (rebalance_data / "holdings.csv").read_bytes() == before
@@ -142,7 +142,7 @@ def test_all_empty_positions_have_useful_message_and_can_allocate_cash(rebalance
     app = launch(rebalance_data)
     by_label(app.toggle, "Exclude empty positions and redistribute targets").set_value(True).run()
     assert not app.exception
-    assert any("All positions have zero shares" in item.value for item in app.info)
+    assert any("No eligible positions" in item.value for item in app.info)
     by_label(app.toggle, "Exclude empty positions and redistribute targets").set_value(False).run()
     by_label(app.selectbox, "Rebalancing mode").set_value(MODES[2]).run()
     by_label(app.number_input, "New money (EUR)").set_value(100).run()
@@ -316,7 +316,7 @@ def test_temporary_caps_redirect_buys_show_cash_and_never_save_targets(rebalance
     calculate(app)
     assert metrics(app)['Unallocated cash'] == '€50.00'
     assert metrics(app)['New money'] == '€100.00'
-    assert any('included in the final planning value' in item.value for item in app.info)
+    assert 'Included in the final planning value' in by_label(app.metric, 'Unallocated cash').help
     by_label(app.toggle, 'Limit allocations for this rebalance').set_value(False).run()
     assert 'Trades' not in metrics(app)
     calculate(app)

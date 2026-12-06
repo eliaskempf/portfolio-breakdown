@@ -451,7 +451,7 @@ def test_optional_policy_switch_and_constrained_exposure_plan(ux_page):
     settle(page)
     page.get_by_role('radio', name='Capital allocation', exact=True).click()
     select_tab(page, 'Rebalance')
-    playwright.expect(page.get_by_text('Using exposure targets', exact=False)).to_be_visible()
+    playwright.expect(page.get_by_text('Planning basis · Exposure targets', exact=False)).to_be_visible()
     assert holdings.read_bytes() == original
     assert (directory/'allocation.yaml').read_bytes() == capital
     assert (directory/'exposure-targets.json').read_bytes() == policy

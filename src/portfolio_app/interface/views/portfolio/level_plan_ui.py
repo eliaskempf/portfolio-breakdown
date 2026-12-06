@@ -7,7 +7,7 @@ import streamlit as st
 
 from portfolio_app.interface.shared.currency_display import money, money_format, money_label, reporting_currency
 from portfolio_app.interface.shared.input_cache import cached_input
-from portfolio_app.interface.shared.planning_ui import show_plan_error
+from portfolio_app.interface.shared.planning_ui import PLANNING_HELP, show_plan_error
 from portfolio_app.interface.shared.view_state import persistent_editor
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import render_impact
 from portfolio_app.portfolio.level_planning import LevelPlanner, LevelRules
@@ -103,12 +103,12 @@ def render_level_plan(valued, config, root, amount, options, *, signature, portf
         del st.session_state[key+'_result']
         st.session_state.pop(key+'_issues', None)
         st.session_state.pop(key+'_skip_history', None)
-        st.caption('Inputs changed · Calculate a new plan.')
+        st.caption('Plan out of date')
     from portfolio_app.interface.views.onboarding.tour import demo_plan_requested
     current = saved and saved[0] == signature
     calculate_key = 'planning_calculate' if entry == 'plan' and not root else key+'_calculate'
     requested = st.button('Update plan' if current else 'Calculate plan', type='primary', key=calculate_key,
-                          help='Fill any open branches using the current inputs. Accepted allocations stay in place.')
+                          help=PLANNING_HELP)
     if not current and not requested and not demo_plan_requested():
         return
     try:
@@ -136,12 +136,12 @@ def render_level_plan(valued, config, root, amount, options, *, signature, portf
         if planner.posted is not None:
             st.caption(f'Posted balance {money(planner.posted)} · After proposed purchases {money(planner.posted-spent/100)}')
             if draft.cents/100 > planner.posted:
-                st.caption(f'The requested budget exceeds posted cash by {money(draft.cents/100-planner.posted)}.')
+                st.caption(f'Budget above available cash · {money(draft.cents/100-planner.posted)}')
         for reason in pending:
             st.info(reason)
         _show_breakdown(planner, draft, names, issues, provisional=bool(pending))
         _skip_actions(planner, draft, issues, names, key, signature)
-        _explain_split(planner, draft, names)
+        _allocation_details(planner, draft, key=key+'_details')
     repair = [group for group, issue in issues.items() if isinstance(issue, TargetSplitError)]
     if repair:
         with st.container(horizontal=True):
@@ -173,9 +173,8 @@ def _skip_actions(planner, draft, issues, names, key, signature):
                           for p, c in choices}
                 parent, child = st.selectbox('Category to skip', choices, format_func=labels.get,
                                              key=key+'_skip_choice')
-                st.caption('Existing holdings and targets stay in the calculation. Siblings receiving more money '
-                           'recalculate their underlying purchases using their category limits.')
-                move = st.button('Redistribute to siblings', key=key+'_skip_move')
+                move = st.button('Redistribute to siblings', key=key+'_skip_move',
+                                 help='Recalculate purchases within the receiving categories.')
                 hold = st.button('Keep as cash', key=key+'_skip_cash')
                 if move or hold:
                     try:
@@ -225,10 +224,13 @@ def _show_breakdown(planner, draft, names, issues, *, provisional):
                                 'Still to assign': st.column_config.NumberColumn(money_label('Still to assign'), format=money_format())})
 
 
-def _explain_split(planner, draft, names):
+def _allocation_details(planner, draft, *, key):
     root = draft.root
     split = draft.splits.get(root)
     if not split or not planner.config.children(root):
+        return
+    details = st.expander('Allocation details', key=key, on_change='rerun')
+    if not details.open:
         return
     entries = planner.destinations(draft, root, split.rules)
     total = sum(e.current for e in entries)
@@ -240,32 +242,15 @@ def _explain_split(planner, draft, names):
     starting = sum(before.values())
     limit = split.rules.maximum_categories
     simple = unrestricted_categories(entries, draft.cents, len(entries) if limit is None else limit)
-    parity_note = None
-    shared_parity = None
-    if simple and not split.manual and planner.funding is None:
-        candidates = sorted((e for e in entries if e.target > 0), key=lambda e: e.id)
-        first = max(candidates, key=lambda e: e.target*total-e.current)
-        threshold, parity, shared_parity = sharing_thresholds(entries, first)
-        if threshold is not None and threshold > .005:
-            st.caption(f'{first.name} starts furthest below target. A second category shares the budget above '
-                       f'about {money(threshold)} of total contribution to {names[root]}.')
-        if parity is not None and parity > 0:
-            parity_note = f'{first.name} would reach its target at {money(parity)} if it alone received the contribution.'
-    with st.expander('Why this split?'):
+    with details:
         if draft.exclusions.get(root):
-            st.caption('Skipped categories retain their holdings and targets. Only their new budget can be reassigned.')
+            st.caption('Method · Category exclusions')
         elif split.manual:
-            st.caption('This split uses your entered amounts.')
+            st.caption('Method · Entered amounts')
         elif simple:
-            st.caption('Each additional cent goes toward the largest remaining percentage-point gap to target. '
-                       'The target values include the contribution.')
+            st.caption('Method · Largest target gap')
         else:
-            st.caption('This split uses target ranges, purchase capacity and the limits set for this group.')
-        if parity_note:
-            st.caption(parity_note)
-        if shared_parity is not None and shared_parity > 0:
-            st.caption(f'With shared budgets, all categories can reach their exact targets at a total contribution '
-                       f'of about {money(shared_parity)} to {names[root]}, before purchase limits.')
+            st.caption('Method · Target ranges and limits')
         st.dataframe(pd.DataFrame([{
             'Destination': e.name,
             'Before (%)': 100*before[e.key]/starting if starting else None,
@@ -276,6 +261,20 @@ def _explain_split(planner, draft, names):
             'Budget': st.column_config.NumberColumn(money_label('Budget'), format=money_format()),
             **{name: st.column_config.NumberColumn(format='%.2f %%')
                for name in ('Before (%)', 'Target (%)', 'If allocated (%)')}})
+        if total > 0 and simple and not split.manual and planner.funding is None:
+            candidates = sorted((e for e in entries if e.target > 0), key=lambda e: e.id)
+            first = max(candidates, key=lambda e: e.target*total-e.current)
+            sharing, solo, shared = sharing_thresholds(entries, first)
+            thresholds = [('Second category starts sharing', None, sharing),
+                          ('Target if funded alone', first.name, solo),
+                          ('All targets with shared funding', None, shared)]
+            figures = [(label, category, amount) for label, category, amount in thresholds
+                       if amount is not None and amount > .005]
+            if figures:
+                st.dataframe(pd.DataFrame(figures, columns=['Threshold', 'Category', 'Total contribution']),
+                             hide_index=True, width='stretch', column_config={
+                                 'Total contribution': st.column_config.NumberColumn(money_label('Approx. total contribution'),
+                                     format=money_format(), help='Total new money in this scope at current prices, before purchase limits.')})
 
 
 def _edit_split(planner, draft, names, key, signature):
@@ -290,7 +289,7 @@ def _edit_split(planner, draft, names, key, signature):
     node_key = key + '_' + sha256(repr((group, tuple(b.id for b in children), members)).encode()).hexdigest()[:14]
     split = draft.splits.get(group)
     local_left = budgets[group] - (sum(split.amounts.values()) if split else 0)
-    st.caption(f'{money(budgets[group]/100)} budget · {money(local_left/100)} left to assign at this level')
+    st.caption(f'Budget {money(budgets[group]/100)} · Left to assign {money(local_left/100)}')
     try:
         rules = _rules(children, node_key, draft.category_rules.get(group, LevelRules()))
     except RebalanceError as error:
@@ -299,15 +298,15 @@ def _edit_split(planner, draft, names, key, signature):
     entries = planner.destinations(draft, group, rules)
     unavailable = [b.name for b in children if not planner.buyable_count[b.id]]
     if unavailable:
-        st.caption('Budget only · No eligible purchases in ' + ', '.join(unavailable))
+        st.caption('No eligible purchases · ' + ', '.join(unavailable))
     amounts = split.amounts if split else {}
     if split and rules != split.rules:
-        st.caption('Apply the split to use the edited category limits.')
+        st.caption('Unapplied category limits')
     if entries:
         automatic = 'Saved priorities' if config.flexible(group) else 'Saved targets'
         incomplete = not config.flexible(group) and any(pd.isna(e.target) and not e.untargeted_cash for e in entries)
         if incomplete:
-            st.caption('Incomplete target split · Enter amounts for this contribution or leave the budget undistributed.')
+            st.caption('Incomplete target split')
         manual = st.segmented_control('Distribution', [automatic, 'Enter amounts'], required=True,
                                       default='Enter amounts' if incomplete else automatic,
                                       key=node_key+'_method') == 'Enter amounts'
@@ -349,8 +348,6 @@ def _edit_split(planner, draft, names, key, signature):
             except RebalanceError as error:
                 show_plan_error(error, config, informational=True)
         if split:
-            if not split.amounts and budgets[group]:
-                st.caption('This split leaves the entire budget unassigned.')
             actions.button('Clear allocations' if group == root else 'Clear this split', key=node_key+'_clear',
                            on_click=_clear_split, args=(key, draft, group, config, signature),
                            help='Release the allocations in this branch.')

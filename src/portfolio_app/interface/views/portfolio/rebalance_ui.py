@@ -25,7 +25,8 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
     if cash_plan_summary(valued, portfolio_value=portfolio_value):
         return
     original = valued
-    st.caption(f'Targets relative to {scope or "portfolio"}.' + (' Selling is protected for this category.' if sell_protected else ''))
+    if sell_protected:
+        st.caption('Sales restricted')
     mode_col, amount_col, options_col = st.columns([3, 2, 1], vertical_alignment='bottom')
     mode = mode_col.selectbox("Rebalancing mode", MODES, help='Choose how purchases should move the portfolio toward its saved targets.', key="rebalance_mode")
     new_money = amount_col.number_input(money_label("New money"), help="Additional cash available for this contribution plan.", min_value=0., value=500., step=100., key="rebalance_cash") if mode == MODES[2] else 0.
@@ -92,11 +93,10 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
                         help="Blank means no cap. Uses final value including unallocated contribution. Limits are temporary and reset when the selection changes.")})
             max_allocations = {row.position_id: float(row["Max allocation %"]) / 100 for _, row in cap_rows.iterrows()
                                if pd.notna(row["Max allocation %"])}
-        st.caption(PLANNING_HELP)
     restriction_summary(no_new=no_new, caps=max_allocations, selected=None if eligible_ids is None else len(eligible_ids),
                         maximum=max_trades if mode == MODES[2] and (not spreading or prefer_fewer) else None)
     if valued.empty:
-        st.info('All positions have zero shares or this category has no positions. To plan a purchase, give a position a target and include empty positions.')
+        st.info('No eligible positions. Review targets and empty-position settings.')
         return
     try:
         problem = prepare_rebalance(valued, tolerance=tolerance, tolerance_type="relative" if relative else "pp", target_scope=target_scope)
@@ -111,7 +111,7 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
             st.info('Whole-portfolio caps require complete portfolio valuation; select category-relative caps instead.')
             return
         max_allocations = {key: min(1., cap * (portfolio_value + new_money) / (problem.total + new_money)) for key, cap in max_allocations.items()}
-    if st.button("Calculate plan", help='Calculate suggestions from the current inputs; no holdings are changed and no trades are placed.', type="primary", key="rebalance_calculate"):
+    if st.button("Calculate plan", help=PLANNING_HELP, type="primary", key="rebalance_calculate"):
         st.session_state.pop("rebalance_result", None)
         try:
             with st.spinner("Calculating your trade plan…"):
@@ -178,7 +178,6 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
         if entered_caps:
             table['Max allocation %'] = positions.position_id.map(entered_caps).to_numpy() * 100
         st.markdown('**Full allocation**')
-        st.caption(f'Percentages of {scope or "portfolio"}, including unallocated contribution. Targets use the current planning options.')
         show_table(table.sort_values('After', ascending=False, kind='stable'), scope=scope or 'portfolio',
                    cap_scope='category' if cap_scope == 'bucket' else 'portfolio')
     with results:

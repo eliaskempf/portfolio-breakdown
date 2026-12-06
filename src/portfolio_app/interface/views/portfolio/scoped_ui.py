@@ -104,10 +104,10 @@ def _render_contribution(valued, config, root, *, by_level):
                 column_config={'position_id': None, 'Maximum %': st.column_config.NumberColumn(min_value=0., max_value=100.,
                     help='Blank means no cap. Uses final value including unallocated contribution. Limits are temporary.')})
             caps = {r.position_id: r['Maximum %'] / 100 for _, r in edited.iterrows() if pd.notna(r['Maximum %'])}
-        st.caption(PLANNING_HELP)
-    restriction_summary(no_new=no_new, caps=caps, selected=len(ids), maximum=max_trades)
+    restriction_summary(no_new=no_new, caps=caps, selected=len(ids) if len(ids) < len(labels) else None,
+                        maximum=max_trades if max_trades < len(ids) else None)
     if valued.empty:
-        st.info('All positions have zero shares. To plan a purchase, give a position a target and include empty positions.')
+        st.info('No eligible positions. Review targets and empty-position settings.')
         return
     fields = [c for c in ('position_id', 'id', 'name', 'ticker', 'account', 'portfolio', 'shares', 'fixed_cash', 'current_value_reporting', 'target_allocation', 'bucket_id', 'within_bucket_target') if c in valued]
     fingerprint = sha256((valued[fields].to_json(double_precision=15) + repr((config, root, amount, ids, buy_all, minimum, no_new, max_trades, macro_tolerance, position_tolerance, caps, cap_scope, fewer,
@@ -123,7 +123,7 @@ def _render_contribution(valued, config, root, *, by_level):
         return
     from portfolio_app.interface.views.onboarding.tour import demo_plan_requested
     tour_result = demo_plan_requested()
-    calculate = st.button('Calculate plan', help='Calculate suggestions from the current inputs; no holdings are changed and no trades are placed.', key='planning_calculate', type='primary')
+    calculate = st.button('Calculate plan', help=PLANNING_HELP, key='planning_calculate', type='primary')
     if calculate or (tour_result and st.session_state.get('portfolio_contribution_result', (None,))[0] != fingerprint):
         st.session_state.pop('portfolio_contribution_result', None)
         try:
@@ -153,10 +153,8 @@ def _render_contribution(valued, config, root, *, by_level):
         positions.loc[~positions.position_id.isin(valued.position_id), 'target_allocation'] = 0.
         table = allocation_table(positions, plan.trades, new_money=amount, config=config)
         st.markdown('**Full allocation**')
-        st.caption('Percentages of portfolio. Targets use the current planning options.')
         show_table(table.sort_values('After', ascending=False, kind='stable'))
         st.markdown('**Category budgets**')
-        st.caption('Reserved budgets are fixed before comparing trade counts. Purchase rules can leave part of a budget unallocated.')
         show_table(category_budgets(plan.budgets, plan.trades, original, config))
         for note in plan.priority_notes:
             st.caption(note)

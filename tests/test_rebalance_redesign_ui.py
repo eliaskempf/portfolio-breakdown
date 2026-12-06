@@ -2,6 +2,7 @@
 import json
 import re
 
+import pandas as pd
 import pytest
 import yaml
 
@@ -29,6 +30,31 @@ def workspace(tmp_path):
 
 def editor_key(app, prefix):
     return next(key for key in app.session_state.to_dict() if key.startswith(prefix) and re.search(r'_rows_\d+$', key))
+
+
+def test_split_thresholds_are_structured_results_inside_allocation_details(workspace):
+    def open_details():
+        app = launch(workspace, tab='Rebalance', subtab='Plan')
+        by_label(app.button, 'Calculate plan').click().run()
+        assert not by_label(app.expander, 'Allocation details').dataframe
+        key = next(k for k in app.session_state.to_dict() if k.startswith('planning_level_') and k.endswith('_details'))
+        app.session_state[key] = True
+        app.run()
+        assert not app.exception
+        return app, by_label(app.expander, 'Allocation details')
+
+    app, details = open_details()
+    budgets, thresholds = [grid.value for grid in details.dataframe]
+    assert budgets.Budget.sum() == 500
+    assert thresholds['Total contribution'].tolist() == [100., 100., 100.]
+    assert thresholds.Category.dropna().tolist() == ['Active category']
+    assert not any('Active category' in caption.value for caption in app.caption)
+
+    # With no starting capital the solo target weight has no defined denominator.
+    path = workspace/'holdings.csv'
+    pd.read_csv(path).assign(shares=0).to_csv(path, index=False)
+    _, details = open_details()
+    assert len(details.dataframe) == 1
 
 
 def test_sold_untargeted_account_row_does_not_block_plan_or_target_save(workspace):

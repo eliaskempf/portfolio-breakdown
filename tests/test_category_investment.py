@@ -197,9 +197,10 @@ def test_funded_split_explanation_uses_actual_before_balances():
     planner = LevelPlanner(rows, cfg, '', 500., eligible_ids=['a1','b1','b2'], investment_preview=True, funding='a2')
     draft = planner.distribute(planner.empty, '', LevelRules())
     app = AppTest.from_string(
-        "import streamlit as st\nfrom portfolio_app.interface.views.portfolio.level_plan_ui import _explain_split\n"
-        "_explain_split(*st.session_state['split'])")
-    app.session_state['split'] = (planner, draft, {'': 'Portfolio'})
+        "import streamlit as st\nfrom portfolio_app.interface.views.portfolio.level_plan_ui import _allocation_details\n"
+        "_allocation_details(*st.session_state['split'], key='details_open')")
+    app.session_state['details_open'] = True
+    app.session_state['split'] = (planner, draft)
     app.run()
     assert not app.exception
     values = app.dataframe[0].value
