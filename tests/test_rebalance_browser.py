@@ -300,6 +300,7 @@ def test_invest_in_saved_category_from_overview_and_rebalance(ux_page):
     playwright.expect(dialog.get_by_role('rowheader').first).to_contain_text('Invented')
     page.set_viewport_size({'width': 390, 'height': 850})
     impact = dialog.get_by_role('table')
+    playwright.expect(impact).to_have_count(1)
     playwright.expect(impact).to_be_visible()
     assert impact.evaluate('(table) => table.getBoundingClientRect().right <= window.innerWidth')
     page.keyboard.press('Escape')
