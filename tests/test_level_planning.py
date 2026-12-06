@@ -463,7 +463,8 @@ def test_skip_on_manual_incomplete_split_preserves_unassigned_cash_and_other_pur
 @pytest.mark.parametrize('mode,targets,expected', [
     ('targets', [1., 0., 0.], {'a2': 5000}),
     ('targets', [.3, .65, .05], {'a2': 5600, 'a3': 4400}),
-    ('flexible', [None]*3, {'a2': 5000, 'a3': 5000})])
+    # This retained purchase can absorb the rest without opening a second trade.
+    ('flexible', [None]*3, {'a2': 10000})])
 def test_position_skip_preserves_manual_siblings_zero_targets_and_priority(mode, targets, expected):
     rows, _ = example()
     rows = rows.iloc[:3].copy()
@@ -476,6 +477,19 @@ def test_position_skip_preserves_manual_siblings_zero_targets_and_priority(mode,
     planner = LevelPlanner(rows, config, 'a', 200., eligible_ids=rows.position_id)
     draft = planner.distribute(planner.empty, 'a', LevelRules(), manual={('position', 'a1'): 5000, ('position', 'a2'): 5000})
     assert planner.skip_position(draft, 'a1').purchases() == expected
+
+
+def test_flexible_skip_uses_remaining_capacity_in_retained_trade_slots():
+    rows, _ = example()
+    rows['bucket_id'] = 'a'
+    rows['current_value_reporting'] = 100.
+    rows['within_bucket_target'] = None
+    config = Allocation((Bucket('a', 'Synthetic', target=1., allocation_mode='flexible',
+                                buy_priority=('b1', 'b2', 'a2', 'a1')),))
+    planner = LevelPlanner(rows, config, 'a', 175., eligible_ids=rows.position_id, max_trades=2,
+                           max_allocations={'b1': 150/575, 'b2': 225/575, 'a2': 225/575})
+    draft = planner.distribute(planner.empty, 'a', LevelRules(), manual={('position', 'a1'): 7500, ('position', 'a2'): 10000})
+    assert planner.skip_position(draft, 'a1').purchases() == {'a2': 12500, 'b1': 5000}
 
 
 @pytest.mark.parametrize('positive_sibling', [True, False])

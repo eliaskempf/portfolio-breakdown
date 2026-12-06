@@ -94,7 +94,8 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
                   category_tolerance=.5, position_tolerance=.5, relative=False,
                   eligible_ids=None, no_new_positions=False, max_trades=None,
                   minimum_purchase=.01, buy_all=False, max_allocations=None, cap_scope='portfolio',
-                  portfolio_value=None, investment_preview=False, funding_position=None, purchase_ids=None):
+                  portfolio_value=None, investment_preview=False, funding_position=None, purchase_ids=None,
+                  retained_cents=None):
     """Solve category bands directly; never assign synthetic member weights.
 
     Hard-band modes prove their cash/trade objective. Contributions first invest
@@ -140,6 +141,10 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
         if buy_all and (allowed & ~held).any():
             raise RebalanceError('Buy every selected position conflicts with Only buy existing positions.')
         allowed &= held
+    retained = retained_cents or {}
+    if retained and (mode != 'contribution' or not retained.keys() <= set(positions.loc[allowed, 'position_id'])
+                     or any(type(value) is not int or value < 0 for value in retained.values())):
+        raise RebalanceError('Retained purchases must be eligible contributions in whole cents.')
     maximum = n if max_trades is None else max_trades
     if not isinstance(maximum, int) or not 1 <= maximum <= n:
         raise RebalanceError('Maximum trades must be between one and the number of positions.')
@@ -192,6 +197,8 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
     lower, upper = np.zeros(size), np.full(size, np.inf)
     upper[:5*n] = 1.
     upper[n:2*n] = np.where(allowed, buy_scale, 0.)
+    if retained:
+        lower[n:2*n] = [retained.get(pid, 0) for pid in ids]
     upper[2*n:3*n] = np.where(sell_allowed, current, 0.)
     upper[cash] = amount/total if mode == 'contribution' else 0.
     integrality = np.zeros(size)
@@ -318,6 +325,7 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
     if mode == 'contribution':
         bought = delta > 0
         if ((delta[bought] + 1e-7 < minimum_purchase).any() or
+                (retained and any(round(delta[i]*100) < retained.get(pid, 0) for i, pid in enumerate(ids))) or
                 (buy_all and not bought[allowed].all())):
             raise RebalanceError('Category plan failed minimum purchase verification; no plan is shown.')
     for i, pid in enumerate(ids):

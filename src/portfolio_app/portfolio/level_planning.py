@@ -276,19 +276,11 @@ class LevelPlanner:
             # purchases as lower bounds and offer only the rejected amount.
             entries = self.destinations(released, parent, split.rules)
             slots = self.slots(released, parent)
-            plans = self._leaf_candidates(released, parent, available, entries, slots)
+            retained = {pid: cents for (_, pid), cents in remaining.items()}
+            plans = self._leaf_candidates(released, parent, available, entries, slots, retained_cents=retained)
             if not plans:
                 return released
-            proposal = self._buys(plans[-1])
-            left = available - sum(remaining.values())
-            priority = next(b.buy_priority for b in self.config.buckets if b.id == parent)
-            for key in sorted(proposal, key=lambda k: priority.index(k[1]) if k[1] in priority else len(priority)):
-                previous = remaining.get(key, 0)
-                extra = min(left, proposal[key] - previous)
-                if extra > 0 and (previous or (extra >= self.minimum and len(remaining) < slots)):
-                    remaining[key] = previous + extra
-                    left -= extra
-            return self.distribute(released, parent, split.rules, manual=remaining)
+            return self.distribute(released, parent, split.rules, manual=self._buys(plans[-1]))
         except RebalanceError:
             # The removal is valid even when missing targets, priorities or limits
             # prevent the solver from verifying a replacement purchase.
@@ -377,7 +369,7 @@ class LevelPlanner:
             return plan.purchases()
         return {('position', r.position_id): round(100*r.Trade) for r in plan.table.itertuples() if r.Trade > 0}
 
-    def _leaf_candidates(self, draft, parent, budget, entries, slots):
+    def _leaf_candidates(self, draft, parent, budget, entries, slots, *, retained_cents=None):
         positions = self.direct[parent].copy()
         positions['target_allocation'] = positions.within_bucket_target
         flexible = self.config.flexible(parent)
@@ -392,6 +384,8 @@ class LevelPlanner:
             caps = {pid: min(1., cap*self.portfolio_final/final) for pid, cap in caps.items()}
         options = dict(minimum_purchase=self.minimum/100, buy_all=bool(self.required),
                        max_trades=min(slots, len(positions)), max_allocations=caps)
+        if retained_cents:
+            options['retained_cents'] = retained_cents
         if self.investment_preview:
             if self.funding in set(positions.position_id):
                 other = sum(v for pid, v in draft.purchases().items() if self.owner[pid] != parent)
