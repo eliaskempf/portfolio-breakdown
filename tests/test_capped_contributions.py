@@ -95,3 +95,20 @@ def test_capped_solver_timeout_does_not_present_an_unproven_plan(monkeypatch):
     with pytest.raises(RebalanceError, match='did not prove'):
         balanced_cash_tradeoffs(p, 100, eligible_position_ids={'row-0', 'row-1', 'row-2'},
                                 minimum_purchase=5, max_allocations={'row-1': .2})
+
+
+def test_compact_candidates_match_displayed_scores_and_cent_trades_with_untargeted_cash():
+    from portfolio_app.portfolio.rebalancing import cash_candidates, prepare_rebalance
+
+    rows = portfolio([120, 100, 50, 25], [.4, .3, .2, .1]).positions.copy()
+    rows['fixed_cash'] = [False, True, False, False]
+    rows.loc[1, 'target_allocation'] = np.nan
+    problem = prepare_rebalance(rows)
+    candidates = cash_candidates(problem, 125.53, eligible_position_ids=list(rows.position_id),
+                                 max_allocations={'row-2': .15}, minimum_purchase=1.)
+    assert candidates
+    for candidate in candidates:
+        plan = candidate.as_plan()
+        assert candidate.target_rms == plan.target_rms
+        assert candidate.purchases() == {('position', row.position_id): round(100 * row.Trade)
+                                        for row in plan.table.itertuples() if row.Trade > 0}

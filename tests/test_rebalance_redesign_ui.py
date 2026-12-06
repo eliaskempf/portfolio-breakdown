@@ -186,6 +186,7 @@ def test_scoped_target_edits_save_by_identity_and_reopen_from_overview(workspace
     by_label(app.selectbox, 'Allocation category').set_value('active').run()
     app.button(key='targets_edit_capital').click().run()
     key = next(k for k in app.session_state.to_dict() if k.startswith('overview_target_editor_'))
+    first, second = app.session_state['overview_target_dialog']['draft'].rows.identity
     app.session_state[key] = dict(edited_rows={0:{'Target':40.},1:{'Target':60.}},added_rows=[],deleted_rows=[])
     app.button(key='overview_target_save').click().run()
     assert not app.exception and not app.error
@@ -193,7 +194,8 @@ def test_scoped_target_edits_save_by_identity_and_reopen_from_overview(workspace
     activate(app, 'Overview')
     by_label(app.selectbox,'Category').set_value('active').run()
     app.button(key='overview_capital_targets').click().run()
-    assert app.session_state['overview_target_dialog']['draft'].rows.Target.tolist() == [40.,60.]
+    reopened = app.session_state['overview_target_dialog']['draft'].rows
+    assert list(zip(reopened.identity, reopened.Target)) == [(second, 60.), (first, 40.)]
     app.button(key='overview_target_cancel').click().run()
     activate(app, 'Rebalance', 'Targets')
     by_label(app.selectbox, 'Allocation category').set_value('core').run()
