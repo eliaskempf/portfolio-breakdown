@@ -63,6 +63,9 @@ def render_category_plan(valued, config, scope):
 
 def category_plan_options(positions, config, scope, kind, amount, options_col, *, purchase_ids=None):
     with options_col.popover('Options', width='stretch'):
+        if purchase_ids is not None:
+            st.toggle('Plan by level', value=bool(config.children(scope)), key=f'planning_invest_by_level_{scope}',
+                      help='Split each category as far as its targets and purchase rules allow.')
         positions = planning_positions(positions, config, purchase_ids=purchase_ids)
         if positions.empty:
             st.info('All positions are excluded. Disable empty-position exclusion to plan purchases.')

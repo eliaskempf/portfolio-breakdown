@@ -497,11 +497,9 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                             include_liabilities=not broker_workspace and reporting_currency == 'EUR')
             if plan_tab.open:
                 with plan_tab:
-                    if (leverage.enabled or broker_workspace) and leverage_supported:
-                        from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_policy_settings
-                        render_policy_settings(data_dir, allocation, future=actual_future, planning=True)
                     try:
                         if (leverage.enabled or broker_workspace) and leverage_supported and leverage.active_basis == 'exposure':
+                            st.caption('Using exposure targets · Manage under Targets')
                             from portfolio_app.interface.views.exposure.exposure_plan_ui import render_exposure_plan
                             if broker_workspace:
                                 from portfolio_app.derivatives.account_planning import render_account_plan
@@ -511,7 +509,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                                 render_exposure_plan(data_dir, exposure_result, allocation, valued, future=actual_future, exposure_signature=exposure_signature)
                         elif allocation:
                             if (leverage.enabled or broker_workspace) and leverage_supported:
-                                st.caption('Capital plan · Recorded holdings only; excludes dedicated futures strategy cash. Notional is not spendable cash.')
+                                st.caption('Category targets · Recorded capital, excluding dedicated futures strategy cash')
                             render_scoped_rebalancing(capital_plan_positions(valued) if actual_active else valued, allocation)
                         else:
                             render_rebalancing(capital_plan_positions(valued) if actual_active else valued, target_scope='')

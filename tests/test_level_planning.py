@@ -7,7 +7,7 @@ import pytest
 
 from portfolio_app.portfolio.allocation import Allocation, Bucket
 from portfolio_app.portfolio.level_planning import LevelPlanner, LevelRules
-from portfolio_app.portfolio.level_routing import Destination, route_level
+from portfolio_app.portfolio.level_routing import Destination, route_level, sharing_thresholds
 from portfolio_app.portfolio.rebalancing import RebalanceError, TargetSplitError
 
 
@@ -18,6 +18,31 @@ def example():
                          for pid, owner, value, target in [('a1', 'a', 300., .5), ('a2', 'a', 300., .5),
                                                            ('b1', 'b', 250., None), ('b2', 'b', 150., None)]])
     return rows, config
+
+
+def test_dynamic_plan_breaks_down_complete_branches_and_preserves_partial_budgets():
+    rows, _ = example()
+    rows['current_value_reporting'] = [120., 80., 60., 40.]
+    rows['within_bucket_target'] = [.6, .4, None, None]
+    cfg = Allocation((Bucket('open', 'Synthetic open', target=.5), Bucket('b', 'Synthetic B', parent='open', target=1.),
+                      Bucket('a', 'Synthetic A', target=.5)))
+    planner = LevelPlanner(rows, cfg, '', 900., eligible_ids=rows.position_id)
+    draft, issues = planner.distribute_ready(planner.empty)
+    assert set(issues) == {'b'}
+    assert set(draft.breakdown()) == {('b', None, 50000), ('a','a1',24000), ('a','a2',16000)}
+    assert sum(value for _, _, value in draft.breakdown()) == 90000
+
+
+def test_largest_shortfall_shares_before_solo_parity_and_rounds_by_identity():
+    def split(cents, reverse=False):
+        entries = [Destination('category', k, k, v, t, .005, 0, cents) for k,v,t in
+                   [('a', 0., .3), ('b', 100., .3), ('c', 900., .4)]]
+        assert sharing_thresholds(entries, entries[0]) == pytest.approx((100., 300/.7, 1250.))
+        return route_level(entries[::-1] if reverse else entries, cents, '', category_limit=3, trade_slots=1)
+    assert split(9999) == {('category','a'): 9999}
+    assert split(10000) == {('category','a'): 10000}
+    assert split(10002) == {('category','a'): 10001, ('category','b'): 1}
+    assert split(30001) == split(30001, reverse=True) == {('category','a'): 20001, ('category','b'): 10000}
 
 
 def test_partial_split_preserves_other_branch_and_conserves_capital():
@@ -234,3 +259,100 @@ def test_payer_sibling_can_complete_a_nested_category_minimum():
     final, issues = planner.distribute_ready(draft)
     assert final.purchases() == {'a1': 7000, 'a2': 8000}
     assert set(issues) == {'h'} and not planner.pending(final)
+
+
+def test_bounded_batch_keeps_reservations_available_for_manual_completion(monkeypatch):
+    from portfolio_app.portfolio import level_planning
+
+    def stop_comparison(*args):
+        raise RebalanceError('Distribute one branch first.')
+
+    monkeypatch.setattr(level_planning, '_funded_combinations', stop_comparison)
+    rows, cfg = example()
+    rows['within_bucket_target'] = [.6, .4, 1., None]
+    rows.loc[3, 'bucket_id'] = 'a'
+    rows['fixed_cash'] = [False, False, False, True]
+    rows.loc[3, 'current_value_reporting'] = 1000.
+    planner = LevelPlanner(rows, cfg, '', 1000., eligible_ids=['a1','a2','b1'],
+                           investment_preview=True, funding='b2', max_trades=1)
+    draft, issues = planner.distribute_ready(planner.empty)
+    assert set(draft.budgets()) == {'', 'a', 'b'} and not draft.purchases()
+    assert set(issues) == {'a','b'}
+    draft = planner.distribute(draft, 'b', LevelRules(), manual={('position','b1'): 5000})
+    assert draft.purchases() == {'b1': 5000}
+
+
+def test_sharing_requires_complete_targets_and_excludes_zero_target_siblings():
+    rows = [Destination('category', str(i), str(i), v, t, .005, 0, 1000)
+            for i, (v, t) in enumerate(((0., .4), (0., .6), (50., 0.)))]
+    assert sharing_thresholds(rows, rows[1])[2] is None
+    assert ('category', '2') not in route_level(rows, 1000, '', category_limit=3, trade_slots=3)
+    with pytest.raises(TargetSplitError):
+        route_level([replace(r, target=.3333) for r in rows], 1000, '', category_limit=3, trade_slots=3)
+
+
+def test_category_skips_protect_existing_cash_holdings_and_sibling_budgets():
+    rows, _ = example()
+    rows['bucket_id'] = ['a', 'b', 'c', 'd']
+    rows['current_value_reporting'] = [500., 300., 200., 0.]
+    rows['within_bucket_target'] = 1.
+    cfg = Allocation(tuple(Bucket(k, k, target=t) for k, t in zip('abcd', (.5, .3, .2, 0.))))
+    planner = LevelPlanner(rows, cfg, '', 1000., eligible_ids=rows.position_id)
+    original, issues = planner.distribute_ready(planner.empty)
+    assert not issues and sum(original.purchases().values()) == 100000
+    kept = planner.skip_category(original, '', 'b', redistribute=False)
+    assert kept.purchases() == {'a1': 50000, 'b1': 20000}
+    assert ('', None, 30000) in kept.breakdown()
+    other, issues = planner.distribute_ready(planner.skip_category(kept, '', 'c', redistribute=True))
+    assert not issues and other.purchases() == {'a1': 70000}
+    assert ('', None, 30000) in other.breakdown()
+    all_skipped = planner.skip_category(other, '', 'a', redistribute=True)
+    assert all_skipped.budgets() == {'': 100000} and not all_skipped.purchases()
+    moved, issues = planner.distribute_ready(planner.skip_category(original, '', 'b', redistribute=True))
+    assert not issues and moved.purchases() == {'a1': 65000, 'b1': 35000}
+    with pytest.raises(RebalanceError, match='capacity'):
+        planner.distribute(moved, '', LevelRules(), manual={('category','b'): 1})
+    assert original.exclusions == {} and original.purchases()['a2'] == 30000
+    assert planner.after(moved).current_value_reporting.tolist() == [1150., 300., 550., 0.]
+
+
+def test_required_purchase_prevents_skipping_its_category():
+    rows, cfg = example()
+    planner = LevelPlanner(rows, cfg, '', 1000., eligible_ids=rows.position_id, buy_all=True)
+    draft = planner.distribute(planner.empty, '', LevelRules())
+    with pytest.raises(RebalanceError, match='required purchase'):
+        planner.skip_category(draft, '', 'a', redistribute=True)
+    assert not draft.exclusions
+
+
+@pytest.mark.parametrize('positive_sibling', [True, False])
+def test_nested_skip_survives_an_increase_to_the_parent_budget(positive_sibling):
+    rows, _ = example()
+    rows = rows.iloc[:3].copy()
+    rows['bucket_id'] = ['a', 'b', 'h']
+    rows['within_bucket_target'] = 1.
+    rows['current_value_reporting'] = 0.
+    cfg = Allocation((Bucket('p', 'P', target=.5), Bucket('h', 'H', target=.5),
+                      Bucket('a', 'A', parent='p', target=.5 if positive_sibling else 1.),
+                      Bucket('b', 'B', parent='p', target=.5 if positive_sibling else 0.)))
+    planner = LevelPlanner(rows, cfg, '', 200., eligible_ids=rows.position_id)
+    original, _ = planner.distribute_ready(planner.empty)
+    kept = planner.skip_category(original, 'p', 'a', redistribute=not positive_sibling)
+    more, _ = planner.distribute_ready(planner.skip_category(kept, '', 'h', redistribute=True))
+    expected = {'a2': 15000} if positive_sibling else {}
+    assert more.purchases() == expected
+    assert ('p', None, 20000-sum(expected.values())) in more.breakdown()
+    # Rejecting the parent also preserves cash deliberately held below it.
+    removed, _ = planner.distribute_ready(planner.skip_category(kept, '', 'p', redistribute=True))
+    assert removed.purchases() == {'b1': 15000 if positive_sibling else 20000}
+    limited = planner.distribute(original, 'p', LevelRules(maximum_categories=1))
+    reallocated, _ = planner.distribute_ready(planner.skip_category(limited, '', 'h', redistribute=True))
+    assert reallocated.splits['p'].rules.maximum_categories == 1
+    assert len(reallocated.splits['p'].amounts) == 1
+
+
+def test_one_category_limit_prefers_the_larger_remaining_gap():
+    entries = [Destination('category', name, name, value, target, 0., 0, upper) for name, value, target, upper
+               in [('a', 0., .35, 6000), ('b', 20., .35, 6000), ('c', 180., .2, 6000), ('d', 0., .1, 0)]]
+    for order in (entries, entries[::-1]):
+        assert route_level(order, 6000, '', category_limit=1, trade_slots=1) == {('category','a'): 6000}

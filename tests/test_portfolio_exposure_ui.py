@@ -51,7 +51,7 @@ def test_saved_overlay_default_allocation_signed_views_and_navigation(tmp_path):
         by_label(app.get('button_group'), 'Exposure view').set_value(view).run()
         assert not app.exception
     activate(app, 'Rebalance')
-    assert any('Capital plan' in x.value for x in app.caption)
+    assert any('Recorded capital' in x.value for x in app.caption)
     activate(app, 'Rebalance', 'Targets')
     by_label(app.get('button_group'), 'Targets to edit').set_value('Exposure targets').run()
     assert not app.exception
@@ -151,7 +151,8 @@ def test_ordinary_workflow_enablement_and_chart_policy_independence(tmp_path):
     by_label(app.button, 'Save active policy').click().run()
     assert not app.error
     activate(app, 'Rebalance', 'Plan')
-    assert by_label(app.selectbox, 'Targets used by plan').value == 'exposure'
+    assert not any(box.label == 'Targets used by plan' for box in app.selectbox)
+    assert any('Using exposure targets' in item.value for item in app.caption)
     by_label(app.multiselect, 'Permitted instruments').set_value(['fund']).run()
     by_label(app.number_input, 'External contribution (EUR)').set_value(1000.).run()
     by_label(app.button, 'Calculate exposure plan').click().run()

@@ -30,7 +30,7 @@ def sleeve_positions(valued: pd.DataFrame, config: Allocation, bucket: str) -> p
     return result
 
 
-def _route(values, targets, budget, lower, upper, margin):
+def _route(values, targets, budget, lower, upper, margin, *, available=None):
     """Minimize outside-band reporting-currency distance, then target distance, with cent rounding."""
     n = len(values)
     final = sum(values) + budget
@@ -50,7 +50,7 @@ def _route(values, targets, budget, lower, upper, margin):
     eq = np.zeros((1, 3*n))
     eq[0, :n] = 1
     # Cash beyond all capacities stays unallocated at this parent.
-    spend = min(budget, sum(upper))
+    spend = min(budget if available is None else available, sum(upper))
     if spend < sum(lower):
         raise RebalanceError('Contribution cannot satisfy Buy every selected position and minimum purchases.')
     objective = np.r_[np.zeros(n), np.ones(n), np.zeros(n)]

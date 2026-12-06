@@ -141,12 +141,12 @@ def test_scoped_plan_survives_age_changes_but_not_changed_values(tmp_path):
     activate(app, 'Rebalance', 'Plan')
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception and not app.error
-    assert by_label(app.metric, 'Unallocated cash').value == '€0.00'
+    assert by_label(app.metric, 'Undistributed').value == '€0.00'
     app.run()  # FX identity timestamps and quote ages change on every rerun.
-    assert by_label(app.metric, 'Unallocated cash').value == '€0.00'
+    assert by_label(app.metric, 'Undistributed').value == '€0.00'
     activate(app, 'Overview')
     activate(app, 'Rebalance', 'Plan')
-    assert by_label(app.metric, 'Unallocated cash').value == '€0.00'
+    assert by_label(app.metric, 'Undistributed').value == '€0.00'
     path.write_text(path.read_text().replace('SYN-A,1,', 'SYN-A,2,'))
     app.run()
-    assert not any(item.label == 'Unallocated cash' for item in app.metric)
+    assert not any(item.label == 'Undistributed' for item in app.metric)

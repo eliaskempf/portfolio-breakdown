@@ -288,22 +288,19 @@ def target_policy_labels(config):
             'exposure': 'Exposure targets'}
 
 
-def render_policy_settings(directory, config, *, future=None, planning=False):
+def render_policy_settings(directory, config, *, future=None):
     from dataclasses import replace
-    if planning:
-        panel = st.expander('Active target policy', expanded=True)
-    else:
-        panel = st.popover('Change planning policy', key='targets_change_policy', on_change='rerun',
-                           help='Choose which targets drive the plan or enable leverage settings.')
-        if not panel.open:
-            return
+    panel = st.popover('Change planning policy', key='targets_change_policy', on_change='rerun',
+                       help='Choose between saved capital and exposure targets.')
+    if not panel.open:
+        return
     settings, revision = load_leverage_settings(directory, future=future)
     with panel:
-        with st.form(('planning_policy_form_' if planning else 'targets_policy_form_') + str(revision)):
+        with st.form('targets_policy_form_' + str(revision)):
             required = requires_leverage(settings, future)
-            enabled = st.checkbox('Enable leverage', value=settings.enabled, disabled=required or planning,
+            enabled = st.checkbox('Enable leverage', value=settings.enabled, disabled=required,
                                   help='Enable separate targets for market or equity exposure, including leveraged holdings.')
-            if required and not planning:
+            if required:
                 st.caption('Existing futures, liabilities or fund factors require leverage controls.')
             policies = target_policy_labels(config)
             basis = st.selectbox('Targets used by plan', list(policies), index=list(policies).index(settings.active_basis),

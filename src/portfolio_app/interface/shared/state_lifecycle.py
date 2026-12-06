@@ -25,7 +25,8 @@ def scalar(value):
 
 
 def trigger(key):
-    if key.startswith(('planning_level_', 'planning_invest_level_')) and key.endswith(('_apply', '_batch', '_review', '_clear')):
+    if key.startswith(('planning_level_', 'planning_invest_level_')) and key.endswith((
+            '_apply', '_calculate', '_review', '_clear', '_skip_cash', '_skip_move', '_undo_skip')):
         return True
     return key in {'planning_calculate', 'rebalance_calculate', 'planning_invest_calculate', 'rebalance_category_calculate', 'strategic_invest_category'} or key.startswith('strategic_crumb_') or key.endswith(('_refresh', '_risk_calculate'))
 
@@ -187,7 +188,9 @@ FEATURES = (
                             'planning_invest_amount', 'planning_invest_request', 'rebalance_category_minimum',
                             'rebalance_result', 'portfolio_contribution_result', 'planning_actual_preview', 'planning_exposure_preview')),
         tour=Keys(prefixes=('rebalance_', 'planning_'), names=('ignore_empty_positions',)),
-        tour_objects=Keys(names=('portfolio_contribution_result', 'planning_actual_preview', 'planning_exposure_preview'))),
+        tour_objects=Keys(names=('portfolio_contribution_result', 'planning_actual_preview', 'planning_exposure_preview'),
+                         predicate=lambda key: key.startswith(('planning_level_', 'planning_invest_level_'))
+                         and key.endswith(('_result', '_issues', '_edits', '_skip_history')))),
     FeatureState('targets', Keys(prefixes=('targets_', 'bulk_bucket_')),
         inputs=Keys(names=('targets_allocation_scope','targets_structure_open','targets_manage_task'), prefixes=('bulk_bucket_positions_', 'targets_category_mode_', 'targets_create_category_'), predicate=lambda key: key.startswith('targets_') and key.endswith('_filter')),
         mounted=targets_mounted,

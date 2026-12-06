@@ -59,9 +59,7 @@ def render_scoped_rebalancing(valued, config):
         except RebalanceError as exc:
             st.info(str(exc))
         return
-    by_level = st.toggle('Plan by level', key='planning_portfolio_by_level',
-                         help='Review each category budget and distribute it by targets, priority or one-time amounts.')
-    _render_contribution(valued, config, '', by_level=by_level)
+    _render_contribution(valued, config, '', by_level=True)
 
 
 def _render_contribution(valued, config, root, *, by_level):
@@ -70,11 +68,13 @@ def _render_contribution(valued, config, root, *, by_level):
     valued = bucket_positions(valued, config, root) if root else valued
     if cash_plan_summary(valued, portfolio_value=portfolio.current_value_reporting.sum(skipna=False)):
         return
-    st.caption('Outside contribution · Buy only' if by_level else 'Buy-only plan · Allocate new money across category targets, then among their holdings.')
     amount_col, options_col = st.columns([3, 1], vertical_alignment='bottom')
     amount = amount_col.number_input(money_label('Contribution'), help='Additional money available for purchases within the chosen planning scope.', key='planning_amount', min_value=.01, value=500., step=50.)
     original = valued
     with options_col.popover('Options', help='Configure eligible positions, purchase limits and contribution constraints.', width='stretch'):
+        if not root:
+            by_level = not st.toggle('Compare complete plans', key='planning_complete_tree',
+                                     help='Use the complete-tree planner to compare trade counts. All funded splits need targets or priorities.')
         st.markdown('**Positions**')
         valued = planning_positions(valued, config)
         labels = position_labels(valued.loc[~fixed_cash(valued)], config)
@@ -137,7 +137,7 @@ def _render_contribution(valued, config, root, *, by_level):
                             raise
             st.session_state['portfolio_contribution_result'] = (fingerprint, plans)
         except RebalanceError as exc:
-            show_plan_error(exc, config, budget_key='planning_portfolio_by_level')
+            show_plan_error(exc, config)
     saved = st.session_state.get('portfolio_contribution_result')
     if not saved or saved[0] != fingerprint:
         return

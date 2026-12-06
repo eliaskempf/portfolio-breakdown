@@ -1,5 +1,5 @@
 """Session-local, parent-first contribution drafts with fixed sibling budgets."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from collections import deque
 import math
 from time import monotonic
@@ -30,6 +30,7 @@ class LevelRules:
 class Split:
     amounts: dict
     rules: LevelRules
+    manual: bool = False
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,9 @@ class LevelDraft:
     root: str
     cents: int
     splits: dict = field(default_factory=dict)
+    exclusions: dict = field(default_factory=dict)  # Parent IDs to skipped child IDs.
+    held_cash: dict = field(default_factory=dict)  # Explicit cash decisions, in cents at each parent.
+    category_rules: dict = field(default_factory=dict)  # Custom limits survive changes to ancestor budgets.
 
     def budgets(self):
         result = {self.root: self.cents}
@@ -47,6 +51,21 @@ class LevelDraft:
     def purchases(self):
         return {key: value for split in self.splits.values()
                 for (kind, key), value in split.amounts.items() if kind == 'position'}
+
+    def breakdown(self):
+        """One terminal row per purchase or unresolved budget, in tree order."""
+        def visit(parent, budget):
+            split = self.splits.get(parent)
+            amounts = split.amounts if split else {}
+            for (kind, key), value in amounts.items():
+                if kind == 'category':
+                    yield from visit(key, value)
+                else:
+                    yield parent, key, value
+            remaining = budget - sum(amounts.values())
+            if remaining:
+                yield parent, None, remaining
+        yield from visit(self.root, self.cents)
 
 
 def _funded_combinations(frontiers, slots, open_floors):
@@ -164,10 +183,13 @@ class LevelPlanner:
         entries = []
         for child in children:
             required = self.required_count.get(child.id, 0)
-            minimum = max(rules.floor(child.id), required*self.minimum)
-            current = self.values[child.id] - self._expected_debit(self.config.descendants(child.id))
+            subtree = self.config.descendants(child.id)
+            held = sum(value for node, value in draft.held_cash.items() if node in subtree)
+            minimum = max(rules.floor(child.id), required*self.minimum + held)
+            current = self.values[child.id] - self._expected_debit(subtree)
             entries.append(Destination('category', child.id, child.name, current, child.target,
-                                       self._margin(self.macro_margin, child.target), minimum, budget, bool(required)))
+                                       self._margin(self.macro_margin, child.target), minimum,
+                                       0 if child.id in draft.exclusions.get(parent, ()) else budget, bool(required or held)))
         # A category reservation gives an upper bound on final capital. Invest checks
         # the actual cap again once branch purchases and the funding debit are known.
         denominator = self.portfolio_final if self.cap_scope == 'portfolio' else self.values[parent] + budget/100
@@ -193,9 +215,44 @@ class LevelPlanner:
         outside = (set(draft.purchases()) | self.required) - direct
         return self.trade_limit - len(outside)
 
+    def skip_category(self, draft, parent, child, *, redistribute):
+        """Release one branch. Earlier cash remainders and sibling budgets stay protected."""
+        split = draft.splits.get(parent)
+        key = ('category', child)
+        if split is None or not split.amounts.get(key):
+            raise RebalanceError('Choose a category with a positive budget.')
+        if self.required_count[child]:
+            raise RebalanceError('This category contains a required purchase. Change the purchase rules to skip it.')
+        excluded = draft.exclusions.get(parent, frozenset()) | {child}
+        subtree = self.config.descendants(child)
+        held = {node: value for node, value in draft.held_cash.items() if node not in subtree}
+        inherited_cash = sum(draft.held_cash.values()) - sum(held.values())
+        reserve = inherited_cash if redistribute else split.amounts[key]
+        if reserve:
+            held[parent] = held.get(parent, 0) + reserve
+        draft = replace(draft, exclusions={**draft.exclusions, parent: excluded}, held_cash=held)
+        rules = split.rules
+        amounts = {k: v for k, v in split.amounts.items() if k != key}
+        released = self.distribute(draft, parent, rules, manual=amounts)
+        if not redistribute:
+            return released
+        entries = self.destinations(draft, parent, rules)
+        # Already assigned money is a lower bound. Only the rejected category's
+        # money competes for extra capacity, on the original target denominator.
+        entries = [replace(e, maximum=amounts.get(e.key, 0)) if e.target == 0 or e.untargeted_cash else e
+                   for e in entries]
+        entries = [replace(e, minimum=max(e.minimum, amounts[e.key]), required=True)
+                   if e.key in amounts else e for e in entries]
+        limit = rules.maximum_categories if rules.maximum_categories is not None else len(entries)
+        amounts = route_level(entries, draft.budgets()[parent], parent, category_limit=limit,
+                              trade_slots=self.slots(released, parent),
+                              available=sum(split.amounts.values()) - inherited_cash)
+        return self.distribute(draft, parent, rules, manual=amounts)
+
     def distribute(self, draft, parent, rules, manual=None):
         """Return a verified replacement. Failures leave the accepted draft intact."""
         budget = draft.budgets()[parent]
+        available = budget - draft.held_cash.get(parent, 0)
         entries = self.destinations(draft, parent, rules)
         limit = len(entries) if rules.maximum_categories is None else rules.maximum_categories
         slots = self.slots(draft, parent)
@@ -203,20 +260,25 @@ class LevelPlanner:
             amounts = {key: value for key, value in manual.items() if value}
         elif self.config.children(parent):
             # A changed reservation releases the reviewed trades beneath it.
+            if draft.exclusions.get(parent):
+                entries = [replace(e, maximum=0) if (e.target == 0 or e.untargeted_cash) and not e.required else e
+                           for e in entries]
             subtree = self.config.descendants(parent)
             outside = {pid for pid in draft.purchases() if self.owner[pid] not in subtree}
             required_elsewhere = {pid for pid in self.required if self.owner[pid] != parent}
             potential = self.trade_limit - len(outside | required_elsewhere)
-            amounts = route_level(entries, budget, parent, category_limit=limit, trade_slots=potential)
+            amounts = route_level(entries, budget, parent, category_limit=limit, trade_slots=potential, available=available)
             retained = self._retained(draft, parent, amounts)
             if sum(kind == 'position' for kind, _ in amounts) > self.slots(retained, parent):
-                amounts = route_level(entries, budget, parent, category_limit=limit, trade_slots=slots)
+                amounts = route_level(entries, budget, parent, category_limit=limit, trade_slots=slots, available=available)
         elif entries:
             candidates = self._leaf_candidates(draft, parent, budget, entries, slots)
             amounts = self._buys(candidates[-1]) if candidates else {}
         else:
             amounts = {}
         by_key = {entry.key: entry for entry in entries}
+        if sum(amounts.values()) > available and available < budget:
+            raise RebalanceError('The split would spend cash set aside for this contribution. Undo the skip or reset the plan.')
         if set(amounts) - set(by_key) or sum(amounts.values()) > budget:
             raise RebalanceError('The split exceeds its budget or contains an unknown destination.')
         if sum(kind == 'category' for kind, _ in amounts) > limit:
@@ -230,7 +292,13 @@ class LevelPlanner:
                 raise RebalanceError(f'{entry.name} exceeds its purchase capacity or has an invalid amount.')
             if (value or entry.required) and value < max(1, entry.minimum):
                 raise RebalanceError(f'{entry.name} requires at least {entry.minimum / 100:,.2f}.')
-        return LevelDraft(draft.root, draft.cents, {**retained.splits, parent: Split(amounts, rules)})
+        category_rules = draft.category_rules.copy()
+        if rules != LevelRules():
+            category_rules[parent] = rules
+        else:
+            category_rules.pop(parent, None)
+        return replace(draft, splits={**retained.splits, parent: Split(amounts, rules, manual is not None)},
+                       category_rules=category_rules)
 
     def _retained(self, draft, parent, amounts):
         splits = draft.splits.copy()
@@ -241,7 +309,7 @@ class LevelPlanner:
                 if old.amounts.get(key) != amounts.get(key):
                     for descendant in self.config.descendants(child.id):
                         splits.pop(descendant, None)
-        return LevelDraft(draft.root, draft.cents, splits)
+        return replace(draft, splits=splits)
 
     @staticmethod
     def _buys(plan):
@@ -291,10 +359,10 @@ class LevelPlanner:
                 leaves.append(parent)
                 continue
             try:
-                draft = self.distribute(draft, parent, LevelRules())
+                draft = self.distribute(draft, parent, draft.category_rules.get(parent, LevelRules()))
                 todo.extend(key for kind, key in draft.splits[parent].amounts if kind == 'category')
             except RebalanceError as error:
-                issues[parent] = str(error)
+                issues[parent] = error.with_traceback(None)
 
         budgets = draft.budgets()
         buys = draft.purchases()
@@ -329,7 +397,7 @@ class LevelPlanner:
                         plans = self._leaf_candidates(current, key, budgets[key], entries[key], available)
                         independent_plans[key] = plans.copy()
                 except RebalanceError as error:
-                    issues[key] = str(error)
+                    issues[key] = error.with_traceback(None)
             if compare and plans and (self.investment_preview or self.config.flexible(key)):
                 for count in range(max(1, self.required_count[key]), plans[-1].trade_count):
                     try:
@@ -344,7 +412,7 @@ class LevelPlanner:
 
         def trial(selected):
             splits = {key: Split(amounts, LevelRules()) for key, amounts in selected.items() if amounts}
-            return LevelDraft(draft.root, draft.cents, {**draft.splits, **splits})
+            return replace(draft, splits={**draft.splits, **splits})
 
         def meets_floors(selected):
             for child, floor in floors.items():
@@ -389,9 +457,16 @@ class LevelPlanner:
                 return choices
 
             alternatives = []
-            for count, spend, error, parts in frontier(draft.root):
+            try:
+                combinations = frontier(draft.root)
+            except RebalanceError as error:
+                # The category reservations are valid even when a joint purchase
+                # comparison cannot finish. Keep them available for manual review.
+                return draft, {**dict.fromkeys(leaves, str(error)), **issues}
+            for count, spend, error, parts in combinations:
                 if dependent and monotonic() >= deadline:
-                    raise RebalanceError('The funded purchase comparison reached its time limit. Distribute one branch first.')
+                    message = 'The funded purchase comparison reached its time limit. Distribute one branch first.'
+                    return draft, {**dict.fromkeys(leaves, message), **issues}
                 payer_options = options(dependent, free-count, trial(parts)) if dependent else [(0, 0, 0., {})]
                 for n, value, gap, payer_part in payer_options:
                     combined = {**parts, **payer_part}
@@ -406,7 +481,7 @@ class LevelPlanner:
                     draft = self.distribute(draft, key, LevelRules(), manual=amounts)
                     issues.pop(key, None)
                 except RebalanceError as error:
-                    issues[key] = str(error)
+                    issues[key] = error.with_traceback(None)
             elif budgets[key]:
                 issues.setdefault(key, 'No purchases under the remaining budget, minimums and trade limit.')
         return draft, issues

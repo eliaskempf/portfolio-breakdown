@@ -20,17 +20,38 @@ A calculated exposure plan stays visible across reruns while its prices, policy 
 
 ## Plan a contribution by level
 
-Turn on **Plan by level** at Portfolio, within a category, or in **Invest in a category**.
-Choose **Allocate budget** to reserve money among immediate categories and direct investments.
-Use **Budget to distribute** to open a funded category. **Suggest purchases** uses its
-saved member targets or flexible buy priorities. **Distribute ready budgets** uses the
-remaining complete splits and respects the shared trade limit. Reviewed splits stay fixed.
+Under **Rebalance → Plan**, enter the contribution and select **Calculate plan**.
+With category targets active, the planner distributes the contribution through every
+funded category as far as the saved targets or buy priorities allow. **Contribution
+breakdown** shows the category path and amount of each purchase. A branch with
+missing targets keeps its budget in **Still to assign** with a reason. Purchases
+and these open amounts together account for the entire contribution.
 
-When member targets are blank, **Enter amounts** lets you distribute as much of the
-budget as you wish. **Apply amounts** changes this preview only. **Undistributed** shows
-the part of the original contribution still awaiting purchases. A budget may remain
-in a category while you work on another. Changing the contribution requires a new
-split. Changing a category’s reserved amount clears its previous purchases.
+For an unrestricted group of categories with equal percentage-point tolerances,
+money first reduces the largest shortfall against the post-contribution targets.
+Other categories start sharing when their gaps catch up. **Why this split?** shows
+current, target and projected percentages and the reserved budget. The sharing
+threshold refers to a total contribution to the selected parent, before rounding
+to cents. The amount required to bring the first category exactly to its target
+assumes it receives the entire contribution. Limits, manual splits and funding
+transfers can change the outcome.
+
+Use **Skip a category** on a result to leave its proposed budget in cash or
+redistribute it among its siblings. Redistribution keeps earlier cash remainders
+and sibling budgets in place and applies purchase limits to the released money.
+If the remaining siblings have all reached target, unconstrained redistribution
+shares the excess to keep their percentage-point overweights as even as possible.
+When a sibling budget grows, the planner recalculates its underlying purchases
+using that branch's category limits.
+The skipped category keeps its holdings and saved target. **Undo last skip**
+restores the previous proposal.
+
+Open **Adjust allocations** to choose a branch, set category limits, or enter
+one-time amounts. Applying a change distributes its new budgets through reachable
+children and preserves independent reviewed branches. Changing the contribution
+makes a fresh calculation available. **Options → Compare complete plans** opens
+the complete-tree calculation and trade-count comparison. Saved target and leverage
+policies are managed under **Rebalance → Targets**.
 
 Use **Category limits** at a parent to set how many children may receive money and the
 minimum contribution to each funded child. Individual category amounts override the
@@ -148,7 +169,7 @@ Conflicts with minimum buys or required purchases produce an explanation.
 
 ## Interpret the result {#results}
 
-Suggested trades contains buys/sells; Portfolio impact compares sibling category
+**Contribution breakdown** shows proposed purchases and open category budgets. In the complete-plan view, **Suggested trades** lists buys and sells. **Portfolio impact** compares sibling category
 weights. Plan details includes hold rows, budgets and trade-count comparisons.
 Unallocated money remains in the final denominator. Reserved category budgets can
 remain partly uninvested because of purchase constraints. The preview does not
@@ -156,7 +177,7 @@ create a saved cash holding.
 
 [![Synthetic contribution plan showing a EUR 500 input, three suggested buys, EUR 500 invested and zero unallocated cash.](assets/demo-contribution.png)](assets/demo-contribution.png)
 
-*Synthetic offline example with the default contribution options: the 500 EUR
+*Synthetic offline example using the complete-plan view: the 500 EUR
 budget produces three suggested purchases. Compare Invested contribution with
 Unallocated cash, then inspect Portfolio impact and Plan details. Calculation
 places no orders and saves no quantity changes. Open the image for detail.*

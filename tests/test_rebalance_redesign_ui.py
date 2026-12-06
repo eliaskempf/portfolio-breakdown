@@ -31,6 +31,32 @@ def editor_key(app, prefix):
     return next(key for key in app.session_state.to_dict() if key.startswith(prefix) and re.search(r'_rows_\d+$', key))
 
 
+def test_skip_cash_redistribute_and_undo_restore_the_displayed_plan(workspace):
+    saved = [(path, path.read_bytes()) for path in (workspace/'allocation.yaml', workspace/'holdings.csv')]
+    app = launch(workspace, tab='Rebalance', subtab='Plan')
+    by_label(app.button, 'Calculate plan').click().run()
+
+    def breakdown():
+        assert not app.exception and not app.error
+        return next(frame.value for frame in app.dataframe if 'Purchase' in frame.value.columns)
+
+    initial = breakdown()
+    choice = by_label(app.selectbox, 'Category to skip')
+    choice.set_value(('', 'active')).run()
+    by_label(app.button, 'Keep as cash').click().run()
+    kept = breakdown()
+    assert kept['Still to assign'].sum() == initial.loc[initial.Category.eq('Active category'), 'Purchase'].sum()
+    by_label(app.button, 'Undo last skip').click().run()
+    assert breakdown().equals(initial)
+    by_label(app.selectbox, 'Category to skip').set_value(('', 'active')).run()
+    by_label(app.button, 'Redistribute to siblings').click().run()
+    moved = breakdown()
+    assert set(moved.Category) == {'Core category'} and moved.Purchase.sum() == initial.Purchase.sum()
+    by_label(app.button, 'Undo last skip').click().run()
+    assert breakdown().equals(initial)
+    assert all(path.read_bytes() == contents for path, contents in saved)
+
+
 def edit(app, prefix, changes):
     key = editor_key(app, prefix)
     app.session_state[key] = {'edited_rows': changes, 'added_rows': [], 'deleted_rows': []}
@@ -45,6 +71,7 @@ def test_portfolio_results_are_trades_only_readable_and_display_changes_keep_pla
     assert len(app.radio) == 0
     assert sum(any(control.label == 'Maximum trades' for control in panel.get('number_input'))
                for panel in app.get('popover')) == 1
+    by_label(app.toggle, 'Compare complete plans').set_value(True).run()
     by_label(app.number_input, 'Maximum trades').set_value(1).run()
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception and not app.error
@@ -189,7 +216,7 @@ def test_category_plan_respects_ancestor_protection_with_unrelated_missing_price
     prices.write_text(json.dumps(data))
     app = launch(workspace, tab='Rebalance', subtab='Plan')
     by_label(app.button, 'Calculate plan').click().run()
-    assert any('complete reporting-currency valuations' in item.value for item in app.error)
+    assert any('complete, nonnegative capital valuations' in item.value for item in app.error)
     by_label(app.get('button_group'), 'Planning scope').set_value('Within a category').run()
     by_label(app.selectbox, 'Planning category').set_value('active').run()
     by_label(app.number_input, 'Allowed deviation (pp)').set_value(0.).run()
@@ -224,7 +251,9 @@ def test_plan_repairs_nested_target_split_and_resumes(workspace, mixed):
     app = launch(workspace, tab='Rebalance', subtab='Plan')
     by_label(app.number_input, 'Contribution (EUR)').set_value(125.).run()
     by_label(app.button, 'Calculate plan').click().run()
-    assert any('Invented group' in error.value and '100%' in error.value for error in app.error)
+    detail = next(frame.value for frame in app.dataframe if 'Still to assign' in frame.value)
+    assert detail.iloc[0]['Category'] == 'Invented group'
+    assert '100%' in detail.iloc[0]['Reason'] and detail.iloc[0]['Still to assign'] == 125.
     by_label(app.button, 'Review targets').click().run()
     assert by_label(app.selectbox, 'Allocation category').value == 'parent'
     before = path.read_bytes()
@@ -242,7 +271,13 @@ def test_plan_repairs_nested_target_split_and_resumes(workspace, mixed):
     assert by_label(app.number_input, 'Contribution (EUR)').value == 125.
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.error and not app.exception
-    assert not list_frame(app, 'Suggested trades').empty
+    detail = next(frame.value for frame in app.dataframe if 'Investment' in frame.value or 'Still to assign' in frame.value)
+    if mixed:
+        # The repaired target reserves money for an empty child.
+        assert detail['Still to assign'].sum() > 0
+        assert not detail['Category'].eq('Invented group').any()
+    else:
+        assert detail['Purchase'].sum() > 0
 
 
 def test_flat_portfolio_target_repair_reopens_planning_without_migration(workspace):

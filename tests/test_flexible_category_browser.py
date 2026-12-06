@@ -154,7 +154,7 @@ def test_flat_category_navigation_and_planning(category_page):
     playwright.expect(page.get_by_role('radio',name='Flexible',exact=True)).to_be_checked()
     select_tab(page,'Plan')
     page.streamlit_reruns.click(page,page.get_by_role('button',name='Calculate plan',exact=True))
-    playwright.expect(page.get_by_role('heading',name='Suggested trades',exact=True)).to_be_visible()
+    playwright.expect(page.get_by_role('heading',name='Contribution breakdown',exact=True)).to_be_visible()
     page.streamlit_reruns.click(page,page.get_by_role('radio',name='Within a category',exact=True))
     choose(page,'Planning category','Example sleeve')
     for mode in ('Fewest trades (buys and sells)','Minimum new money (no sells)','Allocate new money'):

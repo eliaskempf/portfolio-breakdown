@@ -19,6 +19,7 @@ def test_plan_controls_results_and_narrow_layout(ux_page):
     playwright.expect(panel.get_by_text('Positions', exact=True)).to_be_visible()
     playwright.expect(panel.get_by_text('Purchase rules', exact=True)).to_be_visible()
     playwright.expect(panel.get_by_text('Tolerances & caps', exact=True)).to_be_visible()
+    panel.get_by_text('Compare complete plans', exact=True).click()
     field = panel.get_by_role('spinbutton', name='Maximum trades', exact=True)
     field.fill('1')
     field.press('Enter')
@@ -142,13 +143,13 @@ def test_budget_drilldown_and_manual_remainder(ux_page):
     page.get_by_role('tab', name='Rebalance', exact=True).click()
     page.get_by_role('button', name='Calculate plan', exact=True).wait_for()
     settle(page)
-    page.get_by_text('Plan by level', exact=True).click()
-    page.get_by_role('button', name='Allocate budget', exact=True).click()
-    page.get_by_role('button', name='Distribute ready budgets').click()
+    page.streamlit_reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
+    playwright.expect(page.get_by_role('heading', name='Contribution breakdown')).to_be_visible()
+    page.streamlit_reruns.click(page, page.get_by_text('Adjust allocations', exact=True))
     metric = page.get_by_test_id('stMetric').filter(has=page.get_by_text('Undistributed', exact=True))
     playwright.expect(metric).to_contain_text('169.00')
     group = page.get_by_role('combobox', name='Budget to distribute')
-    group.click()
+    group.fill('Satellites')
     page.get_by_role('option', name='Satellites', exact=True).click()
     playwright.expect(page.get_by_text('Incomplete target split', exact=False).first).to_be_visible()
     entry = page.get_by_role('spinbutton', name='Invented Satellite · First (EUR)')
@@ -160,10 +161,34 @@ def test_budget_drilldown_and_manual_remainder(ux_page):
     field = page.get_by_role('spinbutton', name='Contribution (EUR)', exact=True)
     field.fill('600')
     field.press('Enter')
-    playwright.expect(metric).to_contain_text('600.00')
-    playwright.expect(page.get_by_role('combobox', name='Budget to distribute')).to_have_value('Portfolio')
+    playwright.expect(metric).to_have_count(0)
+    page.get_by_role('button', name='Calculate plan', exact=True).click()
+    playwright.expect(page.get_by_role('heading', name='Contribution breakdown')).to_be_visible()
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
     assert holdings.read_bytes() == initial
+
+
+def test_skip_controls_redistribute_keep_and_undo_in_browser(ux_page):
+    page, _ = ux_page
+    page.get_by_role('tab', name='Rebalance', exact=True).click()
+    page.get_by_role('button', name='Calculate plan', exact=True).click()
+    skip = page.get_by_role('button', name='Skip a category', exact=True)
+    remaining = page.get_by_test_id('stMetric').filter(has=page.get_by_text('Undistributed', exact=True))
+    playwright.expect(remaining).to_contain_text('0.00')
+    original = remaining.inner_text()
+    for action in ('Keep as cash', 'Redistribute to siblings'):
+        skip.click()
+        panel = page.get_by_test_id('stPopoverBody')
+        panel.get_by_role('button', name=action, exact=True).click()
+        undo = page.get_by_role('button', name='Undo last skip', exact=True)
+        playwright.expect(undo).to_be_visible()
+        page.keyboard.press('Escape')
+        if action == 'Keep as cash':
+            playwright.expect(remaining).not_to_have_text(original, use_inner_text=True)
+        undo.click()
+        playwright.expect(undo).to_have_count(0)
+        playwright.expect(remaining).to_have_text(original, use_inner_text=True)
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
 def test_missing_nested_targets_link_to_the_affected_split(ux_page):
@@ -180,7 +205,7 @@ def test_missing_nested_targets_link_to_the_affected_split(ux_page):
     page.reload()
     page.get_by_role('tab', name='Rebalance', exact=True).click()
     page.get_by_role('button', name='Calculate plan', exact=True).click()
-    playwright.expect(page.get_by_test_id('stAlert').filter(has_text='Invented group')).to_contain_text('100%')
+    playwright.expect(page.get_by_role('heading', name='Contribution breakdown')).to_be_visible()
     page.get_by_role('button', name='Review targets', exact=True).click()
     playwright.expect(page.get_by_text('30% assigned · 1 missing', exact=True)).to_be_visible()
     page.get_by_role('button', name='Edit targets', exact=True).click()

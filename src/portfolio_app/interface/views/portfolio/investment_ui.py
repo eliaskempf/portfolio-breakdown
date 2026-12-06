@@ -53,8 +53,8 @@ def render_category_investment(capital, config, *, purchase_ids, accounts):
     covered = covered_members(positions, purchase_ids)
     weight_scope = names[scope] if covered.all() else 'holdings covered by targets'
     whole_cap = bool(options['max_allocations']) and options['cap_scope'] == 'portfolio'
-    by_level = st.toggle('Plan by level', key='planning_invest_by_level',
-                         help='Review category budgets and choose how to distribute each one.')
+    method_key = f'planning_invest_by_level_{scope}'
+    by_level = st.session_state.get(method_key, False)
     source = None if accounts else ''
     funding_status = None
     if whole_cap:
@@ -137,7 +137,7 @@ def render_category_investment(capital, config, *, purchase_ids, accounts):
     except RebalanceError as exc:
         if not source or isinstance(exc, TargetSplitError):
             with results:
-                show_plan_error(exc, config, informational=True, budget_key='planning_invest_by_level')
+                show_plan_error(exc, config, informational=True, budget_key=method_key)
             return
         funding_status.warning(str(exc))
         source = None
@@ -145,7 +145,7 @@ def render_category_investment(capital, config, *, purchase_ids, accounts):
             plan = preview()
         except RebalanceError as original_error:
             with results:
-                show_plan_error(original_error, config, informational=True, budget_key='planning_invest_by_level')
+                show_plan_error(original_error, config, informational=True, budget_key=method_key)
             return
         results.caption('Category preview · outside contribution assumed')
     invested = plan.new_money - plan.unallocated_cash

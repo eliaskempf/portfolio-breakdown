@@ -185,3 +185,23 @@ def test_partial_split_with_fixed_cash_explains_the_actual_limit_once():
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.error and not app.exception
     assert any('Purchases' in caption.value for caption in app.caption)
+
+
+def test_funded_split_explanation_uses_actual_before_balances():
+    from portfolio_app.portfolio.level_planning import LevelPlanner, LevelRules
+    from test_level_planning import example as level_example
+
+    rows, cfg = level_example()
+    rows['current_value_reporting'] = [0.,1000.,500.,500.]
+    rows['fixed_cash'] = [False, True, False, False]
+    planner = LevelPlanner(rows, cfg, '', 500., eligible_ids=['a1','b1','b2'], investment_preview=True, funding='a2')
+    draft = planner.distribute(planner.empty, '', LevelRules())
+    app = AppTest.from_string(
+        "import streamlit as st\nfrom portfolio_app.interface.views.portfolio.level_plan_ui import _explain_split\n"
+        "_explain_split(*st.session_state['split'])")
+    app.session_state['split'] = (planner, draft, {'': 'Portfolio'})
+    app.run()
+    assert not app.exception
+    values = app.dataframe[0].value
+    assert values['Before (%)'].tolist() == [50.,50.]
+    assert values['If allocated (%)'].tolist() == [50.,50.]
