@@ -286,7 +286,7 @@ An issuer’s local constituent ticker can name another company on the price fee
 Live estimates require an identifiable market listing. For an ISIN-less row in a manual
 holdings CSV, an explicit `yahoo_ticker` can identify the intended listing.
 
-The selection includes direct shares and enabled physical equity ETFs. Source
+The selection includes direct shares and enabled physical equity ETFs whose disclosures identify the stock. A former ETF holder appears when a dated disclosure covers part of the selected position’s period. An ETF with no evidence of holding the stock is omitted. Source
 filters and **Show sold positions** affect which positions participate. Fund
 currency hedges, fees, tax, trading differences, leverage and futures proxies fall outside the
 estimate. ETF contributions describe part of the fund’s movement and are never
@@ -307,7 +307,7 @@ purchase cost** for the selected sources. This view needs a dated history
 starting at zero, with each buy and sale recorded. A nonzero opening snapshot
 alone cannot establish what happened before it. If a source lacks history, its
 lifetime gain and the combined lifetime gain are unavailable. A labeled subtotal shows gains from sources with complete purchase histories
-and uses the costs of those same sources for its percentage. On shorter ranges
+and uses the costs of those same sources for its percentage. For an ETF with an incomplete lifetime history, the table also shows its gain over the latest continuous period supported by dated holdings, balances and market data, when available. That period has its own dates and is excluded from the lifetime subtotal and return on cost. On shorter ranges
 a subtotal requires identical covered dates. When dates differ, the view lists
 the sources individually.
 
