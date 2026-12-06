@@ -326,7 +326,7 @@ def cash_tradeoffs(problem: RebalanceInput, new_money: float, *, max_trades: int
     return plans
 
 
-@dataclass
+@dataclass(eq=False)
 class CashCandidate:
     problem: RebalanceInput
     new_money: float

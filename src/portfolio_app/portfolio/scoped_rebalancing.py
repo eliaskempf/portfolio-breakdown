@@ -8,7 +8,7 @@ import pandas as pd
 from portfolio_app.portfolio.allocation import Allocation
 from portfolio_app.portfolio.level_routing import route_budgets
 from portfolio_app.portfolio.rebalancing import (fixed_cash, RebalanceError, TargetSplitError, prepare_rebalance,
-                                       balanced_cash_tradeoffs, _positive_cents)
+                                       cash_candidates, _positive_cents)
 
 
 @dataclass
@@ -55,29 +55,49 @@ def combine_trade_candidates(frontiers, max_trades):
     return selected
 
 
-def portfolio_contribution(valued: pd.DataFrame, config: Allocation, amount: float, *,
-                           eligible_ids: list[str], minimum_purchase: float = .01,
+def portfolio_contribution(valued: pd.DataFrame, config: Allocation, amount: float, **options) -> ScopedPlan:
+    return _portfolio_plans(valued, config, amount, compare=False, **options)[0]
+
+
+def portfolio_tradeoffs(valued: pd.DataFrame, config: Allocation, amount: float, *, max_trades: int, **options):
+    return _portfolio_plans(valued, config, amount, compare=True, max_trades=max_trades, **options)
+
+
+def _portfolio_plans(valued: pd.DataFrame, config: Allocation, amount: float, *,
+                           compare: bool, eligible_ids: list[str], minimum_purchase: float = .01,
                            buy_all: bool = False, no_new_positions: bool = False,
                            max_trades: int | None = None, macro_tolerance: float = .5,
                            position_tolerance: float = .5, max_allocations: dict | None = None,
-                           cap_scope: str = 'portfolio') -> ScopedPlan:
-    if max_allocations and cap_scope == 'bucket':
-        # The denominator depends on purchases across the owning subtree.
-        # Solve jointly so a reservation left in cash cannot inflate a cap.
-        from portfolio_app.portfolio.category_rebalancing import category_plan
-        plan = category_plan(valued, config, amount=amount, eligible_ids=eligible_ids,
-                             minimum_purchase=minimum_purchase, buy_all=buy_all, no_new_positions=no_new_positions,
-                             max_trades=max_trades, category_tolerance=macro_tolerance, position_tolerance=position_tolerance,
-                             max_allocations=max_allocations, cap_scope=cap_scope, investment_preview=True)
-        after = valued.copy()
-        after['current_value_reporting'] = after.position_id.map(plan.table.set_index('position_id').After)
-        return ScopedPlan(pd.DataFrame(columns=['Bucket ID', 'Budget']), plan.table, after,
-                          plan.unallocated_cash, amount, plan.priority_notes)
-    if any(b.allocation_mode == 'flexible' or (config.children(b.id) and valued.bucket_id.eq(b.id).any()) for b in config.buckets):
-        from portfolio_app.portfolio.mixed_contributions import mixed_contribution
-        return mixed_contribution(valued, config, amount, eligible_ids=eligible_ids, minimum_purchase=minimum_purchase,
-            buy_all=buy_all, no_new_positions=no_new_positions, max_trades=max_trades, macro_tolerance=macro_tolerance,
-            position_tolerance=position_tolerance, max_allocations=max_allocations, cap_scope=cap_scope)
+                           cap_scope: str = 'portfolio') -> list[ScopedPlan]:
+    joint_caps = bool(max_allocations) and cap_scope == 'bucket'
+    mixed = any(b.allocation_mode == 'flexible' or (config.children(b.id) and valued.bucket_id.eq(b.id).any())
+                for b in config.buckets)
+    if joint_caps or mixed:
+        # These solvers can change the category budgets when the trade limit changes.
+        plans = []
+        for limit in (range(1, max_trades + 1) if compare else [max_trades]):
+            try:
+                if joint_caps:
+                    from portfolio_app.portfolio.category_rebalancing import category_plan
+                    candidate = category_plan(valued, config, amount=amount, eligible_ids=eligible_ids,
+                        minimum_purchase=minimum_purchase, buy_all=buy_all, no_new_positions=no_new_positions,
+                        max_trades=limit, category_tolerance=macro_tolerance, position_tolerance=position_tolerance,
+                        max_allocations=max_allocations, cap_scope=cap_scope, investment_preview=True)
+                    after = valued.copy()
+                    after['current_value_reporting'] = after.position_id.map(candidate.table.set_index('position_id').After)
+                    plan = ScopedPlan(pd.DataFrame(columns=['Bucket ID', 'Budget']), candidate.table, after,
+                                      candidate.unallocated_cash, amount, candidate.priority_notes)
+                else:
+                    from portfolio_app.portfolio.mixed_contributions import mixed_contribution
+                    plan = mixed_contribution(valued, config, amount, eligible_ids=eligible_ids,
+                        minimum_purchase=minimum_purchase, buy_all=buy_all, no_new_positions=no_new_positions,
+                        max_trades=limit, macro_tolerance=macro_tolerance, position_tolerance=position_tolerance,
+                        max_allocations=max_allocations, cap_scope=cap_scope)
+                plans.append(plan)
+            except RebalanceError:
+                if limit == max_trades:
+                    raise
+        return plans
     cents = _positive_cents(amount, 'contribution')
     minimum = _positive_cents(minimum_purchase, 'minimum purchase')
     if valued.current_value_reporting.isna().any():
@@ -149,7 +169,7 @@ def portfolio_contribution(valued: pd.DataFrame, config: Allocation, amount: flo
         problem = prepare_rebalance(positions, tolerance=position_tolerance, target_scope=leaf)
         caps = {key: min(1., value * total / (problem.total + cash / 100))
                 for key, value in max_allocations.items() if key in ids}
-        plans = balanced_cash_tradeoffs(problem, cash / 100, eligible_position_ids=ids,
+        plans = cash_candidates(problem, cash / 100, eligible_position_ids=ids,
                                         minimum_purchase=minimum_purchase, buy_all=buy_all,
                                         no_new_positions=no_new_positions, max_trades=min(max_trades, len(positions)),
                                         max_allocations=caps)
@@ -159,11 +179,29 @@ def portfolio_contribution(valued: pd.DataFrame, config: Allocation, amount: flo
             frontiers.append([(0, 0., 0., None), *[(p.trade_count, cash / 100 - p.unallocated_cash, p.target_rms**2, p) for p in plans]])
         else:
             frontiers.append([(p.trade_count, cash / 100 - p.unallocated_cash, p.target_rms**2, p) for p in plans])
-    chosen = combine_trade_candidates(frontiers, max_trades)
-    tables = [p.table for p in chosen]
-    trades = pd.concat(tables, ignore_index=True) if tables else pd.DataFrame(columns=['position_id', 'Trade'])
-    after = valued.copy()
-    delta = trades.set_index('position_id')['Trade'] if not trades.empty else pd.Series(dtype=float)
-    after['current_value_reporting'] += after.position_id.map(delta).fillna(0)
-    leftover = round(amount - float(trades['Trade'].sum()), 2)
-    return ScopedPlan(pd.DataFrame(budget_rows), trades, after, leftover, amount)
+    states = trade_count_choices(frontiers, max_trades)
+    if not states:
+        raise RebalanceError('No plan fits the shared trade limit and purchase intent.')
+    # The per-leaf budgets are independent of trade count. Prefix winners retain
+    # the same spend, gap and fewer-trades tie breaks as individual comparisons.
+    minimum_limit = int(allowed.sum()) if buy_all else 1
+    limits = range(minimum_limit, max_trades + 1) if compare else [max_trades]
+    results = []
+    tables = {}
+    for limit in limits:
+        feasible = (n for n in states if n <= limit)
+        count = min(feasible, key=lambda n: (-states[n][0], states[n][1], n), default=None)
+        if count is None:
+            continue
+        selected = states[count][2]
+        for candidate in selected:
+            if candidate not in tables:
+                tables[candidate] = candidate.as_plan().table
+        trades = (pd.concat([tables[c] for c in selected], ignore_index=True) if selected
+                  else pd.DataFrame(columns=['position_id', 'Trade']))
+        after = valued.copy()
+        delta = trades.set_index('position_id')['Trade'] if not trades.empty else pd.Series(dtype=float)
+        after['current_value_reporting'] += after.position_id.map(delta).fillna(0)
+        leftover = round(amount - float(trades['Trade'].sum()), 2)
+        results.append(ScopedPlan(pd.DataFrame(budget_rows), trades, after, leftover, amount))
+    return results

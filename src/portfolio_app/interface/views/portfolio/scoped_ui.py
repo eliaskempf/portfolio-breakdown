@@ -14,7 +14,7 @@ from portfolio_app.interface.views.portfolio.rebalance_ui import render_rebalanc
 from portfolio_app.portfolio.rebalance_tables import allocation_table, category_budgets, position_labels
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import render_impact, render_summary, render_trades, show_table
 from portfolio_app.portfolio.rebalancing import fixed_cash, RebalanceError
-from portfolio_app.portfolio.scoped_rebalancing import portfolio_contribution, sleeve_positions
+from portfolio_app.portfolio.scoped_rebalancing import portfolio_contribution, portfolio_tradeoffs, sleeve_positions
 
 
 @dataclass(frozen=True)
@@ -198,13 +198,10 @@ def _render_contribution(valued, config, root, *, purchase_ids, accounts, direct
         st.session_state.pop('portfolio_contribution_result', None)
         st.session_state.pop('planning_comparison_error', None)
         try:
-            plans = []
-            for limit in (range(1, max_trades + 1) if fewer else [max_trades]):
-                try:
-                    plans.append(portfolio_contribution(valued, config, amount, max_trades=limit, **options))
-                except RebalanceError:
-                    if limit == max_trades:
-                        raise
+            if fewer:
+                plans = portfolio_tradeoffs(valued, config, amount, max_trades=max_trades, **options)
+            else:
+                plans = [portfolio_contribution(valued, config, amount, max_trades=max_trades, **options)]
             st.session_state['portfolio_contribution_result'] = (fingerprint, plans)
         except RebalanceError as exc:
             st.session_state['planning_comparison_error'] = (fingerprint, exc.with_traceback(None))

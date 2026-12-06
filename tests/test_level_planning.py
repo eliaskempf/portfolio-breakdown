@@ -463,3 +463,34 @@ def test_level_candidate_comparison_keeps_cent_amounts_without_display_tables(mo
     draft, issues = planner.distribute_ready(planner.empty)
     assert not issues
     assert draft.purchases() == {'a1': 14000, 'a2': 14000, 'b1': 6000, 'b2': 6000}
+
+
+@pytest.mark.parametrize('options', [{}, {'buy_all': True}, {'max_allocations': {'a1': .17}}])
+def test_complete_plan_comparison_shares_leaf_candidates_and_matches_each_limit(monkeypatch, options):
+    from portfolio_app.portfolio import scoped_rebalancing as scoped
+
+    rows, config = example()
+    rows['within_bucket_target'] = .5
+    rows['current_value_reporting'] = 100.
+    # The required position must fit its cap in the buy-all case.
+    settings = dict(eligible_ids=list(rows.position_id), minimum_purchase=25., **options)
+    expected = []
+    for limit in range(1, 5):
+        try:
+            expected.append(scoped.portfolio_contribution(rows, config, 400., max_trades=limit, **settings))
+        except RebalanceError:
+            assert options.get('buy_all') and limit < 4
+    calls = []
+    original = scoped.cash_candidates
+    def counted(problem, *args, **kwargs):
+        calls.append(tuple(problem.positions.position_id))
+        return original(problem, *args, **kwargs)
+    monkeypatch.setattr(scoped, 'cash_candidates', counted)
+    actual = scoped.portfolio_tradeoffs(rows, config, 400., max_trades=4, **settings)
+    assert len(calls) == len(set(calls)) == 2
+    assert len(actual) == len(expected)
+    for result, previous in zip(actual, expected):
+        pd.testing.assert_frame_equal(result.trades, previous.trades)
+        pd.testing.assert_frame_equal(result.budgets, previous.budgets)
+        pd.testing.assert_frame_equal(result.after, previous.after)
+        assert result.unallocated_cash == previous.unallocated_cash
