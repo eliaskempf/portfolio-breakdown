@@ -530,7 +530,9 @@ class LevelPlanner:
         floors = [(self.config.descendants(child), split.rules.floor(child))
                   for split in draft.splits.values() for kind, child in split.amounts
                   if kind == 'category' and split.rules.floor(child)]
-        width = 2*n + len(floors) + 1
+        flags = n+len(floors)
+        changes_start = n+flags
+        width = changes_start+n
         rows, lows, highs = [], [], []
         def constrain(row, low, high):
             rows.append(row)
@@ -547,7 +549,7 @@ class LevelPlanner:
 
         for i, size in enumerate(sizes):
             row = np.zeros(width)
-            row[i], row[-1] = 1, -1
+            row[i], row[changes_start+i] = 1, -1
             constrain(row, -np.inf, 0)
             row = row.copy()
             row[i] = -1
@@ -586,21 +588,23 @@ class LevelPlanner:
             row[flag] = floor
             constrain(row, -np.inf, reserved)
 
-        flags = n+len(floors)
-        lower = np.r_[sizes-maximum, [int(pid in self.required) for pid in ids], np.zeros(len(floors)+1)]
-        bounds = Bounds(lower, np.r_[max_cut, np.ones(flags), sizes.sum()])
-        objective = np.r_[np.ones(n), np.zeros(flags+1)]
+        lower = np.r_[sizes-maximum, [int(pid in self.required) for pid in ids], np.zeros(len(floors)+n)]
+        bounds = Bounds(lower, np.r_[max_cut, np.ones(flags), np.maximum(sizes, maximum)])
+        objective = np.r_[np.ones(n), np.zeros(flags+n)]
         def solve(cost):
             return milp(cost, integrality=np.ones(width), bounds=bounds,
                         constraints=LinearConstraint(np.array(rows), lows, highs),
                         options={'time_limit': 3., 'mip_rel_gap': 0.})
         result = solve(objective)
         if not result.success:
-            return draft  # A reviewed constraint can require a provisional draft.
+            for group in affected:
+                issues.setdefault(group, 'Review purchase caps and category minimums')
+            return draft  # pending() keeps this draft provisional.
         # Among equally funded solutions, stay as close as possible to the gap-based split.
         released = round(result.fun)
         constrain(objective, released, released)
-        closest = solve(np.r_[np.zeros(width-1), 1])
+        # A cent of avoidable displacement costs more than opening all possible new trades.
+        closest = solve(np.r_[np.zeros(n), sizes == 0, np.zeros(len(floors)), np.full(n, n+1)])
         if closest.success:
             result = closest
         splits = draft.splits.copy()
