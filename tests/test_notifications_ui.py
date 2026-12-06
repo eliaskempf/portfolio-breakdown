@@ -186,3 +186,28 @@ def test_mounted_portfolio_inputs_expire_from_the_original_capture(tmp_path, mon
     assert sources.current()
     now[0] = 60.
     assert not sources.current()
+
+
+def test_mounted_view_reuses_loaded_fund_revision_then_checks_changes(tmp_path, monkeypatch):
+    from portfolio_app.interface.shared import overview_navigation as nav, input_cache
+    from test_contribution_fund_revisions import first_disclosure
+
+    directory = tmp_path / 'etfs'
+    directory.mkdir()
+    fund = first_disclosure(directory)
+    scans = []
+    original = input_cache.fund_sources
+    def counted(directory):
+        scans.append(directory)
+        return original(directory)
+    monkeypatch.setattr(nav, 'fund_sources', counted)
+    monkeypatch.setattr(input_cache, 'fund_sources', counted)
+    view = nav.ViewSources(tmp_path, defer_funds=True)
+    inputs = input_cache.load_inputs(tmp_path)
+    assert len(inputs.funds) == 1
+    view.fund_revision = input_cache.loaded_fund_sources()
+    assert scans == [tmp_path]
+    assert view.current()
+    with fund.manifest_path.open('a') as handle:
+        handle.write('\n# Edited synthetic disclosure\n')
+    assert not view.current()

@@ -11,23 +11,24 @@ from portfolio_app.workspace.display_preferences import FILE as DISPLAY_FILE, lo
 
 
 def source_stamp(directory):
-    """Cheap identity checks for workspace documents and the ETF inputs the app reads."""
+    """Identity checks for workspace documents and display preferences."""
     # A mode click saves display preferences. Only other display settings can
     # invalidate the mounted screen. Private caches/backups can be arbitrarily large.
     documents = tuple(file_stamp(path) for path in sorted(directory.glob('*'))
                       if path.suffix in {'.csv', '.json', '.yaml'} and path.name not in (DISPLAY_FILE, MONITORING_FILE))
     prefs = load_preferences(directory)
-    return (date.today(), documents, fund_sources(directory), prefs.week_start, prefs.allocation_view,
+    return (date.today(), documents, prefs.week_start, prefs.allocation_view,
             file_stamp(directory / '.cache' / 'purchase-fx'))
 
 
 class ViewSources:
     """Check the source documents behind a mounted portfolio view, including external edits."""
 
-    def __init__(self, directory):
+    def __init__(self, directory, *, defer_funds=False):
         self.prepared_at = monotonic()
         self.directory = directory
         self.inputs = source_stamp(directory)
+        self.fund_revision = None if defer_funds else fund_sources(directory)
         self.monitoring_revision = monitoring_snapshot(directory)[1]
 
     def notices_recorded(self, previous, published):
@@ -36,6 +37,7 @@ class ViewSources:
 
     def current(self):
         return (monotonic() - self.prepared_at < 60 and source_stamp(self.directory) == self.inputs
+                and fund_sources(self.directory) == self.fund_revision
                 and monitoring_snapshot(self.directory)[1] == self.monitoring_revision)
 
 

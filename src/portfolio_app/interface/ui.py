@@ -75,7 +75,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     view_sources = None
     if st.session_state.get('main_tabs', 'Overview') in ('Overview', 'Exposure', 'Rebalance') and not tour_active():
         try:
-            view_sources = ViewSources(data_dir)
+            view_sources = ViewSources(data_dir, defer_funds=True)
         except (DataError, OSError):
             pass  # Normal workspace loading owns recovery and validation messages.
     from portfolio_app.interface.shared.calendar_ui import configure_calendar
@@ -182,6 +182,8 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         inputs = load_inputs(data_dir)
         snapshot, allocation, classifications, funds = inputs
         fund_revision = loaded_fund_sources()
+        if view_sources is not None:
+            view_sources.fund_revision = fund_revision
         if snapshot.holdings.attrs.get('history_journal_revision') != leverage_context.journal_revision:
             st.rerun()
         holdings = snapshot.holdings
