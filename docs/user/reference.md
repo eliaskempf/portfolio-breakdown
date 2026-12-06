@@ -111,11 +111,11 @@ been entered. With no targets, the option simply hides empty positions.
 
 ### Planning contracts
 
-The default strategic **Rebalance → Plan → Portfolio contribution** allocates
+The default strategic **Rebalance → Plan** with **Invest in → Whole portfolio** allocates
 a contribution across categories and then positions. It defaults to allowing
 skipped positions, with a minimum purchase of 25 in the reporting currency.
-Choose **Within a category** to access the following three modes. Legacy
-portfolios show these modes directly for the whole portfolio:
+For a category destination, **Rebalance holdings** offers the first two modes.
+Legacy whole portfolios also offer the third mode:
 
 - **Fewest trades (buys and sells)** reaches every target range with no new money,
   minimizing changed position/account rows first and total turnover second.
@@ -200,7 +200,7 @@ Within-category rebalancing requires each Member targets partition—child
 categories and direct investments—to total 100%. Flexible categories constrain
 only their combined value; legacy planning requires whole-portfolio targets totaling 100%. Both
 require complete valuations in their scope and use final weights including the
-contribution. Portfolio contributions also require complete category targets.
+contribution. A contribution keeps its remaining budget at the first incomplete split.
 Overview filters,
 label selections and ETF display groups do not alter the tradable positions.
 **Only buy existing positions** forbids buying zero-share account rows while retaining

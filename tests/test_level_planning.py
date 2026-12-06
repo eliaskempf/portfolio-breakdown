@@ -140,19 +140,19 @@ def test_distribute_ready_shares_slots_and_keeps_reviewed_buys():
     assert unchanged.purchases() == {'b1': 40000} and 'a' in issues
 
 
-def test_reserved_cap_and_actual_holdings_cap_with_unused_money():
+def test_local_cap_uses_actual_capital_with_unused_money():
     rows, config = example()
     rows = rows.iloc[:2].copy()
     rows['current_value_reporting'] = [0.,100.]
     opts = dict(eligible_ids=['a1'], minimum_purchase=.01, max_allocations={'a1': .25}, cap_scope='bucket')
-    for invest, expected in ((False, 5000), (True, 3333)):
+    for invest in (False, True):
         planner = LevelPlanner(rows, config, 'a', 100., investment_preview=invest, **opts)
         draft = planner.distribute(planner.empty, 'a', LevelRules())
-        assert draft.purchases() == {'a1': expected}
+        assert draft.purchases() == {'a1': 3333}
         assert not planner.pending(draft)
 
 
-@pytest.mark.parametrize(('basis', 'expected'), [('bucket', 5000), ('portfolio', 10000)])
+@pytest.mark.parametrize(('basis', 'expected'), [('bucket', 3333), ('portfolio', 10000)])
 def test_flexible_leaf_uses_the_selected_cap_basis(basis, expected):
     rows, cfg = example()
     rows.loc[:1, 'current_value_reporting'] = [0.,100.]
@@ -161,6 +161,41 @@ def test_flexible_leaf_uses_the_selected_cap_basis(basis, expected):
                            max_allocations={'a1': .25}, cap_scope=basis)
     draft = planner.distribute(planner.empty, 'a', LevelRules())
     assert draft.purchases() == {'a1': expected}
+
+
+@pytest.mark.parametrize(('funding','cents'), [(None, 3333), ('a2', 2500)])
+def test_mixed_parent_caps_direct_buy_on_executed_subtree(funding, cents):
+    rows, cfg = example()
+    cfg = Allocation((replace(cfg.buckets[0], target=1.),
+                      replace(cfg.buckets[1], parent='a', target=0.)))
+    rows['current_value_reporting'] = [0.,100.,0.,0.]
+    rows['within_bucket_target'] = [1.,float('nan'),.5,.5]
+    rows['fixed_cash'] = [False,True,False,False]
+    planner = LevelPlanner(rows, cfg, 'a', 100., eligible_ids=['a1'], minimum_purchase=.01,
+                           max_allocations={'a1':.25}, cap_scope='bucket', funding=funding)
+    draft, _ = planner.distribute_ready(planner.empty)
+    assert draft.purchases() == {'a1':cents}
+    assert not planner.pending(draft)
+    assert sum(value for _, _, value in draft.breakdown()) == 10000
+    recalculated = planner.distribute(draft, 'a', LevelRules())
+    updated, _ = planner.distribute_ready(recalculated, reviewed={})
+    assert updated.purchases() == draft.purchases()
+    assert not planner.pending(updated)
+
+
+def test_mixed_parent_reallocates_cap_excess_to_eligible_direct_peer():
+    rows, cfg = example()
+    cfg = Allocation((replace(cfg.buckets[0], target=1.),
+                      replace(cfg.buckets[1], parent='a', target=0.)))
+    rows['bucket_id'] = ['a','a','a','b']
+    rows['current_value_reporting'] = [0.,100.,0.,0.]
+    rows['within_bucket_target'] = [.5,float('nan'),.5,1.]
+    rows['fixed_cash'] = [False,True,False,False]
+    planner = LevelPlanner(rows, cfg, 'a', 100., eligible_ids=['a1','b1'], minimum_purchase=.01,
+                           max_allocations={'a1':.25}, cap_scope='bucket', funding='a2')
+    draft, _ = planner.distribute_ready(planner.empty)
+    assert draft.purchases() == {'a1':2500, 'b1':7500}
+    assert not planner.pending(draft)
 
 
 def test_route_limits_match_independent_cent_enumeration():

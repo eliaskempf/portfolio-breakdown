@@ -99,8 +99,15 @@ class LevelPlanner:
         self.rows = bucket_positions(valued, config, root)
         self.portfolio = valued if portfolio is None else portfolio
         self.purchase_ids = purchase_ids
-        self.investment_preview = investment_preview
         self.relative = relative
+        if not root and purchase_ids is not None:
+            unassigned_overlay = self.rows.bucket_id.eq('') & ~self.rows.position_id.isin(purchase_ids)
+            self.rows = self.rows.loc[~unassigned_overlay]
+        self.covered = covered_members(self.rows, purchase_ids)
+        # Use the actual-capital solver when its coverage, funding or cap equations matter.
+        self.investment_preview = (investment_preview or funding is not None or relative
+                                   or (bool(max_allocations) and cap_scope == 'bucket')
+                                   or not self.covered.all())
         if self.rows.position_id.duplicated().any() or not set(self.rows.bucket_id) <= config.descendants():
             raise RebalanceError('Assign each source position to one saved category before planning.')
         values = self.rows.current_value_reporting
@@ -145,7 +152,7 @@ class LevelPlanner:
         self.owner = self.rows.set_index('position_id').bucket_id.to_dict()
         self.direct = {key: group for key, group in self.rows.groupby('bucket_id', sort=False)}
         self.values = values.groupby(self.rows.bucket_id).sum().to_dict()
-        self.covered = covered_members(self.rows, purchase_ids)
+
         self.required_count = {key: len(self.required.intersection(group.position_id)) for key, group in self.direct.items()}
         self.buyable_count = {key: len(self.eligible.intersection(group.position_id)) for key, group in self.direct.items()}
         # Aggregate over the tree once. Categories without holdings retain their identity.
@@ -190,8 +197,7 @@ class LevelPlanner:
             entries.append(Destination('category', child.id, child.name, current, child.target,
                                        self._margin(self.macro_margin, child.target), minimum,
                                        0 if child.id in draft.exclusions.get(parent, ()) else budget, bool(required or held)))
-        # A category reservation gives an upper bound on final capital. Invest checks
-        # the actual cap again once branch purchases and the funding debit are known.
+        # A reservation bounds possible capital. Final caps use executed subtree purchases and funding.
         denominator = self.portfolio_final if self.cap_scope == 'portfolio' else self.values[parent] + budget/100
         direct = self.direct.get(parent, self.rows.iloc[:0])
         direct = direct.loc[self.covered.loc[direct.index]]
@@ -346,8 +352,9 @@ class LevelPlanner:
             return balanced_cash_tradeoffs(problem, budget/100, eligible_position_ids=ids, **options)
         return [plan]
 
-    def distribute_ready(self, draft):
+    def distribute_ready(self, draft, *, reviewed=None):
         """Keep reviewed splits pinned; compare newly funded leaves under one trade limit."""
+        reviewed = draft.purchases() if reviewed is None else reviewed
         issues = {}
         todo = deque(draft.budgets())
         leaves = []
@@ -484,7 +491,133 @@ class LevelPlanner:
                     issues[key] = error.with_traceback(None)
             elif budgets[key]:
                 issues.setdefault(key, 'No purchases under the remaining budget, minimums and trade limit.')
+        if self.cap_scope == 'bucket' and self.caps:
+            draft = self._fit_actual_caps(draft, reviewed, issues)
         return draft, issues
+
+    def _fit_actual_caps(self, draft, reviewed, issues):
+        """Refit automatic direct orders to actual caps after child spending is known."""
+        from scipy.optimize import Bounds, LinearConstraint, milp
+
+        buys = draft.purchases()
+        capped = buys.keys() & self.caps.keys()
+        if not capped:
+            return draft
+        after = self.after(draft)
+        values = after.set_index('position_id').current_value_reporting
+        owners = {self.owner[pid]: self.config.descendants(self.owner[pid]) for pid in capped}
+        totals = {group: after.loc[after.bucket_id.isin(subtree), 'current_value_reporting'].sum(skipna=False)
+                  for group, subtree in owners.items()}
+        affected = {self.owner[pid] for pid in capped if buys[pid] > reviewed.get(pid, 0)
+                    and values[pid] > self.caps[pid]*totals[self.owner[pid]] + 1e-7}
+        if not affected:
+            return draft
+        # A funded child keeps its reservation. Within a corrected split, an
+        # eligible direct sibling can absorb the cents released by a capped buy.
+        targets = self.rows.set_index('position_id').within_bucket_target
+        alternatives = sorted(pid for pid in self.eligible - buys.keys()
+                              if self.owner[pid] in affected and targets[pid] > 0)
+        ids = [*buys, *alternatives]
+        n = len(ids)
+        sizes = np.array([buys.get(pid, 0) for pid in ids], dtype=float)
+        groups = np.array([self.owner[pid] for pid in ids])
+        direct_budgets = {group: sizes[groups == group].sum() for group in affected}
+        maximum = np.array([direct_budgets.get(self.owner[pid], size) for pid, size in zip(ids, sizes)])
+        # A positive change releases money, a negative change adds to an order.
+        max_cut = np.array([max(0, size - reviewed.get(pid, 0)) if self.owner[pid] in affected else 0
+                            for pid, size in zip(ids, sizes)])
+        capped = set(ids) & self.caps.keys()
+        floors = [(self.config.descendants(child), split.rules.floor(child))
+                  for split in draft.splits.values() for kind, child in split.amounts
+                  if kind == 'category' and split.rules.floor(child)]
+        width = 2*n + len(floors) + 1
+        rows, lows, highs = [], [], []
+        def constrain(row, low, high):
+            rows.append(row)
+            lows.append(low)
+            highs.append(high)
+
+        for group in affected:
+            row = np.zeros(width)
+            row[:n] = groups == group
+            constrain(row, 0, np.inf)
+        row = np.zeros(width)
+        row[n:2*n] = 1
+        constrain(row, 0, self.trade_limit)
+
+        for i, size in enumerate(sizes):
+            row = np.zeros(width)
+            row[i], row[-1] = 1, -1
+            constrain(row, -np.inf, 0)
+            row = row.copy()
+            row[i] = -1
+            constrain(row, -np.inf, 0)
+            row = np.zeros(width)
+            row[i], row[n+i] = 1, maximum[i]
+            constrain(row, size, np.inf)  # Dropped order releases its full amount.
+            row = row.copy()
+            row[n+i] = self.minimum
+            constrain(row, -np.inf, size)  # Kept order still meets the purchase minimum.
+        for i, pid in enumerate(ids):
+            if pid not in capped:
+                continue
+            group, cap = self.owner[pid], self.caps[pid]
+            subtree = owners[group]
+            payer_inside = self.owner.get(self.funding) in subtree
+            change = np.array([int(payer_inside) - int(self.owner[k] in subtree) for k in ids])
+            row = np.zeros(width)
+            # final holding - cut <= cap * (final category + net change from cuts)
+            row[:n] = -cap*change
+            row[i] -= 1
+            excess = 100*(values[pid] - cap*totals[group])
+            relax = max(0., excess) + 2*sizes.sum() + 1
+            row[n+i] = relax
+            constrain(row, -np.inf, relax-excess)
+
+        for j, (subtree, floor) in enumerate(floors):
+            mask = np.array([self.owner[k] in subtree for k in ids])
+            reserved = sizes[mask].sum()
+            row = np.zeros(width)
+            row[:n] = mask
+            flag = 2*n+j
+            row[flag] = reserved
+            constrain(row, reserved, np.inf)
+            row = row.copy()
+            row[flag] = floor
+            constrain(row, -np.inf, reserved)
+
+        flags = n+len(floors)
+        lower = np.r_[sizes-maximum, [int(pid in self.required) for pid in ids], np.zeros(len(floors)+1)]
+        bounds = Bounds(lower, np.r_[max_cut, np.ones(flags), sizes.sum()])
+        objective = np.r_[np.ones(n), np.zeros(flags+1)]
+        def solve(cost):
+            return milp(cost, integrality=np.ones(width), bounds=bounds,
+                        constraints=LinearConstraint(np.array(rows), lows, highs),
+                        options={'time_limit': 3., 'mip_rel_gap': 0.})
+        result = solve(objective)
+        if not result.success:
+            return draft  # A reviewed constraint can require a provisional draft.
+        # Among equally funded solutions, stay as close as possible to the gap-based split.
+        released = round(result.fun)
+        constrain(objective, released, released)
+        closest = solve(np.r_[np.zeros(width-1), 1])
+        if closest.success:
+            result = closest
+        splits = draft.splits.copy()
+        for pid, cut in zip(ids, np.rint(result.x[:n]).astype(int)):
+            if not cut:
+                continue
+            group = self.owner[pid]
+            split = splits[group]
+            amounts = split.amounts.copy()
+            remaining = buys.get(pid, 0) - int(cut)
+            if remaining:
+                amounts['position', pid] = remaining
+            else:
+                amounts.pop(('position', pid))
+            splits[group] = replace(split, amounts=amounts)
+            issues.setdefault(group, 'Final category cap')
+        return replace(draft, splits=splits)
 
     def pending(self, draft):
         """Explain minimums that still need purchases before the draft is actionable."""

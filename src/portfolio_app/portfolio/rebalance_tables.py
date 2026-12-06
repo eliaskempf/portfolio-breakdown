@@ -87,7 +87,7 @@ def portfolio_impact(before, after, config, *, extra_cash=0., parent=''):
         planned_pct = planned / planned_total * 100 if planned_total > 0 else float('nan')
         target_pct = target * 100 if target is not None else float('nan')
         rows.append({'Category': name, 'Current %': current_pct, 'After %': planned_pct,
-                     'Target %': target_pct, 'Gap (pp)': planned_pct - target_pct})
+                     'Target %': target_pct, 'Current gap (pp)': current_pct - target_pct, 'Gap (pp)': planned_pct - target_pct})
 
     def value(frame, mask):
         values = frame.loc[mask, 'current_value_reporting']
@@ -107,4 +107,4 @@ def portfolio_impact(before, after, config, *, extra_cash=0., parent=''):
             append('Unassigned', value(before, before.bucket_id.eq('')), value(after, after.bucket_id.eq('')), None)
         if extra_cash:
             append('Unallocated contribution', 0., extra_cash, None)
-    return pd.DataFrame(rows, columns=['Category', 'Current %', 'After %', 'Target %', 'Gap (pp)'])
+    return pd.DataFrame(rows, columns=['Category', 'Current %', 'After %', 'Target %', 'Current gap (pp)', 'Gap (pp)'])

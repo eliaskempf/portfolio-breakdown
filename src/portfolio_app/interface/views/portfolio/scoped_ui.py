@@ -8,7 +8,7 @@ import streamlit as st
 
 from portfolio_app.interface.shared.view_state import persistent_editor
 from portfolio_app.portfolio.strategic import category_labels
-from portfolio_app.interface.shared.planning_ui import cash_plan_summary, PLANNING_HELP, planning_positions, restriction_summary, show_plan_error
+from portfolio_app.interface.shared.planning_ui import PLANNING_HELP, planning_positions, restriction_summary, show_plan_error
 from portfolio_app.interface.views.portfolio.rebalance_ui import render_rebalancing
 from portfolio_app.portfolio.rebalance_tables import allocation_table, category_budgets, position_labels
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import render_impact, render_summary, render_trades, show_table
@@ -16,30 +16,26 @@ from portfolio_app.portfolio.rebalancing import fixed_cash, RebalanceError
 from portfolio_app.portfolio.scoped_rebalancing import portfolio_contribution, sleeve_positions
 
 
-def render_scoped_rebalancing(valued, config):
-    if st.session_state.get('planning_scope') == 'Within a bucket':
-        st.session_state['planning_scope'] = 'Within a category'
-    workflow = st.segmented_control('Planning scope', help='Choose the part of the portfolio whose targets the plan should address.', key='planning_scope',
-        options=['Portfolio contribution', 'Within a category'], required=True, default='Portfolio contribution') or 'Portfolio contribution'
+def contribution_destination(config):
+    names = {'': 'Whole portfolio', **category_labels(config)}
+    if 'planning_destination' not in st.session_state and st.session_state.get('planning_scope') in ('Within a bucket', 'Within a category'):
+        st.session_state['planning_destination'] = st.session_state.get('planning_bucket', '')
+    if st.session_state.get('planning_destination', '') not in names:
+        st.session_state['planning_destination'] = ''
+    return st.selectbox('Invest in', ['', *sorted(config.descendants(), key=names.get)],
+                        format_func=names.get, key='planning_destination')
+
+
+def render_scoped_rebalancing(valued, config, selected, *, purchases, accounts):
     if valued is None or valued.empty:
         st.info('Load positions before planning.')
         return
-    total = float(valued.current_value_reporting.sum()) if valued.current_value_reporting.notna().all() else None
-    if workflow == 'Within a category':
+    objective = st.pills('Objective', ['Contribution', 'Rebalance holdings'], default='Contribution',
+                         key='planning_objective', required=True, label_visibility='collapsed') if selected else 'Contribution'
+    if objective == 'Rebalance holdings':
+        valued = purchases
         names = category_labels(config)
-        leaves = sorted(config.descendants(), key=names.get)
-        if not leaves:
-            st.info('This portfolio has no planning categories.')
-            st.button('Set up categories', on_click=st.session_state.update,
-                      kwargs={'rebalance_tabs': 'Targets', 'exposure_target_mode': 'Category targets'})
-            return
-        if st.session_state.get('planning_bucket') not in leaves:
-            st.session_state['planning_bucket'] = leaves[0]
-        selected = st.selectbox('Planning category', help='Category within which purchases and target deviations are calculated.', key='planning_bucket', options=leaves, format_func=names.get)
-        if st.toggle('Plan by level', key='planning_category_by_level',
-                     help='Reserve an outside contribution here, then choose which branches to distribute.'):
-            _render_contribution(valued, config, selected, by_level=True)
-            return
+        total = valued.current_value_reporting.sum() if valued.current_value_reporting.notna().all() else None
         from portfolio_app.portfolio.category_rebalancing import needs_category_planner
         if needs_category_planner(config, valued, selected):
             from portfolio_app.interface.views.portfolio.category_plan_ui import render_category_plan
@@ -59,25 +55,29 @@ def render_scoped_rebalancing(valued, config):
         except RebalanceError as exc:
             st.info(str(exc))
         return
-    _render_contribution(valued, config, '', by_level=True)
+    _render_contribution(valued, config, selected, purchase_ids=tuple(purchases.position_id), accounts=accounts)
 
 
-def _render_contribution(valued, config, root, *, by_level):
+def _render_contribution(valued, config, root, *, purchase_ids, accounts):
     from portfolio_app.portfolio.strategic import bucket_positions
     portfolio = valued
     valued = bucket_positions(valued, config, root) if root else valued
-    if cash_plan_summary(valued, portfolio_value=portfolio.current_value_reporting.sum(skipna=False)):
-        return
+    by_level = True
     amount_col, options_col = st.columns([3, 1], vertical_alignment='bottom')
     amount = amount_col.number_input(money_label('Contribution'), help='Additional money available for purchases within the chosen planning scope.', key='planning_amount', min_value=.01, value=500., step=50.)
+    funding_control = st.empty() if accounts else None
+    source = st.session_state.get('planning_funding') if accounts else None
+    if source and source not in accounts:
+        st.session_state.pop('planning_funding', None)
+        source = None
     original = valued
     with options_col.popover('Options', help='Configure eligible positions, purchase limits and contribution constraints.', width='stretch'):
-        if not root:
+        if not root and not source and valued.position_id.isin(purchase_ids).all():
             by_level = not st.toggle('Compare complete plans', key='planning_complete_tree',
                                      help='Use the complete-tree planner to compare trade counts. All funded splits need targets or priorities.')
         st.markdown('**Positions**')
-        valued = planning_positions(valued, config)
-        labels = position_labels(valued.loc[~fixed_cash(valued)], config)
+        valued = planning_positions(valued, config, purchase_ids=purchase_ids)
+        labels = position_labels(valued.loc[~fixed_cash(valued) & valued.position_id.isin(purchase_ids)], config)
         identity = sha256(repr(tuple(labels)).encode()).hexdigest()[:12]
         ids = st.multiselect('Positions eligible for buying', help='Limit purchase suggestions to these positions.', key=f'planning_eligible_{identity}',
                             options=list(labels), default=list(labels), format_func=labels.get)
@@ -91,26 +91,34 @@ def _render_contribution(valued, config, root, *, by_level):
                          min_value=1, max_value=max(1, len(valued)), value=max(1, len(valued))))
         fewer = not by_level and st.toggle('Compare fewer trades', key='planning_fewer')
         st.markdown('**Tolerances & caps**')
-        macro_tolerance = st.number_input('Category tolerance (pp of parent)', key='planning_macro_tolerance', min_value=0., max_value=100., value=.5,
-            help='A 10% target with 0.5 percentage points of tolerance has a 9.5–10.5% range.')
-        position_tolerance = st.number_input('Position tolerance (pp of category)', help='Allowed deviation from a position target, measured in percentage points of its category.', key='planning_position_tolerance', min_value=0., max_value=100., value=.5)
+        relative = by_level and st.selectbox('Tolerance type', ['Percentage points', 'Relative to target'], key='planning_tolerance_type') == 'Relative to target'
+        unit = '% of target' if relative else 'pp of parent'
+        macro_tolerance = st.number_input(f'Category tolerance ({unit})', key=f'planning_macro_tolerance_{relative}', min_value=0., max_value=100., value=5. if relative else .5,
+            help='Percentage of the target weight.' if relative else 'Allowed deviation in percentage points.')
+        position_tolerance = st.number_input(f'Position tolerance ({unit})', help='Percentage of the target weight.' if relative else 'Allowed deviation in percentage points.', key=f'planning_position_tolerance_{relative}', min_value=0., max_value=100., value=5. if relative else .5)
         caps, cap_scope = {}, 'portfolio'
         if st.toggle('Temporary allocation caps', key='planning_caps_enabled'):
             cap_scope = st.selectbox('Cap denominator', help='Choose the total against which contribution caps are measured.', key='planning_cap_scope', options=['portfolio', 'bucket'],
-                                     format_func=lambda value: '% of portfolio' if value == 'portfolio' else '% of category including reserved budget')
+                                     format_func=lambda value: '% of portfolio' if value == 'portfolio' else '% of final category capital')
             rows = pd.DataFrame({'position_id': ids, 'Position': [labels[k] for k in ids], 'Maximum %': [float('nan')] * len(ids)})
             edited = persistent_editor(rows, disabled=['position_id', 'Position'], hide_index=True, height='content',
                 key='portfolio_caps_' + sha256(repr((identity, ids)).encode()).hexdigest(),
                 column_config={'position_id': None, 'Maximum %': st.column_config.NumberColumn(min_value=0., max_value=100.,
-                    help='Blank means no cap. Uses final value including unallocated contribution. Limits are temporary.')})
+                    help='Blank means no cap. Category caps use capital after proposed purchases.')})
             caps = {r.position_id: r['Maximum %'] / 100 for _, r in edited.iterrows() if pd.notna(r['Maximum %'])}
+    funding_needed = bool(accounts and caps and cap_scope == 'portfolio')
+    if accounts:
+        funding_labels = {'': 'Outside contribution', **{pid: f'{account.name} · {account.denomination}' for pid, account in accounts.items()}}
+        source = funding_control.selectbox('Funding source', list(funding_labels), format_func=funding_labels.get, key='planning_funding',
+                                           index=None, placeholder='Choose funding' if funding_needed else 'Outside contribution')
+    missing_funding = funding_needed and source is None
     restriction_summary(no_new=no_new, caps=caps, selected=len(ids) if len(ids) < len(labels) else None,
                         maximum=max_trades if max_trades < len(ids) else None)
-    if valued.empty:
+    if valued.empty and not by_level:
         st.info('No eligible positions. Review targets and empty-position settings.')
         return
     fields = [c for c in ('position_id', 'id', 'name', 'ticker', 'account', 'portfolio', 'shares', 'fixed_cash', 'current_value_reporting', 'target_allocation', 'bucket_id', 'within_bucket_target') if c in valued]
-    fingerprint = sha256((valued[fields].to_json(double_precision=15) + repr((config, root, amount, ids, buy_all, minimum, no_new, max_trades, macro_tolerance, position_tolerance, caps, cap_scope, fewer,
+    fingerprint = sha256((valued[fields].to_json(double_precision=15) + repr((config, root, amount, ids, buy_all, minimum, no_new, max_trades, macro_tolerance, position_tolerance, caps, cap_scope, fewer, relative, purchase_ids, source or None,
                                                          portfolio.current_value_reporting.sum(skipna=False),
                                                          st.session_state.get('ignore_empty_positions')))).encode()).hexdigest()
     options = dict(eligible_ids=ids, minimum_purchase=minimum, buy_all=buy_all, no_new_positions=no_new,
@@ -118,12 +126,12 @@ def _render_contribution(valued, config, root, *, by_level):
                    max_allocations=caps, cap_scope=cap_scope)
     if by_level:
         from portfolio_app.interface.views.portfolio.level_plan_ui import render_level_plan
-        render_level_plan(valued, config, root, amount, dict(options, max_trades=max_trades),
-                          signature=fingerprint, portfolio=portfolio)
+        render_level_plan(valued, config, root, amount, dict(options, max_trades=max_trades, purchase_ids=purchase_ids, funding=source or None, relative=relative),
+                          signature=fingerprint, portfolio=portfolio, missing_funding=missing_funding)
         return
     from portfolio_app.interface.views.onboarding.tour import demo_plan_requested
     tour_result = demo_plan_requested()
-    calculate = st.button('Calculate plan', help=PLANNING_HELP, key='planning_calculate', type='primary')
+    calculate = st.button('Calculate plan', help=PLANNING_HELP, key='planning_calculate', type='primary', disabled=missing_funding)
     if calculate or (tour_result and st.session_state.get('portfolio_contribution_result', (None,))[0] != fingerprint):
         st.session_state.pop('portfolio_contribution_result', None)
         try:
@@ -154,13 +162,16 @@ def _render_contribution(valued, config, root, *, by_level):
         table = allocation_table(positions, plan.trades, new_money=amount, config=config)
         st.markdown('**Full allocation**')
         show_table(table.sort_values('After', ascending=False, kind='stable'))
-        st.markdown('**Category budgets**')
-        show_table(category_budgets(plan.budgets, plan.trades, original, config))
+        if not plan.budgets.empty:
+            st.markdown('**Category budgets**')
+            show_table(category_budgets(plan.budgets, plan.trades, original, config))
         for note in plan.priority_notes:
             st.caption(note)
     with results:
         render_summary(table, amount, plan.unallocated_cash)
         render_trades(table)
-        after = original.copy()
+        before = original.copy()
+        before['within_bucket_target'] = before.position_id.map(valued.set_index('position_id').within_bucket_target)
+        after = before.copy()
         after['current_value_reporting'] += after.position_id.map(plan.trades.set_index('position_id')['Trade']).fillna(0.)
-        render_impact(original, after, config, cash=plan.unallocated_cash, key='planning_impact_parent')
+        render_impact(before, after, config, cash=plan.unallocated_cash, key='planning_impact_parent')

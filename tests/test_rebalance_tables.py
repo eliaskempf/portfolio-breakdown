@@ -60,6 +60,10 @@ def test_impact_only_siblings_keeps_planned_capacity_and_cash(positions, config)
     assert set(impact.index) == {'Growth', 'Reserve', 'Future', 'Unallocated contribution'}
     assert impact['After %'].sum() == pytest.approx(100)
     assert impact.loc['Growth', 'After %'] == pytest.approx(230 / 300 * 100)
+    for name in ('Growth', 'Reserve'):
+        assert impact.loc[name, 'Current gap (pp)'] == pytest.approx(impact.loc[name, 'Current %'] - impact.loc[name, 'Target %'])
+        assert impact.loc[name, 'Gap (pp)'] == pytest.approx(impact.loc[name, 'After %'] - impact.loc[name, 'Target %'])
+    assert pd.isna(impact.loc['Unallocated contribution', 'Current gap (pp)'])
     children = portfolio_impact(positions, after, config, extra_cash=20, parent='root')
     assert children.Category.tolist() == ['Left', 'Right']
     assert children['After %'].sum() == pytest.approx(100)

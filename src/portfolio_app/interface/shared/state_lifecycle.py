@@ -26,7 +26,9 @@ def scalar(value):
 
 def trigger(key):
     if key.startswith(('planning_level_', 'planning_invest_level_')) and key.endswith((
-            '_apply', '_calculate', '_review', '_clear', '_skip_cash', '_skip_move', '_undo_skip')):
+            '_apply', '_calculate', '_review', '_clear', '_skip_cash', '_skip_move', '_undo_skip', '_preview', '_details', '_edit')):
+        return True
+    if key.endswith('_preview') and key.startswith(('rebalance_', 'planning_impact')):
         return True
     return key in {'planning_calculate', 'rebalance_calculate', 'planning_invest_calculate', 'rebalance_category_calculate', 'strategic_invest_category'} or key.startswith('strategic_crumb_') or key.endswith(('_refresh', '_risk_calculate'))
 
@@ -42,10 +44,6 @@ def planning_mounted(key, state):
     view = state.get('rebalance_tabs', 'Plan')
     if key == 'rebalance_tabs':
         return True
-    if key.startswith('planning_invest_'):
-        return view == 'Invest in a category'
-    if key.startswith('rebalance_category_') or key == 'ignore_empty_positions':
-        return view in ('Plan', 'Invest in a category')
     return view == 'Plan'
 
 

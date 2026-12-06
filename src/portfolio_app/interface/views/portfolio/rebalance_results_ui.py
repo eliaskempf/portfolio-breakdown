@@ -2,6 +2,9 @@
 
 from portfolio_app.interface.shared.currency_display import money_format, money, currency_symbol
 from portfolio_app.interface.shared.ui_help import column_help
+from html import escape
+
+import pandas as pd
 import streamlit as st
 
 from portfolio_app.interface.shared.number_format import change_columns
@@ -57,12 +60,61 @@ def render_trades(table):
 
 
 def render_impact(before, after, allocation, *, cash=0., key):
-    with st.expander('Portfolio impact'):
-        names = {'': 'Portfolio', **category_labels(allocation)}
-        parents = ['', *[b.id for b in allocation.buckets if allocation.children(b.id)]]
-        if st.session_state.get(key, '') not in parents:
-            st.session_state[key] = ''
-        parent = st.selectbox('Compare categories within', parents, help='Choose the parent whose child-category allocations should be compared.', format_func=names.get, key=key)
-        if cash and not parent:
-            st.caption(f'Unallocated cash included · {money(cash)}')
-        show_table(portfolio_impact(before, after, allocation, extra_cash=cash, parent=parent), scope=names[parent])
+    if st.button('View impact', key=key+'_preview'):
+        impact_dialog(before, after, allocation, cash=cash, key=key)
+
+
+@st.dialog('Portfolio impact', width='large')
+def impact_dialog(before, after, allocation, *, cash, key, purchase_ids=None, funding=None):
+    names = {'': 'Whole portfolio', **category_labels(allocation)}
+    parent = st.selectbox('Share of', list(names), format_func=names.get, key=key+'_scope')
+    if parent and purchase_ids is not None:
+        from portfolio_app.portfolio.category_rebalancing import covered_members
+        covered = covered_members(before, purchase_ids) | before.bucket_id.ne(parent)
+        if not covered.all():
+            st.caption('Share of holdings covered by targets')
+            after = after.loc[after.position_id.isin(before.loc[covered, 'position_id'])]
+            before = before.loc[covered]
+    if funding:
+        payer = before.loc[before.position_id.eq(funding), 'name']
+        if not payer.empty:
+            st.caption('Funding · ' + str(payer.iloc[0]))
+    elif purchase_ids is not None:
+        st.caption('Outside contribution')
+    if not parent:
+        st.metric('Planned portfolio capital', money(after.current_value_reporting.sum(skipna=False) + cash, missing='Unknown'))
+    frame = portfolio_impact(before, after, allocation, extra_cash=cash, parent=parent)
+
+    def number(value, suffix='', signed=False):
+        if pd.isna(value):
+            return '—'
+        rounded = round(value, 2) or 0.
+        text = f'{rounded:+.2f}' if signed and rounded else f'{rounded:.2f}'
+        return text.rstrip('0').rstrip('.') + suffix
+
+    def change(current, planned, suffix='', signed=False):
+        if pd.isna(current) and pd.isna(planned):
+            return '—'
+        return (f'<span class="impact-pair"><span><span class="impact-sr">Current </span>{number(current, suffix, signed)}</span>'
+                f' <span aria-hidden="true">→</span> <strong><span class="impact-sr">Planned </span>'
+                f'{number(planned, suffix, signed)}</strong></span>')
+
+    rows = []
+    for name, current, planned, target, previous_gap, planned_gap in frame.itertuples(index=False, name=None):
+        if current == planned == 0 and (pd.isna(target) or target == 0):
+            continue
+        rows.append(f'<tr><th scope="row">{escape(str(name))}</th><td>{number(target, "%")}</td>'
+                    f'<td>{change(current, planned, "%")}</td><td>{change(previous_gap, planned_gap, signed=True)}</td></tr>')
+    label = 'Category / investment' if parent else 'Category'
+    st.html("""<style>
+      .impact-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+      .impact-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+      .impact-table :is(td,th){padding:.55rem .35rem;text-align:right;border-bottom:1px solid var(--st-border-color)}
+      .impact-table th:first-child{text-align:left;overflow-wrap:anywhere}
+      .impact-table tbody th{font-weight:500}.impact-pair{display:inline-flex;align-items:center;gap:.32rem}
+      .impact-pair strong{color:var(--st-link-color,var(--st-primary-color));font-weight:650}
+      @media(max-width:600px){.impact-pair{flex-direction:column;gap:0;align-items:flex-end}
+      .impact-pair [aria-hidden]{display:none}.impact-table :is(td,th){padding:.45rem .15rem}}
+      </style><table class="impact-table"><thead><tr><th scope="col">""" + label + """</th><th scope="col">Target</th>
+      <th scope="col">Weight<br><small>Current → Planned</small></th><th scope="col" title="Weight minus target in percentage points">Gap (pp)<br><small>Current → Planned</small></th>
+      </tr></thead><tbody>""" + ''.join(rows) + '</tbody></table>')

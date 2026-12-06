@@ -69,12 +69,11 @@ def test_scoped_plans_balance_save_and_macro_overview(tmp_path, sample_data_dir)
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception
     assert not app.error
-    by_label(app.get('button_group'), 'Planning scope').set_value('Within a category').run()
-    assert not app.exception
-    by_label(app.selectbox, 'Rebalancing mode').set_value('Allocate new money').run()
+    by_label(app.selectbox, 'Invest in').set_value('bucket-1').run()
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception
-    assert any(item.label == 'Portfolio impact' for item in app.expander)
+    by_label(app.button, 'View impact').click().run()
+    assert by_label(app.selectbox, 'Share of').value == ''
 
 
 def test_companies_only_and_manual_position_entry(tmp_path, sample_data_dir):

@@ -33,6 +33,7 @@ class ListColumn:
     neutral_when: str = ''
     secondary_help: str = ''
     secondary_compact: str = ''
+    share_bar: str = ''
 
 
 HTML = """
@@ -55,6 +56,11 @@ input::placeholder{color:inherit;opacity:.55}.scroll{overflow-x:auto;border:1px 
 table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}th,td{padding:10px 12px;border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent);white-space:nowrap}
 table.sized{table-layout:fixed}table.sized tr[data-position-id]>td{overflow:hidden;text-overflow:ellipsis}
 th{position:sticky;top:0;background:var(--st-secondary-background-color);font-weight:600;z-index:1}.header-help{position:fixed;inset:auto;margin:0;border:0;white-space:normal;text-align:left;width:min(260px,calc(100vw - 16px));padding:9px 12px;border-radius:5px;background:var(--st-secondary-background-color);color:var(--st-text-color);box-shadow:0 2px 8px #0003;font-size:12px;font-weight:400;pointer-events:none}th button{width:100%;padding:0;border:0;background:transparent;text-align:inherit;font-weight:inherit;cursor:pointer}
+.share-track{display:block;width:min(100%,6rem);height:3px;margin:3px 0 0 auto;background:color-mix(in srgb,currentColor 9%,transparent)}
+.share-fill{display:block;height:100%;background:var(--st-primary-color)}
+.row-actions button{border:0;color:var(--st-link-color,var(--st-primary-color));font-size:13px;padding:4px 6px}
+section:has(.row-actions) td{white-space:normal}
+@media(max-width:640px){section:has(.row-actions) :is(td,th){padding:6px 3px}.row-actions button{display:block}}
 section[data-interactive="true"] tbody tr{cursor:pointer}tbody tr:hover,tbody tr:focus{background:var(--st-secondary-background-color)}tbody tr:last-child td{border-bottom:0}
 .pagination{display:flex;gap:10px;align-items:center;padding:10px 12px;font-size:13px}.pagination[hidden]{display:none}
 .pagination button{font:inherit;color:inherit;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:4px;background:transparent;padding:4px 10px;cursor:pointer}.pagination button:disabled{opacity:.45;cursor:default}
@@ -120,9 +126,9 @@ export default function({parentElement:root,data,setTriggerValue}) {
   window.addEventListener('resize',hideHints,{signal:tooltipEvents.signal});
   const input=root.querySelector('input'), head=root.querySelector('thead tr'), body=root.querySelector('tbody');
   const section=root.querySelector('section'), viewport=root.querySelector('.scroll'), table=root.querySelector('table');
-  section.dataset.interactive=String(data.interactive);
+  section.dataset.interactive=String(data.interactive && !data.rowActions);
   section.classList.toggle('with-open-action',Boolean(data.openLabel));
-  const hasActions=Boolean(data.editable || data.openLabel || data.previewColumn);
+  const hasActions=Boolean(data.editable || data.openLabel || data.previewColumn || data.rowActions);
   const detailHint=root.querySelector('#exposure-details-hint');
   section.setAttribute('aria-label',data.title);table.setAttribute('aria-label',data.title);
   viewport.style.maxHeight=data.maxHeight?data.maxHeight+'px':'none';
@@ -135,6 +141,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
   const storageKey='portfolio-list-'+data.context;
   let saved={};try{saved=JSON.parse(sessionStorage.getItem(storageKey)||'{}');}catch{}
   const state=root.listContext===data.context?root.listState:{key:data.defaultSort,direction:-1,query:'',...saved};
+  state.expandedGroups ??= data.initialExpanded || [];
   root.listContext=data.context;root.listState=state;input.value=state.query;
   const persist=()=>{try{sessionStorage.setItem(storageKey,JSON.stringify(state));}catch{}};
   const columns=data.columns;
@@ -247,6 +254,12 @@ export default function({parentElement:root,data,setTriggerValue}) {
       } else {
         const subtitle=element('span',String(row[column.secondary]));subtitle.className='secondary';td.appendChild(subtitle);
       }
+    }
+    if(column.share_bar && row[column.share_bar]>0){
+      const track=element('span',''),fill=element('span','');
+      track.className='share-track';track.setAttribute('aria-hidden','true');
+      fill.className='share-fill';fill.style.width=Math.min(100,100*row[column.share_bar])+'%';
+      track.append(fill);td.append(track);
     }
     return td;
   };
@@ -403,7 +416,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
     if(hasActions){
       const actions=element('th','');actions.scope='col';actions.setAttribute('aria-label','Actions');
       if(data.previewColumn)actions.className='exposure-action-cell';
-      else if(!data.editable)actions.className='open-action-cell';
+      else if(!data.editable && !data.rowActions)actions.className='open-action-cell';
       head.appendChild(actions);
     }
     const pages=data.pageSize?Math.max(1,Math.ceil(rows.length/data.pageSize)):1;
@@ -419,12 +432,12 @@ export default function({parentElement:root,data,setTriggerValue}) {
     }
     for(const row of pageRows){
       const group=groupRows(row).length>0;
-      const tr=document.createElement('tr');tr.tabIndex=(data.interactive && !data.openLabel && !data.previewColumn)||group?0:-1;tr.dataset.positionId=row.id;
+      const tr=document.createElement('tr');tr.tabIndex=(data.interactive && !data.openLabel && !data.previewColumn && !data.rowActions)||group?0:-1;tr.dataset.positionId=row.id;
       tr.dataset.group=String(group);
       const act=()=>{
         if(group)toggleGroup(row);
         else if(data.previewColumn)preview(row);
-        else open(row);
+        else if(!data.rowActions)open(row);
       };
       tr.onclick=event=>{if(!event.target.closest('button,details'))act();};
       tr.onkeydown=event=>{
@@ -477,12 +490,20 @@ export default function({parentElement:root,data,setTriggerValue}) {
           details.setAttribute('aria-describedby',detailHint.id);
           attachHint(details,details,detailHint);td.appendChild(details);
         }
+        if(data.rowActions){
+          td.className='row-actions';
+          for(const [action,label] of Object.entries(row.actions || {})){
+            const button=element('button',label);
+            button.type='button';button.setAttribute('aria-label',label+' · '+row[columns[0].key]);
+            button.onclick=()=>open(row,action);td.appendChild(button);
+          }
+        }
         if(data.openLabel)td.appendChild(openButton(row,data.openLabel));
         if(data.editable){
           const button=element('button','✎');button.type='button';
           button.setAttribute('aria-label',row.editLabel||'Edit '+String(row.name||row.id));
           button.title='Edit';button.onclick=()=>open(row,'edit');td.appendChild(button);
-        }else if(!data.previewColumn)td.className='open-action-cell';
+        }else if(!data.previewColumn && !data.rowActions)td.className='open-action-cell';
         tr.appendChild(td);
       }
       if(data.previewColumn)updateToggle(tr,row);
@@ -553,7 +574,7 @@ def packed_frame_rows(table, *, id_column):
 
 def render_list(rows, columns, *, key, context, title, on_open=None, open_label=None, editable=False,
                 revision=None, max_height=None, search_label=None, search_hint=None, search_fields=(), default_sort=None,
-                preview_column=None, preview_value_column=None, preview_share_column=None, previews=None, details_column=None, page_size=None, children=None):
+                preview_column=None, preview_value_column=None, preview_share_column=None, previews=None, details_column=None, page_size=None, children=None, initial_expanded=(), row_actions=False):
     packed = isinstance(rows, PackedFrameRows)
     client_rows = rows.payload if packed else rows
     revision = revision or sha256(repr((client_rows, children)).encode()).hexdigest()
@@ -573,7 +594,12 @@ def render_list(rows, columns, *, key, context, title, on_open=None, open_label=
             st.warning('The list changed. Select the row again from the refreshed list.')
             return
         action = event.get('action')
-        if action == 'details' or (editable and action == 'edit'):
+        if row_actions:
+            siblings = [rows, *(children or {}).values()]
+            if not event.get('stale') and any(action in row.get('actions', {}) for group in siblings
+                                              for row in group if row['id'] == event['id']):
+                on_open(event)
+        elif action == 'details' or (editable and action == 'edit'):
             on_open(event)
 
     from portfolio_app.interface.shared.currency_display import money_label
@@ -586,6 +612,6 @@ def render_list(rows, columns, *, key, context, title, on_open=None, open_label=
     component = st.components.v2.component('portfolio_data_list', html=HTML, css=CSS, js=JS)
     component(key=key, data={'rows': client_rows, 'columns': specs,
         'revision': revision, 'context': context, 'title': title, 'interactive': bool(on_open),
-        'editable': editable, 'openLabel': open_label, 'maxHeight': max_height, 'pageSize': page_size, 'searchLabel': search_label, 'children': children,
+        'rowActions': row_actions, 'initialExpanded': initial_expanded, 'editable': editable, 'openLabel': open_label, 'maxHeight': max_height, 'pageSize': page_size, 'searchLabel': search_label, 'children': children,
         'searchHint': search_hint, 'searchFields': search_fields, 'defaultSort': default_sort, 'detailsColumn': details_column,
         'previewColumn': preview_column, 'previewValueColumn': preview_value_column, 'previewShareColumn': preview_share_column, 'previews': previews}, on_open_change=handle_open)

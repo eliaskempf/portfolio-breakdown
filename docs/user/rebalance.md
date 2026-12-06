@@ -11,9 +11,10 @@ plan. To switch which set the plan uses, open **Change planning policy**, choose
 convention for an exposure policy. See [Categories and targets](allocation.md#targets).
 
 Open **Rebalance → Plan** to calculate a plan.
-The default **Portfolio contribution** scope offers **Contribution** in the reporting currency and
-**Options**, then **Calculate plan**. To use **Rebalancing mode**, select
-**Within a category** and choose a **Planning category**. Legacy portfolios
+Choose **Invest in → Whole portfolio** or a saved category. Enter a **Contribution**
+in the reporting currency and click **Calculate plan**. The Overview shortcut opens
+the same planner with the category selected. **Rebalance holdings** offers the
+fewest-trades and minimum-new-money objectives inside a category. Legacy portfolios
 without categories show the mode selector directly. Source instrument/account rows are the tradable units;
 Overview/Exposure filters and ETF display groups do not alter this scope.
 A calculated exposure plan stays visible across reruns while its prices, policy and planning inputs still match.
@@ -22,10 +23,13 @@ A calculated exposure plan stays visible across reruns while its prices, policy 
 
 Under **Rebalance → Plan**, enter the contribution and select **Calculate plan**.
 With category targets active, the planner distributes the contribution through every
-funded category as far as the saved targets or buy priorities allow. **Contribution
-breakdown** shows the category path and amount of each purchase. A branch with
-missing targets keeps its budget in **Still to assign** with a reason. Purchases
-and these open amounts together account for the entire contribution.
+funded category as far as the saved targets or buy priorities allow. **Contribution breakdown** starts with funded categories and one level of
+subcategories. Expand a category to see its proposed purchases. Parent rows are
+subtotals. **To assign** shows unused category budgets, including a branch with
+missing targets. **Show unfunded** includes categories receiving zero. **View impact**
+compares current and planned weights and their signed gaps from target, in
+percentage points. It opens at the whole portfolio, including when a category
+was the destination. **Share of** inspects one sibling group at a time.
 
 For an unrestricted group of categories with equal percentage-point tolerances,
 money first reduces the largest shortfall against the post-contribution targets.
@@ -36,8 +40,8 @@ to cents. The amount required to bring the first category exactly to its target
 assumes it receives the entire contribution. Limits, manual splits and funding
 transfers can change the outcome.
 
-Use **Skip a category** on a result to leave its proposed budget in cash or
-redistribute it among its siblings. Redistribution keeps earlier cash remainders
+Choose **Skip** on a category row to redistribute its budget among its siblings.
+Use **Edit split → Skip and keep as cash** to retain the released amount as cash. Redistribution keeps earlier cash remainders
 and sibling budgets in place and applies purchase limits to the released money.
 If the remaining siblings have all reached target, unconstrained redistribution
 shares the excess to keep their percentage-point overweights as even as possible.
@@ -46,8 +50,7 @@ using that branch's category limits.
 The skipped category keeps its holdings and saved target. **Undo last skip**
 restores the previous proposal.
 
-Open **Adjust allocations** to choose a branch, set category limits, or enter
-one-time amounts. Applying a change distributes its new budgets through reachable
+Choose **Edit split** on the branch to set category limits or enter one-time amounts. Applying a change distributes its new budgets through reachable
 children and preserves independent reviewed branches. Changing the contribution
 makes a fresh calculation available. **Options → Compare complete plans** opens
 the complete-tree calculation and trade-count comparison. Saved target and leverage
@@ -60,16 +63,13 @@ partly distributed category has purchases below its minimum, its purchases are p
 
 A reservation can stay open even when the category has no eligible purchase. With a
 shared trade limit, distributing the reserved budgets can invest less than calculating
-one plan for the whole scope. In Portfolio contribution, a local allocation cap uses
-the category value plus its reserved budget. In **Invest in a category**, a local cap
-uses the actual category value after the purchases and any funding transfer.
+one plan for the whole scope. A category cap uses actual category capital after purchases and funding transfers.
 
 ## Invest in a saved category
 
-In Overview, select **Capital allocation**, choose a saved category, and click
-**Invest in this category**. You can also open **Rebalance → Invest in a category**
-and choose the category there. Enter the **Amount to invest** and select
-**Calculate plan**. Purchases use the category’s saved capital targets. A flexible
+In Overview, select **Capital allocation**, choose a category, and click
+**Invest in this category**. In **Rebalance → Plan**, the same destination is
+available under **Invest in**. Enter the **Contribution** and select **Calculate plan**. Purchases use the category’s saved capital targets. A flexible
 category has a shared target and uses its saved buy priorities. **Options** holds
 purchase limits, eligible positions, tolerances and temporary caps.
 
@@ -100,7 +100,7 @@ Required sibling targets include subcategories and directly owned investments
 and must be complete and total 100%; unrelated category targets are unnecessary for a within-category plan. Relevant valuations
 must be complete. Protected categories and their descendants cannot be sold.
 
-The following modes apply within a category (or to a legacy whole portfolio):
+The first two modes are available under **Rebalance holdings**. Legacy whole portfolios also offer **Allocate new money**.
 
 | Mode | Meaning |
 | --- | --- |
@@ -140,7 +140,7 @@ its own permitted-instrument, funding, fee and futures-collateral constraints.
 
 Portfolio contribution defaults to 500 in the reporting currency, all positions
 eligible, **Allow skipping positions**, and a minimum purchase of 25. Category
-and position tolerances each start at ±0.5 percentage points. Within-category
+and position tolerances each start at ±0.5 percentage points. Legacy
 **Allocate new money** uses **New money**, and exposes the distribution controls
 below when **Limit buys to selected positions** is enabled. Its selected-position
 distribution defaults to **Buy every selected position**.

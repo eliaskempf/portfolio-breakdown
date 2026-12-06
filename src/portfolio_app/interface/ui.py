@@ -413,8 +413,8 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                 def open_capital_targets():
                     st.session_state.update(main_tabs='Rebalance', rebalance_tabs='Targets', exposure_target_mode='Category targets')
                 def invest_in_category(bucket):
-                    st.session_state.update(main_tabs='Rebalance', rebalance_tabs='Invest in a category',
-                                            planning_invest_category=bucket)
+                    st.session_state.update(main_tabs='Rebalance', rebalance_tabs='Plan',
+                                            planning_destination=bucket, planning_objective='Contribution')
 
                 def current_analytics():
                     return st.session_state.get('strategic_view') == 'Analytics' and current_view('Overview')
@@ -455,21 +455,12 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                     current_view=(lambda: current_view('Exposure')) if view_sources and not supplied_prices else None)
     if rebalance.open and not unsupported_records:
         with rebalance:
-            views = ['Plan', 'Invest in a category', 'Targets'] if allocation and allocation.buckets else ['Plan', 'Targets']
+            views = ['Plan', 'Targets']
+            if st.session_state.get('rebalance_tabs') == 'Invest in a category':
+                st.session_state.update(rebalance_tabs='Plan', planning_destination=st.session_state.get('planning_invest_category', ''))
             if st.session_state.get('rebalance_tabs', 'Plan') not in views:
                 st.session_state['rebalance_tabs'] = 'Plan'
-            tabs_by_name = dict(zip(views, st.tabs(views, key='rebalance_tabs', on_change='rerun')))
-            plan_tab, targets_tab = tabs_by_name['Plan'], tabs_by_name['Targets']
-            invest_tab = tabs_by_name.get('Invest in a category')
-            if invest_tab is not None and invest_tab.open:
-                with invest_tab:
-                    from portfolio_app.interface.views.portfolio.investment_ui import render_category_investment
-                    from portfolio_app.ledger.bank_accounts import bank_position_ids
-                    from portfolio_app.studies.futures import funded_strategy_positions
-                    capital = funded_strategy_positions(display_valued, actual_future, allocation)
-                    purchases = capital_plan_positions(valued) if actual_active else valued
-                    render_category_investment(capital, allocation, purchase_ids=purchases.position_id,
-                                               accounts=bank_position_ids(journal) if journal else {})
+            plan_tab, targets_tab = st.tabs(views, key='rebalance_tabs', on_change='rerun')
             if targets_tab.open:
                 with targets_tab:
                     from portfolio_app.interface.views.portfolio.allocation_ui import render_allocation_editor
@@ -498,7 +489,11 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
             if plan_tab.open:
                 with plan_tab:
                     try:
-                        if (leverage.enabled or broker_workspace) and leverage_supported and leverage.active_basis == 'exposure':
+                        destination = ''
+                        if allocation and allocation.buckets:
+                            from portfolio_app.interface.views.portfolio.scoped_ui import contribution_destination
+                            destination = contribution_destination(allocation)
+                        if (leverage.enabled or broker_workspace) and leverage_supported and leverage.active_basis == 'exposure' and not destination:
                             st.caption('Planning basis · Exposure targets')
                             from portfolio_app.interface.views.exposure.exposure_plan_ui import render_exposure_plan
                             if broker_workspace:
@@ -508,9 +503,14 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                             else:
                                 render_exposure_plan(data_dir, exposure_result, allocation, valued, future=actual_future, exposure_signature=exposure_signature)
                         elif allocation:
+                            from portfolio_app.ledger.bank_accounts import bank_position_ids
+                            from portfolio_app.studies.futures import funded_strategy_positions
+                            purchases = capital_plan_positions(valued) if actual_active else valued
+                            capital = funded_strategy_positions(display_valued, actual_future, allocation)
                             if (leverage.enabled or broker_workspace) and leverage_supported:
-                                st.caption('Planning basis · Recorded capital', help='Excludes dedicated futures strategy cash.')
-                            render_scoped_rebalancing(capital_plan_positions(valued) if actual_active else valued, allocation)
+                                st.caption('Planning basis · Category capital targets')
+                            render_scoped_rebalancing(capital, allocation, destination, purchases=purchases,
+                                                      accounts=bank_position_ids(journal) if journal else {})
                         else:
                             render_rebalancing(capital_plan_positions(valued) if actual_active else valued, target_scope='')
                     except RebalanceError as exc:

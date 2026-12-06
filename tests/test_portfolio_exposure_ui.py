@@ -51,7 +51,7 @@ def test_saved_overlay_default_allocation_signed_views_and_navigation(tmp_path):
         by_label(app.get('button_group'), 'Exposure view').set_value(view).run()
         assert not app.exception
     activate(app, 'Rebalance')
-    assert any('Recorded capital' in x.value for x in app.caption)
+    assert any('Planning basis · Category capital targets' in x.value for x in app.caption)
     activate(app, 'Rebalance', 'Targets')
     by_label(app.get('button_group'), 'Targets to edit').set_value('Exposure targets').run()
     assert not app.exception

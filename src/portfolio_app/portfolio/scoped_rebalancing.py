@@ -98,6 +98,18 @@ def portfolio_contribution(valued: pd.DataFrame, config: Allocation, amount: flo
                            max_trades: int | None = None, macro_tolerance: float = .5,
                            position_tolerance: float = .5, max_allocations: dict | None = None,
                            cap_scope: str = 'portfolio') -> ScopedPlan:
+    if max_allocations and cap_scope == 'bucket':
+        # The denominator depends on purchases across the owning subtree.
+        # Solve jointly so a reservation left in cash cannot inflate a cap.
+        from portfolio_app.portfolio.category_rebalancing import category_plan
+        plan = category_plan(valued, config, amount=amount, eligible_ids=eligible_ids,
+                             minimum_purchase=minimum_purchase, buy_all=buy_all, no_new_positions=no_new_positions,
+                             max_trades=max_trades, category_tolerance=macro_tolerance, position_tolerance=position_tolerance,
+                             max_allocations=max_allocations, cap_scope=cap_scope, investment_preview=True)
+        after = valued.copy()
+        after['current_value_reporting'] = after.position_id.map(plan.table.set_index('position_id').After)
+        return ScopedPlan(pd.DataFrame(columns=['Bucket ID', 'Budget']), plan.table, after,
+                          plan.unallocated_cash, amount, plan.priority_notes)
     if any(b.allocation_mode == 'flexible' or (config.children(b.id) and valued.bucket_id.eq(b.id).any()) for b in config.buckets):
         from portfolio_app.portfolio.mixed_contributions import mixed_contribution
         return mixed_contribution(valued, config, amount, eligible_ids=eligible_ids, minimum_purchase=minimum_purchase,
@@ -137,10 +149,7 @@ def portfolio_contribution(valued: pd.DataFrame, config: Allocation, amount: flo
         capacity = 0
         for r in rows.itertuples():
             cap = max_allocations.get(r.position_id)
-            # Bucket-relative caps are applied after its budget is fixed. Their
-            # conservative upper bound here is the largest possible bucket total.
-            denominator = total if cap_scope == 'portfolio' else float(valued.loc[valued.bucket_id.eq(leaf), 'current_value_reporting'].sum()) + amount
-            upper = cents if cap is None else min(cents, max(0, math.floor((cap * denominator - r.current_value_reporting) * 100 + 1e-7)))
+            upper = cents if cap is None else min(cents, max(0, math.floor((cap * total - r.current_value_reporting) * 100 + 1e-7)))
             if buy_all and upper < minimum:
                 raise RebalanceError('A selected position cap cannot accommodate its minimum purchase.')
             capacity += upper if upper >= minimum else 0
@@ -175,7 +184,7 @@ def portfolio_contribution(valued: pd.DataFrame, config: Allocation, amount: flo
         if cash < minimum and not buy_all:
             continue
         problem = prepare_rebalance(positions, tolerance=position_tolerance, target_scope=leaf)
-        caps = {key: min(1., value * total / (problem.total + cash / 100)) if cap_scope == 'portfolio' else value
+        caps = {key: min(1., value * total / (problem.total + cash / 100))
                 for key, value in max_allocations.items() if key in ids}
         plans = balanced_cash_tradeoffs(problem, cash / 100, eligible_position_ids=ids,
                                         minimum_purchase=minimum_purchase, buy_all=buy_all,

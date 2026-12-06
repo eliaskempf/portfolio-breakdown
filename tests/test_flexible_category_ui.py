@@ -70,9 +70,9 @@ def test_mixed_editor_and_all_planning_modes(workspace):
     activate(app,'Rebalance','Plan')
     by_label(app.button,'Calculate plan').click().run()
     assert not app.exception and not app.error
-    by_label(app.get('button_group'),'Planning scope').set_value('Within a category').run()
-    by_label(app.selectbox,'Planning category').set_value('sleeve').run()
-    for mode in ['Fewest trades (buys and sells)','Minimum new money (no sells)','Allocate new money']:
+    by_label(app.selectbox,'Invest in').set_value('sleeve').run()
+    by_label(app.get('button_group'),'Objective').set_value('Rebalance holdings').run()
+    for mode in ['Fewest trades (buys and sells)','Minimum new money (no sells)']:
         by_label(app.selectbox,'Rebalancing mode').set_value(mode).run()
         by_label(app.button,'Calculate plan').click().run()
         assert not app.exception and not app.error
@@ -131,6 +131,6 @@ def test_view_switch_does_not_invoke_trade_optimizer(workspace, monkeypatch):
         by_label(app.checkbox,'Flatten groups').set_value(view).run()
         assert not app.exception
     activate(app,'Rebalance','Plan')
-    by_label(app.get('button_group'),'Planning scope').set_value('Within a category').run()
-    by_label(app.selectbox,'Planning category').set_value('sleeve').run()
+    by_label(app.selectbox,'Invest in').set_value('sleeve').run()
+    by_label(app.get('button_group'),'Objective').set_value('Rebalance holdings').run()
     assert not app.exception

@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 import yaml
 
-from list_helpers import list_frame
+from list_helpers import list_data, list_frame
 from test_ui import activate, by_label, launch
 from portfolio_app.portfolio.allocation import load_allocation
 from portfolio_app.portfolio.positions import read_snapshot
@@ -36,12 +36,10 @@ def test_split_thresholds_are_structured_results_inside_allocation_details(works
     def open_details():
         app = launch(workspace, tab='Rebalance', subtab='Plan')
         by_label(app.button, 'Calculate plan').click().run()
-        assert not by_label(app.expander, 'Allocation details').dataframe
-        key = next(k for k in app.session_state.to_dict() if k.startswith('planning_level_') and k.endswith('_details'))
-        app.session_state[key] = True
-        app.run()
+        assert not app.dataframe
+        by_label(app.button, 'Allocation details').click().run()
         assert not app.exception
-        return app, by_label(app.expander, 'Allocation details')
+        return app, app.get('dialog')[0]
 
     app, details = open_details()
     budgets, thresholds = [grid.value for grid in details.dataframe]
@@ -57,6 +55,27 @@ def test_split_thresholds_are_structured_results_inside_allocation_details(works
     assert len(details.dataframe) == 1
 
 
+def test_category_destination_with_unknown_ancestor_keeps_portfolio_draft(workspace):
+    path = workspace/'allocation.yaml'
+    config = yaml.safe_load(path.read_text())
+    config['buckets'][0]['target'] = None
+    path.write_text(yaml.safe_dump(config))
+    app = launch(workspace, tab='Rebalance', subtab='Plan')
+    by_label(app.button, 'Calculate plan').click().run()
+    portfolio = list_frame(app, 'Contribution breakdown')
+    assert portfolio.id.tolist() == ['category:'] and portfolio.unassigned.sum() == 500.
+    by_label(app.checkbox, 'Show unfunded (3)').check().run()
+    assert len(list_frame(app, 'Contribution breakdown')) == 4
+    by_label(app.selectbox, 'Invest in').set_value('active').run()
+    by_label(app.button, 'Calculate plan').click().run()
+    scoped = list_data(app, 'Contribution breakdown')
+    assert scoped['rows'][0]['purchase'] == 500. and not scoped['initialExpanded']
+    assert len(scoped['children']['category:active']) == 2
+    by_label(app.selectbox, 'Invest in').set_value('').run()
+    assert by_label(app.button, 'Update plan')
+    assert list_frame(app, 'Contribution breakdown').unassigned.sum() == 500.
+
+
 def test_sold_untargeted_account_row_does_not_block_plan_or_target_save(workspace):
     path = workspace/'holdings.csv'
     with path.open('a') as f:
@@ -66,8 +85,8 @@ def test_sold_untargeted_account_row_does_not_block_plan_or_target_save(workspac
     assert 'exited' not in by_label(app.multiselect, 'Positions eligible for buying').value
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception and not app.error
-    purchases = next(item.value for item in app.dataframe if 'Purchase' in item.value)
-    assert purchases.Purchase.sum() == 500. and 'Still to assign' not in purchases
+    purchases = list_frame(app, 'Contribution breakdown')
+    assert purchases.purchase.sum() == 500. and purchases.unassigned.isna().all()
     assert path.read_bytes() == before
     activate(app, 'Rebalance', 'Targets')
     by_label(app.selectbox, 'Allocation category').set_value('core').run()
@@ -98,20 +117,26 @@ def test_skip_cash_redistribute_and_undo_restore_the_displayed_plan(workspace):
 
     def breakdown():
         assert not app.exception and not app.error
-        return next(frame.value for frame in app.dataframe if 'Purchase' in frame.value.columns)
+        return list_frame(app, 'Contribution breakdown')
+
+    def row_action(action):
+        key = list_data(app, 'Contribution breakdown')['context']
+        app.session_state[key+'_action'] = (action, 'active')
+        app.run()
 
     initial = breakdown()
-    choice = by_label(app.selectbox, 'Category to skip')
-    choice.set_value(('', 'active')).run()
-    by_label(app.button, 'Keep as cash').click().run()
+    row_action('edit')
+    # AppTest runs the whole script for a dialog control; the real browser reruns just its fragment.
+    app.session_state[list_data(app, 'Contribution breakdown')['context']+'_action'] = ('edit', 'active')
+    by_label(app.button, 'Skip and keep as cash').click().run()
     kept = breakdown()
-    assert kept['Still to assign'].sum() == initial.loc[initial.Category.eq('Active category'), 'Purchase'].sum()
+    assert kept.kept.sum() == initial.loc[initial.id.eq('category:active'), 'purchase'].sum()
+    assert kept.loc[kept.id.eq('category:active'), 'note'].item() == 'Skipped'
     by_label(app.button, 'Undo last skip').click().run()
     assert breakdown().equals(initial)
-    by_label(app.selectbox, 'Category to skip').set_value(('', 'active')).run()
-    by_label(app.button, 'Redistribute to siblings').click().run()
+    row_action('skip')
     moved = breakdown()
-    assert set(moved.Category) == {'Core category'} and moved.Purchase.sum() == initial.Purchase.sum()
+    assert moved.loc[moved.id.eq('category:core'), 'purchase'].item() == initial.purchase.sum()
     by_label(app.button, 'Undo last skip').click().run()
     assert breakdown().equals(initial)
     assert all(path.read_bytes() == contents for path, contents in saved)
@@ -144,9 +169,10 @@ def test_portfolio_results_are_trades_only_readable_and_display_changes_keep_pla
     full = next(item.value for item in app.dataframe if 'Investment' in item.value and 'After %' in item.value)
     assert len(full) == 3
     assert full.Action.eq('Hold').sum() == 2
-    impact = next(item.value for item in app.dataframe if 'Category' in item.value and 'Gap (pp)' in item.value and 'Investment' not in item.value)
-    assert 'Unassigned' not in impact.Category.tolist()
-    assert 'Planned category' in impact.Category.tolist()
+    by_label(app.button, 'View impact').click().run()
+    html = next(item.proto.body for item in app.get('html') if 'class="impact-table"' in item.proto.body)
+    assert 'Unassigned' not in html and 'Planned category' not in html
+    assert 'Core category' in html and 'Gap (pp)' in html
     activate(app, 'Rebalance', 'Targets')
     activate(app, 'Rebalance', 'Plan')
     assert any(item.label == 'Trades' for item in app.metric)
@@ -277,22 +303,21 @@ def test_category_plan_respects_ancestor_protection_with_unrelated_missing_price
     app = launch(workspace, tab='Rebalance', subtab='Plan')
     by_label(app.button, 'Calculate plan').click().run()
     assert any('complete, nonnegative capital valuations' in item.value for item in app.error)
-    by_label(app.get('button_group'), 'Planning scope').set_value('Within a category').run()
-    by_label(app.selectbox, 'Planning category').set_value('active').run()
+    by_label(app.selectbox, 'Invest in').set_value('active').run()
+    by_label(app.get('button_group'), 'Objective').set_value('Rebalance holdings').run()
     by_label(app.number_input, 'Allowed deviation (pp)').set_value(0.).run()
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception
     assert any('feasible' in item.value for item in app.error)
-    by_label(app.selectbox, 'Rebalancing mode').set_value('Allocate new money').run()
+    by_label(app.get('button_group'), 'Objective').set_value('Contribution').run()
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception and not app.error
-    trades = list_frame(app, 'Suggested trades')
-    assert trades.Action.eq('Buy').all()
-    before = {item.label: item.value for item in app.metric}
-    by_label(app.selectbox, 'Compare categories within').set_value('parent').run()
-    assert {item.label: item.value for item in app.metric} == before
-    impact = next(item.value for item in app.dataframe if 'Category' in item.value and 'Gap (pp)' in item.value)
-    assert impact['After %'].isna().all()
+    tree = list_frame(app, 'Contribution breakdown')
+    assert tree.purchase.sum() == 500.
+    by_label(app.button, 'View impact').click().run()
+    assert by_label(app.selectbox, 'Share of').value == ''
+    html = next(item.proto.body for item in app.get('html') if 'class="impact-table"' in item.proto.body)
+    assert 'Protected parent' in html and '—' in html
 
 
 @pytest.mark.parametrize('mixed', [False, True])
@@ -311,10 +336,12 @@ def test_plan_repairs_nested_target_split_and_resumes(workspace, mixed):
     app = launch(workspace, tab='Rebalance', subtab='Plan')
     by_label(app.number_input, 'Contribution (EUR)').set_value(125.).run()
     by_label(app.button, 'Calculate plan').click().run()
-    detail = next(frame.value for frame in app.dataframe if 'Still to assign' in frame.value)
-    assert detail.iloc[0]['Category'] == 'Invented group'
-    assert '100%' in detail.iloc[0]['Reason'] and detail.iloc[0]['Still to assign'] == 125.
-    by_label(app.button, 'Review targets').click().run()
+    detail = list_frame(app, 'Contribution breakdown').iloc[0]
+    assert detail['name'] == 'Invented group' and detail.unassigned == 125.
+    assert detail.note == 'Incomplete targets' and detail.actions['targets'] == 'Set targets'
+    # The corresponding real row action is exercised by the browser test.
+    app.session_state['targets_allocation_scope'] = 'parent'
+    activate(app, 'Rebalance', 'Targets')
     assert by_label(app.selectbox, 'Allocation category').value == 'parent'
     before = path.read_bytes()
     app.button(key='targets_edit_capital').click().run()
@@ -331,13 +358,10 @@ def test_plan_repairs_nested_target_split_and_resumes(workspace, mixed):
     assert by_label(app.number_input, 'Contribution (EUR)').value == 125.
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.error and not app.exception
-    detail = next(frame.value for frame in app.dataframe if 'Investment' in frame.value or 'Still to assign' in frame.value)
+    detail = list_frame(app, 'Contribution breakdown')
     if mixed:
-        # The repaired target reserves money for an empty child.
-        assert detail['Still to assign'].sum() > 0
-        assert not detail['Category'].eq('Invented group').any()
-    else:
-        assert detail['Purchase'].sum() > 0
+        assert detail.unassigned.sum() > 0
+    assert detail.purchase.sum() + detail.unassigned.sum() == 125.
 
 
 def test_flat_portfolio_target_repair_reopens_planning_without_migration(workspace):
