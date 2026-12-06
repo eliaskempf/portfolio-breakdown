@@ -448,3 +448,18 @@ def test_one_category_limit_prefers_the_larger_remaining_gap():
                in [('a', 0., .35, 6000), ('b', 20., .35, 6000), ('c', 180., .2, 6000), ('d', 0., .1, 0)]]
     for order in (entries, entries[::-1]):
         assert route_level(order, 6000, '', category_limit=1, trade_slots=1) == {('category','a'): 6000}
+
+
+def test_level_candidate_comparison_keeps_cent_amounts_without_display_tables(monkeypatch):
+    from portfolio_app.portfolio import rebalancing
+
+    rows, config = example()
+    rows['within_bucket_target'] = .5
+    rows['current_value_reporting'] = 100.
+    def unexpected_result(*args, **kwargs):
+        pytest.fail('A by-level candidate built a display table')
+    monkeypatch.setattr(rebalancing, '_result', unexpected_result)
+    planner = LevelPlanner(rows, config, '', 400., eligible_ids=rows.position_id)
+    draft, issues = planner.distribute_ready(planner.empty)
+    assert not issues
+    assert draft.purchases() == {'a1': 14000, 'a2': 14000, 'b1': 6000, 'b2': 6000}

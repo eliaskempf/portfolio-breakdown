@@ -10,7 +10,7 @@ import pandas as pd
 from portfolio_app.portfolio.category_rebalancing import category_plan, covered_members
 from portfolio_app.portfolio.level_routing import Destination, route_level
 from portfolio_app.portfolio.rebalancing import (
-    RebalanceError, _positive_cents, balanced_cash_tradeoffs, fixed_cash, prepare_rebalance,
+    RebalanceError, _positive_cents, CashCandidate, cash_candidates, fixed_cash, prepare_rebalance,
 )
 from portfolio_app.portfolio.scoped_rebalancing import trade_count_choices
 from portfolio_app.portfolio.strategic import bucket_positions
@@ -321,6 +321,8 @@ class LevelPlanner:
 
     @staticmethod
     def _buys(plan):
+        if isinstance(plan, CashCandidate):
+            return plan.purchases()
         return {('position', r.position_id): round(100*r.Trade) for r in plan.table.itertuples() if r.Trade > 0}
 
     def _leaf_candidates(self, draft, parent, budget, entries, slots):
@@ -351,7 +353,7 @@ class LevelPlanner:
             plan = category_plan(positions, self.config, parent, amount=budget/100, eligible_ids=ids,
                                  cap_scope='bucket', **options)
         else:
-            return balanced_cash_tradeoffs(problem, budget/100, eligible_position_ids=ids, **options)
+            return cash_candidates(problem, budget/100, eligible_position_ids=ids, **options)
         return [plan]
 
     def distribute_ready(self, draft, *, reviewed=None):

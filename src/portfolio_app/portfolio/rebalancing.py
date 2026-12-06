@@ -117,11 +117,8 @@ class RebalancePlan:
         return float(np.sqrt(self.table["Gap (pp)"].pow(2).mean()))
 
 
-def _result(problem: RebalanceInput, weights: np.ndarray, new_money: float, *, buys_only: bool,
-            no_new_positions: bool, require_bands: bool, trade_amounts: np.ndarray | None = None,
-            unallocated_cash: float = 0.) -> RebalancePlan:
-    total = problem.total + new_money
-    current = problem.values / total
+def _validate_weights(problem, weights, current, total, new_money, unallocated_cash, *,
+                      buys_only, no_new_positions, require_bands):
     if (not math.isfinite(unallocated_cash) or not 0 <= unallocated_cash <= new_money or
             not np.isfinite(weights).all() or abs(weights.sum() + unallocated_cash / total - 1) > SOLVER_TOL or
             (weights < -SOLVER_TOL).any() or
@@ -131,6 +128,16 @@ def _result(problem: RebalanceInput, weights: np.ndarray, new_money: float, *, b
     within = bool(((weights >= problem.lower - SOLVER_TOL) & (weights <= problem.upper + SOLVER_TOL)).all())
     if require_bands and not within:
         raise RebalanceError("The solver could not verify a plan inside every target range.")
+    return within
+
+
+def _result(problem: RebalanceInput, weights: np.ndarray, new_money: float, *, buys_only: bool,
+            no_new_positions: bool, require_bands: bool, trade_amounts: np.ndarray | None = None,
+            unallocated_cash: float = 0.) -> RebalancePlan:
+    total = problem.total + new_money
+    current = problem.values / total
+    within = _validate_weights(problem, weights, current, total, new_money, unallocated_cash,
+                               buys_only=buys_only, no_new_positions=no_new_positions, require_bands=require_bands)
     delta = (weights - current) * total if trade_amounts is None else trade_amounts.copy()
     if trade_amounts is None:
         # Numerical solver noise is not a trade. Explicit cent allocations must
@@ -319,10 +326,45 @@ def cash_tradeoffs(problem: RebalanceInput, new_money: float, *, max_trades: int
     return plans
 
 
+@dataclass
+class CashCandidate:
+    problem: RebalanceInput
+    new_money: float
+    cents: np.ndarray
+    weights: np.ndarray
+    caps: np.ndarray
+    no_new_positions: bool
+    trade_count: int
+    unallocated_cash: float
+    target_rms: float
+
+    def purchases(self):
+        return {('position', pid): int(amount) for pid, amount in zip(self.problem.positions.position_id, self.cents)
+                if amount > 0}
+
+    def as_plan(self):
+        plan = _result(self.problem, self.weights, self.new_money, buys_only=True,
+                       no_new_positions=self.no_new_positions, require_bands=False,
+                       trade_amounts=self.cents / 100, unallocated_cash=self.unallocated_cash)
+        if not np.isnan(self.caps).all():
+            plan.table["Max allocation %"] = self.caps * 100
+        return plan
+
+
 def balanced_cash_tradeoffs(problem: RebalanceInput, new_money: float, *, eligible_position_ids: Collection[str],
                             minimum_purchase: float = .01, buy_all: bool = False,
                             max_trades: int | None = None, no_new_positions: bool = False,
                             max_allocations: Mapping[str, float] | None = None) -> list[RebalancePlan]:
+    """Best squared-gap plans under minimum purchases and selected-row intent."""
+    return [candidate.as_plan() for candidate in cash_candidates(
+        problem, new_money, eligible_position_ids=eligible_position_ids, minimum_purchase=minimum_purchase,
+        buy_all=buy_all, max_trades=max_trades, no_new_positions=no_new_positions, max_allocations=max_allocations)]
+
+
+def cash_candidates(problem: RebalanceInput, new_money: float, *, eligible_position_ids: Collection[str],
+                            minimum_purchase: float = .01, buy_all: bool = False,
+                            max_trades: int | None = None, no_new_positions: bool = False,
+                            max_allocations: Mapping[str, float] | None = None) -> list[CashCandidate]:
     """Best squared-gap plans under minimum purchases and selected-row intent."""
     cents = _positive_cents(new_money, "contribution")
     minimum = _positive_cents(minimum_purchase, "minimum purchase")
@@ -364,18 +406,24 @@ def balanced_cash_tradeoffs(problem: RebalanceInput, new_money: float, *, eligib
     else:
         candidates = contribution_candidates(deficits, cents, minimum, buy_all=buy_all, max_trades=max_trades)
     plans = []
+    total = problem.total + new_money
+    current = problem.values / total
+    targeted = problem.positions.target_allocation.notna().to_numpy()
     for pennies in candidates:
-        delta = np.zeros(len(problem.values))
-        delta[allowed] = pennies / 100
+        trade_count = int(np.count_nonzero(pennies))
         leftover = (cents - int(pennies.sum())) / 100
-        if (pennies > upper).any() or ((pennies > 0) & (pennies < minimum)).any() or np.count_nonzero(pennies) > max_trades or (buy_all and (pennies == 0).any()):
+        if (pennies > upper).any() or ((pennies > 0) & (pennies < minimum)).any() or trade_count > max_trades or (buy_all and (pennies == 0).any()):
             raise RebalanceError("The capped plan failed its purchase constraints; no plan is shown.")
-        plan = _result(problem, (problem.values + delta) / (problem.total + new_money), new_money,
-                       buys_only=True, no_new_positions=no_new_positions, require_bands=False, trade_amounts=delta,
-                       unallocated_cash=leftover)
-        if not np.isnan(caps).all():
-            plan.table["Max allocation %"] = caps * 100
-        plans.append(plan)
+        amounts = np.zeros(len(problem.values), dtype=np.int64)
+        amounts[allowed] = pennies
+        weights = (problem.values + amounts / 100) / total
+        _validate_weights(problem, weights, current, total, new_money, leftover,
+                          buys_only=True, no_new_positions=no_new_positions, require_bands=False)
+        # Match the displayed RMS, including blank targets for untargeted cash.
+        gaps = np.where(targeted, 100 * (weights - problem.targets), 0.)
+        rms = float(np.sqrt(np.sum(gaps**2) / targeted.sum())) if targeted.any() else float('nan')
+        plans.append(CashCandidate(problem, new_money, amounts, weights, caps, no_new_positions,
+                                   trade_count, leftover, rms))
     return plans
 
 
