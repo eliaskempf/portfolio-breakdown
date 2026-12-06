@@ -138,7 +138,7 @@ def _render_contribution(valued, config, root, *, purchase_ids, accounts):
         return
     from portfolio_app.interface.views.onboarding.tour import demo_plan_requested
     tour_request = demo_plan_requested() and st.session_state.get('portfolio_contribution_result', (None,))[0] != fingerprint
-    calculate, progress = contribution_submit(root, 'planning_calculate', disabled=missing_funding, tour_request=tour_request)
+    calculate, finish_progress = contribution_submit(root, 'planning_calculate', disabled=missing_funding, tour_request=tour_request)
     if calculate:
         st.session_state.pop('portfolio_contribution_result', None)
         try:
@@ -153,7 +153,7 @@ def _render_contribution(valued, config, root, *, purchase_ids, accounts):
         except RebalanceError as exc:
             show_plan_error(exc, config)
         finally:
-            progress.empty()
+            finish_progress()
     saved = st.session_state.get('portfolio_contribution_result')
     if not saved or saved[0] != fingerprint:
         return

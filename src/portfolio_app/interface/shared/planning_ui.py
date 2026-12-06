@@ -12,7 +12,8 @@ def plan_activity(label):
 
 
 def contribution_submit(root, key, *, current=False, disabled=False, tour_request=False):
-    with st.container(horizontal=True, vertical_alignment='center'):
+    ready = '<span class="plan-progress" data-plan-ready hidden role="status">Calculating plan…</span>'
+    with st.container(horizontal=True, vertical_alignment='center', key='contribution_submit'):
         clicked = st.button('Update plan' if current else 'Calculate plan', type='primary', key=key,
                             help=PLANNING_HELP, disabled=disabled, on_click=st.session_state.update,
                             args=({'planning_requested_scope': root},))
@@ -20,9 +21,8 @@ def contribution_submit(root, key, *, current=False, disabled=False, tour_reques
         queued = st.session_state.pop('planning_requested_scope', None) == root
         requested = not disabled and (clicked or queued or tour_request)
         progress = st.empty()
-        if requested:
-            progress.html(plan_activity('Calculating plan…'))
-    return requested, progress
+        progress.html(plan_activity('Calculating plan…') if requested else ready)
+    return requested, lambda: progress.html(ready)
 
 
 def show_plan_error(error, allocation, *, informational=False, budget_key=None):

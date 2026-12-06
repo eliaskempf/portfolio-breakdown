@@ -7,6 +7,22 @@ SCRIPT = r"""
   window.__portfolioRerunDisplay = true;
   const leaf = '[data-testid="stElementContainer"]';
   const retired = 'data-portfolio-superseded';
+  // A plan click can spend time validating inputs before the first server delta.
+  document.addEventListener('click', event => {
+    const button = event.target.closest?.('.st-key-contribution_submit button');
+    if (!button || button.disabled) return;
+    const hint = button.closest('.st-key-contribution_submit').querySelector('[data-plan-ready]');
+    const app = button.closest('[data-testid="stApp"]');
+    if (!hint?.hidden || !app) return;
+    hint.hidden = false;
+    const finished = new MutationObserver(changes => {
+      if (app.dataset.testScriptState === 'notRunning' && changes.some(change => change.oldValue === 'running')) {
+        hint.hidden = true;
+        finished.disconnect();
+      }
+    });
+    finished.observe(app, {attributes:true, attributeOldValue:true, attributeFilter:['data-test-script-state']});
+  }, true);
   const previous = new WeakMap();
   const marked = new Set();
   // Compare within the owning view. Two independent panels may use the same labels.

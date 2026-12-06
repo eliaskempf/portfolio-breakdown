@@ -103,7 +103,7 @@ def render_level_plan(valued, config, root, amount, options, *, signature, portf
     saved = st.session_state.get(key+'_result')
     current = saved and saved[0] == signature
     from portfolio_app.interface.views.onboarding.tour import demo_plan_requested
-    requested, progress = contribution_submit(root, calculate_key, current=current, disabled=missing_funding,
+    requested, finish_progress = contribution_submit(root, calculate_key, current=current, disabled=missing_funding,
                                                tour_request=not current and demo_plan_requested())
     event = st.session_state.pop(key+'_action', None)
     submission = st.session_state.pop(key+'_split_submission', None)
@@ -130,7 +130,7 @@ def render_level_plan(valued, config, root, amount, options, *, signature, portf
         st.error(str(error))
         return
     finally:
-        progress.empty()
+        finish_progress()
     if submission:
         _, group, rules, entered = submission
         try:

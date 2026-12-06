@@ -28,6 +28,7 @@ def test_planner_navigation_progress_and_local_actions(ux_page):
     playwright.expect(loading).to_have_count(0)
     calls = directory / 'valuation-calls'
     before = calls.read_bytes()
+    (directory / 'pause-source-check').touch()
     (directory / 'pause-solve').touch()
     calculate.click()
     status = page.get_by_role('status').filter(has_text='Calculating plan')
@@ -35,6 +36,7 @@ def test_planner_navigation_progress_and_local_actions(ux_page):
         playwright.expect(status).to_be_visible()
         playwright.expect(calculate).to_be_visible()
     finally:
+        (directory / 'release-source-check').touch()
         (directory / 'release-solve').touch()
     edit = page.get_by_role('button', name='Edit split', exact=True)
     edit.click()

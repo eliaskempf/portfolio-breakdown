@@ -412,6 +412,12 @@ if not hasattr(ui, '_original_prepare'):
         pause('valuation')
         return ui._original_prepare(*args, **kwargs)
     ui.prepare_application = measured_prepare
+    from portfolio_app.interface.shared.overview_navigation import ViewSources
+    original_current = ViewSources.current
+    def delayed_check(sources):
+        pause('source-check')
+        return original_current(sources)
+    ViewSources.current = delayed_check
     original_solve = level_plan_ui._complete_plan
     def delayed_solve(*args, **kwargs):
         pause('solve')

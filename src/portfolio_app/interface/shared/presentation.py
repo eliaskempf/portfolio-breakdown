@@ -115,6 +115,7 @@ h3 {font-size:1rem!important;font-weight:600!important;}
 }
 .allocation-total {display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;border-bottom:1px solid color-mix(in srgb,currentColor 16%,transparent);padding:10px 0;font-size:.9rem;font-weight:600;}
 .plan-progress {display:flex;align-items:center;gap:.55rem;font-size:.9rem;min-height:2rem;}
+.plan-progress[hidden] {display:none;}
 .plan-progress::before {content:"";width:.9rem;height:.9rem;border:2px solid color-mix(in srgb,currentColor 20%,transparent);border-top-color:var(--st-primary-color);border-radius:50%;animation:plan-spin .8s linear infinite;}
 @keyframes plan-spin {to {transform:rotate(1turn);}}
 @media(prefers-reduced-motion:reduce){.plan-progress::before{animation:none;}}
