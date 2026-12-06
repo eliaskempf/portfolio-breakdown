@@ -1,5 +1,5 @@
 """Cash accounts in the shared position dialog."""
-from portfolio_app.interface.shared.language import format_message, display_date, option_labels, tr
+from portfolio_app.interface.shared.language import control_labels, format_message, display_date, option_labels, tr
 from dataclasses import replace
 from datetime import date
 from decimal import Decimal
@@ -21,14 +21,18 @@ def _category(config, current, prefix):
     categories = category_labels(config) if config else {}
     matches = [b.id for b in config.buckets if b.name.strip().casefold() == 'cash'] if config else []
     create = ('new', 'Cash')
-    choices = {'': tr('Unassigned'), **categories}
+    actions = {'': tr('Unassigned')}
     if not matches:
-        choices[create] = tr('Create “Cash” category')
+        actions[create] = tr('Create “Cash” category')
+    labels = control_labels(actions, categories)
+    choices = ['', *categories]
+    if create in actions:
+        choices.append(create)
     default = matches[0] if len(matches) == 1 else ''
     if current is not None:
         default = current if current in categories else ''
-    selected = st.selectbox(tr('Category'), list(choices), index=list(choices).index(default),
-                            format_func=choices.get, key=prefix+'category')
+    selected = st.selectbox(tr('Category'), choices, index=choices.index(default),
+                            format_func=labels.__getitem__, key=prefix+'category')
     return ('' if selected == create else selected), selected == create
 
 

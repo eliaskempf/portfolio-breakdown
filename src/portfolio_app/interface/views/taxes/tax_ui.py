@@ -26,6 +26,35 @@ def money(value):
     return tr('Unavailable') if value is None else euros(cents(value))
 
 
+def _component_table(tax, basis_rate, count, total):
+    from portfolio_app.interface.shared.money import display_money
+
+    # Streamlit downloads the underlying column names and cell values. Only
+    # column titles and Styler's display values should follow the UI locale.
+    amount = 'Amount' if count == total else f'Amount ({count}/{total} holdings calculated)'
+    components = [('Capital gains tax', tax.capital_tax), ('Solidarity surcharge', tax.solidarity),
+                  ('Church tax', tax.church_tax), ('Allowance used', tax.allowance_used)]
+    presentation = preferences()
+    rows = []
+    display_amounts = {}
+    for label, value in components:
+        rounded = cents(value) if count and value is not None else None
+        canonical = display_money(rounded, 'EUR', missing='Unavailable', region='current')
+        rows.append((label, canonical))
+        display_amounts[canonical] = display_money(rounded, 'EUR', missing=tr('Unavailable'), region=presentation.region)
+    rate = f'{basis_rate:.2%}'
+    rows.append(('Basiszins', rate))
+    frame = pd.DataFrame(rows, columns=['Component', amount])
+    if presentation.language == 'en' and presentation.region == 'current':
+        st.dataframe(frame, hide_index=True, width='stretch')
+        return
+    display_amounts[rate] = format_message('{rate:.2%}', rate=basis_rate)
+    heading = (tr('Amount') if count == total else
+               format_message('Amount ({count}/{total} holdings calculated)', count=count, total=total))
+    st.dataframe(frame.style.format({'Component': tr, amount: display_amounts.__getitem__}),
+                 column_config={'Component': tr('Component'), amount: heading}, hide_index=True, width='stretch')
+
+
 @st.fragment(run_every=1)
 def _poll(directory, signature, instruments):
     from portfolio_app.market.market_data import coordinator
@@ -341,12 +370,7 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
             st.download_button(tr('Download fund estimates'),
                 data=lambda: pd.DataFrame(fund_rows, columns=[column.key for column in columns]).to_csv(index=False),
                 file_name=f'fund-tax-estimates-{year}.csv', mime='text/csv', on_click='ignore')
-            components = [('Capital gains tax', tax.capital_tax), ('Solidarity surcharge', tax.solidarity),
-                          ('Church tax', tax.church_tax), ('Allowance used', tax.allowance_used)]
-            rows = [(tr(label), money(value if count else None)) for label, value in components]
-            rows.append(('Basiszins', format_message('{rate:.2%}', rate=RULES[year].basis_rate)))
-            amount_label = tr('Amount') if count == total else format_message('Amount ({count}/{total} holdings calculated)', count=count, total=total)
-            st.dataframe(pd.DataFrame(rows, columns=[tr('Component'), amount_label]), hide_index=True, width='stretch')
+            _component_table(tax, RULES[year].basis_rate, count, total)
             st.caption(tr('Current-year forecasts keep holdings and prices unchanged. Observed payouts plus any additional expected payouts are used. Market prices are estimates; no tax is posted.'))
             st.markdown(format_message('[§18 InvStG]({law}) · [BMF guidance]({guidance}) · [Basiszins]({source})',
                 law=LAW, guidance=GUIDANCE, source=RULES[year].source))

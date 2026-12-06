@@ -1,6 +1,6 @@
 """Create and maintain summary positions without transaction accounting."""
 
-from portfolio_app.interface.shared.language import format_message, option_labels, tr
+from portfolio_app.interface.shared.language import control_labels, format_message, option_labels, tr
 from portfolio_app.interface.shared.currency_display import reporting_currency
 
 from pathlib import Path
@@ -658,9 +658,9 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         with category_column:
             if allocation:
                 bucket_ids = ['', *sorted(allocation.descendants())]
-                bucket_names = category_labels(allocation)
+                bucket_names = control_labels({'': tr('Unassigned')}, category_labels(allocation))
                 bucket = st.selectbox(tr('Category'), bucket_ids, index=bucket_ids.index(row.get('bucket_id', '')),
-                    key=prefix + 'bucket', format_func=lambda value: bucket_names.get(value, 'Unassigned'),
+                    key=prefix + 'bucket', format_func=bucket_names.__getitem__,
                     help=tr('Category owning this holding. The position target beside it is a share of this category.'))
             else:
                 st.caption(tr('Add categories in Rebalance → Targets.'))

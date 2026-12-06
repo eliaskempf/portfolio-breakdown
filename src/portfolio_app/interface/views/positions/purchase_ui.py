@@ -98,7 +98,11 @@ def render_bulk_purchases(path: Path, snapshot: HoldingsSnapshot, funds: list[Fu
             if column not in {"portfolio", "account"}:
                 fields[column] = st.text_input(column.replace("_", " ").title(), help=tr('Optional saved classification or grouping label for this position.'), key=prefix + "extra_" + column)
     source = st.radio(tr("Purchase input"), ["Table", "Paste CSV / TSV", "Upload CSV"], format_func=option_labels(), help=tr('Enter rows directly, paste a table, or upload a purchase file.'), horizontal=True, key="position_edit_bulk_source")
-    st.caption(tr("Columns: date (YYYY-MM-DD, optional), shares, price per share, fees (optional; blank means zero), fx_rate (optional; reporting-currency units per purchase-currency unit). Prices and fees must use the selected currency. Blank prices remain unknown. Use decimal points or commas without thousands separators."))
+    st.caption(format_message(
+        'Columns: {date} (YYYY-MM-DD, optional), {shares}, {price} per share, {fees} (optional; blank means zero), '
+        '{fx_rate} (optional; reporting-currency units per purchase-currency unit). Prices and fees must '
+        'use the selected currency. Blank prices remain unknown. Use decimal points or commas without '
+        'thousands separators.', **{field: field for field in COLUMNS}))
     rows = []
     try:
         if source == "Table":

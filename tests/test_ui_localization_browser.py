@@ -1,6 +1,6 @@
 """Public offline demo in an English browser with German UI preferences."""
 import pytest
-from browser_support import open_app, open_app_menu, select_tab, settle
+from browser_support import open_app, open_app_menu, select_tab, settle, settle_layout
 from test_intro_browser import intro_page as intro_page, intro_server as intro_server, playwright
 
 
@@ -29,6 +29,7 @@ def test_language_confirmation_and_bank_editor(intro_page):
     page.get_by_role('button', name='App-Menü', exact=True).click()
     panel = page.get_by_test_id('stPopoverBody')
     panel.get_by_text('Einstellungen', exact=True).click()
+    settle_layout(page)
     panel.get_by_role('combobox', name='Sprache', exact=True).click()
     page.get_by_role('option', name='English', exact=True).click()
     dialog.get_by_role('button', name='Keep current format', exact=True).click()

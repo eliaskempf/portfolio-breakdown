@@ -22,8 +22,10 @@ def render_setup(data_dir, holdings, funds, *, demo=False):
         if mode == 'Official product page':
             product_url = st.text_input(tr('Official iShares, Xtrackers, Amundi, Vanguard or State Street/SPDR product URL'), help=tr('Official issuer product page for this exact fund and share class.'), key='etf_setup_url')
         else:
-            st.caption(tr('Physical holdings only. Required columns: constituent_id, name, ticker, isin, weight. '
-                       'Weights are whole-fund fractions. Optional fields: instrument_type, issuer, country, market_currency, maturity (YYYY-MM-DD), credit_rating.'))
+            st.caption(format_message('Physical holdings only. Required columns: {required}. '
+                                      'Weights are whole-fund fractions. Optional fields: {optional}.',
+                                      required='constituent_id, name, ticker, isin, weight',
+                                      optional='instrument_type, issuer, country, market_currency, maturity (YYYY-MM-DD), credit_rating'))
             identifier['isin'] = st.text_input(tr('Fund ISIN'), help=tr('Verified international identifier of this exact fund share class.'), value=row.get('isin', ''), key=f'etf_setup_isin_{asset}').strip().upper()
             if row.get('isin') and identifier['isin'] != row['isin']:
                 st.warning(tr('The snapshot ISIN must match this position.'))

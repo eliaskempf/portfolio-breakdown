@@ -22,6 +22,9 @@ export default function({data, parentElement}) {
     down: '[data-testid="stNumberInputStepDown"]',
     help: '[data-testid="stTooltipIcon"] button',
     close: '[data-testid="stDialog"] button[aria-label="Close"]',
+    gridButton: '[data-testid="stDataFrame"] button[data-testid="stBaseButton-elementToolbar"]',
+    gridHintOwner: '[data-testid="stDataFrame"] [data-testid="stTooltipHoverTarget"][aria-describedby]',
+    tooltip: '[role="tooltip"]',
     upload: '[data-testid="stFileUploaderDropzone"] button',
     limit: '[data-testid="stFileUploaderDropzoneInstructions"]'
   };
@@ -37,7 +40,21 @@ export default function({data, parentElement}) {
       if (!element.parentElement?.closest('[lang]:not(html)')) change(element,'lang',null,originalLang);
       return;
     }
+    if (element.matches(selectors.tooltip) || element.matches(selectors.gridHintOwner)) {
+      const tooltip = element.matches(selectors.tooltip) ? element : document.getElementById(element.getAttribute('aria-describedby'));
+      if (!tooltip?.id) return;
+      const owner = document.querySelector(selectors.gridHintOwner + '[aria-describedby="' + CSS.escape(tooltip.id) + '"]');
+      const node = tooltip.querySelector('p')?.firstChild;
+      if (owner?.querySelector(selectors.gridButton) && node?.nodeType === Node.TEXT_NODE && Object.hasOwn(data.gridLabels,node.nodeValue)) {
+        change(node,null,node.nodeValue,data.gridLabels[node.nodeValue]);
+      }
+      return;
+    }
     const source = element.getAttribute('aria-label');
+    if (element.matches(selectors.gridButton) && Object.hasOwn(data.gridLabels,source)) {
+      change(element,'aria-label',source,data.gridLabels[source]);
+      return;
+    }
     if (element.matches(selectors.close)) element.dataset.portfolioDismiss = 'true';
     if (element.matches(selectors.up) || element.matches(selectors.down) || element.matches(selectors.close)) {
       if (Object.hasOwn(labels, source)) change(element,'aria-label',source,labels[source]);
@@ -72,7 +89,7 @@ export default function({data, parentElement}) {
       }
       for (const node of changes.keys()) if (!node.isConnected) changes.delete(node);
     });
-    observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label']});
+    observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['aria-label','aria-describedby']});
   }
   const restore = () => {
     observer?.disconnect();
@@ -97,6 +114,8 @@ def configure_widget_language():
         return
     messages = ('Increment', 'Decrement', 'Close', 'Upload', 'Upload directories',
                 'Help for {label}', '{size} per file')
+    grid_labels = ('Show/hide columns', 'Download as CSV', 'Search', 'Fullscreen', 'Exit fullscreen')
     bridge = st.components.v2.component('portfolio_widget_language', js=SCRIPT)
     bridge(key='widget_language', data={'language': preferences().language,
-                                       'labels': {message: tr(message) for message in messages}})
+                                       'labels': {message: tr(message) for message in messages},
+                                       'gridLabels': {message: tr(message) for message in grid_labels}})

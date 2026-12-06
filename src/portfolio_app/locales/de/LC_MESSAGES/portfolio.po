@@ -62,7 +62,7 @@ msgstr "% des ausgewählten Portfolios"
 
 #, python-format
 msgid "% of stocks"
-msgstr "Aktienanteil (%)"
+msgstr "Anteil am ausgewählten Aktienbestand (%)"
 
 msgid ""
 "* marks an estimated company match. Review the original holdings below; undo keeps their "
@@ -828,7 +828,7 @@ msgid "Allowed distance from the target, using the unit shown in the label."
 msgstr "Zulässiger Abstand zum Ziel in der angegebenen Einheit."
 
 msgid "Allowed extra target error (pp)"
-msgstr "Zusätzliche Zieltoleranz (Prozentpunkte)"
+msgstr "Zulässige zusätzliche Zielabweichung (RMS, Prozentpunkte)"
 
 msgid "Already adopted into the account journal. Update its loan under Futures → Cash & financing."
 msgstr ""
@@ -1765,11 +1765,12 @@ msgstr "Girokonto"
 msgid "Checking for updates…"
 msgstr "Suche nach Updates …"
 
-#, fuzzy
 msgid ""
 "Checks use saved evidence and the recorded interval. Matching balances cannot prove that no "
 "transactions are missing."
-msgstr "Schecks verwenden gespeicherte Beweise und das aufgezeichnete Intervall."
+msgstr ""
+"Die Prüfung berücksichtigt die gespeicherten Belege und den erfassten Zeitraum. Auch bei "
+"übereinstimmenden Salden können Transaktionen fehlen."
 
 #, fuzzy
 msgid "Choose Gain to see supported monetary results."
@@ -2114,17 +2115,18 @@ msgstr "Als Sicherheit hinterlegte Position"
 msgid "Columns"
 msgstr "Spalten"
 
-#, fuzzy
+#, python-brace-format
 msgid ""
-"Columns: date (YYYY-MM-DD, optional), shares, price per share, fees (optional; blank means zero),"
-" fx_rate (optional; reporting-currency units per purchase-currency unit). Prices and fees must "
-"use the selected currency. Blank prices remain unknown. Use decimal points or commas without "
-"thousands separators."
+"Columns: {date} (YYYY-MM-DD, optional), {shares}, {price} per share, {fees} (optional; blank "
+"means zero), {fx_rate} (optional; reporting-currency units per purchase-currency unit). Prices "
+"and fees must use the selected currency. Blank prices remain unknown. Use decimal points or "
+"commas without thousands separators."
 msgstr ""
-"Spalten: Datum (JJJJ-MM-TT, fakultativ), Aktien, Preis je Aktie, Gebühren (optional; leer "
-"bedeutet Null), fx_rate (optional; Einheiten mit Berichtswährung je Einheit mit Kaufwährung). "
-"Preise und Gebühren müssen die gewählte Währung verwenden. Leerpreise bleiben unbekannt. "
-"Dezimalstellen oder Kommas ohne Tausende Trennzeichen verwenden."
+"Erforderliche Spalten: {shares} (Stückzahl) und {price} (Preis je Stück). Optionale Spalten: "
+"{date} (YYYY-MM-DD), {fees} (Gebühren, leer bedeutet null) und {fx_rate} (Einheiten der "
+"Berichtswährung je Einheit der Kaufwährung). Geben Sie Preise und Gebühren in der gewählten "
+"Kaufwährung an. Ein leerer Preis bleibt unbekannt. Verwenden Sie einen Punkt oder ein Komma "
+"als Dezimaltrennzeichen und keine Tausendertrennzeichen."
 
 #, fuzzy
 msgid "Combine positions sharing a parent into one flexible allocation category."
@@ -2314,11 +2316,10 @@ msgstr ""
 msgid "Confirm these FX approximations"
 msgstr "Diese geschätzten Wechselkurse bestätigen"
 
-#, fuzzy
 msgid "Confirm these are separate real purchases; saving will increase quantity again."
 msgstr ""
-"Bestätigen Sie, dass es sich um separate reale Einkäufe handelt; Einsparungen werden die Menge "
-"wieder erhöhen."
+"Bestätigen Sie, dass es sich um getrennte Käufe handelt. Beim Speichern erhöht sich der "
+"Bestand erneut."
 
 msgid "Confirm this FX approximation"
 msgstr "Diesen geschätzten Wechselkurs bestätigen"
@@ -2905,9 +2906,10 @@ msgstr "Kategorien löschen"
 msgid "Delete rule"
 msgstr "Regel löschen"
 
-#, fuzzy
 msgid "Delete this saved rule? Recorded observations and alerts will remain in History."
-msgstr "Aufgezeichnete Beobachtungen und Warnungen bleiben in der Geschichte."
+msgstr ""
+"Gespeicherte Regel löschen? Bereits erfasste Beobachtungen und Benachrichtigungen bleiben im "
+"Verlauf erhalten."
 
 msgid "Delimiter"
 msgstr "Trennzeichen"
@@ -2928,9 +2930,8 @@ msgstr "Beschreibung"
 msgid "Description (optional)"
 msgstr "Beschreibung (optional)"
 
-#, fuzzy
 msgid "Deselect all positions without changing saved data."
-msgstr "Wählen Sie alle Positionen aus, ohne die gespeicherten Daten zu ändern."
+msgstr "Auswahl aller Positionen aufheben. Die gespeicherten Daten bleiben unverändert."
 
 msgid "Desired minus current exposure as a percentage of net equity."
 msgstr "Differenz zwischen gewünschtem und aktuellem Exposure in Prozent des Netto Portfoliowerts."
@@ -4343,7 +4344,6 @@ msgstr "Historisches Enddatum"
 msgid "Historical estimate"
 msgstr "Historische Schätzung"
 
-#, fuzzy
 msgid ""
 "Historical growth uses up to ten years of adjusted EUR ETF prices, with at least three years "
 "required. GBM drift equals annual log growth plus half annual log variance; historical CAGR is "
@@ -4355,16 +4355,19 @@ msgid ""
 "optimistic assumption. Scaled margin holds today’s margin/notional ratio constant; it does not "
 "predict future IBKR requirements."
 msgstr ""
-"Historisches Wachstum benötigt bis zu zehn Jahre bereinigte EUR-ETF-Preise, wobei mindestens drei"
-" Jahre erforderlich sind. GBM-Drift entspricht jährlichem Log-Wachstum plus halber jährlicher "
-"Log-Varianz; historische CAGR wird nicht als Drift eingefügt. Der Proxy enthält Fondskosten und "
-"Tracking-Differenzen. Historische Performance ist keine Renditeprognose. Die Finanzierung folgt "
-"der gewählten datierten Quelle oder einer expliziten manuellen Rate. Fehlende Quellendaten werden"
-" niemals stillschweigend durch 3% ersetzt. Jede Rolle schließt und öffnet die gleiche Menge. "
-"Kommission und Schlupf gelten für jede Seite, einschließlich Ein- und endgültiger Ausstieg. Alle "
-"Strategien verwenden die gleiche Pro-Seite-Kosten- und Margin-Regel. Null-Ausführungskosten sind "
-"eine optimistische Annahme. Skalierte Marge hält das heutige Margin-Gewinn-Verhältnis konstant; "
-"sie prognostiziert keine zukünftigen IBKR-Anforderungen."
+"Das historische Wachstum wird aus bis zu zehn Jahren bereinigter ETF-Kurse in EUR berechnet. "
+"Mindestens drei Jahre sind erforderlich. Der Drift der geometrischen Brownschen Bewegung "
+"entspricht dem jährlichen logarithmischen Wachstum zuzüglich der halben jährlichen Varianz der "
+"logarithmischen Renditen. Die historische annualisierte Wachstumsrate (CAGR) wird nicht als "
+"Drift eingesetzt. Die Vergleichsreihe enthält Fondskosten und Tracking-Differenzen. Die "
+"historische Wertentwicklung ist keine Renditeprognose. Für die Finanzierung gilt die gewählte "
+"Quelle mit Stichtag oder ein ausdrücklich eingegebener Zinssatz. Fehlende Daten werden nicht "
+"durch 3 % ersetzt. Beim Rollen wird die gleiche Kontraktzahl geschlossen und neu eröffnet. "
+"Provisionen und Slippage fallen bei jedem Kauf und Verkauf an, auch bei Eröffnung und "
+"endgültiger Schließung. Für alle Strategien gelten dieselben Kosten je Transaktionsseite und "
+"dieselbe Margin-Regel. Ausführungskosten von null sind eine optimistische Annahme. Bei "
+"proportionaler Margin bleibt das heutige Verhältnis von Margin zu Nominalwert konstant. "
+"Künftige Margin-Anforderungen von IBKR werden damit nicht prognostiziert."
 
 msgid "Historical holdings"
 msgstr "Historische Bestände"
@@ -5173,9 +5176,8 @@ msgstr "Transaktionsgebühren über die gesamte Laufzeit (€)"
 msgid "Light"
 msgstr "Hell"
 
-#, fuzzy
 msgid "Limit allocations for this rebalance"
-msgstr "Begrenzungszuweisungen für diese Neubilanz"
+msgstr "Gewichtungen für dieses Rebalancing begrenzen"
 
 msgid "Limit buys to selected positions"
 msgstr "Käufe auf ausgewählte Positionen beschränken"
@@ -6117,13 +6119,13 @@ msgstr ""
 "Nicht genug Bewertungen in diesem Zeitraum. Wählen Sie einen längeren Zeitraum, um die Geschichte"
 " zu sehen."
 
-#, fuzzy
 msgid ""
 "Not listed means no amount was extracted; it does not mean an extra tax is expected. Confirm only"
 " if all statement charges are accounted for."
 msgstr ""
-"Nicht aufgeführt bedeutet, dass kein Betrag abgezogen wurde; es bedeutet nicht, dass eine "
-"zusätzliche Steuer erwartet wird."
+"„Nicht aufgeführt“ bedeutet, dass beim Einlesen kein Betrag erkannt wurde. Daraus folgt keine "
+"zusätzliche Steuer. Bestätigen Sie erst, wenn alle Kosten und Steuern der Abrechnung "
+"berücksichtigt sind."
 
 msgid "Not now"
 msgstr "Später"
@@ -6686,15 +6688,13 @@ msgstr "Sachwert"
 msgid "Physical fund asset class"
 msgstr "Anlageklasse des physischen Fonds"
 
-#, fuzzy
+#, python-brace-format
 msgid ""
-"Physical holdings only. Required columns: constituent_id, name, ticker, isin, weight. Weights are"
-" whole-fund fractions. Optional fields: instrument_type, issuer, country, market_currency, "
-"maturity (YYYY-MM-DD), credit_rating."
+"Physical holdings only. Required columns: {required}. Weights are whole-fund fractions. "
+"Optional fields: {optional}."
 msgstr ""
-"Nur physische Bestände. Erforderliche Spalten: constituent_id, name, ticker, isin, weight. "
-"Gewichte sind ganze Fondsfraktionen. Fakultative Felder: instrument_type, Emittent, country, "
-"market_currency, maturity (YYYY-MM-DD), credit_rating."
+"Nur physische Fondsbestände. Erforderliche Spalten: {required}. Geben Sie das Gewicht als "
+"Anteil am gesamten Fonds an (0.05 für 5 %). Optionale Spalten: {optional}."
 
 msgid "Pie"
 msgstr "Kreisdiagramm"
@@ -9202,9 +9202,8 @@ msgstr ""
 "Wechseln Sie die Positionsliste zwischen Beständen, historischer Abdeckung, Fundamentaldaten und "
 "Risikoansichten."
 
-#, fuzzy
 msgid "Switch to live prices and clear dated manual prices for this instrument"
-msgstr "Wechseln Sie zu Live-Preisen und klaren datierten manuellen Preisen für dieses Instrument"
+msgstr "Auf Live-Kurse umstellen und die gespeicherten manuellen Kurse dieses Wertpapiers löschen."
 
 #, fuzzy
 msgid ""
@@ -9379,18 +9378,18 @@ msgstr ""
 "Futures-Preisen; es werden keine historischen Forward-Kurven, -Basis, -Spreads oder tatsächlichen"
 " Füllungen wiederhergestellt. Der Abrechnungsanker verwendet heute bekannte Informationen."
 
-#, fuzzy
 msgid ""
 "The adverse move is a fall for a long, a rise for a short. It is the initial cash-only threshold "
 "before interest, not a permanent liquidation price. An absent positive-price barrier is shown as "
 "blank. Price barriers are also blank when rolling margins scale with contract value. Insufficient"
 " opening collateral has no simulated trade or probability."
 msgstr ""
-"Der negative Schritt ist ein Rückgang für einen langen Zeitraum, ein Anstieg für einen kurzen "
-"Zeitraum. Es ist die anfängliche Barmittelschwelle vor Zinsen, nicht ein dauerhafter "
-"Liquidationspreis. Eine fehlende Positivpreisbarriere wird als leer dargestellt. Preisbarrieren "
-"sind auch leer, wenn die Rolling Margen mit dem Kontraktwert skaliert werden. Unzureichende "
-"Eröffnungssicherheiten haben keinen simulierten Handel oder Wahrscheinlichkeit."
+"Für eine Long-Position ist ein Kursrückgang ungünstig, für eine Short-Position ein "
+"Kursanstieg. Die Schwelle gilt für das anfängliche Barguthaben vor Zinsen. Sie ist kein "
+"dauerhaft gültiger Liquidationskurs. Gibt es keine Kursschwelle oberhalb von null, bleibt das "
+"Feld leer. Das gilt auch, wenn die Margin beim Rollen proportional zum Kontraktwert angepasst "
+"wird. Reichen die Sicherheiten bei Eröffnung nicht aus, wird kein Geschäft simuliert und keine "
+"Wahrscheinlichkeit ausgewiesen."
 
 #, fuzzy
 msgid "The app uses this quote to value the holding."
@@ -10459,17 +10458,17 @@ msgstr "Bewertungsmethode"
 msgid "Value"
 msgstr "Wert"
 
-#, fuzzy
 msgid ""
 "Value = reference capital + net additional funding + previous and active contract P&L − fees. Net"
 " funding is extra deposits minus withdrawals; it changes value, not gain. Return always uses "
 "fixed reference capital. Cash earns 0%. No transaction ledger is required. Standalone Starting "
 "cash is an independent analysis input."
 msgstr ""
-"Wert = Referenzkapital + Nettozusatzfinanzierung + frühere und aktive Vertragsgebühren. "
-"Nettofinanzierung sind zusätzliche Einzahlungen minus Auszahlungen; sie ändert den Wert, nicht "
-"den Gewinn. Return verwendet immer festes Referenzkapital. Cash verdient 0%. Es ist kein "
-"Transaktionsbuch erforderlich. Standalone Starting Cash ist ein unabhängiger Analyseeingang."
+"Wert = Referenzkapital + zusätzliche Nettoeinzahlungen + Gewinne/Verluste der geschlossenen "
+"und offenen Kontrakte − Gebühren. Zusätzliche Einzahlungen abzüglich Auszahlungen verändern "
+"den Wert, nicht den Gewinn. Die Rendite bezieht sich immer auf das feste Referenzkapital. "
+"Guthaben werden mit 0 % verzinst. Ein Transaktionsjournal ist nicht erforderlich. Das "
+"Anfangsguthaben der eigenständigen Analyse wird separat eingegeben."
 
 msgid "Value around a cash flow"
 msgstr "Wert vor oder nach einer Zahlung"
@@ -10635,9 +10634,10 @@ msgstr ""
 "Ganzjährige Bruttoausschüttungen je Aktie, einschließlich Zahlungen vor dem Erwerb. Ein leerer "
 "Download beweist nicht Null."
 
-#, fuzzy
 msgid "Will save with unchecked charges; complete gain calculations may remain unavailable."
-msgstr "Spart mit ungeprüften Gebühren; vollständige Gewinnberechnungen können nicht verfügbar bleiben."
+msgstr ""
+"Wird mit ungeprüften Kosten gespeichert. Eine vollständige Gewinnermittlung ist dadurch "
+"möglicherweise nicht möglich."
 
 #, fuzzy
 msgid "Window (worst relative result first)"
@@ -11514,3 +11514,18 @@ msgstr "Mit der vorgeschlagenen Aufteilung liegen alle Gewichtungen im Zielberei
 
 msgid "The proposed allocation falls outside some target ranges."
 msgstr "Mit der vorgeschlagenen Aufteilung liegen einige Gewichtungen außerhalb ihres Zielbereichs."
+
+msgid "System option"
+msgstr "Systemoption"
+
+msgid "Show/hide columns"
+msgstr "Spalten ein- oder ausblenden"
+
+msgid "Download as CSV"
+msgstr "Als CSV herunterladen"
+
+msgid "Exit fullscreen"
+msgstr "Vollbild beenden"
+
+msgid "Unavailable category"
+msgstr "Kategorie nicht verfügbar"

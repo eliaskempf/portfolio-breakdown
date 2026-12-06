@@ -1,5 +1,5 @@
 """Overview with a single authoritative category scope."""
-from portfolio_app.interface.shared.language import format_message, option_labels, tr
+from portfolio_app.interface.shared.language import control_labels, format_message, option_labels, tr
 from portfolio_app.interface.shared.chart_hover import chart_hover
 
 from portfolio_app.interface.shared.currency_display import money, currency_symbol
@@ -63,7 +63,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
     has_strategy = (future is not None and future.reference_capital_eur is not None) or bool(valued.attrs.get('investment_members'))
     paths = bucket_paths(config)
     names = {b.id: b.name for b in config.buckets} | {'unassigned': 'Unassigned'}
-    labels = category_labels(config) | {'': tr('Portfolio'), 'unassigned': tr('Unassigned')}
+    labels = control_labels({'': tr('Portfolio'), 'unassigned': tr('Unassigned')}, category_labels(config))
     # Unassigned can retain closed-history gains even with no current value.
     options = ['', *[b.id for b in config.buckets], 'unassigned']
     key = 'strategic_category'

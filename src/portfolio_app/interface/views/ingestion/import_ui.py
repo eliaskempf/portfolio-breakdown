@@ -1,5 +1,5 @@
 """Experimental snapshot onboarding and optional later market-listing setup."""
-from portfolio_app.interface.shared.language import format_message, option_labels, tr
+from portfolio_app.interface.shared.language import control_labels, format_message, option_labels, tr
 from hashlib import sha256
 from pathlib import Path
 
@@ -38,11 +38,12 @@ FIELD_LABELS = {
 def _mapping_controls(fields, table, suggestions, prefix):
     mapping = {}
     columns = st.columns(3)
+    labels = control_labels({'': tr('Not supplied')}, {name: name for name in table.columns})
+    choices = list(labels)
     for index, field in enumerate(fields):
-        choices = ['', *table.columns]
         mapping[field] = review_control(columns[index % 3].selectbox,
             tr(FIELD_LABELS[field]), choices, index=choices.index(suggestions[field]),
-            format_func={item: item or tr('Not supplied') for item in choices}.__getitem__, key=prefix + field)
+            format_func=labels.__getitem__, key=prefix + field)
     return mapping
 
 

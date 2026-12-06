@@ -1,5 +1,5 @@
 """Interactive futures overlay, separate from funded-asset targets."""
-from portfolio_app.interface.shared.language import format_message, option_labels, tr
+from portfolio_app.interface.shared.language import control_labels, format_message, option_labels, tr
 from portfolio_app.interface.shared.chart_hover import chart_hover
 from hashlib import sha256
 from dataclasses import replace
@@ -144,7 +144,7 @@ def _render_position(valued, data_dir, position, revision, allocation, funds, co
     key = f'futures_input_{context}_{revision}_'
     with (st.container() if shock else st.expander(tr('Mock position'))):
         from portfolio_app.portfolio.strategic import category_labels
-        labels = {'': 'Unassigned', **(category_labels(allocation) if allocation else {})}
+        labels = control_labels({'': tr('Unassigned')}, category_labels(allocation) if allocation else {})
         choices = ['', *sorted(allocation.descendants())] if allocation else ['']
         bucket_id = st.selectbox(tr('Futures strategy category'), choices, index=choices.index(position.bucket_id) if position.bucket_id in choices else 0, format_func=labels.get, key=key + 'bucket')
         from portfolio_app.funds.etf import matching_fund

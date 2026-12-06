@@ -1,4 +1,5 @@
 """Real browser acceptance using only an invented local portfolio."""
+from contextlib import contextmanager
 import csv
 import os
 import socket
@@ -15,10 +16,10 @@ from browser_support import choose_appearance, StreamlitReruns, settle
 playwright = pytest.importorskip('playwright.sync_api')
 
 
-def test_tax_year_broker_selection_review_and_navigation(tmp_path):
+@contextmanager
+def tax_server(tmp_path):
     data = tmp_path/'synthetic-tax-data'
     create_tax_sample(data)
-    before = (data/'account-journal.json').read_bytes()
     app = tmp_path/'app.py'
     app.write_text('from pathlib import Path\nfrom portfolio_app.interface.ui import render_app\n'
                    f'render_app(Path({str(data)!r}), demo=True, ignore_selection=True)\n')
@@ -37,11 +38,20 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
                     break
             except OSError:
                 time.sleep(.1)
+        yield f'http://127.0.0.1:{port}', data
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
+
+
+def test_tax_year_broker_selection_review_and_navigation(tmp_path):
+    with tax_server(tmp_path) as (url, data):
+        before = (data/'account-journal.json').read_bytes()
         with browser_session() as runner:
             browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
             page = browser.new_page(viewport={'width': 1440, 'height': 1050})
             page.streamlit_reruns = StreamlitReruns(page, settle=settle)
-            page.goto(f'http://127.0.0.1:{port}')
+            page.goto(url)
             page.get_by_role('tab', name='Taxes', exact=True).click(); settle(page)
             page.get_by_role('heading', name='Vorabpauschale', exact=True).wait_for()
             # Direct Streamlit launch deliberately omits theme flags. The app
@@ -143,6 +153,44 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             playwright.expect(alpha_b).to_be_focused()
             assert (data/'account-journal.json').read_bytes() == before
             browser.close()
-    finally:
-        process.terminate()
-        process.wait(timeout=10)
+
+
+def test_tax_component_grid_download_preserves_english_csv_across_display_modes(tmp_path, monkeypatch):
+    from portfolio_app.localization import catalog, save_choice
+
+    monkeypatch.setenv('PORTFOLIO_LOCALIZATION_REVIEW', '1')
+    monkeypatch.setenv('PORTFOLIO_STATE_DIR', str(tmp_path/'preferences'))
+    expected = None
+    with tax_server(tmp_path) as (url, _), browser_session() as runner:
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
+        for language in ('en', 'de'):
+            translate = catalog(language, drafts=True).gettext
+            for region in ('current', 'de-DE'):
+                save_choice('language', language)
+                save_choice('region', region)
+                page = browser.new_page()
+                page.add_init_script('delete window.showSaveFilePicker')
+                page.goto(url)
+                page.get_by_role('tab', name=translate('Taxes'), exact=True).click()
+                year = page.get_by_role('combobox', name=translate('Calculation year'), exact=True)
+                year.click()
+                page.get_by_role('option', name='2025', exact=True).click()
+                settle(page)
+                page.get_by_text(translate('Calculation and sources'), exact=True).click()
+                grid = page.get_by_test_id('stDataFrame')
+                grid.scroll_into_view_if_needed()
+                grid.hover()
+                download = grid.get_by_role('button', name=translate('Download as CSV'), exact=True)
+                download.focus()
+                playwright.expect(page.get_by_role('tooltip')).to_have_text(translate('Download as CSV'))
+                with page.expect_download() as downloading:
+                    download.press('Enter')
+                downloaded = downloading.value.path().read_bytes()
+                if expected is None:
+                    # The UTF-8 BOM, headers, and formatted monetary strings are the
+                    # existing native grid export, checked on the pre-fix English build.
+                    assert downloaded.startswith('\ufeffComponent,Amount\nCapital gains tax,€77.48\n'.encode('utf-8'))
+                    expected = downloaded
+                assert downloaded == expected, (language, region)
+                page.close()
+        browser.close()

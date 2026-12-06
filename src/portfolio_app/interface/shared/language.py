@@ -39,6 +39,24 @@ def tr(message, *, context=None):
     return translations.pgettext(context, message) if context else translations.gettext(message)
 
 
+def control_labels(controls, user_labels):
+    """Keep Streamlit's wire labels unique without changing user names or option IDs."""
+    used = set(user_labels.values())
+    result = {}
+    for key, label in controls.items():
+        candidate = label
+        if candidate in used:
+            qualifier = tr('System option')
+            candidate = f'{label} ({qualifier})'
+            index = 2
+            while candidate in used:
+                candidate = f'{label} ({qualifier} {index})'
+                index += 1
+        used.add(candidate)
+        result[key] = candidate
+    return result | user_labels
+
+
 def column_labels(*names):
     """Only application-defined headers are passed here. Keep underlying frame keys and cells intact."""
     if preferences().language == 'en':

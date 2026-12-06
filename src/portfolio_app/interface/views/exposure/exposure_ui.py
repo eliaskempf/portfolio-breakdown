@@ -1,5 +1,5 @@
 """Streamlit controls and presentation; calculations live in pure modules."""
-from portfolio_app.interface.shared.language import format_message, option_labels, tr
+from portfolio_app.interface.shared.language import control_labels, format_message, option_labels, tr
 from portfolio_app.interface.shared.number_format import percentage, change_columns
 from portfolio_app.interface.shared.chart_hover import chart_hover
 
@@ -93,15 +93,16 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
     with st.container(key='exposure_toolbar'):
         scope_col, search_col, breakdown_col, filter_col, settings_col = st.columns([2, 2, 1.4, 1, 1.4], vertical_alignment='bottom')
         with scope_col:
-            scope_labels = {'': tr('Entire portfolio'), **category_paths}
-            if allocation:
-                if holdings.bucket_id.eq('').any():
-                    scope_labels['unassigned'] = tr('Unassigned')
-            else:
-                scope_labels.update({name: name for name in sorted(set(holdings.portfolio) - {''})})
+            actions = {'': tr('Entire portfolio')}
+            sources = category_paths if allocation else {name: name for name in sorted(set(holdings.portfolio) - {''})}
+            scope_options = ['', *sources]
+            if allocation and holdings.bucket_id.eq('').any():
+                actions['unassigned'] = tr('Unassigned')
+                scope_options.append('unassigned')
+            scope_labels = control_labels(actions, sources)
             if st.session_state.get('exposure_scope', '') not in scope_labels:
                 st.session_state['exposure_scope'] = ''
-            scope = st.selectbox(tr('Source scope'), list(scope_labels), help=tr('Choose the portfolio positions contributing to this exposure calculation.'), format_func=scope_labels.get, key='exposure_scope')
+            scope = st.selectbox(tr('Source scope'), scope_options, help=tr('Choose the portfolio positions contributing to this exposure calculation.'), format_func=scope_labels.get, key='exposure_scope')
         with search_col:
             query = st.text_input(tr('Search exposure'), disabled=view == 'Themes & sectors', key='exposure_search',
                 help=tr('Search by name, ticker or ISIN in Assets, or by location or asset in Geography.'),

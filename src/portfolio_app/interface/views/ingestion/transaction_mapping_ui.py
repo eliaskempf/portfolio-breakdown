@@ -1,5 +1,5 @@
 """Compact import mappings using the application's public listing search."""
-from portfolio_app.interface.shared.language import tr
+from portfolio_app.interface.shared.language import control_labels, tr
 from concurrent.futures import ThreadPoolExecutor
 from time import monotonic
 
@@ -165,9 +165,13 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
                 chosen = st.session_state.get(key+'category', st.session_state.get('import_controls', {}).get(key+'category', ''))
                 # Keep an invalidated selection visible until explicitly changed;
                 # preview/application validation rejects it rather than reassigning it.
+                actions = {'': tr('Unassigned')}
+                if chosen not in categories:
+                    actions[chosen] = tr('Unavailable category')
                 options = categories if chosen in categories else [*categories, chosen]
+                category_options = control_labels(actions, labels)
                 addition['bucket_id'] = _control(category_col.selectbox, 'Category · '+asset, options,
-                    index=0, format_func=lambda value: labels.get(value, 'Unassigned' if not value else 'Unavailable category'),
+                    index=0, format_func=category_options.__getitem__,
                     filter_mode=None, key=key+'category',
                     help='Category for this new holding, including its closed history. Blank is Unassigned. Add categories in Rebalance → Targets; type does not choose a category.')
     errors = [error for _, error in initial.values() if error]
