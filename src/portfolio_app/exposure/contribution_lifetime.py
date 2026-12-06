@@ -1,5 +1,5 @@
 """Since-first-purchase estimates for the currently selected exposure sources."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from math import fsum
 
@@ -12,6 +12,7 @@ class Lifetime:
     gain: Estimate | None
     cost: float | None
     reason: str = ''
+    covered_period: Estimate | None = None
 
     @property
     def return_on_cost(self):
@@ -43,6 +44,8 @@ def _from_purchases(source, events, end, daily, market, basis):
         return Lifetime(Estimate(0., date.fromisoformat(events[0].date), end), 0.)
     start = date.fromisoformat(buys[0].date)
     if start < end and (daily is None or daily.start > start or daily.end != end):
+        if source.weights and start < min(source.weights):
+            return Lifetime(None, None, 'Saved ETF holdings start after the first purchase.')
         if basis and (basis.factor(start) is None or
                       any(start <= d < end and value is None for d, value in zip(basis.days, basis.factors))):
             return Lifetime(None, None, 'Holding units could not be verified against dated split and balance evidence.')
@@ -92,7 +95,8 @@ def since_first_purchase(sources, books, end, market, *, saved_price=None):
     affected = {e.other_position_id for records in events.values() for e in records if e.kind in ('transfer', 'swap')}
     affected.update(c.position_id for records in events.values() for e in records for c in e.asset_charges)
     results = {}
-    eligible = []
+    replay = []
+    starts = {}
     for source in sources:
         if source.position in before_inception and source.position not in affected:
             results[source.position] = Lifetime(Estimate(0., end, end), 0.)
@@ -103,14 +107,21 @@ def since_first_purchase(sources, books, end, market, *, saved_price=None):
             issue = 'Transferred inventory interrupts purchase history.'
         if issue:
             results[source.position] = Lifetime(None, None, issue)
+            if source.weights is None or not records:
+                continue
+            first = records[0].date
         else:
-            eligible.append(source)
-    if eligible:
-        start = min((date.fromisoformat(e.date) for s in eligible for e in events[s.position] if e.kind == 'buy'),
-                    default=end)
-        daily = estimate_contribution(eligible, books, start, end, market, saved_price=saved_price)
-        for source in eligible:
+            first = next((e.date for e in records if e.kind == 'buy'), stamp)
+        starts[source.position] = date.fromisoformat(first)
+        replay.append(source)
+    if replay:
+        daily = estimate_contribution(replay, books, min(starts.values()), end, market, saved_price=saved_price)
+        for source in replay:
             position = source.position
-            results[position] = _from_purchases(source, events[position], end, daily.by_position[position],
-                                               market, daily.unit_bases.get(position))
+            period = daily.by_position[position]
+            if position not in results:
+                results[position] = _from_purchases(source, events[position], end, period,
+                                                    market, daily.unit_bases.get(position))
+            if source.weights is not None and results[position].gain is None and period and period.end > starts[position]:
+                results[position] = replace(results[position], covered_period=period)
     return results

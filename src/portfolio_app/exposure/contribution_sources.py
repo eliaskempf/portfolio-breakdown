@@ -1,4 +1,5 @@
 """Resolve a selected Exposure identity against dated whole-fund holdings."""
+from bisect import bisect_right
 from collections import OrderedDict
 from datetime import date
 from hashlib import sha256
@@ -303,7 +304,17 @@ def contribution_sources(asset, selected, holdings, funds, start, end, *, compan
                     identity_revision = analytical_signature(inputs, funds, identities, companies)
                 scope = (identity_revision, asset, fund.isin)
             first = fund_starts.get(fund.isin, start)
-            histories[fund.isin] = dated_weights(fund, first, end, project, archive, scope)
+            weights = dated_weights(fund, first, end, project, archive, scope)
+            histories[fund.isin] = weights, sorted(weights)
+        weights, dates = histories[fund.isin]
+        # Include current holders even when the latest disclosure cannot price the
+        # requested period. Former holders need a dated weight in this position's window.
+        if not weights[fund.as_of]:
+            first = start if first_purchases is None else first_purchases.get(position['position_id'], end)
+            previous = bisect_right(dates, first) - 1
+            carried = previous >= 0 and first - dates[previous] <= MAX_WEIGHT_AGE and weights[dates[previous]]
+            if not carried and not any(weights[d] for d in dates[previous + 1:] if d <= end):
+                continue
         if not ticker:
             ticker = listing_for(fund.isin, 'etf')
             if not ticker:
@@ -314,5 +325,5 @@ def contribution_sources(asset, selected, holdings, funds, start, end, *, compan
                     if alias and matching_fund({'ticker': alias}, funds) is fund:
                         ticker = alias
                         break
-        sources.append(Source(position['position_id'], ticker, histories[fund.isin]))
+        sources.append(Source(position['position_id'], ticker, weights))
     return sources

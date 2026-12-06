@@ -69,7 +69,10 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
             first_purchases = {}
             for pid in selected.position_id:
                 if pid in books:
-                    first = next((e.date for e in selected_events(books[pid]) if e.kind == 'buy'), None)
+                    records = selected_events(books[pid])
+                    first = next((e.date for e in records if e.kind == 'buy'), None)
+                    if records and (not first or records[0].quantity):
+                        first = records[0].date
                     if first and first <= end.isoformat():
                         first_purchases[pid] = date.fromisoformat(first)
             start = end
@@ -221,7 +224,7 @@ def _render_lifetime(estimates, sources, selected, end, *, requested=None):
         cost = ' · Attributed purchase cost ' + money(total.cost) if total.cost is not None else ''
         summary.caption(count + _dates(total.gain) + cost)
     else:
-        summary.caption('Lifetime history is incomplete. See coverage by source for the missing evidence.')
+        summary.caption('Lifetime history is incomplete. See the coverage for each source below.')
     if requested and end < requested:
         summary.caption(f'As of {end:%d %b %Y} · Awaiting a completed market close or exchange rate.')
     if not incomplete:
@@ -241,13 +244,17 @@ def _render_lifetime(estimates, sources, selected, end, *, requested=None):
     rows = []
     for source in sources:
         result = estimates[source.position]
-        period = _dates(result.gain) if result.gain else result.reason
-        rows.append({'Position': names.loc[source.position], 'Source': 'Direct' if source.weights is None else 'ETF',
-                     'Covered period': period, 'Gain': money(result.gain.amount, signed=True) if result.gain else 'Unavailable'})
-    if show_sources:
+        row = {'Position': names.loc[source.position], 'Source': 'Direct' if source.weights is None else 'ETF',
+               'Lifetime gain': money(result.gain.amount, signed=True) if result.gain else 'Unavailable',
+               'Coverage': _dates(result.gain) if result.gain else result.reason}
+        if result.covered_period:
+            row['Covered-period gain'] = money(result.covered_period.amount, signed=True)
+            row['Covered period'] = _dates(result.covered_period)
+        rows.append(row)
+    if incomplete:
         st.dataframe(rows, hide_index=True, width='stretch')
     with st.popover('Coverage by source'):
-        if not show_sources:
+        if not incomplete:
             st.dataframe(rows, hide_index=True, width='stretch')
         for source in sources:
             result = estimates[source.position]
