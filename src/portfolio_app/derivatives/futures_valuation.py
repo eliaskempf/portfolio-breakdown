@@ -156,9 +156,7 @@ def load_valuations(directory, journal, *, now=None, state=None):
         errors.update({c.id: collector.error(directory) for c in journal.contracts})
     archive, settlements = SettlementArchive(directory), {}
     try:
-        for contract in journal.contracts:
-            settlements[contract.id] = [q for day, q in archive.entries(contract).items()
-                                       if archive.latest(contract, day).price == q.price]
+        settlements.update(archive.undisputed_entries(journal.contracts))
     except DataError as exc:
         errors.update({c.id: str(exc) for c in journal.contracts})
     return select_valuations(journal, manual, automatic, settlements, now=now, errors=errors, disputed=disputed, state=state), rates
