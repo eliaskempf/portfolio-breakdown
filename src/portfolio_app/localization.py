@@ -15,7 +15,17 @@ class PresentationPreferences:
     region: str = 'current'
 
 
-LANGUAGES = {'en': 'English', 'de': 'Deutsch'}
+@dataclass(frozen=True)
+class InterfaceLanguage:
+    name: str
+    suggested_region: str | None = None
+    guide_directory: str = ''
+
+
+LANGUAGES = {
+    'en': InterfaceLanguage('English', suggested_region='current'),
+    'de': InterfaceLanguage('Deutsch', suggested_region='de-DE', guide_directory='de/'),
+}
 REGIONS = ('current', 'de-DE')
 
 

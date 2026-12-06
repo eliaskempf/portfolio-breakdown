@@ -14,6 +14,32 @@ Unter **Positionen → Importieren** können Sie Transaktionen aus einer CSV-Dat
 
 Ordnen Sie jede Anlage einer vorhandenen oder neuen Position zu. Prüfen Sie die rekonstruierten Bestände, Gebühren, Währungen und erkannten Duplikate. Bei PDF-Abrechnungen beziehen sich offene Fragen auf die einzelne Abrechnung. Erst mit der Übernahme werden die geprüften Angaben gespeichert.
 
+### Spalten der Transaktions-CSV
+
+Die Spaltennamen und Werte für die Transaktionsart gelten in jeder Oberflächensprache. Die Vorlage enthält sieben Spalten.
+
+| Spalte | Bedeutung |
+| --- | --- |
+| `reference` | Eindeutige Referenz der Transaktion, auch über mehrere Dateien hinweg. Behalten Sie die Referenz bei einer Korrektur bei. |
+| `date` | Transaktionsdatum im Format `YYYY-MM-DD`. |
+| `type` | `buy` (Kauf), `sell` (Verkauf), `income` (Ertrag), `fee` (Gebühr), `exchange` (Tausch), `transfer_in` (Zugang), `transfer_out` (Abgang) oder `opening` (Anfangsbestand). |
+| `asset` | Anlage, die Sie beim Import einer Position zuordnen. |
+| `quantity` | Stückzahl als positiver Wert. Bei einem Geldertrag oder einer in Geld bezahlten Gebühr ist die Stückzahl null. |
+| `amount` | Je nach Vorgang der Handelswert ohne Gebühren, der Ertrag, der Wert beim Übertrag oder die Anschaffungskosten des Anfangsbestands. Ein leeres Feld bedeutet, dass der Betrag unbekannt ist. |
+| `currency` | Währung des Betrags. |
+
+Optional sind `fee`, `fee_currency`, `fee_asset`, `received_asset`, `received_quantity`, `acquisition_cost`, `acquisition_currency`, `order`, `estimated` und `note`. Geben Sie beim Tausch auch die erhaltene Anlage und Stückzahl an. Bei einem Zugang bezeichnet `amount` den Wert zum Zeitpunkt des Übertrags und `acquisition_cost` die übernommenen Anschaffungskosten. Ein Anfangsbestand zählt weder als Kauf noch als Einzahlung.
+
+Ohne die Spalte `fee` gilt der Vorgang als gebührenfrei. Ist die Spalte vorhanden, bedeutet ein leeres Feld „unbekannt“. Tragen Sie für eine bekannte Gebühr von null ausdrücklich `0` ein. Mit `estimated=yes` kennzeichnen Sie geschätzte Beträge. Für Transaktionen am selben Tag gilt zunächst die Reihenfolge der Zeilen. Mit `order` können Sie die tatsächliche Ausführungsreihenfolge angeben.
+
+### Doppelte Zeilen und Korrekturen
+
+Identische Zeilen mit derselben Referenz erscheinen in der Prüfung als Wiederholungen und werden nur einmal übernommen. Vergeben Sie für getrennte Ausführungen jeweils eigene Referenzen, auch bei gleichem Datum, Kurs und gleicher Stückzahl. Enthält eine Datei für dieselbe Referenz unterschiedliche Angaben oder sowohl Zeilen mit als auch ohne Ausführungsreihenfolge, müssen Sie die angezeigten Zeilen vor dem Import korrigieren.
+
+Beim erneuten Hochladen bleiben bereits übernommene Transaktionen und spätere manuelle Änderungen erhalten. Weicht eine neue Quellzeile von der früheren Fassung ab, entscheiden Sie für jede Korrektur, ob der gespeicherte Stand gelten oder die Änderung geprüft werden soll. Speichern Sie die Entscheidungen, auch wenn Sie alle bisherigen Werte behalten. Ähnliche Transaktionen aus verschiedenen Quellen können Sie beim Abgleich einzeln prüfen.
+
+Fehlt ein bekannter Anfangsbestand, geht die Vorschau von null vor der ersten Bewegung aus. Wenn Sie die Anlage zu diesem Zeitpunkt bereits hielten, tragen Sie den Anfangsbestand in der CSV oder in der Historie der Position ein. Prüfen Sie die rekonstruierten Stückzahlen und Anschaffungskosten vor der Übernahme. Sie können die Quelldaten auch separat als Beleg speichern.
+
 ## Kursquelle verknüpfen {#live-listings}
 
 Öffnen Sie unter **Positionen → Weitere Aktionen** die Verknüpfung mit einer Kursquelle. Vergleichen Sie ISIN, Börsenplatz und Kurswährung. Ein vorhandener manueller Kurs kann erhalten bleiben. Der Wechsel zur laufenden Kursversorgung muss ausdrücklich ausgewählt werden.

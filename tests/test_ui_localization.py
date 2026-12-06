@@ -38,6 +38,33 @@ def test_language_switch_only_writes_app_preferences(tmp_path, monkeypatch):
     assert contents(demo) == initial
 
 
+def test_new_language_uses_registered_guide_and_preserves_format(tmp_path, monkeypatch):
+    from portfolio_app import localization
+    from portfolio_app.runtime.documentation import guide_url
+
+    monkeypatch.setenv('PORTFOLIO_LOCALIZATION_REVIEW', '1')
+    monkeypatch.setenv('PORTFOLIO_DOCS_URL', 'http://localhost/manual/')
+    monkeypatch.setitem(localization.LANGUAGES, 'fr', localization.InterfaceLanguage('Français', guide_directory='fr/'))
+    messages = tmp_path / 'portfolio.po'
+    messages.write_text('msgid "Language"\nmsgstr "Langue"\n', encoding='utf-8')
+    monkeypatch.setattr(localization, 'package_path', lambda *args: messages)
+    localization.catalog.cache_clear()
+    try:
+        save_choice('region', 'de-DE')
+        app = AppTest.from_string(
+            "from portfolio_app.interface.shared.language import language_controls, format_prompt\n"
+            "language_controls('menu')\nformat_prompt()"
+        ).run()
+        app.selectbox(key='app_language_menu').set_value('fr').run()
+        assert not app.exception
+        assert app.selectbox(key='app_language_menu').label == 'Langue'
+        assert load_presentation() == localization.PresentationPreferences('fr', 'de-DE')
+        assert 'suggested_region' not in app.session_state
+        assert guide_url('import/#transactions', language='fr') == 'http://localhost/manual/fr/import/#transactions'
+    finally:
+        localization.catalog.cache_clear()
+
+
 def test_catalog_is_complete_for_marked_literal_messages():
     from portfolio_app.localization_audit import inspect_catalog, source_issues
     assert [issue for issue in inspect_catalog() if issue[0] != 'needs review'] == []

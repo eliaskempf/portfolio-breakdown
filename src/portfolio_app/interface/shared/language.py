@@ -136,8 +136,9 @@ def _select_language(key):
             st.session_state['presentation_redraw'] = True
         other = 'app_language_menu' if key == 'app_language_welcome' else 'app_language_welcome'
         st.session_state.pop(other, None)
-        suggested = {'de': 'de-DE', 'en': 'current'}[language]
-        if suggested != preferences().region:
+        st.session_state.pop('suggested_region', None)
+        suggested = LANGUAGES[language].suggested_region
+        if suggested is not None and suggested != preferences().region:
             st.session_state['suggested_region'] = suggested
 
 
@@ -159,7 +160,7 @@ def language_controls(location):
         return
     key = 'app_language_' + location
     st.selectbox(tr('Language'), list(LANGUAGES), index=list(LANGUAGES).index(selected.language),
-                 format_func=LANGUAGES.__getitem__, key=key, on_change=_select_language, args=(key,))
+                 format_func=lambda code: LANGUAGES[code].name, key=key, on_change=_select_language, args=(key,))
     if location == 'menu':
         key = 'app_regional_format'
         st.selectbox(tr('Regional format'), REGIONS, index=REGIONS.index(selected.region),
