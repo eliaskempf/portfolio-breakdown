@@ -140,7 +140,11 @@ def test_minimum_purchase_reopens_in_a_fresh_browser_session(ux_page):
         fresh.goto(page.url)
         fresh.get_by_role('tab', name='Rebalance', exact=True).click()
         fresh.get_by_role('button', name='Options', exact=True).click()
-        assert float(fresh.get_by_role('spinbutton', name='Minimum purchase (EUR)', exact=True).input_value()) == 75.5
+        restored = fresh.get_by_role('spinbutton', name='Minimum purchase (EUR)', exact=True)
+        playwright.expect(restored).to_have_value('75.50')
+        fresh.get_by_text('Only buy existing positions', exact=True).click()
+        settle(fresh)
+        playwright.expect(restored).to_have_value('75.50')
     finally:
         fresh.close()
 

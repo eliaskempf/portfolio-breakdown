@@ -14,12 +14,14 @@ def minimum_purchase_input(directory, *, step=.01):
 
     key = 'planning_minimum'
     currency = reporting_currency()
-    initial = 25.
-    if directory is not None and key not in st.session_state:
-        try:
-            initial = load_preferences(directory).minimum_purchases.get(currency, initial)
-        except (DataError, OSError) as exc:
-            st.session_state['planning_minimum_error'] = str(exc)
+    if key not in st.session_state:
+        initial = 25.
+        if directory is not None:
+            try:
+                initial = load_preferences(directory).minimum_purchases.get(currency, initial)
+            except (DataError, OSError) as exc:
+                st.session_state['planning_minimum_error'] = str(exc)
+        st.session_state[key] = initial
 
     def remember():
         try:
@@ -31,7 +33,7 @@ def minimum_purchase_input(directory, *, step=.01):
     if error := st.session_state.get('planning_minimum_error'):
         st.warning(f'Minimum purchase preference unavailable. {error}')
 
-    return st.number_input(money_label('Minimum purchase'), min_value=.01, value=initial, step=step,
+    return st.number_input(money_label('Minimum purchase'), min_value=.01, step=step,
                            key=key, on_change=remember if directory is not None else None,
                            help='Smallest suggested purchase. Remembered for this portfolio and currency.')
 
