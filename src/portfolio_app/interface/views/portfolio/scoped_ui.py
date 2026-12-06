@@ -43,8 +43,10 @@ def render_scoped_rebalancing(valued, config, selected, *, purchases, accounts, 
     if valued is None or valued.empty:
         st.info('Load positions before planning.')
         return
-    objective = st.pills('Objective', ['Contribution', 'Rebalance holdings'], default='Contribution',
-                         key='planning_objective', required=True, label_visibility='collapsed') if selected else 'Contribution'
+    objective = 'Contribution'
+    if selected:
+        objective = st.segmented_control('Objective', ['Contribution', 'Rebalance holdings'], default='Contribution',
+                                         key='planning_objective', required=True, label_visibility='collapsed')
     if objective == 'Rebalance holdings':
         valued = purchases
         names = category_labels(config)

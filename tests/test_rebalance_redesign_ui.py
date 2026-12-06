@@ -304,7 +304,10 @@ def test_category_plan_respects_ancestor_protection_with_unrelated_missing_price
     by_label(app.button, 'Calculate plan').click().run()
     assert any('complete, nonnegative capital valuations' in item.value for item in app.error)
     by_label(app.selectbox, 'Invest in').set_value('active').run()
-    by_label(app.get('button_group'), 'Objective').set_value('Rebalance holdings').run()
+    objective = by_label(app.get('button_group'), 'Objective')
+    assert objective.proto.style == objective.proto.SEGMENTED_CONTROL
+    assert objective.value == 'Contribution'
+    objective.set_value('Rebalance holdings').run()
     by_label(app.number_input, 'Allowed deviation (pp)').set_value(0.).run()
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception
