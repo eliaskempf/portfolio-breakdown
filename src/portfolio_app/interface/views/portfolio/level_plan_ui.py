@@ -90,13 +90,9 @@ def _complete_plan(planner, draft, *, reviewed=None):
         return draft, {draft.root: error.with_traceback(None)}
 
 
-def render_level_plan(valued, config, root, amount, options, *, signature, portfolio=None, missing_funding=False):
+def render_level_plan(valued, config, root, amount, options, *, signature, portfolio=None, missing_funding=False, recalculate=False):
     portfolio = valued if portfolio is None else portfolio
     workspace = st.session_state.get('portfolio_workspace_context', '')
-    # Portfolio impact also uses rows outside the selected category.
-    impact_fields = ['position_id', 'bucket_id', 'name', 'account', 'current_value_reporting', 'fixed_cash']
-    capital_revision = sha256(portfolio.filter(items=impact_fields).to_json(double_precision=15).encode()).hexdigest()
-    signature = (signature, capital_revision)
     key = 'planning_level_' + sha256(
         repr((workspace, reporting_currency(), root)).encode()).hexdigest()[:14]
     calculate_key = 'planning_calculate' if not root else key+'_calculate'
@@ -104,7 +100,7 @@ def render_level_plan(valued, config, root, amount, options, *, signature, portf
     current = saved and saved[0] == signature
     from portfolio_app.interface.views.onboarding.tour import demo_plan_requested
     requested, finish_progress = contribution_submit(root, calculate_key, current=current, disabled=missing_funding,
-                                               tour_request=not current and demo_plan_requested())
+                                               auto_request=recalculate or (not current and demo_plan_requested()))
     event = st.session_state.pop(key+'_action', None)
     submission = st.session_state.pop(key+'_split_submission', None)
     if submission and (not current or submission[0] != signature):
@@ -114,9 +110,17 @@ def render_level_plan(valued, config, root, amount, options, *, signature, portf
         del st.session_state[key+'_result']
         st.session_state.pop(key+'_issues', None)
         st.session_state.pop(key+'_skip_history', None)
-        st.caption('Plan out of date')
-    if missing_funding or (not current and not requested):
-        return
+        if not requested:
+            st.caption('Plan out of date')
+    if missing_funding:
+        return False
+    if not current and not requested:
+        failed = st.session_state.get(key+'_calculation_error')
+        if failed and failed[0] == signature:
+            st.error(failed[1])
+            return True
+        return False
+    st.session_state.pop(key+'_calculation_error', None)
     try:
         planner = cached_input('level_planner', (workspace, reporting_currency(), signature),
                                lambda: LevelPlanner(valued, config, root, amount, portfolio=portfolio, **options),
@@ -127,8 +131,9 @@ def render_level_plan(valued, config, root, amount, options, *, signature, portf
             st.session_state[key+'_result'] = (signature, draft)
             st.session_state[key+'_issues'] = issues
     except RebalanceError as error:
+        st.session_state[key+'_calculation_error'] = (signature, str(error))
         st.error(str(error))
-        return
+        return True
     finally:
         finish_progress()
     if submission:
@@ -151,6 +156,7 @@ def render_level_plan(valued, config, root, amount, options, *, signature, portf
             st.session_state[key+'_issues'] = issues
             st.session_state.pop(key+'_skip_history', None)
     _level_results(planner, draft, portfolio, signature, key, event if current and not requested else None)
+    return True
 
 
 def _level_results(planner, draft, portfolio, signature, key, event):
@@ -375,7 +381,7 @@ def _allocation_details(planner, draft):
         figures = [(label, category, amount) for label, category, amount in thresholds
                    if amount is not None and amount > .005]
         if figures:
-            st.dataframe(pd.DataFrame(figures, columns=['Threshold', 'Category', 'Total contribution']),
+            st.dataframe(pd.DataFrame(figures, columns=['Threshold before purchase limits', 'Category', 'Total contribution']),
                          hide_index=True, width='stretch', column_config={
                              'Total contribution': st.column_config.NumberColumn(money_label('Approx. total contribution'),
                                  format=money_format(), help='Total new money in this scope at current prices, before purchase limits.')})

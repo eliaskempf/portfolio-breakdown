@@ -4,10 +4,9 @@ import math
 
 import numpy as np
 import pandas as pd
-from scipy.optimize import linprog
 
 from portfolio_app.portfolio.allocation import Allocation
-from portfolio_app.portfolio.capped_contributions import bounded_projection
+from portfolio_app.portfolio.level_routing import route_budgets
 from portfolio_app.portfolio.rebalancing import (fixed_cash, RebalanceError, TargetSplitError, prepare_rebalance,
                                        balanced_cash_tradeoffs, _positive_cents)
 
@@ -28,42 +27,6 @@ def sleeve_positions(valued: pd.DataFrame, config: Allocation, bucket: str) -> p
     result = valued.loc[valued.bucket_id == bucket].copy()
     result['target_allocation'] = result.within_bucket_target
     return result
-
-
-def _route(values, targets, budget, lower, upper, margin, *, available=None):
-    """Minimize outside-band reporting-currency distance, then target distance, with cent rounding."""
-    n = len(values)
-    final = sum(values) + budget
-    # Variables: contribution, band error, absolute target error.
-    desired = targets * final - values
-    band_low = np.maximum(0, targets - margin) * final - values
-    band_high = np.minimum(1, targets + margin) * final - values
-    rows, rhs = [], []
-    for i in range(n):
-        for coefficient, aux, bound in [(-1, n+i, -band_low[i]), (1, n+i, band_high[i]),
-                                         (-1, 2*n+i, -desired[i]), (1, 2*n+i, desired[i])]:
-            row = np.zeros(3*n)
-            row[i], row[aux] = coefficient, -1
-            rows.append(row)
-            rhs.append(bound)
-    bounds = list(zip(lower, upper)) + [(0, None)] * (2*n)
-    eq = np.zeros((1, 3*n))
-    eq[0, :n] = 1
-    # Cash beyond all capacities stays unallocated at this parent.
-    spend = min(budget if available is None else available, sum(upper))
-    if spend < sum(lower):
-        raise RebalanceError('Contribution cannot satisfy Buy every selected position and minimum purchases.')
-    objective = np.r_[np.zeros(n), np.ones(n), np.zeros(n)]
-    first = linprog(objective, A_ub=np.array(rows), b_ub=rhs, A_eq=eq, b_eq=[spend], bounds=bounds, method='highs')
-    if not first.success:
-        raise RebalanceError('No feasible bucket budgets under the selected restrictions.')
-    rows.append(objective)
-    rhs.append(float(first.fun) + 1e-7)
-    second = linprog(np.r_[np.zeros(2*n), np.ones(n)], A_ub=np.array(rows), b_ub=rhs,
-                     A_eq=eq, b_eq=[spend], bounds=bounds, method='highs')
-    if not second.success:
-        raise RebalanceError('Could not verify bucket budgets.')
-    return bounded_projection(second.x[:n], int(spend), np.asarray(lower), np.asarray(upper))
 
 
 def trade_count_choices(frontiers, max_trades):
@@ -168,7 +131,7 @@ def portfolio_contribution(valued: pd.DataFrame, config: Allocation, amount: flo
         values = np.array([valued.loc[valued.bucket_id.isin(leaves), 'current_value_reporting'].sum() * 100 for leaves in subsets])
         lower = [sum(floors[k] for k in leaves) for leaves in subsets]
         upper = [min(cents, sum(capacities[k] for k in leaves)) for leaves in subsets]
-        split = _route(values, np.array(targets), budget, lower, upper, macro_tolerance / 100)
+        split = route_budgets(values, np.array(targets), budget, lower, upper, macro_tolerance / 100, minimum=minimum)
         for child, cash in zip(children, split):
             route(child.id, int(cash))
     route('', cents)

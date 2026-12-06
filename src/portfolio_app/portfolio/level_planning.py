@@ -180,7 +180,7 @@ class LevelPlanner:
     def _margin(self, margin, target):
         return margin * target if self.relative and pd.notna(target) else margin
 
-    def destinations(self, draft, parent, rules):
+    def destinations(self, draft, parent, rules, *, automatic=False):
         budget = draft.budgets()[parent]
         children = self.config.children(parent)
         if ((rules.maximum_categories is not None and rules.maximum_categories < 0)
@@ -193,6 +193,8 @@ class LevelPlanner:
             subtree = self.config.descendants(child.id)
             held = sum(value for node, value in draft.held_cash.items() if node in subtree)
             minimum = max(rules.floor(child.id), required*self.minimum + held)
+            if automatic and not held:
+                minimum = max(minimum, self.minimum)
             current = self.values[child.id] - self._expected_debit(subtree)
             entries.append(Destination('category', child.id, child.name, current, child.target,
                                        self._margin(self.macro_margin, child.target), minimum,
@@ -242,13 +244,13 @@ class LevelPlanner:
         released = self.distribute(draft, parent, rules, manual=amounts)
         if not redistribute:
             return released
-        entries = self.destinations(draft, parent, rules)
+        entries = self.destinations(draft, parent, rules, automatic=True)
         # Already assigned money is a lower bound. Only the rejected category's
         # money competes for extra capacity, on the original target denominator.
         entries = [replace(e, maximum=amounts.get(e.key, 0)) if e.target == 0 or e.untargeted_cash else e
                    for e in entries]
-        entries = [replace(e, minimum=max(e.minimum, amounts[e.key]), required=True)
-                   if e.key in amounts else e for e in entries]
+        entries = [replace(e, minimum=amounts[e.key], required=True) if e.key in amounts else e
+                   for e in entries]
         limit = rules.maximum_categories if rules.maximum_categories is not None else len(entries)
         amounts = route_level(entries, draft.budgets()[parent], parent, category_limit=limit,
                               trade_slots=self.slots(released, parent),
@@ -259,7 +261,7 @@ class LevelPlanner:
         """Return a verified replacement. Failures leave the accepted draft intact."""
         budget = draft.budgets()[parent]
         available = budget - draft.held_cash.get(parent, 0)
-        entries = self.destinations(draft, parent, rules)
+        entries = self.destinations(draft, parent, rules, automatic=manual is None)
         limit = len(entries) if rules.maximum_categories is None else rules.maximum_categories
         slots = self.slots(draft, parent)
         if manual is not None:

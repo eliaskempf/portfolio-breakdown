@@ -4,11 +4,10 @@ import math
 from time import monotonic
 
 import numpy as np
-from scipy.optimize import Bounds, LinearConstraint, milp
+from scipy.optimize import Bounds, LinearConstraint, linprog, milp
 
 from portfolio_app.portfolio.capped_contributions import bounded_projection
 from portfolio_app.portfolio.rebalancing import RebalanceError, TargetSplitError
-from portfolio_app.portfolio.scoped_rebalancing import _route
 
 
 @dataclass(frozen=True)
@@ -53,6 +52,50 @@ def sharing_thresholds(entries, recipient):
     return sharing, max(0., parity) if parity is not None else None, full_parity
 
 
+def route_budgets(values, targets, budget, lower, upper, margin, *, available=None, minimum=1):
+    """Minimize outside-band reporting-currency distance, then target distance, with cent rounding."""
+    n = len(values)
+    final = sum(values) + budget
+    # Variables: contribution, band error, absolute target error.
+    desired = targets * final - values
+    band_low = np.maximum(0, targets - margin) * final - values
+    band_high = np.minimum(1, targets + margin) * final - values
+    rows, rhs = [], []
+    for i in range(n):
+        for coefficient, aux, bound in [(-1, n+i, -band_low[i]), (1, n+i, band_high[i]),
+                                         (-1, 2*n+i, -desired[i]), (1, 2*n+i, desired[i])]:
+            row = np.zeros(3*n)
+            row[i], row[aux] = coefficient, -1
+            rows.append(row)
+            rhs.append(bound)
+    bounds = list(zip(lower, upper)) + [(0, None)] * (2*n)
+    eq = np.zeros((1, 3*n))
+    eq[0, :n] = 1
+    # Cash beyond all capacities stays unallocated at this parent.
+    spend = min(budget if available is None else available, sum(upper))
+    if spend < sum(lower):
+        raise RebalanceError('Contribution cannot satisfy Buy every selected position and minimum purchases.')
+    objective = np.r_[np.zeros(n), np.ones(n), np.zeros(n)]
+    first = linprog(objective, A_ub=np.array(rows), b_ub=rhs, A_eq=eq, b_eq=[spend], bounds=bounds, method='highs')
+    if not first.success:
+        raise RebalanceError('No feasible bucket budgets under the selected restrictions.')
+    rows.append(objective)
+    rhs.append(float(first.fun) + 1e-7)
+    second = linprog(np.r_[np.zeros(2*n), np.ones(n)], A_ub=np.array(rows), b_ub=rhs,
+                     A_eq=eq, b_eq=[spend], bounds=bounds, method='highs')
+    if not second.success:
+        raise RebalanceError('Could not verify bucket budgets.')
+    lower, upper = np.asarray(lower), np.asarray(upper)
+    amounts = bounded_projection(second.x[:n], int(spend), lower, upper)
+    if np.any((amounts > 0) & (amounts < minimum)):
+        # Optional destinations can receive zero or a whole minimum purchase.
+        # Keep the original solution whenever its rounded budgets already qualify.
+        return _constrained_split(values, targets, np.broadcast_to(margin, n), budget,
+                                  np.maximum(lower, minimum), upper, lower > 0,
+                                  np.ones(n, dtype=bool), n, n, spend)
+    return amounts
+
+
 def route_level(entries, budget, parent, *, category_limit, trade_slots, available=None):
     if not entries:
         return {}
@@ -87,7 +130,7 @@ def route_level(entries, budget, parent, *, category_limit, trade_slots, availab
             return {e.key: int(value) for e, value in zip(entries, amounts) if value}
     if (category_limit >= categories.sum() and trade_slots >= (~categories).sum()
             and ((floors <= 1) | required | (upper == 0)).all()):
-        amounts = _route(values, targets, budget, np.where(required, floors, 0), upper, margin, available=available)
+        amounts = route_budgets(values, targets, budget, np.where(required, floors, 0), upper, margin, available=available)
     else:
         amounts = _constrained_split(values, targets, margin, budget, floors, upper,
                                      required, categories, category_limit, trade_slots, available)

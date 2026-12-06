@@ -420,6 +420,8 @@ if not hasattr(ui, '_original_prepare'):
     ViewSources.current = delayed_check
     original_solve = level_plan_ui._complete_plan
     def delayed_solve(*args, **kwargs):
+        with (root / 'solve-calls').open('a') as log:
+            log.write('1')
         pause('solve')
         return original_solve(*args, **kwargs)
     level_plan_ui._complete_plan = delayed_solve

@@ -96,6 +96,34 @@ def test_partial_split_preserves_other_branch_and_conserves_capital():
     assert larger.distribute(larger.empty, '', rules).budgets()['b'] == 48000
 
 
+def test_automatic_category_budgets_can_fund_at_least_one_purchase():
+    rows, _ = example()
+    rows = rows.iloc[[0, 2]].copy()
+    rows['current_value_reporting'] = 0.
+    rows['within_bucket_target'] = 1.
+    cfg = Allocation((Bucket('a', 'Synthetic A', target=.8), Bucket('b', 'Synthetic B', target=.2)))
+    planner = LevelPlanner(rows, cfg, '', 300., eligible_ids=rows.position_id, minimum_purchase=75.)
+    draft, issues = planner.distribute_ready(planner.empty)
+    assert not issues
+    assert sum(draft.purchases().values()) == 30000
+    assert min(draft.purchases().values()) >= 7500
+    assert draft.budgets() == {'': 30000, 'a': 22500, 'b': 7500}
+    from portfolio_app.portfolio.scoped_rebalancing import portfolio_contribution
+    mixed_config = Allocation((replace(cfg.buckets[0], target=1.), replace(cfg.buckets[1], parent='a')))
+    mixed = rows.copy()
+    mixed.loc[mixed.bucket_id == 'a', 'within_bucket_target'] = .8
+    for frame, comparison in ((rows, cfg), (mixed, mixed_config)):
+        plan = portfolio_contribution(frame, comparison, 300., eligible_ids=list(rows.position_id), minimum_purchase=75.)
+        assert plan.unallocated_cash == 0
+        assert sorted(plan.trades.loc[plan.trades.Trade > 0, 'Trade']) == [75., 225.]
+    manual = planner.distribute(planner.empty, '', LevelRules(), manual={('category', 'b'): 6000})
+    assert manual.budgets() == {'': 30000, 'b': 6000}
+    small = LevelPlanner(rows, cfg, '', 70., eligible_ids=rows.position_id, minimum_purchase=75.)
+    draft, _ = small.distribute_ready(small.empty)
+    assert draft.budgets() == {'': 7000}
+    assert not draft.purchases()
+
+
 def test_category_minimums_and_global_trade_limit():
     rows, config = example()
     planner = LevelPlanner(rows, config, '', 1000., eligible_ids=rows.position_id, max_trades=1)

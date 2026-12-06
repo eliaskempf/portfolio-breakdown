@@ -67,6 +67,87 @@ def test_planner_navigation_progress_and_local_actions(ux_page):
     playwright.expect(tree).to_have_count(0)
 
 
+@pytest.mark.parametrize('ux_page', ['planning_transitions'], indirect=True)
+def test_options_keep_results_and_solve_once_on_close(ux_page):
+    page, directory = ux_page
+    page.get_by_role('tab', name='Rebalance', exact=True).click()
+    trigger = page.get_by_role('button', name='Options', exact=True)
+    field = page.get_by_role('spinbutton', name='Minimum purchase (EUR)', exact=True)
+    calls = directory / 'solve-calls'
+    page.streamlit_reruns.click(page, trigger)
+    field.fill('40')
+    field.press('Enter')
+    page.keyboard.press('Escape')
+    page.get_by_role('button', name='Calculate plan', exact=True).wait_for()
+    settle(page)
+    assert not calls.exists()
+    page.get_by_role('button', name='Calculate plan', exact=True).click()
+    metric = page.get_by_test_id('stMetric').filter(has=page.get_by_text('Undistributed', exact=True))
+    playwright.expect(metric.get_by_test_id('stMetricValue')).to_have_text(re.compile(r'^\D*0[.]00$'))
+    page.streamlit_reruns.click(page, trigger)
+    field.fill('600')
+    field.press('Enter')
+    playwright.expect(page.get_by_text('Close to update the plan.', exact=True)).to_be_visible()
+    field.fill('650')
+    field.press('Enter')
+    settle(page)
+    playwright.expect(metric.get_by_test_id('stMetricValue')).to_have_text(re.compile(r'^\D*0[.]00$'))
+    assert calls.read_text() == '1'
+    page.keyboard.press('Escape')
+    playwright.expect(metric).to_contain_text('500.00')
+    assert calls.read_text() == '11'
+    page.streamlit_reruns.click(page, trigger)
+    field.focus()
+    page.keyboard.press('Escape')
+    playwright.expect(field).to_be_hidden()
+    settle(page)
+    assert calls.read_text() == '11'
+    page.streamlit_reruns.click(page, trigger)
+    field.fill('40')
+    page.get_by_text('Contribution (EUR)', exact=True).click()
+    playwright.expect(metric.get_by_test_id('stMetricValue')).to_have_text(re.compile(r'^\D*0[.]00$'))
+    assert calls.read_text() == '111'
+    # Switching engines while editing keeps the calculated tree until close.
+    page.streamlit_reruns.click(page, trigger)
+    page.get_by_text('Compare complete plans', exact=True).click()
+    playwright.expect(page.get_by_text('Close to update the plan.', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_role('table', name='Contribution breakdown')).to_be_visible()
+    page.keyboard.press('Escape')
+    playwright.expect(page.get_by_role('heading', name='Suggested trades')).to_be_visible()
+    page.streamlit_reruns.click(page, trigger)
+    page.get_by_text('Compare complete plans', exact=True).click()
+    playwright.expect(page.get_by_text('Close to update the plan.', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_role('heading', name='Suggested trades')).to_be_visible()
+    page.keyboard.press('Escape')
+    playwright.expect(page.get_by_role('table', name='Contribution breakdown')).to_be_visible()
+
+
+def test_closing_corrected_options_recovers_after_infeasible_purchase_rules(ux_page):
+    page, _ = ux_page
+    page.get_by_role('tab', name='Rebalance', exact=True).click()
+    page.get_by_role('button', name='Calculate plan', exact=True).click()
+    tree = page.get_by_role('table', name='Contribution breakdown')
+    playwright.expect(tree).to_be_visible()
+    trigger = page.get_by_role('button', name='Options', exact=True)
+    field = page.get_by_role('spinbutton', name='Minimum purchase (EUR)', exact=True)
+    trigger.click()
+    page.get_by_role('combobox', name='Selection intent').click()
+    page.get_by_role('option', name='Buy every selected position').click()
+    field.fill('600')
+    field.press('Enter')
+    playwright.expect(page.get_by_text('Close to update the plan.', exact=True)).to_be_visible()
+    page.keyboard.press('Escape')
+    error = page.get_by_text('The contribution or trade limit cannot cover every required purchase.', exact=True)
+    playwright.expect(error).to_be_visible()
+    trigger.click()
+    field.fill('40')
+    field.press('Enter')
+    playwright.expect(error).to_be_visible()
+    playwright.expect(page.get_by_text('Close to update the plan.', exact=True)).to_be_visible()
+    page.keyboard.press('Escape')
+    playwright.expect(tree).to_be_visible()
+    playwright.expect(error).to_have_count(0)
+
 
 def test_plan_controls_results_and_narrow_layout(ux_page):
     page, directory = ux_page

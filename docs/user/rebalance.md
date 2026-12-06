@@ -52,13 +52,18 @@ restores the previous proposal.
 
 Choose **Edit split** on the branch to set category limits or enter one-time amounts. Applying a change distributes its new budgets through reachable
 children and preserves independent reviewed branches. Changing the contribution
-makes a fresh calculation available. **Options → Compare complete plans** opens
+makes a fresh calculation available. Once a contribution plan is displayed, it stays
+visible while you edit **Options**. Closing the panel with changed rules calculates
+a fresh suggestion and replaces one-time split edits. Closing it with the original settings keeps the current split.
+**Options → Compare complete plans** opens
 the complete-tree calculation and trade-count comparison. Saved target and leverage
 policies are managed under **Rebalance → Targets**.
 
 Use **Category limits** at a parent to set how many children may receive money and the
 minimum contribution to each funded child. Individual category amounts override the
-shared minimum. Purchase minimums apply separately to individual orders. If a
+shared minimum. Automatic splits reserve enough for at least one minimum purchase
+in each newly funded category. You can still enter a smaller category budget
+manually. Individual orders must meet the purchase minimum. If a
 partly distributed category has purchases below its minimum, its purchases are provisional.
 
 A reservation can stay open even when the category has no eligible purchase. With a

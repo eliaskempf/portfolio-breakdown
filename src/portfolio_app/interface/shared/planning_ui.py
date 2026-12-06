@@ -11,7 +11,7 @@ def plan_activity(label):
     return f'<div class="plan-progress" role="status">{escape(label)}</div>'
 
 
-def contribution_submit(root, key, *, current=False, disabled=False, tour_request=False):
+def contribution_submit(root, key, *, current=False, disabled=False, auto_request=False):
     ready = '<span class="plan-progress" data-plan-ready hidden role="status">Calculating plan…</span>'
     with st.container(horizontal=True, vertical_alignment='center', key='contribution_submit'):
         clicked = st.button('Update plan' if current else 'Calculate plan', type='primary', key=key,
@@ -19,7 +19,7 @@ def contribution_submit(root, key, *, current=False, disabled=False, tour_reques
                             args=({'planning_requested_scope': root},))
         # Callbacks also survive a full rerun to refresh changed valuation inputs.
         queued = st.session_state.pop('planning_requested_scope', None) == root
-        requested = not disabled and (clicked or queued or tour_request)
+        requested = not disabled and (clicked or queued or auto_request)
         progress = st.empty()
         progress.html(plan_activity('Calculating plan…') if requested else ready)
     return requested, lambda: progress.html(ready)
@@ -56,9 +56,13 @@ def plan_preview(key, signature, requested, calculate):
 
 
 def planning_positions(valued, allocation=None, *, purchase_ids=None):
-    valued = target_plan_positions(valued, allocation)
     redistribute = st.toggle('Exclude empty positions and redistribute targets', key='ignore_empty_positions',
                              help='Temporarily redistribute targets among held positions within each category. Saved targets stay unchanged.')
+    return positions_for_options(valued, allocation, purchase_ids=purchase_ids, redistribute=redistribute)
+
+
+def positions_for_options(valued, allocation, *, purchase_ids, redistribute):
+    valued = target_plan_positions(valued, allocation)
     if not redistribute:
         return valued
     if purchase_ids is not None:
@@ -85,9 +89,11 @@ def cash_plan_summary(positions, *, portfolio_value=None):
     return fixed.all()
 
 
-def restriction_summary(*, no_new, caps, selected=None, maximum=None):
+def restriction_summary(*, no_new, caps, selected=None, maximum=None, redistribute=None):
     parts = []
-    if st.session_state.get('ignore_empty_positions'):
+    if redistribute is None:
+        redistribute = st.session_state.get('ignore_empty_positions')
+    if redistribute:
         parts.append('Empty positions excluded · targets redistributed')
     if no_new:
         parts.append('Existing positions only')

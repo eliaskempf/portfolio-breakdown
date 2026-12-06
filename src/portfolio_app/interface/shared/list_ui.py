@@ -165,7 +165,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
     const stale=Boolean(host.closest('[data-stale="true"]'));
     setTriggerValue('open',{id:row.id,action,revision:data.revision,context:data.context,stale});
   };
-  let detailAnchor=null;
+  let hintAnchor=null, activeHint=null;
   const placeHint=(button,hint)=>{
     const anchor=button.getBoundingClientRect(),box=hint.getBoundingClientRect();
     hint.style.left=Math.max(8,Math.min(anchor.left,window.innerWidth-box.width-8))+'px';
@@ -173,11 +173,11 @@ export default function({parentElement:root,data,setTriggerValue}) {
       ?anchor.bottom+6:anchor.top-box.height-6)+'px';
   };
   window.addEventListener('scroll',()=>{
-    // Scrolling a sticky Details button into view can finish after mouseenter or focus.
-    if(detailHint.matches(':popover-open') && detailAnchor?.matches(':hover,:focus')){
-      const rect=detailAnchor.getBoundingClientRect();
+    // Focusing an action can scroll it into view after its hint has opened.
+    if(activeHint?.matches(':popover-open') && hintAnchor?.matches(':hover,:focus')){
+      const rect=hintAnchor.getBoundingClientRect();
       if(rect.top<window.innerHeight && rect.bottom>0 && rect.left<window.innerWidth && rect.right>0){
-        placeHint(detailAnchor,detailHint);return;
+        placeHint(hintAnchor,activeHint);return;
       }
     }
     hideHints();
@@ -185,7 +185,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
   const attachHint=(hoverTarget,button,hint)=>{
     const showHint=()=>{
       hideHints();hint.showPopover();
-      if(hint===detailHint)detailAnchor=button;
+      hintAnchor=button;activeHint=hint;
       placeHint(button,hint);
     };
     hoverTarget.onmouseenter=showHint;button.onfocus=showHint;
