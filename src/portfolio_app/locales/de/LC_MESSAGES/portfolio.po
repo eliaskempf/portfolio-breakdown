@@ -4356,7 +4356,7 @@ msgid ""
 "predict future IBKR requirements."
 msgstr ""
 "Das historische Wachstum wird aus bis zu zehn Jahren bereinigter ETF-Kurse in EUR berechnet. "
-"Mindestens drei Jahre sind erforderlich. Der Drift der geometrischen Brownschen Bewegung "
+"Mindestens drei Jahre sind erforderlich. Die Drift der geometrischen Brownschen Bewegung "
 "entspricht dem jährlichen logarithmischen Wachstum zuzüglich der halben jährlichen Varianz der "
 "logarithmischen Renditen. Die historische annualisierte Wachstumsrate (CAGR) wird nicht als "
 "Drift eingesetzt. Die Vergleichsreihe enthält Fondskosten und Tracking-Differenzen. Die "
@@ -9203,7 +9203,7 @@ msgstr ""
 "Risikoansichten."
 
 msgid "Switch to live prices and clear dated manual prices for this instrument"
-msgstr "Auf Live-Kurse umstellen und die gespeicherten manuellen Kurse dieses Wertpapiers löschen."
+msgstr "Auf Live-Kurse umstellen und die manuell erfassten Stichtagskurse dieses Instruments löschen"
 
 #, fuzzy
 msgid ""
@@ -9385,15 +9385,14 @@ msgid ""
 " opening collateral has no simulated trade or probability."
 msgstr ""
 "Für eine Long-Position ist ein Kursrückgang ungünstig, für eine Short-Position ein "
-"Kursanstieg. Die Schwelle gilt für das anfängliche Barguthaben vor Zinsen. Sie ist kein "
+"Kursanstieg. Für die Schwelle zählt nur das anfängliche Geldguthaben vor Zinsen. Sie ist kein "
 "dauerhaft gültiger Liquidationskurs. Gibt es keine Kursschwelle oberhalb von null, bleibt das "
 "Feld leer. Das gilt auch, wenn die Margin beim Rollen proportional zum Kontraktwert angepasst "
 "wird. Reichen die Sicherheiten bei Eröffnung nicht aus, wird kein Geschäft simuliert und keine "
 "Wahrscheinlichkeit ausgewiesen."
 
-#, fuzzy
 msgid "The app uses this quote to value the holding."
-msgstr "Die App verwendet dieses Angebot, um den Betrieb zu bewerten."
+msgstr "Die App verwendet diesen Kurs zur Bewertung der Position."
 
 msgid "The application window could not start."
 msgstr "Das App-Fenster konnte nicht gestartet werden."
@@ -10636,8 +10635,8 @@ msgstr ""
 
 msgid "Will save with unchecked charges; complete gain calculations may remain unavailable."
 msgstr ""
-"Wird mit ungeprüften Kosten gespeichert. Eine vollständige Gewinnermittlung ist dadurch "
-"möglicherweise nicht möglich."
+"Wird mit ungeprüften Gebühren und Steuern gespeichert. Der Gewinn lässt sich dann unter "
+"Umständen nur teilweise ermitteln."
 
 #, fuzzy
 msgid "Window (worst relative result first)"

@@ -105,6 +105,8 @@ def test_saved_bank_account_identical_in_all_display_modes(tmp_path, monkeypatch
             category = app.selectbox(key='position_edit_fields_bank_new_category')
             assert len(category.options) == len(set(category.options))
             assert 'Ohne Zuordnung' in category.options
+            if language == 'de':
+                assert 'Ohne Zuordnung (Systemoption 2)' in category.options
             category.set_value(bucket_id)
             app.text_input(key='position_edit_fields_bank_new_name').set_value('Invented Position')
             app.selectbox(key='position_edit_fields_bank_new_type').set_value('Savings')
@@ -163,6 +165,8 @@ def test_snapshot_import_uses_file_number_format_in_all_display_modes(tmp_path, 
                 mapping = next(field for field in app.selectbox if field.key.endswith('_account'))
                 assert len(mapping.options) == len(set(mapping.options))
                 assert 'Keine Angabe' in mapping.options
+                if language == 'de':
+                    assert 'Keine Angabe (Systemoption)' in mapping.options
                 mapping.set_value(mapped_account).run()
                 next(field for field in app.checkbox if field.key.endswith('_units')).check().run()
                 label = catalog(language, drafts=True).gettext('Import reviewed positions')

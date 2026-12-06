@@ -138,7 +138,7 @@ def _select_language(key):
         st.session_state.pop(other, None)
         st.session_state.pop('suggested_region', None)
         suggested = LANGUAGES[language].suggested_region
-        if suggested is not None and suggested != preferences().region:
+        if suggested in REGIONS and suggested != preferences().region:
             st.session_state['suggested_region'] = suggested
 
 

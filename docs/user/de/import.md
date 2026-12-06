@@ -24,13 +24,13 @@ Die Spaltennamen und Werte für die Transaktionsart gelten in jeder Oberflächen
 | `date` | Transaktionsdatum im Format `YYYY-MM-DD`. |
 | `type` | `buy` (Kauf), `sell` (Verkauf), `income` (Ertrag), `fee` (Gebühr), `exchange` (Tausch), `transfer_in` (Zugang), `transfer_out` (Abgang) oder `opening` (Anfangsbestand). |
 | `asset` | Anlage, die Sie beim Import einer Position zuordnen. |
-| `quantity` | Stückzahl als positiver Wert. Bei einem Geldertrag oder einer in Geld bezahlten Gebühr ist die Stückzahl null. |
+| `quantity` | Bei einem Geldertrag oder einer in Geld bezahlten Gebühr tragen Sie null ein, sonst die Stückzahl als positiven Wert. |
 | `amount` | Je nach Vorgang der Handelswert ohne Gebühren, der Ertrag, der Wert beim Übertrag oder die Anschaffungskosten des Anfangsbestands. Ein leeres Feld bedeutet, dass der Betrag unbekannt ist. |
 | `currency` | Währung des Betrags. |
 
 Optional sind `fee`, `fee_currency`, `fee_asset`, `received_asset`, `received_quantity`, `acquisition_cost`, `acquisition_currency`, `order`, `estimated` und `note`. Geben Sie beim Tausch auch die erhaltene Anlage und Stückzahl an. Bei einem Zugang bezeichnet `amount` den Wert zum Zeitpunkt des Übertrags und `acquisition_cost` die übernommenen Anschaffungskosten. Ein Anfangsbestand zählt weder als Kauf noch als Einzahlung.
 
-Ohne die Spalte `fee` gilt der Vorgang als gebührenfrei. Ist die Spalte vorhanden, bedeutet ein leeres Feld „unbekannt“. Tragen Sie für eine bekannte Gebühr von null ausdrücklich `0` ein. Mit `estimated=yes` kennzeichnen Sie geschätzte Beträge. Für Transaktionen am selben Tag gilt zunächst die Reihenfolge der Zeilen. Mit `order` können Sie die tatsächliche Ausführungsreihenfolge angeben.
+Ohne die Spalte `fee` setzt der Import keine zusätzlichen Gebühren an. Ist die Spalte vorhanden, bedeutet ein leeres Feld „unbekannt“. Tragen Sie für eine bekannte Gebühr von null ausdrücklich `0` ein. Mit `estimated=yes` kennzeichnen Sie geschätzte Beträge. Für Transaktionen am selben Tag gilt zunächst die Reihenfolge der Zeilen. Mit `order` können Sie die tatsächliche Ausführungsreihenfolge angeben.
 
 ### Doppelte Zeilen und Korrekturen
 
@@ -38,7 +38,7 @@ Identische Zeilen mit derselben Referenz erscheinen in der Prüfung als Wiederho
 
 Beim erneuten Hochladen bleiben bereits übernommene Transaktionen und spätere manuelle Änderungen erhalten. Weicht eine neue Quellzeile von der früheren Fassung ab, entscheiden Sie für jede Korrektur, ob der gespeicherte Stand gelten oder die Änderung geprüft werden soll. Speichern Sie die Entscheidungen, auch wenn Sie alle bisherigen Werte behalten. Ähnliche Transaktionen aus verschiedenen Quellen können Sie beim Abgleich einzeln prüfen.
 
-Fehlt ein bekannter Anfangsbestand, geht die Vorschau von null vor der ersten Bewegung aus. Wenn Sie die Anlage zu diesem Zeitpunkt bereits hielten, tragen Sie den Anfangsbestand in der CSV oder in der Historie der Position ein. Prüfen Sie die rekonstruierten Stückzahlen und Anschaffungskosten vor der Übernahme. Sie können die Quelldaten auch separat als Beleg speichern.
+Ist kein Anfangsbestand erfasst, geht die Vorschau vor der ersten Bewegung von null aus. Wenn Sie die Anlage zu diesem Zeitpunkt bereits hielten, tragen Sie den Anfangsbestand in der CSV oder in der Historie der Position ein. Prüfen Sie die rekonstruierten Stückzahlen und Anschaffungskosten vor der Übernahme. Sie können die Quelldaten auch separat als Beleg speichern.
 
 ## Kursquelle verknüpfen {#live-listings}
 

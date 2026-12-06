@@ -11,7 +11,7 @@ from urllib.request import urlopen
 import pytest
 from browser_runtime import browser_session, start_server
 from tax_sample import create_tax_sample
-from browser_support import choose_appearance, StreamlitReruns, settle
+from browser_support import choose_appearance, open_app, select_tab, StreamlitReruns, settle
 
 playwright = pytest.importorskip('playwright.sync_api')
 
@@ -170,8 +170,8 @@ def test_tax_component_grid_download_preserves_english_csv_across_display_modes(
                 save_choice('region', region)
                 page = browser.new_page()
                 page.add_init_script('delete window.showSaveFilePicker')
-                page.goto(url)
-                page.get_by_role('tab', name=translate('Taxes'), exact=True).click()
+                open_app(page, url)
+                select_tab(page, translate('Taxes'))
                 year = page.get_by_role('combobox', name=translate('Calculation year'), exact=True)
                 year.click()
                 page.get_by_role('option', name='2025', exact=True).click()
