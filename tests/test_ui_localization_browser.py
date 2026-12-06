@@ -21,7 +21,7 @@ def test_language_confirmation_and_bank_editor(intro_page):
     select_tab(page, 'Rebalancing')
     select_tab(page, 'Ziele')
     playwright.expect(page.get_by_text('Ihr Plan verwendet die Zielgewichtungen der Kategorien.', exact=True)).to_be_visible()
-    select_tab(page, 'Plan')
+    select_tab(page, 'Planung')
     amount = page.get_by_role('spinbutton', name='Beitrag (EUR)', exact=True)
     amount.fill('1234.56')
     amount.press('Enter')
