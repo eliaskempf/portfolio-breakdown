@@ -80,7 +80,7 @@ def assign_investment(journal, investment: InvestmentSpec, position_ids):
     return candidate
 
 
-def investment_positions(valued, journal):
+def investment_positions(valued, journal, *, state=None):
     """Display projection only. Keep exact-contract input for exposure and risk.
 
     Convert every attributed native amount at current reporting FX. This reports
@@ -89,7 +89,7 @@ def investment_positions(valued, journal):
     """
     if not journal.investments:
         return valued.copy()
-    state = replay(journal)
+    state = replay(journal) if state is None else state
     rates = valued.attrs.get('account_fx_rates', {})
     indexed = valued.set_index('position_id', drop=False)
     links = {(link.account_id, link.currency): link.position_id for link in journal.cash_links}

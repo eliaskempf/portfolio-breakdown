@@ -286,12 +286,11 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         exposure_result = cached_input(
             'portfolio_exposure', exposure_signature,
             lambda: prepare_exposure(valued, funds, allocation, leverage_context))
-    display_valued, display_exposure = valued, exposure_result
+    display_valued = valued
     if actual_active:
         from portfolio_app.derivatives.futures_investments import investment_positions
         from portfolio_app.derivatives.investment_presentation import investment_exposure, investment_risk_positions
-        display_valued = investment_positions(valued, journal)
-        display_exposure = investment_exposure(exposure_result, display_valued)
+        display_valued = investment_positions(valued, journal, state=account_state)
     from portfolio_app.interface.views.monitoring.monitoring_ui import apply_monitoring_route
     apply_monitoring_route()
     if actual_active and st.session_state.pop('accounts_open_requested', False):
@@ -403,8 +402,10 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                         lambda identity: categories.get(owners.get(identity, identity), ''))
                     overview_exposure = investment_exposure(
                         prepare_exposure(raw_overview, funds, overview_config, leverage_context), overview_values)
+                elif actual_active:
+                    overview_exposure = investment_exposure(exposure_result, display_valued)
                 else:
-                    overview_exposure = display_exposure if allocation or not feature_active else prepare_exposure(
+                    overview_exposure = exposure_result if allocation or not feature_active else prepare_exposure(
                         overview_values, funds, overview_config, leverage_context)
                 from portfolio_app.interface.views.analytics.portfolio_analytics_ui import render_portfolio_analytics
                 if leverage.active_basis == 'exposure':
