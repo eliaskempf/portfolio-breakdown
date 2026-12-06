@@ -122,6 +122,29 @@ def test_options_keep_results_and_solve_once_on_close(ux_page):
     playwright.expect(page.get_by_role('table', name='Contribution breakdown')).to_be_visible()
 
 
+def test_minimum_purchase_reopens_in_a_fresh_browser_session(ux_page):
+    page, directory = ux_page
+    from portfolio_app.workspace.display_preferences import load_preferences
+    page.get_by_role('tab', name='Rebalance', exact=True).click()
+    trigger = page.get_by_role('button', name='Options', exact=True)
+    page.streamlit_reruns.click(page, trigger)
+    field = page.get_by_role('spinbutton', name='Minimum purchase (EUR)', exact=True)
+    assert float(field.input_value()) == 25.
+    field.fill('75.50')
+    field.press('Enter')
+    page.streamlit_reruns.click(page, page.get_by_text('Only buy existing positions', exact=True))
+    assert float(field.input_value()) == 75.5
+    assert load_preferences(directory).minimum_purchases == {'EUR': 75.5}
+    fresh = page.context.browser.new_page()
+    try:
+        fresh.goto(page.url)
+        fresh.get_by_role('tab', name='Rebalance', exact=True).click()
+        fresh.get_by_role('button', name='Options', exact=True).click()
+        assert float(fresh.get_by_role('spinbutton', name='Minimum purchase (EUR)', exact=True).input_value()) == 75.5
+    finally:
+        fresh.close()
+
+
 def test_closing_corrected_options_recovers_after_infeasible_purchase_rules(ux_page):
     page, _ = ux_page
     page.get_by_role('tab', name='Rebalance', exact=True).click()

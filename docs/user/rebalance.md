@@ -144,8 +144,8 @@ its own permitted-instrument, funding, fee and futures-collateral constraints.
 ## Purchase rules and tolerances {#constraints}
 
 Portfolio contribution defaults to 500 in the reporting currency, all positions
-eligible, **Allow skipping positions**, and a minimum purchase of 25. Category
-and position tolerances each start at ±0.5 percentage points. Legacy
+eligible, **Allow skipping positions**, and an initial minimum purchase of 25. Changing **Minimum purchase** saves it for
+this portfolio and reporting currency, including future sessions. Category and position tolerances each start at ±0.5 percentage points. Legacy
 **Allocate new money** uses **New money**, and exposes the distribution controls
 below when **Limit buys to selected positions** is enabled. Its selected-position
 distribution defaults to **Buy every selected position**.

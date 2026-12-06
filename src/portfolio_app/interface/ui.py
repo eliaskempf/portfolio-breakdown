@@ -493,11 +493,11 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                 with plan_tab:
                     try:
                         destination = ''
+                        exposure_policy = leverage_supported and (leverage.enabled or broker_workspace) and leverage.active_basis == 'exposure'
                         if allocation and allocation.buckets:
                             from portfolio_app.interface.views.portfolio.scoped_ui import contribution_destination
-                            destination = contribution_destination(allocation)
-                        if (leverage.enabled or broker_workspace) and leverage_supported and leverage.active_basis == 'exposure' and not destination:
-                            st.caption('Planning basis · Exposure targets')
+                            destination = contribution_destination(allocation, exposure_policy=exposure_policy)
+                        if exposure_policy and not destination:
                             from portfolio_app.interface.views.exposure.exposure_plan_ui import render_exposure_plan
                             if broker_workspace:
                                 from portfolio_app.derivatives.account_planning import render_account_plan
@@ -510,19 +510,17 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                             from portfolio_app.studies.futures import funded_strategy_positions
                             purchases = capital_plan_positions(valued) if actual_active else valued
                             capital = funded_strategy_positions(display_valued, actual_future, allocation)
-                            if (leverage.enabled or broker_workspace) and leverage_supported:
-                                st.caption('Planning basis · Category capital targets')
                             def current_plan():
                                 return (st.session_state.get('rebalance_tabs', 'Plan') == 'Plan'
                                         and st.session_state.get('planning_destination', '') == destination
                                         and (not destination or st.session_state.get('planning_objective') == 'Contribution')
                                         and current_view('Rebalance'))
 
-                            render_scoped_rebalancing(capital, allocation, destination, purchases=purchases,
+                            render_scoped_rebalancing(capital, allocation, destination, purchases=purchases, directory=data_dir,
                                                       current_view=current_plan if view_sources and not supplied_prices else None,
                                                       accounts=bank_position_ids(journal) if journal else {})
                         else:
-                            render_rebalancing(capital_plan_positions(valued) if actual_active else valued, target_scope='')
+                            render_rebalancing(capital_plan_positions(valued) if actual_active else valued, target_scope='', directory=data_dir)
                     except RebalanceError as exc:
                         st.error(str(exc))
     if background_prices or market_coordinator.channel_state(market_workspace, 'valuation') != (market_revision, False):

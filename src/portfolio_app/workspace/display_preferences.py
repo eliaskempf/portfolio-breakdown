@@ -2,9 +2,12 @@
 from dataclasses import dataclass, field, replace
 from hashlib import sha256
 import json
+from math import isclose
+from sys import float_info
 from pathlib import Path
 
 from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.portfolio.portfolio_settings import REPORTING_CURRENCIES
 from portfolio_app.workspace.storage import save_document
 
 FILE = 'display-preferences.json'
@@ -19,6 +22,7 @@ class DisplayPreferences:
     overview_view: str = ''
     allocation_view: str = 'By category'
     position_metrics: dict[str, list[str]] = field(default_factory=dict)
+    minimum_purchases: dict[str, float] = field(default_factory=dict)
 
     def visible_metrics(self, view, choices, default):
         saved = self.position_metrics.get(view)
@@ -45,8 +49,13 @@ def load_preferences(directory):
             columns = {}
         metrics = {view: names for view, names in columns.items()
                    if isinstance(names, list) and all(isinstance(name, str) for name in names)}
+        saved_minimums = raw.get('minimum_purchases', {})
+        if not isinstance(saved_minimums, dict):
+            saved_minimums = {}
+        minimums = {unit: float(value) for unit, value in saved_minimums.items()
+                    if unit in REPORTING_CURRENCIES and _valid_minimum(value)}
         return DisplayPreferences(raw['week_start'], sha256(content).hexdigest(), raw.get('overview_view', ''),
-                                  raw.get('allocation_view', 'By category'), metrics)
+                                  raw.get('allocation_view', 'By category'), metrics, minimums)
     except (OSError, ValueError, TypeError, AttributeError) as exc:
         raise DataError('Cannot read display preferences. Restore display-preferences.json from a backup.') from exc
 
@@ -72,6 +81,8 @@ def _write_preferences(directory, preferences, expected_revision):
                 'overview_view': preferences.overview_view, 'allocation_view': preferences.allocation_view}
     if preferences.position_metrics:
         document['position_metrics'] = preferences.position_metrics
+    if preferences.minimum_purchases:
+        document['minimum_purchases'] = preferences.minimum_purchases
     save_document(Path(directory)/FILE, json.dumps(document)+'\n', expected_revision)
 
 
@@ -92,3 +103,19 @@ def save_position_metrics(directory, view, columns):
     if preferences.position_metrics.get(view) != columns:
         selections = {**preferences.position_metrics, view: list(columns)}
         _write_preferences(directory, replace(preferences, position_metrics=selections), preferences.revision)
+
+
+def _valid_minimum(amount):
+    if type(amount) not in (float, int) or not .01 <= amount <= float_info.max / 100:
+        return False
+    cents = float(amount) * 100
+    return isclose(cents, round(cents), abs_tol=1e-6, rel_tol=0.)
+
+
+def save_minimum_purchase(directory, currency, amount):
+    if currency not in REPORTING_CURRENCIES or not _valid_minimum(amount):
+        raise DataError('Enter a positive minimum purchase in increments of 0.01.')
+    preferences = load_preferences(directory)
+    if preferences.minimum_purchases.get(currency) != amount:
+        minimums = {**preferences.minimum_purchases, currency: amount}
+        _write_preferences(directory, replace(preferences, minimum_purchases=minimums), preferences.revision)

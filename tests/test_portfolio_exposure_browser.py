@@ -132,7 +132,7 @@ def test_normal_and_sandbox_exposure_controls(ux_page):  # noqa: F811
         playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
     page.get_by_role('tab', name='Rebalance', exact=True).click()
     select_tab(page, 'Plan')
-    playwright.expect(page.get_by_text('Planning basis · Category capital targets', exact=False)).to_be_visible()
+    playwright.expect(page.get_by_role('button', name='Calculate plan', exact=True)).to_be_visible()
     page.get_by_role('tab', name='Targets', exact=True).click()
     page.get_by_role('radio', name='Exposure targets', exact=True).click()
     playwright.expect(page.get_by_text('Exposure targets are unset.', exact=False)).to_be_visible()
@@ -451,7 +451,7 @@ def test_optional_policy_switch_and_constrained_exposure_plan(ux_page):
     settle(page)
     page.get_by_role('radio', name='Capital allocation', exact=True).click()
     select_tab(page, 'Rebalance')
-    playwright.expect(page.get_by_text('Planning basis · Exposure targets', exact=False)).to_be_visible()
+    playwright.expect(page.get_by_role('button', name='Calculate exposure plan', exact=True)).to_be_visible()
     assert holdings.read_bytes() == original
     assert (directory/'allocation.yaml').read_bytes() == capital
     assert (directory/'exposure-targets.json').read_bytes() == policy
@@ -462,5 +462,5 @@ def test_optional_policy_switch_and_constrained_exposure_plan(ux_page):
     page.get_by_role('option', name='Category targets', exact=True).click()
     page.get_by_role('button', name='Save active policy', exact=True).click()
     select_tab(page, 'Plan')
-    playwright.expect(page.get_by_text('Planning basis · Category capital targets', exact=False)).to_be_visible()
+    playwright.expect(page.get_by_role('button', name='Calculate plan', exact=True)).to_be_visible()
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)

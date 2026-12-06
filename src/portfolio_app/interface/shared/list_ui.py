@@ -202,7 +202,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
   };
   const actionPaths={
     edit:'m4 16-.75 4.75L8 20 20 8l-4-4L4 16Zm9.5-9.5 4 4',
-    skip:'m5 5 10 7-10 7V5Zm14 0v14',
+    skip:'M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18ZM8 12h8',
     undo:'m8 5-5 5 5 5M3 10h10a5 5 0 0 1 0 10h-2'
   };
   const groupRows=row=>data.children?.[row.id]||[];

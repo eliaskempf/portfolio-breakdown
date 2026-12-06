@@ -7,6 +7,35 @@ from portfolio_app.portfolio.allocation import analysis_targets, ignore_empty_by
 from portfolio_app.portfolio.rebalancing import fixed_cash, ignore_empty_positions, TargetSplitError
 
 
+def minimum_purchase_input(directory, *, step=.01):
+    from portfolio_app.interface.shared.currency_display import money_label, reporting_currency
+    from portfolio_app.portfolio.holdings import DataError
+    from portfolio_app.workspace.display_preferences import load_preferences, save_minimum_purchase
+
+    key = 'planning_minimum'
+    currency = reporting_currency()
+    initial = 25.
+    if directory is not None and key not in st.session_state:
+        try:
+            initial = load_preferences(directory).minimum_purchases.get(currency, initial)
+        except (DataError, OSError) as exc:
+            st.session_state['planning_minimum_error'] = str(exc)
+
+    def remember():
+        try:
+            save_minimum_purchase(directory, currency, st.session_state[key])
+            st.session_state.pop('planning_minimum_error', None)
+        except (DataError, OSError) as exc:
+            st.session_state['planning_minimum_error'] = str(exc)
+
+    if error := st.session_state.get('planning_minimum_error'):
+        st.warning(f'Minimum purchase preference unavailable. {error}')
+
+    return st.number_input(money_label('Minimum purchase'), min_value=.01, value=initial, step=step,
+                           key=key, on_change=remember if directory is not None else None,
+                           help='Smallest suggested purchase. Remembered for this portfolio and currency.')
+
+
 def plan_activity(label):
     return f'<div class="plan-progress" role="status">{escape(label)}</div>'
 

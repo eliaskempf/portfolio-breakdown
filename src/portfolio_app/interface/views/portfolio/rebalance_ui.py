@@ -7,7 +7,7 @@ import pandas as pd
 import numpy as np
 import streamlit as st
 from portfolio_app.interface.shared.view_state import persistent_editor
-from portfolio_app.interface.shared.planning_ui import cash_plan_summary, PLANNING_HELP, planning_positions, restriction_summary, show_plan_error
+from portfolio_app.interface.shared.planning_ui import cash_plan_summary, PLANNING_HELP, minimum_purchase_input, planning_positions, restriction_summary, show_plan_error
 from portfolio_app.portfolio.rebalance_tables import allocation_table, position_labels
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import planned_range_status, render_impact, render_summary, render_trades, show_table
 from portfolio_app.portfolio.rebalancing import (
@@ -18,7 +18,7 @@ MODES = ["Fewest trades (buys and sells)", "Minimum new money (no sells)", "Allo
 
 
 def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfolio_value: float | None = None,
-                       sell_protected: bool = False, portfolio_positions=None, allocation=None, target_scope=None):
+                       sell_protected: bool = False, portfolio_positions=None, allocation=None, target_scope=None, directory=None):
     if valued is None:
         st.info("A portfolio valuation is required before calculating.")
         return
@@ -54,8 +54,7 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
             if distribution == "Rebalance selected positions":
                 buy_all = st.selectbox("Selection intent", ["Buy every selected position", "Allow skipping positions"], help='Choose how the selected positions participate in the contribution plan.',
                                        key="rebalance_buy_intent") == "Buy every selected position"
-                minimum_purchase = st.number_input(money_label("Minimum purchase"), help="Minimum size of each suggested purchase; this affects which plans are feasible.", min_value=.01, value=25., step=5.,
-                                                    key="rebalance_minimum_purchase")
+                minimum_purchase = minimum_purchase_input(directory, step=5.)
                 if buy_all:
                     st.caption(f'Minimum contribution for this selection: {money(len(eligible_ids) * minimum_purchase)}')
                 else:

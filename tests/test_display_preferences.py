@@ -89,3 +89,29 @@ def test_metric_defaults_stale_ids_and_explicit_empty_do_not_rewrite_preferences
     assert prefs.visible_metrics('Risk', ['beta'], ['beta']) == []
     assert prefs.visible_metrics('Income & fees', ['fee'], ['fee']) == ['fee']
     assert path.read_text() == json.dumps(raw)
+
+
+def test_minimum_purchase_is_scoped_to_workspace_and_currency(tmp_path):
+    from portfolio_app.workspace.display_preferences import save_minimum_purchase
+
+    first, other = tmp_path / 'first', tmp_path / 'other'
+    save_minimum_purchase(first, 'EUR', 75.5)
+    save_minimum_purchase(first, 'USD', 35)
+    assert type(load_preferences(first).minimum_purchases['USD']) is float
+    save_preferences(first, 'Sunday', load_preferences(first).revision)
+    prefs = load_preferences(first)
+    assert prefs.minimum_purchases == {'EUR': 75.5, 'USD': 35.}
+    assert load_preferences(other).minimum_purchases == {}
+    for amount in (float('nan'), float('inf'), -.01, 0., .125, True):
+        with pytest.raises(DataError):
+            save_minimum_purchase(first, 'EUR', amount)
+    assert load_preferences(first) == prefs
+
+
+def test_invalid_minimum_leaves_other_preferences_available(tmp_path):
+    path = tmp_path / FILE
+    path.write_text(json.dumps({'version': 1, 'week_start': 'Sunday',
+                               'minimum_purchases': {'EUR': 55, 'USD': 'unknown', 'GBP': 1.125}}))
+    preferences = load_preferences(tmp_path)
+    assert preferences.week_start == 'Sunday'
+    assert preferences.minimum_purchases == {'EUR': 55.}

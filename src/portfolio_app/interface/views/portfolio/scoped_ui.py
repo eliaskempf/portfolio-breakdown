@@ -9,7 +9,7 @@ import streamlit as st
 
 from portfolio_app.interface.shared.view_state import persistent_editor
 from portfolio_app.portfolio.strategic import category_labels
-from portfolio_app.interface.shared.planning_ui import contribution_submit, planning_positions, positions_for_options, restriction_summary, show_plan_error
+from portfolio_app.interface.shared.planning_ui import contribution_submit, minimum_purchase_input, planning_positions, positions_for_options, restriction_summary, show_plan_error
 from portfolio_app.interface.views.portfolio.rebalance_ui import render_rebalancing
 from portfolio_app.portfolio.rebalance_tables import allocation_table, category_budgets, position_labels
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import render_impact, render_summary, render_trades, show_table
@@ -27,17 +27,19 @@ class _ContributionOptions:
     redistribute: bool
 
 
-def contribution_destination(config):
+def contribution_destination(config, *, exposure_policy=False):
     names = {'': 'Whole portfolio', **category_labels(config)}
     if 'planning_destination' not in st.session_state and st.session_state.get('planning_scope') in ('Within a bucket', 'Within a category'):
         st.session_state['planning_destination'] = st.session_state.get('planning_bucket', '')
     if st.session_state.get('planning_destination', '') not in names:
         st.session_state['planning_destination'] = ''
     return st.selectbox('Invest in', ['', *sorted(config.descendants(), key=names.get)],
-                        format_func=names.get, key='planning_destination')
+                        format_func=names.get, key='planning_destination',
+                        help=('Whole portfolio uses exposure targets. Individual categories use capital targets.'
+                              if exposure_policy else 'Uses category capital targets.'))
 
 
-def render_scoped_rebalancing(valued, config, selected, *, purchases, accounts, current_view=None):
+def render_scoped_rebalancing(valued, config, selected, *, purchases, accounts, directory=None, current_view=None):
     if valued is None or valued.empty:
         st.info('Load positions before planning.')
         return
@@ -62,12 +64,12 @@ def render_scoped_rebalancing(valued, config, selected, *, purchases, accounts, 
                     break
                 node = next(b for b in config.buckets if b.id == node.parent)
             render_rebalancing(positions, scope=names[selected], portfolio_value=total, sell_protected=protected,
-                               portfolio_positions=valued, allocation=config, target_scope=selected)
+                               portfolio_positions=valued, allocation=config, target_scope=selected, directory=directory)
         except RebalanceError as exc:
             st.info(str(exc))
         return
     def contribution():
-        _render_contribution(valued, config, selected, purchase_ids=tuple(purchases.position_id), accounts=accounts)
+        _render_contribution(valued, config, selected, purchase_ids=tuple(purchases.position_id), accounts=accounts, directory=directory)
 
     if current_view is None:
         contribution()
@@ -76,7 +78,7 @@ def render_scoped_rebalancing(valued, config, selected, *, purchases, accounts, 
         render_panel(contribution, current_view)
 
 
-def _purchase_options(valued, config, root, source, purchase_ids):
+def _purchase_options(valued, config, root, source, purchase_ids, directory):
     by_level = True
     if not root and not source and valued.position_id.isin(purchase_ids).all():
         by_level = not st.toggle('Compare complete plans', key='planning_complete_tree',
@@ -92,7 +94,7 @@ def _purchase_options(valued, config, root, source, purchase_ids):
     st.markdown('**Purchase rules**')
     buy_all = st.selectbox('Selection intent', help='Choose how the selected positions participate in the contribution plan.', key='planning_intent',
                            options=['Allow skipping positions', 'Buy every selected position']) == 'Buy every selected position'
-    minimum = st.number_input(money_label('Minimum purchase'), help='Minimum size of each suggested purchase; this affects which plans are feasible.', key='planning_minimum', min_value=.01, value=25.)
+    minimum = minimum_purchase_input(directory)
     max_trades = int(st.number_input('Maximum trades', help='Upper limit on the number of suggested purchases.', key=f'planning_max_trades_{len(valued)}',
                      min_value=1, max_value=max(1, len(valued)), value=max(1, len(valued))))
     fewer = not by_level and st.toggle('Compare fewer trades', key='planning_fewer')
@@ -120,7 +122,7 @@ def _purchase_options(valued, config, root, source, purchase_ids):
         redistribute=bool(st.session_state.get('ignore_empty_positions')))
 
 
-def _render_contribution(valued, config, root, *, purchase_ids, accounts):
+def _render_contribution(valued, config, root, *, purchase_ids, accounts, directory=None):
     from portfolio_app.portfolio.strategic import bucket_positions
     portfolio = valued
     valued = bucket_positions(valued, config, root) if root else valued
@@ -135,7 +137,7 @@ def _render_contribution(valued, config, root, *, purchase_ids, accounts):
     panel = options_col.popover('Options', key='planning_options_panel', on_change='rerun', width='stretch',
                                 help='Changes apply when you close Options.')
     with panel:
-        valued, draft_options = _purchase_options(original, config, root, source, purchase_ids)
+        valued, draft_options = _purchase_options(original, config, root, source, purchase_ids, directory)
     if accounts:
         draft_needs_funding = draft_options.solver['max_allocations'] and draft_options.solver['cap_scope'] == 'portfolio'
         funding_labels = {'': 'Outside contribution', **{pid: f'{account.name} · {account.denomination}' for pid, account in accounts.items()}}

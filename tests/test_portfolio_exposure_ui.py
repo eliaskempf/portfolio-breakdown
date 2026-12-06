@@ -51,7 +51,8 @@ def test_saved_overlay_default_allocation_signed_views_and_navigation(tmp_path):
         by_label(app.get('button_group'), 'Exposure view').set_value(view).run()
         assert not app.exception
     activate(app, 'Rebalance')
-    assert any('Planning basis · Category capital targets' in x.value for x in app.caption)
+    assert by_label(app.selectbox, 'Invest in').proto.help == 'Uses category capital targets.'
+    assert not any('Planning basis' in item.value for item in app.caption)
     activate(app, 'Rebalance', 'Targets')
     by_label(app.get('button_group'), 'Targets to edit').set_value('Exposure targets').run()
     assert not app.exception
@@ -152,7 +153,8 @@ def test_ordinary_workflow_enablement_and_chart_policy_independence(tmp_path):
     assert not app.error
     activate(app, 'Rebalance', 'Plan')
     assert not any(box.label == 'Targets used by plan' for box in app.selectbox)
-    assert any('Planning basis · Exposure targets' in item.value for item in app.caption)
+    assert 'Whole portfolio uses exposure targets' in by_label(app.selectbox, 'Invest in').proto.help
+    assert not any('Planning basis' in item.value for item in app.caption)
     by_label(app.multiselect, 'Permitted instruments').set_value(['fund']).run()
     by_label(app.number_input, 'External contribution (EUR)').set_value(1000.).run()
     by_label(app.button, 'Calculate exposure plan').click().run()
