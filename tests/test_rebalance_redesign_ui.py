@@ -55,6 +55,16 @@ def test_sold_untargeted_account_row_does_not_block_plan_or_target_save(workspac
     assert saved.loc[['exited'], 'within_bucket_target'].isna().all()
 
 
+def test_legacy_migration_preview_counts_only_participating_targets(tmp_path):
+    (tmp_path/'holdings.csv').write_text(
+        'position_key,id,name,ticker,shares,portfolio,target_allocation\n'
+        'open,a,Invented A,SYN-A,1,Synthetic group,1\n'
+        'exited,b,Invented B,SYN-B,0,Synthetic group,\n')
+    app = launch(tmp_path, tab='Rebalance', subtab='Targets')
+    assert not app.exception
+    assert any(c.value == 'Position targets total 100% in each category.' for c in app.caption)
+
+
 def test_skip_cash_redistribute_and_undo_restore_the_displayed_plan(workspace):
     saved = [(path, path.read_bytes()) for path in (workspace/'allocation.yaml', workspace/'holdings.csv')]
     app = launch(workspace, tab='Rebalance', subtab='Plan')

@@ -12,7 +12,7 @@ import streamlit as st
 from portfolio_app.interface.shared.view_state import persistent_editor
 
 from portfolio_app.portfolio.allocation import (Allocation, Bucket, migrate, migration_preview, save_allocation,
-                                     validate_allocation)
+                                     target_plan_positions, validate_allocation)
 from portfolio_app.portfolio.balances import patch_holdings, preview_replacement, replacement_changes
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import revision
@@ -274,12 +274,14 @@ def render_allocation_editor(path: Path, snapshot, config):
         preview['within_bucket_target'] *= 100
         edited = category_position_editor(preview, proposed, key=f'targets_migration_positions_{snapshot.revision}', extra=extra)
         st.caption('You can enable allocation with incomplete targets. Plans that depend on those targets require complete totals.')
-        _target_summary(edited, proposed)
+        assignments = edited.set_index('position_id')
+        preview['bucket_id'] = preview.position_id.map(assignments.bucket_id).fillna('')
+        preview['within_bucket_target'] = preview.position_id.map(assignments.within_bucket_target)
+        _target_summary(target_plan_positions(preview, proposed), proposed)
         if st.button('Enable reviewed allocation', help='Save these categories, assignments and targets.', type='primary'):
             try:
                 candidate = _config_from_rows(rows, proposed)
-                preview['bucket_id'] = edited.bucket_id.fillna('')
-                preview['within_bucket_target'] = edited.within_bucket_target / 100
+                preview['within_bucket_target'] /= 100
                 migrate(path, candidate, preview, expected_revision=snapshot.revision)
             except (DataError, OSError, ValueError) as exc:
                 st.error(str(exc))
@@ -443,6 +445,8 @@ def render_bulk_bucket_assignment(path, snapshot, config, stamp):
 def _category_summary(rows, holdings=None, config=None):
     issues = []
     complete = 0
+    if holdings is not None and config is not None:
+        holdings = target_plan_positions(holdings, config)
     for parent, children in rows.groupby('Parent', sort=False, dropna=False):
         missing = int(children['Target (% of parent)'].isna().sum())
         total = children['Target (% of parent)'].sum()
