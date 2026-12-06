@@ -487,7 +487,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                     policies = target_policy_labels(allocation)
                     active_targets = policies[leverage.active_basis if leverage_supported else 'capital']
                     with st.container(horizontal=True, vertical_alignment='center'):
-                        st.caption(format_message('Your plan uses {active_targets}.', active_targets=active_targets.lower()))
+                        st.caption(format_message('Your plan uses {active_targets}.', active_targets=tr(active_targets.lower())))
                         if leverage_supported:
                             render_policy_settings(data_dir, allocation, future=actual_future)
                     if st.session_state.get('exposure_target_mode') == 'Capital targets':
@@ -495,7 +495,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                     target_mode = 'Category targets'
                     if (leverage.enabled or broker_workspace) and leverage_supported:
                         target_mode = st.segmented_control(tr('Targets to edit'), ['Category targets', 'Exposure targets'],
-                            format_func=lambda value: policies['capital'] if value == 'Category targets' else value, required=True,
+                            format_func={'Category targets': tr(policies['capital']), 'Exposure targets': tr(policies['exposure'])}.__getitem__, required=True,
                             default='Exposure targets' if leverage.active_basis == 'exposure' else 'Category targets',
                             key='exposure_target_mode', help=tr('Choose which saved targets to view and edit. Change planning policy selects which targets the plan uses.'))
                     if target_mode == 'Exposure targets':

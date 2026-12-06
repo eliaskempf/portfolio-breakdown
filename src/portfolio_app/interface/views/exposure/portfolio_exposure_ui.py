@@ -309,7 +309,7 @@ def render_policy_settings(directory, config, *, future=None, planning=False):
                 st.caption(tr('Existing futures, liabilities or fund factors require leverage controls.'))
             policies = target_policy_labels(config)
             basis = st.selectbox(tr('Targets used by plan'), list(policies), key=f'targets_policy_basis_{revision}', index=list(policies).index(settings.active_basis),
-                                 format_func=policies.get, help=tr('Saving this choice sets which targets drive rebalancing.')) if settings.enabled else 'capital'
+                                 format_func={key: tr(label) for key, label in policies.items()}.__getitem__, help=tr('Saving this choice sets which targets drive rebalancing.')) if settings.enabled else 'capital'
             save = st.form_submit_button(tr('Save active policy'))
         if save:
             try:

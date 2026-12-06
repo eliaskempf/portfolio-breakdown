@@ -25,7 +25,7 @@ def render_category_plan(valued, config, scope):
         st.info(tr('Add positions to this category before planning.'))
         return
     mode_col, amount_col, options_col = st.columns([3, 2, 1], vertical_alignment='bottom')
-    mode = mode_col.selectbox(tr('Rebalancing mode'), MODES, key='rebalance_category_rebalance_mode')
+    mode = mode_col.selectbox(tr('Rebalancing mode'), MODES, format_func=option_labels(), key='rebalance_category_rebalance_mode')
     kind = {MODES[0]: 'fewest', MODES[1]: 'minimum', MODES[2]: 'contribution'}[mode]
     amount = amount_col.number_input(money_label(tr('New money')), min_value=0., value=500., step=100., key='rebalance_category_rebalance_amount') if kind == 'contribution' else 0.
     positions, options = category_plan_options(positions, config, scope, kind, amount, options_col)
@@ -79,16 +79,16 @@ def category_plan_options(positions, config, scope, kind, amount, options_col, *
         buy_all = False
         minimum = .01
         if kind == 'contribution':
-            buy_all = st.selectbox(tr('Selection intent'), ['Allow skipping positions', 'Buy every selected position'], key='rebalance_category_intent') == 'Buy every selected position'
+            buy_all = st.selectbox(tr('Selection intent'), ['Allow skipping positions', 'Buy every selected position'], format_func=option_labels(), key='rebalance_category_intent') == 'Buy every selected position'
             minimum = st.number_input(money_label(tr('Minimum purchase')), min_value=.01, value=25., key='rebalance_category_minimum')
         relative = st.selectbox(tr('Tolerance type'), ['Percentage points', 'Relative to target'], format_func=option_labels(), key='rebalance_category_tolerance_type') == 'Relative to target'
-        unit = '% of target' if relative else 'pp of parent'
+        unit = tr('% of target') if relative else tr('pp of parent')
         category_tolerance = st.number_input(format_message('Category tolerance ({unit})', unit=unit), min_value=0., max_value=100., value=5. if relative else .5, key=f'rebalance_category_tolerance_{relative}')
         position_tolerance = st.number_input(format_message('Position tolerance ({unit})', unit=unit), min_value=0., max_value=100., value=5. if relative else .5, key=f'rebalance_category_position_tolerance_{relative}')
         caps = {}
         cap_scope = 'bucket'
         if kind == 'contribution' and st.toggle(tr('Temporary allocation caps'), key='rebalance_category_caps'):
-            cap_scope = st.selectbox(tr('Cap denominator'), ['bucket', 'portfolio'], format_func=lambda v: '% of owning category' if v == 'bucket' else '% of portfolio', key='rebalance_category_cap_scope')
+            cap_scope = st.selectbox(tr('Cap denominator'), ['bucket', 'portfolio'], format_func=lambda v: tr('% of owning category') if v == 'bucket' else tr('% of portfolio'), key='rebalance_category_cap_scope')
             rows = pd.DataFrame({'position_id': eligible, 'Investment': [labels[k] for k in eligible], 'Maximum %': [None]*len(eligible)})
             edited = persistent_editor(rows, hide_index=True, disabled=['position_id','Investment'],
                 column_config={'position_id': None, 'Maximum %': st.column_config.NumberColumn(min_value=0., max_value=100.)}, key=f'rebalance_category_cap_rows_{scope}_{tuple(eligible)}')

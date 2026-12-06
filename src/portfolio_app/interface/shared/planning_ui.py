@@ -49,29 +49,32 @@ def cash_plan_summary(positions, *, portfolio_value=None):
     from portfolio_app.interface.shared.currency_display import money
     values = positions.loc[fixed, 'current_value_reporting']
     balance = values.sum(skipna=False)
-    amount = money(balance, missing='Unknown')
-    share = f' · {balance / portfolio_value:.1%} of portfolio' if values.notna().all() and portfolio_value is not None and portfolio_value > 0 else ''
+    amount = money(balance, missing=tr('Unknown'))
+    summary = tr('Held at current balances in this plan')
+    if values.notna().all() and portfolio_value is not None and portfolio_value > 0:
+        summary += ' · ' + format_message('{balance:.1%} of portfolio', balance=balance / portfolio_value)
     st.metric(tr('Cash held in accounts'), amount)
-    st.caption('Held at current balances in this plan' + share)
+    st.caption(summary)
     return fixed.all()
 
 
 def restriction_summary(*, no_new, caps, selected=None, maximum=None):
     parts = []
     if st.session_state.get('ignore_empty_positions'):
-        parts.append('Empty positions excluded · targets redistributed')
+        parts.append(tr('Empty positions excluded · targets redistributed'))
     if no_new:
-        parts.append('Existing positions only')
+        parts.append(tr('Existing positions only'))
     if selected is not None:
-        parts.append(f'{selected} positions selected')
+        parts.append(format_message('{count} positions selected', count=selected))
     if maximum is not None:
-        parts.append(f'Up to {maximum} trades')
+        parts.append(format_message('Up to {count} trades', count=maximum))
     if caps:
-        parts.append(f'{len(caps)} allocation caps')
+        parts.append(format_message('{count} allocation caps', count=len(caps)))
     if parts:
         st.caption(' · '.join(parts))
 
 
-PLANNING_HELP = ('Read-only preview; no orders are placed and saved holdings stay unchanged. '
-                 'Plans allow fractional quantities and exclude fees, taxes, spreads and lot-size rules. '
-                 'Overview and Exposure filters do not affect the planning scope.')
+def planning_help():
+    return tr('Read-only preview; no orders are placed and saved holdings stay unchanged. '
+              'Plans allow fractional quantities and exclude fees, taxes, spreads and lot-size rules. '
+              'Overview and Exposure filters do not affect the planning scope.')

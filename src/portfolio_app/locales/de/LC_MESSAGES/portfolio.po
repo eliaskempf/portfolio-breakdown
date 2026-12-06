@@ -11430,3 +11430,87 @@ msgstr "Innerhalb einer Kategorie"
 
 msgid "Invest in a category"
 msgstr "In eine Kategorie investieren"
+
+msgid "Position targets"
+msgstr "Zielgewichtungen der Positionen"
+
+msgid "category targets"
+msgstr "die Zielgewichtungen der Kategorien"
+
+msgid "position targets"
+msgstr "die Zielgewichtungen der Positionen"
+
+msgid "exposure targets"
+msgstr "die Exposure-Ziele"
+
+msgid "Held at current balances in this plan"
+msgstr "Für diesen Plan gelten die aktuellen Kontostände"
+
+msgid "Empty positions excluded · targets redistributed"
+msgstr "Leere Positionen ausgeschlossen · Zielgewichtungen neu verteilt"
+
+msgid "Existing positions only"
+msgstr "Nur bestehende Positionen"
+
+msgid "{count} positions selected"
+msgstr "Ausgewählte Positionen: {count}"
+
+msgid "Up to {count} trades"
+msgstr "Maximale Anzahl an Transaktionen: {count}"
+
+msgid "{count} allocation caps"
+msgstr "Gewichtungsobergrenzen: {count}"
+
+msgid "Read-only preview; no orders are placed and saved holdings stay unchanged. Plans allow fractional quantities and exclude fees, taxes, spreads and lot-size rules. Overview and Exposure filters do not affect the planning scope."
+msgstr "Der Plan ist eine Vorschau. Ihre Bestände bleiben unverändert und es werden keine Orders erteilt. Die Berechnung erlaubt Bruchstücke und berücksichtigt weder Gebühren, Steuern, Geld-Brief-Spannen noch Mindeststückelungen. Filter aus der Übersicht oder der Exposure-Ansicht gelten für die Planung nicht."
+
+msgid "% of portfolio"
+msgstr "% des Portfolios"
+
+msgid "% of category"
+msgstr "% der Kategorie"
+
+msgid "% of owning category"
+msgstr "% der zugehörigen Kategorie"
+
+msgid "% of target"
+msgstr "% der Zielgewichtung"
+
+msgid "pp of parent"
+msgstr "Prozentpunkte der übergeordneten Kategorie"
+
+msgid "The account needs a known posted balance and reporting-currency valuation."
+msgstr "Für das Konto werden ein gebuchter Saldo und sein Wert in der Berichtswährung benötigt."
+
+msgid "The account is short by {amount}."
+msgstr "Auf dem Konto fehlen {amount}."
+
+msgid "{weight:.1%} of {parent}"
+msgstr "{weight:.1%} von {parent}"
+
+msgid "unspecified"
+msgstr "nicht festgelegt"
+
+msgid "Fewest trades (buys and sells)"
+msgstr "Möglichst wenige Transaktionen (Käufe und Verkäufe)"
+
+msgid "Minimum new money (no sells)"
+msgstr "Möglichst geringe Einzahlung (ohne Verkäufe)"
+
+msgid "Allocate new money"
+msgstr "Einzahlung verteilen"
+
+msgid "Targets relative to {scope}."
+msgstr "Bezugsgröße für die Zielgewichtungen: {scope}."
+
+msgid "Targets relative to portfolio."
+msgstr "Die Zielgewichtungen beziehen sich auf das Portfolio."
+
+msgid "Selling is protected for this category."
+msgstr "Für diese Kategorie sind Verkäufe gesperrt."
+
+msgid "The proposed allocation meets all target ranges."
+msgstr "Mit der vorgeschlagenen Aufteilung liegen alle Gewichtungen im Zielbereich."
+
+msgid "The proposed allocation falls outside some target ranges."
+msgstr "Mit der vorgeschlagenen Aufteilung liegen einige Gewichtungen außerhalb ihres Zielbereichs."

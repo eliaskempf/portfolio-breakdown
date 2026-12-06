@@ -104,10 +104,10 @@ def render_category_investment(capital, config, *, purchase_ids, accounts):
         if source:
             balances = capital.loc[capital.position_id.eq(source), 'current_value_reporting']
             if len(balances) != 1 or not math.isfinite(balances.iloc[0]):
-                raise RebalanceError('The account needs a known posted balance and reporting-currency valuation.')
+                raise RebalanceError(tr('The account needs a known posted balance and reporting-currency valuation.'))
             remaining = balances.iloc[0] - invested
             if remaining < -.000001:
-                raise RebalanceError(f'The account is short by {money(-remaining)}.')
+                raise RebalanceError(format_message('The account is short by {amount}.', amount=money(-remaining)))
             funding_status.caption(format_message('{account} after purchases · {amount}', account=accounts[source].name, amount=money(remaining)))
     except RebalanceError as exc:
         if not source or isinstance(exc, TargetSplitError):
@@ -132,7 +132,8 @@ def render_category_investment(capital, config, *, purchase_ids, accounts):
         st.markdown(tr('**Category allocation**'))
         if config.flexible(scope):
             node = next(category for category in config.buckets if category.id == scope)
-            target = f'{node.target:.1%} of {names.get(node.parent, "Portfolio")}' if node.target is not None else 'unspecified'
+            target = (format_message('{weight:.1%} of {parent}', weight=node.target, parent=names.get(node.parent, 'Portfolio'))
+                      if node.target is not None else tr('unspecified'))
             st.caption(format_message('{name} · shared target {target}', name=node.name, target=target))
         weights = table[['Investment', 'Account', 'Current %', 'After %', 'Target %']]
         if config.children(scope):
@@ -154,5 +155,5 @@ def render_category_investment(capital, config, *, purchase_ids, accounts):
                 after.loc[after.position_id.eq(source), 'current_value_reporting'] -= invested
             extra = plan.unallocated_cash if source == '' else 0.
             total = after.current_value_reporting.sum(skipna=False) + extra
-            st.metric(tr('Planned portfolio capital'), money(total, missing='Unknown'))
+            st.metric(tr('Planned portfolio capital'), money(total, missing=tr('Unknown')))
             show_table(portfolio_impact(capital, after, config, extra_cash=extra))

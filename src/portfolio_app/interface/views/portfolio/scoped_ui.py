@@ -9,7 +9,7 @@ import streamlit as st
 
 from portfolio_app.interface.shared.view_state import persistent_editor
 from portfolio_app.portfolio.strategic import category_labels
-from portfolio_app.interface.shared.planning_ui import cash_plan_summary, PLANNING_HELP, planning_positions, restriction_summary, show_plan_error
+from portfolio_app.interface.shared.planning_ui import cash_plan_summary, planning_help, planning_positions, restriction_summary, show_plan_error
 from portfolio_app.interface.views.portfolio.rebalance_ui import render_rebalancing
 from portfolio_app.portfolio.rebalance_tables import allocation_table, category_budgets, position_labels
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import render_impact, render_summary, render_trades, show_table
@@ -85,14 +85,14 @@ def render_scoped_rebalancing(valued, config):
         caps, cap_scope = {}, 'portfolio'
         if st.toggle(tr('Temporary allocation caps'), key='planning_caps_enabled'):
             cap_scope = st.selectbox(tr('Cap denominator'), help=tr('Choose the total against which contribution caps are measured.'), key='planning_cap_scope', options=['portfolio', 'bucket'],
-                                     format_func=lambda value: '% of portfolio' if value == 'portfolio' else '% of category')
+                                     format_func=lambda value: tr('% of portfolio') if value == 'portfolio' else tr('% of category'))
             rows = pd.DataFrame({'position_id': ids, 'Position': [labels[k] for k in ids], 'Maximum %': [float('nan')] * len(ids)})
             edited = persistent_editor(rows, disabled=['position_id', 'Position'], hide_index=True, height='content',
                 key='portfolio_caps_' + sha256(repr((identity, ids)).encode()).hexdigest(),
                 column_config={'position_id': None, 'Maximum %': st.column_config.NumberColumn(min_value=0., max_value=100.,
                     help=tr('Blank means no cap. Uses final value including unallocated contribution. Limits are temporary.'))})
             caps = {r.position_id: r['Maximum %'] / 100 for _, r in edited.iterrows() if pd.notna(r['Maximum %'])}
-        st.caption(PLANNING_HELP)
+        st.caption(planning_help())
     restriction_summary(no_new=no_new, caps=caps, selected=len(ids), maximum=max_trades)
     if valued.empty:
         st.info(tr('All positions have zero shares. Disable target redistribution to allocate new money to them.'))

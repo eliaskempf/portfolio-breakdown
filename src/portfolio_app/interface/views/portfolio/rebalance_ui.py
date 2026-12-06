@@ -8,7 +8,7 @@ import pandas as pd
 import numpy as np
 import streamlit as st
 from portfolio_app.interface.shared.view_state import persistent_editor
-from portfolio_app.interface.shared.planning_ui import cash_plan_summary, PLANNING_HELP, planning_positions, restriction_summary, show_plan_error
+from portfolio_app.interface.shared.planning_ui import cash_plan_summary, planning_help, planning_positions, restriction_summary, show_plan_error
 from portfolio_app.portfolio.rebalance_tables import allocation_table, position_labels
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import planned_range_status, render_impact, render_summary, render_trades, show_table
 from portfolio_app.portfolio.rebalancing import (
@@ -26,9 +26,12 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
     if cash_plan_summary(valued, portfolio_value=portfolio_value):
         return
     original = valued
-    st.caption(f'Targets relative to {scope or "portfolio"}.' + (' Selling is protected for this category.' if sell_protected else ''))
+    targets_caption = format_message('Targets relative to {scope}.', scope=scope) if scope else tr('Targets relative to portfolio.')
+    if sell_protected:
+        targets_caption += ' ' + tr('Selling is protected for this category.')
+    st.caption(targets_caption)
     mode_col, amount_col, options_col = st.columns([3, 2, 1], vertical_alignment='bottom')
-    mode = mode_col.selectbox(tr("Rebalancing mode"), MODES, help=tr('Choose how purchases should move the portfolio toward its saved targets.'), key="rebalance_mode")
+    mode = mode_col.selectbox(tr("Rebalancing mode"), MODES, format_func=option_labels(), help=tr('Choose how purchases should move the portfolio toward its saved targets.'), key="rebalance_mode")
     new_money = amount_col.number_input(money_label(tr("New money")), help=tr("Additional cash available for this contribution plan."), min_value=0., value=500., step=100., key="rebalance_cash") if mode == MODES[2] else 0.
     with options_col.popover(tr('Options'), help=tr('Configure minimum purchases, trade limits and contribution constraints.'), width='stretch'):
         st.markdown(tr('**Positions**'))
@@ -79,7 +82,7 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
         if balancing and st.toggle(tr("Limit allocations for this rebalance"), help=tr('Set temporary maximum allocations for this contribution plan.'), key="rebalance_limit_allocations"):
             if scope:
                 cap_scope = st.selectbox(tr('Cap denominator'), ['portfolio', 'bucket'], help=tr('Choose the total against which contribution caps are measured.'), key='rebalance_cap_scope',
-                                         format_func=lambda v: '% of portfolio' if v == 'portfolio' else '% of category')
+                                         format_func=lambda v: tr('% of portfolio') if v == 'portfolio' else tr('% of category'))
             active = valued.loc[valued.position_id.isin(eligible_ids)]
             cap_rows = active[["position_id", "target_allocation"]].copy().reset_index(drop=True)
             cap_rows["Investment"] = cap_rows.position_id.map(labels)
@@ -94,7 +97,7 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
                         help=tr("Blank means no cap. Uses final value including unallocated contribution. Limits are temporary and reset when the selection changes."))})
             max_allocations = {row.position_id: float(row["Max allocation %"]) / 100 for _, row in cap_rows.iterrows()
                                if pd.notna(row["Max allocation %"])}
-        st.caption(PLANNING_HELP)
+        st.caption(planning_help())
     restriction_summary(no_new=no_new, caps=max_allocations, selected=None if eligible_ids is None else len(eligible_ids),
                         maximum=max_trades if mode == MODES[2] and (not spreading or prefer_fewer) else None)
     if valued.empty:

@@ -12,8 +12,8 @@ from portfolio_app.portfolio.strategic import category_labels
 
 
 def planned_range_status(within_bands):
-    return ('The proposed allocation meets all target ranges.' if within_bands
-            else 'The proposed allocation falls outside some target ranges.')
+    return (tr('The proposed allocation meets all target ranges.') if within_bands
+            else tr('The proposed allocation falls outside some target ranges.'))
 
 
 def show_table(table, *, scope='portfolio', cap_scope='portfolio'):
