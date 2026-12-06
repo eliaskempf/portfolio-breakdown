@@ -29,7 +29,7 @@ def test_settlement_polling_defers_changed_data_but_not_collection(monkeypatch, 
     settlement_archive_ui.watch_settlements(tmp_path, journal)
     clock[0] += timedelta(minutes=2)
     ticks[0]()
-    assert not refreshes and len(scheduled) >= 6
+    assert not refreshes and len(scheduled) == 4
     state['position_edit_dialog'] = False
     ticks[0]()
     assert not refreshes  # The elapsed minute alone never needs an app render.
