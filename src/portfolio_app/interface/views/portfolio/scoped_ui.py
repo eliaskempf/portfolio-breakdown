@@ -8,7 +8,7 @@ import streamlit as st
 
 from portfolio_app.interface.shared.view_state import persistent_editor
 from portfolio_app.portfolio.strategic import category_labels
-from portfolio_app.interface.shared.planning_ui import PLANNING_HELP, planning_positions, restriction_summary, show_plan_error
+from portfolio_app.interface.shared.planning_ui import contribution_submit, planning_positions, restriction_summary, show_plan_error
 from portfolio_app.interface.views.portfolio.rebalance_ui import render_rebalancing
 from portfolio_app.portfolio.rebalance_tables import allocation_table, category_budgets, position_labels
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import render_impact, render_summary, render_trades, show_table
@@ -26,7 +26,7 @@ def contribution_destination(config):
                         format_func=names.get, key='planning_destination')
 
 
-def render_scoped_rebalancing(valued, config, selected, *, purchases, accounts):
+def render_scoped_rebalancing(valued, config, selected, *, purchases, accounts, current_view=None):
     if valued is None or valued.empty:
         st.info('Load positions before planning.')
         return
@@ -55,7 +55,14 @@ def render_scoped_rebalancing(valued, config, selected, *, purchases, accounts):
         except RebalanceError as exc:
             st.info(str(exc))
         return
-    _render_contribution(valued, config, selected, purchase_ids=tuple(purchases.position_id), accounts=accounts)
+    def contribution():
+        _render_contribution(valued, config, selected, purchase_ids=tuple(purchases.position_id), accounts=accounts)
+
+    if current_view is None:
+        contribution()
+    else:
+        from portfolio_app.interface.shared.overview_navigation import render_panel
+        render_panel(contribution, current_view)
 
 
 def _render_contribution(valued, config, root, *, purchase_ids, accounts):
@@ -130,22 +137,23 @@ def _render_contribution(valued, config, root, *, purchase_ids, accounts):
                           signature=fingerprint, portfolio=portfolio, missing_funding=missing_funding)
         return
     from portfolio_app.interface.views.onboarding.tour import demo_plan_requested
-    tour_result = demo_plan_requested()
-    calculate = st.button('Calculate plan', help=PLANNING_HELP, key='planning_calculate', type='primary', disabled=missing_funding)
-    if calculate or (tour_result and st.session_state.get('portfolio_contribution_result', (None,))[0] != fingerprint):
+    tour_request = demo_plan_requested() and st.session_state.get('portfolio_contribution_result', (None,))[0] != fingerprint
+    calculate, progress = contribution_submit(root, 'planning_calculate', disabled=missing_funding, tour_request=tour_request)
+    if calculate:
         st.session_state.pop('portfolio_contribution_result', None)
         try:
             plans = []
-            with st.spinner('Calculating your trade plan…'):
-                for limit in (range(1, max_trades + 1) if fewer else [max_trades]):
-                    try:
-                        plans.append(portfolio_contribution(valued, config, amount, max_trades=limit, **options))
-                    except RebalanceError:
-                        if limit == max_trades:
-                            raise
+            for limit in (range(1, max_trades + 1) if fewer else [max_trades]):
+                try:
+                    plans.append(portfolio_contribution(valued, config, amount, max_trades=limit, **options))
+                except RebalanceError:
+                    if limit == max_trades:
+                        raise
             st.session_state['portfolio_contribution_result'] = (fingerprint, plans)
         except RebalanceError as exc:
             show_plan_error(exc, config)
+        finally:
+            progress.empty()
     saved = st.session_state.get('portfolio_contribution_result')
     if not saved or saved[0] != fingerprint:
         return

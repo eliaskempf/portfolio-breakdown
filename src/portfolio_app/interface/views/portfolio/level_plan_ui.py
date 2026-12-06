@@ -7,7 +7,7 @@ import streamlit as st
 
 from portfolio_app.interface.shared.currency_display import money, money_format, money_label, reporting_currency
 from portfolio_app.interface.shared.input_cache import cached_input
-from portfolio_app.interface.shared.planning_ui import PLANNING_HELP, show_plan_error
+from portfolio_app.interface.shared.planning_ui import contribution_submit, show_plan_error
 from portfolio_app.interface.shared.view_state import persistent_editor
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import impact_dialog
@@ -75,6 +75,7 @@ def _manual_amounts(entries, frame, columns, key, signature):
                           step=.01, key=f'{key}_amount_{revision}_{i}', help=f'Current {money(entry.current)}{target}'))
     else:
         edited = persistent_editor(frame, disabled=['Destination', 'Type', 'Current', 'Target'], hide_index=True,
+                                   column_order=['Destination', 'Amount', 'Type', 'Current'],
                                    column_config=columns, key=key+'_manual_'+revision, width='stretch')
         values = edited.Amount
     amounts = {e.key: v for e, v in zip(entries, values)}
@@ -96,37 +97,64 @@ def render_level_plan(valued, config, root, amount, options, *, signature, portf
     impact_fields = ['position_id', 'bucket_id', 'name', 'account', 'current_value_reporting', 'fixed_cash']
     capital_revision = sha256(portfolio.filter(items=impact_fields).to_json(double_precision=15).encode()).hexdigest()
     signature = (signature, capital_revision)
-    names = {'': 'Portfolio', **category_labels(config)}
     key = 'planning_level_' + sha256(
         repr((workspace, reporting_currency(), root)).encode()).hexdigest()[:14]
-    event = st.session_state.pop(key+'_action', None)
+    calculate_key = 'planning_calculate' if not root else key+'_calculate'
     saved = st.session_state.get(key+'_result')
-    if saved and saved[0] != signature:
+    current = saved and saved[0] == signature
+    from portfolio_app.interface.views.onboarding.tour import demo_plan_requested
+    requested, progress = contribution_submit(root, calculate_key, current=current, disabled=missing_funding,
+                                               tour_request=not current and demo_plan_requested())
+    event = st.session_state.pop(key+'_action', None)
+    submission = st.session_state.pop(key+'_split_submission', None)
+    if submission and (not current or submission[0] != signature):
+        st.warning('Portfolio inputs changed. Calculate a new plan before applying this split.')
+        submission = None
+    if saved and not current:
         del st.session_state[key+'_result']
         st.session_state.pop(key+'_issues', None)
         st.session_state.pop(key+'_skip_history', None)
         st.caption('Plan out of date')
-    from portfolio_app.interface.views.onboarding.tour import demo_plan_requested
-    current = saved and saved[0] == signature
-    calculate_key = 'planning_calculate' if not root else key+'_calculate'
-    requested = st.button('Update plan' if current else 'Calculate plan', type='primary', key=calculate_key,
-                          help=PLANNING_HELP, disabled=missing_funding)
-    if missing_funding or (not current and not requested and not demo_plan_requested()):
+    if missing_funding or (not current and not requested):
         return
     try:
         planner = cached_input('level_planner', (workspace, reporting_currency(), signature),
                                lambda: LevelPlanner(valued, config, root, amount, portfolio=portfolio, **options),
                                immutable=True)
+        draft = saved[1] if current else planner.empty
+        if requested or not current:
+            draft, issues = _complete_plan(planner, draft)
+            st.session_state[key+'_result'] = (signature, draft)
+            st.session_state[key+'_issues'] = issues
     except RebalanceError as error:
         st.error(str(error))
         return
-    draft = saved[1] if current else planner.empty
-    if requested or not current:
-        with st.spinner('Calculating category budgets and purchases…'):
-            draft, issues = _complete_plan(planner, draft)
-        st.session_state[key+'_result'] = (signature, draft)
-        st.session_state[key+'_issues'] = issues
+    finally:
+        progress.empty()
+    if submission:
+        _, group, rules, entered = submission
+        try:
+            new = planner.distribute(draft, group, rules, manual=entered)
+            pins = new.purchases()
+            if entered is None:
+                pins = {pid: cents for pid, cents in pins.items() if planner.owner[pid] != group}
+            draft, issues = _complete_plan(planner, new, reviewed=pins)
+        except RebalanceError as error:
+            st.session_state[key+'_edit_error'] = error.with_traceback(None)
+            st.session_state[key+'_edit_method'] = ('Enter amounts' if entered is not None else
+                                                    'Saved priorities' if config.flexible(group) else 'Saved targets')
+            event = ('edit', group)
+        else:
+            st.session_state[key+'_result'] = (signature, draft)
+            revisions = st.session_state.setdefault(key+'_edits', {})
+            revisions[group] = revisions.get(group, 0) + 1
+            st.session_state[key+'_issues'] = issues
+            st.session_state.pop(key+'_skip_history', None)
+    _level_results(planner, draft, portfolio, signature, key, event if current and not requested else None)
 
+
+def _level_results(planner, draft, portfolio, signature, key, event):
+    config, root = planner.config, draft.root
     buys = draft.purchases()
     spent = sum(buys.values())
     pending = planner.pending(draft)
@@ -144,13 +172,19 @@ def render_level_plan(valued, config, root, amount, options, *, signature, portf
         for reason in pending:
             st.info(reason)
         st.subheader('Contribution breakdown')
+        def request(action):
+            st.session_state[key+'_action'] = (action, root)
+
         with st.container(horizontal=True):
-            view = st.button('View impact', disabled=bool(pending), key=key+'_preview',
-                             help='Resolve provisional purchases first.' if pending else None)
-            edit = st.button('Edit split', key=key+'_edit')
-            detail = st.button('Allocation details', key=key+'_details') if config.children(root) and root in draft.splits else False
+            st.button('View impact', disabled=bool(pending), key=key+'_preview',
+                      help='Resolve provisional purchases first.' if pending else None,
+                      on_click=request, args=('impact',))
+            st.button('Edit split', key=key+'_edit', on_click=request, args=('edit',))
+            if config.children(root) and root in draft.splits:
+                st.button('Allocation details', key=key+'_details', on_click=request, args=('details',))
         history = st.session_state.get(key+'_skip_history', [])
-        undo = bool(history) and st.button('Undo last skip', key=key+'_undo_skip')
+        if history:
+            st.button('Undo last skip', key=key+'_undo_skip', on_click=request, args=('undo',))
         if not history and any(draft.exclusions.values()):
             st.button('Reset skips and allocations', key=key+'_clear', on_click=_clear_split,
                       args=(key, draft, root, config, signature))
@@ -158,11 +192,7 @@ def render_level_plan(valued, config, root, amount, options, *, signature, portf
         undo_child = next((child for parent, ids in draft.exclusions.items() for child in ids
                            if child not in previous_skips.get(parent, ())), None) if history else None
         _show_breakdown(planner, draft, issues, key, undo_child)
-        if not current:
-            event = None
-        if undo:
-            event = ('undo', undo_child)
-        if view:
+        if event == ('impact', root) and not pending:
             # Always start at the portfolio. Drilling within this dialog is local.
             st.session_state.pop(key+'_impact_scope', None)
             before = portfolio.copy()
@@ -172,14 +202,16 @@ def render_level_plan(valued, config, root, amount, options, *, signature, portf
             impact_dialog(before, planner.after(draft), config, key=key+'_impact',
                           purchase_ids=planner.purchase_ids, funding=planner.funding,
                           cash=(draft.cents-spent)/100 if planner.funding is None else 0.)
-        elif detail:
+        elif event == ('details', root):
             _details_dialog(planner, draft)
-        elif edit or event:
-            action, group = ('edit', root) if edit else event
+        elif event:
+            action, group = event
             if action == 'edit':
-                _split_dialog(planner, draft, names, key, signature, group)
-            elif action == 'skip':
-                _apply_skip(planner, draft, issues, key, signature, group, redistribute=True)
+                if key+'_edit_error' not in st.session_state:
+                    st.session_state[key+'_edit_method'] = 'Enter amounts'
+                _split_dialog(planner, draft, {'': 'Portfolio', **category_labels(config)}, key, signature, group)
+            elif action in ('skip', 'keep'):
+                _apply_skip(planner, draft, issues, key, signature, group, redistribute=action == 'skip')
             elif action == 'undo' and history:
                 st.session_state[key+'_result'] = signature, history[-1][0]
                 st.session_state[key+'_issues'] = history[-1][1]
@@ -353,12 +385,11 @@ def _split_dialog(planner, draft, names, key, signature, group):
     config, root = planner.config, draft.root
     budgets, buys = draft.budgets(), draft.purchases()
     st.subheader(names[group])
+    if error := st.session_state.pop(key+'_edit_error', None):
+        show_plan_error(error, config, informational=True)
     issue = st.session_state.get(key+'_issues', {}).get(group)
-    if issue:
+    if issue and not isinstance(issue, TargetSplitError):
         st.caption(str(issue))
-    if group != root and not planner.required_count[group]:
-        if st.button('Skip and keep as cash', key=key+'_skip_cash'):
-            _apply_skip(planner, draft, st.session_state.get(key+'_issues', {}), key, signature, group, redistribute=False)
     children = config.children(group)
     members = tuple(planner.direct[group].position_id) if group in planner.direct else ()
     node_key = key + '_' + sha256(repr((group, tuple(b.id for b in children), members)).encode()).hexdigest()[:14]
@@ -380,11 +411,12 @@ def _split_dialog(planner, draft, names, key, signature, group):
     if entries:
         automatic = 'Saved priorities' if config.flexible(group) else 'Saved targets'
         incomplete = not config.flexible(group) and any(pd.isna(e.target) and not e.untargeted_cash for e in entries)
-        if incomplete:
+        manual = st.segmented_control('Distribution', ['Enter amounts', automatic], required=True,
+                                      key=key+'_edit_method') == 'Enter amounts'
+        if manual:
+            entries = sorted(entries, key=lambda e: amounts.get(e.key, 0), reverse=True)
+        elif incomplete:
             st.caption('Incomplete target split')
-        manual = st.segmented_control('Distribution', [automatic, 'Enter amounts'], required=True,
-                                      default='Enter amounts' if incomplete else automatic,
-                                      key=node_key+'_method') == 'Enter amounts'
         frame = pd.DataFrame([{'Destination': e.name, 'Type': 'Category' if e.kind == 'category' else 'Investment',
                                'Current': e.current, 'Target': None if config.flexible(group)
                                or pd.isna(e.target) else 100*e.target, 'Amount': amounts.get(e.key, 0)/100}
@@ -412,16 +444,8 @@ def _split_dialog(planner, draft, names, key, signature, group):
                           help='Changing a category budget clears purchases previously assigned beneath it.'):
             try:
                 entered = {k: _cents(v, 'allocation') for k, v in manual_amounts.items()} if manual else None
-                new = planner.distribute(draft, group, rules, manual=entered)
-                pins = new.purchases()
-                if not manual:
-                    pins = {pid: cents for pid, cents in pins.items() if planner.owner[pid] != group}
-                new, issues = _complete_plan(planner, new, reviewed=pins)
-                st.session_state[key+'_result'] = (signature, new)
-                revisions = st.session_state.setdefault(key+'_edits', {})
-                revisions[group] = revisions.get(group, 0) + 1
-                st.session_state[key+'_issues'] = issues
-                st.session_state.pop(key+'_skip_history', None)
+                # Refresh valuation and funding before applying the submitted amounts.
+                st.session_state[key+'_split_submission'] = (signature, group, rules, entered)
                 st.rerun()
             except RebalanceError as error:
                 show_plan_error(error, config, informational=True)
@@ -436,3 +460,7 @@ def _split_dialog(planner, draft, names, key, signature, group):
                 st.rerun()
     else:
         st.info('No investments available to buy in this category.')
+    if group != root and not planner.required_count[group]:
+        if st.button('Skip and keep as cash', key=key+'_skip_cash'):
+            st.session_state[key+'_action'] = ('keep', group)
+            st.rerun()

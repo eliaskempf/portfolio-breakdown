@@ -73,7 +73,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     from portfolio_app.interface.shared.overview_navigation import render_panel, ViewSources
     from portfolio_app.interface.views.onboarding.tour import active as tour_active
     view_sources = None
-    if st.session_state.get('main_tabs', 'Overview') in ('Overview', 'Exposure') and not tour_active():
+    if st.session_state.get('main_tabs', 'Overview') in ('Overview', 'Exposure', 'Rebalance') and not tour_active():
         try:
             view_sources = ViewSources(data_dir)
         except (DataError, OSError):
@@ -453,6 +453,9 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                     allocation=allocation, fund_revision=fund_revision, on_toggle_gain=toggle_unit,
                     exposure_result=exposure_result, leverage_context=leverage_context,
                     current_view=(lambda: current_view('Exposure')) if view_sources and not supplied_prices else None)
+    if not rebalance.open and not unsupported_records:
+        from portfolio_app.interface.shared.planning_ui import plan_activity
+        rebalance.html(plan_activity('Opening Rebalance…'))
     if rebalance.open and not unsupported_records:
         with rebalance:
             views = ['Plan', 'Targets']
@@ -509,7 +512,14 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                             capital = funded_strategy_positions(display_valued, actual_future, allocation)
                             if (leverage.enabled or broker_workspace) and leverage_supported:
                                 st.caption('Planning basis · Category capital targets')
+                            def current_plan():
+                                return (st.session_state.get('rebalance_tabs', 'Plan') == 'Plan'
+                                        and st.session_state.get('planning_destination', '') == destination
+                                        and (not destination or st.session_state.get('planning_objective') == 'Contribution')
+                                        and current_view('Rebalance'))
+
                             render_scoped_rebalancing(capital, allocation, destination, purchases=purchases,
+                                                      current_view=current_plan if view_sources and not supplied_prices else None,
                                                       accounts=bank_position_ids(journal) if journal else {})
                         else:
                             render_rebalancing(capital_plan_positions(valued) if actual_active else valued, target_scope='')

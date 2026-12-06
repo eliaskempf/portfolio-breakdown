@@ -12,6 +12,60 @@ def settle(page):
     page.wait_for_function("document.querySelector('[data-testid=stApp]')?.getAttribute('data-test-script-state') === 'notRunning'")
 
 
+@pytest.mark.parametrize('ux_page', ['planning_transitions'], indirect=True)
+def test_planner_navigation_progress_and_local_actions(ux_page):
+    page, directory = ux_page
+    (directory / 'pause-valuation').touch()
+    page.get_by_role('tab', name='Rebalance', exact=True).click()
+    loading = page.get_by_role('status').filter(has_text='Opening Rebalance')
+    try:
+        playwright.expect(loading).to_be_visible()
+    finally:
+        (directory / 'release-valuation').touch()
+    calculate = page.get_by_role('button', name='Calculate plan', exact=True)
+    calculate.wait_for()
+    settle(page)
+    playwright.expect(loading).to_have_count(0)
+    calls = directory / 'valuation-calls'
+    before = calls.read_bytes()
+    (directory / 'pause-solve').touch()
+    calculate.click()
+    status = page.get_by_role('status').filter(has_text='Calculating plan')
+    try:
+        playwright.expect(status).to_be_visible()
+        playwright.expect(calculate).to_be_visible()
+    finally:
+        (directory / 'release-solve').touch()
+    edit = page.get_by_role('button', name='Edit split', exact=True)
+    edit.click()
+    dialog = page.get_by_role('dialog', name='Edit split')
+    playwright.expect(dialog.get_by_role('radio', name='Enter amounts')).to_be_checked()
+    playwright.expect(status).to_have_count(0)
+    assert calls.read_bytes() == before
+    page.keyboard.press('Escape')
+    # A changed source still takes the full valuation path on Calculate.
+    allocation = directory / 'allocation.yaml'
+    allocation.write_text(allocation.read_text().replace('ETF core', 'Revised core'))
+    page.get_by_role('button', name='Update plan', exact=True).click()
+    tree = page.get_by_role('table', name='Contribution breakdown')
+    playwright.expect(tree.get_by_text('Revised core', exact=True)).to_be_visible()
+    assert len(calls.read_bytes()) > len(before)
+    # A refresh with unchanged planning figures still opens the requested dialog.
+    allocation.touch()
+    page.get_by_role('button', name='View impact', exact=True).click()
+    impact = page.get_by_role('dialog', name='Portfolio impact')
+    playwright.expect(impact).to_be_visible()
+    page.keyboard.press('Escape')
+    playwright.expect(impact).to_have_count(0)
+    edit.click()
+    playwright.expect(dialog.get_by_role('button', name='Apply amounts')).to_be_visible()
+    allocation.write_text(allocation.read_text().replace('Revised core', 'Latest core'))
+    dialog.get_by_role('button', name='Apply amounts').click()
+    playwright.expect(page.get_by_text('Portfolio inputs changed.', exact=False)).to_be_visible()
+    playwright.expect(tree).to_have_count(0)
+
+
+
 def test_plan_controls_results_and_narrow_layout(ux_page):
     page, directory = ux_page
     page.get_by_role('tab', name='Rebalance', exact=True).click()
@@ -189,12 +243,24 @@ def test_budget_drilldown_and_manual_remainder(ux_page):
     metric = page.get_by_test_id('stMetric').filter(has=page.get_by_text('Undistributed', exact=True))
     playwright.expect(metric).to_contain_text('169.00')
     page.get_by_role('button', name='Edit split · Satellites', exact=True).click()
-    playwright.expect(page.get_by_text('Incomplete target split', exact=False).first).to_be_visible()
+    dialog = page.get_by_role('dialog', name='Edit split')
+    playwright.expect(dialog.get_by_role('radio', name='Enter amounts')).to_be_checked()
     entry = page.get_by_role('spinbutton', name='Invented Satellite · First (EUR)')
     entry.fill('100')
     entry.press('Enter')
     page.get_by_role('button', name='Apply amounts', exact=True).click()
     playwright.expect(metric).to_contain_text('69.00')
+    playwright.expect(dialog).to_have_count(0)
+    settle(page)
+    page.get_by_role('button', name='Edit split · Satellites', exact=True).click()
+    playwright.expect(entry).to_have_value('100.00')
+    dialog.get_by_role('radio', name='Saved targets').click()
+    playwright.expect(dialog.get_by_text('Incomplete target split', exact=True)).to_be_visible()
+    page.keyboard.press('Escape')
+    page.get_by_role('button', name='Edit split · Satellites', exact=True).click()
+    playwright.expect(dialog.get_by_role('radio', name='Enter amounts')).to_be_checked()
+    playwright.expect(entry).to_have_value('100.00')
+    page.keyboard.press('Escape')
     page.set_viewport_size({'width': 700, 'height': 950})
     field = page.get_by_role('spinbutton', name='Contribution (EUR)', exact=True)
     field.fill('600')

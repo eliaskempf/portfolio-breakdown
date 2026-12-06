@@ -1,8 +1,28 @@
 """Common planning controls; saved targets are never changed here."""
+from html import escape
+
 import streamlit as st
 
 from portfolio_app.portfolio.allocation import analysis_targets, ignore_empty_by_bucket, target_plan_positions
 from portfolio_app.portfolio.rebalancing import fixed_cash, ignore_empty_positions, TargetSplitError
+
+
+def plan_activity(label):
+    return f'<div class="plan-progress" role="status">{escape(label)}</div>'
+
+
+def contribution_submit(root, key, *, current=False, disabled=False, tour_request=False):
+    with st.container(horizontal=True, vertical_alignment='center'):
+        clicked = st.button('Update plan' if current else 'Calculate plan', type='primary', key=key,
+                            help=PLANNING_HELP, disabled=disabled, on_click=st.session_state.update,
+                            args=({'planning_requested_scope': root},))
+        # Callbacks also survive a full rerun to refresh changed valuation inputs.
+        queued = st.session_state.pop('planning_requested_scope', None) == root
+        requested = not disabled and (clicked or queued or tour_request)
+        progress = st.empty()
+        if requested:
+            progress.html(plan_activity('Calculating plan…'))
+    return requested, progress
 
 
 def show_plan_error(error, allocation, *, informational=False, budget_key=None):

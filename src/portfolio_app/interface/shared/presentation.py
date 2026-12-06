@@ -114,6 +114,10 @@ h3 {font-size:1rem!important;font-weight:600!important;}
   & svg.icon path {display:none;}
 }
 .allocation-total {display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;border-bottom:1px solid color-mix(in srgb,currentColor 16%,transparent);padding:10px 0;font-size:.9rem;font-weight:600;}
+.plan-progress {display:flex;align-items:center;gap:.55rem;font-size:.9rem;min-height:2rem;}
+.plan-progress::before {content:"";width:.9rem;height:.9rem;border:2px solid color-mix(in srgb,currentColor 20%,transparent);border-top-color:var(--st-primary-color);border-radius:50%;animation:plan-spin .8s linear infinite;}
+@keyframes plan-spin {to {transform:rotate(1turn);}}
+@media(prefers-reduced-motion:reduce){.plan-progress::before{animation:none;}}
 .brand {font-size:1.1rem;font-weight:650;letter-spacing:-.25px;padding:4px 0 16px;}
 .empty-state {border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:6px;padding:32px;}
 [data-testid="stAppDeployButton"] {display:none;}
