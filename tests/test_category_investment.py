@@ -117,19 +117,20 @@ def test_funding_projection_reuses_stock_plan_and_explains_shortfall(monkeypatch
     monkeypatch.setattr(level_planning.LevelPlanner, 'distribute_ready', counted)
     rows, config = example()
     app = launch_investment(rows, config, {'savings': bank('savings')})
-    for source, total in [('', '€105,000.00'), ('savings', '€100,000.00')]:
+    for source in ('', 'savings'):
         by_label(app.selectbox, 'Funding source').set_value(source).run()
-        by_label(app.button, 'Calculate plan').click().run()
+        if source == '':
+            by_label(app.button, 'Calculate plan').click().run()
         assert list_frame(app, 'Contribution breakdown').purchase.sum() == 5000.
         by_label(app.button, 'View impact').click().run()
-        assert by_label(app.metric, 'Planned portfolio capital').value == total
+        assert by_label(app.selectbox, 'Share of').value == 'stocks'
+        assert by_label(app.metric, 'Planned category capital').value == '€25,000.00'
     assert calls == [None, 'savings']
     for balance, message in [(4000., 'Funding shortfall'), (float('nan'), 'known posted account balance')]:
         changed = rows.copy()
         changed.loc[changed.position_id.eq('savings'), 'current_value_reporting'] = balance
         app.session_state['fixture'] = (changed, config, {'savings': bank('savings')})
         app.run()
-        by_label(app.button, 'Calculate plan').click().run()
         assert not app.exception and any(message in item.value for item in [*app.error, *app.info])
         assert all(button.disabled for button in app.button if button.label == 'View impact')
     assert rows.current_value_reporting.tolist() == [13000., 7000., 75000., 5000.]
@@ -158,7 +159,7 @@ def test_portfolio_cap_requests_funding_only_with_tracked_accounts(tracked):
     trades = list_data(app, 'Contribution breakdown')['children']['category:stocks']
     assert {row['name']:row['purchase'] for row in trades} == ({'A':1000., 'B':1000.} if tracked else {'A':1700., 'B':1400.})
     by_label(app.button, 'View impact').click().run()
-    assert by_label(app.metric, 'Planned portfolio capital').value == ('€100,000.00' if tracked else '€105,000.00')
+    assert by_label(app.metric, 'Planned category capital').value == ('€22,000.00' if tracked else '€23,100.00')
 
 
 def test_partial_split_with_fixed_cash_explains_the_actual_limit_once():
@@ -175,9 +176,37 @@ def test_partial_split_with_fixed_cash_explains_the_actual_limit_once():
     rows.loc[rows.position_id == 'A', 'within_bucket_target'] = .4
     app.session_state['fixture'] = rows, config, accounts
     app.run()
-    by_label(app.button, 'Calculate plan').click().run()
     assert not app.error and not app.exception
     assert list_frame(app, 'Contribution breakdown').purchase.sum() > 0
+
+
+def test_removed_transfer_account_requires_explicit_replacement():
+    rows, config = example()
+    app = launch_investment(rows, config, {'savings': bank('savings')})
+    by_label(app.selectbox, 'Funding source').set_value('savings').run()
+    by_label(app.button, 'Calculate plan').click().run()
+    app.session_state['fixture'] = (rows.loc[rows.position_id.ne('savings')], config, {})
+    app.run()
+    assert by_label(app.button, 'Calculate plan').disabled
+    by_label(app.selectbox, 'Funding source').set_value('').run()
+    assert not app.exception and list_frame(app, 'Contribution breakdown').purchase.sum() == 5000.
+
+
+def test_new_account_coverage_replaces_complete_plan_with_level_plan():
+    rows, _ = example()
+    cfg = Allocation((Bucket('stocks', 'Stocks', target=.25), Bucket('other', 'Other', target=.75)))
+    portfolio = rows.loc[rows.position_id.ne('savings')]
+    app = launch_investment(portfolio, cfg, {})
+    by_label(app.selectbox, 'Invest in').set_value('').run()
+    by_label(app.toggle, 'Compare complete plans').set_value(True).run()
+    by_label(app.button, 'Calculate plan').click().run()
+    assert not list_frame(app, 'Suggested trades').empty
+    with_cash = rows.copy()
+    with_cash.loc[with_cash.position_id.eq('savings'), 'bucket_id'] = 'other'
+    app.session_state['planning_options_panel'] = True
+    app.session_state['fixture'] = with_cash, cfg, {'savings': bank('savings')}
+    app.run()
+    assert not app.exception and not list_frame(app, 'Contribution breakdown').empty
 
 
 def test_funded_split_explanation_uses_actual_before_balances():

@@ -24,13 +24,13 @@ A calculated exposure plan stays visible across reruns while its prices, policy 
 
 Under **Rebalance → Plan**, enter the contribution and select **Calculate plan**.
 With category targets active, the planner distributes the contribution through every
-funded category as far as the saved targets or buy priorities allow. **Contribution breakdown** starts with funded categories and one level of
-subcategories. Expand a category to see its proposed purchases. Parent rows are
+funded category as far as the saved targets or buy priorities allow. **Contribution breakdown** starts with funded categories. A category with multiple proposed purchases opens down to those
+positions. You can expand or collapse each branch. Parent rows are
 subtotals. **To assign** shows unused category budgets, including a branch with
 missing targets. **Show unfunded** includes categories receiving zero. **View impact**
+opens on the category selected for planning, or on the whole portfolio for a portfolio plan. **Share of** changes the preview scope. The table
 compares current and planned weights and their signed gaps from target, in
-percentage points. It opens at the whole portfolio, including when a category
-was the destination. **Share of** inspects one sibling group at a time.
+percentage points.
 
 For an unrestricted group of categories with equal percentage-point tolerances,
 money first reduces the largest shortfall against the post-contribution targets.
@@ -51,9 +51,12 @@ using that branch's category limits.
 The skipped category keeps its holdings and saved target. **Undo last skip**
 restores the previous proposal.
 
+On a purchase row, **Skip purchase** redistributes within its category. Money with
+no eligible destination stays under **To assign**. **Undo last skip** restores the
+previous split. **Edit purchase** opens the split with that position first.
+
 Choose **Edit split** on the branch to set category limits or enter one-time amounts. Applying a change distributes its new budgets through reachable
-children and preserves independent reviewed branches. Changing the contribution
-makes a fresh calculation available. Once a contribution plan is displayed, it stays
+children and preserves independent reviewed branches. Changing the contribution, funding or underlying valuation replaces the displayed suggestion, including one-time edits and skips. Once a contribution plan is displayed, it stays
 visible while you edit **Options**. Closing the panel with changed rules calculates
 a fresh suggestion and replaces one-time split edits. Closing it with the original settings keeps the current split.
 **Options → Compare complete plans** opens

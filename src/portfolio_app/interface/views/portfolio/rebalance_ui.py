@@ -189,5 +189,5 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
         if allocation is not None and portfolio_positions is not None:
             after = portfolio_positions.copy()
             after['current_value_reporting'] += after.position_id.map(plan.table.set_index('position_id')['Trade']).fillna(0.)
-            render_impact(portfolio_positions, after, allocation, cash=plan.unallocated_cash, key='rebalance_impact_parent')
+            render_impact(portfolio_positions, after, allocation, cash=plan.unallocated_cash, key='rebalance_impact_parent', scope=target_scope or '')
     return plan

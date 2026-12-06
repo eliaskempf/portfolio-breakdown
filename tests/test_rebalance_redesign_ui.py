@@ -69,7 +69,7 @@ def test_category_destination_with_unknown_ancestor_keeps_portfolio_draft(worksp
     by_label(app.selectbox, 'Invest in').set_value('active').run()
     by_label(app.button, 'Calculate plan').click().run()
     scoped = list_data(app, 'Contribution breakdown')
-    assert scoped['rows'][0]['purchase'] == 500. and not scoped['initialExpanded']
+    assert scoped['rows'][0]['purchase'] == 500. and scoped['initialExpanded'] == ['category:active']
     assert len(scoped['children']['category:active']) == 2
     by_label(app.selectbox, 'Invest in').set_value('').run()
     assert by_label(app.button, 'Update plan')
@@ -98,6 +98,29 @@ def test_sold_untargeted_account_row_does_not_block_plan_or_target_save(workspac
     saved = read_snapshot(path).holdings.set_index('position_id')
     assert saved.at['first', 'within_bucket_target'] == 1.
     assert saved.loc[['exited'], 'within_bucket_target'].isna().all()
+
+
+@pytest.mark.parametrize('short_name, account', [('', 'First'), ('Custom label', 'First'), ('', 'Second')])
+def test_breakdown_and_split_use_allocation_names_per_position(workspace, short_name, account):
+    path = workspace / 'holdings.csv'
+    rows = pd.read_csv(path)
+    rows['short_name'] = ''
+    rows.loc[1, 'name'] = 'Invented Holdings, Inc.'
+    rows.loc[2, ['name', 'short_name', 'account']] = ['Invented Holdings Corp.', short_name, account]
+    rows.to_csv(path, index=False)
+    app = launch(workspace, tab='Rebalance', subtab='Plan')
+    by_label(app.selectbox, 'Invest in').set_value('active').run()
+    by_label(app.button, 'Calculate plan').click().run()
+    tree = list_data(app, 'Contribution breakdown')
+    purchases = tree['children']['category:active']
+    assert {row['id']: (row['name'], row['note']) for row in purchases} == {
+        'position:second': ('Invented Holdings, Inc.' if account == 'Second' else 'Invented Holdings', 'Second'),
+        'position:third': ('Invented Holdings Corp.' if account == 'Second' else short_name or 'Invented Holdings', account)}
+    app.session_state[tree['context']+'_action'] = ('edit', 'active')
+    app.run()
+    dialog = app.get('dialog')[0]
+    for row in purchases:
+        assert by_label(dialog.number_input, f"{row['name']} · {row['note']} (EUR)").value == row['purchase']
 
 
 def test_legacy_migration_preview_counts_only_participating_targets(tmp_path):
@@ -177,7 +200,9 @@ def test_portfolio_results_are_trades_only_readable_and_display_changes_keep_pla
     activate(app, 'Rebalance', 'Plan')
     assert any(item.label == 'Trades' for item in app.metric)
     by_label(app.number_input, 'Contribution (EUR)').set_value(600).run()
-    assert not any(item.label == 'Trades' for item in app.metric)
+    assert any(item.label == 'Trades' for item in app.metric)
+    assert by_label(app.metric, 'New money').value.endswith('600.00')
+    assert list_frame(app, 'Suggested trades').Trade.sum() == 350.
     assert all((workspace / name).read_bytes() == content for name, content in before.items())
 
 
@@ -320,9 +345,9 @@ def test_category_plan_respects_ancestor_protection_with_unrelated_missing_price
     tree = list_frame(app, 'Contribution breakdown')
     assert tree.purchase.sum() == 500.
     by_label(app.button, 'View impact').click().run()
-    assert by_label(app.selectbox, 'Share of').value == ''
+    assert by_label(app.selectbox, 'Share of').value == 'active'
     html = next(item.proto.body for item in app.get('html') if 'class="impact-table"' in item.proto.body)
-    assert 'Protected parent' in html and '—' in html
+    assert 'Invented Asset' in html and 'Invented Third' in html and 'Protected parent' not in html
 
 
 @pytest.mark.parametrize('mixed', [False, True])
@@ -392,3 +417,17 @@ def test_flat_portfolio_target_repair_reopens_planning_without_migration(workspa
     assert not any(b.label == 'Review targets' for b in app.button)
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.error and not app.exception
+
+
+@pytest.mark.parametrize('amount', [100., .01])
+def test_saved_minimum_is_also_the_widget_default_after_remount(workspace, amount):
+    from portfolio_app.workspace.display_preferences import save_minimum_purchase
+    save_minimum_purchase(workspace, 'EUR', amount)
+    app = launch(workspace, tab='Rebalance', subtab='Plan')
+    field = by_label(app.number_input, 'Minimum purchase (EUR)')
+    assert field.value == field.proto.default == amount
+    activate(app, 'Rebalance', 'Targets')
+    activate(app, 'Rebalance', 'Plan')
+    field = by_label(app.number_input, 'Minimum purchase (EUR)')
+    assert field.value == field.proto.default == amount
+    assert field.proto.required

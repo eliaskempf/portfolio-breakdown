@@ -4,7 +4,7 @@ from collections import Counter
 import numpy as np
 import pandas as pd
 
-from portfolio_app.interface.shared.display_names import instrument_name
+from portfolio_app.interface.shared.display_names import ambiguous_position_labels, instrument_name
 from portfolio_app.portfolio.strategic import category_labels
 
 
@@ -98,9 +98,12 @@ def portfolio_impact(before, after, config, *, extra_cash=0., parent=''):
         append(category.name, value(before, before.bucket_id.isin(children)),
                value(after, after.bucket_id.isin(children)), category.target)
     if parent:
-        for position in before.loc[before.bucket_id.eq(parent)].itertuples():
+        direct = list(before.loc[before.bucket_id.eq(parent)].itertuples())
+        labels = {p.position_id: instrument_name(p) for p in direct}
+        labels.update(ambiguous_position_labels((p.position_id, labels[p.position_id], p.name, getattr(p, 'account', '')) for p in direct))
+        for position in direct:
             target = None if config.flexible(parent) else position.within_bucket_target
-            append(position.name, value(before, before.position_id.eq(position.position_id)),
+            append(labels[position.position_id], value(before, before.position_id.eq(position.position_id)),
                    value(after, after.position_id.eq(position.position_id)), target)
     if not parent:
         if before.bucket_id.eq('').any() or after.bucket_id.eq('').any():

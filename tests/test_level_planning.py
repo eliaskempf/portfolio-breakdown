@@ -417,6 +417,67 @@ def test_required_purchase_prevents_skipping_its_category():
     assert not draft.exclusions
 
 
+def test_position_skip_preserves_sibling_budget_and_stays_excluded_after_reallocating():
+    rows, cfg = example()
+    rows['within_bucket_target'] = .5
+    planner = LevelPlanner(rows, cfg, '', 1000., eligible_ids=rows.position_id, minimum_purchase=100.)
+    original, issues = planner.distribute_ready(planner.empty)
+    assert not issues and len(original.purchases()) == 4
+    skipped = planner.skip_position(original, 'a1')
+    assert skipped.budgets() == original.budgets()
+    assert skipped.purchases() == {**{pid: cents for pid, cents in original.purchases().items() if pid.startswith('b')},
+                                   'a2': original.budgets()['a']}
+    empty = planner.skip_position(skipped, 'a2')
+    assert ('a', None, original.budgets()['a']) in empty.breakdown()
+    updated = planner.distribute(empty, '', LevelRules(), manual={('category', 'a'): 80000, ('category', 'b'): 20000})
+    new, _ = planner.distribute_ready(updated)
+    assert new.skipped_positions == {'a1', 'a2'} and new.purchases().keys().isdisjoint(new.skipped_positions)
+    with pytest.raises(RebalanceError, match='is skipped'):
+        planner.distribute(new, 'a', LevelRules(), manual={('position', 'a1'): 10000})
+
+
+def test_position_skip_does_not_spend_a_freed_trade_slot_outside_the_edited_category():
+    rows, cfg = example()
+    rows['within_bucket_target'] = .5
+    planner = LevelPlanner(rows, cfg, '', 1000., eligible_ids=['a1', 'b1'], max_trades=1)
+    original, _ = planner.distribute_ready(planner.empty)
+    pid, = original.purchases()
+    group = planner.owner[pid]
+    new = planner.skip_position(original, pid)
+    new, _ = planner.distribute_ready(new, reviewed=original.purchases(), within=cfg.descendants(group))
+    assert new.budgets() == original.budgets() and not new.purchases()
+
+
+@pytest.mark.parametrize('flexible', [False, True])
+def test_skip_on_manual_incomplete_split_preserves_unassigned_cash_and_other_purchase(flexible):
+    rows, cfg = example()
+    if flexible:
+        cfg = replace(cfg, buckets=(cfg.buckets[0], replace(cfg.buckets[1], allocation_mode='flexible')))
+        rows.loc[len(rows)] = {**rows.iloc[-1].to_dict(), 'id': 'b3', 'position_id': 'b3'}
+    planner = LevelPlanner(rows, cfg, 'b', 500., eligible_ids=rows.position_id)
+    draft = planner.distribute(planner.empty, 'b', LevelRules(), manual={('position', 'b1'): 20000, ('position', 'b2'): 10000})
+    skipped = planner.skip_position(draft, 'b2')
+    assert skipped.purchases() == {'b1': 20000} and ('b', None, 30000) in skipped.breakdown()
+
+
+@pytest.mark.parametrize('mode,targets,expected', [
+    ('targets', [1., 0., 0.], {'a2': 5000}),
+    ('targets', [.3, .65, .05], {'a2': 5600, 'a3': 4400}),
+    ('flexible', [None]*3, {'a2': 5000, 'a3': 5000})])
+def test_position_skip_preserves_manual_siblings_zero_targets_and_priority(mode, targets, expected):
+    rows, _ = example()
+    rows = rows.iloc[:3].copy()
+    rows['bucket_id'] = 'a'
+    rows['position_id'] = ['a1', 'a2', 'a3']
+    rows['current_value_reporting'] = [100., 500., 0.]
+    rows['within_bucket_target'] = targets
+    config = Allocation((Bucket('a', 'Synthetic', target=1., allocation_mode=mode,
+                                buy_priority=('a3', 'a2', 'a1') if mode == 'flexible' else ()),))
+    planner = LevelPlanner(rows, config, 'a', 200., eligible_ids=rows.position_id)
+    draft = planner.distribute(planner.empty, 'a', LevelRules(), manual={('position', 'a1'): 5000, ('position', 'a2'): 5000})
+    assert planner.skip_position(draft, 'a1').purchases() == expected
+
+
 @pytest.mark.parametrize('positive_sibling', [True, False])
 def test_nested_skip_survives_an_increase_to_the_parent_budget(positive_sibling):
     rows, _ = example()

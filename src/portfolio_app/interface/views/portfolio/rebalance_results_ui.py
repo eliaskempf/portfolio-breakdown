@@ -59,15 +59,23 @@ def render_trades(table):
                     title='Suggested trades')
 
 
-def render_impact(before, after, allocation, *, cash=0., key):
+def render_impact(before, after, allocation, *, cash=0., key, scope=''):
     if st.button('View impact', key=key+'_preview'):
-        impact_dialog(before, after, allocation, cash=cash, key=key)
+        open_impact(before, after, allocation, cash=cash, key=key, scope=scope)
+
+
+def open_impact(before, after, allocation, *, cash, key, scope, purchase_ids=None, funding=None):
+    st.session_state[key+'_scope'] = scope
+    impact_dialog(before, after, allocation, cash=cash, key=key, purchase_ids=purchase_ids, funding=funding)
 
 
 @st.dialog('Portfolio impact', width='large')
 def impact_dialog(before, after, allocation, *, cash, key, purchase_ids=None, funding=None):
     names = {'': 'Whole portfolio', **category_labels(allocation)}
     parent = st.selectbox('Share of', list(names), format_func=names.get, key=key+'_scope')
+    if parent:
+        capital = after.loc[after.bucket_id.isin(allocation.descendants(parent)), 'current_value_reporting'].sum(skipna=False)
+        st.metric('Planned category capital', money(capital, missing='Unknown'))
     if parent and purchase_ids is not None:
         from portfolio_app.portfolio.category_rebalancing import covered_members
         covered = covered_members(before, purchase_ids) | before.bucket_id.ne(parent)

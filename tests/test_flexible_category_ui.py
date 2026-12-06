@@ -77,6 +77,8 @@ def test_mixed_editor_and_all_planning_modes(workspace):
         by_label(app.button,'Calculate plan').click().run()
         assert not app.exception and not app.error
         assert any(item.label == 'Trades' for item in app.metric)
+        by_label(app.button, 'View impact').click().run()
+        assert by_label(app.selectbox, 'Share of').value == 'sleeve'
 
 
 def test_create_category_in_legacy_workspace_and_edit_priorities(workspace):

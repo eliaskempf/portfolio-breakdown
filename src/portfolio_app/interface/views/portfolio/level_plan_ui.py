@@ -10,7 +10,7 @@ from portfolio_app.interface.shared.input_cache import cached_input
 from portfolio_app.interface.shared.planning_ui import contribution_submit, show_plan_error
 from portfolio_app.interface.shared.view_state import persistent_editor
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
-from portfolio_app.interface.views.portfolio.rebalance_results_ui import impact_dialog
+from portfolio_app.interface.views.portfolio.rebalance_results_ui import open_impact
 from portfolio_app.portfolio.level_planning import LevelPlanner, LevelRules
 from portfolio_app.portfolio.level_routing import sharing_thresholds, unrestricted_categories
 from portfolio_app.portfolio.rebalancing import RebalanceError, TargetSplitError, _positive_cents
@@ -21,8 +21,8 @@ def _cents(value, label):
     return 0 if pd.isna(value) or value == 0 else _positive_cents(value, label)
 
 
-def _clear_split(key, draft, group, config, signature):
-    remove = config.descendants(group) | {group}
+def _clear_split(key, draft, group, planner, signature):
+    remove = planner.config.descendants(group) | {group}
     remaining = {node: split for node, split in draft.splits.items() if node not in remove}
     if group == draft.root:
         st.session_state.pop(key+'_result', None)
@@ -30,8 +30,9 @@ def _clear_split(key, draft, group, config, signature):
         exclusions = {p: ids for p, ids in draft.exclusions.items() if p not in remove}
         held = {p: amount for p, amount in draft.held_cash.items() if p not in remove}
         rules = {p: rule for p, rule in draft.category_rules.items() if p not in remove}
+        skipped_positions = frozenset(pid for pid in draft.skipped_positions if planner.owner[pid] not in remove)
         st.session_state[key+'_result'] = (signature, replace(draft, splits=remaining, exclusions=exclusions,
-                                                             held_cash=held, category_rules=rules))
+                                                             held_cash=held, category_rules=rules, skipped_positions=skipped_positions))
     st.session_state.pop(key+'_skip_history', None)
     revisions = st.session_state.setdefault(key+'_edits', {})
     for node in remove:
@@ -100,18 +101,16 @@ def render_level_plan(valued, config, root, amount, options, *, signature, portf
     current = saved and saved[0] == signature
     from portfolio_app.interface.views.onboarding.tour import demo_plan_requested
     requested, finish_progress = contribution_submit(root, calculate_key, current=current, disabled=missing_funding,
-                                               auto_request=recalculate or (not current and demo_plan_requested()))
+                                               auto_request=recalculate or (not current and (saved is not None or demo_plan_requested())))
     event = st.session_state.pop(key+'_action', None)
     submission = st.session_state.pop(key+'_split_submission', None)
     if submission and (not current or submission[0] != signature):
-        st.warning('Portfolio inputs changed. Calculate a new plan before applying this split.')
+        st.warning('Portfolio inputs changed. Reopen the split to review the updated plan.')
         submission = None
     if saved and not current:
         del st.session_state[key+'_result']
         st.session_state.pop(key+'_issues', None)
         st.session_state.pop(key+'_skip_history', None)
-        if not requested:
-            st.caption('Plan out of date')
     if missing_funding:
         return False
     if not current and not requested:
@@ -137,7 +136,7 @@ def render_level_plan(valued, config, root, amount, options, *, signature, portf
     finally:
         finish_progress()
     if submission:
-        _, group, rules, entered = submission
+        _, group, rules, entered, selected = submission
         try:
             new = planner.distribute(draft, group, rules, manual=entered)
             pins = new.purchases()
@@ -148,7 +147,7 @@ def render_level_plan(valued, config, root, amount, options, *, signature, portf
             st.session_state[key+'_edit_error'] = error.with_traceback(None)
             st.session_state[key+'_edit_method'] = ('Enter amounts' if entered is not None else
                                                     'Saved priorities' if config.flexible(group) else 'Saved targets')
-            event = ('edit', group)
+            event = ('edit_position', selected) if selected is not None else ('edit', group)
         else:
             st.session_state[key+'_result'] = (signature, draft)
             revisions = st.session_state.setdefault(key+'_edits', {})
@@ -191,33 +190,34 @@ def _level_results(planner, draft, portfolio, signature, key, event):
         history = st.session_state.get(key+'_skip_history', [])
         if history:
             st.button('Undo last skip', key=key+'_undo_skip', on_click=request, args=('undo',))
-        if not history and any(draft.exclusions.values()):
+        if not history and (any(draft.exclusions.values()) or draft.skipped_positions):
             st.button('Reset skips and allocations', key=key+'_clear', on_click=_clear_split,
-                      args=(key, draft, root, config, signature))
+                      args=(key, draft, root, planner, signature))
         previous_skips = history[-1][0].exclusions if history else {}
         undo_child = next((child for parent, ids in draft.exclusions.items() for child in ids
                            if child not in previous_skips.get(parent, ())), None) if history else None
         _show_breakdown(planner, draft, issues, key, undo_child)
         if event == ('impact', root) and not pending:
-            # Always start at the portfolio. Drilling within this dialog is local.
-            st.session_state.pop(key+'_impact_scope', None)
             before = portfolio.copy()
             in_scope = before.bucket_id.isin(config.descendants(root))
             effective = planner.rows.set_index('position_id').within_bucket_target
             before.loc[in_scope, 'within_bucket_target'] = before.loc[in_scope, 'position_id'].map(effective)
-            impact_dialog(before, planner.after(draft), config, key=key+'_impact',
+            open_impact(before, planner.after(draft), config, key=key+'_impact', scope=root,
                           purchase_ids=planner.purchase_ids, funding=planner.funding,
                           cash=(draft.cents-spent)/100 if planner.funding is None else 0.)
         elif event == ('details', root):
             _details_dialog(planner, draft)
         elif event:
             action, group = event
-            if action == 'edit':
+            if action in ('edit', 'edit_position'):
+                selected = group if action == 'edit_position' else None
+                if selected is not None:
+                    group = planner.owner[selected]
                 if key+'_edit_error' not in st.session_state:
                     st.session_state[key+'_edit_method'] = 'Enter amounts'
-                _split_dialog(planner, draft, {'': 'Portfolio', **category_labels(config)}, key, signature, group)
-            elif action in ('skip', 'keep'):
-                _apply_skip(planner, draft, issues, key, signature, group, redistribute=action == 'skip')
+                _split_dialog(planner, draft, {'': 'Portfolio', **category_labels(config)}, key, signature, group, selected)
+            elif action in ('skip', 'keep', 'skip_position'):
+                _apply_skip(planner, draft, issues, key, signature, group, action)
             elif action == 'undo' and history:
                 st.session_state[key+'_result'] = signature, history[-1][0]
                 st.session_state[key+'_issues'] = history[-1][1]
@@ -225,14 +225,20 @@ def _level_results(planner, draft, portfolio, signature, key, event):
                 st.rerun()
 
 
-def _apply_skip(planner, draft, issues, key, signature, child, *, redistribute):
-    parent = next(b.parent for b in planner.config.buckets if b.id == child)
+def _apply_skip(planner, draft, issues, key, signature, child, action):
     try:
-        new = planner.skip_category(draft, parent, child, redistribute=redistribute)
-        if redistribute:
-            new, remaining = _complete_plan(planner, new, reviewed=draft.purchases())
+        if action == 'skip_position':
+            new = planner.skip_position(draft, child)
+            within = planner.config.descendants(planner.owner[child])
+            new, refreshed = planner.distribute_ready(new, reviewed=draft.purchases(), within=within)
+            remaining = {**{node: error for node, error in issues.items() if node not in within}, **refreshed}
         else:
-            remaining = {node: issue for node, issue in issues.items() if node in new.budgets()}
+            parent = next(b.parent for b in planner.config.buckets if b.id == child)
+            new = planner.skip_category(draft, parent, child, redistribute=action == 'skip')
+            if action == 'skip':
+                new, remaining = _complete_plan(planner, new, reviewed=draft.purchases())
+            else:
+                remaining = {node: issue for node, issue in issues.items() if node in new.budgets()}
     except RebalanceError as error:
         st.info(str(error))
         return
@@ -250,6 +256,7 @@ def _show_breakdown(planner, draft, issues, key, undo_child):
     show_all = bool(unfunded) and st.checkbox(f'Show unfunded ({len(unfunded)})', key=key+'_unfunded')
     children, expanded = {}, []
     positions = planner.rows.set_index('position_id')
+    skipped_owners = {planner.owner[pid] for pid in draft.skipped_positions}
 
     def note_for(group):
         issue = issues.get(group)
@@ -259,7 +266,7 @@ def _show_breakdown(planner, draft, issues, key, undo_child):
             return 'No qualifying purchase'
         return str(issue or '')
 
-    def visit(group, name, depth):
+    def visit(group, name, funded_groups):
         identity = 'category:'+group
         rows, orders = [], []
         spent = 0
@@ -268,21 +275,26 @@ def _show_breakdown(planner, draft, issues, key, undo_child):
         for (kind, pid), cents in (split.amounts.items() if split else ()):
             if kind == 'position':
                 member = positions.loc[pid]
-                orders.append(dict(id='position:'+pid, name=member['name'], note=member.get('account', ''),
-                                   purchase=cents/100, share=cents/draft.cents, unassigned=None))
+                actions = {'edit': 'Edit purchase'}
+                if pid not in planner.required:
+                    actions['skip'] = 'Skip purchase'
+                orders.append(dict(id='position:'+pid, name=planner.names[pid], note=member.get('account', ''),
+                                   purchase=cents/100, share=cents/draft.cents, unassigned=None, actions=actions))
                 spent += cents
+        count = len(orders)
         branches = config.children(group)
         for child in branches:
             if child.id in budgets or child.id in skipped or show_all:
-                row, subtotal, child_held = visit(child.id, child.name, depth+1)
+                row, subtotal, child_held, child_count = visit(child.id, child.name, funded_groups)
+                count += child_count
                 rows.append(row)
                 spent += subtotal
                 held += child_held
         rows.extend(orders)
         if rows:
             children[identity] = rows
-            if depth == 0 and branches and not orders and group in budgets:
-                expanded.append(identity)
+            if count:
+                funded_groups.append(identity)
         budget = budgets.get(group, 0)
         actions = {}
         if group in budgets and group != root:
@@ -297,14 +309,24 @@ def _show_breakdown(planner, draft, issues, key, undo_child):
             actions['undo'] = 'Undo'
         left = budget-spent-held
         return dict(id=identity, name=name, purchase=spent/100 if spent or (not budget and show_all) else None,
-                    unassigned=left/100 if left else None, kept=held/100 or None, note=note, share=spent/draft.cents, actions=actions), spent, held
+                    unassigned=left/100 if left else None, kept=held/100 or None, note=note, share=spent/draft.cents, actions=actions), spent, held, count
+
+    def top_row(group, name):
+        funded_groups = []
+        row, _, _, count = visit(group, name, funded_groups)
+        if count > 1 or (count and skipped_owners and not skipped_owners.isdisjoint(config.descendants(group))):
+            expanded.extend(funded_groups)
+        elif row['id'] in children and group in budgets and config.children(group) and not any(
+                entry['id'].startswith('position:') for entry in children.get(row['id'], ())):
+            expanded.append(row['id'])
+        return row
 
     # Whole-portfolio rows start at the first category. Cash held at the root
     # is disjoint from all child subtotals and needs its own row.
     if root:
-        top = [visit(root, next(b.name for b in config.buckets if b.id == root), 0)[0]]
+        top = [top_row(root, next(b.name for b in config.buckets if b.id == root))]
     else:
-        top = [visit(b.id, b.name, 0)[0] for b in config.children('')
+        top = [top_row(b.id, b.name) for b in config.children('')
                if b.id in budgets or b.id in skipped or show_all]
         root_split = draft.splits.get('')
         remaining = draft.cents - (sum(root_split.amounts.values()) if root_split else 0)
@@ -323,6 +345,9 @@ def _show_breakdown(planner, draft, issues, key, undo_child):
     event_key = key+'_action'
 
     def on_action(event):
+        if event['id'].startswith('position:'):
+            st.session_state[event_key] = event['action']+'_position', event['id'].removeprefix('position:')
+            return
         group = event['id'].removeprefix('category:')
         if event['action'] == 'targets':
             st.session_state.update(main_tabs='Rebalance', rebalance_tabs='Targets',
@@ -387,7 +412,7 @@ def _allocation_details(planner, draft):
                                  format=money_format(), help='Total new money in this scope at current prices, before purchase limits.')})
 
 @st.dialog('Edit split', width='large')
-def _split_dialog(planner, draft, names, key, signature, group):
+def _split_dialog(planner, draft, names, key, signature, group, selected=None):
     config, root = planner.config, draft.root
     budgets, buys = draft.budgets(), draft.purchases()
     st.subheader(names[group])
@@ -398,7 +423,7 @@ def _split_dialog(planner, draft, names, key, signature, group):
         st.caption(str(issue))
     children = config.children(group)
     members = tuple(planner.direct[group].position_id) if group in planner.direct else ()
-    node_key = key + '_' + sha256(repr((group, tuple(b.id for b in children), members)).encode()).hexdigest()[:14]
+    node_key = key + '_' + sha256(repr((group, tuple(b.id for b in children), members, selected)).encode()).hexdigest()[:14]
     split = draft.splits.get(group)
     local_left = budgets[group] - (sum(split.amounts.values()) if split else 0)
     st.caption(f'Budget {money(budgets[group]/100)} · Left to assign {money(local_left/100)}')
@@ -420,7 +445,7 @@ def _split_dialog(planner, draft, names, key, signature, group):
         manual = st.segmented_control('Distribution', ['Enter amounts', automatic], required=True,
                                       key=key+'_edit_method') == 'Enter amounts'
         if manual:
-            entries = sorted(entries, key=lambda e: amounts.get(e.key, 0), reverse=True)
+            entries = sorted(entries, key=lambda e: (e.key == ('position', selected), amounts.get(e.key, 0)), reverse=True)
         elif incomplete:
             st.caption('Incomplete target split')
         frame = pd.DataFrame([{'Destination': e.name, 'Type': 'Category' if e.kind == 'category' else 'Investment',
@@ -451,13 +476,13 @@ def _split_dialog(planner, draft, names, key, signature, group):
             try:
                 entered = {k: _cents(v, 'allocation') for k, v in manual_amounts.items()} if manual else None
                 # Refresh valuation and funding before applying the submitted amounts.
-                st.session_state[key+'_split_submission'] = (signature, group, rules, entered)
+                st.session_state[key+'_split_submission'] = (signature, group, rules, entered, selected)
                 st.rerun()
             except RebalanceError as error:
                 show_plan_error(error, config, informational=True)
         if split:
             if actions.button('Clear allocations' if group == root else 'Clear this split', key=node_key+'_clear'):
-                _clear_split(key, draft, group, config, signature)
+                _clear_split(key, draft, group, planner, signature)
                 st.rerun()
         if incomplete or isinstance(st.session_state.get(key+'_issues', {}).get(group), TargetSplitError):
             if actions.button('Edit saved targets', key=node_key+'_review'):

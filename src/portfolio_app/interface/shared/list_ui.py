@@ -146,7 +146,10 @@ export default function({parentElement:root,data,setTriggerValue}) {
   const storageKey='portfolio-list-'+data.context;
   let saved={};try{saved=JSON.parse(sessionStorage.getItem(storageKey)||'{}');}catch{}
   const state=root.listContext===data.context?root.listState:{key:data.defaultSort,direction:-1,query:'',...saved};
-  state.expandedGroups ??= data.initialExpanded || [];
+  const defaultGroups=new Set(data.initialExpanded || []);
+  // Keep explicit clicks across rerenders while newly funded branches follow the current plan.
+  state.groupOverrides ??= Object.fromEntries((state.expandedGroups || []).map(id=>[id,true]));
+  delete state.expandedGroups;
   root.listContext=data.context;root.listState=state;input.value=state.query;
   const persist=()=>{try{sessionStorage.setItem(storageKey,JSON.stringify(state));}catch{}};
   const columns=data.columns;
@@ -206,9 +209,11 @@ export default function({parentElement:root,data,setTriggerValue}) {
     undo:'m8 5-5 5 5 5M3 10h10a5 5 0 0 1 0 10h-2'
   };
   const groupRows=row=>data.children?.[row.id]||[];
-  const expanded=row=>(state.expandedGroups||[]).includes(row.id);
+  const expanded=row=>Object.hasOwn(state.groupOverrides,row.id)?state.groupOverrides[row.id]:defaultGroups.has(row.id);
   const toggleGroup=row=>{
-    state.expandedGroups=expanded(row)?state.expandedGroups.filter(id=>id!==row.id):[...(state.expandedGroups||[]),row.id];
+    const next=!expanded(row);
+    if(next===defaultGroups.has(row.id))delete state.groupOverrides[row.id];
+    else state.groupOverrides[row.id]=next;
     persist();render();
     body.querySelector('tr[data-position-id="'+CSS.escape(row.id)+'"] [data-group-toggle]')?.focus({preventScroll:true});
   };

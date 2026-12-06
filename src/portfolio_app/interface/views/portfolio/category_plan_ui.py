@@ -9,7 +9,8 @@ from portfolio_app.portfolio.rebalance_tables import position_labels
 from portfolio_app.portfolio.strategic import bucket_positions, category_labels
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import planned_range_status, render_summary, render_trades, render_impact, show_table
 from portfolio_app.interface.views.portfolio.rebalance_ui import MODES
-from portfolio_app.interface.shared.planning_ui import cash_plan_summary, planning_positions, show_plan_error
+from portfolio_app.interface.shared.display_names import instrument_name
+from portfolio_app.interface.shared.planning_ui import cash_plan_summary, planning_inputs, planning_positions, show_plan_error
 
 
 def render_category_plan(valued, config, scope):
@@ -26,7 +27,7 @@ def render_category_plan(valued, config, scope):
     positions, options = _rebalance_options(positions, config, scope, kind, options_col)
     if positions.empty:
         return
-    fingerprint = sha256((repr((config, scope, options))+positions.to_json()).encode()).hexdigest()
+    fingerprint = sha256((repr((config, scope, options))+planning_inputs(positions)).encode()).hexdigest()
     if st.button('Calculate plan', type='primary', key='rebalance_category_calculate'):
         st.session_state.pop('rebalance_category_rebalance_result', None)
         try:
@@ -39,13 +40,14 @@ def render_category_plan(valued, config, scope):
     if cached is None or cached[0] != fingerprint:
         return
     plan = cached[1]
-    table = plan.table.rename(columns={'name':'Investment', 'account':'Account'}).drop(columns=['position_id','id','ticker','portfolio'], errors='ignore')
+    labels = {row.position_id: instrument_name(row) for row in positions.itertuples()}
+    table = plan.table.assign(name=plan.table.position_id.map(labels)).rename(columns={'name':'Investment', 'account':'Account'}).drop(columns=['position_id','id','ticker','portfolio'], errors='ignore')
     render_summary(table, plan.new_money, plan.unallocated_cash, minimum=kind == 'minimum')
     st.caption(planned_range_status(plan.within_bands))
     render_trades(table)
     after = valued.copy()
     after['current_value_reporting'] += after.position_id.map(plan.table.set_index('position_id').Trade).fillna(0.)
-    render_impact(valued, after, config, cash=plan.unallocated_cash, key='rebalance_category_plan_impact')
+    render_impact(valued, after, config, cash=plan.unallocated_cash, key='rebalance_category_plan_impact', scope=scope)
     with st.expander('Plan details'):
         st.metric('Deviation outside ranges', f'{plan.deviation_after:.3f} pp')
         show_table(table, scope=names[scope])

@@ -7,21 +7,30 @@ from portfolio_app.portfolio.allocation import analysis_targets, ignore_empty_by
 from portfolio_app.portfolio.rebalancing import fixed_cash, ignore_empty_positions, TargetSplitError
 
 
+def planning_inputs(positions):
+    """Fingerprint financial inputs and displayed labels, excluding quote-age clocks."""
+    fields = ['position_id', 'id', 'name', 'short_name', 'ticker', 'account', 'portfolio', 'shares', 'fixed_cash',
+              'instrument_type', 'current_value_reporting', 'target_allocation', 'bucket_id', 'within_bucket_target']
+    return positions.filter(items=fields).to_json(double_precision=15)
+
+
 def minimum_purchase_input(directory, *, step=.01):
     from portfolio_app.interface.shared.currency_display import money_label, reporting_currency
     from portfolio_app.portfolio.holdings import DataError
-    from portfolio_app.workspace.display_preferences import load_preferences, save_minimum_purchase
+    from portfolio_app.interface.shared.input_cache import cached_input, file_stamp
+    from portfolio_app.workspace.display_preferences import FILE, load_preferences, save_minimum_purchase
 
     key = 'planning_minimum'
     currency = reporting_currency()
-    if key not in st.session_state:
-        initial = 25.
-        if directory is not None:
-            try:
-                initial = load_preferences(directory).minimum_purchases.get(currency, initial)
-            except (DataError, OSError) as exc:
-                st.session_state['planning_minimum_error'] = str(exc)
-        st.session_state[key] = initial
+    initial = 25.
+    read_error = None
+    if directory is not None:
+        try:
+            preferences = cached_input('planning_preferences', file_stamp(directory / FILE),
+                                       lambda: load_preferences(directory), immutable=True)
+            initial = preferences.minimum_purchases.get(currency, initial)
+        except (DataError, OSError) as exc:
+            read_error = str(exc)
 
     def remember():
         try:
@@ -30,10 +39,10 @@ def minimum_purchase_input(directory, *, step=.01):
         except (DataError, OSError) as exc:
             st.session_state['planning_minimum_error'] = str(exc)
 
-    if error := st.session_state.get('planning_minimum_error'):
+    if error := read_error or st.session_state.get('planning_minimum_error'):
         st.warning(f'Minimum purchase preference unavailable. {error}')
 
-    return st.number_input(money_label('Minimum purchase'), min_value=.01, step=step,
+    return st.number_input(money_label('Minimum purchase'), min_value=.01, value=initial, step=step, required=True,
                            key=key, on_change=remember if directory is not None else None,
                            help='Smallest suggested purchase. Remembered for this portfolio and currency.')
 
