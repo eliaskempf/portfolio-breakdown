@@ -240,23 +240,17 @@ def _show_breakdown(planner, draft, issues, key, undo_child):
                 rows.append(row)
                 spent += subtotal
                 held += child_held
-        if orders and branches:
-            direct_id = 'orders:'+group
-            children[direct_id] = orders
-            rows.append(dict(id=direct_id, name=f'Direct purchases ({len(orders)})',
-                             purchase=sum(row['purchase'] for row in orders), share=sum(row['share'] for row in orders), unassigned=None))
-        else:
-            rows.extend(orders)
+        rows.extend(orders)
         if rows:
             children[identity] = rows
-            if depth == 0 and branches and group in budgets:
+            if depth == 0 and branches and not orders and group in budgets:
                 expanded.append(identity)
         budget = budgets.get(group, 0)
         actions = {}
         if group in budgets and group != root:
             actions['edit'] = 'Edit split'
         if group != root and budget and not planner.required_count[group]:
-            actions['skip'] = 'Skip'
+            actions['skip'] = 'Skip and redistribute'
         issue = issues.get(group)
         if isinstance(issue, TargetSplitError):
             actions['targets'] = 'Set targets'

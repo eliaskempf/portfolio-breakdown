@@ -144,6 +144,36 @@ def test_invest_in_saved_category_from_overview_and_rebalance(ux_page):
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
+def test_opening_mixed_category_shows_its_direct_purchases(ux_page):
+    import yaml
+
+    page, directory = ux_page
+    path = directory / 'allocation.yaml'
+    config = yaml.safe_load(path.read_text())
+    config['buckets'].append(dict(id='sub', name='Regional', parent='core', target=.4))
+    path.write_text(yaml.safe_dump(config))
+    holdings = directory / 'holdings.csv'
+    holdings.write_text(holdings.read_text().replace('Second,core,0.4', 'Second,sub,1'))
+    page.reload()
+    page.get_by_role('tab', name='Rebalance', exact=True).click()
+    page.get_by_role('combobox', name='Invest in', exact=True).click()
+    page.streamlit_reruns.click(page, page.get_by_role('option', name='ETF core', exact=True))
+    page.get_by_role('button', name='Calculate plan', exact=True).click()
+    tree = page.get_by_role('table', name='Contribution breakdown')
+    playwright.expect(tree.locator('tbody tr')).to_have_count(1)
+    tree.get_by_role('button', name='Expand ETF core').click()
+    playwright.expect(tree.locator('tr[data-position-id="position:fund-a"]')).to_be_visible()
+    playwright.expect(tree.locator('tbody tr')).to_have_count(3)
+    branch = tree.locator('tr[data-position-id="category:sub"]')
+    for action in ('Edit split', 'Skip and redistribute'):
+        button = branch.get_by_role('button', name=action+' · Regional', exact=True)
+        button.focus()
+        playwright.expect(branch.get_by_text(action, exact=True)).to_be_visible()
+        playwright.expect(button.locator('svg')).to_be_visible()
+    branch.get_by_role('button', name='Expand Regional').click()
+    playwright.expect(tree.locator('tr[data-position-id="position:fund-b"]')).to_be_visible()
+
+
 def test_budget_drilldown_and_manual_remainder(ux_page):
     page, directory = ux_page
     holdings = directory / 'holdings.csv'
@@ -180,7 +210,7 @@ def test_skip_controls_redistribute_keep_and_undo_in_browser(ux_page):
     page, _ = ux_page
     page.get_by_role('tab', name='Rebalance', exact=True).click()
     page.get_by_role('button', name='Calculate plan', exact=True).click()
-    skip = page.get_by_role('button', name='Skip · Satellites', exact=True)
+    skip = page.get_by_role('button', name='Skip and redistribute · Satellites', exact=True)
     remaining = page.get_by_test_id('stMetric').filter(has=page.get_by_text('Undistributed', exact=True))
     playwright.expect(remaining).to_contain_text('0.00')
     original = remaining.inner_text()
