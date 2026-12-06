@@ -1,4 +1,5 @@
 """Manual actual-account workflows. All posting arithmetic belongs to the journal."""
+from portfolio_app.interface.shared.language import format_message, option_labels, tr
 from dataclasses import asdict, replace
 from datetime import date
 from decimal import Decimal
@@ -55,7 +56,7 @@ def _save_review(directory, journal, revision, candidate, key, *, holdings_revis
     if pending and (pending[1] != revision or pending[3] != signature):
         st.session_state.pop(key + 'pending')
         pending = None
-        st.caption('Review expired', help='The inputs or journal changed. Review the current entries before saving.')
+        st.caption(tr('Review expired'), help=tr('The inputs or journal changed. Review the current entries before saving.'))
     if not pending:
         with st.container(horizontal=True):
             if st.button(review_label, key=key + 'review'):
@@ -66,7 +67,7 @@ def _save_review(directory, journal, revision, candidate, key, *, holdings_revis
         if not pending:
             return
     proposed, expected, held_revision, _ = pending
-    st.markdown('**Reviewed changes**')
+    st.markdown(tr('**Reviewed changes**'))
     events = proposed.events[len(journal.events):]
     if events:
         from portfolio_app.ledger.account_activity import ACTIONS, AMOUNT_KINDS
@@ -86,12 +87,12 @@ def _save_review(directory, journal, revision, candidate, key, *, holdings_revis
         from portfolio_app.ledger.account_activity import accounting_effects
         effects = accounting_effects(journal, proposed)
         if effects:
-            st.markdown('**Accounting effects**')
+            st.markdown(tr('**Accounting effects**'))
             st.dataframe(pd.DataFrame(effects), hide_index=True, width='stretch')
     with st.container(horizontal=True):
         if cancel_button and destructive:
             cancel_button()
-        save = st.button(save_label, type='primary', key=key + 'save', help='Post the reviewed entries together.')
+        save = st.button(save_label, type='primary', key=key + 'save', help=tr('Post the reviewed entries together.'))
         if cancel_button and not destructive:
             cancel_button()
     if save:
@@ -131,27 +132,29 @@ def _account_choice(directory, journal, snapshot, valued, *, key, day, allow_fun
     candidate = journal
     if not creating:
         names = {a.id: a.name for a in journal.accounts if not a.cash_type}
-        selected = st.selectbox('Account', ['', *names], format_func=lambda x: names.get(x, 'Create account'),
+        selected = st.selectbox(tr('Account'), ['', *names], format_func=lambda x: names.get(x, 'Create account'),
                                 key=key+'account', help=field_help('Account'))
         if selected:
             return candidate, selected
-    name = st.text_input('Account name', key=key+'account_name', help=field_help('Account name'))
-    currency = st.selectbox('Opening cash currency', ['EUR','USD','GBP'], key=key+'cash_currency', help=field_help('Opening cash currency'))
+    name = st.text_input(tr('Account name'), key=key+'account_name', help=field_help('Account name'))
+    currency = st.selectbox(tr('Opening cash currency'), ['EUR','USD','GBP'], format_func=option_labels(), key=key+'cash_currency', help=field_help('Opening cash currency'))
     linked = {x.position_id for x in journal.cash_links}
     cash_rows = valued.loc[valued.get('instrument_type', pd.Series('', index=valued.index)).eq('cash') & valued.position_id.isin(set(snapshot.holdings.position_id) - linked)]
     cash_rows = cash_rows.loc[cash_rows.quote_currency.eq(currency)] if 'quote_currency' in cash_rows else cash_rows.iloc[:0]
     options = {'': 'Enter cash not already included in holdings', **{r.position_id: f'Adopt existing cash: {r["name"]}' for _,r in cash_rows.iterrows()}}
-    source = st.selectbox('Cash source', list(options), format_func=options.get, key=key+'cash_source', help=field_help('Cash source'))
+    source = st.selectbox(tr('Cash source'), list(options), format_func=options.get, key=key+'cash_source', help=field_help('Cash source'))
     if source:
         existing = cash_rows.loc[cash_rows.position_id.eq(source)].iloc[0]
         amount = Decimal(str(existing.shares)) * Decimal(str(existing.current_price))
-        st.caption(f'The existing cash contribution will be replaced, preserving its balance of {amount} {currency}.')
+        st.caption(format_message('The existing cash contribution will be replaced, preserving its balance of {amount} '
+            '{currency}.',
+            amount=amount, currency=currency))
     else:
-        start_mode = (st.radio('Account start', ['Existing balance', 'Newly funded account'], horizontal=True,
-            key=key+'start_mode', help='Existing balance starts from a snapshot. Newly funded declares the account empty before its first contribution; the funding source must be outside this tracked portfolio.')
+        start_mode = (st.radio(tr('Account start'), ['Existing balance', 'Newly funded account'], format_func=option_labels(), horizontal=True,
+            key=key+'start_mode', help=tr('Existing balance starts from a snapshot. Newly funded declares the account empty before its first contribution; the funding source must be outside this tracked portfolio.'))
             if allow_funding else 'Existing balance')
         if start_mode == 'Newly funded account':
-            funding_day = st.date_input('Funding date', value=day, max_value=day, key=key+'funding_date')
+            funding_day = st.date_input(tr('Funding date'), value=day, max_value=day, key=key+'funding_date')
             amount = _money_input(f'Initial contribution ({currency})', key+'initial_contribution', '',
                 help='Actual positive funding from outside the tracked portfolio. Tracked account transfers must use Transfer instead.')
             if amount <= 0:
@@ -183,37 +186,38 @@ def render_future_entry(directory, snapshot, *, valued=None, allocation=None):
     valued = snapshot.holdings if valued is None else valued
     from portfolio_app.interface.views.derivatives.future_entry_help import install_label_help
     install_label_help()
-    mode = st.radio('Record', ['New opening trade', 'Already-open position snapshot'], horizontal=True, key=key+'mode', help=field_help('Record'))
-    product = st.selectbox('Futures product', [*CATALOG, 'Manual contract'],
+    mode = st.radio(tr('Record'), ['New opening trade', 'Already-open position snapshot'], format_func=option_labels(), horizontal=True, key=key+'mode', help=field_help('Record'))
+    product = st.selectbox(tr('Futures product'), [*CATALOG, 'Manual contract'],
         format_func=lambda code: f'{code} · {CATALOG[code].name}' if code in CATALOG else code, key=key+'product', help=field_help('Futures product'))
-    day = st.date_input('Trade / snapshot date', value=date.today(), max_value=date.today(), key=key+'date', help=field_help('Trade / snapshot date'))
+    day = st.date_input(tr('Trade / snapshot date'), value=date.today(), max_value=date.today(), key=key+'date', help=field_help('Trade / snapshot date'))
     from portfolio_app.interface.views.derivatives.contract_maturity_ui import maturity_input
     expiry = maturity_input(product, key=key+'expiry_')
     if expiry is None:
         return
     try:
         if product == 'Manual contract':
-            code = st.text_input('Product code', key=key+'code', help=field_help('Product code'))
-            currency = st.selectbox('Settlement currency', ['EUR','USD','GBP'], key=key+'currency', help=field_help('Settlement currency'))
+            code = st.text_input(tr('Product code'), key=key+'code', help=field_help('Product code'))
+            currency = st.selectbox(tr('Settlement currency'), ['EUR','USD','GBP'], format_func=option_labels(), key=key+'currency', help=field_help('Settlement currency'))
             multiplier = _money_input('Currency per index point', key+'multiplier', '', help=field_help('Currency per index point'))
             tick = _money_input('Price tick', key+'tick', '0.01', help=field_help('Price tick'))
             contract = ContractSpec(code, expiry.isoformat(), currency, multiplier, tick, source='Manual specification')
         else:
             contract = make_contract(product, expiry.isoformat())
-            st.caption(f'{contract.currency} {contract.multiplier} per point · exact maturity {contract.expiry}')
-        quantity = st.number_input('Signed contracts (negative for short)', value=1, step=1, key=key+'quantity', help=field_help('Signed contracts (negative for short)'))
+            st.caption(format_message('{currency} {multiplier} per point · exact maturity {expiry}',
+                currency=contract.currency, multiplier=contract.multiplier, expiry=contract.expiry))
+        quantity = st.number_input(tr('Signed contracts (negative for short)'), value=1, step=1, key=key+'quantity', help=field_help('Signed contracts (negative for short)'))
         price = _money_input('Fill price' if mode == 'New opening trade' else 'Last settled price / clearing basis', key+'price', '', help=field_help('Fill price' if mode == 'New opening trade' else 'Last settled price / clearing basis'))
         fees = _money_input('Opening fees' if mode == 'New opening trade' else 'New fees to record (exclude costs already in opening cash)', key+'fees', help=field_help('Opening fees' if mode == 'New opening trade' else 'New fees to record (exclude costs already in opening cash)'))
         candidate, account = _account_choice(directory, journal, snapshot, valued, key=key, day=day,
                                             allow_funding=mode == 'New opening trade')
-        investment_name = st.text_input('Investment name', value=f'{contract.product} futures', key=key+'investment_name', help=field_help('Investment name'))
+        investment_name = st.text_input(tr('Investment name'), value=f'{contract.product} futures', key=key+'investment_name', help=field_help('Investment name'))
         capital = _money_input(f'Initial allocated capital ({contract.currency})', key+'investment_capital', help=field_help('Initial allocated capital'))
         categories = allocation.descendants() if allocation else set()
         labels = {b.id: b.name for b in allocation.buckets} if allocation else {}
-        bucket = st.selectbox('Category', ['', *sorted(categories)], format_func=lambda x: labels.get(x, 'Unassigned'), key=key+'bucket', help=field_help('Category'))
+        bucket = st.selectbox(tr('Category'), ['', *sorted(categories)], format_func=lambda x: labels.get(x, 'Unassigned'), key=key+'bucket', help=field_help('Category'))
         proxies = snapshot.holdings.loc[snapshot.holdings.get('instrument_type', pd.Series('', index=snapshot.holdings.index)).eq('etf')]
         names = {r.position_id: r['name'] for _,r in proxies.iterrows()}
-        proxy = st.selectbox('Index holdings proxy (optional)', ['', *names], format_func=lambda x: names.get(x, 'No proxy'), key=key+'proxy', help=field_help('Index holdings proxy (optional)'))
+        proxy = st.selectbox(tr('Index holdings proxy (optional)'), ['', *names], format_func=lambda x: names.get(x, 'No proxy'), key=key+'proxy', help=field_help('Index holdings proxy (optional)'))
         identity = st.session_state.setdefault(key+'position_id', uuid4().hex)
         candidate = ledger.add_contract(candidate, contract)
         candidate = ledger.add_position(candidate, ledger.PositionSpec(identity, account, contract.id, bucket, proxy))
@@ -227,7 +231,7 @@ def render_future_entry(directory, snapshot, *, valued=None, allocation=None):
         candidate = assign_investment(candidate, ledger.InvestmentSpec(
             investment_id, investment_name.strip(), account, contract.currency, capital, capital), [identity])
         if mode != 'New opening trade':
-            st.caption('Opening cash already includes previous settlements. Performance begins at this snapshot; earlier gains stay unknown.')
+            st.caption(tr('Opening cash already includes previous settlements. Performance begins at this snapshot; earlier gains stay unknown.'))
         _save_review(directory, journal, revision, candidate, key, holdings_revision=snapshot.revision)
     except (DataError, ValueError) as exc:
         st.info(str(exc))
@@ -242,14 +246,14 @@ def render_actual_positions(directory, journal, *, valued=None, state=None):
     if not ungrouped:
         return
     names = {a.id: a.name for a in journal.accounts}
-    st.markdown('**Ungrouped futures contracts**' if journal.investments else '**Futures positions**')
+    st.markdown(tr('**Ungrouped futures contracts**') if journal.investments else tr('**Futures positions**'))
     records = []
     for identity, balance in ungrouped.items():
         records.append({'Position': identity, 'Account': names[balance.spec.account_id], 'Product': balance.contract.product,
             'Maturity': balance.contract.expiry, 'Contracts': balance.quantity, 'Currency': balance.contract.currency,
             'Settled trading P&L since start': str(balance.realized_pnl), 'Fees': str(balance.fees), 'Entered taxes': str(balance.taxes)})
     st.dataframe(pd.DataFrame(records), hide_index=True, column_config={'Position': None})
-    st.caption('Manage settlements, closes and rolls in Futures → Positions & transactions.')
+    st.caption(tr('Manage settlements, closes and rolls in Futures → Positions & transactions.'))
 
 
 def render_accounts(directory, snapshot, valued, *, allocation=None):
@@ -281,10 +285,10 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
                     st.session_state[key+'cash_account'] = match.iloc[0].account_id
                     st.session_state[key+'cash_currency'] = match.iloc[0].quote_currency
     if origin := st.session_state.get('accounts_return_tab'):
-        st.button(f'Back to {origin}', key=key+'return', icon=':material/arrow_back:',
+        st.button(format_message('Back to {origin}', origin=origin), key=key+'return', icon=':material/arrow_back:',
                   on_click=st.session_state.update, kwargs={'main_tabs': origin})
     st.session_state.setdefault(key+'view', 'Positions & transactions')
-    view = st.segmented_control('Account workspace', ['Positions & transactions', 'Cash & financing', 'Collateral', 'Marks & FX', 'Settlement history', 'Studies'],
+    view = st.segmented_control(tr('Account workspace'), ['Positions & transactions', 'Cash & financing', 'Collateral', 'Marks & FX', 'Settlement history', 'Studies'], format_func=option_labels(),
         required=True, key=key+'view')
     if view == 'Studies':
         from portfolio_app.interface.views.studies.generalized_studies_ui import render_generalized_studies
@@ -304,7 +308,7 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
         render_marks(directory, journal)
         return
     if not journal.has_broker_workspace and view != 'Cash & financing':
-        st.button('Create account', key=key+'start_account', on_click=st.session_state.update,
+        st.button(tr('Create account'), key=key+'start_account', on_click=st.session_state.update,
                   kwargs={key+'view': 'Cash & financing', key+'cash_action': 'Create account'})
         return
     if view == 'Cash & financing':
@@ -331,7 +335,7 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
 
 def _account_alert(account, name, key):
     from portfolio_app.interface.views.monitoring.monitoring_ui import request_monitoring
-    st.button('Create account alert', key=key, help=f'Create a monitoring rule for {name}.',
+    st.button(tr('Create account alert'), key=key, help=format_message('Create a monitoring rule for {name}.', name=name),
               on_click=request_monitoring, kwargs={'account': account})
 
 
@@ -355,41 +359,41 @@ def render_transaction(directory, journal, revision, *, position_ids=None, key_p
     names = {a.id: a.name for a in journal.accounts}
     if key_prefix is not None and key+'position' not in st.session_state:
         st.session_state[key+'position'] = next((p for p in reversed(choices) if state.positions[p].quantity), choices[-1])
-    identity = st.selectbox('Contract position', choices,
+    identity = st.selectbox(tr('Contract position'), choices,
         format_func=lambda p: _contract_label(state.positions[p], names),
         key=key+'position', on_change=sync_contract_investment if key_prefix is None else None, args=(journal, _key(directory)) if key_prefix is None else None)
     balance = state.positions[identity]
     if journal.investments and not balance.spec.investment_id:
-        st.caption('This contract is not yet part of a named investment. Use the grouping control above to attribute capital and include its history.')
+        st.caption(tr('This contract is not yet part of a named investment. Use the grouping control above to attribute capital and include its history.'))
     contract, account = balance.contract, balance.spec.account_id
     if key_prefix is None:
         _account_alert(account, names[account], key+'monitoring')
     actions = ['Record settlement', 'Final settlement / expiry', 'Increase / reduce position', 'Close position', 'Roll position', 'Fee', 'Tax payment / withholding', 'Receive pending cash']
     if key_prefix is not None:
         actions.remove('Roll position')
-    action = st.selectbox('Action', actions, key=key+'action')
-    day = st.date_input('Event date', max_value=date.today(), key=key+'date')
+    action = st.selectbox(tr('Action'), actions, key=key+'action')
+    day = st.date_input(tr('Event date'), max_value=date.today(), key=key+'date')
     try:
         candidate = journal
         if action == 'Receive pending cash':
             choices = [p.id for p in state.pending.values() if p.account_id == account
                        and (position_ids is None or p.position_id in position_ids)]
             if not choices:
-                st.info('No pending cash for this account.')
+                st.info(tr('No pending cash for this account.'))
                 return
-            pending = st.selectbox('Cash claim', choices,
+            pending = st.selectbox(tr('Cash claim'), choices,
                 format_func=lambda p: _claim_label(state.pending[p]),
                 key=key+'pending_id')
             candidate = ledger.append_event(candidate, _event(candidate, 'receive', day, account_id=account, reference=pending))
             _save_review(directory, journal, revision, candidate, key)
             return
-        value_day = st.date_input('Cash value date', value=day, key=key+'value_date')
+        value_day = st.date_input(tr('Cash value date'), value=day, key=key+'value_date')
         base = dict(account_id=account, currency=contract.currency, position_id=identity, value_date=value_day.isoformat())
         if action in {'Fee', 'Tax payment / withholding'}:
             amount = _money_input(f'Amount ({contract.currency})', key+'amount')
             candidate = ledger.append_event(candidate, _event(candidate, 'fee' if action == 'Fee' else 'tax', day, amount=amount, **base))
             if action != 'Fee':
-                st.caption('Optional payment entered by you; no tax calculation or liability estimate.')
+                st.caption(tr('Optional payment entered by you; no tax calculation or liability estimate.'))
         else:
             price_label = 'Settlement price' if action in {'Record settlement', 'Final settlement / expiry'} else 'Execution price'
             price = _decimal_entry(price_label, key+'price', 'Enter price in points')
@@ -398,7 +402,7 @@ def render_transaction(directory, journal, revision, *, position_ids=None, key_p
             if action in {'Record settlement', 'Final settlement / expiry'}:
                 candidate = ledger.append_event(candidate, _event(candidate, 'settlement' if action == 'Record settlement' else 'final_settlement', day, price=price, **base))
             else:
-                quantity = -balance.quantity if action in {'Close position','Roll position'} else int(st.number_input('Signed trade quantity', value=1, step=1, key=key+'quantity'))
+                quantity = -balance.quantity if action in {'Close position','Roll position'} else int(st.number_input(tr('Signed trade quantity'), value=1, step=1, key=key+'quantity'))
                 close_event = _event(candidate, 'trade', day, quantity=quantity, price=price, **base)
                 if action != 'Roll position':
                     candidate = ledger.append_event(candidate, close_event)
@@ -413,7 +417,7 @@ def render_transaction(directory, journal, revision, *, position_ids=None, key_p
                     new_price = _decimal_entry('New contract execution price', key+'next_price', 'Enter price in points')
                     if new_price is None:
                         return
-                    new_quantity = int(st.number_input('New signed contracts', value=balance.quantity, step=1, key=key+'next_quantity'))
+                    new_quantity = int(st.number_input(tr('New signed contracts'), value=balance.quantity, step=1, key=key+'next_quantity'))
                     next_contract = replace(contract, expiry=expiry.isoformat(), last_trade_date='', final_settlement_date='')
                     next_id = st.session_state.setdefault(key+'next_position_id_' + identity + '_' + expiry.isoformat(), uuid4().hex)
                     candidate = ledger.add_contract(candidate, next_contract)
@@ -436,14 +440,14 @@ def render_cash(directory, journal, revision, snapshot, valued, *, state=None):
     state = state if state is not None else ledger.replay(journal)
     names = {a.id: a.name for a in journal.accounts}
     brokers = [a.id for a in journal.accounts if not a.cash_type]
-    account = st.selectbox('Cash account', brokers, format_func=names.get, key=key+'account') if brokers else None
+    account = st.selectbox(tr('Cash account'), brokers, format_func=names.get, key=key+'account') if brokers else None
     if account:
         cash = [{'Currency': c, 'Cash': 'Unknown' if (a, c) in state.unknown_cash else str(v)}
                 for (a, c), v in state.cash.items() if a == account]
         if cash:
             st.dataframe(pd.DataFrame(cash), hide_index=True)
         else:
-            st.caption('No cash balances recorded.')
+            st.caption(tr('No cash balances recorded.'))
         loans = [{'Currency': c, 'Loan': loan, 'Debt': str(v)}
                  for (a, c, loan), v in state.loans.items() if a == account]
         if loans:
@@ -456,11 +460,11 @@ def render_cash(directory, journal, revision, snapshot, valued, *, state=None):
     actions = ['Create account', 'Opening currency balance', 'Reconcile cash balance', 'Deposit / withdrawal',
                'Transfer', 'Receive pending cash', 'Currency conversion', 'Record existing debt',
                'Borrow', 'Repay', 'Interest', 'Fee', 'Tax payment']
-    action = st.selectbox('Cash action', actions, index=None, placeholder='Choose an action',
+    action = st.selectbox(tr('Cash action'), actions, index=None, placeholder=tr('Choose an action'),
                           key=key+'action') if account else 'Create account'
     if not action:
         return
-    day = st.date_input('Balance / financing date', max_value=date.today(), key=key+'date')
+    day = st.date_input(tr('Balance / financing date'), max_value=date.today(), key=key+'date')
     try:
         if action == 'Create account':
             candidate, _ = _account_choice(directory, journal, snapshot, valued, key=key+'create_', day=day, creating=True)
@@ -471,18 +475,18 @@ def render_cash(directory, journal, revision, snapshot, valued, *, state=None):
         if action == 'Receive pending cash':
             choices = [p.id for p in state.pending.values() if p.account_id == account]
             if not choices:
-                st.info('No pending cash for this account.')
+                st.info(tr('No pending cash for this account.'))
                 return
-            pending = st.selectbox('Pending transfer or claim', choices, format_func=lambda p: _claim_label(state.pending[p]), key=key+'pending')
+            pending = st.selectbox(tr('Pending transfer or claim'), choices, format_func=lambda p: _claim_label(state.pending[p]), key=key+'pending')
             candidate = ledger.append_event(journal, _event(journal, 'receive', day, account_id=account, reference=pending))
             _save_review(directory,journal,revision,candidate,key)
             return
         if action == 'Transfer' and len(names) == 1:
-            st.info('Create another account before recording an internal transfer.')
+            st.info(tr('Create another account before recording an internal transfer.'))
             return
-        currency = st.selectbox('Currency', ['EUR','USD','GBP'], key=key+'currency')
+        currency = st.selectbox(tr('Currency'), ['EUR','USD','GBP'], format_func=option_labels(), key=key+'currency')
         amount = _money_input('Amount (signed for deposits, withdrawals and interest)', key+'amount')
-        note = st.text_input('Description', key=key+'note')
+        note = st.text_input(tr('Description'), key=key+'note')
         base = dict(account_id=account, currency=currency, amount=amount, note=note)
         kind = {'Opening currency balance':'cash_open', 'Reconcile cash balance':'cash_adjust', 'Deposit / withdrawal':'cash_flow',
             'Transfer':'transfer','Currency conversion':'fx','Record existing debt':'debt_open','Borrow':'borrow','Repay':'repay',
@@ -491,20 +495,22 @@ def render_cash(directory, journal, revision, snapshot, valued, *, state=None):
             dated_state = ledger.replay(journal, as_of=day.isoformat())
             base['amount'] = amount - dated_state.cash.get((account,currency), Decimal(0))
             base['note'] = 'Balance reconciliation: ' + note
-            st.caption(f'Adjustment to reach entered cash balance: {base["amount"]} {currency}. This is not classified as trading profit.')
+            st.caption(format_message('Adjustment to reach entered cash balance: {amount} {currency}. This is not classified as '
+                'trading profit.',
+                amount=base['amount'], currency=currency))
         if kind in {'borrow','repay','debt_open'}:
-            base['reference'] = st.text_input('Loan identifier', key=key+'loan')
+            base['reference'] = st.text_input(tr('Loan identifier'), key=key+'loan')
         if kind == 'transfer':
             others = [a.id for a in journal.accounts if a.id != account and (not a.cash_type or a.denomination == currency)]
             if not others:
-                st.info('Add a destination account in this currency.')
+                st.info(tr('Add a destination account in this currency.'))
                 return
-            base['other_account_id'] = st.selectbox('Destination account', others, format_func=names.get, key=key+'destination')
-            base['value_date'] = st.date_input('Transfer receipt date', value=day, key=key+'receipt').isoformat()
+            base['other_account_id'] = st.selectbox(tr('Destination account'), others, format_func=names.get, key=key+'destination')
+            base['value_date'] = st.date_input(tr('Transfer receipt date'), value=day, key=key+'receipt').isoformat()
         if kind == 'fx':
-            base['other_currency'] = st.selectbox('Currency received', [c for c in ['EUR','USD','GBP'] if c != currency], key=key+'received_currency')
+            base['other_currency'] = st.selectbox(tr('Currency received'), [c for c in ['EUR','USD','GBP'] if c != currency], key=key+'received_currency')
             base['other_amount'] = _money_input('Actual amount received', key+'received_amount')
-            st.caption('Enter actual currency legs. Record any separate conversion fee as a fee entry.')
+            st.caption(tr('Enter actual currency legs. Record any separate conversion fee as a fee entry.'))
         candidate = ledger.append_event(journal, _event(journal, kind, day, **base))
         _save_review(directory, journal, revision, candidate, key)
     except (DataError, ValueError) as exc:
@@ -521,11 +527,11 @@ def render_marks(directory, journal):
     key = _key(directory)+'marks_'
     if state.positions:
         names = {account.id: account.name for account in journal.accounts}
-        identity = st.selectbox('Position to value', list(state.positions),
+        identity = st.selectbox(tr('Position to value'), list(state.positions),
             format_func=lambda p: _contract_label(state.positions[p], names), key=key+'position')
         contract = state.positions[identity].contract
-        day = st.date_input('Observation business date', max_value=date.today(), key=key+'date')
-        if st.button('Fetch and save settlement mark', key=key+'fetch', help='Updates the valuation mark for this contract. Cash postings are recorded separately.'):
+        day = st.date_input(tr('Observation business date'), max_value=date.today(), key=key+'date')
+        if st.button(tr('Fetch and save settlement mark'), key=key+'fetch', help=tr('Updates the valuation mark for this contract. Cash postings are recorded separately.')):
             try:
                 observation = fetch_settlement(contract, day.isoformat())
                 marks[identity] = bind_mark(journal, identity, observation)
@@ -534,25 +540,26 @@ def render_marks(directory, journal):
             except (DataError,OSError,ValueError) as exc:
                 st.error(str(exc))
         if identity in marks:
-            st.caption(f'{marks[identity].price} points · {marks[identity].date} · {marks[identity].source}')
+            st.caption(format_message('{price} points · {date} · {source}',
+                price=marks[identity].price, date=marks[identity].date, source=marks[identity].source))
         try:
             price = _decimal_entry('Manual mark price', key+'price', 'Enter price in points')
-            kind = st.selectbox('Mark kind', ['manual','daily_settlement','final_settlement'], format_func=lambda kind: kind.replace('_', ' ').title(), key=key+'kind')
-            source = st.text_input('Mark source', value='Manual observation', key=key+'source')
-            if st.button('Save mark only', disabled=price is None, key=key+'save'):
+            kind = st.selectbox(tr('Mark kind'), ['manual','daily_settlement','final_settlement'], format_func=lambda kind: kind.replace('_', ' ').title(), key=key+'kind')
+            source = st.text_input(tr('Mark source'), value='Manual observation', key=key+'source')
+            if st.button(tr('Save mark only'), disabled=price is None, key=key+'save'):
                 marks[identity] = bind_mark(journal, identity, PriceObservation(contract.id,day.isoformat(),price,kind=kind,source=source))
                 save_observations(directory,marks,rates,revision)
                 st.rerun()
         except (DataError,ValueError) as exc:
             st.caption(str(exc))
-        st.caption('Marks change valuation only. Review settlement under Positions & transactions to record cash.')
-    with st.expander('Manual FX observations'):
-        source = st.selectbox('From currency',['EUR','USD','GBP'],key=key+'fx_from')
-        target = st.selectbox('To currency',[c for c in ['EUR','USD','GBP'] if c != source],key=key+'fx_to')
-        day = st.date_input('FX observation date',max_value=date.today(),key=key+'fx_date')
+        st.caption(tr('Marks change valuation only. Review settlement under Positions & transactions to record cash.'))
+    with st.expander(tr('Manual FX observations')):
+        source = st.selectbox(tr('From currency'),['EUR','USD','GBP'], format_func=option_labels(),key=key+'fx_from')
+        target = st.selectbox(tr('To currency'),[c for c in ['EUR','USD','GBP'] if c != source],key=key+'fx_to')
+        day = st.date_input(tr('FX observation date'),max_value=date.today(),key=key+'fx_date')
         try:
             rate = _decimal_entry('To-currency units per one from-currency unit', key+'fx_rate', 'Enter exchange rate')
-            if st.button('Save FX observation', disabled=rate is None, key=key+'fx_save'):
+            if st.button(tr('Save FX observation'), disabled=rate is None, key=key+'fx_save'):
                 if rate <= 0:
                     raise DataError('FX rate must be positive.')
                 rates[source,target] = dict(source_currency=source,target_currency=target,rate=str(rate),date=day.isoformat(),source='Manual FX observation')

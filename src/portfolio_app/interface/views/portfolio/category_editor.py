@@ -1,5 +1,6 @@
 """Strategic category grouping, allocation modes and trade priorities."""
 
+from portfolio_app.interface.shared.language import tr
 import pandas as pd
 import streamlit as st
 
@@ -10,23 +11,23 @@ from portfolio_app.interface.shared.view_state import persistent_editor
 
 
 def render_create_category(path, snapshot, config, stamp):
-    with st.popover('Create category from selection', help='Combine positions sharing a parent into one flexible allocation category.'):
+    with st.popover(tr('Create category from selection'), help=tr('Combine positions sharing a parent into one flexible allocation category.')):
         names = category_labels(config)
         choices = [b.id for b in config.buckets if not config.flexible(b.id)]
         if not choices:
-            st.caption('Set a parent category to Member targets first.')
+            st.caption(tr('Set a parent category to Member targets first.'))
             return
-        parent = st.selectbox('Containing category', choices, format_func=names.get, key='targets_create_category_parent')
+        parent = st.selectbox(tr('Containing category'), choices, format_func=names.get, key='targets_create_category_parent')
         rows = snapshot.holdings.loc[snapshot.holdings.bucket_id.eq(parent)]
         labels = {r.position_id: r['name']+(' · '+r.account if r.account else '') for _, r in rows.iterrows()}
-        members = st.multiselect('Investments to combine', list(labels), format_func=labels.get, key=f'targets_create_category_members_{parent}_{snapshot.revision}')
-        name = st.text_input('New category name', key='targets_create_category_name')
+        members = st.multiselect(tr('Investments to combine'), list(labels), format_func=labels.get, key=f'targets_create_category_members_{parent}_{snapshot.revision}')
+        name = st.text_input(tr('New category name'), key='targets_create_category_name')
         selected = rows.loc[rows.position_id.isin(members)]
         known = len(selected) and selected.within_bucket_target.notna().all()
         default = float(selected.within_bucket_target.sum()*100) if known and selected.within_bucket_target.sum() <= 1 else None
-        target = st.number_input('Combined target (% of parent)', min_value=0., max_value=100., value=default,
+        target = st.number_input(tr('Combined target (% of parent)'), min_value=0., max_value=100., value=default,
                                  key=f'targets_create_category_target_{parent}_{tuple(members)}')
-        if st.button('Create category', disabled=not members or not name.strip(), type='primary'):
+        if st.button(tr('Create category'), disabled=not members or not name.strip(), type='primary'):
             try:
                 create_category(path.parent, config, members, name, target/100 if target is not None else None,
                                 holdings_revision=snapshot.revision, allocation_revision=stamp)
@@ -42,14 +43,14 @@ def render_member_editor(path, snapshot, config, stamp, scope):
     direct = snapshot.holdings.loc[snapshot.holdings.bucket_id.eq(scope)] if scope else snapshot.holdings.iloc[:0]
     mode = node.allocation_mode if node else 'targets'
     if node and not children:
-        mode = st.segmented_control('Internal allocation', ['targets', 'flexible'],
+        mode = st.segmented_control(tr('Internal allocation'), ['targets', 'flexible'],
             format_func=lambda v: 'Member targets' if v == 'targets' else 'Flexible', default=mode, required=True,
-            key=f'targets_category_mode_{scope}_{stamp}', help='Flexible allocation constrains only the combined category value.')
+            key=f'targets_category_mode_{scope}_{stamp}', help=tr('Flexible allocation constrains only the combined category value.'))
 
     if mode != 'flexible':
         if node and node.allocation_mode == 'flexible':
             from portfolio_app.interface.views.portfolio.target_dialog import request_target_edit
-            st.button('Review member targets', on_click=request_target_edit, args=(path.parent,config,scope),
+            st.button(tr('Review member targets'), on_click=request_target_edit, args=(path.parent,config,scope),
                       kwargs={'switch_to_members':True})
         return
     frame = direct[['position_id','name','account']].rename(columns={'position_id':'identity','name':'Investment','account':'Account'}).copy()
@@ -58,10 +59,10 @@ def render_member_editor(path, snapshot, config, stamp, scope):
     edited = persistent_editor(frame, hide_index=True, width='stretch', height='content',
         disabled=['identity','Investment','Account'], key=f'targets_member_editor_{scope}_{stamp}_{snapshot.revision}_{mode}',
         column_config={'identity': None,
-            'Buy': st.column_config.NumberColumn('Buy priority', min_value=1, max_value=max(1,len(direct)), step=1,
-                help='1 is first. Set a unique rank for every investment before using this direction.'),
-            'Sell': st.column_config.NumberColumn('Sell priority', min_value=1, max_value=max(1,len(direct)), step=1)})
-    if st.button('Save priorities', type='primary', key=f'targets_save_members_{scope}'):
+            'Buy': st.column_config.NumberColumn(tr('Buy priority'), min_value=1, max_value=max(1,len(direct)), step=1,
+                help=tr('1 is first. Set a unique rank for every investment before using this direction.')),
+            'Sell': st.column_config.NumberColumn(tr('Sell priority'), min_value=1, max_value=max(1,len(direct)), step=1)})
+    if st.button(tr('Save priorities'), type='primary', key=f'targets_save_members_{scope}'):
         try:
             orders = []
             for field in ('Buy','Sell'):

@@ -1,4 +1,5 @@
 """Signed exposure displays and opt-in settings; calculations stay in pure modules."""
+from portfolio_app.interface.shared.language import format_message, tr
 from portfolio_app.interface.shared.number_format import signed_percent
 from portfolio_app.interface.shared.chart_hover import chart_hover
 import pandas as pd
@@ -20,7 +21,7 @@ def render_exposure_coverage(rows, sources, *, field='market_exposure_reporting'
     missing = rows.loc[rows[field].isna()]
     if missing.empty:
         return
-    st.caption('Partial exposure', help='Known contributions remain visible. Total-exposure shares and leverage ratios need complete coverage.')
+    st.caption(tr('Partial exposure'), help=tr('Known contributions remain visible. Total-exposure shares and leverage ratios need complete coverage.'))
     details = missing[['source_position_id', 'asset_name', 'status']].drop_duplicates().copy()
     names = sources.set_index('position_id')['name']
     details['source_position_id'] = details.source_position_id.map(names)
@@ -28,12 +29,12 @@ def render_exposure_coverage(rows, sources, *, field='market_exposure_reporting'
         'Unknown composition': 'Constituent exposure cannot be determined from its reported market value.',
         'Missing valuation': 'Source price or currency conversion is unavailable.',
     })
-    with st.expander('Exposure coverage details'):
+    with st.expander(tr('Exposure coverage details')):
         st.dataframe(details.rename(columns={'source_position_id': 'Source', 'asset_name': 'Unresolved asset',
             'status': 'Reason'}).head(20), hide_index=True, width='stretch')
         if len(details) > 20:
-            st.caption('First 20 unresolved entries. Full details are available in Exposure provenance.')
-        st.caption('A known fund price does not establish exposure for every constituent. Unresolved amounts are neither zero nor missing ETF prices.')
+            st.caption(tr('First 20 unresolved entries. Full details are available in Exposure provenance.'))
+        st.caption(tr('A known fund price does not establish exposure for every constituent. Unresolved amounts are neither zero nor missing ETF prices.'))
 
 
 def render_equity_exposure_metric(result, *, market=False, bucket_ids=None, freshness=None, freshness_rows=None):
@@ -70,24 +71,24 @@ def render_equity_exposure_metric(result, *, market=False, bucket_ids=None, fres
 
 
 def render_saved_collateral(future):
-    with st.expander('Saved position collateral'):
+    with st.expander(tr('Saved position collateral')):
         cols = st.columns(3)
-        cols[0].metric('Saved initial margin', euros(future.margin))
-        cols[1].metric('Saved maintenance margin', euros(future.maintenance_margin))
-        cols[2].metric('Strategy cash balance' if future.reference_capital_eur is not None else 'Sandbox collateral assumption',
+        cols[0].metric(tr('Saved initial margin'), euros(future.margin))
+        cols[1].metric(tr('Saved maintenance margin'), euros(future.maintenance_margin))
+        cols[2].metric(tr('Strategy cash balance') if future.reference_capital_eur is not None else tr('Sandbox collateral assumption'),
                        euros(future.capital_value if future.reference_capital_eur is not None else future.collateral_budget))
-        st.caption('A funded strategy owns its dedicated cash plus lifetime gains; cash earns 0%. No broker eligibility or liquidation model is implied. '
-                   'Legacy collateral assumptions and standalone Starting cash do not create portfolio assets.')
+        st.caption(tr('A funded strategy owns its dedicated cash plus lifetime gains; cash earns 0%. No broker eligibility or liquidation model is implied. '
+                   'Legacy collateral assumptions and standalone Starting cash do not create portfolio assets.'))
 
 
 def render_capital_reconciliation(result, *, actual=False):
     if actual:
-        st.caption('Ordinary assets + account cash + unsettled claims − debt = net equity. Posted settlement is already in cash; collateral is an existing asset and notional is exposure only.')
+        st.caption(tr('Ordinary assets + account cash + unsettled claims − debt = net equity. Posted settlement is already in cash; collateral is an existing asset and notional is exposure only.'))
         st.dataframe(pd.DataFrame({'Capital component': ['Assets, cash and unsettled claims', 'Recorded debt / overdrafts', 'Net equity'],
             result.reporting_currency: [result.owned_assets, -result.liabilities if result.liabilities is not None else None, result.net_equity]}), hide_index=True, width='stretch')
         return
-    st.caption('Owned holdings + funded futures strategy + legacy mock settlement adjustment − liabilities = net equity. '
-               'The funded strategy includes its dedicated cash and lifetime gains once. Notional is never wealth.')
+    st.caption(tr('Owned holdings + funded futures strategy + legacy mock settlement adjustment − liabilities = net equity. '
+               'The funded strategy includes its dedicated cash and lifetime gains once. Notional is never wealth.'))
     st.dataframe(pd.DataFrame({'Capital component': ['Owned assets', 'Funded futures strategy', 'Mock settlement adjustment', 'Recorded liabilities', 'Net equity'],
         result.reporting_currency: [result.owned_assets, result.futures_capital_value, result.settlement_adjustment, -result.liabilities if result.liabilities is not None else None, result.net_equity]}),
         hide_index=True, width='stretch')
@@ -96,10 +97,10 @@ def render_capital_reconciliation(result, *, actual=False):
 def signed_chart(table, label, measure, key, *, fullscreen=False, navigable=False):
     selected = table.dropna(subset=[measure])
     if selected.empty:
-        st.info('No complete values to chart for this selection.')
+        st.info(tr('No complete values to chart for this selection.'))
         return
     if len(selected) > 30:
-        st.caption('Chart: 30 largest absolute exposure contributions. The table retains every row; percentages are not renormalized.')
+        st.caption(tr('Chart: 30 largest absolute exposure contributions. The table retains every row; percentages are not renormalized.'))
         selected = selected.loc[selected[measure].abs().nlargest(30).index]
     figure = style_figure(go.Figure(go.Bar(x=selected[measure].tolist(), y=list(range(len(selected))), orientation='h',
         ids=selected.node_id.tolist() if navigable else None,
@@ -115,7 +116,7 @@ def signed_chart(table, label, measure, key, *, fullscreen=False, navigable=Fals
 
 def render_company_move(result, rows):
     from portfolio_app.exposure.exposure_presentation import company_move
-    panel = st.expander('Company move', key='exposure_company_open', on_change='rerun')
+    panel = st.expander(tr('Company move'), key='exposure_company_open', on_change='rerun')
     if not panel.open:
         return
     with panel:
@@ -123,28 +124,28 @@ def render_company_move(result, rows):
                               & ~rows.status.str.contains('Unresolved|Unknown|Funding|Non-equity', case=False)]
         names = candidates.groupby('asset_id').asset_name.first().to_dict()
         if not names:
-            st.info('No identified company exposures in this selection.')
+            st.info(tr('No identified company exposures in this selection.'))
             return
-        asset = st.selectbox('Company', sorted(names, key=lambda key: names[key]), index=None,
-            format_func=lambda key: names[key], key='exposure_company_move', placeholder='Search for a company')
-        change = st.number_input('Price change (%)', min_value=-100., value=-5., step=1., key='exposure_company_change')
+        asset = st.selectbox(tr('Company'), sorted(names, key=lambda key: names[key]), index=None,
+            format_func=lambda key: names[key], key='exposure_company_move', placeholder=tr('Search for a company'))
+        change = st.number_input(tr('Price change (%)'), min_value=-100., value=-5., step=1., key='exposure_company_change')
         if asset is not None:
             pnl, impact = company_move(result, asset, change, rows=rows)
             left, right = st.columns(2)
-            left.metric('Estimated P&L', format_money(pnl, result.reporting_currency))
-            right.metric('Portfolio impact', signed_percent(impact))
+            left.metric(tr('Estimated P&L'), format_money(pnl, result.reporting_currency))
+            right.metric(tr('Portfolio impact'), signed_percent(impact))
             sources = rows.loc[rows.asset_id.eq(asset)].copy()
             sources['Channel'] = sources.source_type.map(lambda kind: 'Futures proxy' if kind == 'future' else 'ETF holdings' if kind.startswith('etf_') else 'Direct holdings')
             table = sources.groupby('Channel').exposure_reporting.sum().rename(f'Exposure ({result.reporting_currency})').reset_index()
             table[f'Estimated P&L ({result.reporting_currency})'] = table[f'Exposure ({result.reporting_currency})'] * change / 100
             st.dataframe(table, hide_index=True, width='stretch')
-        st.caption('Identified exposure only. Isolated company price move with other prices and FX unchanged. Futures contribution uses approximate index weights; this is not a forecast of correlated market moves.')
+        st.caption(tr('Identified exposure only. Isolated company price move with other prices and FX unchanged. Futures contribution uses approximate index weights; this is not a forecast of correlated market moves.'))
 
 
 def render_exposure_targets(directory, config, result, *, active_basis):
-    st.subheader('Exposure targets')
+    st.subheader(tr('Exposure targets'))
     if config is None or not config.leaves():
-        st.info('Save strategic categories first to configure exposure targets using stable category IDs.')
+        st.info(tr('Save strategic categories first to configure exposure targets using stable category IDs.'))
         return
     valid = True
     try:
@@ -164,50 +165,51 @@ def render_exposure_targets(directory, config, result, *, active_basis):
             return
     from portfolio_app.interface.views.portfolio.target_dialog import request_target_edit, render_target_dialog
     if saved:
-        st.caption(f'{saved.universe.capitalize()} exposure · {saved.multiple:g}× whole-portfolio net equity')
+        st.caption(format_message('{universe} exposure · {multiple:g}× whole-portfolio net equity',
+            universe=saved.universe.capitalize(), multiple=saved.multiple))
         labels = {'': 'Portfolio', **category_labels(config)}
-        scope = st.selectbox('Target hierarchy', list(labels), format_func=labels.get, key='exposure_control_target_hierarchy')
+        scope = st.selectbox(tr('Target hierarchy'), list(labels), format_func=labels.get, key='exposure_control_target_hierarchy')
         try:
             gaps = exposure_gaps(result, saved, config, parent=scope)
             st.dataframe(gaps.drop(columns=['Bucket ID','Owner ID','Position ID'], errors='ignore'), hide_index=True, width='stretch',
                 column_config={f'Gap ({result.reporting_currency})':st.column_config.NumberColumn(
-                    help='Desired minus current exposure in reporting currency. A cash trade can require a different amount.'),
-                    'Gap (pp)':st.column_config.NumberColumn(help='Desired minus current exposure as a percentage of net equity.'),
-                    'Composition gap (pp)':st.column_config.NumberColumn(help='Desired minus current share of total exposure, in percentage points.')})
+                    help=tr('Desired minus current exposure in reporting currency. A cash trade can require a different amount.')),
+                    'Gap (pp)':st.column_config.NumberColumn(help=tr('Desired minus current exposure as a percentage of net equity.')),
+                    'Composition gap (pp)':st.column_config.NumberColumn(help=tr('Desired minus current share of total exposure, in percentage points.'))})
         except DataError as exc:
             st.warning(str(exc))
         if valid:
             overlay = saved.policy == 'overlay_only'
-            st.button('Edit targets', icon=':material/edit:', key='targets_edit_exposure',
-                      help='Change the total exposure multiple for the whole portfolio.' if overlay else None,
+            st.button(tr('Edit targets'), icon=':material/edit:', key='targets_edit_exposure',
+                      help=tr('Change the total exposure multiple for the whole portfolio.') if overlay else None,
                       on_click=request_target_edit, args=(directory, config, '' if overlay else scope),
                       kwargs={'market': True, 'exposure_result': result, 'policy_settings': True})
     else:
-        st.info('Exposure targets are unset.')
-    with st.expander('Configure exposure targets', expanded=not saved or not valid):
+        st.info(tr('Exposure targets are unset.'))
+    with st.expander(tr('Configure exposure targets'), expanded=not saved or not valid):
         labels = category_labels(config)
-        universe = st.selectbox('Target exposure universe', ['equity', 'market'], index=['equity', 'market'].index(saved.universe) if saved else 1,
+        universe = st.selectbox(tr('Target exposure universe'), ['equity', 'market'], index=['equity', 'market'].index(saved.universe) if saved else 1,
             format_func=lambda value: {'equity': 'Equity only', 'market': 'Total market (including physical assets and crypto)'}[value], key='exposure_control_universe_' + str(revision))
         conventions = ['leaves', 'parent_relative', 'mixed']
         mixed_owners = {b.parent for b in config.buckets if b.parent}
         mixed = result.capital.bucket_id.isin(mixed_owners).any() if 'bucket_id' in result.capital else False
-        weights = st.selectbox('Composition weights', conventions, index=conventions.index(saved.weights) if saved else 2 if mixed else 1,
+        weights = st.selectbox(tr('Composition weights'), conventions, index=conventions.index(saved.weights) if saved else 2 if mixed else 1,
             format_func=lambda value: {'leaves': 'Leaf shares of total exposure', 'parent_relative': 'Category shares within each parent',
                 'mixed': 'Categories and investments within each parent'}[value], key='exposure_control_weights_' + str(revision))
         converting = saved is not None and (universe != saved.universe or weights != saved.weights)
         if converting:
-            st.warning('Review the replacement exposure policy before saving.')
+            st.warning(tr('Review the replacement exposure policy before saving.'))
         if weights == 'mixed':
             from portfolio_app.interface.views.exposure.mixed_targets_ui import render_mixed_targets
             render_mixed_targets(directory, config, result, saved, revision, universe, valid=valid)
         else:
             _category_exposure_targets(directory, config, saved, revision, universe, weights, labels, converting, valid)
         if valid and saved and saved.policy == 'composition' and saved.weights == 'leaves':
-            st.button('Edit whole-portfolio leaf shares', on_click=request_target_edit, args=(directory,config,''),
+            st.button(tr('Edit whole-portfolio leaf shares'), on_click=request_target_edit, args=(directory,config,''),
                       kwargs={'market':True,'exposure_result':result,'policy_settings':True,'whole_leaf_split':True},
-                      help='Set absolute shares of portfolio exposure, including branches with a zero current target.')
+                      help=tr('Set absolute shares of portfolio exposure, including branches with a zero current target.'))
         if saved and active_basis == 'exposure':
-            st.caption('To remove these targets, first switch the plan to category targets under Change planning policy.')
+            st.caption(tr('To remove these targets, first switch the plan to category targets under Change planning policy.'))
         elif saved and confirm_removal('Clear exposure targets', scope=(directory, 'exposure targets', revision),
                              keep='Keep exposure targets',
                              consequence='Clearing removes the saved exposure policy, including its total multiple and target weights.'):
@@ -224,15 +226,15 @@ def render_exposure_targets(directory, config, result, *, active_basis):
 
 def _category_exposure_targets(directory, config, saved, revision, universe, weights, labels, converting, valid):
     leaves = sorted(config.leaves()) if weights == 'leaves' else [b.id for b in config.buckets]
-    policy = st.selectbox('Exposure policy', ['composition', 'overlay_only'], index=(['composition', 'overlay_only'].index(saved.policy) if saved else None),
-        format_func=lambda key: {'composition': 'Category composition', 'overlay_only': 'Keep funded allocation; overlay in one category'}[key])
+    policy = st.selectbox(tr('Exposure policy'), ['composition', 'overlay_only'], index=(['composition', 'overlay_only'].index(saved.policy) if saved else None),
+        format_func=lambda key: {'composition': 'Category composition', 'overlay_only': 'Keep funded allocation; overlay in one category'}[key], key=f'exposure_target_{revision}_{universe}_{weights}' + '_policy')
     overlay_categories = sorted(config.descendants())
-    overlay = st.selectbox('Overlay destination (overlay-only policy)', overlay_categories,
+    overlay = st.selectbox(tr('Overlay destination (overlay-only policy)'), overlay_categories,
                           index=overlay_categories.index(saved.overlay_bucket) if saved and saved.overlay_bucket in overlay_categories else None,
-                          format_func=labels.get) if policy == 'overlay_only' else ''
+                          format_func=labels.get, key=f'exposure_target_{revision}_{universe}_{weights}' + '_overlay') if policy == 'overlay_only' else ''
     if saved and valid and not converting and policy == saved.policy:
         if policy == 'overlay_only' and overlay and overlay != saved.overlay_bucket:
-            if st.button('Save overlay destination'):
+            if st.button(tr('Save overlay destination')):
                 from dataclasses import replace
                 try:
                     save_exposure_targets(directory, replace(saved, overlay_bucket=overlay), config, revision)
@@ -244,14 +246,14 @@ def _category_exposure_targets(directory, config, saved, revision, universe, wei
     if policy is None:
         return
     with st.form(f'exposure_target_form_{revision}_{universe}_{weights}_{policy}'):
-        multiple = st.number_input('Desired total exposure (× net equity)', min_value=0., value=saved.multiple if saved else None, step=.05)
+        multiple = st.number_input(tr('Desired total exposure (× net equity)'), min_value=0., value=saved.multiple if saved else None, step=.05, key=f'exposure_target_{revision}_{universe}_{weights}' + '_multiple')
         if policy == 'composition':
             frame = pd.DataFrame({'Bucket ID': leaves, 'Category': [labels[x] for x in leaves],
                                   'Exposure composition (%)': [saved.composition.get(x, 0.)*100 if saved and not converting and saved.policy == 'composition' else None for x in leaves]})
             from portfolio_app.interface.shared.view_state import persistent_editor
             edited = persistent_editor(frame, key='exposure_composition_' + str(revision) + universe + weights, hide_index=True, disabled=['Bucket ID', 'Category'], width='stretch',
                 column_config={'Exposure composition (%)': st.column_config.NumberColumn(min_value=0., max_value=100.)})
-        save = st.form_submit_button('Save exposure targets', type='primary')
+        save = st.form_submit_button(tr('Save exposure targets'), type='primary')
     if save:
         try:
             if multiple is None or policy is None:
@@ -291,24 +293,24 @@ def target_policy_labels(config):
 def render_policy_settings(directory, config, *, future=None, planning=False):
     from dataclasses import replace
     if planning:
-        panel = st.expander('Active target policy', expanded=True)
+        panel = st.expander(tr('Active target policy'), expanded=True)
     else:
-        panel = st.popover('Change planning policy', key='targets_change_policy', on_change='rerun',
-                           help='Choose which targets drive the plan or enable leverage settings.')
+        panel = st.popover(tr('Change planning policy'), key='targets_change_policy', on_change='rerun',
+                           help=tr('Choose which targets drive the plan or enable leverage settings.'))
         if not panel.open:
             return
     settings, revision = load_leverage_settings(directory, future=future)
     with panel:
         with st.form(('planning_policy_form_' if planning else 'targets_policy_form_') + str(revision)):
             required = requires_leverage(settings, future)
-            enabled = st.checkbox('Enable leverage', value=settings.enabled, disabled=required or planning,
-                                  help='Enable separate targets for market or equity exposure, including leveraged holdings.')
+            enabled = st.checkbox(tr('Enable leverage'), value=settings.enabled, disabled=required or planning,
+                                  help=tr('Enable separate targets for market or equity exposure, including leveraged holdings.'))
             if required and not planning:
-                st.caption('Existing futures, liabilities or fund factors require leverage controls.')
+                st.caption(tr('Existing futures, liabilities or fund factors require leverage controls.'))
             policies = target_policy_labels(config)
-            basis = st.selectbox('Targets used by plan', list(policies), index=list(policies).index(settings.active_basis),
-                                 format_func=policies.get, help='Saving this choice sets which targets drive rebalancing.') if settings.enabled else 'capital'
-            save = st.form_submit_button('Save active policy')
+            basis = st.selectbox(tr('Targets used by plan'), list(policies), key=f'targets_policy_basis_{revision}', index=list(policies).index(settings.active_basis),
+                                 format_func=policies.get, help=tr('Saving this choice sets which targets drive rebalancing.')) if settings.enabled else 'capital'
+            save = st.form_submit_button(tr('Save active policy'))
         if save:
             try:
                 if basis == 'exposure':

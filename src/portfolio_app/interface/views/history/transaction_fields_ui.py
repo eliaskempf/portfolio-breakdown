@@ -1,4 +1,5 @@
 """Economic event fields shared by manual entry and correction of any source."""
+from portfolio_app.interface.shared.language import tr
 from datetime import date
 from decimal import Decimal
 
@@ -17,13 +18,13 @@ def transaction_actions(label, key, return_key, revision, holdings_revision, *, 
     with st.container(horizontal=True):
         save = st.button(label, type='primary', key=key+save_key, help=help,
                          on_click=_capture_submit_revision, args=(key, revision, holdings_revision))
-        st.button('Cancel', key=key+'cancel', on_click=_history_action, args=(return_key, 'list'))
+        st.button(tr('Cancel'), key=key+'cancel', on_click=_history_action, args=(return_key, 'list'))
     return save
 
 
 def order_input(value, key):
     # Legacy timestamp orders exceed JavaScript's safe integer range.
-    return st.text_input('Order within date', value=str(value), key=key)
+    return st.text_input(tr('Order within date'), value=str(value), key=key)
 
 
 def parse_order(raw):
@@ -36,53 +37,53 @@ def noncash_fields(event, snapshot, book, key):
     from dataclasses import replace
     from portfolio_app.interface.views.history.history_ui import _decimal
     left, right = st.columns(2)
-    stamp = left.date_input('Transaction date', value=date.fromisoformat(event.date),
+    stamp = left.date_input(tr('Transaction date'), value=date.fromisoformat(event.date),
                            max_value=date.today(), key=key+'date')
-    quantity = right.text_input('Quantity', value=str(event.quantity) if event.quantity else '', key=key+'quantity')
+    quantity = right.text_input(tr('Quantity'), value=str(event.quantity) if event.quantity else '', key=key+'quantity')
     fields = dict(date=stamp.isoformat())
     names = {r.position_id: r['name']+' · '+r.account for _, r in snapshot.holdings.iterrows()}
     received = valuation = cost_value = None
     if event.kind in ('swap', 'transfer'):
         instruments = snapshot.holdings.set_index('position_id')['id'].to_dict()
         options = [p for p in names if p != book.position_id and (instruments[p] == book.instrument_id) == (event.kind == 'transfer')]
-        fields['other_position_id'] = st.selectbox('Receiving holding', options,
+        fields['other_position_id'] = st.selectbox(tr('Receiving holding'), options,
             index=options.index(event.other_position_id) if event.other_position_id in options else 0,
             format_func=names.get, key=key+'destination')
         if event.kind == 'swap':
-            received = st.text_input('Received quantity',
+            received = st.text_input(tr('Received quantity'),
                 value=str(event.received_quantity) if event.received_quantity else '', key=key+'received')
     if event.kind in ('swap', 'reward', 'transfer_in', 'transfer_out', 'inventory_in', 'inventory_out'):
         left, right = st.columns([3,1])
         amount = event.valuation_amount if event.valuation_amount is not None else event.amount
-        valuation = left.text_input('Monetary value', value=str(amount) if amount is not None else '',
-            placeholder='Blank if unknown', key=key+'valuation')
-        fields['valuation_currency'] = right.text_input('Currency', value=event.valuation_currency or event.currency or 'EUR', key=key+'currency').upper()
+        valuation = left.text_input(tr('Monetary value'), value=str(amount) if amount is not None else '',
+            placeholder=tr('Blank if unknown'), key=key+'valuation')
+        fields['valuation_currency'] = right.text_input(tr('Currency'), value=event.valuation_currency or event.currency or 'EUR', key=key+'currency').upper()
     has_cost = event.kind in ('transfer_in', 'inventory_in', 'checkpoint')
     if has_cost:
-        with st.expander('Acquisition cost'):
+        with st.expander(tr('Acquisition cost')):
             if len(event.costs) > 1 or event.lots:
-                st.caption('Existing lot details are preserved. Use the starting-lots editor to change individual lots.')
+                st.caption(tr('Existing lot details are preserved. Use the starting-lots editor to change individual lots.'))
             else:
                 cost = event.costs[0] if event.costs else {}
-                cost_value = st.text_input('Total acquisition cost', value=cost.get('amount', ''), key=key+'cost')
-                cost_currency = st.text_input('Cost currency', value=cost.get('currency') or 'EUR', key=key+'cost_currency').upper()
+                cost_value = st.text_input(tr('Total acquisition cost'), value=cost.get('amount', ''), key=key+'cost')
+                cost_currency = st.text_input(tr('Cost currency'), value=cost.get('currency') or 'EUR', key=key+'cost_currency').upper()
     if event.kind in ('inventory_in', 'inventory_out'):
-        fields['flow_classification'] = st.selectbox('Movement', ['unresolved', 'external'],
+        fields['flow_classification'] = st.selectbox(tr('Movement'), ['unresolved', 'external'],
             index=0 if event.flow_classification == 'unresolved' else 1,
             format_func=lambda v: 'Purpose unknown' if v == 'unresolved' else 'Transfer across the portfolio boundary', key=key+'flow')
-    with st.expander('Fees and details'):
+    with st.expander(tr('Fees and details')):
         fee_fields = []
         defaults = event.charges or (Charge(Decimal(0) if event.charges_known else None, event.valuation_currency or event.currency or 'EUR'),)
         for i, charge in enumerate(defaults):
             left, right = st.columns([3,1])
             label = 'Fee' if len(defaults) == 1 else f'{charge.kind.title()} {i+1}'
             value = left.text_input(label, value=str(charge.amount) if charge.amount is not None else '', key=key+'fee'+str(i))
-            currency = right.text_input('Fee currency', value=charge.currency, key=key+'fee_currency'+str(i)).upper()
+            currency = right.text_input(tr('Fee currency'), value=charge.currency, key=key+'fee_currency'+str(i)).upper()
             fee_fields.append((charge, value, currency, label))
         fee_units = asset_fee_fields(event, snapshot, key)
-        fields['estimated'] = st.checkbox('Estimated amounts', value=event.estimated or event.valuation_quality == 'estimated', key=key+'estimated')
+        fields['estimated'] = st.checkbox(tr('Estimated amounts'), value=event.estimated or event.valuation_quality == 'estimated', key=key+'estimated')
         order = order_input(event.sequence, key+'sequence')
-        fields['note'] = st.text_input('Note', value=event.note, key=key+'note')
+        fields['note'] = st.text_input(tr('Note'), value=event.note, key=key+'note')
 
     # Streamlit discards widgets that are skipped during a rerun. Read all draft
     # fields before validation so an earlier typo cannot erase later inputs.
@@ -120,11 +121,11 @@ def asset_fee_fields(event, snapshot, key):
     asset_fees = []
     for i, charge in enumerate(event.asset_charges):
         st.caption('Fee paid from '+names.get(charge.position_id, charge.position_id))
-        amount = st.text_input('Fee units', value=str(charge.quantity), key=key+'asset_fee'+str(i))
+        amount = st.text_input(tr('Fee units'), value=str(charge.quantity), key=key+'asset_fee'+str(i))
         asset_fees.append((charge.position_id, amount, 'Fee units'))
-    if names and st.checkbox('Additional fee paid in units', key=key+'extra_asset_fee'):
-        payer = st.selectbox('Fee holding', list(names), format_func=names.get, key=key+'fee_payer')
-        amount = st.text_input('Additional fee units', key=key+'extra_units')
+    if names and st.checkbox(tr('Additional fee paid in units'), key=key+'extra_asset_fee'):
+        payer = st.selectbox(tr('Fee holding'), list(names), format_func=names.get, key=key+'fee_payer')
+        amount = st.text_input(tr('Additional fee units'), key=key+'extra_units')
         asset_fees.append((payer, amount, 'Additional fee units'))
     return asset_fees
 

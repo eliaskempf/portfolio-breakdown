@@ -1,4 +1,5 @@
 """Persistent futures investment presentation over the native account journal."""
+from portfolio_app.interface.shared.language import format_message, tr
 from dataclasses import replace
 from uuid import uuid4, uuid5, NAMESPACE_URL
 
@@ -67,7 +68,7 @@ def _investment_history(journal, investment):
             'Contracts': balance.quantity, 'Status': 'Open' if balance.quantity else 'Closed',
             'Settled trading P&L': str(balance.realized_pnl), 'Fees': str(balance.fees),
             'Entered taxes': str(balance.taxes), 'Currency': balance.contract.currency})
-    st.markdown('**Contract history**')
+    st.markdown(tr('**Contract history**'))
     st.dataframe(pd.DataFrame(rows), hide_index=True)
 
 
@@ -75,13 +76,13 @@ def _edit_investment(directory, journal, revision, investment, key, *, show_togg
     from portfolio_app.interface.views.derivatives.accounts_ui import _money_input, _save_review
     from portfolio_app.derivatives.futures_investments import assign_investment
     edit_key = key + 'edit_' + investment.id + '_'
-    if show_toggle and not st.toggle('Edit investment allocation', key=edit_key+'open'):
+    if show_toggle and not st.toggle(tr('Edit investment allocation'), key=edit_key+'open'):
         return
-    name = st.text_input('Investment name', value=investment.name, key=edit_key+'name')
+    name = st.text_input(tr('Investment name'), value=investment.name, key=edit_key+'name')
     from datetime import date
-    allocation_date = st.date_input('Allocation effective date', max_value=date.today(), key=edit_key+'date')
+    allocation_date = st.date_input(tr('Allocation effective date'), max_value=date.today(), key=edit_key+'date')
     capital = _money_input(f'Allocated principal ({investment.currency})', edit_key+'capital', str(investment.allocated_capital))
-    st.caption('Enter total contributed principal, excluding investment gains or losses. Changing this attribution moves capital between the investment and unallocated account cash; it does not post a deposit or withdrawal. Initial capital remains fixed.')
+    st.caption(tr('Enter total contributed principal, excluding investment gains or losses. Changing this attribution moves capital between the investment and unallocated account cash; it does not post a deposit or withdrawal. Initial capital remains fixed.'))
     try:
         candidate = assign_investment(journal, replace(investment, name=name.strip(), allocated_capital=capital),
                                       [p.id for p in journal.positions if p.investment_id == investment.id])
@@ -103,20 +104,20 @@ def _create_investment(directory, journal, revision, key):
     if not positions:
         return
     create_key = key + 'create_investment_'
-    if not st.toggle('Group an existing contract history as an investment', key=create_key+'open'):
+    if not st.toggle(tr('Group an existing contract history as an investment'), key=create_key+'open'):
         return
     contracts = {c.id: c for c in journal.contracts}
     lookup = {p.id: p for p in positions}
-    identity = st.selectbox('Contract history to group', list(lookup),
+    identity = st.selectbox(tr('Contract history to group'), list(lookup),
         format_func=lambda p: f'{contracts[lookup[p].contract_id].product} {contracts[lookup[p].contract_id].expiry}',
         key=create_key+'position')
     position = lookup[identity]
     contract = contracts[position.contract_id]
-    name = st.text_input('Investment name', value=f'{contract.product} futures', key=create_key+'name')
+    name = st.text_input(tr('Investment name'), value=f'{contract.product} futures', key=create_key+'name')
     from datetime import date
-    allocation_date = st.date_input('Initial allocation date', max_value=date.today(), key=create_key+'allocation_date')
+    allocation_date = st.date_input(tr('Initial allocation date'), max_value=date.today(), key=create_key+'allocation_date')
     capital = _money_input(f'Initial allocated capital at recorded start ({contract.currency})', create_key+'capital')
-    st.caption('Use the capital allocated at the start of the recorded contract history, before its recorded profits, losses and fees. Linked rolls are included automatically. For a snapshot, earlier performance remains unknown.')
+    st.caption(tr('Use the capital allocated at the start of the recorded contract history, before its recorded profits, losses and fees. Linked rolls are included automatically. For a snapshot, earlier performance remains unknown.'))
     try:
         identifiers = roll_position_ids(journal, identity)
         investment_id = st.session_state.setdefault(create_key+'id_' + identity, 'investment:' + uuid4().hex)
@@ -137,7 +138,7 @@ def render_investments(directory, journal, revision, valued, *, key):
     from portfolio_app.derivatives.futures_investments import investment_positions
     if journal.investments:
         names = {item.id: item.name for item in journal.investments}
-        identity = st.selectbox('Futures investment', list(names), format_func=names.get, key=key+'investment')
+        identity = st.selectbox(tr('Futures investment'), list(names), format_func=names.get, key=key+'investment')
         if st.session_state.get(key+'previous_investment') != identity:
             position = _preferred_position(journal, identity)
             if position:
@@ -151,16 +152,16 @@ def render_investments(directory, journal, revision, valued, *, key):
                 row = rows.iloc[0]
                 reporting = reporting_currency()
                 capital, gain, exposure = st.columns(3)
-                capital.metric('Investment capital value', format_money(row.current_value_reporting, reporting))
-                gain.metric('Net P&L since recorded start', format_money(row.unrealized_gain_reporting, reporting, signed=True))
-                exposure.metric('Signed contract exposure', format_money(row.signed_notional_reporting, reporting))
-                st.caption(f'Initial capital {format_money(investment.reference_capital, investment.currency)} · '
-                    f'Net funding {format_money(investment.allocated_capital-investment.reference_capital, investment.currency, signed=True)}. '
-                    'Capital includes recorded net gains and losses. The attributed cash is counted once.')
+                capital.metric(tr('Investment capital value'), format_money(row.current_value_reporting, reporting))
+                gain.metric(tr('Net P&L since recorded start'), format_money(row.unrealized_gain_reporting, reporting, signed=True))
+                exposure.metric(tr('Signed contract exposure'), format_money(row.signed_notional_reporting, reporting))
+                st.caption(format_message('Initial capital {reference_capital} · Net funding {allocated_capital}. Capital includes '
+                    'recorded net gains and losses. The attributed cash is counted once.',
+                    reference_capital=format_money(investment.reference_capital, investment.currency), allocated_capital=format_money(investment.allocated_capital - investment.reference_capital, investment.currency, signed=True)))
                 if not row.get('history_complete', True):
-                    st.caption('History begins with a position snapshot. Earlier gains, losses and costs remain unknown.')
+                    st.caption(tr('History begins with a position snapshot. Earlier gains, losses and costs remain unknown.'))
                 if reporting != investment.currency:
-                    st.caption('Native capital and recorded P&L are translated at current FX. Historical funding FX performance is not reconstructed.')
+                    st.caption(tr('Native capital and recorded P&L are translated at current FX. Historical funding FX performance is not reconstructed.'))
         _investment_history(journal, investment)
         _edit_investment(directory, journal, revision, investment, key)
     _create_investment(directory, journal, revision, key)

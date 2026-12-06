@@ -1,0 +1,65 @@
+# Positionen {#positions}
+
+## Bankkonten {#cash-accounts}
+
+Wählen Sie **Positionen → Position hinzufügen → Bankkonto**. Geben Sie einen eigenen Kontonamen ein, wählen Sie die Kontoart und die Kontowährung und erfassen Sie den **Anfangssaldo** mit seinem Stichtag. Bei Festgeld können Sie die Fälligkeit ergänzen. Ist dasselbe Guthaben bereits als Position erfasst, wählen Sie diese als Quelle des Anfangssaldos. So wird das Guthaben einmal berücksichtigt.
+
+Eine vorhandene Kategorie mit dem Namen „Cash“ wird vorausgewählt, wenn sie eindeutig ist. Sie können auch eine andere Kategorie auswählen oder das Konto ohne Zuordnung speichern. Die vorgeschlagene neue Kategorie „Cash“ wird erst zusammen mit dem Konto angelegt.
+
+Öffnen Sie das Konto in der Übersicht oder unter **Positionen**. Die Detailansicht zeigt den Kontostand in Kontowährung und den Verlauf der Buchungen. Unter **Transaktion erfassen** können Sie Einzahlungen, Auszahlungen, Umbuchungen, Zinsen, Gebühren und Steuern eintragen. Verwenden Sie für Überträge zwischen zwei erfassten Konten derselben Währung die Umbuchung.
+
+Ein Beispiel mit erfundenen Beträgen: Bei einem Anfangssaldo von 1.000 €, einer Einzahlung von 200 € und einer Zinsgutschrift von 5 € beträgt der neue Kontostand 1.205 €. Der Gewinn aus diesen Vorgängen beträgt 5 €. Das Fälligkeitsdatum löst keine automatische Buchung aus.
+
+Unter **Bankkonto bearbeiten** können Sie Name, Kontoart, Kategorie und den erfassten Anfangssaldo oder Stichtag korrigieren. Bei einem aus einer Position übernommenen Guthaben liefert diese Position den Anfangsbetrag.
+
+## Einstandskosten des Restbestands {#buy-ins}
+
+Geben Sie den durchschnittlichen Einstandspreis je Stück oder die gesamten Einstandskosten und die Erwerbswährung ein. Die App berechnet das jeweils andere Feld. Ändert sich die Stückzahl, legt das zuletzt bearbeitete Kostenfeld fest, welcher Betrag bestehen bleibt. Kaufgebühren gehören zu den Einstandskosten. Bei einem Teilverkauf beziehen sich die gesamten Einstandskosten auf den verbleibenden Bestand.
+
+Lassen Sie unbekannte Kosten leer. Die Position zählt bei verfügbarem Kurs weiterhin zur Aufteilung. Für die Berechnung eines Gewinns in Portfoliowährung benötigt die App vergleichbare Anschaffungskosten.
+
+## Mehrere Käufe erfassen {#purchases}
+
+Wählen Sie für die Sammelerfassung das Wertpapier und das zugehörige Konto und Portfolio. Übernehmen Sie die Zeilen aus einer Tabellenkalkulation oder laden Sie eine UTF-8-Datei mit den Spalten `date`, `shares`, `price` und `fees` hoch. Prüfen Sie Datum, Stückzahl, Preis und Gebühren in der Vorschau. Die Spaltennamen und Eingabekonventionen gelten in jeder Oberflächensprache.
+
+## Bestände aktualisieren {#balances}
+
+Unter **Positionen** können Sie über die weiteren Aktionen mehrere Bestände aktualisieren. Tragen Sie die Stückzahlen und gegebenenfalls Einstandskosten ein. In der Vorschau sehen Sie die Abweichungen vom gespeicherten Bestand. Das Speichern ersetzt die eingegebenen Bestände. Für einen Kauf mit eigener Buchung verwenden Sie die Transaktionserfassung. Bei einem verknüpften Konto führt die Bestandsverwaltung zum zuständigen Kontoauszug oder Verlauf.
+
+## Kauf oder Verkauf buchen {#purchases-single}
+
+Für den Kauf eines Wertpapiers wählen Sie unter **Position hinzufügen** den Neukauf. Prüfen Sie beim ausgewählten Instrument Börse, Ticker und Handelswährung. Geben Sie Ausführungstag, Stückzahl, Preis und Gebühren ein. Mit dem Speichern entstehen die Position und ihre Kaufbuchung zusammen. Bei einem weiteren Kauf derselben Anlage wählen Sie die vorhandene Position im richtigen Depot. Legen Sie einen separaten Bestand an, wenn der Kauf zu einem anderen Konto oder Portfolio gehört.
+
+In den Positionsdetails können Sie weitere Käufe und Verkäufe buchen. Bei einem Verkauf werden die tatsächlichen Gebühren und einbehaltenen Steuern getrennt erfasst und jeweils einmal vom Erlös abgezogen. Ein Verkauf über den verfügbaren Bestand hinaus ist nicht möglich. Prüfen Sie bei einem ähnlichen Vorgang, ob es wirklich eine zweite Transaktion war. Ist ein Verrechnungskonto verknüpft, sehen Sie vor dem Speichern den daraus folgenden Kontostand.
+
+## Vorhandenen Bestand erfassen {#edit}
+
+Wenn Sie den heutigen Bestand kennen, die Käufe aber noch nicht rekonstruieren möchten, erfassen Sie eine bestehende Position mit Stückzahl und Stichtag. Prüfen Sie die Börsennotierung, auch wenn der Name des Suchergebnisses bereits passt. Sie können einen eigenen Anzeigenamen, das Depot und die Zuordnung zur Kategorie festlegen. Fehlt eine passende Kursquelle, bleiben die erfassten Bestandsdaten nutzbar.
+
+Für Einstandskosten in einer anderen Währung benötigt die App das passende Kaufdatum, einen Umrechnungskurs oder den bereits umgerechneten Gesamtbetrag. Der Kurs ist in Einheiten der Berichtswährung je Einheit der Erwerbswährung angegeben. Liegen nur ein aktueller Kurs oder unvollständige Angaben vor, sehen Sie dies an der Kennzeichnung bzw. am fehlenden Ergebnis. Bei mehreren Kauftagen können Sie einzelne Käufe oder die Summe ihrer umgerechneten Kosten erfassen.
+
+Unter den weiteren Angaben einer neuen Position können Sie Stückzahl und Einstandskosten aus einer Kaufliste berechnen. Bei einer bestehenden Position wählen Sie vorab, ob die Käufe den Bestand erhöhen oder nur die Einstandskosten bereits enthaltener Stücke belegen. Im zweiten Fall müssen die Käufe den gesamten aktuellen Bestand erklären. Prüfen Sie Verkäufe und Splits separat. Für einen Kauf mit unbekanntem Preis kann die Stückzahl feststehen, obwohl die Kosten offenbleiben.
+
+## Sachwerte {#physical-assets}
+
+Erfassen Sie unter **Position hinzufügen** einen physischen Vermögenswert. Entscheiden Sie, ob der reine Metallwert oder ein individuell ermittelter Stückpreis den Wert am besten beschreibt.
+
+### Edelmetalle zum Kassakurs {#physical-gold}
+
+Für Gold, Silber, Platin und Palladium können Sie das Feingewicht in Feinunzen, Gramm oder Kilogramm angeben. Die Bewertung rechnet den USD-Kurs je Feinunze auf die gespeicherte Einheit und die Berichtswährung um. Bei bekannten Einstandskosten und Wechselkursen sehen Sie den nicht realisierten Gewinn oder Verlust. Für historische Renditen benötigen Sie zusätzlich die zeitlich passenden Bestände, Kurse pro gespeicherter Einheit und Wechselkurse.
+
+### Eigener Stückpreis
+
+Für ein Sammlerstück oder ein Gutachten wählen Sie einen manuellen Preis. Geben Sie Einheit, Anzahl, Preis je Einheit, Währung und Bewertungsdatum ein. Eine unbekannte Bewertung lässt sich offenlassen. Bei einem Einzelstück ist die Menge eins. Bei einer Sammlung bezieht sich der eingegebene Preis auf ein Stück. Die gespeicherte Einheit gilt auch für Käufe und Einstandskosten.
+
+## Kalender
+
+Die Kalenderansicht beginnt standardmäßig am Montag. Den Wochenbeginn können Sie in den Einstellungen des Portfolios ändern. Gespeicherte Datumswerte und das Regionalformat haben eigene Einstellungen.
+
+## Frühere Transaktionen rekonstruieren {#transaction-history}
+
+Öffnen Sie in den Positionsdetails die Transaktionen und ergänzen Sie den früheren Verlauf. Wenn Sie mit einem bereits vorhandenen Bestand beginnen, geben Sie Stückzahl und gegebenenfalls die gesamten Anschaffungskosten zum Stichtag an. Tragen Sie Käufe, Verkäufe, Splits, Erträge und Überträge in zeitlicher Reihenfolge ein. Stimmen Bestand und Kosten mit Ihren Unterlagen überein, prüfen Sie den rekonstruierten Verlauf gegen das Portfolio und übernehmen ihn. Ein unvollständiger Entwurf kann gespeichert werden, bevor Sie den aktiven Bestand ändern.
+
+Bei einem PDF-Import von Consorsbank-Kauf- und Verkaufsabrechnungen wählen Sie die konkrete Position und das Depot. Prüfen Sie die Vorschau auf Wertpapierkennung, Handelstag, Stückzahl, Handelswert, Gebühren, Steuern und Abrechnungssumme. Ungültige und identische Belege lassen sich nicht erneut übernehmen. Ähnliche Vorgänge sind zunächst abgewählt und müssen einzeln als eigener Handel bestätigt werden. Bei fehlender Vergleichskennung ist eine ausdrückliche Prüfung erforderlich. Eine abweichende bekannte Kennung kann nicht übergangen werden. Die App verarbeitet die PDF-Dateien lokal.
+
+Korrigieren Sie einen angewandten Vorgang über dessen Transaktionsdetails. Bei Verkäufen ermittelt die App die Kosten der abgegangenen Stücke nach FIFO. Umbuchungen zwischen Depots können den bisherigen Einstand erhalten. Ein Anfangsbestand ohne bekannte Kosten lässt daher die betreffenden monetären Gewinne offen. Zahlungsdatum, Ausführungstag und die Reihenfolge mehrerer Vorgänge am selben Tag sind unterschiedliche Angaben.

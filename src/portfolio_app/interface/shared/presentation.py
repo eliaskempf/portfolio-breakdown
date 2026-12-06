@@ -1,5 +1,6 @@
 """Shared visual styling for the local app; no portfolio calculations."""
 
+from portfolio_app.interface.shared.language import tr
 from portfolio_app.interface.shared.currency_display import money
 
 from html import escape
@@ -133,15 +134,15 @@ def apply_style() -> None:
 
 
 def workspace_header(demo: bool) -> None:
-    st.title("Portfolio")
+    st.title(tr("Portfolio"))
 
 
 def empty_overview() -> None:
     def add_position():
         st.session_state.update(main_tabs='Positions', positions_workflow_request='Positions',
                                 empty_overview_add_requested=True)
-    st.info('No positions yet.')
-    st.button('Add position', key='empty_overview_add', icon=':material/add:',
+    st.info(tr('No positions yet.'))
+    st.button(tr('Add position'), key='empty_overview_add', icon=':material/add:',
               type='primary', on_click=add_position)
 
 
@@ -180,7 +181,7 @@ def value_metric(value, performance, *, missing=0, percent=False, key, on_toggle
     def render(rows):
         current_freshness = summarize_freshness(rows) if rows is not None else freshness
         with st.container(key=key):
-            st.metric(label or ('Priced value' if missing else 'Current value'), money(value),
+            st.metric(label or tr('Priced value' if missing else 'Current value'), money(value),
                       delta=gain_text, delta_color=('inverse' if percent and gain < 0 else 'normal') if gain and not (current_freshness and current_freshness[2]) else 'off', delta_arrow='off',
                       help=(known_help if known is not None else
                            ('Assets minus debt. Gain includes holdings performance and net futures P&L. ' if strategy_gain else

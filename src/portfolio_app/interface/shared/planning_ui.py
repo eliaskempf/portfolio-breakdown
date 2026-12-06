@@ -1,4 +1,5 @@
 """Common planning controls; saved targets are never changed here."""
+from portfolio_app.interface.shared.language import format_message, tr
 import streamlit as st
 
 from portfolio_app.portfolio.allocation import analysis_targets, ignore_empty_by_bucket
@@ -11,7 +12,7 @@ def show_plan_error(error, allocation, *, informational=False):
         from portfolio_app.portfolio.strategic import category_labels
         label = category_labels(allocation)[error.scope] if error.scope else 'Portfolio'
         message(f'{label} · {error}')
-        st.button('Review targets', on_click=st.session_state.update, kwargs={
+        st.button(tr('Review targets'), on_click=st.session_state.update, kwargs={
             'main_tabs': 'Rebalance', 'rebalance_tabs': 'Targets', 'exposure_target_mode': 'Category targets',
             'targets_allocation_scope': error.scope})
     else:
@@ -34,8 +35,8 @@ def plan_preview(key, signature, requested, calculate):
 
 
 def planning_positions(valued, allocation=None):
-    redistribute = st.toggle('Exclude empty positions and redistribute targets', key='ignore_empty_positions',
-                             help='Temporarily redistribute targets among held positions within each category. Saved targets stay unchanged.')
+    redistribute = st.toggle(tr('Exclude empty positions and redistribute targets'), key='ignore_empty_positions',
+                             help=tr('Temporarily redistribute targets among held positions within each category. Saved targets stay unchanged.'))
     if not redistribute:
         return valued
     return analysis_targets(ignore_empty_by_bucket(valued, allocation), allocation) if allocation else ignore_empty_positions(valued)
@@ -50,7 +51,7 @@ def cash_plan_summary(positions, *, portfolio_value=None):
     balance = values.sum(skipna=False)
     amount = money(balance, missing='Unknown')
     share = f' · {balance / portfolio_value:.1%} of portfolio' if values.notna().all() and portfolio_value is not None and portfolio_value > 0 else ''
-    st.metric('Cash held in accounts', amount)
+    st.metric(tr('Cash held in accounts'), amount)
     st.caption('Held at current balances in this plan' + share)
     return fixed.all()
 

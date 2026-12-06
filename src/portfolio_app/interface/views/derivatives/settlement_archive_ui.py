@@ -1,4 +1,5 @@
 """History reconciliation and background daily-settlement scheduling."""
+from portfolio_app.interface.shared.language import format_message, tr
 from datetime import date, timedelta
 
 import pandas as pd
@@ -95,18 +96,18 @@ def render_history_checks(directory,journal,members,*,key):
     contracts={c.id:c for c in journal.contracts}
     ids=list(dict.fromkeys(positions[p].contract_id for p in members))
     if not ids:return
-    with st.expander('History checks'):
+    with st.expander(tr('History checks')):
         try:
-            selected=st.selectbox('Contract history',ids,
+            selected=st.selectbox(tr('Contract history'),ids,
                 format_func=lambda cid:f'{contracts[cid].product} · {contracts[cid].expiry}',key=key+'contract')
             contract=contracts[selected]
             yesterday=date.today()-timedelta(days=1)
             left,right=st.columns(2)
-            start=left.date_input('Check from',value=yesterday-timedelta(days=6),max_value=yesterday,key=key+'from')
-            end=right.date_input('Check through',value=yesterday,max_value=yesterday,key=key+'through')
-            if st.button('Check source history',icon=':material/sync:',key=key+'scan',
-                help='Re-download up to 31 days and compare with archived and recorded daily settlements. Historical source coverage may be incomplete. New eligible daily settlements update automatically; existing recorded prices need separate corrections.'):
-                with st.spinner('Comparing exact-contract history…'):
+            start=left.date_input(tr('Check from'),value=yesterday-timedelta(days=6),max_value=yesterday,key=key+'from')
+            end=right.date_input(tr('Check through'),value=yesterday,max_value=yesterday,key=key+'through')
+            if st.button(tr('Check source history'),icon=':material/sync:',key=key+'scan',
+                help=tr('Re-download up to 31 days and compare with archived and recorded daily settlements. Historical source coverage may be incomplete. New eligible daily settlements update automatically; existing recorded prices need separate corrections.')):
+                with st.spinner(tr('Comparing exact-contract history…')):
                     results=scan_dates(directory,contract,weekdays(start.isoformat(),end.isoformat(),contract))
                 st.session_state[key+'scan_result']=(selected,start,end,results)
             saved_checks=read_status(directory)['contracts'].get(selected,{}).get('dates',{})
@@ -125,22 +126,23 @@ def render_history_checks(directory,journal,members,*,key):
                 st.dataframe(pd.DataFrame(rows)[columns],hide_index=True,width='stretch')
                 changed=[row for row in rows if 'Source changed' in row['Status']]
                 if changed:
-                    chosen=st.selectbox('Source change to review',range(len(changed)),key=key+'change',
+                    chosen=st.selectbox(tr('Source change to review'),range(len(changed)),key=key+'change',
                         format_func=lambda i:f"{changed[i]['Contract']} {changed[i]['Maturity']} · {changed[i]['Date']}")
                     row=changed[chosen]
-                    st.write(f"Archived: {row['Archived price']} → retrieved: {row['Retrieved price']} points")
-                    if st.button('Use retrieved price in archive',key=key+'accept',
-                        help='Updates the accepted archive price and retains both versions. Existing recorded settlements remain unchanged; correct those separately if needed.'):
+                    st.write(format_message('Archived: {archived_price} → retrieved: {retrieved_price} points',
+                        archived_price=row['Archived price'], retrieved_price=row['Retrieved price']))
+                    if st.button(tr('Use retrieved price in archive'),key=key+'accept',
+                        help=tr('Updates the accepted archive price and retains both versions. Existing recorded settlements remain unchanged; correct those separately if needed.')):
                         archive.accept_latest(contracts[row['contract_id']],row['Date'],row['Retrieved price'])
                         st.rerun()
-                st.caption('Recorded differences require reviewing the original transaction under Futures → Positions & transactions.')
+                st.caption(tr('Recorded differences require reviewing the original transaction under Futures → Positions & transactions.'))
             else:
-                st.caption('No differences found among available archived and recorded prices.')
+                st.caption(tr('No differences found among available archived and recorded prices.'))
             dates=archive.entries(contract)
             if dates:
                 st.dataframe(pd.DataFrame([{'Date':day,'Archived price':str(observation.price),'Source':observation.source}
                     for day,observation in sorted(dates.items(),reverse=True)]),hide_index=True,width='stretch')
-                day=st.selectbox('Observation versions',sorted(dates,reverse=True),key=key+'versions')
+                day=st.selectbox(tr('Observation versions'),sorted(dates,reverse=True),key=key+'versions')
                 st.dataframe(pd.DataFrame([{'Price':str(o.price),'Source':o.source,'Retrieved at':o.observed_at}
                     for o in archive.versions(contract,day)]),hide_index=True,width='stretch')
         except (DataError,OSError,ValueError) as exc:

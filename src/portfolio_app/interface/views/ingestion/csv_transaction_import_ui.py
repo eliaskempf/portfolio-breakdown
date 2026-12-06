@@ -1,4 +1,5 @@
 """CSV extraction and mapping feeding the ordinary transaction history."""
+from portfolio_app.interface.shared.language import format_message, tr
 from concurrent.futures import Future
 from datetime import date
 from pathlib import Path
@@ -50,8 +51,8 @@ def _rows(journal):
     if mode == 'Saved imports':
         labels = _saved_source_labels(journal.transaction_imports)
         source = control(st.selectbox, 'Import', list(labels), format_func=labels.get, key='saved_source')
-        st.button('Discard review', on_click=clear_transaction_draft, key='import_tx_discard',
-                  help='Clear this review and return to upload. Saved transactions are retained.')
+        st.button(tr('Discard review'), on_click=clear_transaction_draft, key='import_tx_discard',
+                  help=tr('Clear this review and return to upload. Saved transactions are retained.'))
         if journal.kept_imports:
             accepted = {r.id for r in journal.transaction_imports}
             kept = {r.id: r for r in journal.kept_imports if r.facts['source_id'] == source and r.id not in accepted}
@@ -69,26 +70,26 @@ def _rows(journal):
         replaced = {r.replaces for r in journal.transaction_imports if r.replaces}
         return tuple(TransactionRow(r.raw, r.facts, r.issues) for r in journal.transaction_imports
                      if r.facts['source_id'] == source and r.id not in replaced), None
-    upload = st.file_uploader('Transaction CSV', type=['csv'], key='import_tx_upload')
+    upload = st.file_uploader(tr('Transaction CSV'), type=['csv'], key='import_tx_upload')
     if upload:
         st.session_state['import_tx_content'] = (upload.name, upload.getvalue())
     content = st.session_state.get('import_tx_content')
     if content:
         st.caption(content[0])
-        st.button('Discard review', on_click=clear_transaction_draft, key='import_tx_discard',
-                  help='Clear the uploaded file and unsaved review choices. Changing tabs keeps the review.')
+        st.button(tr('Discard review'), on_click=clear_transaction_draft, key='import_tx_discard',
+                  help=tr('Clear the uploaded file and unsaved review choices. Changing tabs keeps the review.'))
         rows = read_csv(content[1])
         repeated = repeated_upload_rows(rows)
         if repeated:
-            with st.expander(f'Repeated CSV rows skipped · {len(repeated)}'):
-                st.caption('Each reference identifies one trade. Give separate trades their own references in the CSV.')
+            with st.expander(format_message('Repeated CSV rows skipped · {repeated_count}', repeated_count=len(repeated))):
+                st.caption(tr('Each reference identifies one trade. Give separate trades their own references in the CSV.'))
                 st.table(pd.DataFrame([
                     {'Reference': row.key[1], 'First CSV row': repeated[row.row_number], 'Skipped CSV row': row.row_number}
                     for row in rows if row.row_number in repeated
                 ]), hide_index=True)
             rows = tuple(row for row in rows if row.row_number not in repeated)
         return rows, None
-    st.download_button('Download CSV template', ','.join(SIMPLE_FIELDS)+'\n',
+    st.download_button(tr('Download CSV template'), ','.join(SIMPLE_FIELDS)+'\n',
                        file_name='transactions.csv', mime='text/csv')
     return (), None
 
@@ -110,7 +111,7 @@ def _changed_sources(rows, journal, token, revision, reconsider):
         for row in conflicts.values():
             previous = latest[row.key]
             label = f'{row.date} · {row.facts["asset_id"]} · {row.facts["event_type"].replace("_", " ").title()}'
-            with st.expander(f'Changed transaction · {label} · {row.key[1]}'):
+            with st.expander(format_message('Changed transaction · {label} · {key}', label=label, key=row.key[1])):
                 changes = [{'Field': key.replace('_', ' ').capitalize(),
                             'Saved source': previous.facts.get(key) or 'Unknown',
                             'New source': value or 'Unknown'}
@@ -132,9 +133,9 @@ def _changed_sources(rows, journal, token, revision, reconsider):
                         current = events_by_id[book.position_id, current.replaces]
                 if current is not None and current.id not in receipts:
                     if current.kind == 'void':
-                        st.warning('Use correction restores your removed transaction.')
+                        st.warning(tr('Use correction restores your removed transaction.'))
                     else:
-                        st.warning('Use correction replaces your later edit.')
+                        st.warning(tr('Use correction replaces your later edit.'))
                         from portfolio_app.interface.views.history.history_ui import _transaction_table
                         events, labels = [current], ['Current history']
                         try:
@@ -165,7 +166,7 @@ def render_transaction_import(directory, *, demo=False):
         if draft := st.session_state.get('import_tx_review'):
             _review_import(directory, draft)
             return
-        st.subheader('Import transactions')
+        st.subheader(tr('Import transactions'))
         journal, revision = load_journal(directory)
         snapshot = read_snapshot(directory/'holdings.csv')
         source_rows, reconsider = _rows(journal)
@@ -183,8 +184,8 @@ def render_transaction_import(directory, *, demo=False):
         baseline = revision, snapshot.revision, observation_revision, target, file_revision(directory/'allocation.yaml')
         baseline_key = 'import_tx_baseline_'+token
         if st.session_state.setdefault(baseline_key, baseline) != baseline:
-            st.warning('Portfolio changed. Reload this review before applying.')
-            if st.button('Reload transaction review'):
+            st.warning(tr('Portfolio changed. Reload this review before applying.'))
+            if st.button(tr('Reload transaction review')):
                 st.session_state.pop(baseline_key, None)
                 st.rerun()
             return
@@ -193,11 +194,11 @@ def render_transaction_import(directory, *, demo=False):
         working_rows = [r for r in rows if r.identity not in kept] if kept else rows
         previously_kept = len({r.identity for r in rows if r.identity in kept} - set(keep_ids)) if kept else 0
         if previously_kept:
-            st.caption(f'Kept current · {previously_kept}', help='Reconsider a saved decision under Saved imports.')
+            st.caption(format_message('Kept current · {previously_kept}', previously_kept=previously_kept), help=tr('Reconsider a saved decision under Saved imports.'))
         if keep_ids:
-            st.caption(f'Keep on save · {len(keep_ids)}')
+            st.caption(format_message('Keep on save · {keep_ids_count}', keep_ids_count=len(keep_ids)))
         def save_decisions():
-            if st.button('Save decisions', type='primary', key='import_tx_save_decisions'):
+            if st.button(tr('Save decisions'), type='primary', key='import_tx_save_decisions'):
                 decisions = set(keep_ids)
                 save_transaction_import(directory, [r for r in rows if r.identity in decisions], {},
                                         expected_journal_revision=revision, expected_holdings_revision=snapshot.revision,
@@ -227,11 +228,11 @@ def render_transaction_import(directory, *, demo=False):
         if valid:
             render_transactions(valid, active, {r.id for r in journal.transaction_imports}, token)
         if errors:
-            st.markdown('**Transactions needing attention**')
+            st.markdown(tr('**Transactions needing attention**'))
             st.dataframe(pd.DataFrame(errors), hide_index=True, width='stretch')
         # Keep the ordinary path short; row selection and ordering are exceptional.
         selected = [r.identity for r, _ in valid]
-        advanced = st.expander('Import options')
+        advanced = st.expander(tr('Import options'))
         with advanced:
             from portfolio_app.interface.views.history.history_ui import _event_label
             labels = {r.identity: f'{number}. {r.facts["asset_id"]} · {_event_label(event)}'
@@ -271,13 +272,13 @@ def render_transaction_import(directory, *, demo=False):
         if keep_only:
             with actions:
                 save_decisions()
-        elif actions.button('Review against portfolio', type='primary',
+        elif actions.button(tr('Review against portfolio'), type='primary',
                           disabled=bool(blockers), key='import_tx_review_start'):
             st.session_state['import_tx_review'] = dict(rows=rows, mapping=mapping, additions=additions,
                 listing_changes=listing_changes, options=options, token=token, baseline=baseline,
                 needs_start=needs_start, zero=zero)
             st.rerun()
-        if not reconsider_ids and actions.button('Save evidence only', disabled=bool(pending), key='import_tx_save_evidence'):
+        if not reconsider_ids and actions.button(tr('Save evidence only'), disabled=bool(pending), key='import_tx_save_evidence'):
             existing_mapping = {pair: p for pair, p in mapping.items() if p in set(snapshot.holdings.position_id)}
             result = save_transaction_import(directory, rows, existing_mapping,
                 expected_journal_revision=revision, expected_holdings_revision=snapshot.revision,
@@ -306,13 +307,13 @@ def _review_import(directory, draft):
     allocation_revision = file_revision(directory/'allocation.yaml')
     baseline = revision, snapshot.revision, observation_revision, target, allocation_revision
     if draft['baseline'] != baseline:
-        st.warning('Portfolio changed. Reload this review before applying.')
+        st.warning(tr('Portfolio changed. Reload this review before applying.'))
         def reload():
             st.session_state.pop('import_tx_baseline_'+draft['token'], None)
             _return_to_import()
-        st.button('Reload transaction review', on_click=reload)
+        st.button(tr('Reload transaction review'), on_click=reload)
         return
-    st.subheader('Review against portfolio')
+    st.subheader(tr('Review against portfolio'))
     content = positions_content((directory/'holdings.csv').read_text(encoding='utf-8-sig')
         if (directory/'holdings.csv').exists() else '', snapshot, draft['additions'], listing_changes=draft['listing_changes'])
     holdings = parse_holdings(content)

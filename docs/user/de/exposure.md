@@ -1,0 +1,43 @@
+# Exposure und ETFs {#look-through}
+
+## Direkte und indirekte Positionen {#filters}
+
+Öffnen Sie **Exposure** und wählen Sie die Quellpositionen aus, die Sie untersuchen möchten. Mit dem **ETF breakdown** sehen Sie die Anlagen innerhalb eines unterstützten Fonds. Halten Sie eine Aktie direkt und zusätzlich über einen ETF, zeigt die gemeinsame Position beide Beiträge. Öffnen Sie die Zeile, um die Herkunft und die verwendeten Gewichte zu prüfen.
+
+Ein Filter auf die Quellpositionen verändert den betrachteten Ausschnitt. Die Suche innerhalb der daraus berechneten Liste blendet Zeilen aus. Ihr Prozentwert bezieht sich weiterhin auf denselben Ausschnitt. Eine geografische Zuordnung zum Sitz eines Unternehmens beschreibt seinen Standort. Sie sagt allein nichts über die Herkunft seiner Umsätze aus.
+
+## Marktexposure und Netto Portfoliowert
+
+Bei Futures berücksichtigt das **Marktexposure** den Nominalwert mit Vorzeichen. Eine Short-Position kann einen negativen Beitrag liefern. Die Bezugsgröße einer Prozentangabe steht an der jeweiligen Spalte. Ein Anteil am **Netto Portfoliowert** kann bei Hebeleinsatz über 100 % liegen. Kontoguthaben fließt in den Netto Portfoliowert ein und hat ein Marktexposure von null.
+
+## Restanteil und Datenstand {#other}
+
+Deckt eine veröffentlichte Bestandsliste nur einen Teil des ETF ab, bleibt der Rest als eigener Anteil erhalten. Fehlende Branchenangaben und fehlende Kursdaten haben unterschiedliche Auswirkungen. Prüfen Sie den Datenstand und die Abdeckung beim betreffenden Fonds.
+
+## Datenquellen {#sources}
+
+Unter den Daten und Einstellungen des Exposure-Bereichs lassen sich hinterlegte Fondsquellen prüfen und aktualisieren. Das Datum der Bestandsliste kann vom Kursdatum abweichen. Bei einer Näherung finden Sie die verwendete Quelle in den Details.
+
+## Anleihe- und Tagesgeld-ETFs {#bonds}
+
+Die Fondsübersicht kann Anleihen nach Emittent, Land, Nennwährung, Fälligkeit und Bonität zusammenfassen. Die Fälligkeitsgruppen beziehen sich auf den Stichtag der Bestandsliste. Eine veröffentlichte Ratingverteilung des Gesamtfonds lässt sich unabhängig von den Einzelanleihen ansehen. Prüfen Sie bei Duration und Rendite den jeweils angegebenen Datenstand.
+
+Fehlt eine vollständige Bestandsliste, behalten bekannte Anleihen ihren veröffentlichten Anteil am Gesamtfonds. Der verbleibende Anteil wird gesondert ausgewiesen. Beim synthetisch replizierenden Tagesgeld-ETF XEON verwendet die App für das wirtschaftliche Exposure den EUR-Tagesgeldzins. Den Sicherheitenkorb können Sie getrennt einsehen.
+
+## Zusammengefasste Unternehmen prüfen {#merges}
+
+Öffnen Sie die Unternehmenszuordnungen und vergleichen Sie Bezeichnungen, Kennungen, Fondsquellen und Stichtage. Ein Stern kennzeichnet eine geschätzte Übereinstimmung anhand des Namens. Sie können eine Zusammenfassung aufheben und bei Bedarf wiederherstellen. Die Zuordnung wirkt auf die Auswertung der Unternehmensanteile. Direkte Positionen und Kaufbuchungen behalten ihre Identität.
+
+## Marktexposure und Eigentumsanteil
+
+Das Marktexposure eines Futures folgt der Richtung und Größe der Kontraktposition. Für die wirtschaftliche Aufteilung kann ein festgelegter ETF die Indexzusammensetzung annähern. In den Quellen sehen Sie getrennt, aus welchen gehaltenen Anlagen und welchen Futures die Beiträge stammen. Die Summe der Marktpositionen und der Netto Portfoliowert haben unterschiedliche Bezugsgrößen. Eine Short-Position kann einen negativen Beitrag liefern.
+
+Mit dem Filter für Unternehmen zeigt die Vermögenswerttabelle die gemeinsamen Anteile aus direkt gehaltenen Aktien und den erfassten Fondsbeständen. Verschiedene Aktiengattungen oder ähnliche Namen können eine Prüfung der Zuordnung erfordern. Futures-Nominalwerte gehören nicht zum finanzierten Eigentumsanteil an einem Unternehmen. Für einen ETF mit Hebel kann ein dokumentierter Faktor das effektive Exposure verändern. Fehlen Angaben zum Faktor oder Vergleichsindex, bleibt die betroffene Aufteilung offen. Schulden mindern das Nettovermögen, ohne einen zusätzlichen Aktienbestand zu erzeugen.
+
+## Überlappende Klassifikationen {#labels}
+
+Eine ausgewählte Klassifikation umfasst ihre Unterkategorien. Gehört eine Anlage zu mehreren ausgewählten Zweigen, treffen Sie eine ausdrückliche Wahl. Bei gleichmäßiger Aufteilung wird der Wert auf die passenden Zweige verteilt. Bei vollständiger Anrechnung in jedem Zweig darf die Summe der Anteile 100 % überschreiten. Das Balkendiagramm zeigt diese Überschneidungen. Die Abdeckung gibt an, welcher Wert außerhalb der Auswahl liegt. Eine KI-Klassifikation beschreibt beispielsweise die geschäftliche Rolle eines Unternehmens. Sie misst keinen Anteil am Umsatz.
+
+## Geschätzter Beitrag einer Aktie
+
+Klappen Sie eine Aktien- oder Unternehmenszeile auf, um die beitragenden Positionen zu sehen. Über die Details öffnen Sie den geschätzten Beitrag zum Vermögenszuwachs für den gewählten Zeitraum. Direkt gehaltene Aktien und Beiträge über ETFs werden gesondert ausgewiesen. Geöffnete Zeiträume können nur bis zum letzten gemeinsam verfügbaren abgeschlossenen Handelstag reichen. Die Schätzung verwendet je Tag den Anfangswert, den zugeordneten Aktienanteil und die um Ausschüttungen und Splits bereinigte Rendite in Berichtswährung. Fehlende Kurse, Wechselkurse oder Fondsbestände können die Abdeckung begrenzen.

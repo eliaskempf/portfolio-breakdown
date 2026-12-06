@@ -3,7 +3,10 @@ import streamlit as st
 
 
 def appearance_controls() -> None:
-    st.html("""
+    from html import escape
+    import json
+    from portfolio_app.interface.shared.language import tr
+    html = """
     <style>
     .portfolio-appearance {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;color:inherit}
     .portfolio-appearance label {display:flex;align-items:center;gap:.5rem}
@@ -14,8 +17,8 @@ def appearance_controls() -> None:
     @media print {[data-testid="stPopoverBody"] {display:none !important}}
     </style>
     <div class="portfolio-appearance" id="portfolio-appearance">
-      <label>Appearance <select><option>System</option><option>Light</option><option>Dark</option></select></label>
-      <button type="button">Print view</button><span role="status"></span>
+      <label>APPEARANCE_LABEL <select>THEME_OPTIONS</select></label>
+      <button type="button">PRINT_LABEL</button><span role="status"></span>
     </div>
     <script>
     (() => {
@@ -48,7 +51,7 @@ def appearance_controls() -> None:
           status.textContent = '';
         } catch {
           select.value = preference;
-          status.textContent = 'Appearance could not be changed.';
+          status.textContent = ERROR_LABEL;
         } finally {
           await frame();
           if (trigger?.getAttribute('aria-expanded') === 'true') trigger.click();
@@ -58,4 +61,8 @@ def appearance_controls() -> None:
       };
     })();
     </script>
-    """, unsafe_allow_javascript=True)
+    """
+    options = ''.join(f'<option value="{option}">{escape(tr(option))}</option>' for option in ('System', 'Light', 'Dark'))
+    st.html(html.replace('APPEARANCE_LABEL', escape(tr('Appearance'))).replace('THEME_OPTIONS', options)
+            .replace('PRINT_LABEL', escape(tr('Print view')))
+            .replace('ERROR_LABEL', json.dumps(tr('Appearance could not be changed.'))), unsafe_allow_javascript=True)

@@ -1,4 +1,5 @@
 """Console-free desktop entry, also runnable from source for launch iteration."""
+from portfolio_app.localization import desktop_text
 from contextlib import ExitStack
 import sys
 import traceback
@@ -30,7 +31,7 @@ def main():
         except Exception as exc:
             traceback.print_exc()
             from portfolio_app.runtime.desktop import startup_error
-            startup_error(f'Application could not start: {exc}')
+            startup_error(desktop_text('Application could not start: {reason}').format(reason=exc))
             raise SystemExit(1) from None
         finally:
             sys.stdout, sys.stderr = original

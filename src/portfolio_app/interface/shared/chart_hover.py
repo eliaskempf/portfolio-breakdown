@@ -26,6 +26,9 @@ def chart_hover(figure):
     Shared hover snaps to observed points, never interpolates financial values.
     Explicit templates and intentionally hidden uncertainty bands are preserved.
     """
+    from portfolio_app.interface.shared.language import preferences
+    if preferences().region == 'de-DE':
+        figure.update_layout(separators=',.')
     scatter = [t for t in figure.data if t.type in ('scatter', 'scattergl')]
     unified = any('lines' in (t.mode or '') or _dated(t.x if t.x is not None else []) for t in scatter)
     if unified:

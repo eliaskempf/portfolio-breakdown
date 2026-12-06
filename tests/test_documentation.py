@@ -210,7 +210,8 @@ def test_public_site_contract():
     info = docs.check_site(ROOT / 'dist/docs-test')
     assert info['topics'] == docs.TOPICS
     pages = [name for name in info['files'] if name.endswith('.html')]
-    assert len(pages) == 21
+    assert len([page for page in pages if not page.startswith('de/')]) == 21
+    assert {'de/index.html', 'de/getting-started/index.html', 'de/exposure/index.html'} <= set(pages)
     assert 'workflow-design/index.html' in pages
     assert 'taxes/index.html' in pages
     assert 'package-layout/index.html' in pages
@@ -227,7 +228,9 @@ def test_public_site_contract():
             relative = name.removeprefix('docs/user/')
             assert (ROOT / 'dist/docs-test' / relative).read_bytes() == (ROOT / name).read_bytes()
     assert not any('handoff' in name or 'release-plan' in name or name.startswith('data/') for name in info['files'])
-    assert all('source <code>' in (ROOT / 'dist/docs-test' / page).read_text(encoding='utf-8') for page in pages if page != '404.html')
+    assert all('source <code>' in (ROOT / 'dist/docs-test' / page).read_text(encoding='utf-8') for page in pages if page != '404.html' and not page.startswith('de/'))
+    assert all('Quellstand <code>' in (ROOT / 'dist/docs-test' / page).read_text(encoding='utf-8')
+               for page in pages if page.startswith('de/') and page != 'de/404.html')
 
 
 @pytest.mark.skipif(sys.platform == 'win32' or shutil.which('bash') is None,

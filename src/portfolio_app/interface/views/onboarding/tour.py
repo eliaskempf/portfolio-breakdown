@@ -1,4 +1,5 @@
 """Optional guided tour in a fresh, isolated, synthetic workspace."""
+from portfolio_app.interface.shared.language import format_message, tr
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -142,14 +143,14 @@ def render_tour(*, empty: bool = False) -> None:
     if st.session_state.get('position_edit_dialog') and not active():
         return
     if st.session_state.get('tour_welcome'):
-        @st.dialog('Welcome to Breakdown!', on_dismiss=_dismiss_welcome)
+        @st.dialog(tr('Welcome to Breakdown!'), on_dismiss=_dismiss_welcome)
         def welcome():
-            st.write('Explore the app with a sample portfolio. Afterwards, we’ll bring you back to your portfolio.')
-            st.caption('About 2–3 minutes · Skip anytime · Replay from Help')
+            st.write(tr('Explore the app with a sample portfolio. Afterwards, we’ll bring you back to your portfolio.'))
+            st.caption(tr('About 2–3 minutes · Skip anytime · Replay from Help'))
             start, later = st.columns(2)
-            if start.button('Take the tour', key='tour_start', type='primary', on_click=_start, width='stretch'):
+            if start.button(tr('Take the tour'), key='tour_start', type='primary', on_click=_start, width='stretch'):
                 st.rerun()
-            if later.button('Not now', key='tour_not_now', on_click=_dismiss_welcome, width='stretch'):
+            if later.button(tr('Not now'), key='tour_not_now', on_click=_dismiss_welcome, width='stretch'):
                 st.rerun()
         welcome()
         return
@@ -163,19 +164,20 @@ def render_tour(*, empty: bool = False) -> None:
         from portfolio_app.interface.views.onboarding.tour_monitoring import render_alert
         render_alert(demo_directory())
     with st.container(key='app_tour', border=True):
-        st.caption(f'TOUR · DEMO PORTFOLIO  /  {step.tab}  /  {index + 1} of {len(STEPS)}')
-        st.markdown(f'### {step.title}')
-        st.write(step.summary)
+        st.caption(format_message('TOUR · DEMO PORTFOLIO  /  {tab}  /  {number} of {total}',
+            tab=tr(step.tab), number=index + 1, total=len(STEPS)))
+        st.markdown(f'### {tr(step.title)}')
+        st.write(tr(step.summary))
         with st.container(key='tour_actions', horizontal=True):
-            st.button('Skip tour', key='tour_skip', on_click=_end)
-            st.button('Back', key='tour_back', disabled=index == 0, on_click=_move, args=(index - 1,))
+            st.button(tr('Skip tour'), key='tour_skip', on_click=_end)
+            st.button(tr('Back'), key='tour_back', disabled=index == 0, on_click=_move, args=(index - 1,))
             if index == len(STEPS) - 1:
-                st.button('Finish', key='tour_finish', type='primary', on_click=_end)
+                st.button(tr('Finish'), key='tour_finish', type='primary', on_click=_end)
             else:
-                st.button('Next', key='tour_next', type='primary', on_click=_move, args=(index + 1,))
+                st.button(tr('Next'), key='tour_next', type='primary', on_click=_move, args=(index + 1,))
         next_chapter = next((n for n in range(index + 1, len(STEPS)) if STEPS[n].tab != step.tab), None)
         if next_chapter is not None:
-            st.button(f'Skip to {STEPS[next_chapter].tab} →', key='tour_chapter', type='tertiary',
+            st.button(format_message('Skip to {tab} →', tab=tr(STEPS[next_chapter].tab)), key='tour_chapter', type='tertiary',
                       on_click=_move, args=(next_chapter,))
     from portfolio_app.interface.views.onboarding.tour_spotlight import JS
     bridge = st.components.v2.component('tour_spotlight', js=JS)

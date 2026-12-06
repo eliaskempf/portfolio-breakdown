@@ -1,4 +1,5 @@
 """Underlying market context in the ordinary position chart component."""
+from portfolio_app.interface.shared.language import format_message, tr
 import streamlit as st
 
 from portfolio_app.derivatives.futures_chart_reference import REFERENCES, reference_for
@@ -34,28 +35,29 @@ def _render_futures_chart(directory, contracts, key):
         st.rerun(key+'reference_chart')
 
     def chart_details(result):
-        with st.expander('Chart details', expanded=reference is None):
+        with st.expander(tr('Chart details'), expanded=reference is None):
             if len(choices) > 1:
-                market = st.selectbox('Contract market', choices, index=choices.index(selected),
+                market = st.selectbox(tr('Contract market'), choices, index=choices.index(selected),
                     format_func=lambda item: f'{item[1]} · {item[2]} · {item[3]} return', key=key+'market', on_change=change_reference if reference else None)
                 st.session_state[key+'selected_market'] = market
             if not verified:
                 options = [None, *REFERENCES]
-                symbol = st.selectbox('Chart reference', options,
+                symbol = st.selectbox(tr('Chart reference'), options,
                     index=options.index(chosen) if chosen in options else 0,
                     format_func=lambda symbol: ('Choose a reference' if symbol is None else
                         f'{REFERENCES[symbol].name} · {REFERENCES[symbol].currency} · {REFERENCES[symbol].convention}'),
                     key=choice_key, on_change=change_reference if reference else None)
                 st.session_state[saved_key] = symbol
-                st.caption('User-selected comparison; its match to this contract’s underlying is unverified.')
+                st.caption(tr('User-selected comparison; its match to this contract’s underlying is unverified.'))
             if reference:
-                st.caption(f'Source: {reference.source} · {reference.ticker} · {reference.currency}')
-                st.caption('Native index points, not futures prices or personal returns. '
+                st.caption(format_message('Source: {source} · {ticker} · {currency}',
+                    source=reference.source, ticker=reference.ticker, currency=reference.currency))
+                st.caption(tr('Native index points, not futures prices or personal returns. '
                     'Contract quantities, futures basis, rolls, fees and recorded taxes are excluded. '
-                    'Changing portfolio currency does not convert index levels into cash prices.')
+                    'Changing portfolio currency does not convert index levels into cash prices.'))
             if result:
                 if result.fetched_at:
-                    st.caption(f'History last retrieved: {result.fetched_at}')
+                    st.caption(format_message('History last retrieved: {fetched_at}', fetched_at=result.fetched_at))
                 if result.note and result.status in {'fresh', 'cached'}:
                     st.caption(result.note)
 
@@ -65,5 +67,5 @@ def _render_futures_chart(directory, contracts, key):
         render_market_history(reference.ticker, directory, key=key+reference.ticker+'_',
             index_points=True, expected_currency=reference.currency, compact=True, render_details=chart_details)
     else:
-        st.caption('Choose a market reference to display a chart.')
+        st.caption(tr('Choose a market reference to display a chart.'))
         chart_details(None)

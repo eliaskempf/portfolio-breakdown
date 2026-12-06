@@ -1,4 +1,5 @@
 """One searchable exposure table, with on-demand source and fund details."""
+from portfolio_app.interface.shared.language import format_message, option_labels, preferences, tr
 from portfolio_app.interface.shared.chart_hover import chart_hover
 
 from portfolio_app.interface.shared.currency_display import currency_symbol, money
@@ -34,6 +35,7 @@ def preview_facts(exposures, selected):
         account = getattr(row, 'account', None)
         names[row.position_id] = f'{name} · {account}' if pd.notna(account) and account else name
 
+    translate = option_labels()
     prefixes = top.Exposure.where(top.Exposure.isin(('Direct', 'Future', 'Futures proxy')), '')
     label_ids = {}
     source_labels = {}
@@ -44,9 +46,9 @@ def preview_facts(exposures, selected):
                                                      prefixes.tolist(), amounts, shares):
         key = (position, prefix)
         if key not in source_labels:
-            label = names.get(position, 'Unavailable')
+            label = names.get(position, translate('Unavailable'))
             if prefix:
-                label = f'{prefix} · {label}'
+                label = f'{translate(prefix)} · {label}'
             source_labels[key] = label_ids.setdefault(label, len(label_ids))
         if asset not in by_asset:
             by_asset[asset] = [max(0, int(counts[asset]) - 4)]
@@ -57,12 +59,14 @@ def preview_facts(exposures, selected):
 
 def render_asset_sources(exposures, selected, asset, *, key, measure=None):
     sources = exposure_sources(exposures, selected, asset, measure=measure)
-    render_list(frame_rows(sources), [ListColumn('Source', 'Source', help=column_help('Source')), ListColumn('Account', 'Account', help=column_help('Account')),
-                ListColumn('Exposure', 'Source type', help=column_help('Exposure')), ListColumn('Position value', 'Source exposure' if measure == 'Market exposure' else 'Position', help=column_help('Position value'), numeric=True),
-                ListColumn('Asset weight (%)', 'Asset weight (%)', help=column_help('Asset weight (%)'), numeric=True),
-                ListColumn('Value', 'Contribution', help=column_help('Value'), numeric=True),
-                ListColumn('% of asset exposure', '% of asset exposure', help=column_help('% of asset exposure'), numeric=True)],
-                key=f'{key}_sources', context=f'{key}_{asset}_sources', title='Exposure sources', default_sort='Value')
+    if preferences().language != 'en':
+        sources['Exposure'] = sources['Exposure'].map(option_labels(), na_action='ignore')
+    render_list(frame_rows(sources), [ListColumn('Source', 'Source', help=column_help('Source'), translate_label=True), ListColumn('Account', 'Account', help=column_help('Account'), translate_label=True),
+                ListColumn('Exposure', 'Source type', help=column_help('Exposure'), translate_label=True), ListColumn('Position value', 'Source exposure' if measure == 'Market exposure' else 'Position', help=column_help('Position value'), numeric=True, translate_label=True),
+                ListColumn('Asset weight (%)', 'Asset weight (%)', help=column_help('Asset weight (%)'), numeric=True, translate_label=True),
+                ListColumn('Value', 'Contribution', help=column_help('Value'), numeric=True, translate_label=True),
+                ListColumn('% of asset exposure', '% of asset exposure', help=column_help('% of asset exposure'), numeric=True, translate_label=True)],
+                key=f'{key}_sources', context=f'{key}_{asset}_sources', title=tr('Exposure sources'), default_sort='Value')
 
 
 def render_ranked_exposure_chart(table, name_column):
@@ -70,11 +74,11 @@ def render_ranked_exposure_chart(table, name_column):
     known = table.dropna(subset=[chart_amount])
     largest = known.loc[known[chart_amount].abs().nlargest(30).index].iloc[::-1]
     if chart_amount == 'Known exposure':
-        st.caption('Chart shows known exposure only; unresolved contributions are excluded.')
+        st.caption(tr('Chart shows known exposure only; unresolved contributions are excluded.'))
     if len(known) > 30:
-        st.caption('Chart: 30 largest absolute contributions. The table retains every asset and percentages use the full selection.')
+        st.caption(tr('Chart: 30 largest absolute contributions. The table retains every asset and percentages use the full selection.'))
     figure = style_figure(go.Figure(go.Bar(x=largest[chart_amount], y=largest[name_column], orientation='h')))
-    figure.update_layout(height=max(260, 30 * len(largest)), xaxis_title='Exposure', margin=dict(t=12, b=20, l=12, r=12))
+    figure.update_layout(height=max(260, 30 * len(largest)), xaxis_title=tr('Exposure'), margin=dict(t=12, b=20, l=12, r=12))
     st.plotly_chart(chart_hover(figure), width='stretch', config=chart_config())
 
 
@@ -93,10 +97,30 @@ def _stock_detail(asset, rows, holdings, funds):
                for fund in funds for item in constituent_records(fund.constituents))
 
 
+def _display_asset_labels(table, colors, classifications, taxonomy):
+    """Translate generated labels in this display table. Asset names and assigned paths are opaque."""
+    translate = option_labels()
+    if 'Sources' in table:
+        counts = {}
+        for label in table['Sources'].unique():
+            number, _, unit = label.partition(' ')
+            counts[label] = format_message('{count} position' if unit == 'position' else '{count} positions', count=number)
+        table['Sources'] = table['Sources'].map(counts)
+    missing = translate('Unclassified')
+    colors.setdefault(missing, colors['Unclassified'])
+    for index, asset in table.asset_id.items():
+        if not classifications.get(asset, {}).get(taxonomy):
+            table.at[index, 'Labels'] = [missing]
+        if asset.startswith('etf-other:'):
+            name = table.at[index, 'Asset']
+            if name.endswith(' / Other'):
+                table.at[index, 'Asset'] = f"{name.removesuffix(' / Other')} / {translate('Other')}"
+
+
 def render_assets(exposures, selected, holdings, funds, classifications, *, query='', show_tickers=False, show_chart=False, complete=True, breakdown=False, context='exposure', footer='', load_geography, measure=None, equity=None, contribution_key, current_view=None, wealth_detail=None):
     default = 'labels' if any('labels' in item for item in classifications.values()) else 'sector'
-    titles = {'labels': 'Themes', 'sector': 'Sector', 'geography': 'Geography'}
-    taxonomy = st.selectbox('Asset classifications', list(titles), help='Inspect the classifications used to aggregate this asset’s exposure.', index=list(titles).index(default),
+    titles = {'labels': tr('Themes'), 'sector': tr('Sector'), 'geography': tr('Geography')}
+    taxonomy = st.selectbox(tr('Asset classifications'), list(titles), help=tr('Inspect the classifications used to aggregate this asset’s exposure.'), index=list(titles).index(default),
                             format_func=titles.get, key='exposure_asset_classifications')
     def geographic_labels(geography):
         labels = copy_classifications(classifications)
@@ -107,18 +131,23 @@ def render_assets(exposures, selected, holdings, funds, classifications, *, quer
     def prepare_table():
         labels = geographic_labels(load_geography()) if taxonomy == 'geography' else classifications
         table = asset_exposure_table(exposures, classifications=labels, taxonomy=taxonomy, complete=complete, equity=equity)
-        return table, taxonomy_colors(labels, taxonomy)
+        colors = taxonomy_colors(labels, taxonomy)
+        if language != 'en':
+            _display_asset_labels(table, colors, labels, taxonomy)
+        return table, colors
 
-    table, colors = cached_input('exposure_assets_table', (contribution_key, taxonomy, complete, equity), prepare_table)
+    language = preferences().language
+    table, colors = cached_input('exposure_assets_table', (contribution_key, taxonomy, complete, equity, language), prepare_table)
     if query.strip():
         matches = asset_search_mask(table.Asset, table.Ticker, query)
         if 'isin' in exposures:
             identifiers = exposures['isin'].fillna('').str.contains(query.strip(), case=False, regex=False)
             matches |= table.asset_id.isin(exposures.loc[identifiers, 'asset_id'])
         table = table.loc[matches].reset_index(drop=True)
-        st.caption(f'{len(table)} matching assets · Search keeps percentages relative to the selected portfolio')
+        st.caption(format_message('{table_count} matching assets · Search keeps percentages relative to the selected portfolio',
+            table_count=len(table)))
     if table.empty:
-        st.info('No assets match this search.')
+        st.info(tr('No assets match this search.'))
         return
     signature = sha256(repr((context, list(selected.position_id), breakdown)).encode()).hexdigest()[:16]
     key = f'exposure_assets_{signature}'
@@ -130,31 +159,31 @@ def render_assets(exposures, selected, holdings, funds, classifications, *, quer
         st.session_state['exposure_asset_dialog_generation'] = st.session_state.get('exposure_asset_dialog_generation', 0) + 1
         if current_view and st.session_state.get('exposure_asset_dialog_host_ready'):
             route_dialog_callback(host_key)
-    columns = [ListColumn('Asset', 'Asset', help=column_help('Asset'), width=260)]
+    columns = [ListColumn('Asset', 'Asset', help=column_help('Asset'), width=260, translate_label=True)]
     if show_tickers:
-        columns.append(ListColumn('Ticker', 'Ticker', help=column_help('Ticker'), width=110))
-    columns += [ListColumn('Total', 'Total', help=column_help('Total'), numeric=True, width=140),
-                ListColumn('Allocation %', '% of selected exposure' if measure == 'Market exposure' else '% of selected portfolio', help=column_help('Allocation %'), numeric=True, width=190),
-                ListColumn('Sources', 'Sources', help=column_help('Sources'), width=190),
+        columns.append(ListColumn('Ticker', 'Ticker', help=column_help('Ticker'), width=110, translate_label=True))
+    columns += [ListColumn('Total', 'Total', help=column_help('Total'), numeric=True, width=140, translate_label=True),
+                ListColumn('Allocation %', '% of selected exposure' if measure == 'Market exposure' else '% of selected portfolio', help=column_help('Allocation %'), numeric=True, width=190, translate_label=True),
+                ListColumn('Sources', 'Sources', help=column_help('Sources'), width=190, translate_label=True),
                 ListColumn('Labels', titles[taxonomy], help=column_help('Labels'), badges=colors)]
     if measure == 'Market exposure':
         if 'Equity %' not in table:
             table['Equity %'] = float('nan')
         columns.insert(4 if show_tickers else 3, ListColumn('Equity %', '% of portfolio equity', numeric=True, width=170,
-            help='Signed exposure / whole-portfolio net equity. Unavailable when equity or exposure is incomplete.'))
+            help=tr('Signed exposure / whole-portfolio net equity. Unavailable when equity or exposure is incomplete.'), translate_label=True))
     if 'Known exposure' in table:
         columns.insert(3 if show_tickers else 2, ListColumn('Known exposure', 'Known exposure', numeric=True, width=150,
-            help='Sum of resolved contributions only. An unavailable total can still have known contributions; the remainder is not zero.'))
+            help=tr('Sum of resolved contributions only. An unavailable total can still have known contributions; the remainder is not zero.'), translate_label=True))
     fields = ['asset_id', *(column.key for column in columns)]
-    list_key = (contribution_key, taxonomy, complete, equity, query.strip().casefold(), tuple(fields))
+    list_key = (contribution_key, language, taxonomy, complete, equity, query.strip().casefold(), tuple(fields))
     rows = cached_input('exposure_asset_rows', list_key,
                         lambda: packed_frame_rows(table[fields], id_column='asset_id'), immutable=True)
     revision = sha256(repr(list_key).encode()).hexdigest()
-    facts = cached_input('exposure_preview_facts', contribution_key,
+    facts = cached_input('exposure_preview_facts', (contribution_key, language),
                         lambda: preview_facts(exposures, selected), immutable=True)
     if query.strip():
         facts = dict(facts, assets={asset: facts['assets'][asset] for asset in table.asset_id})
-    render_list(rows, columns, revision=revision, key=key, context=key, title='Exposure assets',
+    render_list(rows, columns, revision=revision, key=key, context=key, title=tr('Exposure assets'),
                 on_open=select, max_height=BOUNDED_LIST_HEIGHT if breakdown else None, default_sort='Total',
                 page_size=100 if len(table) > 200 else None, preview_column='Sources', preview_value_column='Total', preview_share_column='Allocation %', previews=dict(facts, symbol=currency_symbol()))
     if footer:
@@ -175,7 +204,7 @@ def render_assets(exposures, selected, holdings, funds, classifications, *, quer
             if current_view and st.session_state.get('exposure_asset_dialog_host_ready'):
                 route_dialog_callback(host_key)
 
-        @st.dialog('Exposure details', width='large', on_dismiss=dismiss)
+        @st.dialog(tr('Exposure details'), width='large', on_dismiss=dismiss)
         def details():
             nonlocal drawn
             if drawn and current_view and not current():
@@ -188,16 +217,16 @@ def render_assets(exposures, selected, holdings, funds, classifications, *, quer
             relevant = {f.isin for position in source_positions.to_dict('records') if (f := matching_fund(position, funds)) is not None}
             relevant_funds = [f for f in funds if f.isin in relevant]
             def show_sources(active):
-                st.caption('Unknown values remain unavailable; they are not treated as zero.') if pd.isna(row['Total']) else st.metric('Total exposure', money(row["Total"]), help='Combined direct and indirect exposure to this asset in the portfolio currency.')
+                st.caption(tr('Unknown values remain unavailable; they are not treated as zero.')) if pd.isna(row['Total']) else st.metric(tr('Total exposure'), money(row["Total"]), help=tr('Combined direct and indirect exposure to this asset in the portfolio currency.'))
                 render_asset_sources(exposures, selected, asset, key=key, measure=measure)
                 if not active:
                     return
                 geography = load_geography()
                 labels = geographic_labels(geography)
-                with st.expander('Classifications'):
+                with st.expander(tr('Classifications')):
                     for name in taxonomy_names(labels):
                         st.write(f'{titles.get(name, name.replace("_", " ").title())}: {describe(labels, asset, name)}')
-                    st.caption('Geography source: ' + geography.sources.get(asset, 'No local metadata'))
+                    st.caption(format_message('Geography source: {source}', source=geography.sources.get(asset, tr('No local metadata'))))
                     if reason := geography.reasons.get(asset):
                         st.caption(reason)
                 if 'method' in asset_rows:

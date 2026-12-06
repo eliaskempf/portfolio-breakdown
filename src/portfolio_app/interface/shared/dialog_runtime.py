@@ -64,7 +64,7 @@ def close_dialog_button(label, *, key):
                 let element=button;
                 while(element){
                     const dialog=element.closest('[role="dialog"]');
-                    if(dialog){dialog.querySelector('button[aria-label="Close"]')?.click();return;}
+                    if(dialog){dialog.querySelector('button[aria-label="Close"],button[data-portfolio-dismiss]')?.click();return;}
                     element=element.getRootNode().host;
                 }
             };

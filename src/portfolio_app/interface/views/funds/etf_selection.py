@@ -1,5 +1,6 @@
 """Session-local ETF look-through choices, independent of allocation ownership."""
 
+from portfolio_app.interface.shared.language import format_message, tr
 from hashlib import sha256
 import streamlit as st
 
@@ -14,13 +15,13 @@ def render_etf_toggle(data_dir, *, futures=False):
         choices = dict(st.session_state.get('etf_breakdown_preferences', {}))
         choices[context] = st.session_state[key]
         st.session_state['etf_breakdown_preferences'] = choices
-    return st.toggle('Look through funds & futures' if futures else 'Break down ETFs', key=key, on_change=remember,
+    return st.toggle(tr('Look through funds & futures') if futures else tr('Break down ETFs'), key=key, on_change=remember,
                      value=st.session_state.get('etf_breakdown_preferences', {}).get(context, True))
 
 
 def render_etf_choices(holdings, funds, data_dir, *, enabled=True):
     context = sha256(str(data_dir.resolve()).encode()).hexdigest()[:16]
-    panel = st.expander('Individual ETFs', key='exposure_individual_funds_open', on_change='rerun')
+    panel = st.expander(tr('Individual ETFs'), key='exposure_individual_funds_open', on_change='rerun')
     if not enabled:
         return []
     excluded_key = f'etf_excluded_{context}'
@@ -54,11 +55,12 @@ def render_etf_choices(holdings, funds, data_dir, *, enabled=True):
             widget_key = f'etf_expand_{context}_{fund.isin}'
             st.toggle(label, value=fund.isin not in excluded,
                                key=widget_key, on_change=remember_fund, args=(fund.isin, widget_key),
-                               help=f'{fund.isin} · Snapshot {fund.as_of.isoformat()}')
+                               help=format_message('{isin} · Snapshot {as_of}', isin=fund.isin, as_of=fund.as_of.isoformat()))
             if fund.proxy_source:
-                st.caption(f'Proxy: {fund.proxy_source} · {fund.as_of.isoformat()}')
+                st.caption(format_message('Proxy: {proxy_source} · {as_of}',
+                    proxy_source=fund.proxy_source, as_of=fund.as_of.isoformat()))
         if missing:
             st.info('No breakdown available: ' + ', '.join(sorted(missing)) + '. These remain whole fund positions.')
         if not known and not missing:
-            st.caption('No supported ETF positions in this portfolio.')
+            st.caption(tr('No supported ETF positions in this portfolio.'))
     return selected

@@ -1,4 +1,5 @@
 """Compact import mappings using the application's public listing search."""
+from portfolio_app.interface.shared.language import tr
 from concurrent.futures import ThreadPoolExecutor
 from time import monotonic
 
@@ -66,7 +67,7 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
     crypto = not holdings.empty and 'instrument_type' in holdings and holdings.instrument_type.eq('crypto').all()
     kind = 'CRYPTOCURRENCY' if crypto else ''
     lookup = [a for a in assets if (not matches[a] or (len(matches[a]) == 1 and not by_position.loc[matches[a][0], 'ticker'])) and not any((source, account, a) in retained for account, symbol in pairs if symbol == a)]
-    with st.spinner('Finding price listings…', show_time=False):
+    with st.spinner(tr('Finding price listings…'), show_time=False):
         initial = searches(lookup, directory, demo)
         preferred = [a+'-'+currency for a in lookup
                      if (crypto or exact_listings(a, initial[a][0], kind='CRYPTOCURRENCY'))
@@ -75,9 +76,9 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
     custom = st.session_state.setdefault('import_tx_chosen_listings', {})
     mapping, additions, listing_changes, new_details = {}, [], {}, []
     prefix = 'import_tx_'+token
-    st.markdown('**Assets**')
+    st.markdown(tr('**Assets**'))
     left, middle, right = st.columns([1, 4.4, 4])
-    left.caption('CSV asset'); middle.caption('Holding'); right.caption('Price listing')
+    left.caption(tr('CSV asset')); middle.caption(tr('Holding')); right.caption(tr('Price listing'))
     from portfolio_app.ledger.security_history import affected_positions
     rejected_positions = set()
     for owner in journal.securities:
@@ -97,12 +98,12 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
                          and len(retained_positions) == 1 and not b.active
                          and b.position_id in rejected_positions), None)
         if missing and reserved is None:
-            holding_col.caption('A previously matched holding is missing. Review the saved import.')
+            holding_col.caption(tr('A previously matched holding is missing. Review the saved import.'))
             continue
         if len(prior) == len(asset_pairs) and len(retained_positions) > 1:
             mapping.update(prior)
             holding_col.caption(', '.join(names[p] for p in sorted(retained_positions)))
-            listing_col.caption('Existing listings')
+            listing_col.caption(tr('Existing listings'))
             continue
         candidates = matches[asset]
         default = '' if reserved else next(iter(retained_positions)) if len(retained_positions) == 1 else candidates[0] if len(candidates) == 1 else None if candidates else ''
@@ -113,7 +114,7 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
             index=options.index(default), format_func=lambda p: 'Choose a holding' if p is None else 'New position' if p == '' else names[p],
             filter_mode=None, disabled=bool(retained_positions), label_visibility='collapsed', key=key+'position')
         if selected is None:
-            listing_col.caption('Multiple holdings match' if len(candidates) > 1 else 'Choose an existing holding')
+            listing_col.caption(tr('Multiple holdings match') if len(candidates) > 1 else tr('Choose an existing holding'))
             continue
         existing = by_position.loc[selected] if selected else None
         available = [*initial.get(asset, ([], ''))[0], *extra.get(asset+'-'+currency, ([], ''))[0], *custom.get(asset, {}).values()]
@@ -154,7 +155,7 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
         allocation = load_allocation(directory/'allocation.yaml', holdings)
         categories = ['', *sorted(allocation.descendants())] if allocation else ['']
         labels = category_labels(allocation) if allocation else {}
-        with st.expander('Asset types & categories'):
+        with st.expander(tr('Asset types & categories')):
             for asset, key, addition in new_details:
                 type_col, category_col = st.columns(2)
                 kinds = ['crypto','equity','etf','etc','unknown']
@@ -171,5 +172,5 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
                     help='Category for this new holding, including its closed history. Blank is Unassigned. Add categories in Rebalance → Targets; type does not choose a category.')
     errors = [error for _, error in initial.values() if error]
     if errors:
-        st.caption('Some live suggestions are unavailable. Open a price listing to retry.')
+        st.caption(tr('Some live suggestions are unavailable. Open a price listing to retry.'))
     return mapping, additions, listing_changes

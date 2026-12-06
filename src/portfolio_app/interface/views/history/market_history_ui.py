@@ -1,4 +1,5 @@
 """Shared native chart, history controls and loading states for position dialogs."""
+from portfolio_app.interface.shared.language import format_message, tr
 from portfolio_app.interface.shared.chart_hover import chart_hover, money_history_axes
 from dataclasses import dataclass, replace
 
@@ -70,7 +71,7 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
             return
         ready, publication = publication, None
         with st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='bottom'):
-            period = st.segmented_control('Period', list(PERIODS), default='1Y', required=True,
+            period = st.segmented_control(tr('Period'), list(PERIODS), default='1Y', required=True,
                                           key=key+'period', label_visibility='collapsed') or '1Y'
             if ready is not None and ready.period != period:
                 ready = None
@@ -78,8 +79,8 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
             native = selectable_currency(source)
             units = reporting_currency()
             if native:
-                units = st.selectbox('Currency', [units, native], key=key+'currency_code', width=110,
-                    help='Chart currency. Conversion uses historical exchange rates.')
+                units = st.selectbox(tr('Currency'), [units, native], key=key+'currency_code', width=110,
+                    help=tr('Chart currency. Conversion uses historical exchange rates.'))
         reading = ready if ready is not None and ready.units == units else read(source, period, units)
         result = reading.display
         sections = render_sections(key, 'market_plot', 'market_description', 'market_status')
@@ -101,15 +102,15 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
             result = reading.display
             details = render_sections(key, 'market_retrieved', 'market_note', 'market_refresh')
             if result.prices and not compact:
-                details['market_retrieved'].caption(f'History last retrieved: {result.fetched_at}')
+                details['market_retrieved'].caption(format_message('History last retrieved: {fetched_at}', fetched_at=result.fetched_at))
             if result.note and (not compact or result.status not in {'fresh', 'cached'}):
                 message = details['market_note'].warning if result.status == 'stale' else details['market_note'].info
                 message(result.note)
             with details['market_refresh']:
                 if reading.pending:
-                    st.caption('Updating market-price history in the background…')
+                    st.caption(tr('Updating market-price history in the background…'))
                 elif not demo and result.status in {'stale', 'unavailable'} and ticker and not manual:
-                    if st.button('Retry history', key=key+'retry'):
+                    if st.button(tr('Retry history'), key=key+'retry'):
                         for symbol, needs_retry in reading.retry_needed.items():
                             if needs_retry:
                                 service.get(symbol, period, refresh=True)

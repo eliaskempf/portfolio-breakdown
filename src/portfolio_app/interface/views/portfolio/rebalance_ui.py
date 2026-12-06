@@ -1,5 +1,6 @@
 """Interactive, read-only position plans, shared by legacy and category scopes."""
 
+from portfolio_app.interface.shared.language import format_message, option_labels, tr
 from portfolio_app.interface.shared.currency_display import money, money_label
 from hashlib import sha256
 
@@ -20,20 +21,20 @@ MODES = ["Fewest trades (buys and sells)", "Minimum new money (no sells)", "Allo
 def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfolio_value: float | None = None,
                        sell_protected: bool = False, portfolio_positions=None, allocation=None, target_scope=None):
     if valued is None:
-        st.info("A portfolio valuation is required before calculating.")
+        st.info(tr("A portfolio valuation is required before calculating."))
         return
     if cash_plan_summary(valued, portfolio_value=portfolio_value):
         return
     original = valued
     st.caption(f'Targets relative to {scope or "portfolio"}.' + (' Selling is protected for this category.' if sell_protected else ''))
     mode_col, amount_col, options_col = st.columns([3, 2, 1], vertical_alignment='bottom')
-    mode = mode_col.selectbox("Rebalancing mode", MODES, help='Choose how purchases should move the portfolio toward its saved targets.', key="rebalance_mode")
-    new_money = amount_col.number_input(money_label("New money"), help="Additional cash available for this contribution plan.", min_value=0., value=500., step=100., key="rebalance_cash") if mode == MODES[2] else 0.
-    with options_col.popover('Options', help='Configure minimum purchases, trade limits and contribution constraints.', width='stretch'):
-        st.markdown('**Positions**')
+    mode = mode_col.selectbox(tr("Rebalancing mode"), MODES, help=tr('Choose how purchases should move the portfolio toward its saved targets.'), key="rebalance_mode")
+    new_money = amount_col.number_input(money_label(tr("New money")), help=tr("Additional cash available for this contribution plan."), min_value=0., value=500., step=100., key="rebalance_cash") if mode == MODES[2] else 0.
+    with options_col.popover(tr('Options'), help=tr('Configure minimum purchases, trade limits and contribution constraints.'), width='stretch'):
+        st.markdown(tr('**Positions**'))
         valued = planning_positions(valued)
-        no_new = st.toggle("Only buy existing positions", key="rebalance_no_new",
-                           help="Do not buy zero-quantity positions. Their targets remain unless redistribution is enabled.")
+        no_new = st.toggle(tr("Only buy existing positions"), key="rebalance_no_new",
+                           help=tr("Do not buy zero-quantity positions. Their targets remain unless redistribution is enabled."))
         distribution = "Optimize rebalancing"
         eligible_ids = None
         buy_all, prefer_fewer, minimum_purchase, extra_error = False, False, .01, 0.
@@ -41,42 +42,43 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
         cap_scope = 'portfolio'
         labels = position_labels(valued.loc[~fixed_cash(valued)])
         identity = sha256(valued[[c for c in ('position_id', 'name', 'account', 'portfolio') if c in valued]].to_json().encode()).hexdigest()[:16]
-        limited = mode == MODES[2] and st.toggle("Limit buys to selected positions", help='Allow purchase suggestions only for selected holdings; other targets remain in the plan.', key="rebalance_limit_buys")
+        limited = mode == MODES[2] and st.toggle(tr("Limit buys to selected positions"), help=tr('Allow purchase suggestions only for selected holdings; other targets remain in the plan.'), key="rebalance_limit_buys")
         if limited:
-            eligible_ids = st.multiselect("Positions eligible for buying", list(labels), format_func=labels.get,
+            eligible_ids = st.multiselect(tr("Positions eligible for buying"), list(labels), format_func=labels.get,
                                           key=f"rebalance_buy_positions_{identity}",
-                                          help="Unselected positions keep their targets and receive no trades.")
-        st.markdown('**Purchase rules**')
+                                          help=tr("Unselected positions keep their targets and receive no trades."))
+        st.markdown(tr('**Purchase rules**'))
         if limited:
-            distribution = st.selectbox("Distribution", ["Rebalance selected positions", "Spread by target weights", "Optimize rebalancing"],
-                key="rebalance_distribution", help="Rebalance selected positions minimizes squared percentage-point gaps to exact targets. Spread by target weights divides the contribution proportionally. Optimize rebalancing minimizes deviation outside tolerance ranges.")
+            distribution = st.selectbox(tr("Distribution"), ["Rebalance selected positions", "Spread by target weights", "Optimize rebalancing"], format_func=option_labels(),
+                key="rebalance_distribution", help=tr("Rebalance selected positions minimizes squared percentage-point gaps to exact targets. Spread by target weights divides the contribution proportionally. Optimize rebalancing minimizes deviation outside tolerance ranges."))
             if distribution == "Rebalance selected positions":
-                buy_all = st.selectbox("Selection intent", ["Buy every selected position", "Allow skipping positions"], help='Choose how the selected positions participate in the contribution plan.',
+                buy_all = st.selectbox(tr("Selection intent"), ["Buy every selected position", "Allow skipping positions"], format_func=option_labels(), help=tr('Choose how the selected positions participate in the contribution plan.'),
                                        key="rebalance_buy_intent") == "Buy every selected position"
-                minimum_purchase = st.number_input(money_label("Minimum purchase"), help="Minimum size of each suggested purchase; this affects which plans are feasible.", min_value=.01, value=25., step=5.,
+                minimum_purchase = st.number_input(money_label(tr("Minimum purchase")), help=tr("Minimum size of each suggested purchase; this affects which plans are feasible."), min_value=.01, value=25., step=5.,
                                                     key="rebalance_minimum_purchase")
                 if buy_all:
-                    st.caption(f'Minimum contribution for this selection: {money(len(eligible_ids) * minimum_purchase)}')
+                    st.caption(format_message('Minimum contribution for this selection: {eligible_ids_count}',
+                        eligible_ids_count=money(len(eligible_ids) * minimum_purchase)))
                 else:
-                    prefer_fewer = st.toggle("Prefer fewer trades", key="rebalance_prefer_fewer",
-                        help="Choose the fewest trades within your allowed extra target error, while investing as much as possible.")
+                    prefer_fewer = st.toggle(tr("Prefer fewer trades"), key="rebalance_prefer_fewer",
+                        help=tr("Choose the fewest trades within your allowed extra target error, while investing as much as possible."))
                     if prefer_fewer:
-                        extra_error = st.number_input("Allowed extra target error (pp)", min_value=0., value=.1, step=.05,
-                            key="rebalance_extra_error", help="Additional RMS target gap compared with the best plan under your trade limit. Separate from tolerance ranges.")
+                        extra_error = st.number_input(tr("Allowed extra target error (pp)"), min_value=0., value=.1, step=.05,
+                            key="rebalance_extra_error", help=tr("Additional RMS target gap compared with the best plan under your trade limit. Separate from tolerance ranges."))
         spreading = distribution != "Optimize rebalancing"
         balancing = distribution == "Rebalance selected positions"
-        max_trades = int(st.number_input("Maximum trades", help='Upper limit on the number of suggested purchases.', min_value=1, max_value=max(1, len(valued)),
+        max_trades = int(st.number_input(tr("Maximum trades"), help=tr('Upper limit on the number of suggested purchases.'), min_value=1, max_value=max(1, len(valued)),
             value=min(4, max(1, len(valued))), step=1, key=f"rebalance_max_trades_{len(valued)}")) if mode == MODES[2] and (not spreading or prefer_fewer) else len(valued)
-        st.markdown('**Tolerances & caps**')
-        tolerance_type = st.selectbox("Tolerance type", ["Percentage points", "Relative to target"], key="rebalance_tolerance_type",
-            help="A 10% target with ±0.5 percentage points or 5% relative tolerance has a 9.5–10.5% range. Zero targets have a zero relative range.")
+        st.markdown(tr('**Tolerances & caps**'))
+        tolerance_type = st.selectbox(tr("Tolerance type"), ["Percentage points", "Relative to target"], format_func=option_labels(), key="rebalance_tolerance_type",
+            help=tr("A 10% target with ±0.5 percentage points or 5% relative tolerance has a 9.5–10.5% range. Zero targets have a zero relative range."))
         relative = tolerance_type == "Relative to target"
-        tolerance = st.number_input("Allowed deviation (% of target)" if relative else "Allowed deviation (pp)", help='Allowed distance from the target, using the unit shown in the label.',
+        tolerance = st.number_input(tr("Allowed deviation (% of target)") if relative else tr("Allowed deviation (pp)"), help=tr('Allowed distance from the target, using the unit shown in the label.'),
                                     min_value=0., max_value=100., value=5. if relative else .5, step=.1,
                                     key=f"rebalance_tolerance_{relative}")
-        if balancing and st.toggle("Limit allocations for this rebalance", help='Set temporary maximum allocations for this contribution plan.', key="rebalance_limit_allocations"):
+        if balancing and st.toggle(tr("Limit allocations for this rebalance"), help=tr('Set temporary maximum allocations for this contribution plan.'), key="rebalance_limit_allocations"):
             if scope:
-                cap_scope = st.selectbox('Cap denominator', ['portfolio', 'bucket'], help='Choose the total against which contribution caps are measured.', key='rebalance_cap_scope',
+                cap_scope = st.selectbox(tr('Cap denominator'), ['portfolio', 'bucket'], help=tr('Choose the total against which contribution caps are measured.'), key='rebalance_cap_scope',
                                          format_func=lambda v: '% of portfolio' if v == 'portfolio' else '% of category')
             active = valued.loc[valued.position_id.isin(eligible_ids)]
             cap_rows = active[["position_id", "target_allocation"]].copy().reset_index(drop=True)
@@ -87,16 +89,16 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
             cap_rows = persistent_editor(cap_rows.drop(columns="target_allocation"), hide_index=True, width="stretch", height='content',
                 disabled=["position_id", "Investment", "Target %"], key=f"rebalance_caps_{cap_key}",
                 column_config={"position_id": None,
-                    "Target %": st.column_config.NumberColumn(f"Target (% of {scope or 'portfolio'})", help='Desired position share within the planning scope shown in the label.', format="%.2f %%"),
-                    "Max allocation %": st.column_config.NumberColumn("Maximum allocation (%)", min_value=0., max_value=100., step=.1, format="%.2f %%",
-                        help="Blank means no cap. Uses final value including unallocated contribution. Limits are temporary and reset when the selection changes.")})
+                    "Target %": st.column_config.NumberColumn(format_message('Target (% of {scope})', scope=scope or tr('portfolio')), help=tr('Desired position share within the planning scope shown in the label.'), format="%.2f %%"),
+                    "Max allocation %": st.column_config.NumberColumn(tr("Maximum allocation (%)"), min_value=0., max_value=100., step=.1, format="%.2f %%",
+                        help=tr("Blank means no cap. Uses final value including unallocated contribution. Limits are temporary and reset when the selection changes."))})
             max_allocations = {row.position_id: float(row["Max allocation %"]) / 100 for _, row in cap_rows.iterrows()
                                if pd.notna(row["Max allocation %"])}
         st.caption(PLANNING_HELP)
     restriction_summary(no_new=no_new, caps=max_allocations, selected=None if eligible_ids is None else len(eligible_ids),
                         maximum=max_trades if mode == MODES[2] and (not spreading or prefer_fewer) else None)
     if valued.empty:
-        st.info('All positions have zero shares or this category has no positions. Disable target redistribution or add positions to allocate new money.')
+        st.info(tr('All positions have zero shares or this category has no positions. Disable target redistribution or add positions to allocate new money.'))
         return
     try:
         problem = prepare_rebalance(valued, tolerance=tolerance, tolerance_type="relative" if relative else "pp", target_scope=target_scope)
@@ -108,13 +110,13 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
     entered_caps = max_allocations.copy()
     if scope and cap_scope == 'portfolio' and max_allocations:
         if portfolio_value is None:
-            st.info('Whole-portfolio caps require complete portfolio valuation; select category-relative caps instead.')
+            st.info(tr('Whole-portfolio caps require complete portfolio valuation; select category-relative caps instead.'))
             return
         max_allocations = {key: min(1., cap * (portfolio_value + new_money) / (problem.total + new_money)) for key, cap in max_allocations.items()}
-    if st.button("Calculate plan", help='Calculate suggestions from the current inputs; no holdings are changed and no trades are placed.', type="primary", key="rebalance_calculate"):
+    if st.button(tr("Calculate plan"), help=tr('Calculate suggestions from the current inputs; no holdings are changed and no trades are placed.'), type="primary", key="rebalance_calculate"):
         st.session_state.pop("rebalance_result", None)
         try:
-            with st.spinner("Calculating your trade plan…"):
+            with st.spinner(tr("Calculating your trade plan…")):
                 if mode == MODES[0]:
                     plans = [minimum_trades(problem, no_new_positions=no_new,
                                             sell_allowed=np.zeros(len(problem.values), dtype=bool) if sell_protected else None)]
@@ -150,7 +152,7 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
         best_error = min(plan.target_rms for plan in plans if plan.unallocated_cash == least_cash)
         index = next(i for i, plan in enumerate(plans) if plan.unallocated_cash == least_cash and plan.target_rms <= best_error + extra_error + 1e-10)
     results = st.container()
-    with st.expander('Plan details'):
+    with st.expander(tr('Plan details')):
         if len(plans) > 1:
             frontier = pd.DataFrame({
                 "Trades": [plan.trade_count for plan in plans],
@@ -160,15 +162,15 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
                 "All in range after plan": [plan.within_bands for plan in plans],
             })
             show_table(frontier)
-            index = st.selectbox("Plan to inspect", list(range(len(plans))), help='Choose a calculated candidate plan to review.', index=index,
+            index = st.selectbox(tr("Plan to inspect"), list(range(len(plans))), help=tr('Choose a calculated candidate plan to review.'), index=index,
                                  format_func=lambda i: f"{plans[i].trade_count} trades · {money(plans[i].unallocated_cash)} unallocated",
                                  key=f"rebalance_plan_{fingerprint}")
         plan = plans[index]
-        st.metric("Deviation outside ranges", f"{plan.deviation_after:.3f} pp",
-                  help="Sum of the distances between projected position weights and their allowed ranges. Zero means all projected weights fall within range.")
+        st.metric(tr("Deviation outside ranges"), f"{plan.deviation_after:.3f} pp",
+                  help=tr("Sum of the distances between projected position weights and their allowed ranges. Zero means all projected weights fall within range."))
         if balancing:
-            st.metric("RMS target gap", f"{plan.target_rms:.3f} pp",
-                      help="Root mean squared percentage-point gap to targets. Lower is better; large gaps count more.")
+            st.metric(tr("RMS target gap"), f"{plan.target_rms:.3f} pp",
+                      help=tr("Root mean squared percentage-point gap to targets. Lower is better; large gaps count more."))
         positions = original.copy()
         positions['target_allocation'] = positions.position_id.map(valued.set_index('position_id').target_allocation).where(
             positions.position_id.isin(valued.position_id), 0.)
@@ -177,8 +179,8 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
             table[column] = positions.position_id.map(plan.table.set_index('position_id')[column]).to_numpy()
         if entered_caps:
             table['Max allocation %'] = positions.position_id.map(entered_caps).to_numpy() * 100
-        st.markdown('**Full allocation**')
-        st.caption(f'Percentages of {scope or "portfolio"}, including unallocated contribution. Targets use the current planning options.')
+        st.markdown(tr('**Full allocation**'))
+        st.caption(format_message('Percentages of {scope}, including unallocated contribution. Targets use the current planning options.', scope=scope or tr('portfolio')))
         show_table(table.sort_values('After', ascending=False, kind='stable'), scope=scope or 'portfolio',
                    cap_scope='category' if cap_scope == 'bucket' else 'portfolio')
     with results:
@@ -186,7 +188,7 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
         status = st.success if plan.within_bands else st.info
         status(planned_range_status(plan.within_bands))
         if plan.deviation_after > plan.deviation_before + 1e-5:
-            st.warning("This contribution increases deviation from the planning scope’s target ranges.")
+            st.warning(tr("This contribution increases deviation from the planning scope’s target ranges."))
         render_trades(table)
         if allocation is not None and portfolio_positions is not None:
             after = portfolio_positions.copy()

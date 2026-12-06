@@ -1,4 +1,5 @@
 """Exposure targets for source investments and subcategories in the same scope."""
+from portfolio_app.interface.shared.language import tr
 import pandas as pd
 import streamlit as st
 
@@ -17,10 +18,10 @@ def render_mixed_targets(directory, config, result, saved, revision, universe, *
     optional = [b.id for b in config.buckets if b.id not in internal and not config.flexible(b.id)
                 and sources.bucket_id.eq(b.id).any()]
     compatible = saved is not None and saved.weights == 'mixed' and saved.universe == universe
-    selected = st.multiselect('Categories with individual exposure targets', optional,
+    selected = st.multiselect(tr('Categories with individual exposure targets'), optional,
         default=[key for key in optional if key in saved.members] if compatible else [], format_func=labels.get,
         key=f'exposure_member_categories_{revision}_{universe}',
-        help='Optional for categories without subcategories. Direct investments beside subcategories always need targets. Flexible groups keep one combined target.')
+        help=tr('Optional for categories without subcategories. Direct investments beside subcategories always need targets. Flexible groups keep one combined target.'))
     if valid and compatible and set(selected) == set(saved.members).intersection(optional):
         return
     member_categories = internal | set(selected)
@@ -37,13 +38,13 @@ def render_mixed_targets(directory, config, result, saved, revision, universe, *
             'Target (%)': saved.members.get(row.bucket_id, {}).get(row.source_position_id, float('nan'))*100 if compatible else None})
     frame = pd.DataFrame(records).sort_values(['Within', 'Type', 'Name'], kind='stable').reset_index(drop=True)
     with st.form(f'exposure_mixed_form_{revision}_{universe}'):
-        multiple = st.number_input('Desired total exposure (× net equity)', min_value=0., value=saved.multiple if saved else None, step=.05)
+        multiple = st.number_input(tr('Desired total exposure (× net equity)'), min_value=0., value=saved.multiple if saved else None, step=.05, key=f'exposure_mixed_{revision}_{universe}' + '_multiple')
         edited = persistent_editor(frame, key=f'exposure_mixed_editor_{revision}_{universe}_{sorted(selected)}',
             hide_index=True, disabled=[column for column in frame if column != 'Target (%)'], width='stretch',
             column_config={'owner': None, 'category': None, 'position': None,
                 'Target (%)': st.column_config.NumberColumn(min_value=0., max_value=100.,
-                    help='Share of the parent’s desired exposure. Rows within each parent must total 100%.')})
-        save = st.form_submit_button('Save exposure targets', type='primary')
+                    help=tr('Share of the parent’s desired exposure. Rows within each parent must total 100%.'))})
+        save = st.form_submit_button(tr('Save exposure targets'), type='primary')
     if save:
         try:
             if multiple is None or edited['Target (%)'].isna().any():

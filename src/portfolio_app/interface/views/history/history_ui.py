@@ -1,4 +1,5 @@
 """Optional history editors; financial transformations live in pure modules."""
+from portfolio_app.interface.shared.language import column_labels, format_message, tr
 from portfolio_app.interface.shared.chart_hover import chart_hover, money_history_axes
 from dataclasses import asdict, replace
 from datetime import date
@@ -233,7 +234,7 @@ def _remove_transactions(directory, journal, revision, snapshot, book, row, key)
     from portfolio_app.ledger.history_commands import remove_transactions
     identities, selected_revision = st.session_state.get(key+'removal', ((), None))
     if selected_revision != revision:
-        st.warning('History changed. Return to the list and select the transactions again.')
+        st.warning(tr('History changed. Return to the list and select the transactions again.'))
         return
     from portfolio_app.ledger.security_history import current_records
     candidates, frames = [], []
@@ -248,14 +249,14 @@ def _remove_transactions(directory, journal, revision, snapshot, book, row, key)
     if not candidates:
         raise DataError('Choose current transactions to remove.')
     subject = 'transaction' if len(identities) == 1 else 'transactions'
-    st.markdown(f'**Remove {len(identities)} {subject}?**')
+    st.markdown(format_message('**Remove {identities_count} {subject}?**', identities_count=len(identities), subject=subject))
     st.dataframe(pd.concat(frames, ignore_index=True).fillna('—'), hide_index=True, width='stretch')
     from portfolio_app.ledger.history_commands import changed_positions
     if not changed_positions(journal, candidates):
-        st.caption('These entries are not applied. Your portfolio balances stay unchanged.')
+        st.caption(tr('These entries are not applied. Your portfolio balances stay unchanged.'))
         with st.container(horizontal=True):
-            st.button('Keep transactions', key=key+'keep_pending', on_click=_history_action, args=(key, 'list'))
-            remove = st.button('Remove transactions', key=key+'remove_pending')
+            st.button(tr('Keep transactions'), key=key+'keep_pending', on_click=_history_action, args=(key, 'list'))
+            remove = st.button(tr('Remove transactions'), key=key+'remove_pending')
         if remove:
             save_history(directory, candidates[0], other_changes=tuple(candidates[1:]),
                 expected_journal_revision=revision, expected_holdings_revision=snapshot.revision, activate=True)
@@ -272,7 +273,7 @@ def _remove_transactions(directory, journal, revision, snapshot, book, row, key)
 def render_position_history(directory, row):
     """Transactions can be entered before a starting balance or reconstruction is known."""
     if row.get('instrument_type') == 'cash':
-        st.caption('Cash history is available in Accounts & futures.')
+        st.caption(tr('Cash history is available in Accounts & futures.'))
         return
     try:
         journal, revision = load_journal(directory)
@@ -294,7 +295,7 @@ def render_position_history(directory, row):
                  ('list', 'opening', 'add', 'trade', 'import_pdf', 'edit', 'remove', 'replace', 'fix', 'review')}
         with slots.get(screen, slots['list']).container(key=key+'screen_'+screen):
             if screen != 'list':
-                st.button('Back to transactions', icon=':material/arrow_back:', key=key+'back',
+                st.button(tr('Back to transactions'), icon=':material/arrow_back:', key=key+'back',
                     on_click=_history_action, args=(key, 'list'))
             if screen == 'opening':
                 _opening_form(directory, journal, revision, snapshot, book, row, key)
@@ -323,10 +324,10 @@ def render_position_history(directory, row):
                           if row.position_id in affected_positions(owner, e)}
                 records = [e for owner in journal.securities for e in current_records(owner) if e.id in owners]
                 with st.container(horizontal=True):
-                    st.button('Add buy', icon=':material/add:', key=key+'buy', on_click=_history_action, args=(key,'buy'))
-                    st.button('Add sell', icon=':material/remove:', key=key+'sell', on_click=_history_action, args=(key,'sell'))
-                    st.button('Import PDFs', key=key+'import_pdf', on_click=_history_action, args=(key,'import_pdf'))
-                    st.button('Other transaction', key=key+'add', on_click=_history_action, args=(key,'add'))
+                    st.button(tr('Add buy'), icon=':material/add:', key=key+'buy', on_click=_history_action, args=(key,'buy'))
+                    st.button(tr('Add sell'), icon=':material/remove:', key=key+'sell', on_click=_history_action, args=(key,'sell'))
+                    st.button(tr('Import PDFs'), key=key+'import_pdf', on_click=_history_action, args=(key,'import_pdf'))
+                    st.button(tr('Other transaction'), key=key+'add', on_click=_history_action, args=(key,'add'))
                 if records:
                     from portfolio_app.interface.views.history.transaction_list_ui import render_transaction_list
                     def edit(identity):
@@ -342,7 +343,7 @@ def render_position_history(directory, row):
                     render_transaction_list(records, frame, key=key+'transactions_'+str(revision),
                         revision=revision, on_edit=edit, on_remove=lambda ids: _request_removal(key, ids, revision))
                 if records:
-                    section = st.expander('Transaction details', key=key+'details_open', on_change='rerun')
+                    section = st.expander(tr('Transaction details'), key=key+'details_open', on_change='rerun')
                     if section.open:
                         details = pd.DataFrame([dict(Date=e.date, Note=e.note, Source=_source_label(e.source),
                             Estimated=e.estimated or e.valuation_quality == 'estimated' or any(p.get('quality') == 'estimated' for p in e.costs),
@@ -355,11 +356,11 @@ def render_position_history(directory, row):
                             details.insert(3, 'CSV reference', references)
                         section.dataframe(details, hide_index=True, width='stretch')
                 else:
-                    st.caption('No transactions yet.')
+                    st.caption(tr('No transactions yet.'))
                 if any(e.id not in owners[e.id].active_ids for e in records):
-                    st.caption('Saved transactions do not change your holding until you review and apply them.')
-                with st.expander('Add earlier history', expanded=any(e.id not in owners[e.id].active_ids for e in records)):
-                    st.button('Enter earlier transactions', key=key+'earlier', on_click=_history_action, args=(key,'add'))
+                    st.caption(tr('Saved transactions do not change your holding until you review and apply them.'))
+                with st.expander(tr('Add earlier history'), expanded=any(e.id not in owners[e.id].active_ids for e in records)):
+                    st.button(tr('Enter earlier transactions'), key=key+'earlier', on_click=_history_action, args=(key,'add'))
                     if records:
                         def review():
                             owner = book.position_id if _visible_records(book) else owners[records[0].id].position_id
@@ -368,38 +369,38 @@ def render_position_history(directory, row):
                                 from portfolio_app.interface.views.positions.position_ui import request_position
                                 request_position(owner, local=False)
                                 st.session_state[f'position_edit_detail_view_{owner}'] = 'Transactions'
-                        st.button('Review against portfolio', type='secondary', key=key+'review_list', on_click=review)
-                    st.button('Add starting balance', type='tertiary', key=key+'starting',
-                        help='Optional: the holding before the transactions you have records for.', on_click=_history_action, args=(key,'opening'))
+                        st.button(tr('Review against portfolio'), type='secondary', key=key+'review_list', on_click=review)
+                    st.button(tr('Add starting balance'), type='tertiary', key=key+'starting',
+                        help=tr('Optional: the holding before the transactions you have records for.'), on_click=_history_action, args=(key,'opening'))
                     if book.active and records:
-                        st.button('Replace balance', type='tertiary', key=key+'replace', on_click=_history_action, args=(key,'replace'))
+                        st.button(tr('Replace balance'), type='tertiary', key=key+'replace', on_click=_history_action, args=(key,'replace'))
     except (DataError, ValueError, OSError) as exc:
         _show_error(exc)
 
 
 def _review_history(directory, journal, revision, snapshot, book, row, key):
-    st.markdown('**Review against portfolio**')
+    st.markdown(tr('**Review against portfolio**'))
     records = _visible_records(book)
     by_id = {e.id:e for e in records}
     superseded = {e.replaces for e in records if e.replaces}
     review = st.container()
-    with st.expander('Review options'):
+    with st.expander(tr('Review options')):
         labels = {identity: f'{number}. {_event_label(event)}' for number, (identity, event) in enumerate(by_id.items(), 1)}
-        chosen = st.multiselect('Included transactions', list(by_id), default=[i for i in by_id if i not in superseded],
+        chosen = st.multiselect(tr('Included transactions'), list(by_id), default=[i for i in by_id if i not in superseded],
             format_func=labels.get, key=key+'included_'+str(revision))
-        st.button('Add starting balance', type='tertiary', key=key+'review_start',
-            help='Use this if you already held shares before your first recorded transaction.',
+        st.button(tr('Add starting balance'), type='tertiary', key=key+'review_start',
+            help=tr('Use this if you already held shares before your first recorded transaction.'),
             on_click=_history_action, args=(key,'opening'))
         if journal.accounts:
             names = {'':'Do not change cash balances', **{a.id:a.name for a in journal.accounts}}
-            account = st.selectbox('Linked cash account', list(names), index=list(names).index(book.account_id),
+            account = st.selectbox(tr('Linked cash account'), list(names), index=list(names).index(book.account_id),
                 format_func=names.get, disabled=book.active, key=key+'review_account',
-                help='Link only when these payments should update this account. Payments already covered by its starting balance are not posted again.')
+                help=tr('Link only when these payments should update this account. Payments already covered by its starting balance are not posted again.'))
             book = replace(book, account_id=account)
     with review:
         openings = [by_id[i] for i in chosen if by_id[i].kind in ('opening', 'checkpoint')]
         if not openings or all(e.source == 'confirmed_zero_start' for e in openings):
-            st.caption('Starts at zero', help='Already owned shares? Add a starting balance in Review options.')
+            st.caption(tr('Starts at zero'), help=tr('Already owned shares? Add a starting balance in Review options.'))
         else:
             st.caption('Starting balance: '+_event_label(max(openings, key=lambda e: (e.date,e.sequence))))
         if chosen:
@@ -408,10 +409,10 @@ def _review_history(directory, journal, revision, snapshot, book, row, key):
                 _activation(directory, journal, revision, snapshot, candidate, row, key+'fix_', resolution='accept', show_review=True)
             except (DataError, ValueError) as exc:
                 st.warning(str(exc))
-                st.button('Keep portfolio unchanged', key=key+'keep', on_click=_history_action, args=(key,'list'))
+                st.button(tr('Keep portfolio unchanged'), key=key+'keep', on_click=_history_action, args=(key,'list'))
         else:
-            st.caption('Select transactions in Review options to compare them with your portfolio.')
-    panel = st.expander('Edit transactions, starting lots and fees', key=key+'advanced', on_change='rerun')
+            st.caption(tr('Select transactions in Review options to compare them with your portfolio.'))
+    panel = st.expander(tr('Edit transactions, starting lots and fees'), key=key+'advanced', on_change='rerun')
     if panel.open:
         with panel:
             _fix_history(directory, journal, revision, snapshot, book, row, key+'advanced_')
@@ -468,28 +469,28 @@ def _retain_opening_costs(fields, defaults):
 
 
 def _opening_form(directory, journal, revision, snapshot, book, row, key):
-    st.markdown('**Add starting balance**')
-    st.caption('Optional: what you held at the end of this date, before your recorded transactions.')
+    st.markdown(tr('**Add starting balance**'))
+    st.caption(tr('Optional: what you held at the end of this date, before your recorded transactions.'))
     key += 'opening_'
     defaults = opening_defaults(journal, book, snapshot.holdings)
     left, right = st.columns(2)
-    stamp = left.date_input('Balance date', max_value=date.today(), key=key+'date')
-    quantity = right.text_input('Units held', value=str(defaults['quantity']), key=key+'quantity')
+    stamp = left.date_input(tr('Balance date'), max_value=date.today(), key=key+'date')
+    quantity = right.text_input(tr('Units held'), value=str(defaults['quantity']), key=key+'quantity')
     left, right = st.columns([3,1])
     total = defaults['amount']
-    cost = left.text_input('Total acquisition cost', value=str(total) if total is not None else '',
-        help='What you paid for this holding, including purchase fees. Leave blank if unknown.', key=key+'cost')
-    currency = right.text_input('Currency', value=defaults['currency'], key=key+'currency').upper()
+    cost = left.text_input(tr('Total acquisition cost'), value=str(total) if total is not None else '',
+        help=tr('What you paid for this holding, including purchase fees. Leave blank if unknown.'), key=key+'cost')
+    currency = right.text_input(tr('Currency'), value=defaults['currency'], key=key+'currency').upper()
     if not book.active and journal.accounts:
         names = {'':'Cash not tracked', **{a.id:a.name for a in journal.accounts}}
-        account = st.selectbox('Cash account', list(names), index=list(names).index(book.account_id), format_func=names.get, key=key+'account')
+        account = st.selectbox(tr('Cash account'), list(names), index=list(names).index(book.account_id), format_func=names.get, key=key+'account')
         book = replace(book, account_id=account)
     try:
         fields = dict(kind='opening', date=stamp.isoformat(), quantity=_decimal(quantity), amount=_decimal(cost, optional=True), currency=currency)
         _retain_opening_costs(fields, defaults)
         event = SecurityEvent(_record_id(key+str(revision), fields), **fields)
         candidate = append_evidence(book, (event,))
-        st.button('Save starting balance', key=key+'evidence', on_click=_save_evidence,
+        st.button(tr('Save starting balance'), key=key+'evidence', on_click=_save_evidence,
             args=(directory, candidate, revision, snapshot.revision), kwargs={'screen':'list'})
     except (DataError, ValueError) as exc:
         st.caption(str(exc))
@@ -523,10 +524,10 @@ def _holding_choices(snapshot, book):
 
 def _fix_history(directory, journal, revision, snapshot, book, row, key):
     account_names = {'': 'Position only / cash not tracked', **{a.id: a.name for a in journal.accounts}}
-    account = st.selectbox('Cash account', list(account_names), index=list(account_names).index(book.account_id),
+    account = st.selectbox(tr('Cash account'), list(account_names), index=list(account_names).index(book.account_id),
         format_func=account_names.get, disabled=book.active, key=key+'account')
     book = replace(book, account_id=account)
-    st.caption('Use selects the reconstruction to activate. Saving evidence alone leaves balances unchanged.')
+    st.caption(tr('Use selects the reconstruction to activate. Saving evidence alone leaves balances unchanged.'))
     rows = _event_rows(book)
     defaults = None
     if not rows:
@@ -542,28 +543,28 @@ def _fix_history(directory, journal, revision, snapshot, book, row, key):
     edited = st.data_editor(pd.DataFrame(rows), num_rows='dynamic', hide_index=True,
         key=key+'evidence_'+str(revision), column_config={
             'record': None, 'Kind': st.column_config.SelectboxColumn(options=['opening','buy','sell','distribution','split','transfer','transfer_in','transfer_out','fee','tax','cost','note','swap','reward','asset_fee','inventory_in','inventory_out','checkpoint']),
-            'Date': st.column_config.TextColumn(help='YYYY-MM-DD; blank evidence is retained but cannot be activated.'),
-            'Gross': st.column_config.TextColumn(help='Opening/remaining total cost, or gross trade/income amount before fees.'),
-            'Quantity': st.column_config.TextColumn(help='Units; for a split, new units per old unit.'),
-            'Fees': st.column_config.TextColumn(help='Enter 0 for no fee; a blank amount is unknown.'),
-            'Charges_known': st.column_config.CheckboxColumn('Fees confirmed', help='All fees for this transaction are entered, including an explicit zero if there were none.'),
-            'Destination': st.column_config.SelectboxColumn('Destination holding', options=list(destination_ids))})
-    with st.expander('Starting lots, fees and taxes'):
-        st.caption('Opening lots are optional. Supply actual lot costs and ordering for FIFO after partial sales. Separate fees and taxes can also be entered as dated fee/tax rows.')
-        opening_id = st.selectbox('Opening record', ['']+[e.id for e in book.records if e.kind == 'opening'],
+            'Date': st.column_config.TextColumn(help=tr('YYYY-MM-DD; blank evidence is retained but cannot be activated.')),
+            'Gross': st.column_config.TextColumn(help=tr('Opening/remaining total cost, or gross trade/income amount before fees.')),
+            'Quantity': st.column_config.TextColumn(help=tr('Units; for a split, new units per old unit.')),
+            'Fees': st.column_config.TextColumn(help=tr('Enter 0 for no fee; a blank amount is unknown.')),
+            'Charges_known': st.column_config.CheckboxColumn(tr('Fees confirmed'), help=tr('All fees for this transaction are entered, including an explicit zero if there were none.')),
+            'Destination': st.column_config.SelectboxColumn(tr('Destination holding'), options=list(destination_ids))})
+    with st.expander(tr('Starting lots, fees and taxes')):
+        st.caption(tr('Opening lots are optional. Supply actual lot costs and ordering for FIFO after partial sales. Separate fees and taxes can also be entered as dated fee/tax rows.'))
+        opening_id = st.selectbox(tr('Opening record'), ['']+[e.id for e in book.records if e.kind == 'opening'],
             format_func=lambda x: 'Save the opening evidence first' if not x else next(e.date or 'Undated opening' for e in book.records if e.id == x), key=key+'lot_open')
         existing = next((e for e in book.records if e.id == opening_id), None)
         lot_rows = [dict(Date=l.date, Quantity=str(l.quantity), Cost=l.costs[0]['amount'] if l.costs else '',
             Currency=l.costs[0]['currency'] if l.costs else '') for l in existing.lots] if existing else []
-        lot_table = st.data_editor(pd.DataFrame(lot_rows, columns=['Date','Quantity','Cost','Currency']),
+        lot_table = st.data_editor(pd.DataFrame(lot_rows, columns=['Date','Quantity','Cost','Currency']), column_config=column_labels('Date','Quantity','Cost','Currency'),
             num_rows='dynamic', key=key+'lots_'+str(revision), hide_index=True)
-        charge_id = st.selectbox('Fees and taxes for transaction', ['']+[e.id for e in book.records],
+        charge_id = st.selectbox(tr('Fees and taxes for transaction'), ['']+[e.id for e in book.records],
             format_func=lambda x: 'Choose a saved record' if not x else next((e.date or 'Undated')+' · '+e.kind for e in book.records if e.id == x), key=key+'charges_record')
         charged = next((e for e in book.records if e.id == charge_id), None)
         charge_table = st.data_editor(pd.DataFrame([dict(Amount='' if c.amount is None else str(c.amount), Currency=c.currency,
             Date=c.date, Kind=c.kind, External=c.external) for c in charged.charges] if charged else [],
             columns=['Amount','Currency','Date','Kind','External']), num_rows='dynamic', hide_index=True, key=key+'charges_'+str(revision),
-            column_config={'Kind':st.column_config.SelectboxColumn(options=['fee','tax']), 'External':st.column_config.CheckboxColumn()})
+            column_config={**column_labels('Amount', 'Currency', 'Date', 'External'), 'Kind':st.column_config.SelectboxColumn(tr('Kind'), options=['fee','tax']), 'External':st.column_config.CheckboxColumn()})
     try:
         selected, additions = [], []
         known = {e.id: e for e in book.records}
@@ -612,13 +613,13 @@ def _fix_history(directory, journal, revision, snapshot, book, row, key):
             if bool(record.get('Use')):
                 selected.append(candidate.id)
         candidate = append_evidence(book, additions)
-        st.button('Save evidence', key=key+'save_evidence', on_click=_save_evidence,
+        st.button(tr('Save evidence'), key=key+'save_evidence', on_click=_save_evidence,
             args=(directory, candidate, revision, snapshot.revision))
         candidate = replace(candidate, active_ids=tuple(selected) + tuple(e.id for e in book.records if e.kind == 'void' and e.id in book.active_ids))
         if selected:
             _activation(directory, journal, revision, snapshot, candidate, row, key+'fix_', resolution='accept')
         if book.records:
-            with st.expander('Retained evidence'):
+            with st.expander(tr('Retained evidence')):
                 st.dataframe(pd.DataFrame([dict(Date=e.date, Kind=e.kind, Quantity=str(e.quantity), Source=_source_label(e.source),
                     Status='Active' if e.id in book.active_ids else 'Evidence', Note=e.note) for e in book.records]), hide_index=True)
         if row.get('purchase_history'):
@@ -632,8 +633,8 @@ def _fix_history(directory, journal, revision, snapshot, book, row, key):
 def _legacy_evidence(directory, journal, revision, snapshot, book, row, key):
     from portfolio_app.portfolio.purchases import read_purchase_history
     batches = read_purchase_history(row['purchase_history'])
-    index = st.selectbox('Saved batch to review', range(len(batches)), format_func=lambda i: f'Batch {i+1} · {batches[i]["mode"]}', key=key+'legacy_batch')
-    if st.button('Copy batch to evidence', key=key+'legacy_copy'):
+    index = st.selectbox(tr('Saved batch to review'), range(len(batches)), format_func=lambda i: f'Batch {i+1} · {batches[i]["mode"]}', key=key+'legacy_batch')
+    if st.button(tr('Copy batch to evidence'), key=key+'legacy_copy'):
         batch = batches[index]
         additions = []
         for number, purchase in enumerate(batch['purchases']):
@@ -657,7 +658,7 @@ def _activation(directory, journal, revision, snapshot, candidate, row, key, *, 
     signature = sha256(json.dumps([asdict(candidate), *[asdict(b) for b in other_changes]], default=str, sort_keys=True).encode()).hexdigest()
     reviewed = (signature, revision, snapshot.revision, observation_revision, target)
     displayed = st.session_state.get(key+'reviewed')
-    if show_review or (review_container or st).button('Review history', key=key+'review'):
+    if show_review or (review_container or st).button(tr('Review history'), key=key+'review'):
         st.session_state[key+'reviewed'] = reviewed
     if st.session_state.get(key+'reviewed') != reviewed:
         return
@@ -700,7 +701,7 @@ def _activation(directory, journal, revision, snapshot, candidate, row, key, *, 
     def apply(excluded):
         # Streamlit delivers the click on a rerun that can see newer files.
         if displayed != reviewed:
-            st.warning('The comparison changed. Review the updated balances before applying.')
+            st.warning(tr('The comparison changed. Review the updated balances before applying.'))
             return
         selected = chosen(excluded)
         save_history(directory, selected[0], expected_journal_revision=revision, expected_holdings_revision=snapshot.revision,
@@ -723,7 +724,7 @@ def _activation(directory, journal, revision, snapshot, candidate, row, key, *, 
         remaining_lots = {lot.id for lot in state.lots}
         missing_fees = any(e.id in remaining_lots and e.kind == 'buy' and not e.charges_known for e in selected_events(candidate))
         reason = ('Purchase fees unconfirmed' if missing_fees else resolve_cost(list(state.costs), comparison['currency'], historical).note)
-        st.caption('Cost unavailable', help=reason)
+        st.caption(tr('Cost unavailable'), help=reason)
         _complete_cost_fx(directory, state.costs, comparison['currency'], historical, key)
 
 
@@ -736,15 +737,15 @@ def _complete_fees(directory, journal, revision, snapshot, candidate, key):
                and (not e.charges or (len(e.charges) == 1 and e.charges[0].kind == 'fee'))]
     if not missing:
         return
-    with st.expander('Complete transaction fees', expanded=True):
-        event_id = st.selectbox('Transaction with unconfirmed fees', [e.id for e in missing],
+    with st.expander(tr('Complete transaction fees'), expanded=True):
+        event_id = st.selectbox(tr('Transaction with unconfirmed fees'), [e.id for e in missing],
             format_func=lambda i: _event_label(next(e for e in missing if e.id == i)), key=key+'fee_record')
         event = next(e for e in missing if e.id == event_id)
         previous = event.charges[0] if event.charges else None
         currency = previous.currency if previous else event.currency
         amount = st.text_input('Fees ('+currency+')', value=str(previous.amount) if previous and previous.amount is not None else '',
-            placeholder='0 if none; blank if unknown', key=key+'fee_amount_'+event_id)
-        if st.button('Save fees', key=key+'save_fees', disabled=not amount.strip()):
+            placeholder=tr('0 if none; blank if unknown'), key=key+'fee_amount_'+event_id)
+        if st.button(tr('Save fees'), key=key+'save_fees', disabled=not amount.strip()):
             fee = replace(previous, amount=_decimal(amount)) if previous else Charge(_decimal(amount), currency)
             fields = dict(charges=(fee,), charges_known=True, replaces=event.id)
             corrected = replace(event, id=_record_id(event.id, fields), **fields)
@@ -761,11 +762,11 @@ def _complete_cost_fx(directory, costs, target, historical, key):
         and historical.get(p['currency'], target, p['date']).rate is None})
     if not missing:
         return
-    with st.expander('Complete exchange rates', expanded=True):
+    with st.expander(tr('Complete exchange rates'), expanded=True):
         for currency, stamp in missing:
             suffix = currency+stamp
-            value = st.text_input(f'{stamp} · {target} per 1 {currency}', key=key+'fx_'+suffix)
-            if st.button('Save exchange rate', key=key+'save_fx_'+suffix, disabled=not value.strip()):
+            value = st.text_input(format_message('{stamp} · {target} per 1 {currency}', stamp=stamp, target=target, currency=currency), key=key+'fx_'+suffix)
+            if st.button(tr('Save exchange rate'), key=key+'save_fx_'+suffix, disabled=not value.strip()):
                 store, revision = load_observations(directory)
                 observation = Observation(uuid4().hex, 'fx', currency+'/'+target, stamp, _decimal(value), currency, target)
                 save_observations(directory, add_observation(store, observation), revision)
@@ -779,9 +780,9 @@ def _charge_label(label, currency_key, default_currency, trade_currency):
 
 def _add_transaction(directory, journal, revision, snapshot, book, key):
     key += 'new_'
-    st.markdown('**Add transaction**')
+    st.markdown(tr('**Add transaction**'))
     left, right = st.columns(2)
-    kind = left.selectbox('Transaction', ['buy','sell','distribution','fee','tax','split','transfer','transfer_in','transfer_out','swap','reward','asset_fee'],
+    kind = left.selectbox(tr('Transaction'), ['buy','sell','distribution','fee','tax','split','transfer','transfer_in','transfer_out','swap','reward','asset_fee'],
         format_func=_KIND_LABELS.get, key=key+'kind')
     from portfolio_app.interface.views.history.transaction_fields_ui import KINDS as NONCASH_KINDS, render_noncash_form
     if kind in NONCASH_KINDS:
@@ -790,36 +791,36 @@ def _add_transaction(directory, journal, revision, snapshot, book, key):
         render_noncash_form(directory, journal, revision, snapshot, book, event, key, editing=False,
                             return_key=_key(directory, book.position_id))
         return
-    stamp = right.date_input('Transaction date', max_value=date.today(), key=key+'date')
+    stamp = right.date_input(tr('Transaction date'), max_value=date.today(), key=key+'date')
     left, right = st.columns([3,1])
-    quantity = left.text_input('Quantity' if kind != 'split' else 'New units per old unit',
+    quantity = left.text_input(tr('Quantity') if kind != 'split' else tr('New units per old unit'),
         value='0' if kind in ('distribution','fee','tax') else '', key=key+'quantity')
-    currency = right.text_input('Currency', value='EUR', key=key+'currency').upper()
+    currency = right.text_input(tr('Currency'), value='EUR', key=key+'currency').upper()
     left, right = st.columns(2)
     total_label = 'Total paid (including fees)' if kind == 'buy' else 'Total received (after fees)'
-    amount_mode = left.selectbox('Amount entry', ['Unit price','Trade value (excluding fees)',total_label], key=key+'amount_mode') if kind in ('buy','sell') else 'Amount'
+    amount_mode = left.selectbox(tr('Amount entry'), ['Unit price','Trade value (excluding fees)',total_label], key=key+'amount_mode') if kind in ('buy','sell') else 'Amount'
     amount = right.text_input(amount_mode, key=key+'amount') if kind != 'split' else ''
     fee_label = _charge_label('Fees', key+'fee_currency', '', currency)
-    fee = st.text_input(fee_label, placeholder='0 if none; blank if unknown',
-        help='Enter the total transaction fees. For a total paid or received, these fees are already included and will not be counted twice. In the transaction currency unless specified below.', key=key+'fee')
-    with st.expander('Different fee currency or settlement date'):
+    fee = st.text_input(fee_label, placeholder=tr('0 if none; blank if unknown'),
+        help=tr('Enter the total transaction fees. For a total paid or received, these fees are already included and will not be counted twice. In the transaction currency unless specified below.'), key=key+'fee')
+    with st.expander(tr('Different fee currency or settlement date')):
         left, right = st.columns(2)
-        fee_currency = left.text_input('Fee currency', placeholder='Transaction currency',
-            help='Leave empty to use the transaction currency.', key=key+'fee_currency').strip().upper() or currency
-        fee_date = right.date_input('Fee date', value=None, max_value=date.today(), key=key+'fee_date',
-            help='Leave empty to use the transaction date.')
-        external = st.checkbox('Fee paid outside the linked cash account', key=key+'external') if book.account_id else False
-        deferred = st.checkbox('Cash settles later', key=key+'deferred') if book.account_id and kind in ('buy','sell') else False
-        settlement = st.date_input('Cash settlement date', min_value=stamp, key=key+'settlement') if deferred else None
-    with st.expander('Fees paid in units'):
+        fee_currency = left.text_input(tr('Fee currency'), placeholder=tr('Transaction currency'),
+            help=tr('Leave empty to use the transaction currency.'), key=key+'fee_currency').strip().upper() or currency
+        fee_date = right.date_input(tr('Fee date'), value=None, max_value=date.today(), key=key+'fee_date',
+            help=tr('Leave empty to use the transaction date.'))
+        external = st.checkbox(tr('Fee paid outside the linked cash account'), key=key+'external') if book.account_id else False
+        deferred = st.checkbox(tr('Cash settles later'), key=key+'deferred') if book.account_id and kind in ('buy','sell') else False
+        settlement = st.date_input(tr('Cash settlement date'), min_value=stamp, key=key+'settlement') if deferred else None
+    with st.expander(tr('Fees paid in units')):
         from portfolio_app.interface.views.history.transaction_fields_ui import asset_fee_fields, parse_asset_fees
         asset_charges = asset_fee_fields(SecurityEvent('draft', kind, stamp.isoformat()), snapshot, key)
-    with st.expander('Transaction details'):
-        estimated = st.checkbox('Estimated amounts', key=key+'estimated')
+    with st.expander(tr('Transaction details')):
+        estimated = st.checkbox(tr('Estimated amounts'), key=key+'estimated')
         from portfolio_app.interface.views.history.transaction_fields_ui import order_input, parse_order, transaction_actions
         sequence = order_input(max([e.sequence for b in journal.securities for e in b.records]+[0])+1, key+'sequence')
     destinations = _holding_choices(snapshot, book)
-    destination = st.selectbox('Destination holding', list(destinations), format_func=destinations.get,
+    destination = st.selectbox(tr('Destination holding'), list(destinations), format_func=destinations.get,
         key=key+'destination') if kind == 'transfer' else ''
     feedback = st.empty()
     save = transaction_actions('Save transaction', key, _key(directory, book.position_id), revision,
@@ -854,24 +855,24 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
     from portfolio_app.ledger.history_commands import correct_transaction
     records = _visible_records(book)
     if not records:
-        st.caption('No transactions to edit.')
+        st.caption(tr('No transactions to edit.'))
         return
-    st.markdown('**Edit transaction**')
+    st.markdown(tr('**Edit transaction**'))
     by_id = {e.id:e for e in records}
     identity = st.session_state.get(key+'edit_record')
     if identity not in by_id:
-        st.caption('Return to transactions and choose the entry to edit.')
+        st.caption(tr('Return to transactions and choose the entry to edit.'))
         return
     event = by_id[identity]
     owner = history_holding(snapshot.holdings, book.position_id)
     st.caption(f'{holding_label(owner)} · {_event_label(event)}')
     if event.kind in ('buy', 'sell'):
-        with st.popover('Wrong holding or account?'):
-            st.write('Before removal, note the saved trade date, quantity, price or trade value, currency and charges. '
-                     'Re-enter them in the intended holding after removal.')
-            st.write('To preserve a separate settlement date or same-day order, choose **Other transaction** in that '
-                     'holding. Set **Cash settles later** or **Order within date** as needed, then save and review.')
-            st.button('Review removal', key=key+'review_record_removal', on_click=_request_removal,
+        with st.popover(tr('Wrong holding or account?')):
+            st.write(tr('Before removal, note the saved trade date, quantity, price or trade value, currency and charges. '
+                     'Re-enter them in the intended holding after removal.'))
+            st.write(tr('To preserve a separate settlement date or same-day order, choose **Other transaction** in that '
+                     'holding. Set **Cash settles later** or **Order within date** as needed, then save and review.'))
+            st.button(tr('Review removal'), key=key+'review_record_removal', on_click=_request_removal,
                       args=(key, (identity,), revision))
     from portfolio_app.interface.views.history.transaction_fields_ui import KINDS as NONCASH_KINDS, render_noncash_form
     if event.kind in NONCASH_KINDS:
@@ -880,14 +881,14 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
         return
     key += 'edit_'+identity+'_'
     left, right = st.columns(2)
-    stamp = left.date_input('Transaction date', value=date.fromisoformat(event.date) if event.date else None,
+    stamp = left.date_input(tr('Transaction date'), value=date.fromisoformat(event.date) if event.date else None,
         max_value=date.today(), key=key+'date')
-    quantity = right.text_input('New units per old unit' if event.kind == 'split' else 'Quantity',
+    quantity = right.text_input(tr('New units per old unit') if event.kind == 'split' else tr('Quantity'),
         value=str(event.quantity), key=key+'quantity')
     left, right = st.columns([3,1])
     modes = ['Unit price','Trade value (excluding fees)'] if event.kind in ('buy','sell') else ['Total acquisition cost' if event.kind in ('opening','cost') else 'Amount']
-    mode = left.selectbox('Amount entry', modes, index=0 if event.price is not None else 1, key=key+'mode') if len(modes) > 1 else modes[0]
-    currency = right.text_input('Currency', value=event.currency, key=key+'currency').upper()
+    mode = left.selectbox(tr('Amount entry'), modes, index=0 if event.price is not None else 1, key=key+'mode') if len(modes) > 1 else modes[0]
+    currency = right.text_input(tr('Currency'), value=event.currency, key=key+'currency').upper()
     original_value = event.price if mode == 'Unit price' else event.gross
     amount = (st if len(modes) > 1 else left).text_input(mode, value=str(original_value) if original_value is not None else '', key=key+'amount_'+mode) if event.kind != 'split' else ''
     fees = []
@@ -898,23 +899,23 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
         currency_key = key+'fee_currency_'+suffix
         label = 'Fees' if len(charges) == 1 and charge.kind == 'fee' else f'{charge.kind.title()} {index+1}'
         fee = st.text_input(_charge_label(label, currency_key, charge.currency, currency),
-            value=str(charge.amount) if charge.amount is not None else '', placeholder='0 if none; blank if unknown', key=key+'fee_'+suffix)
-        with st.expander('Fee currency and date' if len(charges) == 1 else f'{charge.kind.title()} {index+1} details'):
+            value=str(charge.amount) if charge.amount is not None else '', placeholder=tr('0 if none; blank if unknown'), key=key+'fee_'+suffix)
+        with st.expander(tr('Fee currency and date') if len(charges) == 1 else f'{charge.kind.title()} {index+1} details'):
             left, right = st.columns(2)
-            fee_currency = left.text_input('Fee currency', value=charge.currency, key=currency_key).upper()
-            fee_date = right.date_input('Fee date', value=date.fromisoformat(charge.date) if charge.date else None,
+            fee_currency = left.text_input(tr('Fee currency'), value=charge.currency, key=currency_key).upper()
+            fee_date = right.date_input(tr('Fee date'), value=date.fromisoformat(charge.date) if charge.date else None,
                 max_value=date.today(), key=key+'fee_date_'+suffix,
-                help='Leave empty to use the transaction date.')
-            external = st.checkbox('Fee paid outside the linked cash account', value=charge.external, key=key+'external_'+suffix) if book.account_id or charge.external else False
+                help=tr('Leave empty to use the transaction date.'))
+            external = st.checkbox(tr('Fee paid outside the linked cash account'), value=charge.external, key=key+'external_'+suffix) if book.account_id or charge.external else False
         fees.append((charge, fee, fee_currency, fee_date, external))
-    with st.expander('Fees paid in units'):
+    with st.expander(tr('Fees paid in units')):
         from portfolio_app.interface.views.history.transaction_fields_ui import asset_fee_fields, parse_asset_fees
         asset_charges = asset_fee_fields(event, snapshot, key)
-    with st.expander('Settlement and note'):
-        settlement = st.date_input('Cash settlement date', value=date.fromisoformat(event.value_date) if event.value_date else None,
-            key=key+'settlement', help='Leave empty for settlement on the transaction date.')
-        note = st.text_input('Note', value=event.note, key=key+'note')
-        estimated = st.checkbox('Estimated amounts', value=event.estimated, key=key+'estimated')
+    with st.expander(tr('Settlement and note')):
+        settlement = st.date_input(tr('Cash settlement date'), value=date.fromisoformat(event.value_date) if event.value_date else None,
+            key=key+'settlement', help=tr('Leave empty for settlement on the transaction date.'))
+        note = st.text_input(tr('Note'), value=event.note, key=key+'note')
+        estimated = st.checkbox(tr('Estimated amounts'), value=event.estimated, key=key+'estimated')
         from portfolio_app.interface.views.history.transaction_fields_ui import order_input, parse_order, transaction_actions
         sequence = order_input(event.sequence, key+'sequence')
     preview = st.container()
@@ -948,7 +949,7 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
             candidate = select_trade_correction(book, candidate, identity)
             from portfolio_app.ledger.security_history import duplicate_candidates
             if any(correction.id in pair for pair in duplicate_candidates(candidate)):
-                accept_duplicate = preview.checkbox('This is a separate trade', key=key+'duplicate')
+                accept_duplicate = preview.checkbox(tr('This is a separate trade'), key=key+'duplicate')
             if book.account_id:
                 from portfolio_app.ledger.account_journal import replay
                 from portfolio_app.ledger.history_commands import proposed_journal
@@ -972,7 +973,7 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
                 _history_action(_key(directory, book.position_id), 'list')
             st.rerun()
         if not direct:
-            st.caption('Full precision is preserved. Changes affect your holding only after Review against portfolio.')
+            st.caption(tr('Full precision is preserved. Changes affect your holding only after Review against portfolio.'))
     except (DataError, ValueError) as exc:
         (preview.error if save else preview.caption)(str(exc))
 
@@ -980,11 +981,11 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
 def _replace_balance(directory, journal, revision, snapshot, book, row, key):
     key += 'replace_'
     defaults = opening_defaults(journal, book, snapshot.holdings)
-    stamp = st.date_input('Balance date', max_value=date.today(), key=key+'date')
-    quantity = st.text_input('Total quantity', value=str(defaults['quantity']), key=key+'quantity')
-    cost = st.text_input('Total acquisition cost', value=str(defaults['amount']) if defaults['amount'] is not None else '', key=key+'cost')
-    currency = st.text_input('Cost currency', value=defaults['currency'], key=key+'currency')
-    st.caption('A replacement starts a new tracking interval. Earlier evidence remains saved.')
+    stamp = st.date_input(tr('Balance date'), max_value=date.today(), key=key+'date')
+    quantity = st.text_input(tr('Total quantity'), value=str(defaults['quantity']), key=key+'quantity')
+    cost = st.text_input(tr('Total acquisition cost'), value=str(defaults['amount']) if defaults['amount'] is not None else '', key=key+'cost')
+    currency = st.text_input(tr('Cost currency'), value=defaults['currency'], key=key+'currency')
+    st.caption(tr('A replacement starts a new tracking interval. Earlier evidence remains saved.'))
     try:
         fields = dict(kind='opening', date=stamp.isoformat(), sequence=max([e.sequence for e in journal.events]+[e.sequence for b in journal.securities for e in b.records]+[0])+1,
             quantity=_decimal(quantity), amount=_decimal(cost, optional=True), currency=currency.upper())
@@ -1196,7 +1197,7 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
     period_key = prepared.get('period_key', key+'period') if prepared else key+'period'
     overview = bool(prepared and 'period_key' in prepared)
     default = _overview_period(period_key) if overview else st.session_state.get(period_key) or '1Y'
-    period = period_area.segmented_control('Period', PERIODS, default=default, required=True,
+    period = period_area.segmented_control(tr('Period'), PERIODS, default=default, required=True,
         key=period_key, label_visibility='collapsed', on_change=_remember_overview_period if overview else None,
         args=(period_key,) if overview else ()) or '1Y'
     view = prepared['view'] if prepared else prepared_history_view(directory,journal,scope,observations,revision,period,target=target)
@@ -1242,11 +1243,11 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
                 details = render_return_inputs(directory, journal, scope, observations, revision,
                                                twr_result.time_weighted_reasons, key+'twr_', indexed=indexed, exclude=offered)
                 if details or percent:
-                    status.caption('TWR unavailable', help=explanation(twr_result.time_weighted_reasons))
+                    status.caption(tr('TWR unavailable'), help=explanation(twr_result.time_weighted_reasons))
         if show_summary:
             cols = st.columns([2,1,1])
             with cols[0].container(key=value_key):
-                st.metric(label, money(total_value), delta=gain_text,
+                st.metric(tr(label), money(total_value), delta=gain_text,
                     delta_color=('inverse' if percent and displayed_gain < 0 else 'normal') if displayed_gain else 'off', delta_arrow='off',
                     help=f"{'TWR' if percent else 'Gain'}: {'all history' if view.covers_full_history else period}. Chart hover: total to date. "
                         + ('Daily convention: inflows at day start, outflows at day end; fees included. ' if percent else '')
@@ -1257,9 +1258,13 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
             from portfolio_app.interface.shared.metric_interactions import toggle_gain_unit
             toggle_gain_unit(percent=percent, on_toggle=on_toggle_gain, container_key=value_key, interaction_key=interaction_key, tooltip=gain_tooltip)
             with cols[1].container(key=key+'hover_capital'):
-                st.metric('Invested capital', money(capital),
-                    help=f'Known opening acquisition cost (account opening equity for cash/debt/futures), plus net external contributions. After sales this is not remaining acquisition cost and can be negative. Snapshot market value separately seeds returns. Current basis as of {known.as_of}; unchanged by chart period.')
-            cols[2].metric('Annualized return · all history', return_metric(None if full.money_weighted is None else 100*full.money_weighted),
+                st.metric(tr('Invested capital'), money(capital),
+                    help=format_message('Known opening acquisition cost (account opening equity for cash/debt/futures), plus net '
+                        'external contributions. After sales this is not remaining acquisition cost and can be '
+                        'negative. Snapshot market value separately seeds returns. Current basis as of {as_of}; '
+                        'unchanged by chart period.',
+                        as_of=known.as_of))
+            cols[2].metric(tr('Annualized return · all history'), return_metric(None if full.money_weighted is None else 100*full.money_weighted),
                 help=f'All history · {view.all_start} – {view.all_end}. Money-weighted; fixed across periods and hover.'
                     + annualized_qualifiers(full.money_weighted, full.days, full.estimated)
                     + (' '+explanation(full.money_weighted_reasons) if full.money_weighted is None else ''))
@@ -1315,10 +1320,10 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
                 trace.hovertemplate = trace.hovertemplate.replace('<extra>', '<br>%{text}<extra>')
         plot.plotly_chart(figure, key=key+'chart', width='stretch', config=chart_config(fullscreen=True))
     elif view.useful:
-        plot.caption('Not enough valuations in this period. Choose a longer period to see history.')
+        plot.caption(tr('Not enough valuations in this period. Choose a longer period to see history.'))
     else:
         if not automatic:
-            plot.caption('Load historical prices to chart your saved transactions.')
+            plot.caption(tr('Load historical prices to chart your saved transactions.'))
     with sections['market_refresh_status']:
         if automatic:
             render_status()
@@ -1348,10 +1353,10 @@ def _history_inputs(directory, journal, scope, observations, revision, view, tar
 
 def _load_market_observations(directory, journal, scope, observations, revision, start, end, target, key):
     from portfolio_app.performance.personal_market import download_scope_observations
-    if st.button('Load prices and FX', key=key+'fetch_market',
-                 help='Load available dated market observations through today. Transactions stay unchanged.'):
+    if st.button(tr('Load prices and FX'), key=key+'fetch_market',
+                 help=tr('Load available dated market observations through today. Transactions stay unchanged.')):
         try:
-            with st.spinner('Loading historical prices and FX…'):
+            with st.spinner(tr('Loading historical prices and FX…')):
                 updated, errors = download_scope_observations(directory, journal, scope, observations, start, end, target)
                 if updated != observations:
                     save_observations(directory, updated, revision)
@@ -1368,9 +1373,9 @@ def _automatic_history_status(key, refresh):
     # before the browser retires elements from the preceding status update.
     notice = st.empty()
     if refresh.pending:
-        notice.caption('Loading historical prices and FX…')
+        notice.caption(tr('Loading historical prices and FX…'))
     elif getattr(refresh, 'errors', ()):
         with notice.container():
-            st.caption('Some historical market data is unavailable', help=' '.join(refresh.errors))
-            if st.button('Retry prices', key=key+'fetch_retry'):
+            st.caption(tr('Some historical market data is unavailable'), help=' '.join(refresh.errors))
+            if st.button(tr('Retry prices'), key=key+'fetch_retry'):
                 return True

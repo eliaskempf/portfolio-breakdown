@@ -1,4 +1,5 @@
 """Compact futures details and an explicit two-leg roll inside the position dialog."""
+from portfolio_app.interface.shared.language import format_message, tr
 from portfolio_app.interface.shared.number_format import return_percent
 from dataclasses import replace
 from datetime import date
@@ -38,12 +39,12 @@ def render_roll(directory, journal, revision, members, *, key):
     """User-entered executed fills; never infer a roll price or submit an order."""
     state = ledger.replay(journal)
     active = [identity for identity in members if state.positions[identity].quantity]
-    st.markdown('**Roll contracts**')
-    st.caption('Record an executed close and opening in a new maturity together.')
+    st.markdown(tr('**Roll contracts**'))
+    st.caption(tr('Record an executed close and opening in a new maturity together.'))
     if not active:
-        st.info('There are no open contracts to roll.')
+        st.info(tr('There are no open contracts to roll.'))
         return
-    identity = (st.selectbox('Contract to roll', active,
+    identity = (st.selectbox(tr('Contract to roll'), active,
         format_func=lambda p: f'{state.positions[p].contract.product} · {state.positions[p].contract.expiry} · {state.positions[p].quantity:+d} contracts',
         key=key+'position') if len(active) > 1 else active[0])
     balance = state.positions[identity]
@@ -51,29 +52,30 @@ def render_roll(directory, journal, revision, members, *, key):
     # A different source contract gets its own draft, including the correct maximum quantity.
     key += identity + '_'
     when, quantity = st.columns(2)
-    day = when.date_input('Roll date', value=date.today(), max_value=date.today(), key=key+'date')
-    count = quantity.number_input('Contracts to roll', min_value=1, max_value=abs(balance.quantity),
+    day = when.date_input(tr('Roll date'), value=date.today(), max_value=date.today(), key=key+'date')
+    count = quantity.number_input(tr('Contracts to roll'), min_value=1, max_value=abs(balance.quantity),
         value=abs(balance.quantity), step=1, key=key+'quantity')
     left, right = st.columns(2)
     with left:
-        st.markdown('**1. Close the current contract**')
-        st.caption(f'{contract.product} · {contract.expiry} · {contract.currency} {contract.multiplier} per point')
-        closing_text = st.text_input('Closing execution price', key=key+'close_price')
+        st.markdown(tr('**1. Close the current contract**'))
+        st.caption(format_message('{product} · {expiry} · {currency} {multiplier} per point',
+            product=contract.product, expiry=contract.expiry, currency=contract.currency, multiplier=contract.multiplier))
+        closing_text = st.text_input(tr('Closing execution price'), key=key+'close_price')
     with right:
-        st.markdown('**2. Open the new maturity**')
+        st.markdown(tr('**2. Open the new maturity**'))
         from portfolio_app.interface.views.derivatives.contract_maturity_ui import maturity_input
         expiry = maturity_input(contract.product if contract.exchange == 'EUREX' else None,
             label='New contract maturity', key=key+'expiry_', after=contract.expiry)
-        opening_text = st.text_input('Opening execution price', key=key+'open_price')
-    fees_text = st.text_input(f'Total roll fees ({contract.currency})', value='0', key=key+'fees')
-    with st.expander('How rolling is recorded'):
-        st.caption('The same quantity and direction opens in the new maturity. The expiry price gap is not an immediate gain or loss. '
-            'Your investment, allocated capital and accumulated P&L remain together.')
+        opening_text = st.text_input(tr('Opening execution price'), key=key+'open_price')
+    fees_text = st.text_input(format_message('Total roll fees ({currency})', currency=contract.currency), value='0', key=key+'fees')
+    with st.expander(tr('How rolling is recorded')):
+        st.caption(tr('The same quantity and direction opens in the new maturity. The expiry price gap is not an immediate gain or loss. '
+            'Your investment, allocated capital and accumulated P&L remain together.'))
     value_day = day
-    if st.checkbox('Cash is posted on a later date', key=key+'deferred'):
-        value_day = st.date_input('Cash value date', value=day, min_value=day, key=key+'value_date')
+    if st.checkbox(tr('Cash is posted on a later date'), key=key+'deferred'):
+        value_day = st.date_input(tr('Cash value date'), value=day, min_value=day, key=key+'value_date')
     if not closing_text.strip() or not opening_text.strip() or expiry is None:
-        st.caption('Enter both executed prices and the exact new maturity to review the roll.')
+        st.caption(tr('Enter both executed prices and the exact new maturity to review the roll.'))
         return
     try:
         from portfolio_app.derivatives.derivative_types import decimal
@@ -100,8 +102,8 @@ def render_roll(directory, journal, revision, members, *, key):
         if fees:
             candidate = ledger.append_event(candidate, _event(candidate, 'fee', day,
                 position_id=identity, amount=fees, note='Roll transaction fees', **base))
-        st.caption(f'{count} contract(s) roll from {contract.expiry} to {expiry.isoformat()}; '
-                   f'{abs(balance.quantity)-count} remain in the old maturity.')
+        st.caption(format_message('{count} contract(s) roll from {expiry} to {expiry_next}; {abs} remain in the old maturity.',
+            count=count, expiry=contract.expiry, expiry_next=expiry.isoformat(), abs=abs(balance.quantity) - count))
         _save_review(directory, journal, revision, candidate, key,
                      review_label='Review roll', save_label='Save roll')
     except (DataError, ValueError) as exc:
@@ -119,7 +121,7 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
     if investment is None:
         members = [identity] if identity in state.positions else []
     if not members:
-        st.warning('This futures position no longer exists.')
+        st.warning(tr('This futures position no longer exists.'))
         return
     identity = investment.id if investment else identity
     key = _key(directory)+'detail_'+identity+'_'
@@ -135,12 +137,12 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
     if st.session_state.get(key+'view') not in views:
         st.session_state[key+'view'] = st.session_state.get(key+'selected_view', 'Chart')
     with st.container(horizontal=True):
-        st.button('Edit position', icon=':material/edit:', key=key+'edit_position',
-            help='Edit the investment name and allocated principal.',
+        st.button(tr('Edit position'), icon=':material/edit:', key=key+'edit_position',
+            help=tr('Edit the investment name and allocated principal.'),
             on_click=st.session_state.__setitem__, args=(key+'action', 'Edit allocation' if investment else 'Record transaction'))
-        st.button('Record transaction', key=key+'record',
+        st.button(tr('Record transaction'), key=key+'record',
             on_click=st.session_state.__setitem__, args=(key+'action', 'Record transaction'))
-        st.button('Roll contracts', key=key+'roll', disabled=not any(b.quantity for b in balances),
+        st.button(tr('Roll contracts'), key=key+'roll', disabled=not any(b.quantity for b in balances),
             on_click=st.session_state.__setitem__, args=(key+'action', 'Roll contracts'))
     st.subheader(investment.name if investment else f'{balances[0].contract.product} futures')
     active = [b for b in balances if b.quantity]
@@ -149,7 +151,7 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
     st.caption(f'{contract_label} · {account}')
     action = st.session_state.get(key+'action')
     if action:
-        st.button('Back to position', icon=':material/arrow_back:', key=key+'back',
+        st.button(tr('Back to position'), icon=':material/arrow_back:', key=key+'back',
             on_click=st.session_state.__setitem__, args=(key+'action', None))
         if action == 'Roll contracts':
             render_roll(directory,journal,revision,members,key=key+'roll_')
@@ -175,7 +177,7 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
             def render_metrics(current):
                 row = current.iloc[0]
                 capital, gain, exposure = st.columns(3)
-                capital.metric('Capital value' if investment else 'Unsettled value', format_money(row.current_value_reporting,currency),
+                capital.metric(tr('Capital value') if investment else tr('Unsettled value'), format_money(row.current_value_reporting,currency),
                     help=row.get('valuation_detail', ''))
                 if row.get('valuation_label', ''):
                     capital.caption(row.valuation_label, help=row.get('valuation_detail', ''))
@@ -183,12 +185,12 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
                     performance_metric('Net P&L', format_money(row.unrealized_gain_reporting,currency,signed=True),
                         row.unrealized_gain_reporting,key=key+'gain', qualified=row.get('valuation_qualified', False),
                         help=row.get('valuation_detail', ''))
-                    st.caption(f'Unrealized {format_money(unrealized,currency,signed=True)} · '
-                               f'Realized {format_money(realized,currency,signed=True)}')
-                exposure.metric('Market exposure', format_money(row.signed_notional_reporting,currency),
-                    help='Signed contract notional, separate from allocated capital.')
+                    st.caption(format_message('Unrealized {unrealized} · Realized {realized}',
+                        unrealized=format_money(unrealized, currency, signed=True), realized=format_money(realized, currency, signed=True)))
+                exposure.metric(tr('Market exposure'), format_money(row.signed_notional_reporting,currency),
+                    help=tr('Signed contract notional, separate from allocated capital.'))
             render_freshness(matches, render_metrics)
-    view = st.segmented_control('Futures position view', views, key=key+'view',
+    view = st.segmented_control(tr('Futures position view'), views, key=key+'view',
         default=st.session_state[key+'view'], required=True, label_visibility='collapsed') or 'Chart'
     st.session_state[key+'selected_view'] = view
     if view == 'Chart':
@@ -197,44 +199,47 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
     elif view == 'Settlements':
         from portfolio_app.interface.views.derivatives.settlement_archive_ui import render_history_checks
         render_history_checks(directory,journal,members,key=key+'archive_')
-        st.button('Retrieve settlements', icon=':material/download:', key=key+'retrieve_settlements',
-            help='Retrieve missing daily prices for this exact contract and review their cash postings.',
+        st.button(tr('Retrieve settlements'), icon=':material/download:', key=key+'retrieve_settlements',
+            help=tr('Retrieve missing daily prices for this exact contract and review their cash postings.'),
             on_click=st.session_state.__setitem__, args=(key+'action', 'Retrieve settlements'))
         history = settlement_history(journal, members)
         if history.empty:
-            st.info('No settlements recorded yet.')
+            st.info(tr('No settlements recorded yet.'))
         else:
             columns = ['Date', 'Contract', 'Maturity', 'Contracts', 'Settlement price', 'Settlement P&L', 'Currency', 'Cash status']
             st.dataframe(history[columns],hide_index=True,width='stretch')
-            with st.expander('Posting details'):
+            with st.expander(tr('Posting details')):
                 st.dataframe(history,hide_index=True,width='stretch')
-                st.caption('Effective recorded daily and final settlements. Cash posts only when recorded; '
+                st.caption(tr('Effective recorded daily and final settlements. Cash posts only when recorded; '
                     'a value date alone does not post a receipt. Corrections retain the original journal facts. '
-                    'Closing-trade P&L and downloaded price observations are separate from this settlement history.')
+                    'Closing-trade P&L and downloaded price observations are separate from this settlement history.'))
     else:
         history = _history(state,members,valued)
         columns = ['Contract', 'Maturity', 'Contracts', 'Status']
         if 'Valuation price' in history:
             columns.append('Valuation price')
         st.dataframe(history[columns],hide_index=True,width='stretch')
-        with st.expander('Contract accounting and price sources'):
+        with st.expander(tr('Contract accounting and price sources')):
             st.dataframe(history.drop(columns=['Contracts', 'Status']),hide_index=True,width='stretch')
-    with st.expander('Position details'):
-        st.caption(f'{category} · {balances[0].contract.currency} settlement')
+    with st.expander(tr('Position details')):
+        st.caption(format_message('{category} · {currency} settlement',
+            category=category, currency=balances[0].contract.currency))
         if row is not None:
             left, right = st.columns(2)
-            left.metric('Realized P&L', format_money(realized,currency,signed=True))
-            right.metric('Unrealized P&L', format_money(unrealized,currency,signed=True))
-            st.caption('Realized: closed quantities, matched FIFO. Unrealized: open quantities since entry, '
-                'including daily settlements. Both exclude costs; pre-snapshot performance is unknown.')
+            left.metric(tr('Realized P&L'), format_money(realized,currency,signed=True))
+            right.metric(tr('Unrealized P&L'), format_money(unrealized,currency,signed=True))
+            st.caption(tr('Realized: closed quantities, matched FIFO. Unrealized: open quantities since entry, '
+                'including daily settlements. Both exclude costs; pre-snapshot performance is unknown.'))
             st.write('Fees, interest & entered taxes: '+format_money(
                 row.unrealized_gain_reporting-realized-unrealized,currency,signed=True))
             amount = row.return_pct
             st.write('Return on initial capital: '+return_percent(amount))
             if investment:
-                st.write(f'Initial capital: {format_money(investment.reference_capital,investment.currency)}')
-                st.write(f'Net additional allocation: {format_money(investment.allocated_capital-investment.reference_capital,investment.currency,signed=True)}')
+                st.write(format_message('Initial capital: {reference_capital}',
+                    reference_capital=format_money(investment.reference_capital, investment.currency)))
+                st.write(format_message('Net additional allocation: {allocated_capital}',
+                    allocated_capital=format_money(investment.allocated_capital - investment.reference_capital, investment.currency, signed=True)))
                 st.caption(row.performance_note)
-                st.caption('Attributed account cash is counted once in portfolio value.')
+                st.caption(tr('Attributed account cash is counted once in portfolio value.'))
         if not investment:
-            st.caption('Group this contract history as an investment in Accounts & futures to assign capital and cumulative performance.')
+            st.caption(tr('Group this contract history as an investment in Accounts & futures to assign capital and cumulative performance.'))

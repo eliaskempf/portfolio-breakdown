@@ -1,4 +1,5 @@
 """Application release controls shared by Help and the notification bell."""
+from portfolio_app.interface.shared.language import format_message, tr
 from datetime import datetime, timezone
 
 import streamlit as st
@@ -45,7 +46,7 @@ def _release_actions(release, *, target, launcher_directory, surface, link_label
             installer = downloads_for()
     if installer is None:
         st.link_button(link_label, release.url, type='primary' if surface == 'dialog' else 'secondary')
-        if surface == 'dialog' and st.button('Got it', key='updates_close_' + release.tag):
+        if surface == 'dialog' and st.button(tr('Got it'), key='updates_close_' + release.tag):
             dismiss()
             st.rerun()
         return
@@ -53,7 +54,7 @@ def _release_actions(release, *, target, launcher_directory, surface, link_label
     key = f'updates_{surface}_{release.tag}'
     status = installer.status()
     if surface != 'dialog':
-        st.markdown(f'**Version {release.version} available**')
+        st.markdown(format_message('**Version {version} available**', version=release.version))
     if status.phase == 'downloading':
         # Poll just the progress bar. Rebuild its controls once when verification finishes.
         @st.fragment(run_every=1)
@@ -64,39 +65,39 @@ def _release_actions(release, *, target, launcher_directory, surface, link_label
             st.progress(current.progress, text=f'Downloading {current.tag.removeprefix("v")}…')
         progress()
     elif status.tag == release.tag and status.phase == 'ready':
-        st.caption('This closes the app and opens Windows Setup. Save any edits first.')
+        st.caption(tr('This closes the app and opens Windows Setup. Save any edits first.'))
         with st.container(horizontal=True):
-            if st.button('Keep working', key=key+'_keep', on_click=dismiss):
+            if st.button(tr('Keep working'), key=key+'_keep', on_click=dismiss):
                 st.rerun()
-            if st.button('Exit and update', key=key+'_install', type='primary'):
+            if st.button(tr('Exit and update'), key=key+'_install', type='primary'):
                 from portfolio_app.runtime.launcher import request_instance
-                with st.spinner('Preparing Windows Setup…'):
+                with st.spinner(tr('Preparing Windows Setup…')):
                     result = request_instance(launcher_directory, 'update', payload={'tag': release.tag})
                 if result is None or result.get('error'):
                     error = (result or {}).get('error') or 'Could not reach the launcher. Reopen the app or use View release.'
                     installer.retry_after_error(release.tag, error)
                     st.rerun()
-                st.info('Closing the app. Continue in Windows Setup.')
+                st.info(tr('Closing the app. Continue in Windows Setup.'))
     else:
         if status.tag == release.tag and status.error:
             st.error(status.error)
         with st.container(horizontal=True):
-            st.button('Download update', key=key+'_download', type='primary',
+            st.button(tr('Download update'), key=key+'_download', type='primary',
                       on_click=installer.start, args=(release.tag,))
-            if surface == 'dialog' and st.button('Later', key=key+'_later'):
+            if surface == 'dialog' and st.button(tr('Later'), key=key+'_later'):
                 dismiss()
                 st.rerun()
-    st.link_button('View release', release.url, type='tertiary')
+    st.link_button(tr('View release'), release.url, type='tertiary')
 
 
 def render_update_settings(*, offline, launcher_directory=None):
     installed = app_version()
-    st.markdown(f'**Portfolio Breakdown {installed}**')
-    st.link_button('GitHub releases', RELEASES_URL)
+    st.markdown(format_message('**Portfolio Breakdown {installed}**', installed=installed))
+    st.link_button(tr('GitHub releases'), RELEASES_URL)
     service = updates_for()
     raw = _read(service)
     if raw is None:
-        st.caption('Update preferences unavailable. Automatic checks are paused.')
+        st.caption(tr('Update preferences unavailable. Automatic checks are paused.'))
         return
 
     def enable():
@@ -106,10 +107,10 @@ def render_update_settings(*, offline, launcher_directory=None):
             st.session_state['updates_save_error'] = True
 
     st.session_state['updates_enabled'] = service.enabled(raw)
-    st.toggle('Check automatically', key='updates_enabled', on_change=enable,
-              help='Check GitHub daily for a compatible stable release while the app is open.')
+    st.toggle(tr('Check automatically'), key='updates_enabled', on_change=enable,
+              help=tr('Check GitHub daily for a compatible stable release while the app is open.'))
     if st.session_state.pop('updates_save_error', False):
-        st.caption('Could not save update preferences. Try again.')
+        st.caption(tr('Could not save update preferences. Try again.'))
 
     def check_now():
         if not service.schedule(force=True):
@@ -117,30 +118,30 @@ def render_update_settings(*, offline, launcher_directory=None):
 
     check = raw['checks'].get(service.target, {})
     pending = service.pending()
-    st.button('Check for updates', on_click=check_now, key='updates_check',
+    st.button(tr('Check for updates'), on_click=check_now, key='updates_check',
               disabled=offline or pending or service.target == 'unsupported')
     if st.session_state.pop('updates_deferred', False):
-        st.caption('Check unavailable. Try again in a minute.')
+        st.caption(tr('Check unavailable. Try again in a minute.'))
     if offline:
-        st.caption('Update checks are paused in the offline demo.')
+        st.caption(tr('Update checks are paused in the offline demo.'))
     elif service.target == 'unsupported':
-        st.caption('No packaged update channel for this platform.')
+        st.caption(tr('No packaged update channel for this platform.'))
     elif pending:
-        st.caption('Checking for updates…')
+        st.caption(tr('Checking for updates…'))
     else:
         if check.get('failed'):
-            st.caption('Could not check for updates. Try again later.')
+            st.caption(tr('Could not check for updates. Try again later.'))
         if release := service.available(raw, installed):
             _release_actions(release, target=service.target, surface='help', launcher_directory=launcher_directory,
                              link_label=f'View release {release.version}',
                              dismiss=lambda: st.session_state.update(app_menu=False))
         elif version_number(installed) is None:
-            st.caption('This build cannot be compared with stable release versions.')
+            st.caption(tr('This build cannot be compared with stable release versions.'))
         elif check.get('checked') and not check.get('failed'):
-            st.caption('No newer compatible stable release found.')
+            st.caption(tr('No newer compatible stable release found.'))
         if check.get('checked'):
             stamp = datetime.fromtimestamp(check['checked'], timezone.utc)
-            st.caption(f'Last successful check: {stamp:%Y-%m-%d %H:%M UTC}')
+            st.caption(format_message('Last successful check: {stamp:%Y-%m-%d %H:%M UTC}', stamp=stamp))
 
 
 def _notification(service, raw):
@@ -175,12 +176,12 @@ def release_notification(*, opened=False, launcher_directory=None):
                              link_label=f'Version {release.version} available',
                              dismiss=lambda: st.session_state.update(workspace_notifications=False))
             if raw['checks'][service.target]['failed']:
-                st.caption('Last known release · Latest check unavailable')
-            if st.button('Clear notification', key='updates_clear_' + release.tag):
+                st.caption(tr('Last known release · Latest check unavailable'))
+            if st.button(tr('Clear notification'), key='updates_clear_' + release.tag):
                 try:
                     service.store.acknowledge(service.target, release.tag, clear=True)
                 except (OSError, UpdateStateError):
-                    st.error('Could not clear the update notification. Try again.')
+                    st.error(tr('Could not clear the update notification. Try again.'))
                 else:
                     st.rerun()
         if unread:
@@ -207,10 +208,10 @@ def render_update_dialog(*, launcher_directory=None):
     def dismiss():
         _mark_read(service, release.tag)
 
-    @st.dialog('Update available', on_dismiss=dismiss)
+    @st.dialog(tr('Update available'), on_dismiss=dismiss)
     def dialog():
-        st.write(f'Portfolio Breakdown {release.version} is available.')
-        st.caption(f'Installed version: {app_version()}')
+        st.write(format_message('Portfolio Breakdown {version} is available.', version=release.version))
+        st.caption(format_message('Installed version: {version}', version=app_version()))
         _release_actions(release, target=service.target, surface='dialog', launcher_directory=launcher_directory,
                          link_label='View release', dismiss=dismiss)
     dialog()

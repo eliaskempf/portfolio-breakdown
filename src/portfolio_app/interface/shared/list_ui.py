@@ -9,6 +9,7 @@ from hashlib import sha256
 import json
 
 import streamlit as st
+from portfolio_app.interface.shared.language import preferences, tr
 from portfolio_app.settings import GAIN_COLOR, LOSS_COLOR
 
 BOUNDED_LIST_HEIGHT = 620
@@ -33,6 +34,7 @@ class ListColumn:
     neutral_when: str = ''
     secondary_help: str = ''
     secondary_compact: str = ''
+    translate_label: bool = False
 
 
 HTML = """
@@ -100,6 +102,21 @@ tr[data-group="true"]{cursor:pointer}tr[data-group="true"]>td:first-child{font-w
 .empty{font-size:14px;opacity:.65}.badges{display:flex;gap:5px;flex-wrap:wrap;max-width:340px}.badge{font-size:12px;white-space:normal;border-radius:4px;padding:3px 6px;background:color-mix(in srgb,var(--badge-color) 15%,transparent);color:var(--st-text-color);border:1px solid color-mix(in srgb,var(--badge-color) 45%,transparent)}
 """.replace("__GAIN_COLOR__", GAIN_COLOR).replace("__LOSS_COLOR__", LOSS_COLOR)
 
+def _list_captions(tr):
+    return dict(open=tr('{action} for {name}'), details=tr('Details'), actions=tr('Actions'),
+                    showSources=tr('Show sources for {name}'), hideSources=tr('Hide sources for {name}'),
+                    sources=tr('Sources for {name}'), contributions=tr('Source contributions'),
+                    unavailable=tr('Unavailable'), sort=tr('Activate to sort by {label}.'),
+                    collapse=tr('Collapse {name}'), expand=tr('Expand {name}'),
+                    showContracts=tr('Show contract details for {name}'), hideContracts=tr('Hide contract details for {name}'),
+                    editName=tr('Edit {name}'), edit=tr('Edit'), ofAsset=tr('of asset'),
+                    companyShare=tr('Share of this company’s total exposure'), assetShare=tr('Share of this asset’s total exposure'),
+                    more=tr('+{count} more in Details'), page=tr('Page {page} of {total} · {count} {items}'), assets=tr('assets'),
+                    empty=tr('No matching rows.'), pages=tr('Table pages'), filter=tr('Filter list'),
+                    valuation=tr('Valuation details'), previous=tr('Previous'), next=tr('Next'),
+                    hint=tr('See which holdings make up this exposure and, for eligible stocks, estimated gains from direct shares and ETFs.'))
+
+
 JS = """
 export default function({parentElement:root,data,setTriggerValue}) {
   if (!Array.isArray(data.rows)) {
@@ -124,12 +141,17 @@ export default function({parentElement:root,data,setTriggerValue}) {
   section.classList.toggle('with-open-action',Boolean(data.openLabel));
   const hasActions=Boolean(data.editable || data.openLabel || data.previewColumn);
   const detailHint=root.querySelector('#exposure-details-hint');
+  const captions=data.captions || __ENGLISH_CAPTIONS__;
+  const message=(template,values)=>template.replace(/[{]([a-z]+)[}]/g, (_,key)=>String(values[key]));
+  detailHint.textContent=captions.hint;
+  root.querySelector('.empty').textContent=captions.empty;
+  root.querySelector('.pagination').setAttribute('aria-label',captions.pages);
   section.setAttribute('aria-label',data.title);table.setAttribute('aria-label',data.title);
   viewport.style.maxHeight=data.maxHeight?data.maxHeight+'px':'none';
   viewport.style.overflowY=data.maxHeight?'auto':'';
   input.hidden=!data.searchLabel;
-  input.setAttribute('aria-label',data.searchLabel||'Filter list');
-  input.placeholder=data.searchHint||(data.searchLabel||'Filter list')+'…';
+  input.setAttribute('aria-label',data.searchLabel||captions.filter);
+  input.placeholder=data.searchHint||(data.searchLabel||captions.filter)+'…';
   input.title=data.searchHint||'';
   if(data.searchHint)input.setAttribute('aria-description',data.searchHint);else input.removeAttribute('aria-description');
   const storageKey='portfolio-list-'+data.context;
@@ -153,7 +175,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
     const stale=Boolean(host.closest('[data-stale="true"]'));
     setTriggerValue('open',{id:row.id,action,revision:data.revision,context:data.context,stale});
   };
-  let detailAnchor=null;
+  let hintAnchor=null, activeHint=null;
   const placeHint=(button,hint)=>{
     const anchor=button.getBoundingClientRect(),box=hint.getBoundingClientRect();
     hint.style.left=Math.max(8,Math.min(anchor.left,window.innerWidth-box.width-8))+'px';
@@ -162,10 +184,11 @@ export default function({parentElement:root,data,setTriggerValue}) {
   };
   window.addEventListener('scroll',()=>{
     // Scrolling a sticky Details button into view can finish after mouseenter or focus.
-    if(detailHint.matches(':popover-open') && detailAnchor?.matches(':hover,:focus')){
-      const rect=detailAnchor.getBoundingClientRect();
+    if(activeHint?.matches(':popover-open') &&
+        (hintAnchor?.matches(':focus') || (activeHint===detailHint && hintAnchor?.matches(':hover')))){
+      const rect=hintAnchor.getBoundingClientRect();
       if(rect.top<window.innerHeight && rect.bottom>0 && rect.left<window.innerWidth && rect.right>0){
-        placeHint(detailAnchor,detailHint);return;
+        placeHint(hintAnchor,activeHint);return;
       }
     }
     hideHints();
@@ -173,7 +196,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
   const attachHint=(hoverTarget,button,hint)=>{
     const showHint=()=>{
       hideHints();hint.showPopover();
-      if(hint===detailHint)detailAnchor=button;
+      hintAnchor=button;activeHint=hint;
       placeHint(button,hint);
     };
     hoverTarget.onmouseenter=showHint;button.onfocus=showHint;
@@ -184,7 +207,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
   const openButton=(row,label)=>{
     const button=element('button',label);
     button.type='button';button.dataset.openRow='true';
-    button.setAttribute('aria-label',row.openLabel || (data.openLabel || 'Details')+' for '+row[columns[0].key]);
+    button.setAttribute('aria-label',row.openLabel || message(captions.open,{action:data.openLabel || captions.details,name:row[columns[0].key]}));
     button.onclick=()=>open(row);
     return button;
   };
@@ -212,7 +235,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
   const cell=(row,column)=>{
         const field=column.key;
         let value=row[field];
-        if(column.numeric)value=value==null?'—':Number(value).toLocaleString(undefined,{maximumFractionDigits:column.decimals,minimumFractionDigits:column.decimals===10?0:column.decimals});
+        if(column.numeric)value=value==null?'—':Number(value).toLocaleString(data.region || undefined,{maximumFractionDigits:column.decimals,minimumFractionDigits:column.decimals===10?0:column.decimals});
         if(column.display && row[column.display]!=null)value=row[column.display];
         const td=element('td',value==null||value===''?'—':String(value));
         if(column.numeric)td.className='number';
@@ -225,7 +248,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
           else if(row[field]<0 && colored)td.classList.add('negative');
           if(column.directional && row[field]!=null){
             const direction=row[field]>0?'▲ ':row[field]<0?'▼ ':'';
-            td.textContent=direction+Math.abs(Number(row[field])).toLocaleString(undefined,{maximumFractionDigits:column.decimals,minimumFractionDigits:column.decimals});
+            td.textContent=direction+Math.abs(Number(row[field])).toLocaleString(data.region || undefined,{maximumFractionDigits:column.decimals,minimumFractionDigits:column.decimals});
           }else if(row[field]>0)td.textContent='+'+td.textContent;
         }
         if(column.badges && Array.isArray(row[field])){
@@ -238,7 +261,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
         const details=element('details','');details.className='secondary';
         const summary=element('summary',String(row[column.secondary]));details.appendChild(summary);
         if(column.secondary_compact && row[column.secondary_compact]){
-          details.classList.add('compact');summary.setAttribute('aria-label','Valuation details');
+          details.classList.add('compact');summary.setAttribute('aria-label',captions.valuation);
           summary.title=String(row[column.secondary_help]);
         }
         const explanation=element('span',String(row[column.secondary_help]));explanation.style.whiteSpace='normal';details.appendChild(explanation);
@@ -256,7 +279,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
     if(!toggle)return;
     const expanded=row.id===state.expandedId;
     toggle.firstElementChild.textContent=expanded?'▾':'▸';
-    toggle.setAttribute('aria-label',(expanded?'Hide':'Show')+' sources for '+row[columns[0].key]);
+    toggle.setAttribute('aria-label',message(expanded?captions.hideSources:captions.showSources,{name:row[columns[0].key]}));
     toggle.setAttribute('aria-expanded',String(expanded));
   };
   const preview=row=>{
@@ -290,32 +313,33 @@ export default function({parentElement:root,data,setTriggerValue}) {
     const outer=element('tr','');outer.className='preview-row';
     const td=element('td','');td.colSpan=columns.length+(hasActions?1:0);
     const panel=element('section','');panel.className='preview-panel';panel.setAttribute('role','region');
-    panel.setAttribute('aria-label','Sources for '+row[columns[0].key]);
+    panel.setAttribute('aria-label',message(captions.sources,{name:row[columns[0].key]}));
     const [more,...sources]=data.previews.assets[row.id];
     alignPreview(panel,row);
-    const items=element('ul','');items.className='preview-items';items.setAttribute('aria-label','Source contributions');
+    const items=element('ul','');items.className='preview-items';items.setAttribute('aria-label',captions.contributions);
     for(const [source,amountValue,shareValue] of sources){
       const sourceLabel=data.previews.labels[source];
-      const amountText=amountValue==null?'Unavailable':data.previews.symbol+amountValue.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+      const amountNumber=amountValue?.toLocaleString(data.region || 'en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+      const amountText=amountValue==null?captions.unavailable:(data.region?amountNumber+' '+data.previews.symbol.trim():data.previews.symbol+amountNumber);
       const item=element('li','');
       const label=element('span','');label.className='tree-branch tree-label';label.title=sourceLabel;label.appendChild(element('span',sourceLabel));
       const amount=element('span','');amount.className='tree-branch tree-amount';
       amount.style.gridColumn=String(columns.findIndex(column=>column.key===data.previewValueColumn)+1);
       amount.appendChild(element('span',amountText));
-      const share=element('span',(shareValue==null?'—':shareValue.toFixed(2)+'%')+' '+(data.previews.shareLabel || 'of asset'));share.className='tree-share';share.title='Share of this '+entity+'’s total exposure';
+      const share=element('span',(shareValue==null?'—':(data.region?shareValue.toLocaleString(data.region,{minimumFractionDigits:2,maximumFractionDigits:2})+' %':shareValue.toFixed(2)+'%'))+' '+(data.previews.shareLabel || captions.ofAsset));share.className='tree-share';share.title=entity==='company'?captions.companyShare:captions.assetShare;
       share.style.gridColumn=String(columns.findIndex(column=>column.key===data.previewShareColumn)+1);
       item.append(label,amount,share);
       items.appendChild(item);
     }
     panel.appendChild(items);
-    if(more){const note=element('p','+'+more+' more in Details');note.className='preview-more';panel.appendChild(note);}
+    if(more){const note=element('p',message(captions.more,{count:more}));note.className='preview-more';panel.appendChild(note);}
     td.appendChild(panel);outer.appendChild(td);return outer;
   };
   const freshnessKeys=new Set(['valuationLabel','valuationDetail','valuationQualified','valuationCompact','note']);
   // Exposure supplies a content revision covering its rows and source facts.
   // Other lists can patch quote ages without replacing the mounted rows.
   const structure=data.previewColumn
-    ?JSON.stringify([data.context,data.revision,data.columns,data.maxHeight,data.pageSize,data.previews.symbol])
+    ?JSON.stringify([data.context,data.revision,data.region,data.captions,data.columns,data.maxHeight,data.pageSize,data.previews.symbol])
     :JSON.stringify({...data,rows:data.rows.map(row=>Object.fromEntries(
       Object.entries(row).filter(([key])=>!freshnessKeys.has(key))))});
   const retainRows=root.listStructure===structure;
@@ -393,7 +417,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
       th.scope='col';if(numeric.has(field))th.className='number';
       if(key===field)th.setAttribute('aria-sort',direction===1?'ascending':'descending');
       button.type='button';button.onclick=()=>{state.page=0;state.key=field;state.direction=key===field?-direction:1;persist();render();head.querySelectorAll('button')[columns.findIndex(c=>c.key===field)].focus();};
-      const explanation=(help?help+' ':'')+'Activate to sort by '+label+'.';
+      const explanation=(help?help+' ':'')+message(captions.sort,{label});
       button.setAttribute('aria-description',explanation);
       const hint=element('span',explanation);hint.className='header-help';hint.setAttribute('role','tooltip');hint.setAttribute('aria-hidden','true');
       hint.setAttribute('popover','manual');
@@ -401,7 +425,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
       th.append(button,hint);head.appendChild(th);
     }
     if(hasActions){
-      const actions=element('th','');actions.scope='col';actions.setAttribute('aria-label','Actions');
+      const actions=element('th','');actions.scope='col';actions.setAttribute('aria-label',captions.actions);
       if(data.previewColumn)actions.className='exposure-action-cell';
       else if(!data.editable)actions.className='open-action-cell';
       head.appendChild(actions);
@@ -411,11 +435,11 @@ export default function({parentElement:root,data,setTriggerValue}) {
     const pageRows=data.pageSize?rows.slice(state.page*data.pageSize,(state.page+1)*data.pageSize):rows;
     const pager=root.querySelector('.pagination');pager.hidden=pages<=1;pager.replaceChildren();
     if(pages>1){
-      const previous=element('button','Previous'),next=element('button','Next');
+      const previous=element('button',captions.previous),next=element('button',captions.next);
       previous.type=next.type='button';previous.disabled=state.page===0;next.disabled=state.page===pages-1;
       previous.onclick=()=>{state.page--;persist();render();root.querySelector('.pagination button:not(:disabled)')?.focus();};
       next.onclick=()=>{state.page++;persist();render();[...root.querySelectorAll('.pagination button:not(:disabled)')].at(-1)?.focus();};
-      pager.append(previous,element('span',` Page ${state.page+1} of ${pages} · ${rows.length} ${data.previews?.plural || 'assets'} `),next);
+      pager.append(previous,element('span',' '+message(captions.page,{page:state.page+1,total:pages,count:rows.length,items:data.previews?.plural || captions.assets})+' '),next);
     }
     for(const row of pageRows){
       const group=groupRows(row).length>0;
@@ -453,7 +477,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
           const toggle=element(group?'button':'span',group?(expanded(row)?'▾':'▸'):'');
           if(group){
             toggle.type='button';toggle.dataset.groupToggle='true';
-            toggle.setAttribute('aria-label',(expanded(row)?'Collapse ':'Expand ')+row[column.key]);
+            toggle.setAttribute('aria-label',message(expanded(row)?captions.collapse:captions.expand,{name:row[column.key]}));
             toggle.setAttribute('aria-expanded',String(expanded(row)));
             toggle.onclick=()=>toggleGroup(row);
           }else toggle.className='group-spacer';
@@ -462,7 +486,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
         if(column.key===data.detailsColumn && row.details?.length){
           const expanded=state.detailId===row.id;
           const toggle=element('button',expanded?'▾':'▸');toggle.type='button';toggle.dataset.detailToggle='true';
-          toggle.setAttribute('aria-label',(expanded?'Hide':'Show')+' contract details for '+row.name);
+          toggle.setAttribute('aria-label',message(expanded?captions.hideContracts:captions.showContracts,{name:row.name}));
           toggle.setAttribute('aria-expanded',String(expanded));toggle.setAttribute('aria-controls',detailId(row));
           toggle.onclick=event=>{event.stopPropagation();toggleDetails(row);};td.append(toggle);
         }
@@ -473,15 +497,15 @@ export default function({parentElement:root,data,setTriggerValue}) {
         const td=element('td','');
         if(data.previewColumn){
           td.className='exposure-action-cell';
-          const details=openButton(row,'Details');details.className='exposure-details';
+          const details=openButton(row,captions.details);details.className='exposure-details';
           details.setAttribute('aria-describedby',detailHint.id);
           attachHint(details,details,detailHint);td.appendChild(details);
         }
         if(data.openLabel)td.appendChild(openButton(row,data.openLabel));
         if(data.editable){
           const button=element('button','✎');button.type='button';
-          button.setAttribute('aria-label',row.editLabel||'Edit '+String(row.name||row.id));
-          button.title='Edit';button.onclick=()=>open(row,'edit');td.appendChild(button);
+          button.setAttribute('aria-label',row.editLabel||message(captions.editName,{name:row.name||row.id}));
+          button.title=captions.edit;button.onclick=()=>open(row,'edit');td.appendChild(button);
         }else if(!data.previewColumn)td.className='open-action-cell';
         tr.appendChild(td);
       }
@@ -527,7 +551,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
   }
   return ()=>{dialogFocus?.disconnect();observer.disconnect();tooltipEvents.abort();hideHints();};
 }
-"""
+""".replace("__ENGLISH_CAPTIONS__", json.dumps(_list_captions(str)))
 
 
 def frame_rows(table, *, id_column=None):
@@ -570,7 +594,7 @@ def render_list(rows, columns, *, key, context, title, on_open=None, open_label=
             return
         if (event.get('context') != context or event.get('revision') != revision
                 or not contains_row(event.get('id'))):
-            st.warning('The list changed. Select the row again from the refreshed list.')
+            st.warning(tr('The list changed. Select the row again from the refreshed list.'))
             return
         action = event.get('action')
         if action == 'details' or (editable and action == 'edit'):
@@ -581,10 +605,15 @@ def render_list(rows, columns, *, key, context, title, on_open=None, open_label=
                 'Exposure', 'Reserved', 'Invested', 'Unallocated', 'Trade', 'Current', 'After', 'Budget'}
     specs = [asdict(column) for column in columns]
     for spec in specs:
-        if spec['numeric'] and spec['label'] in monetary:
+        currency_heading = spec['numeric'] and spec['label'] in monetary
+        if spec.pop('translate_label'):
+            spec['label'] = tr(spec['label'])
+        if currency_heading:
             spec['label'] = money_label(spec['label'])
     component = st.components.v2.component('portfolio_data_list', html=HTML, css=CSS, js=JS)
-    component(key=key, data={'rows': client_rows, 'columns': specs,
+    captions = _list_captions(tr)
+    region = preferences().region
+    component(key=key, data={'captions': captions, 'region': None if region == 'current' else region, 'rows': client_rows, 'columns': specs,
         'revision': revision, 'context': context, 'title': title, 'interactive': bool(on_open),
         'editable': editable, 'openLabel': open_label, 'maxHeight': max_height, 'pageSize': page_size, 'searchLabel': search_label, 'children': children,
         'searchHint': search_hint, 'searchFields': search_fields, 'defaultSort': default_sort, 'detailsColumn': details_column,

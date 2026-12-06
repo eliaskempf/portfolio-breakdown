@@ -1,4 +1,5 @@
 """Experimental Cocoa/Qt presentation; Windows adapter remains independent."""
+from portfolio_app.localization import desktop_text, webview_language_options
 import logging
 import os
 import sys
@@ -132,18 +133,18 @@ class PosixWindowPresentation:
 
     def prepare(self):
         if sys.platform not in {'linux', 'darwin'}:
-            raise DataError('This experimental window supports Linux and macOS only.')
+            raise DataError(desktop_text('This experimental window supports Linux and macOS only.'))
         if sys.platform == 'darwin' and not hasattr(os, 'waitid'):
-            raise DataError('The macOS window requires Python 3.13 or newer. Use the bundled app or --browser.')
+            raise DataError(desktop_text('The macOS window requires Python 3.13 or newer. Use the bundled app or --browser.'))
         if sys.platform == 'linux':
             if not (os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
-                raise DataError('No desktop display is available. Use --browser or run in a desktop session.')
+                raise DataError(desktop_text('No desktop display is available. Use --browser or run in a desktop session.'))
             os.environ['QT_API'] = 'pyqt6'
         try:
             import webview
             self.webview = webview
         except ImportError as exc:
-            raise DataError('Install the window extra, or relaunch with --browser.') from exc
+            raise DataError(desktop_text('Install the window extra, or relaunch with --browser.')) from exc
 
     def child(self, command):
         from portfolio_app.runtime.posix_window_process import contained_child
@@ -217,7 +218,7 @@ class PosixWindowPresentation:
             with TemporaryDirectory(prefix='webview-', dir=profiles, ignore_cleanup_errors=True) as cache:
                 webview.start(worker, gui='qt' if sys.platform == 'linux' else 'cocoa',
                               private_mode=True, storage_path=cache, debug=False,
-                              icon=str(icon_path()))
+                              icon=str(icon_path()), **webview_language_options())
                 if sys.platform == 'linux':
                     from qtpy.QtCore import QCoreApplication, QEvent
                     # pywebview queues page deletion then exits the event loop.
@@ -231,5 +232,5 @@ class PosixWindowPresentation:
             self.closed.set()
             finished.wait(3)
         if self.failures:
-            raise DataError(f'Experimental window failed: {self.failures[0]}. Use --browser.') from self.failures[0]
+            raise DataError(desktop_text('Experimental window failed: {reason}. Use --browser.').format(reason=self.failures[0])) from self.failures[0]
         return result[0]

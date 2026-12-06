@@ -1,4 +1,5 @@
 """Strategic allocation setup and balance replacement controls."""
+from portfolio_app.interface.shared.language import localized_dialog, format_message, option_labels, tr
 from datetime import date
 from uuid import uuid4
 from dataclasses import replace
@@ -19,8 +20,8 @@ from portfolio_app.workspace.storage import revision
 
 
 def render_balances(path, snapshot):
-    st.subheader('Update balances')
-    st.caption('Replace current quantities and optional buy-ins. Holdings confirmation is separate from quote freshness.')
+    st.subheader(tr('Update balances'))
+    st.caption(tr('Replace current quantities and optional buy-ins. Holdings confirmation is separate from quote freshness.'))
     if snapshot.holdings.empty:
         return
     rows = snapshot.holdings.copy()
@@ -31,15 +32,15 @@ def render_balances(path, snapshot):
     if not managed_rows.empty:
         from portfolio_app.interface.views.positions.position_list import list_context
         linked_cash = {link.position_id for link in journal.cash_links}
-        with st.popover('Manage history and linked balances'):
+        with st.popover(tr('Manage history and linked balances')):
             labels = {row.position_id: ' · '.join(filter(None, (row.name, row.account, row.portfolio)))
                       for row in managed_rows.itertuples()}
-            identity = st.selectbox('Managed position', list(labels), format_func=labels.get)
+            identity = st.selectbox(tr('Managed position'), list(labels), format_func=labels.get, key=f'balance_managed_{snapshot.revision}')
             cash = identity in linked_cash
             route = dict(id=identity, context=list_context(path), revision=snapshot.revision,
                          action='details', history_target='accounts' if cash else 'transactions')
-            st.button('Open cash & financing' if cash else 'Open transactions',
-                      help='Review linked cash movements.' if cash else 'Review the holding’s history and available balance corrections.',
+            st.button(tr('Open cash & financing') if cash else tr('Open transactions'),
+                      help=tr('Review linked cash movements.') if cash else tr('Review the holding’s history and available balance corrections.'),
                       on_click=st.session_state.update, kwargs={'position_edit_open_request': route})
         rows = rows.loc[~rows.position_id.isin(managed)].copy()
         if rows.empty:
@@ -47,7 +48,7 @@ def render_balances(path, snapshot):
     for column, default in [('holdings_confirmed_on', ''), ('acquisition_currency', '')]:
         if column not in rows:
             rows[column] = default
-    total_buy_in = st.radio('Buy-in entry', ['Average per unit', 'Total buy-in'], help='Enter average cost per unit or total cost of the remaining holding.', horizontal=True,
+    total_buy_in = st.radio(tr('Buy-in entry'), ['Average per unit', 'Total buy-in'], format_func=option_labels(), help=tr('Enter average cost per unit or total cost of the remaining holding.'), horizontal=True,
                            key=f'balance_buy_in_mode_{path}') == 'Total buy-in'
     cost_field = 'total_buy_in' if total_buy_in else 'acquisition_price'
     if total_buy_in:
@@ -59,15 +60,15 @@ def render_balances(path, snapshot):
     with st.form(key):
         edited = persistent_editor(rows[['position_id', 'name', 'account', *fields]], key=key + '_rows', hide_index=True,
                                 disabled=['position_id', 'name', 'account'], width='stretch',
-                                column_config={'position_id': None, 'shares': st.column_config.NumberColumn('Quantity', help='Number of held units, including fractional quantities.', min_value=0., format='%.10f'),
-                                               cost_field: st.column_config.NumberColumn('Total buy-in (optional)' if total_buy_in else 'Average buy-in (optional)', min_value=0., format='%.8f',
-                                                                                        help='Cost of the quantity currently held, in the buy-in currency.' if total_buy_in else None),
+                                column_config={'position_id': None, 'shares': st.column_config.NumberColumn(tr('Quantity'), help=tr('Number of held units, including fractional quantities.'), min_value=0., format='%.10f'),
+                                               cost_field: st.column_config.NumberColumn(tr('Total buy-in (optional)') if total_buy_in else tr('Average buy-in (optional)'), min_value=0., format='%.8f',
+                                                                                        help=tr('Cost of the quantity currently held, in the buy-in currency.') if total_buy_in else None),
                                                'acquisition_currency': 'Buy-in currency',
                                                'holdings_confirmed_on': 'Holdings confirmed (YYYY-MM-DD)'})
-        confirm_today = st.checkbox('Confirm all displayed balances as of today', help='Mark today as the date these quantities were checked against your records.', key=key+'_confirm_today')
+        confirm_today = st.checkbox(tr('Confirm all displayed balances as of today'), help=tr('Mark today as the date these quantities were checked against your records.'), key=key+'_confirm_today')
         with st.container(horizontal=True):
-            preview = st.form_submit_button('Preview changes')
-            submit = st.form_submit_button('Save replacement balances')
+            preview = st.form_submit_button(tr('Preview changes'))
+            submit = st.form_submit_button(tr('Save replacement balances'))
     if submit or preview:
         try:
             changes = replacement_changes(edited, rows, total_buy_in=total_buy_in,
@@ -85,11 +86,12 @@ def render_balances(path, snapshot):
 
 
 
-@st.dialog('Preview balance changes', width='large')
+@localized_dialog('Preview balance changes', width='large')
 def _balance_review(rows, differences, key, generation_key):
     changed_ids = {position_id for position_id, *_ in differences}
     unchanged = len(rows) - len(changed_ids)
-    st.write(f'{len(changed_ids)} changed · {unchanged} unchanged')
+    st.write(format_message('{changed_ids_count} changed · {unchanged} unchanged',
+        changed_ids_count=len(changed_ids), unchanged=unchanged))
     if differences:
         labels = {'shares': 'Quantity', 'acquisition_price': 'Average buy-in per unit',
                   'acquisition_currency': 'Buy-in currency', 'holdings_confirmed_on': 'Confirmation date'}
@@ -99,12 +101,12 @@ def _balance_review(rows, differences, key, generation_key):
                     'Unit change': f'{delta:+f}' if delta is not None else '—'}
                    for identity, field, before, after, delta in differences]
         st.dataframe(pd.DataFrame(entries), hide_index=True, width='stretch')
-    st.caption('Saving records every displayed holding in the replacement snapshot, including unchanged rows. '
-               'Adding purchase batches later requires a holdings-confirmation date and purchases dated after it.')
+    st.caption(tr('Saving records every displayed holding in the replacement snapshot, including unchanged rows. '
+               'Adding purchase batches later requires a holdings-confirmation date and purchases dated after it.'))
     with st.container(horizontal=True):
-        if st.button('Back to editing'):
+        if st.button(tr('Back to editing')):
             st.rerun()
-        if st.button('Discard changes', on_click=_discard_draft, args=(key,)):
+        if st.button(tr('Discard changes'), on_click=_discard_draft, args=(key,)):
             # Give the mounted grid a fresh widget identity as well as clearing its server draft.
             st.session_state[generation_key] = st.session_state.get(generation_key, 0) + 1
             st.rerun()
@@ -144,23 +146,23 @@ def _bucket_editor(config, key, holdings=None, *, migration=False):
         draft['generation'] += 1
 
     add, delete, _ = st.columns([1, 1, 3])
-    with add.popover('Add category', help='Add a category to the draft hierarchy; save to make it persistent.', width='stretch'):
+    with add.popover(tr('Add category'), help=tr('Add a category to the draft hierarchy; save to make it persistent.'), width='stretch'):
         with st.form(key + '_add'):
-            st.text_input('Category name', help='Display name for this category in charts and target editors.', key=key + '_add_name')
-            st.selectbox('Parent category', ['', *labels], format_func=lambda v: labels.get(v, 'Portfolio'),
-                         help='Save a new category before selecting it as a parent.', key=key + '_add_parent')
-            st.number_input('Target (% of parent)', help='Desired share of the parent category; top-level categories use the whole portfolio.',
+            st.text_input(tr('Category name'), help=tr('Display name for this category in charts and target editors.'), key=key + '_add_name')
+            st.selectbox(tr('Parent category'), ['', *labels], format_func=lambda v: labels.get(v, 'Portfolio'),
+                         help=tr('Save a new category before selecting it as a parent.'), key=key + '_add_parent')
+            st.number_input(tr('Target (% of parent)'), help=tr('Desired share of the parent category; top-level categories use the whole portfolio.'),
                             min_value=0., max_value=100., value=None, key=key + '_add_target')
-            st.toggle('Protect from selling', help='Prevent sell suggestions when rebalancing this category or its descendants.',
+            st.toggle(tr('Protect from selling'), help=tr('Prevent sell suggestions when rebalancing this category or its descendants.'),
                       key=key + '_add_protected')
-            st.form_submit_button('Add to draft', on_click=add_to_draft)
+            st.form_submit_button(tr('Add to draft'), on_click=add_to_draft)
             if error := draft.pop('add_error', None):
                 st.error(error)
-    with delete.popover('Delete categories', help='Choose categories to remove from the draft hierarchy.', width='stretch'):
+    with delete.popover(tr('Delete categories'), help=tr('Choose categories to remove from the draft hierarchy.'), width='stretch'):
         names = dict(zip(draft['rows'].ID, draft['rows'].Name))
-        selected = st.multiselect('Categories to delete', list(names), help='Select the categories to remove; review the remaining hierarchy before saving.', format_func=lambda v: labels.get(v, names[v]),
+        selected = st.multiselect(tr('Categories to delete'), list(names), help=tr('Select the categories to remove; review the remaining hierarchy before saving.'), format_func=lambda v: labels.get(v, names[v]),
                                   key=key + '_delete_selection')
-        if st.button('Remove from draft', help='Remove the selected categories from this unsaved draft.', disabled=not selected, key=key + '_delete'):
+        if st.button(tr('Remove from draft'), help=tr('Remove the selected categories from this unsaved draft.'), disabled=not selected, key=key + '_delete'):
             try:
                 candidate = _config_from_rows(draft['rows'], config)
                 candidate = Allocation(tuple(b for b in candidate.buckets if b.id not in selected))
@@ -177,7 +179,7 @@ def _bucket_editor(config, key, holdings=None, *, migration=False):
         column_config={'ID': None, 'Name': st.column_config.TextColumn(required=True),
             'Parent': st.column_config.SelectboxColumn(options=['Portfolio', *labels.values()], required=True),
             'Target (% of parent)': None if not migration else st.column_config.NumberColumn(min_value=0., max_value=100.,
-                help='Blank means unspecified; zero is an explicit target. Sibling targets should total 100%.'),
+                help=tr('Blank means unspecified; zero is an explicit target. Sibling targets should total 100%.')),
             'Protect from selling': st.column_config.CheckboxColumn()})
     draft['rows'] = edited
     if migration:
@@ -221,7 +223,7 @@ def category_position_editor(positions, config, *, key, extra=(), filtered=False
             options.append('')
         if st.session_state.get(key + '_filter', '*') not in options:
             st.session_state[key + '_filter'] = '*'
-        selected = st.selectbox('Position category', options, help='Show positions in the selected category.',
+        selected = st.selectbox(tr('Position category'), options, help=tr('Show positions in the selected category.'),
             format_func=lambda v: 'All categories' if v == '*' else labels.get(v, 'Unassigned'), key=key + '_filter')
     if selected != draft['filter']:
         draft['generation'] += 1
@@ -232,8 +234,8 @@ def category_position_editor(positions, config, *, key, extra=(), filtered=False
         disabled=['position_id', 'name', *extra], key=f"{key}_rows_{draft['generation']}",
         column_config={'position_id': None, 'name': 'Investment', 'account': 'Account',
             'Category': st.column_config.SelectboxColumn(options=['Unassigned', *choices], required=True),
-            'within_bucket_target': None if filtered else st.column_config.NumberColumn('Target (% of category)', min_value=0., max_value=100.,
-                help='Blank means unspecified; zero is an explicit target.')})
+            'within_bucket_target': None if filtered else st.column_config.NumberColumn(tr('Target (% of category)'), min_value=0., max_value=100.,
+                help=tr('Blank means unspecified; zero is an explicit target.'))})
     # Assignment by identity also preserves deliberately cleared target cells.
     merged = rows.set_index('position_id')
     merged.loc[edited.position_id, ['Category', 'within_bucket_target']] = edited.set_index('position_id')[['Category', 'within_bucket_target']]
@@ -246,26 +248,26 @@ def category_position_editor(positions, config, *, key, extra=(), filtered=False
 def render_allocation_editor(path: Path, snapshot, config):
     from portfolio_app.portfolio.target_edit import target_holdings
     snapshot = replace(snapshot, holdings=target_holdings(snapshot.holdings))
-    st.subheader('Categories and targets')
+    st.subheader(tr('Categories and targets'))
     config_path = path.parent / 'allocation.yaml'
     stamp = revision(config_path)
     if config is None:
         from portfolio_app.interface.views.portfolio.target_dialog import request_target_edit, render_target_dialog
         if not snapshot.holdings.empty:
-            st.button('Edit targets', key='targets_edit_capital', icon=':material/edit:',
+            st.button(tr('Edit targets'), key='targets_edit_capital', icon=':material/edit:',
                       on_click=request_target_edit, args=(path.parent,None,''),
-                      help='Edit whole-portfolio position targets.')
+                      help=tr('Edit whole-portfolio position targets.'))
         render_target_dialog(path.parent)
         proposed, preview = migration_preview(snapshot.holdings)
         has_saved_targets = preview.target_allocation.notna().any()
         if has_saved_targets:
-            st.info('Saved whole-portfolio target numbers are copied as percentages of their new categories. '
-                    'The original targets stay in the holdings file. Category targets start blank.')
+            st.info(tr('Saved whole-portfolio target numbers are copied as percentages of their new categories. '
+                    'The original targets stay in the holdings file. Category targets start blank.'))
         else:
-            st.info('Set up categories to organize your positions and plan allocations.')
+            st.info(tr('Set up categories to organize your positions and plan allocations.'))
         rows = _bucket_editor(proposed, f'targets_migration_categories_{snapshot.revision}', preview, migration=True)
         if proposed.buckets:
-            st.caption('Review the proposed categories and position assignments before enabling allocation.')
+            st.caption(tr('Review the proposed categories and position assignments before enabling allocation.'))
         preview = preview.copy()
         extra = ['portfolio']
         if has_saved_targets:
@@ -273,9 +275,9 @@ def render_allocation_editor(path: Path, snapshot, config):
             extra.append('Legacy target (% of portfolio)')
         preview['within_bucket_target'] *= 100
         edited = category_position_editor(preview, proposed, key=f'targets_migration_positions_{snapshot.revision}', extra=extra)
-        st.caption('You can enable allocation with incomplete targets. Plans that depend on those targets require complete totals.')
+        st.caption(tr('You can enable allocation with incomplete targets. Plans that depend on those targets require complete totals.'))
         _target_summary(edited, proposed)
-        if st.button('Enable reviewed allocation', help='Save these categories, assignments and targets.', type='primary'):
+        if st.button(tr('Enable reviewed allocation'), help=tr('Save these categories, assignments and targets.'), type='primary'):
             try:
                 candidate = _config_from_rows(rows, proposed)
                 preview['bucket_id'] = edited.bucket_id.fillna('')
@@ -293,7 +295,7 @@ def render_allocation_editor(path: Path, snapshot, config):
     if st.session_state.get('targets_allocation_scope', '') not in names:
         st.session_state['targets_allocation_scope'] = ''
     with st.container(key='tour_category_targets'):
-        scope = st.selectbox('Allocation category', list(names), format_func=names.get, key='targets_allocation_scope')
+        scope = st.selectbox(tr('Allocation category'), list(names), format_func=names.get, key='targets_allocation_scope')
     node = next((b for b in config.buckets if b.id == scope), None)
     owner = node.parent if node and config.flexible(scope) else scope
     records = capital_target_rows(config, owner, snapshot.holdings)
@@ -301,17 +303,17 @@ def render_allocation_editor(path: Path, snapshot, config):
         if records:
             frame = pd.DataFrame(records)
             if owner != scope:
-                st.caption(f'Shared target · {names[owner]}')
+                st.caption(format_message('Shared target · {names}', names=names[owner]))
             st.dataframe(frame, hide_index=True, width='stretch', column_config={'identity':None, 'kind':None,
                          'Account':'Account' if frame.Account.ne('').any() else None,
-                         'Target':st.column_config.NumberColumn('Target (%)',format='%.2f')})
+                         'Target':st.column_config.NumberColumn(tr('Target (%)'),format='%.2f')})
             st.caption(target_split_status(frame.Target)[1])
-            st.button('Edit targets', icon=':material/edit:', key='targets_edit_capital', on_click=request_target_edit,
+            st.button(tr('Edit targets'), icon=':material/edit:', key='targets_edit_capital', on_click=request_target_edit,
                       args=(path.parent, config, scope))
         else:
-            st.caption('No members in this category.')
+            st.caption(tr('No members in this category.'))
     render_target_dialog(path.parent)
-    manage = st.expander('Manage categories', key='targets_structure_open', on_change='rerun')
+    manage = st.expander(tr('Manage categories'), key='targets_structure_open', on_change='rerun')
     if not manage.open:
         return
     with manage:
@@ -320,7 +322,7 @@ def render_allocation_editor(path: Path, snapshot, config):
             tasks.append('Allocation method')
         if st.session_state.get('targets_manage_task') not in tasks:
             st.session_state['targets_manage_task'] = tasks[0]
-        task = st.segmented_control('Category management', tasks, required=True, key='targets_manage_task',
+        task = st.segmented_control(tr('Category management'), tasks, required=True, key='targets_manage_task',
                                     label_visibility='collapsed')
         if task == 'Allocation method':
             render_member_editor(path, snapshot, config, stamp, scope)
@@ -336,9 +338,9 @@ def render_allocation_editor(path: Path, snapshot, config):
                     except (DataError, OSError, ValueError) as exc:
                         st.session_state[chart_key] = node.show_chart_members
                         st.error(str(exc))
-                st.toggle('Show members individually in parent charts', value=node.show_chart_members,
+                st.toggle(tr('Show members individually in parent charts'), value=node.show_chart_members,
                           key=chart_key, on_change=save_chart_setting,
-                          help='Show the investments or subcategories in this group when viewing an ancestor’s allocation chart.')
+                          help=tr('Show the investments or subcategories in this group when viewing an ancestor’s allocation chart.'))
             render_create_category(path, snapshot, config, stamp)
             # Saving a chart preference must keep unsaved hierarchy edits available.
             structure = [(b.id, b.name, b.parent, b.target, b.sell_protected) for b in config.buckets]
@@ -346,8 +348,8 @@ def render_allocation_editor(path: Path, snapshot, config):
             category_key = f'targets_categories_{editor_revision}_{snapshot.revision}'
             rows = _bucket_editor(config, category_key, snapshot.holdings)
             save, discard, _ = st.columns([1, 1, 3])
-            discard.button('Discard changes', help='Restore the saved values and discard this editor’s changes.', key=category_key + '_discard', on_click=_discard_draft, args=(category_key,))
-            if save.button('Save categories', help='Save the reviewed changes to the category hierarchy.', type='primary'):
+            discard.button(tr('Discard changes'), help=tr('Restore the saved values and discard this editor’s changes.'), key=category_key + '_discard', on_click=_discard_draft, args=(category_key,))
+            if save.button(tr('Save categories'), help=tr('Save the reviewed changes to the category hierarchy.'), type='primary'):
                 try:
                     if revision(path) != snapshot.revision:
                         raise DataError('Positions changed. Reload before saving categories.')
@@ -360,12 +362,12 @@ def render_allocation_editor(path: Path, snapshot, config):
                     st.rerun()
             return
         if snapshot.holdings.empty or not config.descendants():
-            st.caption('Add positions and categories to make an assignment.')
+            st.caption(tr('Add positions and categories to make an assignment.'))
             return
         if config.version == 3:
             render_bulk_bucket_assignment(path, snapshot, config, stamp)
             return
-        with st.popover('Move several to one category'):
+        with st.popover(tr('Move several to one category')):
             render_bulk_bucket_assignment(path, snapshot, config, stamp)
         positions = snapshot.holdings.copy()
         positions['bucket_id'] = positions.get('bucket_id', '')
@@ -376,8 +378,8 @@ def render_allocation_editor(path: Path, snapshot, config):
         moves = {r.position_id:r.bucket_id for r in edited.itertuples() if before[r.position_id] != r.bucket_id}
         choice = _moved_targets(snapshot.holdings, moves, position_key)
         save, discard, _ = st.columns([1, 1, 3])
-        discard.button('Discard changes', help='Restore the saved values and discard this editor’s changes.', key=position_key + '_discard', on_click=_discard_draft, args=(position_key,))
-        if save.button('Save assignments', help='Save the reviewed category assignments.', type='primary', disabled=not moves or choice is None):
+        discard.button(tr('Discard changes'), help=tr('Restore the saved values and discard this editor’s changes.'), key=position_key + '_discard', on_click=_discard_draft, args=(position_key,))
+        if save.button(tr('Save assignments'), help=tr('Save the reviewed category assignments.'), type='primary', disabled=not moves or choice is None):
             try:
                 if revision(config_path) != stamp:
                     raise DataError('Category settings changed. Reload before saving.')
@@ -403,9 +405,9 @@ def _moved_targets(holdings, moves, key):
     if affected.empty:
         return 'Keep percentages'
     signature = sha256(repr(sorted(moves.items())).encode()).hexdigest()[:12]
-    return st.radio('Targets after moving', ['Keep percentages','Clear targets'], index=None, horizontal=True,
+    return st.radio(tr('Targets after moving'), ['Keep percentages','Clear targets'], format_func=option_labels(), index=None, horizontal=True,
                     key=f'{key}_moved_targets_{signature}',
-                    help='A kept percentage applies to the new category. Clearing leaves the target unspecified.')
+                    help=tr('A kept percentage applies to the new category. Clearing leaves the target unspecified.'))
 
 
 def render_bulk_bucket_assignment(path, snapshot, config, stamp):
@@ -414,20 +416,20 @@ def render_bulk_bucket_assignment(path, snapshot, config, stamp):
     key = f'bulk_bucket_positions_{path}_{snapshot.revision}'
     current = st.session_state.get(key, [])
     all_button, clear_button, _ = st.columns([1, 1, 3])
-    all_button.button('Select all', disabled=len(current) == len(labels), help='Select every displayed position for this operation.', on_click=lambda: st.session_state.update({key: list(labels)}))
-    clear_button.button('Clear selection', disabled=not current, help='Deselect all positions without changing saved data.', on_click=lambda: st.session_state.update({key: []}))
-    selected = st.multiselect('Positions to assign', list(labels), help='Choose the holdings whose category assignment should change.', format_func=labels.get, key=key)
+    all_button.button(tr('Select all'), disabled=len(current) == len(labels), help=tr('Select every displayed position for this operation.'), on_click=lambda: st.session_state.update({key: list(labels)}))
+    clear_button.button(tr('Clear selection'), disabled=not current, help=tr('Deselect all positions without changing saved data.'), on_click=lambda: st.session_state.update({key: []}))
+    selected = st.multiselect(tr('Positions to assign'), list(labels), help=tr('Choose the holdings whose category assignment should change.'), format_func=labels.get, key=key)
     names = category_labels(config)
-    destination = st.selectbox('Destination category', sorted(config.descendants()),
+    destination = st.selectbox(tr('Destination category'), sorted(config.descendants()),
                                format_func=lambda value: names[value],
-                               help='Choose the category that will own these positions.')
+                               help=tr('Choose the category that will own these positions.'), key=key + '_destination')
     changes = snapshot.holdings.loc[snapshot.holdings.position_id.isin(selected) &
                                     snapshot.holdings.bucket_id.ne(destination), 'position_id'].tolist()
     hint = ('Select positions to assign.' if not selected else 'These positions are already in this category.'
             if not changes else 'Save the changed category assignments to holdings.')
     choice = _moved_targets(snapshot.holdings, dict.fromkeys(changes,destination), key)
     unit = 'position' if len(changes) == 1 else 'positions'
-    if st.button(f'Assign {len(changes)} {unit}', help=hint, disabled=not changes or choice is None, type='primary'):
+    if st.button(format_message('Assign {changes_count} {unit}', changes_count=len(changes), unit=unit), help=hint, disabled=not changes or choice is None, type='primary'):
         try:
             if revision(path.parent / 'allocation.yaml') != stamp:
                 raise DataError('Category settings changed. Reload before assigning positions.')
@@ -459,7 +461,7 @@ def _category_summary(rows, holdings=None, config=None):
     if issues:
         st.caption(' / '.join(issues))
     elif complete:
-        st.caption('Category targets total 100% within each parent.')
+        st.caption(tr('Category targets total 100% within each parent.'))
 
 
 def _target_summary(positions, config):
@@ -486,4 +488,4 @@ def _target_summary(positions, config):
     if issues:
         st.caption(' / '.join(issues))
     elif config.descendants():
-        st.caption('Position targets total 100% in each category.')
+        st.caption(tr('Position targets total 100% in each category.'))

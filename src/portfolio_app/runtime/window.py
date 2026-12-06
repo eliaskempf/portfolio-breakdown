@@ -1,4 +1,5 @@
 """Windows desktop presentation. Importing this module never imports pywebview."""
+from portfolio_app.localization import desktop_text, webview_language_options
 import json
 import logging
 import os
@@ -47,11 +48,12 @@ def runtime_available() -> bool:
 
 def startup_guidance() -> str:
     from portfolio_app.settings import state_path
-    fallback = ('Try "Portfolio Breakdown (browser)" in the Windows Start menu.'
+    fallback = (desktop_text('Try "Portfolio Breakdown (browser)" in the Windows Start menu.')
                 if sys.platform == 'win32' and getattr(sys, 'frozen', False)
-                else 'Try launching with --browser.')
-    return (f'{fallback}\n\nLog folder: {state_path() / "window"}\n'
-            'When reporting the problem, share the relevant error lines with personal details removed.')
+                else desktop_text('Try launching with --browser.'))
+    folder = desktop_text('Log folder: {folder}').format(folder=state_path() / 'window')
+    help_text = desktop_text('When reporting the problem, share the relevant error lines with personal details removed.')
+    return f'{fallback}\n\n{folder}\n{help_text}'
 
 
 class WindowPresentation:
@@ -72,15 +74,15 @@ class WindowPresentation:
     def prepare(self):
         from portfolio_app.portfolio.holdings import DataError
         if sys.platform != 'win32':
-            raise DataError('The desktop window requires Windows. Use portfolio-app or --browser.')
+            raise DataError(desktop_text('The desktop window requires Windows. Use portfolio-app or --browser.'))
         if not runtime_available():
-            raise DataError(f'WebView2 Runtime is missing. Install Evergreen from {RUNTIME_URL}.\n\n'
+            raise DataError(desktop_text('WebView2 Runtime is missing. Install Evergreen from {url}.').format(url=RUNTIME_URL) + '\n\n'
                             + startup_guidance())
         try:
             import webview
             self.webview = webview
         except Exception as exc:
-            raise DataError('Window dependencies could not load. Reinstall the application.\n\n'
+            raise DataError(desktop_text('Window dependencies could not load. Reinstall the application.') + '\n\n'
                             + startup_guidance()) from exc
 
     def child(self, command):
@@ -278,14 +280,14 @@ class WindowPresentation:
                 if stopped.is_set():
                     return
                 if time.monotonic() >= deadline:
-                    raise DataError('The window renderer did not initialize within 30 seconds.')
+                    raise DataError(desktop_text('The window renderer did not initialize within 30 seconds.'))
             if self.failures:
-                raise DataError('The window renderer could not initialize.')
+                raise DataError(desktop_text('The window renderer could not initialize.'))
             while not self.startup_loaded.wait(.1):
                 if stopped.is_set():
                     return
                 if time.monotonic() >= deadline:
-                    raise DataError('The startup view did not load within 30 seconds.')
+                    raise DataError(desktop_text('The startup view did not load within 30 seconds.'))
             if not stopped.is_set():
                 self.state = 'server-reachable'
                 self.server_started.set()
@@ -342,7 +344,7 @@ class WindowPresentation:
             # WebView2 profile that another window will remove on close.
             with TemporaryDirectory(prefix='webview-', dir=profiles, ignore_cleanup_errors=True) as cache:
                 webview.start(gui_worker, gui='edgechromium', debug=False, private_mode=True,
-                              storage_path=cache, icon=str(icon_path('favicon.ico')))
+                              storage_path=cache, icon=str(icon_path('favicon.ico')), **webview_language_options())
         except Exception as exc:
             LOG.exception('Window renderer failed')
             self.failures.append(exc)
@@ -352,7 +354,7 @@ class WindowPresentation:
             finished.wait(3)
         if self.failures:
             reason = str(self.failures[0]) or type(self.failures[0]).__name__
-            raise DataError(f'The application window failed: {reason}\n\n'
+            raise DataError(desktop_text('The application window failed: {reason}').format(reason=reason) + '\n\n'
                             + startup_guidance()) from self.failures[0]
         return result[0]
 
@@ -493,7 +495,7 @@ def main():
     except Exception:
         LOG.exception('Window startup failed')
         from portfolio_app.runtime.desktop import startup_error
-        startup_error('The application window could not start.\n\n' + startup_guidance())
+        startup_error(desktop_text('The application window could not start.') + '\n\n' + startup_guidance())
         raise SystemExit(1) from None
 
 

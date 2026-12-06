@@ -1,4 +1,5 @@
 """Stock-specific wealth attribution in Exposure details only."""
+from portfolio_app.interface.shared.language import format_message, tr, translated_tabs
 from datetime import date, timedelta
 
 import streamlit as st
@@ -25,11 +26,11 @@ def render_stock_detail_views(asset, *, key, sources, contribution):
     if contribution is None:
         sources(True)
         return
-    contribution_tab, source_tab = st.tabs(['Contribution', 'Sources'], key=key, on_change='rerun')
+    contribution_tab, source_tab = translated_tabs(['Contribution', 'Sources'], key=key, on_change='rerun')
     with source_tab:
         sources(source_tab.open)
     if contribution_tab.open:
-        with contribution_tab, st.spinner('Estimating contribution…'):
+        with contribution_tab, st.spinner(tr('Estimating contribution…')):
             contribution(asset)
 
 
@@ -52,7 +53,7 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
     from portfolio_app.portfolio.holdings import DataError
     from portfolio_app.ledger.security_history import selected_events
     from portfolio_app.performance.history_view import PERIODS, period_start
-    period = st.segmented_control('Contribution period', PERIODS, default='All', required=True,
+    period = st.segmented_control(tr('Contribution period'), PERIODS, default='All', required=True,
                                   key=key+'_range', label_visibility='collapsed')
     lifetime = period == 'All'
     today = date.today()
@@ -62,7 +63,7 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
         journal, _ = load_journal(directory)
         books = {b.position_id: b for b in journal.securities if b.active}
         if not any(pid in books for pid in selected.position_id):
-            st.caption('Unavailable · Applied, dated holding quantities are needed for this estimate.')
+            st.caption(tr('Unavailable · Applied, dated holding quantities are needed for this estimate.'))
             return
         first_purchases = None
         if lifetime:
@@ -76,17 +77,17 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
         else:
             start = period_start(period, today, date.min)
             if start >= end:
-                st.caption('This period has no completed close-to-close interval yet.')
+                st.caption(tr('This period has no completed close-to-close interval yet.'))
                 return
         archive = cached_input('contribution_archive', str(directory.resolve()), ContributionArchive, immutable=True)
         sources = contribution_sources(asset, selected, holdings, funds, start, end, archive=archive,
                                        companies=companies, identities=identities, first_purchases=first_purchases)
         if not sources:
-            st.caption('No eligible funded shares or physical equity ETFs in this selection.')
+            st.caption(tr('No eligible funded shares or physical equity ETFs in this selection.'))
             return
         missing = {s.position for s in sources} - books.keys()
         if all(s.position in missing for s in sources):
-            st.caption('Unavailable · Applied, dated holding quantities are needed for this estimate.')
+            st.caption(tr('Unavailable · Applied, dated holding quantities are needed for this estimate.'))
             return
         selected_books = {s.position: books[s.position] for s in sources if s.position in books}
         if lifetime:
@@ -101,7 +102,7 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
         result = estimate_contribution(
             sources, journal.securities, start, end, market, saved_price=saved_price)
     except (DataError, OSError, ValueError) as exc:
-        st.caption(f'Estimate unavailable · {exc}')
+        st.caption(format_message('Estimate unavailable · {exc}', exc=exc))
         return
 
     _render_period(result, sources, selected, missing, start, end, market.notes)
@@ -151,17 +152,18 @@ def _render_period(result, sources, selected, missing, start, end, market_notes)
     with summary:
         label = 'Contribution from covered sources' if show_sources and shown else 'Estimated contribution to wealth'
         st.metric(label, money(shown.amount, signed=True) if shown else 'Unavailable',
-                  help='Direct shares plus eligible ETF holdings over the same covered dates. '
-                       'The estimate uses opening exposure and daily stock returns including dividends and currency movements.')
+                  help=tr('Direct shares plus eligible ETF holdings over the same covered dates. '
+                       'The estimate uses opening exposure and daily stock returns including dividends and currency movements.'))
         if combined:
             partial = combined.start > start or combined.end < end
             st.caption(('Partial period · ' if partial else '') + _dates(combined))
         elif shown:
-            st.caption(f'{len(covered)} of {len(sources)} sources · {_dates(shown)}')
+            st.caption(format_message('{covered_count} of {sources_count} sources · {dates}',
+                covered_count=len(covered), sources_count=len(sources), dates=_dates(shown)))
         elif covered:
-            st.caption('Source estimates cover different dates. Each amount appears with its own period below.')
+            st.caption(tr('Source estimates cover different dates. Each amount appears with its own period below.'))
         else:
-            st.caption('No shared covered period.')
+            st.caption(tr('No shared covered period.'))
 
     if combined:
         channel_rows = []
@@ -186,8 +188,8 @@ def _render_period(result, sources, selected, missing, start, end, market_notes)
                      'Estimate': money(estimate.amount, signed=True) if estimate else 'Unavailable'})
     if show_sources:
         st.dataframe(rows, hide_index=True, width='stretch')
-    with st.popover('Coverage by source'):
-        st.caption(f'Requested period · {start:%d %b %Y} – {end:%d %b %Y}')
+    with st.popover(tr('Coverage by source')):
+        st.caption(format_message('Requested period · {start:%d %b %Y} – {end:%d %b %Y}', start=start, end=end))
         if not show_sources:
             st.dataframe(rows, hide_index=True, width='stretch')
         for direct, label, estimate in ((True, 'Direct shares', result.direct), (False, 'ETF-derived', result.etf)):
@@ -196,8 +198,8 @@ def _render_period(result, sources, selected, missing, start, end, market_notes)
                 st.caption(f'{label} · {money(estimate.amount, signed=True)} · {_dates(estimate)}')
         if market_notes:
             st.caption(' '.join(sorted(market_notes)))
-        st.caption('Direct shares and enabled physical equity ETFs. Trades change the next day’s exposure. '
-                   'Fund weights are carried forward for up to 31 days. Figures exclude fees and taxes.')
+        st.caption(tr('Direct shares and enabled physical equity ETFs. Trades change the next day’s exposure. '
+                   'Fund weights are carried forward for up to 31 days. Figures exclude fees and taxes.'))
 
 
 def _render_lifetime(estimates, sources, selected, end, *, requested=None):
@@ -215,15 +217,15 @@ def _render_lifetime(estimates, sources, selected, end, *, requested=None):
     rate_label = 'Return on covered purchase cost' if show_sources else 'Return on purchase cost'
     rate_text = f'{rate:+.2%}' if rate is not None else 'Unavailable'
     summary.caption(f'{rate_label} · **{rate_text}**',
-                    help='Estimated gain divided by all gross purchases attributed to this stock for the displayed sources.')
+                    help=tr('Estimated gain divided by all gross purchases attributed to this stock for the displayed sources.'))
     if total.gain:
         count = f'{len(covered)} of {len(sources)} sources · ' if incomplete else ''
         cost = ' · Attributed purchase cost ' + money(total.cost) if total.cost is not None else ''
         summary.caption(count + _dates(total.gain) + cost)
     else:
-        summary.caption('Lifetime history is incomplete. See coverage by source for the missing evidence.')
+        summary.caption(tr('Lifetime history is incomplete. See coverage by source for the missing evidence.'))
     if requested and end < requested:
-        summary.caption(f'As of {end:%d %b %Y} · Awaiting a completed market close or exchange rate.')
+        summary.caption(format_message('As of {end:%d %b %Y} · Awaiting a completed market close or exchange rate.', end=end))
     if not incomplete:
         rows = []
         for direct, label in ((True, 'Direct shares'), (False, 'ETF-derived')):
@@ -245,17 +247,17 @@ def _render_lifetime(estimates, sources, selected, end, *, requested=None):
         rows.append({'Position': names.loc[source.position], 'Source': 'Direct' if source.weights is None else 'ETF',
                      'Covered period': period, 'Gain': money(result.gain.amount, signed=True) if result.gain else 'Unavailable'})
     if show_sources:
-        st.dataframe(rows, hide_index=True, width='stretch')
-    with st.popover('Coverage by source'):
+        st.dataframe(rows, column_config={key: tr(key) for key in ('Position', 'Source', 'Lifetime gain', 'Coverage')}, hide_index=True, width='stretch')
+    with st.popover(tr('Coverage by source')):
         if not show_sources:
             st.dataframe(rows, hide_index=True, width='stretch')
         for source in sources:
             result = estimates[source.position]
             if result.gain and result.reason:
                 st.caption(f'{names.loc[source.position]} · {result.reason}')
-        st.caption('Direct gain includes trade-price differences from the close. ETF gain starts at the purchase-day close. '
+        st.caption(tr('Direct gain includes trade-price differences from the close. ETF gain starts at the purchase-day close. '
                    'Each fund purchase uses the stock weight on that date. Fund rebalancing adds no investor purchase cost. '
-                   'All figures are gross of fees and taxes.')
+                   'All figures are gross of fees and taxes.'))
 
 
 def _render_split(rows, *, comparable):

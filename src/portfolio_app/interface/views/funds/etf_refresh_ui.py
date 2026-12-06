@@ -1,4 +1,5 @@
 """Lightweight status and preferences for the app-owned background updater."""
+from portfolio_app.interface.shared.language import format_message, tr
 from dataclasses import dataclass
 from pathlib import Path
 import streamlit as st
@@ -122,17 +123,17 @@ def render_refresh_status(data_dir, funds, revision, *, demo=False, show_message
 def render_refresh_controls(data_dir, holdings, funds, *, demo=False):
     prefs = preferences(data_dir)
     context = str(Path(data_dir).resolve())
-    enabled = st.checkbox('Automatically refresh ETF holdings', help='Refresh stale fund snapshots in the background when supported sources are available.', value=prefs['enabled'], disabled=demo,
+    enabled = st.checkbox(tr('Automatically refresh ETF holdings'), help=tr('Refresh stale fund snapshots in the background when supported sources are available.'), value=prefs['enabled'], disabled=demo,
                           key=f'etf_auto_{context}')
-    days = st.number_input('Refresh snapshots at least this many days old', help='Minimum snapshot age before an automatic refresh is requested.', min_value=1, max_value=30,
+    days = st.number_input(tr('Refresh snapshots at least this many days old'), help=tr('Minimum snapshot age before an automatic refresh is requested.'), min_value=1, max_value=30,
                            value=prefs['minimum_age_days'], disabled=demo, key=f'etf_age_{context}')
     if not demo and (enabled != prefs['enabled'] or days != prefs['minimum_age_days']):
         try:
             save_preferences(data_dir, enabled=enabled, minimum_age_days=days)
             coordinator.schedule(data_dir, holdings, funds)
         except OSError as exc:
-            st.error(f'Could not save refresh preferences: {exc}')
-    st.caption('Successful checks: at most daily. Failed attempts can retry after five minutes, or immediately after provider fixes. Offline demos do not download data.')
+            st.error(format_message('Could not save refresh preferences: {exc}', exc=exc))
+    st.caption(tr('Successful checks: at most daily. Failed attempts can retry after five minutes, or immediately after provider fixes. Offline demos do not download data.'))
     rows = holdings.to_dict('records')
     groups = group_fund_positions(funds, (row for row in rows if row.get('shares', 0) > 0))
     held = [fund for fund, positions in zip(funds, groups, strict=True) if positions]
@@ -146,7 +147,7 @@ def render_refresh_controls(data_dir, holdings, funds, *, demo=False):
             st.session_state['etf_settings_observation'] = context, refresh_revision(data_dir), pending
         if pending:
             poll(2)
-        if st.button('Refresh ETF holdings now', help='Request fresh holdings from configured fund providers; failed downloads retain saved snapshots.', disabled=demo or pending or not can_refresh):
+        if st.button(tr('Refresh ETF holdings now'), help=tr('Request fresh holdings from configured fund providers; failed downloads retain saved snapshots.'), disabled=demo or pending or not can_refresh):
             coordinator.schedule(data_dir, holdings, funds, force=True)
             st.rerun()
         records = read_json(Path(data_dir) / '.cache' / 'etf-refresh' / 'status.json') if not demo else {}
@@ -159,17 +160,18 @@ def render_refresh_controls(data_dir, holdings, funds, *, demo=False):
         for fund in funds:
             record = records.get(fund.isin, {})
             st.markdown(f'**{compact_fund_name(fund.name)}**')
-            st.caption(f'Provider holdings date: {fund.as_of} · {snapshot_age_days(fund)} day(s) old')
+            st.caption(format_message('Provider holdings date: {as_of} · {snapshot_age_days} day(s) old',
+                as_of=fund.as_of, snapshot_age_days=snapshot_age_days(fund)))
             if record.get('checked_at'):
-                st.caption(f'Last successful check: {record["checked_at"]}')
+                st.caption(format_message('Last successful check: {checked_at}', checked_at=record['checked_at']))
             if record.get('attempted_at'):
-                st.caption(f'Last attempt: {record["attempted_at"]}')
+                st.caption(format_message('Last attempt: {attempted_at}', attempted_at=record['attempted_at']))
             if record.get('error'):
-                st.warning(f'Update failed; saved holdings retained. {record["error"]}')
+                st.warning(format_message('Update failed; saved holdings retained. {error}', error=record['error']))
             if fund.proxy_source:
-                st.info(f'Proxy: {fund.proxy_source}')
+                st.info(format_message('Proxy: {proxy_source}', proxy_source=fund.proxy_source))
             if not supported(fund):
-                st.caption('Manual snapshot · No automatic provider configured')
+                st.caption(tr('Manual snapshot · No automatic provider configured'))
         if error := coordinator.error(data_dir):
             st.warning(error)
 
@@ -177,7 +179,7 @@ def render_refresh_controls(data_dir, holdings, funds, *, demo=False):
     unidentified = [row for row in rows if row.get('shares', 0) > 0
                     and row.get('instrument_type') == 'etf' and not any(row.get(k) for k in ('isin', 'wkn', 'ticker'))]
     if unidentified:
-        st.info('Some funds have no identifier. Use Positions → Connect live prices to select their ISIN; snapshot prices can be retained.')
+        st.info(tr('Some funds have no identifier. Use Positions → Connect live prices to select their ISIN; snapshot prices can be retained.'))
     from portfolio_app.interface.views.funds.etf_setup_ui import render_setup
     render_setup(data_dir, holdings, funds, demo=demo)
     from portfolio_app.interface.views.funds.etf_ui import render_fund_details

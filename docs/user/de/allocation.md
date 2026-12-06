@@ -1,0 +1,21 @@
+# Kategorien und Ziele {#categories}
+
+## Zielgewichtungen festlegen {#targets}
+
+Kategorien bilden die von Ihnen gewählte Gliederung Ihres Portfolios ab. Eine Position gehört zu höchstens einer Kategorie. In der Übersicht können Sie von einer Kategorie zu ihren Unterkategorien und Positionen wechseln.
+
+Ein Ziel von 20 % auf der obersten Ebene bezieht sich auf das gesamte Portfolio. Ein Ziel innerhalb einer Kategorie bezieht sich auf die übergeordnete Kategorie. Achten Sie bei einem Vergleich von Ist- und Zielgewichtung auf die ausgewählte Ebene. Eine Abweichung von 15 % auf 20 % beträgt fünf Prozentpunkte.
+
+Lassen Sie eine Zielgewichtung leer, wenn Sie noch keine festgelegt haben. Null ist ein ausdrücklich erfasstes Ziel. Für einen Plan braucht die App vollständige Zielgewichtungen für den gewählten Bereich.
+
+## Klassifikationen {#classifications}
+
+Branchen, Länder und eigene Merkmale können parallel zur Kategoriestruktur verwendet werden. Wenn ein ETF in Bestandteile zerlegt wird, behalten die Quellpositionen ihre strategische Kategorie. Die resultierenden Anlagen können nach ihren eigenen Klassifikationen ausgewertet werden.
+
+## Flexible Kategorien
+
+Unterkategorien und direkt zugeordnete Positionen können nebeneinander liegen. Mit festen Zielen verteilen Sie den Anteil einer Kategorie auf ihre Mitglieder. Eine flexible Kategorie erhält ein gemeinsames Ziel, während die Verteilung auf einzelne Anlagen anhand der festgelegten Prioritäten erfolgen kann. Beim Verschieben einer Position prüfen Sie, ob ihre bisherigen relativen Ziele in der neuen Kategorie weiter gelten sollen.
+
+## Die Übersicht lesen {#overview}
+
+Die Aufteilung in Diagramm und Tabelle bezieht sich auf dieselbe Auswahl. Wählen Sie eine Kategorie, um ihre Unterkategorien und Positionen zu sehen. Die Mitte des Diagramms führt eine Ebene zurück. Ist- und Zielgewicht müssen sich auf dieselbe Ebene beziehen. Beim Vergleich von Marktexposure und Kapitalaufteilung kann die Bezugsgröße wechseln. Beachten Sie daher insbesondere bei Futures die gewählte Messgröße.

@@ -202,6 +202,26 @@ claim that applied records prove the absence of omitted real-world transactions.
 Legacy completeness records remain readable but do not gate results. Market-data
 correction stays separate from transaction reconciliation.
 
+## Interface languages
+
+English supplies the original interface strings. For German editorial review, launch a synthetic workspace with `PORTFOLIO_LOCALIZATION_REVIEW=1 uv run portfolio-app --offline-demo`. The welcome screen and app preferences offer **English** and **Deutsch**. The language and the number/date format are separate choices. The confirmation shows both formats using the same amount and date. Use the same review environment variable when compiling the Windows installer to include its German wizard. Standard installer builds retain the original English launch flow. The two choices are stored in the application's state directory under `presentation/`.
+
+Call `tr()` where application copy reaches the screen. Use named placeholders for values and gettext plurals for counts. Keep widget keys, option values, table keys and routing identifiers stable. Use a display formatter for fixed choices. Render user-supplied names, notes, taxonomy paths, instrument identifiers and provider evidence verbatim. Editors, clipboard parsers, file schemas, exports and calculation modules retain their existing conventions. Apply regional formatting to typed values at the final read-only display boundary.
+
+| English source | German interface |
+| --- | --- |
+| Breakdown, ETF breakdown | Breakdown, ETF breakdown |
+| Cash account | Bankkonto |
+| Exposure / Market exposure | Exposure / Marktexposure |
+| Portfolio equity (net equity of the whole portfolio) | Netto Portfoliowert |
+| Return rate / monetary gain or loss | Rendite / Gewinn/Verlust |
+
+Maintain the German gettext catalog under `src/portfolio_app/locales/de/LC_MESSAGES/`. Keep drafts marked `fuzzy` until the complete message has been checked in its screen context. Source and translation must preserve placeholders, units, product names, keyboard hints and the distinction between cash balances, funded value and market exposure.
+
+Run `uv run python -m portfolio_app.localization_audit --details` to locate unresolved catalog entries and direct widget text. Use `--release` for a failing exit status while issues remain. Add `PORTFOLIO_PSEUDO_LOCALE=1` to a review launch to exercise expanded labels. Review dynamic messages, dialogs, tables, charts, native window controls and help in a running app. Check sorting, search, clipping, accessibility labels and user-entered names that coincide with translated words. Exercise the same synthetic save, import and export under each language and format combination. A new locale also needs finance-language review, version-matched offline help and installed-platform verification before release.
+
+To add another language, register its code and native name in `localization.LANGUAGES` and supply `locales/<code>/LC_MESSAGES/portfolio.po`. Use a catalog with the target language’s plural rules. Keep suggested regional formats explicit in the preference control. Add a version-matched manual, package the catalog, and run the audit with `--language <code>`. Exercise a clean start, a switch in each direction and the same synthetic workspace under each format before making that language selectable in a release.
+
 ## Architecture and verification
 
 See the [package ownership and complete module move map](package-layout.md) for

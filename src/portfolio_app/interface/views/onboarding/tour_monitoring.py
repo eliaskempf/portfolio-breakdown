@@ -1,4 +1,5 @@
 """Monitoring examples confined to the tour-owned temporary workspace."""
+from portfolio_app.interface.shared.language import tr
 import streamlit as st
 
 from portfolio_app.monitoring.monitoring import Rule, SeriesSpec, evaluate_series, utc_now
@@ -40,6 +41,6 @@ def render_alert(directory):
     event = next(e for e in doc['events'] if e['rule_id'] == RULE_ID)
     with st.container(key='tour_monitoring_alert', border=True):
         if event['acknowledged']:
-            st.success('Alert acknowledged. The rule remains enabled; its condition is still Triggered.')
+            st.success(tr('Alert acknowledged. The rule remains enabled; its condition is still Triggered.'))
         else:
             render_alert_event(directory, rule, event)

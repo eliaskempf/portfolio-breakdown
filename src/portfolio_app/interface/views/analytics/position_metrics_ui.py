@@ -1,8 +1,10 @@
 """Position-list views and instrument metrics inside the existing detail dialog."""
 
+from portfolio_app.interface.shared.language import column_labels, format_message, tr
 from portfolio_app.interface.shared.currency_display import reporting_currency
 from portfolio_app.interface.shared.removal_ui import confirm_removal
 from datetime import date
+from hashlib import sha256
 
 import pandas as pd
 import streamlit as st
@@ -32,13 +34,13 @@ def position_metric_toolbar(holdings, data_dir, *, demo=False, account_valued=No
     key = context_key(data_dir, demo) + '_positions'
     toolbar, settings = st.columns([5, 1], vertical_alignment='center')
     with toolbar:
-        view = st.segmented_control('Position view', ['Holdings', 'History', *PRESETS], format_func=lambda name: 'Yield & fund fees' if name == 'Income & fees' else name,
-                                    help='Switch the position list between holdings, history coverage, fundamentals and risk views.',
+        view = st.segmented_control(tr('Position view'), ['Holdings', 'History', *PRESETS], format_func={name: tr('Yield & fund fees' if name == 'Income & fees' else name) for name in ('Holdings', 'History', *PRESETS)}.__getitem__,
+                                    help=tr('Switch the position list between holdings, history coverage, fundamentals and risk views.'),
                                     required=True, default='Holdings',
                                     key=key + '_view', label_visibility='collapsed') or 'Holdings'
     if view in {'Holdings', 'History'}:
         return view, [], {}, None
-    with settings, st.popover('Options', help='Choose visible columns and market-data options for this position view.', icon=':material/tune:', width='stretch'):
+    with settings, st.popover(tr('Options'), help=tr('Choose visible columns and market-data options for this position view.'), icon=':material/tune:', width='stretch'):
         choices = list(PRESETS[view])
         choices += (['price_book', 'price_sales', 'market_cap', 'fund_pb', 'revenue_growth',
                      'earnings_growth', 'profit_margin', 'return_equity'] if view == 'Valuation' else
@@ -57,7 +59,7 @@ def position_metric_toolbar(holdings, data_dir, *, demo=False, account_valued=No
             except (DataError, OSError) as exc:
                 st.warning(str(exc))
 
-        chosen = st.multiselect('Visible metrics', choices, help='Metric columns saved for this view in this portfolio.',
+        chosen = st.multiselect(tr('Visible metrics'), choices, help=tr('Metric columns saved for this view in this portfolio.'),
                                 format_func=LABELS.get, key=columns_key, on_change=remember_columns)
         benchmark, years = risk_settings(key) if view == 'Risk' else ('', 3)
         if view == 'Risk':
@@ -74,24 +76,28 @@ def position_metric_toolbar(holdings, data_dir, *, demo=False, account_valued=No
     benchmark_label = benchmark_name(benchmark)
     if view == 'Risk':
         if 'current_value_reporting' not in holdings:
-            st.info('Current valuations are needed to calculate risk.')
+            st.info(tr('Current valuations are needed to calculate risk.'))
         elif not benchmark:
             st.caption(BENCHMARK_REQUIRED)
         else:
-            with st.spinner('Calculating risk…'):
+            with st.spinner(tr('Calculating risk…')):
                 from portfolio_app.derivatives.investment_presentation import investment_risk_positions
                 risk_positions = investment_risk_positions(holdings, account_valued) if account_valued is not None else holdings
                 risk, status = view_risk(risk_positions, data_dir, demo, benchmark, years, refresh)
             if holdings.attrs.get('investment_members'):
-                st.caption('Grouped futures investment metrics are shown by their exact contract and cash components in Overview → Analytics.')
+                st.caption(tr('Grouped futures investment metrics are shown by their exact contract and cash components in Overview → Analytics.'))
             benchmark_label = benchmark_name(status.attrs.get('benchmark_symbol', benchmark))
-            st.caption(f'{benchmark_label} · {years}-year window · {reporting_currency()} weekly returns · {risk.observations} common observations')
+            st.caption(format_message('{benchmark_label} · {years}-year window · {reporting_currency} weekly returns · {observations}'
+                ' common observations',
+                benchmark_label=benchmark_label, years=years, reporting_currency=reporting_currency(), observations=risk.observations))
             if status.attrs.get('benchmark_fallback'):
-                st.caption('ETF benchmark fallback · Direct index history unavailable or insufficient')
+                st.caption(tr('ETF benchmark fallback · Direct index history unavailable or insufficient'))
             if risk.excluded:
-                st.caption(f'{len(risk.excluded)} instruments lack comparable history or valuation. Open data details for exclusions.')
+                st.caption(format_message('{excluded_count} instruments lack comparable history or valuation. Open data details for '
+                    'exclusions.',
+                    excluded_count=len(risk.excluded)))
             if status.Status.eq('stale').any():
-                st.warning('Risk estimates include cached fallback histories.')
+                st.warning(tr('Risk estimates include cached fallback histories.'))
             if risk.status == 'unavailable':
                 st.info(risk.note)
     else:
@@ -131,22 +137,22 @@ def position_metric_toolbar(holdings, data_dir, *, demo=False, account_valued=No
 def render_position_metric_sources(detail):
     if not detail:
         return
-    with st.expander('Metric sources & coverage'):
+    with st.expander(tr('Metric sources & coverage')):
         if 'snapshots' in detail:
             render_sources(detail['snapshots'])
         else:
             risk = detail['risk']
             st.caption(risk.note)
             if risk.excluded:
-                st.dataframe(pd.DataFrame(risk.excluded.items(), columns=['Instrument', 'Reason']), hide_index=True)
+                st.dataframe(pd.DataFrame(risk.excluded.items(), columns=['Instrument', 'Reason']), column_config=column_labels('Instrument', 'Reason'), hide_index=True)
             st.dataframe(detail['status'], hide_index=True, width='stretch')
 
 
 def render_instrument_metrics(row, data_dir, *, demo=False):
     key = context_key(data_dir, demo) + '_detail_' + row['id']
     header, refresh_column = st.columns([4, 1], vertical_alignment='center')
-    header.markdown('**Key metrics**')
-    refresh = refresh_column.button('Refresh', help='Request updated market data for this view.', icon=':material/refresh:', type='tertiary',
+    header.markdown(tr('**Key metrics**'))
+    refresh = refresh_column.button(tr('Refresh'), help=tr('Request updated market data for this view.'), icon=':material/refresh:', type='tertiary',
                                     disabled=demo, key=key + '_refresh')
     try:
         snapshots = view_metrics(pd.DataFrame([dict(row)]), data_dir, demo=demo, refresh=refresh, dialog=True, editing_key=key + '_fee_open')
@@ -155,7 +161,7 @@ def render_instrument_metrics(row, data_dir, *, demo=False):
         return
     snapshot = snapshots[row['id']]
     if snapshot.kind not in {'equity', 'etf'}:
-        st.info('Fundamental metrics are not available for this instrument type.')
+        st.info(tr('Fundamental metrics are not available for this instrument type.'))
         return
     primary = ['trailing_pe', 'forward_pe', 'distribution_yield'] if snapshot.kind == 'equity' else ['fee', 'fund_pe', 'distribution_yield']
     for column, name in zip(st.columns(3), primary):
@@ -173,7 +179,7 @@ def render_instrument_metrics(row, data_dir, *, demo=False):
             frame = pd.DataFrame([{'Metric': DEFINITIONS[name].label,
                                    'Value': display_value(snapshot.metrics.get(name, Metric()), name)} for name in keys])
             st.dataframe(frame, hide_index=True, width='stretch', height='content')
-    with st.expander('Definitions & sources'):
+    with st.expander(tr('Definitions & sources')):
         st.dataframe(pd.DataFrame([{'Metric': DEFINITIONS[name].label, 'Definition': DEFINITIONS[name].description}
                                   for name in snapshot.metrics]), hide_index=True, width='stretch')
         render_sources(snapshots)
@@ -182,17 +188,18 @@ def render_instrument_metrics(row, data_dir, *, demo=False):
 
 
 def render_fee_editor(row, data_dir, key):
-    with st.expander('Maintain fund fee', key=key + '_fee_open', on_change='rerun'):
-        st.caption('A private override for this share class, with its verification date and source.')
+    with st.expander(tr('Maintain fund fee'), key=key + '_fee_open', on_change='rerun'):
+        st.caption(tr('A private override for this share class, with its verification date and source.'))
         path = data_dir / 'fund-fees.json'
         current = load_fee_overrides(path).get(fee_key(row))
+        draft_key = key + '_fee_' + sha256(repr(current).encode()).hexdigest()[:12]
         with st.form(key + '_fee'):
-            rate = st.number_input('Annual fund fee (%)', help='Annual ongoing fund charge in percent, used as an indicative fee estimate.', min_value=0., max_value=100.,
-                                    value=current.rate * 100 if current else None, step=.01, format='%.4f')
-            source = st.text_input('Fee source', help='Reference supporting the fund fee entered here.', value=current.source if current else '')
-            verified = st.date_input('Fee verification date', value=date.fromisoformat(current.verified_on) if current else date.today(), max_value=date.today())
-            accumulating = st.checkbox('Verified accumulating share class', help='Confirm the share class reinvests distributions; this affects interpretation of its price history.', value=current.accumulating if current else False)
-            save = st.form_submit_button('Save private fee', type='primary')
+            rate = st.number_input(tr('Annual fund fee (%)'), help=tr('Annual ongoing fund charge in percent, used as an indicative fee estimate.'), min_value=0., max_value=100.,
+                                    value=current.rate * 100 if current else None, step=.01, format='%.4f', key=draft_key + '_rate')
+            source = st.text_input(tr('Fee source'), help=tr('Reference supporting the fund fee entered here.'), value=current.source if current else '', key=draft_key + '_source')
+            verified = st.date_input(tr('Fee verification date'), value=date.fromisoformat(current.verified_on) if current else date.today(), max_value=date.today(), key=draft_key + '_date')
+            accumulating = st.checkbox(tr('Verified accumulating share class'), help=tr('Confirm the share class reinvests distributions; this affects interpretation of its price history.'), value=current.accumulating if current else False, key=draft_key + '_accumulating')
+            save = st.form_submit_button(tr('Save private fee'), type='primary')
         remove = current is not None and confirm_removal(
             'Remove private fee', scope=(data_dir, 'fee', fee_key(row), current), keep='Keep private fee',
             consequence='Removing the private fee also removes its source, verification date and income-policy override.')

@@ -1,5 +1,6 @@
 """Session-local search with grouped listings and explicit selection."""
 
+from portfolio_app.interface.shared.language import format_message, option_labels, tr
 from pathlib import Path
 from time import monotonic
 
@@ -17,7 +18,7 @@ from portfolio_app.interface.shared.search_widget import SEARCH_KEY, render_sear
 def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Path, *, disabled: bool = False, compact: bool = False) -> None:
     state = st.session_state.get(SEARCH_KEY, {})
     query = normalized_query(str(state.get("query") or ""))
-    kind = st.radio("Search for", ["All", "Equities", "ETFs", "ETCs", "Crypto"], help='Limit investment search results by product type.', horizontal=True, key="position_edit_search_kind", label_visibility="collapsed")
+    kind = st.radio(tr("Search for"), ["All", "Equities", "ETFs", "ETCs", "Crypto"], format_func=option_labels(), help=tr('Limit investment search results by product type.'), horizontal=True, key="position_edit_search_kind", label_visibility="collapsed")
     cache = st.session_state.setdefault("position_edit_search_cache", {})
     cache_key = (query, disabled)
     results, error = [], ""
@@ -59,24 +60,25 @@ def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Pat
     with sections['search_results']:
         selected = render_search_box(query, groups, message, applied)
     with sections['search_retry']:
-        if error and st.button("Retry search", help='Try the current query again after a provider failure.'):
+        if error and st.button(tr("Retry search"), help=tr('Try the current query again after a provider failure.')):
             cache.pop(cache_key, None)
             st.rerun()
     if disabled:
-        sections['search_status'].caption("Searching the offline demo catalog.")
+        sections['search_status'].caption(tr("Searching the offline demo catalog."))
     with sections['search_selection']:
         if selected and isinstance(selected, dict) and normalized_query(str(selected.get("query", ""))) == query:
             listing = next((item for item in results if item.ticker == selected.get("ticker")), None)
             if listing is not None:
                 if not disabled:
                     try:
-                        with st.spinner("Getting listing details…"):
+                        with st.spinner(tr("Getting listing details…")):
                             listing = InstrumentSearch(cache_dir).details(listing)
                     except Exception:
                         pass
                 requested_isin = valid_isin(query)
                 if requested_isin and listing.isin and listing.isin.upper() != requested_isin:
-                    st.warning(f'{listing.ticker} has ISIN {listing.isin}, which differs from {requested_isin}. Choose another result.')
+                    st.warning(format_message('{ticker} has ISIN {isin}, which differs from {requested_isin}. Choose another result.',
+                        ticker=listing.ticker, isin=listing.isin, requested_isin=requested_isin))
                     return
                 matches = holdings.loc[holdings["ticker"] == listing.ticker]
                 if not matches.empty:

@@ -1,4 +1,5 @@
 """Overview with a single authoritative category scope."""
+from portfolio_app.interface.shared.language import format_message, option_labels, tr
 from portfolio_app.interface.shared.chart_hover import chart_hover
 
 from portfolio_app.interface.shared.currency_display import money, currency_symbol
@@ -19,7 +20,7 @@ from portfolio_app.interface.views.positions.position_list import render_overvie
 from portfolio_app.interface.views.studies.futures_position_ui import render_future_position
 from portfolio_app.interface.shared.list_ui import ListColumn, frame_rows, render_list
 from portfolio_app.interface.shared.presentation import value_metric
-from portfolio_app.interface.shared.number_format import return_percent
+from portfolio_app.interface.shared.number_format import percentage, return_percent
 from portfolio_app.performance.performance import position_performance, summarize_performance
 from portfolio_app.portfolio.strategic import allocation_chart_nodes, bucket_paths, category_labels, bucket_positions, strategic_summary, strategic_tree, strategic_performance
 
@@ -62,7 +63,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
     has_strategy = (future is not None and future.reference_capital_eur is not None) or bool(valued.attrs.get('investment_members'))
     paths = bucket_paths(config)
     names = {b.id: b.name for b in config.buckets} | {'unassigned': 'Unassigned'}
-    labels = category_labels(config) | {'': 'Portfolio', 'unassigned': 'Unassigned'}
+    labels = category_labels(config) | {'': tr('Portfolio'), 'unassigned': tr('Unassigned')}
     # Unassigned can retain closed-history gains even with no current value.
     options = ['', *[b.id for b in config.buckets], 'unassigned']
     key = 'strategic_category'
@@ -75,13 +76,13 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
             for index, node in enumerate(crumbs):
                 if index:
                     st.caption('›')
-                st.button(names.get(node, 'Portfolio'), help='Navigate to this category and show its holdings and allocation.', key=f'strategic_crumb_{node}', type='tertiary',
+                st.button(names.get(node, 'Portfolio'), help=tr('Navigate to this category and show its holdings and allocation.'), key=f'strategic_crumb_{node}', type='tertiary',
                           disabled=node == bucket, on_click=lambda node=node: st.session_state.update({key: node}))
     with st.container(key='tour_overview_scope'):
         navigation, back = st.columns([5, 1], vertical_alignment='bottom')
-        bucket = navigation.selectbox('Category', options, help='Choose the category to inspect; figures use that category’s current holdings.', key=key,
+        bucket = navigation.selectbox(tr('Category'), options, help=tr('Choose the category to inspect; figures use that category’s current holdings.'), key=key,
             format_func=labels.get)
-        back.button('Up one level', help='Open the parent of the current selection.', disabled=not bucket, width='stretch',
+        back.button(tr('Up one level'), help=tr('Open the parent of the current selection.'), disabled=not bucket, width='stretch',
                     on_click=lambda: st.session_state.update({key: paths[bucket][-2] if len(paths[bucket]) > 1 else ''}))
         scope = names.get(bucket, 'Portfolio')
         selected = bucket_positions(valued, config, bucket)
@@ -119,13 +120,13 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
     measure = 'Capital allocation'
     view_controls = st.container(horizontal=True, vertical_alignment='center', gap='medium', key='overview_view_controls')
     with view_controls:
-        mode = st.segmented_control('Overview view', modes, help='Switch between allocation, performance and available portfolio analytics. Your choice is remembered for this portfolio.', default=selected_view, key='strategic_view', on_change=remember_view, selection_mode='single', required=True, label_visibility='collapsed')
+        mode = st.segmented_control(tr('Overview view'), modes, format_func=option_labels(), help=tr('Switch between allocation, performance and available portfolio analytics. Your choice is remembered for this portfolio.'), default=selected_view, key='strategic_view', on_change=remember_view, selection_mode='single', required=True, label_visibility='collapsed')
     if mode != 'Performance' or not has_history:
         columns = st.columns([2, 1, 1] if exposure_result is not None and leverage_enabled else [2, 1])
         first, share = columns[:2]
         second = columns[2] if len(columns) == 3 else None
-        share.metric('Portfolio share', f'{100 * subtotal / whole:.1f}%' if not missing and valued.current_value_reporting.notna().all() and whole else '—',
-                     help='Selected capital as a share of all owned capital, including a funded futures strategy. Excludes debt and any legacy unfunded settlement adjustment.')
+        share.metric(tr('Portfolio share'), percentage(100 * subtotal / whole) if not missing and valued.current_value_reporting.notna().all() and whole else '—',
+                     help=tr('Selected capital as a share of all owned capital, including a funded futures strategy. Excludes debt and any legacy unfunded settlement adjustment.'))
         with first:
             twr_help = ''
             if percent and history and history['view'].all_result.time_weighted_reasons:
@@ -138,7 +139,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
             value_metric(exposure_result.net_equity if exposure_result is not None and not bucket else subtotal,
                          performance, missing=missing, percent=percent, key='overview_value',
                          on_toggle_gain=on_toggle_gain,
-                         label=('Category value' if bucket else 'Portfolio value') if exposure_result is not None else None,
+                         label=tr('Category value' if bucket else 'Portfolio value') if exposure_result is not None else None,
                          funded_gain=exposure_result is not None, strategy_gain=has_strategy, freshness=freshness, freshness_rows=selected,
                          known=history.get('current_gain') if history else None,
                          twr=history['view'].all_result.time_weighted if history else None,
@@ -164,7 +165,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
         if source and (source.events or any(book.active for book in source.securities)
                        or (history and history['view'].useful)):
             from portfolio_app.interface.views.history.portfolio_snapshot_ui import open_date_view
-            view_controls.button('Holdings and daily change', key='historical_portfolio_open', type='tertiary',
+            view_controls.button(tr('Holdings and daily change'), key='historical_portfolio_open', type='tertiary',
                                  icon=':material/calendar_month:', on_click=open_date_view,
                                  args=(history['view'].all_end if history else None,))
         if has_history:
@@ -175,7 +176,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
             from portfolio_app.interface.views.history.history_data_ui import brief_reasons, readable_reasons
             reasons = history['view'].all_result.value_reasons
             detail = brief_reasons(readable_reasons(data_dir, history['journal'], history['scope'], reasons))
-            st.caption('History chart needs two dated valuations.', help=detail or
+            st.caption(tr('History chart needs two dated valuations.'), help=detail or
                        'Review the selected holdings in Positions → History for missing transactions or valuations.')
         with st.container(key='tour_performance'):
             if history is None:
@@ -197,11 +198,11 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
             else:
                 chart_help = 'Compares the available purchase costs and valuations of the current holdings in each category.'
                 measure_help = 'Gain and return use the purchase costs available for the displayed holdings.'
-            measure = st.segmented_control('Chart measure', ['Return (%)', 'Gain'], help=measure_help,
+            measure = st.segmented_control(tr('Chart measure'), ['Return (%)', 'Gain'], format_func=option_labels(), help=measure_help,
                 required=True, default='Gain', key='strategic_performance_measure') or 'Gain'
             chart_percent = measure == 'Return (%)'
             basis = ('TWR over recorded history' if chart_percent else 'total known gain to date') if history is not None else 'current holdings'
-            heading.markdown(f'**Category comparison · {basis}**', help=chart_help)
+            heading.markdown(format_message('**Category comparison · {basis}**', basis=basis), help=chart_help)
             available = table.dropna(subset=[measure]).sort_values(measure)
             if not available.empty:
                 hover = [[money(row["Cost"]), money(row["Gain"], signed=True),
@@ -217,13 +218,13 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                 render_comparison_freshness(valued, table.attrs.get('valuation_members', {}),
                     available.Category.tolist(), chart_key='category_performance_chart')
             elif chart_percent and table['Gain'].notna().any():
-                st.caption('TWR unavailable' if history is not None else 'Return unavailable', help='Choose Gain to see supported monetary results.')
+                st.caption(tr('TWR unavailable') if history is not None else tr('Return unavailable'), help=tr('Choose Gain to see supported monetary results.'))
             elif performance.cash_only:
-                st.caption('N/A · Cash balance', help='Purchase-based return needs a recorded acquisition or conversion basis. Interest is separate.')
+                st.caption(tr('N/A · Cash balance'), help=tr('Purchase-based return needs a recorded acquisition or conversion basis. Interest is separate.'))
             elif chart_percent:
-                st.caption('TWR unavailable', help='Requires dated valuations and cash flows for the selected category.')
+                st.caption(tr('TWR unavailable'), help=tr('Requires dated valuations and cash flows for the selected category.'))
             else:
-                st.caption('Gain unavailable', help='Requires comparable purchase costs and valuations for the selected category.')
+                st.caption(tr('Gain unavailable'), help=tr('Requires comparable purchase costs and valuations for the selected category.'))
         return
     else:
         with st.container(key='overview_allocation'):
@@ -233,9 +234,9 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                     # Recover sessions left with no selection by the former toggle behavior.
                     if st.session_state.get('strategic_allocation_measure', 'Market exposure') is None:
                         st.session_state['strategic_allocation_measure'] = 'Market exposure'
-                    measure = st.segmented_control('Allocation measure', ['Market exposure', 'Capital allocation'],
+                    measure = st.segmented_control(tr('Allocation measure'), ['Market exposure', 'Capital allocation'], format_func=option_labels(),
                         default='Market exposure', required=True, key='strategic_allocation_measure', label_visibility='collapsed',
-                        help='Exposure compares market exposure shares with target percentages. Capital compares invested value with target percentages.')
+                        help=tr('Exposure compares market exposure shares with target percentages. Capital compares invested value with target percentages.'))
             from portfolio_app.exposure.exposure_presentation import exposure_positions, companion_nodes
             market = measure == 'Market exposure'
             plotted = exposure_positions(valued, exposure_result, future) if market else valued
@@ -246,7 +247,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                 from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_exposure_coverage
                 scoped_rows = exposure_result.exposures.loc[exposure_result.exposures.source_position_id.isin(plotted_selection.position_id)]
                 render_exposure_coverage(scoped_rows, plotted)
-                st.caption('Chart and Known exposure show only resolved contributions. Total exposure stays unavailable for affected rows.')
+                st.caption(tr('Chart and Known exposure show only resolved contributions. Total exposure stays unavailable for affected rows.'))
             with chart_column:
                 chart_selection = bucket_positions(chart_positions, config, bucket) if partial else plotted_selection
                 values = chart_selection.current_value_reporting
@@ -297,17 +298,17 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                     categories[tree.loc[tree.parent_id.eq(''), 'node_id'].iloc[0]] = parent
                     categories[''] = parent
                 else:
-                    st.info('No positive exposure in this category.' if market else 'No priced holdings in this category.' if missing else 'No current holdings in this category.')
+                    st.info(tr('No positive exposure in this category.') if market else tr('No priced holdings in this category.') if missing else tr('No current holdings in this category.'))
                 if has_chart:
                     sync_chart_category(chart_key, categories, key, positions=positions,
                         event_name='plotly_click' if signed else 'plotly_sunburstclick',
                         open_position=lambda pid: render_future_position(future, data_dir) if pid == 'future:overlay' else open_position(pid) if open_position else None)
             with table_column, st.container(key='overview_allocation_summary'):
-                title = 'Market exposure' if market else 'Allocation'
+                title = tr('Market exposure' if market else 'Allocation')
                 with st.container(horizontal=True, wrap=False, vertical_alignment='center', key='overview_allocation_heading'):
                     st.markdown(f'**{title}**', width='stretch', help=(
-                        'Market exposure includes signed futures notional and leveraged fund exposure.'
-                        if market else 'Capital allocated to each category, including futures investment equity. Uses capital allocation targets.'))
+                        tr('Market exposure includes signed futures notional and leveraged fund exposure.')
+                        if market else tr('Capital allocated to each category, including futures investment equity. Uses capital allocation targets.')))
                     target_controls = st.container(width='content')
                     from portfolio_app.workspace.display_preferences import load_preferences, save_allocation_view
                     preference_key = f'strategic_flat_table_{data_dir}'
@@ -321,19 +322,19 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                         if data_dir:
                             save_allocation_view(data_dir, 'All investments' if st.session_state[preference_key] else 'By category')
                     with st.container(width=36, key='allocation_table_options'):
-                        with st.popover('Table options', icon=':material/more_horiz:', type='tertiary', help='Table options'):
-                            flat = st.checkbox('Flatten groups', value=flat_default, key=preference_key,
-                                on_change=remember_layout, help='List and sort all investments in this scope together. The chart keeps its category hierarchy.')
+                        with st.popover(tr('Table options'), icon=':material/more_horiz:', type='tertiary', help=tr('Table options')):
+                            flat = st.checkbox(tr('Flatten groups'), value=flat_default, key=preference_key,
+                                on_change=remember_layout, help=tr('List and sort all investments in this scope together. The chart keeps its category hierarchy.'))
                 from portfolio_app.interface.views.portfolio.target_dialog import request_target_edit
                 def edit_targets():
                     request_target_edit(data_dir, config, bucket, market=market,
                         exposure_result=exposure_result, displayed_positions=valued)
                 if not market and open_capital_targets is not None:
                     with target_controls:
-                        st.button('Edit targets', icon=':material/edit:', key='overview_capital_targets',
-                                  on_click=edit_targets, type='tertiary', help='Edit targets for this category.')
+                        st.button(tr('Edit targets'), icon=':material/edit:', key='overview_capital_targets',
+                                  on_click=edit_targets, type='tertiary', help=tr('Edit targets for this category.'))
                 if not market and invest_in_category and bucket in config.descendants():
-                    st.button('Invest in this category', key='strategic_invest_category', type='tertiary',
+                    st.button(tr('Invest in this category'), key='strategic_invest_category', type='tertiary',
                               on_click=invest_in_category, args=(bucket,))
                 table = strategic_summary(plotted, config, bucket,
                     flat=flat, hierarchy=not flat, identities=True,
@@ -402,7 +403,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                             key='strategic_allocation_table', context=f'{position_context}_{bucket}_{measure}_{flat}',
                             title=title, default_sort='% of exposure' if market else 'Value',
                             children=children, on_open=open_allocation_row)
-    st.subheader('Positions')
+    st.subheader(tr('Positions'))
     visible = selected if show_sold_positions else selected.loc[selected.shares.ne(0)]
     render_overview_positions(visible, config, context=f'overview_{position_context}_{bucket}', scope=scope,
                               open_position=open_position, edit_position=edit_position, future=scoped_future,
@@ -410,7 +411,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
 
     if exposure_result is not None and not bucket:
         from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_capital_reconciliation
-        with st.expander('Portfolio value reconciliation'):
+        with st.expander(tr('Portfolio value reconciliation')):
             render_capital_reconciliation(exposure_result, actual=bool(valued.attrs.get('actual_accounts')) and future is None)
 
     from portfolio_app.interface.views.portfolio.target_dialog import render_target_dialog

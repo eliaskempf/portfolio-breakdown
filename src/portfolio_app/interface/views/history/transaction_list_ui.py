@@ -1,4 +1,5 @@
 """Direct transaction editing and bulk selection, with no reruns for selection."""
+from portfolio_app.interface.shared.language import tr
 import streamlit as st
 
 from portfolio_app.interface.shared.list_ui import CSS as LIST_CSS
@@ -90,7 +91,7 @@ def render_transaction_list(records, frame, *, key, revision, on_edit, on_remove
             return
         identities = event.get('ids', [])
         if event.get('revision') != revision or not identities or not set(identities) <= {row['id'] for row in rows}:
-            st.warning('History changed. Select the transactions again.')
+            st.warning(tr('History changed. Select the transactions again.'))
             return
         chosen = [row for row in rows if row['id'] in identities]
         if event.get('action') == 'edit' and len(identities) == 1 and all(row['editable'] for row in chosen):

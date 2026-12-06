@@ -100,6 +100,7 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             cancel = page.get_by_role('dialog').get_by_role('button', name='Cancel', exact=True)
             playwright.expect(cancel).to_be_focused()
             cancel.press('Enter')
+            settle(page)
             playwright.expect(page.get_by_role('dialog')).to_have_count(0)
             alpha_a.click(); settle(page)
             page.get_by_text('Price overrides', exact=True).click(); settle(page)

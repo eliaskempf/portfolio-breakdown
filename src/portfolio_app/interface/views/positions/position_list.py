@@ -1,5 +1,6 @@
 """Accessible position list with stable row identities for opening the editor."""
 
+from portfolio_app.interface.shared.language import format_message, tr
 from portfolio_app.interface.shared.currency_display import money_label
 
 from hashlib import sha256
@@ -22,6 +23,7 @@ def position_rows(holdings, allocation=None, *, percent=False):
     complete = 'current_value_reporting' in holdings and holdings.current_value_reporting.notna().all()
     def number(value):
         return float(value) if value is not None and math.isfinite(float(value)) else None
+    unassigned = tr('Unassigned')
     rows = []
     for row in holdings.itertuples():
         value = number(getattr(row, 'current_value_reporting', None))
@@ -33,7 +35,7 @@ def position_rows(holdings, allocation=None, *, percent=False):
         rows.append(dict(id=row.position_id, name=instrument_name(row), fullName=row.name,
             ticker=getattr(row, 'ticker', ''), isin=getattr(row, 'isin', ''),
             account=getattr(row, 'account', ''), portfolio=getattr(row, 'portfolio', ''),
-            bucket=buckets.get(getattr(row, 'bucket_id', ''), 'Unassigned'),
+            bucket=buckets.get(getattr(row, 'bucket_id', ''), unassigned),
             quantity=getattr(row, 'contracts', row.shares) if getattr(row, 'instrument_type', '') == 'future' else row.shares,
             value=value, allocation=100 * value / total if complete and total > 0 and value is not None else None,
             gain=gain, gainReporting=gain_reporting, returnPct=return_pct,
@@ -45,10 +47,10 @@ def position_rows(holdings, allocation=None, *, percent=False):
         rows[-1]['valuationCompact'] = compact
         if compact:
             if getattr(row, 'valuation_status', '') == 'settlement':
-                status = 'Not current' if rows[-1]['valuationQualified'] else 'Market closed'
+                status = tr('Not current') if rows[-1]['valuationQualified'] else tr('Market closed')
                 rows[-1]['valuationDetail'] = rows[-1]['valuationLabel'] + ' · ' + status
             else:
-                rows[-1]['valuationDetail'] = 'Market closed · Latest available quote'
+                rows[-1]['valuationDetail'] = tr('Market closed · Latest available quote')
             rows[-1]['valuationLabel'] = 'ⓘ'
         note = rows[-1]['note']
         rows[-1]['note'] = ((note if isinstance(note, str) else '') + ' ' + rows[-1]['valuationDetail']).strip()
@@ -67,10 +69,10 @@ def _sold_position_lookup(path, revision, hidden):
             st.session_state['position_edit_open_request'] = dict(id=identity, action='details', history_target='transactions',
                                                                  context=list_context(path), revision=revision)
 
-    label = 'Find a sold or empty position'
+    label = tr('Find a sold or empty position')
     st.selectbox(label, sorted(labels, key=labels.get), format_func=labels.get, index=None, placeholder=label,
                  key=key, on_change=open_transactions, label_visibility='collapsed', width=290,
-                 help='Open a zero-unit position to review its transactions. Your display preference stays the same.')
+                 help=tr('Open a zero-unit position to review its transactions. Your display preference stays the same.'))
 
 
 def render_position_list(path, snapshot, allocation=None, *, valued=None, account_valued=None, percent=False, demo=False, hide_empty=False) -> None:
@@ -149,13 +151,13 @@ def _render_table(rows, columns, *, context, revision, on_open, interactive=True
         if row['id'] in qualified:
             row['name_display'] = qualified[row['id']]
         row['title'] = ' · '.join(value for value in [row['fullName'], row['ticker'], row['isin'], row['account']] if value)
-        row['editLabel'] = 'Edit ' + qualified.get(row['id'], row['name'] + (' · ' + row['account'] if row['account'] else ''))
+        row['editLabel'] = format_message('Edit {name}', name=qualified.get(row['id'], row['name'] + (' · ' + row['account'] if row['account'] else '')))
     from portfolio_app.analytics.fundamentals import DEFINITIONS
     def metric_help(field):
         definition = DEFINITIONS.get(field.removeprefix('metric_'))
         return definition.description if definition else 'Saved position attribute; missing values appear as a dash.'
     numeric = {'quantity', 'value', 'allocation', 'gain', 'returnPct', 'gainReporting', 'exposure'}
-    column_specs = [ListColumn(field, money_label(label) if field in {'value', 'gainReporting', 'exposure'} or (field == 'gain' and label == 'Gain') else label, numeric=field in numeric or field.startswith('metric_'), decimals=10 if field == 'quantity' else 2,
+    column_specs = [ListColumn(field, money_label(tr(label)) if field in {'value', 'gainReporting', 'exposure'} or (field == 'gain' and label == 'Gain') else tr(label), numeric=field in numeric or field.startswith('metric_'), decimals=10 if field == 'quantity' else 2,
                               signed=field in {'gainReporting', 'metric_revenue_growth', 'metric_earnings_growth'} or (field == 'gain' and label == 'Gain'),
                               directional=field == 'returnPct' or (field == 'gain' and label == 'Return (%)'),
                               neutral_when='valuationQualified',
@@ -198,9 +200,9 @@ def _render_table(rows, columns, *, context, revision, on_open, interactive=True
             fields = ('valuationLabel', 'valuationDetail', 'valuationQualified', 'valuationCompact', 'note')
             updated_rows = [dict(row, **{field: dynamic[row['id']][field] for field in fields})
                             if row['id'] in dynamic else row for row in rows]
-        render_list(updated_rows, column_specs, key=f'position_list_{context}', context=context, title='Positions',
+        render_list(updated_rows, column_specs, key=f'position_list_{context}', context=context, title=tr('Positions'),
                     revision=revision, on_open=open_row if interactive else None, editable=editable,
-                    search_label='Filter positions', search_hint='Find by name, ticker, ISIN, account or category…',
+                    search_label=tr('Filter positions'), search_hint=tr('Find by name, ticker, ISIN, account or category…'),
                     search_fields=['name', 'fullName', 'ticker', 'isin', 'account', 'portfolio', 'bucket'],
                     default_sort='value' if any(field == 'value' for field, _ in columns) else 'allocation', details_column=details_column)
     render_freshness(freshness_rows, render)

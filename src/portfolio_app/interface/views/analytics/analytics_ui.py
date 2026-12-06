@@ -1,5 +1,6 @@
 """Shared analytics display helpers and controls."""
 
+from portfolio_app.interface.shared.language import format_message, tr
 from portfolio_app.interface.shared.number_format import signed_percent
 from portfolio_app.interface.shared.currency_display import reporting_currency
 from hashlib import sha256
@@ -51,10 +52,12 @@ BENCHMARK_REQUIRED = f'Enter a benchmark ticker in Options. Use {DEFAULT_BENCHMA
 
 
 def risk_settings(key):
-    benchmark = st.text_input('Benchmark ticker', DEFAULT_BENCHMARK, help='MSCI:892400:NETR selects the MSCI ACWI net-return index in the reporting currency. Alternatively enter a quote ticker. This does not add a holding.', key=key + '_benchmark').strip().upper()
-    years = st.selectbox('History window', [1, 3, 5], help='Historical period used to estimate returns and risk; insufficient data remains visible.', index=1,
+    benchmark = st.text_input(tr('Benchmark ticker'), DEFAULT_BENCHMARK, help=tr('MSCI:892400:NETR selects the MSCI ACWI net-return index in the reporting currency. Alternatively enter a quote ticker. This does not add a holding.'), key=key + '_benchmark').strip().upper()
+    years = st.selectbox(tr('History window'), [1, 3, 5], help=tr('Historical period used to estimate returns and risk; insufficient data remains visible.'), index=1,
                          format_func=lambda years: f'{years} year' + ('s' if years != 1 else ''), key=key + '_years')
-    st.caption(f'Default: MSCI ACWI Net Return · {reporting_currency()}. IUSQ.DE is a disclosed fallback when index history is unavailable.')
+    st.caption(format_message('Default: MSCI ACWI Net Return · {reporting_currency}. IUSQ.DE is a disclosed fallback when '
+        'index history is unavailable.',
+        reporting_currency=reporting_currency()))
     return benchmark, years
 
 
@@ -79,8 +82,8 @@ def render_sources(snapshots):
                 table.loc[links, 'Source'] = ''
             columns[link_column] = st.column_config.LinkColumn(link_column)
         st.dataframe(table, hide_index=True, width='stretch', column_config=columns)
-    st.caption('Missing values are unavailable, not zero. Company ratios and fund-reported ratios use different definitions. '
-               'Issuer fee observations are dated; use the position’s Key metrics view to update an annual fee.')
+    st.caption(tr('Missing values are unavailable, not zero. Company ratios and fund-reported ratios use different definitions. '
+               'Issuer fee observations are dated; use the position’s Key metrics view to update an annual fee.'))
 
 
 def data_quality_caption(snapshots):

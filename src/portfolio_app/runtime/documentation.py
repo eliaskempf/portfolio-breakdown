@@ -46,8 +46,8 @@ def documentation_server():
             os.environ['PORTFOLIO_DOCS_URL'] = previous
 
 
-def guide_url(topic='') -> str | None:
+def guide_url(topic='', *, language='en') -> str | None:
     """Packages link to their exact offline copy; source previews use dev guides."""
     default = '' if getattr(sys, 'frozen', False) else 'https://eliaskempf.github.io/portfolio-breakdown/dev/'
     base = os.environ.get('PORTFOLIO_DOCS_URL', default)
-    return base + topic if base else None
+    return base + ('de/' if language == 'de' else '') + topic if base else None

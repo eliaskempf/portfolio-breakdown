@@ -1,4 +1,5 @@
 """Data-quality notices kept out of the portfolio's main views."""
+from portfolio_app.interface.shared.language import format_message, tr
 import streamlit as st
 from hashlib import sha256
 import json
@@ -55,8 +56,8 @@ def notification_bell(slot, directory, funds, valued, status, *, etf_revision=No
             if navigated:
                 navigated = False
                 st.rerun(scope='app')
-            panel = st.popover('Notifications', icon=':material/notifications:',
-                help='Notifications', key='workspace_notifications', on_change='rerun',
+            panel = st.popover(tr('Notifications'), icon=':material/notifications:',
+                help=tr('Notifications'), key='workspace_notifications', on_change='rerun',
                 width='stretch', disabled=disabled)
             refresh_messages, refresh_issues = refresh_notices(directory, funds, demo=demo, revision=revision)
             from portfolio_app.interface.views.derivatives.settlement_archive_ui import settlement_notices
@@ -137,11 +138,13 @@ def render_notifications(directory, valued, status, doc, refresh_messages, settl
                          etfs_pending, prices_pending, cache_warning, exposure_issues, on_navigate, demo, launcher_directory):
     from portfolio_app.interface.shared.notification_model import Notice, Destination
     from portfolio_app.monitoring.monitoring_store import mark_events
-    st.subheader('Notifications')
+    st.subheader(tr('Notifications'))
     if not demo:
         release_notification(opened=True, launcher_directory=launcher_directory)
     events = [e for e in doc['events'] if not e.get('resolved') and not e['acknowledged']]
-    st.caption(f"{len(events)} active rule alert(s) · Opening this panel marks entries read; acknowledgment is separate.")
+    st.caption(format_message('{events_count} active rule alert(s) · Opening this panel marks entries read; acknowledgment is'
+        ' separate.',
+        events_count=len(events)))
     for event in reversed(events):
         value = event['evaluation']['value']
         value_text = f'{value:,.2f}%' if value is not None else 'Undefined ratio'
@@ -156,7 +159,7 @@ def render_notifications(directory, valued, status, doc, refresh_messages, settl
         if event.get('recovered'):
             message += ' · Recovered completed-close event'
         _card(Notice(event['id'], event['name'], message, event['condition'], Destination('rule',event['rule_id']), 'View rule', event['observed_at']), on_navigate)
-        if st.button('Acknowledge', key='notice_ack_'+event['id']):
+        if st.button(tr('Acknowledge'), key='notice_ack_'+event['id']):
             mark_events(directory, [event['id']], acknowledge=True)
             st.rerun()
     # Explicitly clear provider status when the last progress message or card goes away.
@@ -172,7 +175,7 @@ def render_notifications(directory, valued, status, doc, refresh_messages, settl
                 _card(Notice('settlement_'+str(i), 'Futures data', message, 'warning',
                     Destination('settlements'), 'Review settlement history'), on_navigate)
     if prices_pending:
-        st.caption('Updating market prices…')
+        st.caption(tr('Updating market prices…'))
     manual = int(valued.price_status.eq('manual').sum())
     if manual:
         _card(Notice('manual', 'Manually maintained prices', f'{manual} dated manual/snapshot prices · Update these manually or connect live prices.',
@@ -185,7 +188,7 @@ def render_notifications(directory, valued, status, doc, refresh_messages, settl
     for i,issue in enumerate(dict.fromkeys(exposure_issues)):
         _card(Notice('exposure_'+str(i), 'Exposure data needs attention', issue, 'warning', Destination('exposure'), 'Review exposure sources'), on_navigate)
     if status.missing_costs or status.missing_prices or status.stale_quotes:
-        st.markdown('**Prices & performance**')
+        st.markdown(tr('**Prices & performance**'))
         st.dataframe(status.problems, hide_index=True, width='stretch')
-        st.button('Complete buy-ins' if status.missing_costs else 'Review pricing',
+        st.button(tr('Complete buy-ins') if status.missing_costs else tr('Review pricing'),
             on_click=on_navigate, args=(Destination('costs' if status.missing_costs else 'pricing'),))

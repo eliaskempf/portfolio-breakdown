@@ -1,4 +1,5 @@
 """Performance's read-only statement at a selected day's close."""
+from portfolio_app.interface.shared.language import format_message, tr
 from datetime import date
 
 import streamlit as st
@@ -39,7 +40,7 @@ def render_date_view(directory, config, holdings, displayed, journal, observatio
     calculation = prepared_history_calculation(directory, journal, observations, revision, journal_revision=journal_revision)
     names = scope_names(directory, journal, scope, holdings=holdings)
     formatter = HistoryReasonFormatter(journal, lambda: names)
-    st.button('Back to Performance', key='historical_portfolio_back', type='tertiary', icon=':material/arrow_back:',
+    st.button(tr('Back to Performance'), key='historical_portfolio_back', type='tertiary', icon=':material/arrow_back:',
               on_click=st.session_state.update, kwargs={'strategic_historical_open': False})
 
     @st.fragment
@@ -51,14 +52,14 @@ def render_date_view(directory, config, holdings, displayed, journal, observatio
             minimum = min(default, date.fromisoformat(earliest[0]) if earliest else default,
                           date(today.year-10, 1, 1))
             heading = st.empty()
-            stamp = st.date_input('Portfolio date', value=default, min_value=minimum, max_value=today,
+            stamp = st.date_input(tr('Portfolio date'), value=default, min_value=minimum, max_value=today,
                                   key=f'strategic_historical_picker_{directory.resolve()}_{scope.key}')
             if stamp is None:
                 return
             st.session_state['strategic_historical_date'] = stamp.isoformat()
             currency = reporting_currency()
-            heading.subheader(f'Portfolio on {stamp.isoformat()}')
-            st.caption(f'End of day · {currency}', help='Account equity includes cash, debt, outstanding payments and unsettled futures profit or loss.')
+            heading.subheader(format_message('Portfolio on {stamp}', stamp=stamp.isoformat()))
+            st.caption(format_message('End of day · {currency}', currency=currency), help=tr('Account equity includes cash, debt, outstanding payments and unsettled futures profit or loss.'))
             try:
                 view = portfolio_snapshot(calculation, scope, stamp.isoformat(), currency)
             except (DataError, ValueError) as exc:
@@ -74,12 +75,12 @@ def render_date_view(directory, config, holdings, displayed, journal, observatio
 
 def _metrics(view, formatter):
     total, gain, twr = st.columns(3)
-    total.metric('Historical value', money(view.value.amount), help='\n'.join(formatter.format(view.value.reasons)) or
+    total.metric(tr('Historical value'), money(view.value.amount), help='\n'.join(formatter.format(view.value.reasons)) or
                  ('Supplied total valuation.' if view.value.supplied else 'Total recorded equity at the selected close.'))
     if view.value.amount is None and view.known_subtotal is not None:
-        total.caption(f'Partial · Known subtotal {money(view.known_subtotal)}')
+        total.caption(format_message('Partial · Known subtotal {known_subtotal}', known_subtotal=money(view.known_subtotal)))
     elif view.value.supplied:
-        total.caption('Supplied total', help='Dated total valuation. Individual values and quantities need their own evidence.')
+        total.caption(tr('Supplied total'), help=tr('Dated total valuation. Individual values and quantities need their own evidence.'))
     gain_label = 'Known gain' + (' · partial' if view.gain.amount is not None and view.gain.partial else '')
     gain.metric(gain_label, money(view.gain.amount, signed=True), help='\n'.join(formatter.format(view.gain.reasons)) or view.gain.coverage_help)
     return_label = 'TWR' + (' · estimated' if view.estimated_return and view.time_weighted is not None else '')
@@ -89,27 +90,29 @@ def _metrics(view, formatter):
 
 
 def _daily_change(view, calculation, scope, formatter):
-    panel = st.expander('Daily change', on_change='rerun')
+    panel = st.expander(tr('Daily change'), on_change='rerun')
     if not panel.open:
         return
     change = daily_change(calculation, scope, view)
     with panel:
-        st.caption(f'{change.previous_date} → {view.stamp} · Closing values')
+        st.caption(format_message('{previous_date} → {stamp} · Closing values',
+            previous_date=change.previous_date, stamp=view.stamp))
         total, flows, result = st.columns(3)
-        total.metric('Value change', money(change.value_change, signed=True, missing='Unavailable'),
-                     help=f'Previous close {money(change.previous_close.amount)} · Selected close {money(view.value.amount)}')
-        flows.metric('Net external flows', money(change.net_flows, signed=True, missing='Unavailable'),
-                     help='Recorded contributions less withdrawals, including assets moved into or out of this portfolio.')
-        result.metric('Investment result', money(change.investment_result, signed=True, missing='Unavailable'),
-                      help='Change in value after external flows. Includes market prices, exchange rates, income and fees.')
+        total.metric(tr('Value change'), money(change.value_change, signed=True, missing='Unavailable'),
+                     help=format_message('Previous close {amount} · Selected close {view_value_amount}',
+                         amount=money(change.previous_close.amount), view_value_amount=money(view.value.amount)))
+        flows.metric(tr('Net external flows'), money(change.net_flows, signed=True, missing='Unavailable'),
+                     help=tr('Recorded contributions less withdrawals, including assets moved into or out of this portfolio.'))
+        result.metric(tr('Investment result'), money(change.investment_result, signed=True, missing='Unavailable'),
+                      help=tr('Change in value after external flows. Includes market prices, exchange rates, income and fees.'))
         if change.estimated and change.net_flows is not None:
-            st.caption('Estimated · Uses estimated transaction amounts')
+            st.caption(tr('Estimated · Uses estimated transaction amounts'))
         for stamp, close in ((change.previous_date, change.previous_close), (view.stamp, view.value)):
             if close.supplied:
-                st.caption(f'{stamp} · Supplied total valuation')
+                st.caption(format_message('{stamp} · Supplied total valuation', stamp=stamp))
             carried = sorted({row.as_of for row in close.evidence if row.as_of != stamp})
             if carried:
-                st.caption(f'{stamp} · Uses closing observations from {", ".join(carried)}')
+                st.caption(format_message('{stamp} · Uses closing observations from {text}', stamp=stamp, text=', '.join(carried)))
         reasons = (*change.previous_close.reasons, *view.value.reasons, *change.flow_reasons)
         for reason in formatter.format(tuple(dict.fromkeys(reasons))):
             st.caption(reason)
@@ -126,13 +129,13 @@ def _holdings(view, names, currency, context):
                         'Weight (%)': float(100*amount/view.value.amount) if amount is not None and view.value.amount else None,
                         'Coverage': _coverage_label(row)})
     if records:
-        columns = [ListColumn('Holding', 'Holding', secondary='Type'), ListColumn('Quantity', 'Quantity', numeric=True, decimals=10),
-                   ListColumn('Value', f'Value ({currency})', numeric=True), ListColumn('Weight (%)', 'Weight (%)', numeric=True),
-                   ListColumn('Coverage', 'Coverage')]
-        render_list(records, columns, key='historical_holdings_list', title='Historical holdings',
+        columns = [ListColumn('Holding', 'Holding', secondary='Type', translate_label=True), ListColumn('Quantity', 'Quantity', numeric=True, decimals=10, translate_label=True),
+                   ListColumn('Value', f'Value ({currency})', numeric=True), ListColumn('Weight (%)', 'Weight (%)', numeric=True, translate_label=True),
+                   ListColumn('Coverage', 'Coverage', translate_label=True)]
+        render_list(records, columns, key='historical_holdings_list', title=tr('Historical holdings'),
                     context=context, default_sort='Value')
     else:
-        st.caption('No recorded holdings on this date.')
+        st.caption(tr('No recorded holdings on this date.'))
 
 
 
@@ -140,7 +143,7 @@ def _account_balances(view, names, context):
     accounts = [row for row in view.rows if row.components]
     if not accounts:
         return
-    panel = st.expander('Account balances', on_change='rerun')
+    panel = st.expander(tr('Account balances'), on_change='rerun')
     if panel.open:
         with panel:
             balances = []
@@ -149,14 +152,14 @@ def _account_balances(view, names, context):
                     balances.append({'id': f'{row.identity}:{index}', 'Account': names[row.identity],
                                      'Balance': part.label, 'Amount': float(part.amount) if part.amount is not None else None,
                                      'Unit': part.unit})
-            render_list(balances, [ListColumn('Account', 'Account'), ListColumn('Balance', 'Balance'),
-                        ListColumn('Amount', 'Amount', numeric=True, decimals=10), ListColumn('Unit', 'Unit')],
-                        key='historical_account_balances', title='Account balances', context=context)
+            render_list(balances, [ListColumn('Account', 'Account', translate_label=True), ListColumn('Balance', 'Balance', translate_label=True),
+                        ListColumn('Amount', 'Amount', numeric=True, decimals=10, translate_label=True), ListColumn('Unit', 'Unit', translate_label=True)],
+                        key='historical_account_balances', title=tr('Account balances'), context=context)
 
 
 
 def _coverage_details(view, names, formatter):
-    panel = st.expander('Coverage and valuation dates', on_change='rerun')
+    panel = st.expander(tr('Coverage and valuation dates'), on_change='rerun')
     if not panel.open:
         return
     with panel:
@@ -169,4 +172,4 @@ def _coverage_details(view, names, formatter):
             st.text(str(reason))
         if view.value.supplied:
             for mark in view.value.evidence:
-                st.text(f'Supplied total · {mark.as_of} · {mark.source}')
+                st.text(format_message('Supplied total · {as_of} · {source}', as_of=mark.as_of, source=mark.source))

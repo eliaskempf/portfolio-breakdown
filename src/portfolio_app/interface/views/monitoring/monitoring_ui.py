@@ -1,4 +1,5 @@
 """Indicator exploration, saved rules and their recorded observations."""
+from portfolio_app.interface.shared.language import format_message, option_labels, tr
 from portfolio_app.interface.shared.number_format import signed_percent
 from portfolio_app.interface.shared.chart_hover import chart_hover
 from dataclasses import replace
@@ -64,13 +65,13 @@ def _plot(rule, series, *, key='monitoring_chart_', show_condition=True, tracked
     frame = cached_input('monitoring_chart_history', (series, rule.period, rule.window, rule.comparison_window, rule.cadence, local_day),
                          lambda: indicator_frame(rule, series, now=now), immutable=True)
     if frame.empty:
-        st.info('No completed observations available.')
+        st.info(tr('No completed observations available.'))
         return
     chart_key = key+sha256((rule.series.symbol+rule.series.basis).encode()).hexdigest()[:10]+'_'
     toolbar, details = st.columns([4, 1], vertical_alignment='bottom')
     ranges = ['1 year', '3 years', '5 years', '10 years', 'All history', 'Dotcom (1999–2003)', 'GFC (2007–2009)', 'Custom dates']
-    selected = toolbar.selectbox('Chart period', ranges, index=1, key=chart_key+'range',
-        help='Changes the chart only. SMA calculations use earlier history for warm-up; saved alerts always evaluate the latest eligible observation.')
+    selected = toolbar.selectbox(tr('Chart period'), ranges, index=1, key=chart_key+'range',
+        help=tr('Changes the chart only. SMA calculations use earlier history for warm-up; saved alerts always evaluate the latest eligible observation.'))
     latest = frame.index[-1]
     start, end = frame.index[0].date(), latest.date()
     if rule.cadence == 'intraday' and series.quote_at:
@@ -83,21 +84,23 @@ def _plot(rule, series, *, key='monitoring_chart_', show_condition=True, tracked
         start, end = date(2007,1,1), date(2009,12,31)
     elif selected == 'Custom dates':
         a,b = st.columns(2)
-        start = a.date_input('Start date', value=start, min_value=date(1900,1,1), max_value=date.today(), key=chart_key+'start')
-        end = b.date_input('End date', value=end, min_value=date(1900,1,1), max_value=date.today(), key=chart_key+'end')
-    with details.popover('Data details', width='stretch'):
+        start = a.date_input(tr('Start date'), value=start, min_value=date(1900,1,1), max_value=date.today(), key=chart_key+'start')
+        end = b.date_input(tr('End date'), value=end, min_value=date(1900,1,1), max_value=date.today(), key=chart_key+'end')
+    with details.popover(tr('Data details'), width='stretch'):
         st.write(f'{rule.series.source} · {series.currency} · {rule.series.convention}')
-        st.write(f'Available history: {series.dates[0]} to {series.dates[-1]}')
+        st.write(format_message('Available history: {dates} to {series_dates}',
+            dates=series.dates[0], series_dates=series.dates[-1]))
         st.write('Retrieved '+observation_time(series.fetched_at))
         st.write(series.note)
         if rule.series.symbol.startswith('MSCI:'):
-            st.caption('This source provides daily history from 2000. Initial SMA values need their full warm-up window.')
+            st.caption(tr('This source provides daily history from 2000. Initial SMA values need their full warm-up window.'))
     if start > end:
-        st.warning('Start date must be on or before end date.')
+        st.warning(tr('Start date must be on or before end date.'))
         return
     display = frame.loc[str(start):str(end)]
     if display.empty:
-        st.info(f'No observations in this period. Available history: {series.dates[0]} to {series.dates[-1]}.')
+        st.info(format_message('No observations in this period. Available history: {dates} to {series_dates}.',
+            dates=series.dates[0], series_dates=series.dates[-1]))
         return
     figure = go.Figure()
     pair = rule.comparison_window is not None
@@ -129,7 +132,7 @@ def _plot(rule, series, *, key='monitoring_chart_', show_condition=True, tracked
     quality = pd.notna(row.distance) if historical else current.quality == 'valid'
     columns = st.columns(2 + int(pair) + int(show_condition))
     a,b = columns[:2]
-    a.metric('Distance from SMA', signed_percent(value) if quality else '—', help='At the final close in the selected historical period, or the latest eligible observation for a current chart.')
+    a.metric(tr('Distance from SMA'), signed_percent(value) if quality else '—', help=tr('At the final close in the selected historical period, or the latest eligible observation for a current chart.'))
     if pair:
         compared = row.comparison_sma if historical else current.inputs.get('comparison_sma')
         b.metric(left_label, _value(compared, ' '+series.currency) if quality else '—')
@@ -154,34 +157,36 @@ def _plot(rule, series, *, key='monitoring_chart_', show_condition=True, tracked
     elif current.quality != 'valid':
         st.info(current.note)
     if display.distance.isna().any():
-        st.caption('SMA unavailable where the source has insufficient earlier observations.')
+        st.caption(tr('SMA unavailable where the source has insufficient earlier observations.'))
 
 
 def _freshness(key, minutes, *, label='Maximum data age'):
     units = {'Minutes':1, 'Hours':60, 'Days':1440}
     initial_unit = 'Days' if minutes % 1440 == 0 else 'Hours' if minutes % 60 == 0 else 'Minutes'
     a,b = st.columns([2,1])
-    unit = b.selectbox('Age unit', list(units), index=list(units).index(initial_unit), key=key+'unit')
+    unit = b.selectbox(tr('Age unit'), list(units), index=list(units).index(initial_unit), key=key+'unit')
     value = a.number_input(label, min_value=1, value=max(1,minutes//units[unit]), step=1, key=key+'amount_'+unit,
-        help='Older observations withhold new signals and all-clears. Intraday observations may become stale overnight. This does not change the five-minute checking interval.')
+        help=tr('Older observations withhold new signals and all-clears. Intraday observations may become stale overnight. This does not change the five-minute checking interval.'))
     return int(value)*units[unit]
 
 
 def _delivery(key, existing=None):
     options = ['dialog', 'banner', 'center']
-    return st.selectbox('Alert presentation', options, index=options.index(existing.delivery) if existing else 0,
-        format_func=lambda x: {'dialog':'Pop-up + Monitoring banner', 'banner':'Banner only', 'center':'Notification center only'}[x], key=key+'delivery', help='Popups can appear on any tab. Banners and check status appear in Monitoring; all alerts are also recorded in Notifications.')
+    return st.selectbox(tr('Alert presentation'), options, index=options.index(existing.delivery) if existing else 0,
+        format_func=lambda x: {'dialog':'Pop-up + Monitoring banner', 'banner':'Banner only', 'center':'Notification center only'}[x], key=key+'delivery', help=tr('Popups can appear on any tab. Banners and check status appear in Monitoring; all alerts are also recorded in Notifications.'))
 
 
 def _rule_controls(key, existing=None):
     columns = st.columns([1, 1, 1])
-    direction = columns[0].selectbox('Trigger direction', ['below','above'], index=1 if existing and existing.direction == 'above' else 0, format_func=lambda x: 'At or '+x, key=key+'direction')
+    direction = columns[0].selectbox(tr('Trigger direction'), ['below','above'], index=1 if existing and existing.direction == 'above' else 0, format_func=lambda x: 'At or '+x, key=key+'direction')
     a,b = columns[1:]
-    threshold = a.number_input('Distance from SMA trigger (%)', value=float(existing.threshold) if existing else None, step=.5, key=key+'threshold', placeholder='Enter a threshold to create a rule', help='Leave empty to explore prices and SMA without rule bands. Negative values are below the SMA. Equality triggers the alert.')
+    threshold = a.number_input(tr('Distance from SMA trigger (%)'), value=float(existing.threshold) if existing else None, step=.5, key=key+'threshold', placeholder=tr('Enter a threshold to create a rule'), help=tr('Leave empty to explore prices and SMA without rule bands. Negative values are below the SMA. Equality triggers the alert.'))
     example = ('approaching begins at -1% as the distance falls' if direction == 'below'
                else 'approaching begins at -3% as the distance rises')
-    warning = b.number_input('Approaching band (percentage points)', min_value=0., value=float(existing.warning_band) if existing else 1., step=.5, key=key+'warning', disabled=threshold is None,
-        help=f'For a -2% trigger and a 1 percentage point band, {example}. Use 0 for a trigger without an approaching warning.')
+    warning = b.number_input(tr('Approaching band (percentage points)'), min_value=0., value=float(existing.warning_band) if existing else 1., step=.5, key=key+'warning', disabled=threshold is None,
+        help=format_message('For a -2% trigger and a 1 percentage point band, {example}. Use 0 for a trigger without an '
+            'approaching warning.',
+            example=example))
     return direction, threshold, warning
 
 
@@ -210,7 +215,7 @@ def _browse(directory, holdings, *, demo=False, existing=None):
     key = 'monitoring_edit_'+existing.id+'_'+str(existing.revision)+'_' if existing else browse_draft_key()
     if existing:
         symbol, name = existing.series.symbol, existing.series.name
-        st.markdown(f'**Edit {existing.name}**')
+        st.markdown(format_message('**Edit {name}**', name=existing.name))
     else:
         holdings_choices = portfolio_instruments(holdings)
         seed = st.session_state.pop('monitoring_seed_symbol', '')
@@ -231,75 +236,75 @@ def _browse(directory, holdings, *, demo=False, existing=None):
         elif stale_holding:
             # A sold or removed asset's condition must not silently target another holding.
             st.session_state[key+'source'] = 'Portfolio assets'
-            st.info('The selected asset is no longer held. Choose an instrument for a new rule.')
-        source = st.segmented_control('Instrument source', ['Market indices','Portfolio assets','Provider ticker'],
+            st.info(tr('The selected asset is no longer held. Choose an instrument for a new rule.'))
+        source = st.segmented_control(tr('Instrument source'), ['Market indices','Portfolio assets','Provider ticker'], format_func=option_labels(),
             default=None if key+'source' in st.session_state else 'Market indices', required=True, key=key+'source',
-            help='Market indices are a fixed set of broad equity benchmarks. Portfolio assets are the unique market tickers of your current nonzero holdings. Provider ticker accepts other instruments.') or 'Market indices'
+            help=tr('Market indices are a fixed set of broad equity benchmarks. Portfolio assets are the unique market tickers of your current nonzero holdings. Provider ticker accepts other instruments.')) or 'Market indices'
         if source == 'Market indices':
             from portfolio_app.market.msci_history import INDEX_NAMES
             a,b = st.columns([3,1])
-            code = a.selectbox('Market index', list(INDEX_NAMES), format_func=INDEX_NAMES.get, key=key+'index')
-            currency = b.selectbox('Index currency', ['EUR','USD','GBP'], key=key+'index_currency',
-                help='Published net-return index currency. No ETF substitution or portfolio-currency conversion.')
+            code = a.selectbox(tr('Market index'), list(INDEX_NAMES), format_func=INDEX_NAMES.get, key=key+'index')
+            currency = b.selectbox(tr('Index currency'), ['EUR','USD','GBP'], format_func=option_labels(), key=key+'index_currency',
+                help=tr('Published net-return index currency. No ETF substitution or portfolio-currency conversion.'))
             symbol = f'MSCI:{code}:NETR:{currency}'
             name = INDEX_NAMES[code]
         elif source == 'Portfolio assets':
             if not holdings_choices:
-                st.info('No currently held assets have a market ticker. Choose a market index or enter a provider ticker.')
+                st.info(tr('No currently held assets have a market ticker. Choose a market index or enter a provider ticker.'))
                 return
-            symbol = st.selectbox('Portfolio asset', list(holdings_choices), format_func=lambda x: holdings_choices[x]+' · '+x, key=key+'holding')
+            symbol = st.selectbox(tr('Portfolio asset'), list(holdings_choices), format_func=lambda x: holdings_choices[x]+' · '+x, key=key+'holding')
             name = holdings_choices[symbol]
         else:
-            symbol = st.text_input('Provider ticker', placeholder='e.g. SPY, BTC-EUR or an exchange-specific ETF ticker', key=key+'symbol',
-                help='Use the exact Yahoo Finance symbol, including its exchange or quote-currency suffix.').strip().upper()
+            symbol = st.text_input(tr('Provider ticker'), placeholder=tr('e.g. SPY, BTC-EUR or an exchange-specific ETF ticker'), key=key+'symbol',
+                help=tr('Use the exact Yahoo Finance symbol, including its exchange or quote-currency suffix.')).strip().upper()
             name = symbol
             if not symbol:
                 return
     reference = KNOWN_REFERENCES.get(symbol)
     basis_options = ['close'] if reference else ['close', 'adjusted']
     comparison_column, basis_column, preset_column, cadence_column = st.columns(4)
-    mode = comparison_column.selectbox('Comparison', ['Price vs. SMA', 'SMA vs. SMA'],
+    mode = comparison_column.selectbox(tr('Comparison'), ['Price vs. SMA', 'SMA vs. SMA'], format_func=option_labels(),
         index=int(bool(existing and existing.comparison_window is not None)), key=key+'comparison')
     pair = mode == 'SMA vs. SMA'
-    basis = basis_column.selectbox('Price basis', basis_options, index=basis_options.index(existing.series.basis) if existing else 0,
-                         format_func=lambda x: 'Published index levels' if reference else 'Closing prices (split adjusted)' if x == 'close' else 'Dividend-adjusted history', key=key+'basis_'+('index' if reference else 'market'), help='Indices use their published return convention. Closing prices include provider split adjustments; dividend-adjusted history is a separate choice.')
+    basis = basis_column.selectbox(tr('Price basis'), basis_options, index=basis_options.index(existing.series.basis) if existing else 0,
+                         format_func=lambda x: 'Published index levels' if reference else 'Closing prices (split adjusted)' if x == 'close' else 'Dividend-adjusted history', key=key+'basis_'+('index' if reference else 'market'), help=tr('Indices use their published return convention. Closing prices include provider split adjustments; dividend-adjusted history is a separate choice.'))
     spec = SeriesSpec(symbol, reference.name if reference else name,
         reference.currency if reference else existing.series.currency if existing else '', basis,
         reference.source if reference else 'Yahoo Finance', reference.convention if reference else 'Dividend adjusted' if basis == 'adjusted' else 'Closing price')
     comparison_window = None
     if pair:
-        comparison_window = preset_column.number_input('Comparison SMA (sessions)', 2, 1000,
+        comparison_window = preset_column.number_input(tr('Comparison SMA (sessions)'), 2, 1000,
             value=existing.comparison_window if existing and existing.comparison_window else 5, key=key+'comparison_window')
-        window = cadence_column.number_input('Reference SMA (sessions)', 2, 1000,
+        window = cadence_column.number_input(tr('Reference SMA (sessions)'), 2, 1000,
             value=existing.window if existing and existing.period == 'sessions' else 200, key=key+'reference_window')
         period, cadence = 'sessions', 'daily'
     else:
-        preset = preset_column.selectbox('SMA preset', ['200 sessions', '10 months', 'Custom'], index=2 if existing else 0, key=key+'preset')
+        preset = preset_column.selectbox(tr('SMA preset'), ['200 sessions', '10 months', 'Custom'], format_func=option_labels(), index=2 if existing else 0, key=key+'preset')
         if preset == 'Custom':
             a,b = st.columns(2)
             period_options = ['sessions','months']
-            period = a.selectbox('SMA periods', period_options,
+            period = a.selectbox(tr('SMA periods'), period_options,
                 index=period_options.index(existing.period) if existing else 0, key=key+'period_Custom')
-            window = int(b.number_input('SMA window', min_value=2, max_value=1000,
+            window = int(b.number_input(tr('SMA window'), min_value=2, max_value=1000,
                 value=existing.window if existing else 200, step=1, key=key+'window_Custom'))
         else:
             period, window = ('months',10) if preset == '10 months' else ('sessions',200)
         cadences = ['daily', 'monthly'] + ([] if symbol.startswith('MSCI:') else ['intraday'])
-        cadence = cadence_column.selectbox('Evaluate on', cadences, index=cadences.index(existing.cadence) if existing else 0,
-            format_func=lambda x: {'daily':'Completed daily close', 'monthly':'Completed month-end close', 'intraday':'Latest intraday observation'}[x], key=key+'cadence_'+('msci' if symbol.startswith('MSCI:') else 'market'), help='Daily and month-end decisions use completed closes. Direct MSCI references supply daily levels only.')
+        cadence = cadence_column.selectbox(tr('Evaluate on'), cadences, index=cadences.index(existing.cadence) if existing else 0,
+            format_func=lambda x: {'daily':'Completed daily close', 'monthly':'Completed month-end close', 'intraday':'Latest intraday observation'}[x], key=key+'cadence_'+('msci' if symbol.startswith('MSCI:') else 'market'), help=tr('Daily and month-end decisions use completed closes. Direct MSCI references supply daily levels only.'))
     with st.container(key='tour_monitoring_condition'):
         direction, threshold, warning = _rule_controls(key, existing)
     if not existing:
-        st.caption('Untracked preview', help='Browsing and entering a condition do not enable alerts. Enter a threshold and choose Track rule to start monitoring.')
+        st.caption(tr('Untracked preview'), help=tr('Browsing and entering a condition do not enable alerts. Enter a threshold and choose Track rule to start monitoring.'))
     age_default = existing.max_age_minutes if existing else 30 if cadence == 'intraday' else 10080
     timing, refresh_slot, _ = st.columns([2,1.8,4.5])
-    with timing.popover('Timing & data freshness', icon=':material/schedule:'):
-        developing = st.checkbox('Include developing period', value=bool(existing and existing.developing), key=key+'developing', disabled=cadence != 'intraday',
-            help='Intraday only: use the latest observation plus N−1 completed periods. Otherwise the reference uses completed periods only. Months finalize when the next calendar month begins.') and cadence == 'intraday'
+    with timing.popover(tr('Timing & data freshness'), icon=':material/schedule:'):
+        developing = st.checkbox(tr('Include developing period'), value=bool(existing and existing.developing), key=key+'developing', disabled=cadence != 'intraday',
+            help=tr('Intraday only: use the latest observation plus N−1 completed periods. Otherwise the reference uses completed periods only. Months finalize when the next calendar month begins.')) and cadence == 'intraday'
         age = _freshness(key+'age_'+cadence+'_', age_default)
     service = monitoring_for(directory, demo=demo)
-    refresh = refresh_slot.button('Refresh market data', key=key+'refresh',
-        help='Refresh the selected instrument’s prices and history. This does not check saved rules.')
+    refresh = refresh_slot.button(tr('Refresh market data'), key=key+'refresh',
+        help=tr('Refresh the selected instrument’s prices and history. This does not check saved rules.'))
     series = service.browse(spec, refresh=refresh)
     default_name = existing.name if existing else f'{spec.name or symbol} SMA {window}'
     if pair and not existing:
@@ -316,12 +321,12 @@ def _browse(directory, holdings, *, demo=False, existing=None):
         name_slot, delivery_slot, save_slot = st.columns([3,2,1.3], vertical_alignment='bottom')
         name_key = key+'name_'+sha256((symbol+mode).encode()).hexdigest()[:10]
         _update_suggested_name(name_key, key+'suggested_name', default_name)
-        name_input = name_slot.text_input('Rule name', key=name_key)
+        name_input = name_slot.text_input(tr('Rule name'), key=name_key)
         with delivery_slot:
             delivery = _delivery(key, existing)
-        if save_slot.button('Save changes' if existing else 'Track rule', key=key+'save', type='primary', width='stretch',
+        if save_slot.button(tr('Save changes') if existing else tr('Track rule'), key=key+'save', type='primary', width='stretch',
                             disabled=threshold is None or not name_input.strip() or not series or not series.dates,
-                            help='Enter a trigger threshold and name, and load market history before saving.'):
+                            help=tr('Enter a trigger threshold and name, and load market history before saving.')):
             saved = replace(rule, name=name_input, delivery=delivery, revision=existing.revision+1 if existing else 1,
                             enabled=existing.enabled if existing else True, created_at=utc_now().isoformat())
             save_rule(directory, saved, expected_rule_revision=existing.revision if existing else None)
@@ -334,7 +339,7 @@ def _browse(directory, holdings, *, demo=False, existing=None):
     if series and series.dates:
         _plot(rule, series, key=key+'chart_', show_condition=threshold is not None, tracked=False)
     else:
-        st.info(series.note if series else 'Loading indicator history…')
+        st.info(series.note if series else tr('Loading indicator history…'))
 
 
 def _account_editor(directory, holdings, journal, *, demo=False, existing=None):
@@ -342,8 +347,8 @@ def _account_editor(directory, holdings, journal, *, demo=False, existing=None):
     if not journal or not journal.accounts:
         from portfolio_app.interface.views.derivatives.accounts_ui import _key as account_key
         key = account_key(directory)
-        st.caption('An account is required for an account alert.')
-        st.button('Create account', key='monitoring_create_first_account', on_click=st.session_state.update,
+        st.caption(tr('An account is required for an account alert.'))
+        st.button(tr('Create account'), key='monitoring_create_first_account', on_click=st.session_state.update,
                   kwargs={'main_tabs': 'Positions', 'positions_workflow_request': 'Accounts & futures',
                           key+'view': 'Cash & financing', key+'cash_action': 'Create account'})
         return
@@ -352,41 +357,41 @@ def _account_editor(directory, holdings, journal, *, demo=False, existing=None):
     seed = st.session_state.pop('monitoring_seed_account', '')
     if seed in names:
         st.session_state[key+'account'] = seed
-    account = st.selectbox('Monitored account', list(names), index=list(names).index(existing.account_id) if existing and existing.account_id in names else 0, format_func=names.get, key=key+'account')
-    kind = st.selectbox('Account metric', ['ltv','coverage'], index=int(bool(existing and existing.kind == 'coverage')),
+    account = st.selectbox(tr('Monitored account'), list(names), index=list(names).index(existing.account_id) if existing and existing.account_id in names else 0, format_func=names.get, key=key+'account')
+    kind = st.selectbox(tr('Account metric'), ['ltv','coverage'], index=int(bool(existing and existing.kind == 'coverage')),
                         format_func=lambda x: 'Loan-to-value (LTV)' if x == 'ltv' else 'Maintenance headroom', key=key+'kind',
-                        help='LTV uses recorded loans and negative cash against selected gross backing assets. Maintenance headroom uses pledged collateral after haircuts: (collateral − requirement) / requirement × 100%.')
-    currency = st.selectbox('Rule currency', ['EUR','USD','GBP'], index=['EUR','USD','GBP'].index(existing.currency) if existing else 0, key=key+'currency')
+                        help=tr('LTV uses recorded loans and negative cash against selected gross backing assets. Maintenance headroom uses pledged collateral after haircuts: (collateral − requirement) / requirement × 100%.'))
+    currency = st.selectbox(tr('Rule currency'), ['EUR','USD','GBP'], format_func=option_labels(), index=['EUR','USD','GBP'].index(existing.currency) if existing else 0, key=key+'currency')
     backing, cash = (), ()
     if kind == 'ltv':
         linked = {l.position_id for l in journal.holding_links if l.account_id == account}
         cash_ids = {l.position_id for l in journal.cash_links}
         labels = {r.position_id:r['name'] for _,r in holdings.iterrows() if r.position_id in linked-cash_ids and r.get('instrument_type') != 'cash'}
         if not labels:
-            st.caption('Link securities to this account under Accounts & futures → Collateral to make them available here.')
-        backing = tuple(st.multiselect('Backing securities', list(labels), default=[x for x in existing.backing if x in labels] if existing else [], format_func=labels.get, key=key+account+'backing'))
+            st.caption(tr('Link securities to this account under Accounts & futures → Collateral to make them available here.'))
+        backing = tuple(st.multiselect(tr('Backing securities'), list(labels), default=[x for x in existing.backing if x in labels] if existing else [], format_func=labels.get, key=key+account+'backing'))
         units = sorted({unit for owner,unit in replay(journal).cash if owner == account})
-        cash = tuple(st.multiselect('Backing cash balances', units, default=[x for x in existing.cash if x in units] if existing else [], key=key+account+'cash'))
-        threshold_text = st.text_input('Maximum LTV (%)', value=str(existing.threshold) if existing else '', key=key+'ltv_limit',
-            help='Your own upper limit, not an inferred liquidation threshold. Debt includes loans and negative cash; backing includes selected assets and positive cash without haircuts. Pending transfers and futures notional are excluded.')
-        warning_text = st.text_input('Warning LTV (%)', value=str(existing.threshold-existing.warning_band) if existing else '', key=key+'ltv_warning')
+        cash = tuple(st.multiselect(tr('Backing cash balances'), units, default=[x for x in existing.cash if x in units] if existing else [], key=key+account+'cash'))
+        threshold_text = st.text_input(tr('Maximum LTV (%)'), value=str(existing.threshold) if existing else '', key=key+'ltv_limit',
+            help=tr('Your own upper limit, not an inferred liquidation threshold. Debt includes loans and negative cash; backing includes selected assets and positive cash without haircuts. Pending transfers and futures notional are excluded.'))
+        warning_text = st.text_input(tr('Warning LTV (%)'), value=str(existing.threshold-existing.warning_band) if existing else '', key=key+'ltv_warning')
     else:
-        threshold_text = st.text_input('Trigger at headroom (%)', value=str(existing.threshold) if existing else '', key=key+'coverage_limit',
-            help='Your own lower limit based on entered requirements. These alerts do not model a broker’s liquidation rules.')
-        warning_text = st.text_input('Warn at headroom (%)', value=str(existing.threshold+existing.warning_band) if existing else '', key=key+'coverage_warning')
+        threshold_text = st.text_input(tr('Trigger at headroom (%)'), value=str(existing.threshold) if existing else '', key=key+'coverage_limit',
+            help=tr('Your own lower limit based on entered requirements. These alerts do not model a broker’s liquidation rules.'))
+        warning_text = st.text_input(tr('Warn at headroom (%)'), value=str(existing.threshold+existing.warning_band) if existing else '', key=key+'coverage_warning')
     metric_name = 'LTV' if kind == 'ltv' else 'maintenance headroom'
     _update_suggested_name(key+'name', key+'suggested_name', existing.name if existing else f'{names[account]} {metric_name}')
-    name = st.text_input('Account rule name', key=key+'name')
+    name = st.text_input(tr('Account rule name'), key=key+'name')
     delivery = _delivery(key, existing)
-    with st.popover('Data freshness', icon=':material/schedule:'):
+    with st.popover(tr('Data freshness'), icon=':material/schedule:'):
         age = _freshness(key+'age_', existing.max_age_minutes if existing else 10080, label='Maximum valuation / FX age')
     fields = ((name, 'rule name'), (threshold_text, 'trigger percentage'), (warning_text, 'warning percentage'))
     missing = [label for value, label in fields if not value.strip()]
     if missing:
         st.caption('Required to save: ' + ', '.join(missing) + '.')
-    if st.button('Save account rule', type='primary', key=key+'save'):
+    if st.button(tr('Save account rule'), type='primary', key=key+'save'):
         if missing:
-            st.error('Complete the required fields above.')
+            st.error(tr('Complete the required fields above.'))
             return
         try:
             threshold, warning = float(threshold_text), float(warning_text)
@@ -410,8 +415,8 @@ def _account_inputs(rule, values, holdings, journal):
         return names.get(identity, identity.replace('cash:', 'Cash · '))
     if rule.kind == 'ltv':
         a,b = st.columns(2)
-        a.metric('Recorded debt', _value(inputs.get('debt'), ' '+rule.currency))
-        b.metric('Selected backing value', _value(inputs.get('asset_value'), ' '+rule.currency))
+        a.metric(tr('Recorded debt'), _value(inputs.get('debt'), ' '+rule.currency))
+        b.metric(tr('Selected backing value'), _value(inputs.get('asset_value'), ' '+rule.currency))
         entries = [{'Obligation':identity.replace('negative-cash:', 'Negative cash · ').replace('loan:', 'Loan · '),
                     'Value ('+rule.currency+')':amount} for identity,amount in inputs.get('obligations', {}).items()]
         if entries:
@@ -421,14 +426,14 @@ def _account_inputs(rule, values, holdings, journal):
         if assets:
             st.dataframe(pd.DataFrame(assets), hide_index=True, width='stretch')
         if inputs.get('debt_entries'):
-            with st.expander('Recorded balance and debt dates'):
+            with st.expander(tr('Recorded balance and debt dates')):
                 st.dataframe(pd.DataFrame([{'Date':e['date'], 'Entry':e['action'].replace('_',' ').title()}
                     for e in inputs['debt_entries']]), hide_index=True, width='stretch')
     else:
         a,b,c = st.columns(3)
-        a.metric('Eligible collateral', _value(inputs.get('collateral'), ' '+rule.currency))
-        b.metric('Maintenance requirement', _value(inputs.get('maintenance'), ' '+rule.currency))
-        c.metric('Headroom', _value(inputs.get('headroom'), ' '+rule.currency))
+        a.metric(tr('Eligible collateral'), _value(inputs.get('collateral'), ' '+rule.currency))
+        b.metric(tr('Maintenance requirement'), _value(inputs.get('maintenance'), ' '+rule.currency))
+        c.metric(tr('Headroom'), _value(inputs.get('headroom'), ' '+rule.currency))
         assets = [{'Backing asset':asset_name(row['asset']), 'Reserved units / cash':row['reserved'],
                    'Haircut (%)':row['haircut_pct'], 'Eligible value ('+rule.currency+')':row['eligible_value'],
                    'Note':row['issue']} for row in inputs.get('backing', [])]
@@ -442,7 +447,7 @@ def _account_inputs(rule, values, holdings, journal):
 def _tracked(directory, holdings, journal, doc, *, demo=False):
     rules = {r['id']:rule_from_dict(r) for r in doc['rules']}
     if not rules:
-        st.info('No tracked rules yet. Browse an indicator or create an account alert.')
+        st.info(tr('No tracked rules yet. Browse an indicator or create an account alert.'))
         return
     records = []
     for rule in rules.values():
@@ -461,35 +466,35 @@ def _tracked(directory, holdings, journal, doc, *, demo=False):
         st.dataframe(styled, hide_index=True, width='stretch')
     if st.session_state.get('monitoring_selected') not in rules:
         st.session_state['monitoring_selected'] = next(iter(rules))
-    identity = st.selectbox('Rule details', list(rules), format_func=lambda x:rules[x].name, key='monitoring_selected')
+    identity = st.selectbox(tr('Rule details'), list(rules), format_func=lambda x:rules[x].name, key='monitoring_selected')
     rule = rules[identity]
     if st.session_state.get('monitoring_delete_requested') != identity:
         st.session_state.pop('monitoring_delete_requested', None)
     st.caption(describe(rule))
     a,b,c = st.columns(3)
-    if a.button('Resume rule' if not rule.enabled else 'Pause rule', key='monitoring_pause'):
+    if a.button(tr('Resume rule') if not rule.enabled else tr('Pause rule'), key='monitoring_pause'):
         st.session_state.pop('monitoring_delete_requested', None)
         save_rule(directory, replace(rule, revision=rule.revision+1, enabled=not rule.enabled, created_at=utc_now().isoformat()), expected_rule_revision=rule.revision)
         monitoring_for(directory,demo=demo).schedule(refresh=True)
         st.rerun()
-    if b.button('Edit rule', key='monitoring_edit'):
+    if b.button(tr('Edit rule'), key='monitoring_edit'):
         st.session_state.pop('monitoring_delete_requested', None)
         st.session_state['monitoring_editing'] = identity
-    if c.button('Delete rule', key='monitoring_delete'):
+    if c.button(tr('Delete rule'), key='monitoring_delete'):
         st.session_state.pop('monitoring_editing', None)
         st.session_state['monitoring_delete_requested'] = identity
     if st.session_state.get('monitoring_delete_requested') == identity:
-        st.warning('Delete this saved rule? Recorded observations and alerts will remain in History.')
+        st.warning(tr('Delete this saved rule? Recorded observations and alerts will remain in History.'))
         with st.container(horizontal=True):
-            st.button('Cancel deletion', key='monitoring_delete_cancel',
+            st.button(tr('Cancel deletion'), key='monitoring_delete_cancel',
                       on_click=st.session_state.pop, args=('monitoring_delete_requested', None))
-            confirm = st.button('Confirm deletion', key='monitoring_delete_confirm')
+            confirm = st.button(tr('Confirm deletion'), key='monitoring_delete_confirm')
         if confirm:
             delete_rule(directory, identity, rule.revision)
             st.session_state.pop('monitoring_delete_requested', None)
             st.rerun()
     if st.session_state.get('monitoring_editing') == identity:
-        if st.button('Cancel editing', key='monitoring_cancel_edit'):
+        if st.button(tr('Cancel editing'), key='monitoring_cancel_edit'):
             st.session_state.pop('monitoring_editing', None)
             st.rerun()
         if rule.kind == 'sma':
@@ -507,7 +512,7 @@ def _tracked(directory, holdings, journal, doc, *, demo=False):
             _plot(rule, series, key='monitoring_chart_'+rule.id+'_')
     else:
         valid = state.get('latest', {}) if state.get('quality') == 'not_applicable' else state.get('last_valid', {})
-        st.metric('LTV' if rule.kind == 'ltv' else 'Maintenance headroom', _value(valid.get('value')))
+        st.metric(tr('LTV') if rule.kind == 'ltv' else tr('Maintenance headroom'), _value(valid.get('value')))
         if valid.get('note'):
             st.caption(valid['note'])
         _account_inputs(rule, valid, holdings, journal)
@@ -515,9 +520,9 @@ def _tracked(directory, holdings, journal, doc, *, demo=False):
 
 
 def _history(doc, identity=None):
-    st.markdown('**Recorded observations**')
+    st.markdown(tr('**Recorded observations**'))
     observations = [x for x in doc['observations'] if identity is None or x['rule_id'] == identity]
-    st.caption('Recorded from rule creation onward. Gaps are not continuous monitoring. Recovered daily/monthly closes are labeled; intraday and account observations are never backfilled.')
+    st.caption(tr('Recorded from rule creation onward. Gaps are not continuous monitoring. Recovered daily/monthly closes are labeled; intraday and account observations are never backfilled.'))
     if observations:
         rows = [{'Rule': doc['definitions'].get(f"{x['rule_id']}:{x['revision']}",{}).get('name',x['rule_id']),
                  'Revision':x['revision'], 'Observed':x['evaluation']['observed_at'], 'Recorded':x['recorded_at'],
@@ -537,18 +542,18 @@ def _history(doc, identity=None):
                         hovertemplate='%{x}<br>Distance from SMA: %{text}<extra></extra>')
                 st.plotly_chart(chart_hover(style_figure(chart)), width='stretch')
     else:
-        st.info('No observations recorded yet.')
-    st.markdown('**Alert history**')
+        st.info(tr('No observations recorded yet.'))
+    st.markdown(tr('**Alert history**'))
     events = [x for x in doc['events'] if identity is None or x['rule_id'] == identity]
     if events:
         st.dataframe(pd.DataFrame([{k:e.get(k) for k in ('name','condition','observed_at','recorded_at','acknowledged','resolved','recovered')} for e in events[::-1]]), hide_index=True, width='stretch')
     else:
-        st.caption('No alert episodes yet.')
+        st.caption(tr('No alert episodes yet.'))
 
 
 def render_monitoring(directory, holdings, journal, *, demo=False):
     apply_monitoring_route()
-    view = st.segmented_control('Monitoring view', ['Browse','Tracked rules','Account alerts','History'],
+    view = st.segmented_control(tr('Monitoring view'), ['Browse','Tracked rules','Account alerts','History'], format_func=option_labels(),
                                 default='Browse', required=True, key='monitoring_view') or 'Browse'
     if view != 'Tracked rules':
         st.session_state.pop('monitoring_delete_requested', None)
@@ -558,10 +563,10 @@ def render_monitoring(directory, holdings, journal, *, demo=False):
             service = monitoring_for(directory, demo=demo)
             status, check = st.columns([4,1.5], vertical_alignment='center')
             status.caption('Last rule check · '+observation_time(service.last_success),
-                help='Last completed evaluation pass over all enabled saved rules. Individual results may be stale or unavailable; see the Data column below. Checks run every five minutes while the app is open, on any tab.')
+                help=tr('Last completed evaluation pass over all enabled saved rules. Individual results may be stale or unavailable; see the Data column below. Checks run every five minutes while the app is open, on any tab.'))
             enabled = any(rule['enabled'] for rule in doc['rules'])
-            if check.button('Check all rules now', key='monitoring_refresh', width='stretch', disabled=not enabled,
-                            help='Check every enabled rule.' if enabled else 'Resume a rule to check it.'):
+            if check.button(tr('Check all rules now'), key='monitoring_refresh', width='stretch', disabled=not enabled,
+                            help=tr('Check every enabled rule.') if enabled else tr('Resume a rule to check it.')):
                 service.schedule(refresh=True)
             if service.error:
                 st.warning(service.error)
@@ -632,7 +637,7 @@ def _monitoring_banners(doc):
                 message += ' · Current data unavailable; showing last valid condition'
             with st.container(border=True):
                 (st.error if status == 'triggered' else st.warning)(message)
-                st.button('View rule', key='monitoring_banner_'+raw['id'], on_click=open_rule, args=(raw['id'],))
+                st.button(tr('View rule'), key='monitoring_banner_'+raw['id'], on_click=open_rule, args=(raw['id'],))
 
 
 def render_alert_dialog(directory):
@@ -658,7 +663,7 @@ def render_alert_dialog(directory):
     def review(identity):
         dismiss()
         open_rule(identity)
-    @st.dialog('Monitoring alert', width='large', icon=':material/notification_important:', on_dismiss=dismiss)
+    @st.dialog(tr('Monitoring alert'), width='large', icon=':material/notification_important:', on_dismiss=dismiss)
     def dialog():
         if st.session_state.get('monitoring_route'):
             st.rerun()
@@ -673,19 +678,19 @@ def render_alert_dialog(directory):
 def render_alert_event(directory, rule, event, *, review=None):
     """Shared alert explanation and acknowledgment for delivery and the isolated tour."""
     condition_text, observed = alert_details(rule, event['evaluation'])
-    st.markdown(f'Your rule **{event["name"]}** has triggered.')
+    st.markdown(format_message('Your rule **{name}** has triggered.', name=event['name']))
     st.markdown('**Condition:** '+condition_text)
     st.markdown('**Observed:** '+observed)
     st.caption(observation_time(event['observed_at']) + (' · Recovered completed-close event' if event.get('recovered') else ''))
-    with st.expander('Observation details'):
+    with st.expander(tr('Observation details')):
         evaluation = event['evaluation']
         if rule.kind == 'sma':
             st.write(f'{rule.series.source} · {rule.series.currency} · {rule.series.convention}')
             a,b = st.columns(2)
             if rule.comparison_window is None:
-                a.metric('Observed price', _value(evaluation.get('price'), ' '+rule.series.currency))
+                a.metric(tr('Observed price'), _value(evaluation.get('price'), ' '+rule.series.currency))
             else:
-                a.metric(f'{rule.comparison_window}-session SMA', _value(evaluation['inputs']['comparison_sma'], ' '+rule.series.currency))
+                a.metric(format_message('{comparison_window}-session SMA', comparison_window=rule.comparison_window), _value(evaluation['inputs']['comparison_sma'], ' '+rule.series.currency))
             b.metric(sma_label(rule), _value(evaluation.get('reference'), ' '+rule.series.currency))
         else:
             st.write('Recorded account inputs · '+rule.currency)
@@ -693,8 +698,8 @@ def render_alert_event(directory, rule, event, *, review=None):
             st.write(evaluation['note'])
     acknowledge, details = st.columns(2) if review is not None else (st, None)
     if details is not None:
-        details.button('View rule', key='monitoring_dialog_'+event['id'], on_click=review, args=(event['rule_id'],), width='stretch')
-    if acknowledge.button('Acknowledge alert', type='primary', key='monitoring_ack_'+event['id'], width='stretch',
-                help='Silence this alert episode. The rule remains enabled and rearms after recovery.'):
+        details.button(tr('View rule'), key='monitoring_dialog_'+event['id'], on_click=review, args=(event['rule_id'],), width='stretch')
+    if acknowledge.button(tr('Acknowledge alert'), type='primary', key='monitoring_ack_'+event['id'], width='stretch',
+                help=tr('Silence this alert episode. The rule remains enabled and rearms after recovery.')):
         mark_events(directory, [event['id']], acknowledge=True)
         st.rerun()

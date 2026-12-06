@@ -1,4 +1,5 @@
 """First-use routing into existing workspace, position and import workflows."""
+from portfolio_app.interface.shared.language import tr
 import streamlit as st
 
 
@@ -19,24 +20,26 @@ def render_welcome(*, demo_available: bool) -> bool:
     if st.session_state.get('onboarding_started'):
         return False
 
-    @st.dialog('Welcome to Portfolio Breakdown', width='large', dismissible=False)
+    @st.dialog(tr('Welcome to Portfolio Breakdown'), width='large', dismissible=False)
     def welcome():
-        st.write('A clearer view of what you own. Choose where to begin.')
+        from portfolio_app.interface.shared.language import language_controls
+        language_controls("welcome")
+        st.write(tr('A clearer view of what you own. Choose where to begin.'))
         columns = st.columns(2 if demo_available else 1)
         if demo_available:
             with columns[0], st.container(key='welcome_demo', border=True):
                 st.html('<div class="welcome-symbol" aria-hidden="true">◔</div>')
-                st.markdown('### Explore a demo')
-                st.write('Discover allocations, ETF holdings and rebalancing with a ready-made portfolio.')
-                st.caption('Try freely. Demo edits reset on restart.')
-                if st.button('Explore demo', help='Explore invented holdings in a separate demonstration workspace.', on_click=_start, args=('demo',), type='primary', width='stretch'):
+                st.markdown(tr('### Explore a demo'))
+                st.write(tr('Discover allocations, ETF holdings and rebalancing with a ready-made portfolio.'))
+                st.caption(tr('Try freely. Demo edits reset on restart.'))
+                if st.button(tr('Explore demo'), help=tr('Explore invented holdings in a separate demonstration workspace.'), on_click=_start, args=('demo',), type='primary', width='stretch'):
                     st.rerun()
         with columns[-1], st.container(key='welcome_personal', border=True):
             st.html('<div class="welcome-symbol" aria-hidden="true">＋</div>')
-            st.markdown('### Start my portfolio')
-            st.write('Set up optional categories, then add your first position. You can skip setup.')
-            st.caption('Your portfolio stays saved on this computer.')
-            if st.button('Start my portfolio', help='Set up your own categories and first holding in the local workspace.', on_click=_start, args=('manual',), width='stretch'):
+            st.markdown(tr('### Start my portfolio'))
+            st.write(tr('Set up optional categories, then add your first position. You can skip setup.'))
+            st.caption(tr('Your portfolio stays saved on this computer.'))
+            if st.button(tr('Start my portfolio'), help=tr('Set up your own categories and first holding in the local workspace.'), on_click=_start, args=('manual',), width='stretch'):
                 st.rerun()
     welcome()
     return True
@@ -44,12 +47,12 @@ def render_welcome(*, demo_available: bool) -> bool:
 
 def demo_guide(*, offline=True):
     with st.container():
-        st.markdown('**Try the demo**')
+        st.markdown(tr('**Try the demo**'))
         st.markdown(
-            '1. In **Overview → Performance**, change the period or choose **Holdings and daily change**.\n'
+            tr('1. In **Overview → Performance**, change the period or choose **Holdings and daily change**.\n'
             '2. In **Positions**, open the World ETF to inspect its trades, or **Emergency fund** to see deposits and interest.\n'
             '3. In **Exposure**, toggle **Break down ETFs** to see the underlying holdings.\n'
-            '4. In **Rebalance**, preview how a contribution changes your allocation.'
+            '4. In **Rebalance**, preview how a contribution changes your allocation.')
         )
         st.caption('Holdings and transactions are invented. ' + (
             'Prices, history and ETF weights are also invented in the offline example.' if offline else
