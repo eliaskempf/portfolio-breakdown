@@ -11523,6 +11523,12 @@ msgstr "Spalten ein- oder ausblenden"
 msgid "Download as CSV"
 msgstr "Als CSV herunterladen"
 
+msgid "Close company details"
+msgstr "Unternehmensdetails schließen"
+
+msgid "Close exposure details"
+msgstr "Exposure-Details schließen"
+
 msgid "Close fullscreen"
 msgstr "Vollbild beenden"
 

@@ -82,7 +82,7 @@ def _render_ranking(companies, sources, facts, labels, list_key, current_view, s
                 render_stock_detail_views(company, key=f'company_detail_view_{company}',
                     sources=lambda active: render_company_sources(sources.loc[sources['Company ID'].eq(company)], labels),
                     contribution=wealth_detail)
-                close_dialog_button('Close company details', key='exposure_company_sources_close')
+                close_dialog_button(tr('Close company details'), key='exposure_company_sources_close')
             details()
 
     render_view_fragment('exposure_company_list', draw, current=current_view)

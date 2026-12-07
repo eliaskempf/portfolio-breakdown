@@ -426,13 +426,13 @@ def _render_position_dialog(path, snapshot, funds, *, demo, journal, values):
                 else:
                     st.warning(tr('This cash account no longer exists.'))
                 if action != 'Edit position':
-                    close_dialog_button('Close', key='position_dialog_close')
+                    close_dialog_button(tr('Close'), key='position_dialog_close')
             elif actual_future:
                 journal, revision = load_journal(path.parent)
                 from portfolio_app.interface.views.derivatives.investment_detail_ui import render_investment_detail
                 render_investment_detail(path.parent, journal, revision, valued,
                     st.session_state.get('position_edit_selected'), allocation=allocation, editing=action == 'Edit position')
-                close_dialog_button('Close', key='position_dialog_close')
+                close_dialog_button(tr('Close'), key='position_dialog_close')
             elif action == 'Details':
                 current_holdings = snapshot.holdings
                 selected = current_holdings.loc[current_holdings.position_id.eq(st.session_state.get('position_edit_selected'))]
@@ -452,7 +452,7 @@ def _render_position_dialog(path, snapshot, funds, *, demo, journal, values):
                         path, sources, revisions, journal_snapshot, retry_on_change=input_error)
                     render_position_detail(row, path.parent, demo=demo, allocation=allocation, on_edit=edit_position, funds=funds,
                                            input_revisions=revisions, checked_journal=checked_journal, qualified_name=qualified_name)
-                close_dialog_button('Close', key='position_dialog_close')
+                close_dialog_button(tr('Close'), key='position_dialog_close')
             else:
                 rendered = render_position_form(path, read_snapshot(path), funds, demo=demo, allocation=allocation, action=action, valued=valued)
                 _remember_draft()

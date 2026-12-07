@@ -62,6 +62,33 @@ def test_fund_components_reused_until_constituent_evidence_changes(multi_fund_wo
     assert 'world' in calls[2:]
 
 
+@pytest.mark.parametrize('language', ['en', 'de'])
+def test_scope_before_first_assignment_keeps_holdings_file_intact(multi_fund_workspace, monkeypatch, language):
+    from portfolio_app.localization import catalog, save_choice
+
+    monkeypatch.setenv('PORTFOLIO_LOCALIZATION_REVIEW', '1')
+    save_choice('language', language)
+    directory = multi_fund_workspace
+    holdings = directory / 'holdings.csv'
+    rows = pd.read_csv(holdings).drop(columns=['bucket_id'], errors='ignore')
+    rows.to_csv(holdings, index=False)
+    initial = holdings.read_bytes()
+    (directory / 'allocation.yaml').write_text('version: 2\nbuckets:\n  - id: named\n    name: Ohne Zuordnung\n')
+    app = launch(directory)
+    translate = catalog(language, drafts=True).gettext
+    assert not app.exception
+    all_rows = list_data(app, translate('Exposure assets'))['rows']
+    scope = by_label(app.selectbox, translate('Source scope'))
+    assert 'Ohne Zuordnung' in scope.options
+    if language == 'de':
+        assert 'Ohne Zuordnung (Systemoption)' in scope.options
+    scope.set_value('unassigned').run()
+    assert not app.exception
+    assert app.selectbox(key='exposure_scope').value == 'unassigned'
+    assert list_data(app, translate('Exposure assets'))['rows'] == all_rows
+    assert holdings.read_bytes() == initial
+
+
 def test_source_scope_filters_before_expansion_search_retains_denominator(multi_fund_workspace):
     path = multi_fund_workspace / 'holdings.csv'
     rows = pd.read_csv(path).fillna('')

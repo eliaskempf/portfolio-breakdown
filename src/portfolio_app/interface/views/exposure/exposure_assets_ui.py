@@ -239,7 +239,7 @@ def render_assets(exposures, selected, holdings, funds, classifications, *, quer
             eligible = wealth_detail and _stock_detail(asset, asset_rows, holdings, relevant_funds)
             render_stock_detail_views(asset, key=f'asset_detail_view_{asset}', sources=show_sources,
                                      contribution=wealth_detail if eligible else None)
-            close_dialog_button('Close exposure details', key='exposure_asset_detail_close')
+            close_dialog_button(tr('Close exposure details'), key='exposure_asset_detail_close')
         details()
 
     mounted = False

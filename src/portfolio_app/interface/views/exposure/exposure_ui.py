@@ -82,6 +82,9 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
             holdings[dimension] = holdings[dimension].fillna('')
     elif source_valued is not None:
         holdings = holdings.loc[holdings.position_id.isin(source_valued.position_id)]
+    # A portfolio can have categories before any holding has an assignment.
+    if allocation and 'bucket_id' not in holdings:
+        holdings = holdings.assign(bucket_id='')
     measure, field = 'Funded value', 'market_exposure_reporting'
     if st.session_state.get('exposure_view') == 'Companies':
         st.session_state['exposure_view'] = 'Assets'
@@ -271,6 +274,8 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
             st.error(format_message('Cannot load demo prices: {exc}', exc=exc))
             return
     valued = prepare_portfolio(holdings, price_service, refresh=refresh) if source_valued is None else source_valued.copy()
+    if allocation and 'bucket_id' not in valued:
+        valued['bucket_id'] = ''
     for column in ('analysis_asset_id', 'analysis_asset_name'):
         if column in holdings:
             valued[column] = valued.position_id.map(holdings.set_index('position_id')[column])
