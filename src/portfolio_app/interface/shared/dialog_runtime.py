@@ -1,8 +1,8 @@
 """Position-dialog lifetime and refresh boundary shared by all child workflows.
 
 The narrow Streamlit control-flow adapter is kept here: an ordinary child
-``st.rerun()`` refreshes an open dialog, not the application behind it. Explicit
-navigation/dismissal still leaves this boundary. Browser tests cover native
+``st.rerun()`` refreshes an open dialog. A combined browser interaction keeps
+its requested scope so navigation and dismissal can complete. Tests cover native
 dismissal, nested views and financial writes against the supported runtime.
 """
 from contextlib import contextmanager
@@ -44,9 +44,11 @@ def _local_updates(fragment, dialog_only):
         yield
     except RerunException as exc:
         request = exc.rerun_data
-        if fragment and not request.fragment_id_queue and (not dialog_only or st.session_state.get('position_edit_dialog')):
-            # st.rerun's request has already been consumed at its yield point.
-            # Preserve all other request fields, including pending widget values.
+        # A local st.rerun() carries no widget states. If Streamlit merged a
+        # browser request into it, its full redraw also owns that interaction.
+        # Narrowing it to a chart can strand a tab click outside the chart.
+        if (fragment and request.widget_states is None and not request.fragment_id_queue
+                and (not dialog_only or st.session_state.get('position_edit_dialog'))):
             raise RerunException(replace(request, fragment_id_queue=[fragment],
                                         is_fragment_scoped_rerun=True)) from None
         raise
