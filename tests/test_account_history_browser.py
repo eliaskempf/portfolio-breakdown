@@ -68,11 +68,13 @@ def test_cash_row_opens_its_account_from_both_portfolio_views(futures_page):
     updated = ledger.append_event(updated, ledger.Event('opening-eur', '2026-01-02', 'cash_open',
         account_id='second', currency='EUR', amount=50))
     ledger.save_journal(root, updated, revision)
-    page.reload()
+    with page.expect_websocket(predicate=lambda socket: '/_stcore/stream' in socket.url):
+        page.reload()
+    page.reruns.wait()
     for origin, currency in [('Overview', 'EUR'), ('Positions', 'USD')]:
         select_tab(page, origin)
         row = page.locator(f'tr[data-position-id="account-cash:second:{currency}"]')
-        row.locator('td').first.click()
+        page.reruns.click(page, row.locator('td').first)
         account = page.get_by_role('combobox', name='Cash account', exact=True)
         playwright.expect(account).to_have_value('Second invented account')
         playwright.expect(page.get_by_role('tab', name='Futures', exact=True)).to_have_attribute('aria-selected', 'true')
@@ -81,7 +83,7 @@ def test_cash_row_opens_its_account_from_both_portfolio_views(futures_page):
         action.click()
         page.get_by_role('option', name='Deposit / withdrawal', exact=True).click()
         playwright.expect(page.get_by_role('combobox', name='Currency', exact=True)).to_have_value(currency)
-        page.get_by_role('button', name=f'Back to {origin}', exact=True).click()
+        page.reruns.click(page, page.get_by_role('button', name=f'Back to {origin}', exact=True))
         playwright.expect(page.get_by_role('tab', name=origin, exact=True)).to_have_attribute('aria-selected', 'true')
         playwright.expect(row).to_be_visible()
     assert ledger.load_journal(root)[0] == updated

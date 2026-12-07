@@ -480,7 +480,13 @@ def test_stock_wealth_estimate_in_both_exposure_details(exposure_page):
         dialog.get_by_text('All', exact=True).click()
         playwright.expect(panel.get_by_text('Lifetime history is incomplete.', exact=False)).to_be_visible()
         playwright.expect(panel.get_by_text('Return on purchase cost', exact=False)).to_be_visible()
-        page.streamlit_reruns.click(page, dialog.get_by_role('tab', name='Sources', exact=True))
+        # Sources is pre-rendered. Its table can appear before the response
+        # removes the previous contribution result from the dialog.
+        result = dialog.locator('.st-key-stock_contribution_result')
+        playwright.expect(result).to_be_visible()
+        sources = dialog.get_by_role('tab', name='Sources', exact=True)
+        page.streamlit_reruns.click(page, sources)
+        playwright.expect(result).to_have_count(0)
         source_panel = dialog.get_by_role('tabpanel', name='Sources')
         if companies:
             playwright.expect(source_panel.get_by_test_id('stDataFrame')).to_be_visible()
@@ -489,6 +495,6 @@ def test_stock_wealth_estimate_in_both_exposure_details(exposure_page):
             playwright.expect(source_panel.get_by_text('Classifications', exact=True)).to_be_visible()
         playwright.expect(split).to_have_count(0)
         assert not page.get_by_test_id('stException').count()
-        page.keyboard.press('Escape')
+        sources.press('Escape')
         playwright.expect(dialog).to_have_count(0)
         playwright.expect(name).to_be_focused()
