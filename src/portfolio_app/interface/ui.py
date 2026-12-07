@@ -496,7 +496,8 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                     try:
                         destination = ''
                         exposure_policy = leverage_supported and (leverage.enabled or broker_workspace) and leverage.active_basis == 'exposure'
-                        if allocation and allocation.buckets:
+                        has_categories = allocation is not None and bool(allocation.buckets)
+                        if has_categories:
                             from portfolio_app.interface.views.portfolio.scoped_ui import contribution_destination
                             destination = contribution_destination(allocation, exposure_policy=exposure_policy)
                         if exposure_policy and not destination:
@@ -507,7 +508,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                                     exposure_signature=(exposure_signature, leverage_context.journal_revision))
                             else:
                                 render_exposure_plan(data_dir, exposure_result, allocation, valued, future=actual_future, exposure_signature=exposure_signature)
-                        elif allocation:
+                        elif has_categories:
                             from portfolio_app.ledger.bank_accounts import bank_position_ids
                             from portfolio_app.studies.futures import funded_strategy_positions
                             purchases = capital_plan_positions(valued) if actual_active else valued

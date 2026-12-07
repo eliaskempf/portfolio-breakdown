@@ -79,7 +79,7 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
                 cap_scope = st.selectbox('Cap denominator', ['portfolio', 'bucket'], help='Choose the total against which contribution caps are measured.', key='rebalance_cap_scope',
                                          format_func=lambda v: '% of portfolio' if v == 'portfolio' else '% of category')
             active = valued.loc[valued.position_id.isin(eligible_ids)]
-            cap_rows = active[["position_id", "target_allocation"]].copy().reset_index(drop=True)
+            cap_rows = active.reindex(columns=["position_id", "target_allocation"]).reset_index(drop=True)
             cap_rows["Investment"] = cap_rows.position_id.map(labels)
             cap_rows["Target %"] = cap_rows.target_allocation * 100
             cap_rows["Max allocation %"] = pd.Series([None] * len(cap_rows), dtype="float64")

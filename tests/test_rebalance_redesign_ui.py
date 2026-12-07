@@ -394,8 +394,20 @@ def test_plan_repairs_nested_target_split_and_resumes(workspace, mixed):
     assert detail.purchase.sum() + detail.unassigned.sum() == 125.
 
 
-def test_flat_portfolio_target_repair_reopens_planning_without_migration(workspace):
-    (workspace / 'allocation.yaml').unlink()
+@pytest.fixture(params=[None, 'version: 2\nbuckets: []\n'], ids=['no-file', 'empty-hierarchy'])
+def flat_workspace(workspace, request):
+    categories = workspace / 'allocation.yaml'
+    if request.param is None:
+        categories.unlink()
+    else:
+        categories.write_text(request.param)
+    return workspace
+
+
+def test_flat_portfolio_target_repair_reopens_planning_without_migration(flat_workspace):
+    workspace = flat_workspace
+    categories = workspace / 'allocation.yaml'
+    original_config = categories.read_bytes() if categories.exists() else None
     holdings = workspace / 'holdings.csv'
     holdings.write_text(
         'position_key,id,name,ticker,shares,target_allocation\n'
@@ -412,11 +424,26 @@ def test_flat_portfolio_target_repair_reopens_planning_without_migration(workspa
     app.button(key='overview_target_save').click().run()
     assert not app.error and not app.exception
     activate(app, 'Rebalance', 'Plan')
-    assert not (workspace / 'allocation.yaml').exists()
+    assert (categories.read_bytes() if categories.exists() else None) == original_config
     assert read_snapshot(holdings).holdings.target_allocation.tolist() == [1., 0.]
     assert not any(b.label == 'Review targets' for b in app.button)
+    by_label(app.selectbox, 'Rebalancing mode').set_value('Allocate new money').run()
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.error and not app.exception
+    trades = list_frame(app, 'Suggested trades')
+    assert trades.Investment.tolist() == ['Invented First']
+    assert trades.Trade.tolist() == [500.]
+
+
+def test_flat_portfolio_with_no_target_column_can_open_purchase_caps(flat_workspace):
+    workspace = flat_workspace
+    (workspace / 'holdings.csv').write_text('id,name,ticker,shares\na,Invented First,SYN-A,2\n')
+    app = launch(workspace, tab='Rebalance', subtab='Plan')
+    by_label(app.selectbox, 'Rebalancing mode').set_value('Allocate new money').run()
+    by_label(app.toggle, 'Limit buys to selected positions').set_value(True).run()
+    by_label(app.toggle, 'Limit allocations for this rebalance').set_value(True).run()
+    assert not app.exception
+    assert by_label(app.button, 'Review targets')
 
 
 @pytest.mark.parametrize('amount', [100., .01])

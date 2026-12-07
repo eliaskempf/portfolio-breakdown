@@ -461,9 +461,14 @@ def test_missing_nested_targets_link_to_the_affected_split(ux_page):
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
-def test_flat_portfolio_plan_links_to_position_targets(ux_page):
+@pytest.mark.parametrize('empty_config', [None, 'version: 2\nbuckets: []\n'])
+def test_flat_portfolio_plan_links_to_position_targets(ux_page, empty_config):
     page, directory = ux_page
-    (directory / 'allocation.yaml').unlink()
+    categories = directory / 'allocation.yaml'
+    if empty_config is None:
+        categories.unlink()
+    else:
+        categories.write_text(empty_config)
     holdings = directory / 'holdings.csv'
     holdings.write_text(
         'position_key,id,name,ticker,shares,target_allocation\n'
@@ -483,7 +488,8 @@ def test_flat_portfolio_plan_links_to_position_targets(ux_page):
     page.get_by_role('tab', name='Plan', exact=True).click()
     playwright.expect(page.get_by_role('button', name='Review targets', exact=True)).to_be_visible()
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
-    assert holdings.read_bytes() == before and not (directory / 'allocation.yaml').exists()
+    assert holdings.read_bytes() == before
+    assert (categories.read_text() if categories.exists() else None) == empty_config
 
 
 def test_long_target_table_scrolls_with_the_page(ux_page):

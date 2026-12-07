@@ -204,6 +204,11 @@ def analysis_targets(holdings: pd.DataFrame, config: Allocation) -> pd.DataFrame
     result = holdings.copy()
     result['bucket_id'] = result.get('bucket_id', '')
     result['within_bucket_target'] = result.get('within_bucket_target', float('nan'))
+    if not config.buckets:
+        # Whole-portfolio targets are already in the correct units.
+        if 'target_allocation' not in result:
+            result['target_allocation'] = float('nan')
+        return result
     result['target_allocation'] = [config.global_target(key) * target if key and not config.flexible(key) else float('nan')
                                    for key, target in zip(result.bucket_id, result.within_bucket_target)]
     return result

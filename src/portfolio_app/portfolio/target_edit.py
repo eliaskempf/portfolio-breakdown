@@ -53,7 +53,17 @@ def participating_targets(rows, holdings):
     return rows.loc[~optional, 'Target']
 
 
+def _position_targets(holdings):
+    rows = holdings[['position_id','name','account','target_allocation']].rename(
+        columns={'position_id':'identity','name':'Investment','account':'Account','target_allocation':'Target'}).copy()
+    rows['Target'] *= 100
+    rows['kind'] = 'position'
+    return rows
+
+
 def capital_target_rows(config, scope, holdings):
+    if not scope and not config.buckets:
+        return _position_targets(holdings).to_dict('records')
     rows = [dict(identity=b.id, kind='category', Investment=b.name, Account='',
                  Target=100*b.target if b.target is not None else float('nan')) for b in config.children(scope)]
     if scope:
@@ -71,16 +81,16 @@ def prepare_target_edit(directory, config, scope, *, market=False, exposure_resu
         snapshot = read_snapshot(directory/'holdings.csv')
         holdings = target_holdings(snapshot.holdings)
         current = load_allocation(directory/'allocation.yaml', holdings)
-        if current is None and (config is None or config == migration_preview(holdings)[0]):
+        legacy_view = current is None and (config is None or config == migration_preview(holdings)[0])
+        empty_hierarchy = current is not None and not current.buckets and current == config and not scope
+        if legacy_view or empty_hierarchy:
+            saved = None
             if market and stamps['exposure-targets.json'] is not None:
                 saved, _ = load_exposure_targets(directory, config, validate=False)
-                if saved is not None:
+                if saved is not None and legacy_view:
                     raise DataError('Review the saved exposure policy under Rebalance → Targets.')
-            rows = holdings[['position_id','name','account','target_allocation']].rename(
-                columns={'position_id':'identity','name':'Investment','account':'Account','target_allocation':'Target'}).copy()
-            rows['Target'] *= 100
-            rows['kind'] = 'position'
-            return TargetEdit(directory,None,'','Portfolio',scope,False,None,stamps,rows,holdings)
+            if saved is None:
+                return TargetEdit(directory,None,'','Portfolio',scope,False,None,stamps,_position_targets(holdings),holdings)
         if current != config:
             raise DataError('This view uses a derived allocation. Review its source under Rebalance → Targets.')
         if scope == 'unassigned':
