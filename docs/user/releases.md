@@ -14,6 +14,8 @@
   only part of the holding period. See [stock contribution](exposure.md#estimate-a-stocks-contribution-to-wealth).
 - In **Positions → Import → Statement PDFs**, select a ready statement to inspect
   its transaction before saving the batch. See [import and review](import.md).
+- In a position’s details, switching from **History** to **Transactions** keeps the
+  transaction list open even if the price chart refreshes during the switch.
 
 ### Upgrade from 0.3.1 {#upgrade-032}
 

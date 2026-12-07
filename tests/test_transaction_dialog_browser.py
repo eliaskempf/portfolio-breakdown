@@ -32,6 +32,8 @@ def transaction_page(tmp_path, request):
     save_journal(tmp_path, Journal(version=2, securities=(SecurityBook(
         'position-0', 'invented', ('2', '10', 'EUR'), records=(event,)),)), None)
     (tmp_path/'demo_prices.json').write_text(json.dumps({'prices': {'SYNTH': {'price': 12, 'currency': 'EUR', 'observed_at': '2026-10-18T12:00:00+00:00'}}, 'fx': {}}))
+    if scenario == 'quick-switch':
+        (tmp_path/'quick-switch').touch()
     script = tmp_path/'preview.py'
     script.write_text('''
 from pathlib import Path
@@ -47,6 +49,18 @@ import portfolio_app.interface.views.history.history_ui as history
 from portfolio_app.performance.personal_history_refresh import refresher, RefreshStatus
 refresher.request=lambda *a,**k:RefreshStatus()
 root=Path(__file__).parent
+def pause_at(stage):
+    if (root/'quick-switch').exists():
+        (root/(stage+'-started')).touch()
+        until=time.monotonic()+20
+        while not (root/('release-'+stage)).exists() and time.monotonic()<until:
+            time.sleep(.02)
+if (root/'quick-switch').exists() and not hasattr(history, '_test_table'):
+    history._test_table=history._transaction_table
+    def delayed_table(*args, **kwargs):
+        pause_at('table')
+        return history._test_table(*args, **kwargs)
+    history._transaction_table=delayed_table
 if not hasattr(history, '_test_preview'):
     history._test_preview=history.preview_activation
     def delayed(*a, **kw):
@@ -55,7 +69,9 @@ if not hasattr(history, '_test_preview'):
     history.preview_activation=delayed
 class InventedHistory:
     def pending(self,*a):return False
-    def get(self,*a,**kw):return HistoryResult(('2024-01-02','2025-01-02'),(10.,11.),'EUR','cached')
+    def get(self,*a,**kw):
+        pause_at('chart')
+        return HistoryResult(('2024-01-02','2025-01-02'),(10.,11.),'EUR','cached')
 detail.history_for=lambda _:InventedHistory()
 apply_style()
 st.session_state.runs=st.session_state.get('runs',0)+1
@@ -84,11 +100,42 @@ render_position_dialog(root/'holdings.csv',inputs.snapshot,{},demo=False,valued=
             page = browser.new_page(viewport={'width':1280, 'height':720})
             open_app(page, f'http://127.0.0.1:{port}')
             page.get_by_role('button', name='Open position', exact=True).click()
-            page.get_by_role('dialog').wait_for(); settle(page)
+            page.get_by_role('dialog').wait_for()
+            if scenario != 'quick-switch':
+                settle(page)
             yield page, tmp_path
             browser.close()
     finally:
         process.terminate(); process.wait(timeout=10)
+
+
+@pytest.mark.parametrize('transaction_page', ['quick-switch'], indirect=True)
+def test_transactions_selected_during_first_history_render(transaction_page):
+    page, root = transaction_page
+    dialog = page.get_by_role('dialog')
+    transactions = dialog.get_by_role('radio', name='Transactions', exact=True)
+    transactions.wait_for()
+    until = time.monotonic() + 8
+    while not (root/'chart-started').exists() and time.monotonic() < until:
+        time.sleep(.02)
+    try:
+        assert (root/'chart-started').exists()
+        transactions.click()
+    finally:
+        (root/'release-chart').touch()
+    buy = dialog.locator('button').filter(has_text='Add buy')
+    try:
+        buy.wait_for(state='attached')
+        buy.click(trial=True, timeout=3000)  # The outgoing chart must not intercept this control.
+        playwright.expect(dialog.locator('.js-plotly-plot:visible')).to_have_count(0)
+    finally:
+        (root/'release-table').touch()
+    table = dialog.get_by_role('table', name='Transactions', exact=True)
+    playwright.expect(table).to_be_visible(timeout=8000)
+    settle(page)
+    playwright.expect(transactions).to_be_checked()
+    playwright.expect(table).to_be_visible()
+    playwright.expect(dialog.locator('.js-plotly-plot:visible')).to_have_count(0)
 
 
 def watch_dialog(page):

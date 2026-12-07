@@ -59,27 +59,25 @@ def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edi
     view_guard = partial(_position_view_guard, row.position_id, checked_journal=checked_journal)
     headline_repairs = render_position_summary(row, data_dir, journal, has_history=has_history, demo=demo, input_revisions=input_revisions,
                             is_active=view_guard(include_view=False))
-    active_class = 'position_active_'+view.replace(' ', '_')
-    # Native selection changes in the browser before Python finishes its rerun.
-    # Hide the outgoing view at that point, including nested fragments which
-    # Streamlit does not always mark stale during a parent-dialog rerun.
+    # The browser changes the radio before Python switches views. Remove the
+    # outgoing panel from layout and hit testing as soon as the user selects
+    # another view. Incoming controls can appear as soon as they are rendered.
+    panels = {name: 'position_active_'+name.replace(' ', '_') for name in views}
     rules = []
-    for index, name in enumerate(views, 1):
-        selector = (f'[role="dialog"]:has([aria-label="Position detail view"] [role="radio"]:nth-of-type({index})[aria-checked="true"]) '
-                    f'.st-key-position_view_body:not(:has([data-position-view-ready="{name}"]))')
-        # Streamlit explicitly restores visibility on some element wrappers;
-        # hide descendants too while the incoming view is still being built.
-        rules.append(selector+', '+selector+' * {visibility:hidden!important;}')
+    for index, panel in enumerate(panels.values(), 1):
+        selected = f'[aria-label="Position detail view"] [role="radio"]:nth-of-type({index})[aria-checked="true"]'
+        rules.append(f'[role="dialog"]:has({selected}) .st-key-position_view_body '
+                     f'[class*="st-key-position_active_"]:not(.st-key-{panel}) {{display:none!important;}}')
     st.html('<style>'+''.join(rules)+'</style>')
-    # Clear the old subtree before slow work, keeping the dialog/selector stable.
-    # The inner key prevents outgoing controls being reused for another view.
     with st.container(key='position_view_body'):
-        body = st.empty()
-        with body.container():
-            with st.container(key=active_class):
-                _render_position_view(view, row, data_dir, journal, has_history, demo=demo, allocation=allocation, funds=funds,
-                                      input_revisions=input_revisions, view_guard=view_guard, headline_repairs=headline_repairs)
-                st.html(f'<span hidden data-position-view-ready="{view}"></span>')
+        # Streamlit addresses nested chart fragments by their position. Give
+        # each view its own slot so a late chart update cannot replace the list.
+        for name, panel in panels.items():
+            with st.container(key=panel):
+                if view == name:
+                    _render_position_view(view, row, data_dir, journal, has_history, demo=demo, allocation=allocation, funds=funds,
+                                          input_revisions=input_revisions, view_guard=view_guard, headline_repairs=headline_repairs)
+                    st.html(f'<span hidden data-position-view-ready="{view}"></span>')
     # Header actions replace this dialog. Mount them after its body so a fast
     # click cannot interrupt the first render while it is still emitting rows.
     with actions:
