@@ -41,12 +41,27 @@ def render_with_staggered_target_tabs(render_app, workspace):
         render_app(workspace, demo=True)
 
 
+def hold_category_render(workspace):
+    """Keep the incoming metrics on screen before Streamlit retires unused elements."""
+    from time import monotonic, sleep
+
+    gate = workspace / 'hold-category-render'
+    deadline = monotonic() + 15
+    while gate.exists():
+        if monotonic() >= deadline:
+            raise RuntimeError('Browser did not release the synthetic category render')
+        sleep(.01)
+
+
 @pytest.fixture
 def category_app(request):
     if getattr(request, 'param', None) == 'stagger-target-tabs':
         return (inspect.getsource(render_with_staggered_target_tabs)
                 + '\nrender_with_staggered_target_tabs(render_app, Path(__file__).parent)\n')
-    return 'render_app(Path(__file__).parent, demo=True)\n'
+    app = 'render_app(Path(__file__).parent, demo=True)\n'
+    if getattr(request, 'param', None) == 'hold-category-render':
+        return app + inspect.getsource(hold_category_render) + '\nhold_category_render(Path(__file__).parent)\n'
+    return app
 
 
 @pytest.fixture
@@ -120,6 +135,33 @@ def flatten_groups(page, enabled=True):
         page.streamlit_reruns.click(page,page.get_by_text('Flatten groups',exact=True))
     page.keyboard.press('Escape')
     settle(page)
+
+
+@pytest.mark.parametrize(('category_page', 'category_app'), [('mixed-exposure', 'hold-category-render')], indirect=True)
+def test_scope_change_replaces_allocation_metrics_during_render(category_page):
+    from test_ux_browser import click_slice
+
+    page, workspace = category_page
+    gate = workspace / 'hold-category-render'
+    metrics = page.get_by_test_id('stMetric')
+    share = metrics.filter(has=page.get_by_text('Portfolio share', exact=True))
+    for scope, outgoing, expected_share in [('Category', 'Portfolio', '40.0%'), ('Portfolio', 'Category', '100.0%')]:
+        gate.touch()
+        try:
+            if scope == 'Category':
+                click_slice(page, 'Example chips')
+            else:
+                page.get_by_role('button', name='Portfolio', exact=True).click()
+            page.get_by_text(scope + ' leverage · net', exact=True).wait_for()
+            playwright.expect(share.filter(has_text=expected_share)).to_be_visible()
+            assert page.get_by_test_id('stApp').get_attribute('data-test-script-state') == 'running'
+            assert share.filter(visible=True).count() == 1
+            assert not page.get_by_text(outgoing + ' leverage · net', exact=True).is_visible()
+        finally:
+            gate.unlink(missing_ok=True)
+        settle(page)
+        chart = page.locator('.js-plotly-plot')
+        assert chart.evaluate('plot => plot.data[0].labels[0]') == ('Example chips' if scope == 'Category' else 'Portfolio')
 
 
 def test_flat_category_navigation_and_planning(category_page):
