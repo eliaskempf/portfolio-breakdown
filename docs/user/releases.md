@@ -1,5 +1,28 @@
 # Release and upgrade notes {#releases}
 
+## Contribution planning and stock attribution in 0.3.2 {#version-032}
+
+- In **Rebalance → Plan**, enter a contribution for the whole portfolio or a saved
+  category. Expand **Contribution breakdown** to see how much each funded category
+  receives and which purchases it proposes. Edit or skip an individual purchase,
+  redistribute a category’s budget, or keep the money as cash. **View impact** shows
+  how the proposal changes weights and gaps from target, including when a tracked
+  cash account funds the purchases. See [contribution planning](rebalance.md#plan-a-contribution-by-level).
+- In **Exposure → Assets**, open a stock’s **Details** to estimate how much it
+  contributed through direct shares and through ETFs. The view shows which sources
+  and dates support each estimate, including when the available history covers
+  only part of the holding period. See [stock contribution](exposure.md#estimate-a-stocks-contribution-to-wealth).
+- In **Positions → Import → Statement PDFs**, select a ready statement to inspect
+  its transaction before saving the batch. See [import and review](import.md).
+
+### Upgrade from 0.3.1 {#upgrade-032}
+
+Save open edits and [back up your workspace](storage.md#backup). On a Windows
+Setup installation, choose **App menu → Help → Check for updates**, then
+**Download update** and **Exit and update**. For other installations, follow the
+[platform update steps](install.md#update). Reopen the same workspace and check
+your saved targets in **Rebalance → Targets**.
+
 ## Position entry, exposure and planning in 0.3.1 {#version-031}
 
 - **Positions** shows the exchange and trading currency when choosing a listing
