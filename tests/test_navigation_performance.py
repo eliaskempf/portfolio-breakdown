@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
 
+from list_helpers import list_data
 from synthetic_sample import create_sample_data as create_demo_data
 from portfolio_app.portfolio.positions import read_snapshot
 from test_ui import activate, by_label
@@ -129,7 +130,7 @@ def test_editor_rows_survive_lazy_tab_roundtrip(tmp_path):
     assert 'Invented new category' in (tmp_path / 'allocation.yaml').read_text()
 
 
-def test_scoped_plan_survives_age_changes_but_not_changed_values(tmp_path):
+def test_scoped_plan_preserves_purchases_until_valuations_change(tmp_path):
     path = tmp_path / 'holdings.csv'
     path.write_text('position_key,id,name,ticker,shares,bucket_id,within_bucket_target\n'
                     'p1,a,Invented A,SYN-A,1,core,0.5\np2,b,Invented B,SYN-B,1,core,0.5\n')
@@ -141,12 +142,18 @@ def test_scoped_plan_survives_age_changes_but_not_changed_values(tmp_path):
     activate(app, 'Rebalance', 'Plan')
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception and not app.error
-    assert by_label(app.metric, 'Undistributed').value == '€0.00'
+
+    def purchases():
+        rows = list_data(app, 'Contribution breakdown')['children']['category:core']
+        return {row['id']: row['purchase'] for row in rows}
+
+    original = purchases()
+    assert original == {'position:p1': 250., 'position:p2': 250.}
     app.run()  # FX identity timestamps and quote ages change on every rerun.
-    assert by_label(app.metric, 'Undistributed').value == '€0.00'
+    assert purchases() == original
     activate(app, 'Overview')
     activate(app, 'Rebalance', 'Plan')
-    assert by_label(app.metric, 'Undistributed').value == '€0.00'
+    assert purchases() == original
     path.write_text(path.read_text().replace('SYN-A,1,', 'SYN-A,2,'))
     app.run()
-    assert not any(item.label == 'Undistributed' for item in app.metric)
+    assert purchases() == {'position:p1': 200., 'position:p2': 300.}

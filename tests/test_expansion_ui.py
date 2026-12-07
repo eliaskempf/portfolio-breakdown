@@ -73,7 +73,7 @@ def test_scoped_plans_balance_save_and_macro_overview(tmp_path, sample_data_dir)
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception
     by_label(app.button, 'View impact').click().run()
-    assert by_label(app.selectbox, 'Share of').value == ''
+    assert by_label(app.selectbox, 'Share of').value == 'bucket-1'
 
 
 def test_companies_only_and_manual_position_entry(tmp_path, sample_data_dir):
