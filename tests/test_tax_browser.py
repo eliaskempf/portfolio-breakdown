@@ -195,5 +195,11 @@ def test_tax_component_grid_download_preserves_english_csv_across_display_modes(
                     assert downloaded.startswith('\ufeffComponent,Amount\nCapital gains tax,€77.48\n'.encode('utf-8'))
                     expected = downloaded
                 assert downloaded == expected, (language, region)
+                if region == 'current':
+                    grid.hover()
+                    fullscreen = grid.get_by_role('button', name=translate('Fullscreen'), exact=True)
+                    fullscreen.click()
+                    grid.get_by_role('button', name=translate('Close fullscreen'), exact=True).click()
+                    playwright.expect(fullscreen).to_be_visible()
                 page.close()
         browser.close()

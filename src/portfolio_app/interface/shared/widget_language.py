@@ -114,7 +114,7 @@ def configure_widget_language():
         return
     messages = ('Increment', 'Decrement', 'Close', 'Upload', 'Upload directories',
                 'Help for {label}', '{size} per file')
-    grid_labels = ('Show/hide columns', 'Download as CSV', 'Search', 'Fullscreen', 'Exit fullscreen')
+    grid_labels = ('Show/hide columns', 'Download as CSV', 'Search', 'Fullscreen', 'Close fullscreen')
     bridge = st.components.v2.component('portfolio_widget_language', js=SCRIPT)
     bridge(key='widget_language', data={'language': preferences().language,
                                        'labels': {message: tr(message) for message in messages},

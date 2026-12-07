@@ -11523,7 +11523,7 @@ msgstr "Spalten ein- oder ausblenden"
 msgid "Download as CSV"
 msgstr "Als CSV herunterladen"
 
-msgid "Exit fullscreen"
+msgid "Close fullscreen"
 msgstr "Vollbild beenden"
 
 msgid "Unavailable category"
