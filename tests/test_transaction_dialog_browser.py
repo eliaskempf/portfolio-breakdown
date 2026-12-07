@@ -32,8 +32,8 @@ def transaction_page(tmp_path, request):
     save_journal(tmp_path, Journal(version=2, securities=(SecurityBook(
         'position-0', 'invented', ('2', '10', 'EUR'), records=(event,)),)), None)
     (tmp_path/'demo_prices.json').write_text(json.dumps({'prices': {'SYNTH': {'price': 12, 'currency': 'EUR', 'observed_at': '2026-10-18T12:00:00+00:00'}}, 'fx': {}}))
-    if scenario == 'quick-switch':
-        (tmp_path/'quick-switch').touch()
+    if scenario in ('quick-switch', 'poll-during-apply'):
+        (tmp_path/scenario).touch()
     script = tmp_path/'preview.py'
     script.write_text('''
 from pathlib import Path
@@ -49,6 +49,23 @@ import portfolio_app.interface.views.history.history_ui as history
 from portfolio_app.performance.personal_history_refresh import refresher, RefreshStatus
 refresher.request=lambda *a,**k:RefreshStatus()
 root=Path(__file__).parent
+if (root/'poll-during-apply').exists():
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
+    from streamlit.runtime.scriptrunner_utils.script_requests import RerunData
+    from streamlit.runtime.scriptrunner_utils.script_run_context import ThreadState, get_script_run_ctx
+    @st.fragment
+    def timer():
+        return ThreadState.get().fragment_id
+    timer_id = timer()
+    if not hasattr(history, '_test_save'):
+        history._test_save = history.save_history
+        def save_with_pending_timer(*args, **kwargs):
+            result = history._test_save(*args, **kwargs)
+            ctx = get_script_run_ctx()
+            states = WidgetStates(widgets=ctx.session_state.get_widget_states())
+            ctx.script_requests.request_rerun(RerunData(fragment_id=timer_id, widget_states=states, is_auto_rerun=True))
+            return result
+        history.save_history = save_with_pending_timer
 def pause_at(stage):
     if (root/'quick-switch').exists():
         (root/(stage+'-started')).touch()
@@ -150,6 +167,24 @@ def watch_dialog(page):
         };
         sample();
     }''')
+
+
+@pytest.mark.parametrize('transaction_page', ['poll-during-apply'], indirect=True)
+def test_apply_history_with_a_pending_timer_keeps_the_dialog_mounted(transaction_page):
+    page, root = transaction_page
+    dialog = page.get_by_role('dialog')
+    dialog.get_by_role('radio', name='Transactions', exact=True).click()
+    reveal_earlier_history(page)
+    dialog.get_by_role('button', name='Review against portfolio', exact=True).click()
+    apply = dialog.get_by_role('button', name='Apply history', exact=True)
+    playwright.expect(apply).to_be_visible()
+    watch_dialog(page)
+    apply.click()
+    playwright.expect(dialog.get_by_role('table', name='Transactions', exact=True)).to_be_visible()
+    settle(page)
+    assert load_journal(root)[0].securities[0].reviews[-1].date
+    assert dialog.evaluate('e=>e===window.originalDialog')
+    assert page.evaluate('window.missingDialogFrames') == 0
 
 
 @pytest.mark.parametrize('width', [1280, 760])

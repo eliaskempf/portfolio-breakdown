@@ -10,6 +10,7 @@ from uuid import uuid4, uuid5, NAMESPACE_URL
 import pandas as pd
 import streamlit as st
 
+from portfolio_app.interface.shared.dialog_runtime import rerun_after_dialog_edit
 from portfolio_app.interface.shared.render_sections import render_sections
 
 from portfolio_app.ingestion.transaction_matching import holding_label
@@ -263,7 +264,7 @@ def _remove_transactions(directory, journal, revision, snapshot, book, row, key)
             save_history(directory, candidates[0], other_changes=tuple(candidates[1:]),
                 expected_journal_revision=revision, expected_holdings_revision=snapshot.revision, activate=True)
             _history_action(key, 'list')
-            st.rerun()
+            rerun_after_dialog_edit()
         return
     owner = candidates[0]
     source_row = history_holding(snapshot.holdings, owner.position_id)
@@ -649,7 +650,7 @@ def _legacy_evidence(directory, journal, revision, snapshot, book, row, key):
                 currency=batch['currency'], charges=(Charge(_decimal(purchase['fees']), batch['currency']),),
                 charges_known=True, source=source, note='Review overlap: legacy '+batch['mode']))
         save_history(directory, append_evidence(book, additions), expected_journal_revision=revision, expected_holdings_revision=snapshot.revision)
-        st.rerun()
+        rerun_after_dialog_edit()
 
 
 def _activation(directory, journal, revision, snapshot, candidate, row, key, *, resolution, review_container=None, show_review=False, removal=False, other_changes=(), return_key=None):
@@ -713,7 +714,7 @@ def _activation(directory, journal, revision, snapshot, candidate, row, key, *, 
             expected_observations_revision=observation_revision, expected_reporting_currency=target)
         st.session_state.pop(key+'reviewed', None)
         st.session_state[(return_key or _key(directory, candidate.position_id))+'screen'] = 'list'
-        st.rerun()
+        rerun_after_dialog_edit()
     preview = render_history_review(build, key=key, apply=apply, keep=keep, removal=removal)
     if preview is None:
         return
@@ -755,7 +756,7 @@ def _complete_fees(directory, journal, revision, snapshot, candidate, key):
             # Only retain the correction here, not the candidate's temporary zero boundary.
             save_history(directory, append_evidence(stored, (corrected,)), expected_journal_revision=revision,
                 expected_holdings_revision=snapshot.revision)
-            st.rerun()
+            rerun_after_dialog_edit()
 
 
 def _complete_cost_fx(directory, costs, target, historical, key):
@@ -773,7 +774,7 @@ def _complete_cost_fx(directory, costs, target, historical, key):
                 store, revision = load_observations(directory)
                 observation = Observation(uuid4().hex, 'fx', currency+'/'+target, stamp, _decimal(value), currency, target)
                 save_observations(directory, add_observation(store, observation), revision)
-                st.rerun()
+                rerun_after_dialog_edit()
 
 
 def _charge_label(label, currency_key, default_currency, trade_currency):
@@ -849,7 +850,7 @@ def _add_transaction(directory, journal, revision, snapshot, book, key):
         if save:
             expected = st.session_state.pop(key+'submitted_revision')
             _save_evidence(directory, candidate, *expected, screen='list')
-            st.rerun()
+            rerun_after_dialog_edit()
     except (DataError, ValueError) as exc:
         (feedback.error if save else feedback.caption)(str(exc))
 
@@ -974,7 +975,7 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
                 _save_evidence(directory, candidate, *expected, screen='list')
             else:
                 _history_action(_key(directory, book.position_id), 'list')
-            st.rerun()
+            rerun_after_dialog_edit()
         if not direct:
             st.caption('Full precision is preserved. Changes affect your holding only after Review against portfolio.')
     except (DataError, ValueError) as exc:

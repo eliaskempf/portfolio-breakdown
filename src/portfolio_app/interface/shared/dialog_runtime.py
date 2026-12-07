@@ -10,7 +10,7 @@ from dataclasses import replace
 
 import streamlit as st
 from streamlit.runtime.scriptrunner import RerunException
-from streamlit.runtime.scriptrunner_utils.script_run_context import RunLocation, ThreadState
+from streamlit.runtime.scriptrunner_utils.script_run_context import RunLocation, ThreadState, get_script_run_ctx
 
 HOST = 'position_dialog_host'
 
@@ -24,6 +24,16 @@ def route_position_callback():
 def route_dialog_callback(host):
     if ThreadState.get().run_location == RunLocation.CALLBACK:
         st.rerun(host)
+
+
+def rerun_after_dialog_edit():
+    """Request the editor's redraw before Streamlit combines it with pending polls."""
+    ctx = get_script_run_ctx()
+    if (st.session_state.get('position_edit_dialog') and ctx and
+            ThreadState.get().fragment_id in (ctx.fragment_ids_this_run or ())):
+        st.rerun(scope='fragment')
+    else:
+        st.rerun()
 
 
 def local_dialog_updates():
