@@ -125,9 +125,9 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             page.get_by_role('combobox', name='Calculation year', exact=True).press('Enter'); settle(page)
             playwright.expect(page.get_by_text('€82.71', exact=True)).to_be_visible()
             playwright.expect(page.get_by_text('2 of 3 fund holdings selected', exact=False)).to_be_visible()
-            page.get_by_role('tab', name='Overview', exact=True).click(); settle(page)
-            assert page.get_by_test_id('stPlotlyChart').count() > 0
-            page.get_by_role('tab', name='Taxes', exact=True).click(); settle(page)
+            select_tab(page, 'Overview')
+            playwright.expect(page.get_by_test_id('stPlotlyChart').first).to_be_visible()
+            select_tab(page, 'Taxes')
             playwright.expect(page.get_by_text('€82.71', exact=True)).to_be_visible()
             playwright.expect(page.get_by_text('2 of 3 fund holdings selected', exact=False)).to_be_visible()
             assert not page.get_by_test_id('stException').count()
@@ -178,17 +178,16 @@ def test_tax_component_grid_download_preserves_english_csv_across_display_modes(
                 settle(page)
                 page.get_by_text(translate('Calculation and sources'), exact=True).click()
                 grid = page.get_by_test_id('stDataFrame')
+                panel = grid.locator('xpath=ancestor::details[1]')
+                playwright.expect(panel).to_have_css('overflow-y', 'visible')
                 grid.scroll_into_view_if_needed()
                 grid.hover()
                 download = grid.get_by_role('button', name=translate('Download as CSV'), exact=True)
-                # Streamlit opens button hints on keyboard navigation. Direct
-                # programmatic focus after a pointer event need not show a hint.
-                columns = grid.get_by_role('button', name=translate('Show/hide columns'), exact=True)
-                columns.press('Tab')
-                playwright.expect(download).to_be_focused()
+                playwright.expect(grid.get_by_test_id('stElementToolbar')).to_have_css('opacity', '1')
+                download.hover()
                 playwright.expect(page.get_by_role('tooltip')).to_have_text(translate('Download as CSV'))
                 with page.expect_download() as downloading:
-                    download.press('Enter')
+                    download.click()
                 downloaded = downloading.value.path().read_bytes()
                 if expected is None:
                     # The UTF-8 BOM, headers, and formatted monetary strings are the

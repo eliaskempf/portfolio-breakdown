@@ -87,7 +87,8 @@ h3 {font-size:1rem!important;font-weight:600!important;}
    stable button so the detached icon cannot be mistaken for an outside click. */
 [data-testid="stPopoverButton"] * {pointer-events:none;}
 [data-testid="stExpander"] {border-radius:6px!important;}
-[data-testid="stDataFrame"] {border-radius:5px;overflow:hidden;}
+/* The toolbar extends above the grid. Round only the cell viewport. */
+[data-testid="stDataFrameResizable"] {border-radius:5px;overflow:hidden;}
 /* Let the investment picker share the row with the intrinsic-width type buttons. */
 .st-key-position_identity_chooser .st-key-position_edit_instrument {
   flex:1 1 12rem;min-width:0;max-width:min(100%,26rem);
