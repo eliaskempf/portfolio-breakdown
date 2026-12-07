@@ -181,9 +181,20 @@ def test_tax_component_grid_download_preserves_english_csv_across_display_modes(
                 panel = grid.locator('xpath=ancestor::details[1]')
                 playwright.expect(panel).to_have_css('overflow-y', 'visible')
                 grid.scroll_into_view_if_needed()
-                grid.hover()
+                toolbar = grid.get_by_test_id('stElementToolbar')
                 download = grid.get_by_role('button', name=translate('Download as CSV'), exact=True)
-                playwright.expect(grid.get_by_test_id('stElementToolbar')).to_have_css('opacity', '1')
+                page.mouse.move(0, 0)
+                toolbar.get_by_role('button', name=translate('Show/hide columns'), exact=True).focus()
+                page.keyboard.press('Tab')
+                playwright.expect(download).to_be_focused()
+                playwright.expect(toolbar).to_have_css('opacity', '1')
+                with page.expect_download() as keyboard_download:
+                    page.keyboard.press('Enter')
+                keyboard_bytes = keyboard_download.value.path().read_bytes()
+
+                download.blur()
+                grid.hover()
+                playwright.expect(toolbar).to_have_css('opacity', '1')
                 download.hover()
                 playwright.expect(page.get_by_role('tooltip')).to_have_text(translate('Download as CSV'))
                 with page.expect_download() as downloading:
@@ -194,7 +205,7 @@ def test_tax_component_grid_download_preserves_english_csv_across_display_modes(
                     # existing native grid export, checked on the pre-fix English build.
                     assert downloaded.startswith('\ufeffComponent,Amount\nCapital gains tax,€77.48\n'.encode('utf-8'))
                     expected = downloaded
-                assert downloaded == expected, (language, region)
+                assert downloaded == keyboard_bytes == expected, (language, region)
                 if region == 'current':
                     grid.hover()
                     fullscreen = grid.get_by_role('button', name=translate('Fullscreen'), exact=True)

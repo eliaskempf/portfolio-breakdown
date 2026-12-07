@@ -495,6 +495,7 @@ def test_stock_wealth_estimate_in_both_exposure_details(exposure_page):
             playwright.expect(source_panel.get_by_text('Classifications', exact=True)).to_be_visible()
         playwright.expect(split).to_have_count(0)
         assert not page.get_by_test_id('stException').count()
-        sources.press('Escape')
+        playwright.expect(dialog.locator(':focus')).to_have_count(1)
+        page.keyboard.press('Escape')
         playwright.expect(dialog).to_have_count(0)
         playwright.expect(name).to_be_focused()

@@ -80,9 +80,11 @@ def test_scope_before_first_assignment_keeps_holdings_file_intact(multi_fund_wor
     all_rows = list_data(app, translate('Exposure assets'))['rows']
     scope = by_label(app.selectbox, translate('Source scope'))
     assert 'Ohne Zuordnung' in scope.options
-    if language == 'de':
-        assert 'Ohne Zuordnung (Systemoption)' in scope.options
-    scope.set_value('unassigned').run()
+    assert ('Ohne Zuordnung (Systemoption)' if language == 'de' else 'Unassigned') in scope.options
+    scope.set_value('named').run()
+    assert not app.exception
+    assert translate('No holdings match the selected filters.') in [item.value for item in app.info]
+    app.selectbox(key='exposure_scope').set_value('unassigned').run()
     assert not app.exception
     assert app.selectbox(key='exposure_scope').value == 'unassigned'
     assert list_data(app, translate('Exposure assets'))['rows'] == all_rows

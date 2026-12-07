@@ -89,6 +89,7 @@ h3 {font-size:1rem!important;font-weight:600!important;}
 [data-testid="stExpander"] {border-radius:6px!important;}
 /* The toolbar extends above the grid. Round only the cell viewport. */
 [data-testid="stDataFrameResizable"] {border-radius:5px;overflow:hidden;}
+[data-testid="stDataFrame"] [data-testid="stElementToolbar"]:focus-within {opacity:1;}
 /* Let the investment picker share the row with the intrinsic-width type buttons. */
 .st-key-position_identity_chooser .st-key-position_edit_instrument {
   flex:1 1 12rem;min-width:0;max-width:min(100%,26rem);
