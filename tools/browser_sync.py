@@ -184,7 +184,7 @@ class StreamlitReruns:
         self._ready(page, deadline)
         expect(field).to_have_value(value, timeout=self._remaining(deadline))
 
-    def click(self, page, control):
+    def click(self, page, control, **click_options):
         """Serialize one navigation click that sends a non-automatic rerun.
 
         Use from the beginning of a navigation chain, before partially rendered
@@ -201,7 +201,7 @@ class StreamlitReruns:
         # and require the send before examining lifecycle/DOM readiness.
         with self.socket.expect_event('framesent', predicate=requested,
                                       timeout=self._remaining(deadline)):
-            control.click(timeout=self._remaining(deadline))
+            control.click(timeout=self._remaining(deadline), **click_options)
         self._ready(page, deadline)
 
     def click_full_rerun(self, page, control):

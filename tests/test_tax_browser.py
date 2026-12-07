@@ -181,7 +181,11 @@ def test_tax_component_grid_download_preserves_english_csv_across_display_modes(
                 grid.scroll_into_view_if_needed()
                 grid.hover()
                 download = grid.get_by_role('button', name=translate('Download as CSV'), exact=True)
-                download.focus()
+                # Streamlit opens button hints on keyboard navigation. Direct
+                # programmatic focus after a pointer event need not show a hint.
+                columns = grid.get_by_role('button', name=translate('Show/hide columns'), exact=True)
+                columns.press('Tab')
+                playwright.expect(download).to_be_focused()
                 playwright.expect(page.get_by_role('tooltip')).to_have_text(translate('Download as CSV'))
                 with page.expect_download() as downloading:
                     download.press('Enter')
