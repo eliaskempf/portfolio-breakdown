@@ -90,6 +90,7 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             assert [r['Fund'] for r in records] == ['Invented Alpha ETF', 'Invented Beta ETF']
             assert {r['Account'] for r in records} == {'Invented broker A'}
             assert {float(r['Vorabpauschale']) for r in records} == {177.10}
+            previous_table = table.element_handle()
             alpha_a.click(); settle(page)
             page.get_by_text('Price overrides', exact=True).click(); settle(page)
             price_override = page.get_by_role('textbox', name='Year-start price override', exact=True)
@@ -100,7 +101,11 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             cancel = page.get_by_role('dialog').get_by_role('button', name='Cancel', exact=True)
             playwright.expect(cancel).to_be_focused()
             cancel.press('Enter')
-            playwright.expect(page.get_by_role('dialog')).to_have_count(0)
+            playwright.expect(dialog).to_have_count(0)
+            # Cancel replaces the fund table to clear submitted form state. Wait
+            # for the new trigger before reopening the same fund.
+            page.wait_for_function('table => !table.isConnected', arg=previous_table)
+            playwright.expect(alpha_a).to_be_focused()
             alpha_a.click(); settle(page)
             page.get_by_text('Price overrides', exact=True).click(); settle(page)
             playwright.expect(price_override).to_have_value(original)
