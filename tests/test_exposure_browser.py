@@ -479,9 +479,12 @@ def test_stock_wealth_estimate_in_both_exposure_details(exposure_page):
         dialog.get_by_text('All', exact=True).click()
         playwright.expect(panel.get_by_text('Lifetime history is incomplete.', exact=False)).to_be_visible()
         playwright.expect(panel.get_by_text('Return on purchase cost', exact=False)).to_be_visible()
-        # Sources is pre-rendered. Its table can appear before the tab's server
-        # rerun completes, so wait for that response before dismissing the dialog.
-        page.streamlit_reruns.click(page, dialog.get_by_role('tab', name='Sources', exact=True))
+        # Sources is pre-rendered. The server removes the contribution result
+        # when it handles the switch, after the browser hides the old tab.
+        result = dialog.locator('.st-key-stock_contribution_result')
+        playwright.expect(result).to_be_visible()
+        dialog.get_by_role('tab', name='Sources', exact=True).click()
+        playwright.expect(result).to_have_count(0)
         source_panel = dialog.get_by_role('tabpanel', name='Sources')
         if companies:
             playwright.expect(source_panel.get_by_test_id('stDataFrame')).to_be_visible()
