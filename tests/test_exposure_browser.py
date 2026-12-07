@@ -492,6 +492,18 @@ def test_stock_wealth_estimate_in_both_exposure_details(exposure_page):
             playwright.expect(source_panel.get_by_role('table', name='Exposure sources')).to_contain_text('Invented Satellite')
             playwright.expect(source_panel.get_by_text('Classifications', exact=True)).to_be_visible()
         playwright.expect(split).to_have_count(0)
+        sources_tab = dialog.get_by_role('tab', name='Sources', exact=True)
+        playwright.expect(dialog.and_(page.locator(':focus-within'))).to_be_visible()
+        # While the dialog's controls are unavailable during a redraw, the
+        # browser can only move focus to the body. Exercise that timing explicitly.
+        sources_tab.focus()
+        sources_tab.evaluate('''tab => {
+            const modal = tab.closest('[role="dialog"]');
+            modal.inert = true;
+            tab.blur();
+            requestAnimationFrame(() => { modal.inert = false; });
+        }''')
+        playwright.expect(sources_tab).to_be_focused()
         assert not page.get_by_test_id('stException').count()
         page.keyboard.press('Escape')
         playwright.expect(dialog).to_have_count(0)

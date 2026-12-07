@@ -11,7 +11,9 @@
 - In **Exposure → Assets**, open a stock’s **Details** to estimate how much it
   contributed through direct shares and through ETFs. The view shows which sources
   and dates support each estimate, including when the available history covers
-  only part of the holding period. See [stock contribution](exposure.md#estimate-a-stocks-contribution-to-wealth).
+  only part of the holding period. Switching between **Contribution** and **Sources**
+  keeps keyboard focus in the dialog. Press Escape to return to the stock’s row.
+  See [stock contribution](exposure.md#estimate-a-stocks-contribution-to-wealth).
 - In **Positions → Import → Statement PDFs**, select a ready statement to inspect
   its transaction before saving the batch. See [import and review](import.md).
 - In a position’s details, switching from **History** to **Transactions** keeps the

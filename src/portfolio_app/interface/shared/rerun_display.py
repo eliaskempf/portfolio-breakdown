@@ -23,6 +23,26 @@ SCRIPT = r"""
     });
     finished.observe(app, {attributes:true, attributeOldValue:true, attributeFilter:['data-test-script-state']});
   }, true);
+  // Streamlit can detach the focused Exposure tab while rendering its panel.
+  // Restore native keyboard navigation once the active tab is available again.
+  document.addEventListener('focusout', event => {
+    if ((event.relatedTarget && event.relatedTarget !== document.body) ||
+        !event.target.matches?.('[role="tab"]')) return;
+    const dialog = event.target.closest('[role="dialog"]');
+    if (!dialog?.querySelector('.st-key-exposure_detail_heading')) return;
+
+    const restore = () => {
+      if (dialog.isConnected && document.activeElement === document.body) {
+        dialog.querySelector('[role="tab"][aria-selected="true"]')?.focus({preventScroll:true});
+        if (document.activeElement === document.body) return;
+      }
+      observer.disconnect();
+    };
+    const observer = new MutationObserver(restore);
+    observer.observe(dialog, {childList:true, subtree:true, attributes:true,
+      attributeFilter:['aria-selected','disabled','inert']});
+    queueMicrotask(restore);
+  }, true);
   const previous = new WeakMap();
   const marked = new Set();
   // Compare within the owning view. Two independent panels may use the same labels.
