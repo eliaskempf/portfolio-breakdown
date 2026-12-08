@@ -326,7 +326,12 @@ def _save_form(directory, observations, revision, *, kind, subject, stamp, curre
     except DataError as exc:
         st.caption(str(exc))
         return
-    label = f'1 {currency} equals ({target})' if kind == 'fx' else f'{"Price" if kind == "price" else "Total value"} ({currency or "currency required"})'
+    if kind == 'fx':
+        label = format_message('1 {currency} equals ({target})', currency=currency, target=target)
+    else:
+        unit = currency or tr('currency required')
+        label = (format_message('Price ({currency})', currency=unit) if kind == 'price'
+                 else format_message('Total value ({currency})', currency=unit))
     # A pending edit belongs to one mark and the exact saved version the user saw.
     identity = sha256(repr((existing_key, previous.id if previous else None)).encode()).hexdigest()[:16]
     input_key = key + 'observation_' + identity + '_'
@@ -370,7 +375,7 @@ def _market_form(directory, journal, scope, observations, revision, names, targe
     subject = issue.subject if issue else ''
     if kind == 'price':
         if issue:
-            st.caption(names.get(subject, 'Selected holding'))
+            st.caption(names.get(subject, tr('Selected holding')))
         else:
             subject = identities[0] if len(identities) == 1 else st.selectbox(tr('Holding'), identities, format_func=names.get, key=key+'subject')
     stamp = st.date_input(tr('Date'), value=date.fromisoformat(issue.date if issue else end), max_value=date.today(), key=key+'date').isoformat()
@@ -401,8 +406,8 @@ def _advanced(directory, journal, scope, observations, revision, view, target, n
             st.caption(tr('No cash adjustments in this selection.'))
             return
         choices = dict(observations.classifications)
-        labels = {'boundary':'Unresolved balance correction', 'external':'Contribution or withdrawal',
-                  'income':'Investment income', 'expense':'Investment expense'}
+        labels = {'boundary': tr('Unresolved balance correction'), 'external': tr('Contribution or withdrawal'),
+                  'income': tr('Investment income'), 'expense': tr('Investment expense')}
         for event in adjustments:
             choices[event.id] = st.selectbox(f'{event.date} · {names.get(event.account_id, "Account")} · {format_money(event.amount, event.currency)}',
                 list(labels), index=list(labels).index(choices.get(event.id, 'boundary')), format_func=labels.get, key=key+'class_'+event.id)
@@ -422,7 +427,8 @@ def _advanced(directory, journal, scope, observations, revision, view, target, n
         labels = {f.id: f'{f.date} · {format_money(f.amount, target)}' for f in flows}
         boundary = st.selectbox(tr('Contribution or withdrawal'), list(labels), format_func=labels.get, key=key+'flow')
         stamp = next(f.date for f in flows if f.id == boundary)
-        side = st.radio(tr('Value measured'), ['before', 'after'], format_func=lambda s: s.title()+' the cash flow', horizontal=True, key=key+'side')
+        timing = {'before': tr('Before the cash flow'), 'after': tr('After the cash flow')}
+        side = st.radio(tr('Value measured'), list(timing), format_func=timing.get, horizontal=True, key=key+'side')
         st.caption(tr('Use the value of the entire selection immediately before or after this cash flow.'))
     else:
         stamp = st.date_input(tr('Date'), value=date.fromisoformat(view.all_end), max_value=date.today(), key=key+'date').isoformat()
@@ -440,10 +446,15 @@ def render_history_data(directory, journal, scope, observations, revision, view,
         names = scope_names(directory, journal, scope)
         issues = missing_inputs(view, journal, scope, observations, target)
         options = (['Missing prices or rates'] if issues else []) + ['Correct a price', 'Correct an exchange rate', 'Advanced corrections']
-        action = st.selectbox(tr('Correction'), options, key=key+'data_action', label_visibility='collapsed')
+        action = st.selectbox(tr('Correction'), options, format_func=option_labels(), key=key+'data_action', label_visibility='collapsed')
         if action == 'Missing prices or rates':
-            labels = {i: f'{issue.date} · '+(f'{issue.currency}/{issue.target} exchange rate' if issue.kind == 'fx'
-                       else f'{names.get(issue.subject, "Holding")} price') for i, issue in enumerate(issues)}
+            labels = {}
+            for i, issue in enumerate(issues):
+                if issue.kind == 'fx':
+                    label = format_message('{currency}/{target} exchange rate', currency=issue.currency, target=issue.target)
+                else:
+                    label = format_message('{name} price', name=names.get(issue.subject, tr('Holding')))
+                labels[i] = f'{issue.date} · {label}'
             chosen = st.selectbox(tr('Missing input'), list(labels), format_func=labels.get, key=key+'missing')
             issue = issues[chosen]
             _market_form(directory, journal, scope, observations, revision, names, target,

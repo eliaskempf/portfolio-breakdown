@@ -134,7 +134,12 @@ _market_form(path,journal,scope,store,revision,scope_names(path,journal,scope),'
     assert saved.observations[-1].replaces == 'p1'
 
 
-def test_advanced_flow_values_and_cash_classification_keep_readable_labels(tmp_path):
+@pytest.mark.parametrize('language', ['en', 'de'])
+@pytest.mark.parametrize('side', ['before', 'after'])
+def test_advanced_flow_values_and_cash_classification_keep_readable_labels(tmp_path, monkeypatch, language, side):
+    from portfolio_app.localization import save_choice
+    monkeypatch.setenv('PORTFOLIO_LOCALIZATION_REVIEW', '1')
+    save_choice('language', language)
     from portfolio_app.ledger.account_journal import Account, Event, save_journal
     journal = Journal(version=2, accounts=(Account('account-private-id', 'Invented account'),), events=(
         Event('open', '2024-01-01', 'cash_open', account_id='account-private-id', currency='EUR', amount=D(100)),
@@ -159,18 +164,24 @@ _advanced(path,journal,scope,store,revision,view,'EUR',scope_names(path,journal,
     app.selectbox[0].set_value('Value around a cash flow').run()
     assert not app.exception
     assert app.selectbox[1].options == ['2024-01-02 · €20.00']
+    assert app.radio[0].options == (['Vor der Zahlung', 'Nach der Zahlung'] if language == 'de' else
+                                    ['Before the cash flow', 'After the cash flow'])
     assert all('private-id' not in option for item in app.selectbox for option in item.options)
+    app.radio[0].set_value(side).run()
+    assert app.text_input[1].label == ('Gesamtwert (EUR)' if language == 'de' else 'Total value (EUR)')
     app.text_input[1].set_value('100').run()
     app.button[0].click().run()
     assert not app.exception
     saved = load_observations(tmp_path)[0]
-    assert saved.observations[0].side == 'before'
+    assert saved.observations[0].side == side
     assert saved.observations[0].boundary == 'payment-private-id'
     assert saved.observations[0].subject == HistoryScope(accounts=('account-private-id',)).key
     app.selectbox[0].set_value('Cash adjustment meaning').run()
     assert not app.exception
     assert 'Invented account' in app.selectbox[1].label
     assert 'private-id' not in app.selectbox[1].label
+    if language == 'de':
+        assert 'Kapitalertrag' in app.selectbox[1].options
     app.selectbox[1].set_value('income').run()
     app.button[0].click().run()
     assert not app.exception

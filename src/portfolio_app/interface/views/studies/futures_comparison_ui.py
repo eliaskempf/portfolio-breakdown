@@ -70,7 +70,8 @@ def render_comparison(position, settings, provenance, base_value):
     st.caption(format_message('Model assumptions: index drift {index_return}/year · financing {financing:.2%}/year · '
         'volatility {volatility:.1f}%/year · margin {description}. These are constant scenario inputs, '
         'not forecasts.',
-        index_return=signed_percent(index_return * 100), financing=financing, volatility=volatility, description='scales with contract value' if scale_margin else 'fixed in euros'))
+        index_return=signed_percent(index_return * 100), financing=financing, volatility=volatility,
+        description=tr('scales with contract value') if scale_margin else tr('fixed in euros')))
     if historical_drift:
         st.caption(format_message('Growth source: historical MSCI World EUR proxy (EUNL.DE), {start_date} → {end_date} · '
             'historical CAGR {cagr}. Proxy data, not FMWN settlement history; past performance is not a '
