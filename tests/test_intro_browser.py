@@ -98,7 +98,7 @@ def select_workspace(page, name):
 @pytest.mark.parametrize('intro_server', [True], indirect=True)
 def test_demo_launch_selects_populated_workspace_on_first_visit_and_reload(intro_page):
     page, url, directory = intro_page
-    page.goto(url)
+    open_app(page, url)
     picker = page.get_by_role('combobox', name='Portfolio workspace', exact=True)
     playwright.expect(picker).to_have_value('Demo portfolio')
     playwright.expect(page.locator('.js-plotly-plot').first).to_be_visible()
@@ -108,7 +108,10 @@ def test_demo_launch_selects_populated_workspace_on_first_visit_and_reload(intro
     select_workspace(page, 'My portfolio')
     playwright.expect(picker).to_have_value('My portfolio')
     playwright.expect(page.get_by_role('button', name='Start my portfolio', exact=True)).to_be_visible()
-    page.reload()
+    with page.expect_event('websocket', predicate=lambda socket: '/_stcore/stream' in socket.url):
+        page.reload()
+    page.streamlit_reruns.wait()
+    settle(page)
     playwright.expect(picker).to_have_value('Demo portfolio')
     playwright.expect(page.locator('.js-plotly-plot').first).to_be_visible()
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)

@@ -301,12 +301,12 @@ st.checkbox('Show details')
         save = page.get_by_role('button', name='Replace saved value', exact=True)
         save.focus()
         page.keyboard.press('Enter')
-        settle(page)
+        # A successful write replaces the input with a fresh, empty correction field.
+        playwright.expect(amount).to_have_value('')
         updated, revision = load_observations(tmp_path)
         assert updated.observations[:-1] == (*store.observations, second)
         corrected = updated.observations[-1]
         assert corrected.replaces == second.id and corrected.amount == Decimal('2.25')
-        playwright.expect(amount).to_have_value('')
 
         # Another session replaces the mark shown to this editor before submission.
         amount.fill('2.50')
@@ -316,7 +316,6 @@ st.checkbox('Show details')
         expected = save_manual_observation(tmp_path, updated, revision, concurrent, replace_existing=True)
         save.focus()
         page.keyboard.press('Enter')
-        settle(page)
-        assert load_observations(tmp_path)[0] == expected
         playwright.expect(amount).to_have_value('')
         playwright.expect(page.get_by_text('Saved:', exact=False)).to_contain_text('2.75')
+        assert load_observations(tmp_path)[0] == expected
