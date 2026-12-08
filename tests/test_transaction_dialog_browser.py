@@ -286,7 +286,9 @@ def test_save_and_review_keep_dialog_visible(transaction_page, action):
     runs = page.locator('#page-runs').inner_text()
     values = dialog.get_by_test_id('stMetricValue').all_text_contents()
     watch_dialog(page)
-    button.click(); settle(page)
+    page.streamlit_reruns.click(page, button)
+    next_action = 'Review against portfolio' if action == 'save' else 'Apply history'
+    playwright.expect(dialog.get_by_role('button', name=next_action, exact=True)).to_be_visible()
     assert page.evaluate('window.missingDialogFrames') == 0
     assert dialog.evaluate('e=>e===window.originalDialog')
     assert page.locator('#page-runs').inner_text() == runs
@@ -296,10 +298,10 @@ def test_save_and_review_keep_dialog_visible(transaction_page, action):
         assert current.securities[0].records[:-1] == original.securities[0].records
         assert len(current.securities[0].records) == 2
         assert not current.securities[0].active
-        playwright.expect(dialog.get_by_role('button', name='Review against portfolio', exact=True)).to_be_visible()
+        saved = current.securities[0].records[-1]
+        assert (saved.quantity, saved.price) == (Decimal('1'), Decimal('12'))
     else:
         assert current_revision == revision
-        playwright.expect(dialog.get_by_role('button', name='Apply history', exact=True)).to_be_visible()
     page.evaluate('cancelAnimationFrame(window.dialogFrame)')
 
 
