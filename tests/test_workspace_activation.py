@@ -106,6 +106,7 @@ def test_activation_failure_removes_provisional_alias(tmp_path, monkeypatch):
 
 def test_status_and_stop_stay_responsive_during_activation(tmp_path):
     from concurrent.futures import ThreadPoolExecutor
+    from time import monotonic
     launch = create_demo_data(tmp_path / 'launch')
     stopped = Event()
     with workspace_lease(launch), WorkspaceActivation(launch) as owner:
@@ -114,6 +115,8 @@ def test_status_and_stop_stay_responsive_during_activation(tmp_path):
             # immutable committed selection must remain available to status/Stop.
             with ThreadPoolExecutor(1) as pool:
                 with owner._mutex:
+                    deadline = monotonic() + 3
                     result = pool.submit(request_instance, launch, 'stop').result(3)
-                assert result['workspace']['directory'] == str(launch)
-                assert stopped.is_set()
+                    assert result['workspace']['directory'] == str(launch)
+                    # The handler finishes the HTTP reply before signalling the supervisor.
+                    assert stopped.wait(deadline - monotonic())
