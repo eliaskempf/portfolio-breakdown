@@ -83,3 +83,83 @@ st.button('Open position',on_click=request_position,args=('position-0',))
             browser.close()
     finally:
         process.terminate();process.wait(timeout=10)
+
+
+def test_position_close_survives_an_in_flight_page_refresh(tmp_path):
+    from streamlit.proto.ForwardMsg_pb2 import ForwardMsg
+    from test_history_data_browser import history_page
+    from browser_support import settle
+
+    (tmp_path/'holdings.csv').write_text('id,name,shares,acquisition_price,acquisition_currency\ninvented,Invented,1,1,EUR\n')
+    script = tmp_path/'app.py'
+    script.write_text("""
+from pathlib import Path
+import streamlit as st
+from portfolio_app.portfolio.positions import read_snapshot
+from portfolio_app.interface.views.positions.position_ui import render_position_dialog, request_position
+
+root = Path(__file__).parent
+st.session_state.runs = st.session_state.get('runs', 0) + 1
+st.text(f'Page renders: {st.session_state.runs}')
+render_position_dialog(root/'holdings.csv', read_snapshot(root/'holdings.csv'), {}, demo=True)
+st.button('Open position', on_click=request_position, args=('position-0',))
+if st.button('Confirm main page action'):
+    st.text('Main page action received')
+""")
+    with history_page(script) as page:
+        queued_messages = []
+        delay_delivery = False
+        rendered_open = False
+        browser_socket = None
+
+        def route(ws):
+            nonlocal browser_socket
+            browser_socket = ws
+            server = ws.connect_to_server()
+
+            def receive(payload):
+                nonlocal rendered_open
+                if delay_delivery:
+                    queued_messages.append(payload)
+                    message = ForwardMsg.FromString(payload)
+                    if message.WhichOneof('type') == 'delta' and message.delta.add_block.dialog.is_open:
+                        rendered_open = True
+                else:
+                    ws.send(payload)
+
+            server.on_message(receive)
+
+        page.route_web_socket('**/_stcore/stream', route)
+        page.reload()
+        opener = page.get_by_role('button', name='Open position')
+        opener.click()
+        dialog = page.get_by_role('dialog')
+        close = dialog.get_by_role('button', name='Close', exact=True).last
+        playwright.expect(close).to_be_visible()
+        settle(page)
+        # Ordinary dismissal stays local, including when the same position is reopened.
+        close.click()
+        playwright.expect(dialog).to_have_count(0)
+        settle(page)
+        playwright.expect(page.get_by_text('Page renders: 1', exact=True)).to_be_visible()
+        opener.click()
+        playwright.expect(close).to_be_visible()
+        settle(page)
+
+        # Delay delivery of the refresh to the browser. The server has already
+        # rendered the open dialog when the user clicks its native Close button.
+        delay_delivery = True
+        page.keyboard.press('r')  # Streamlit's page rerun shortcut.
+        deadline = time.monotonic() + 5
+        while not rendered_open and time.monotonic() < deadline:
+            page.wait_for_timeout(10)
+        assert rendered_open
+        close.click()
+        playwright.expect(dialog).to_have_count(0)
+        delay_delivery = False
+        for payload in queued_messages:
+            browser_socket.send(payload)
+        settle(page)
+        page.get_by_role('button', name='Confirm main page action').click(timeout=5000)
+        playwright.expect(page.get_by_text('Main page action received', exact=True)).to_be_visible()
+        playwright.expect(dialog).to_have_count(0)
