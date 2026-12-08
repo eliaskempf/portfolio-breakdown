@@ -3,7 +3,7 @@
 import streamlit as st
 
 JS = """
-export default function({parentElement, data, setTriggerValue}) {
+export default function({parentElement, data, setStateValue}) {
   parentElement.disposeChartNavigation?.();
   const owners = window.__portfolioChartNavigation ??= new Map();
   owners.get(data.controlKey)?.();
@@ -11,14 +11,14 @@ export default function({parentElement, data, setTriggerValue}) {
   const clicked = event => {
     const point = event.points?.[0]?.id;
     if (Object.hasOwn(data.positions, point)) {
-      setTriggerValue('position', {id: data.positions[point]});
+      setStateValue('position', {id: data.positions[point], selectedAt: performance.now()});
       return false;
     }
     // The server maps the current center to its parent. Plotly's nextLevel
     // describes its own zoom state, which we suppress in favour of app scope.
     const node = point ?? event.nextLevel;
     if (Object.hasOwn(data.categories, node)) {
-      setTriggerValue('category', {node});
+      setStateValue('category', {node, selectedAt: performance.now()});
       return false;
     }
     return false;

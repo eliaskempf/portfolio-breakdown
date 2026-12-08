@@ -5,8 +5,7 @@ from dataclasses import dataclass, replace
 import plotly.graph_objects as go
 import streamlit as st
 
-from portfolio_app.interface.shared.background_ui import status_fragment
-from portfolio_app.interface.shared.dialog_runtime import local_fragment_updates
+from portfolio_app.interface.shared.background_ui import owner_refresh_after_poll, status_fragment
 from portfolio_app.interface.shared.render_sections import render_sections
 
 from portfolio_app.interface.shared.charts import chart_config, style_figure, PALETTE
@@ -89,9 +88,7 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
             if not compact:
                 sections['market_description'].caption(caption.format(currency=result.currency))
 
-        @local_fragment_updates()
-        def redraw_chart():
-            st.rerun()
+        redraw_chart = owner_refresh_after_poll()
 
         mounted = False
         @st.fragment
@@ -118,8 +115,9 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
             if render_details is not None:
                 render_details(result)
 
+            redraw_status = owner_refresh_after_poll()
+
             @status_fragment()
-            @local_fragment_updates()
             def watch(poll):
                 nonlocal publication, reading
                 if not reading.pending or (is_active is not None and not is_active()):
@@ -145,7 +143,8 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
                 if options_changed or (current.dates, current.prices, current.currency) != (previous.dates, previous.prices, previous.currency):
                     publication = updated
                     redraw_chart()
-                st.rerun()  # Only status and source details changed.
+                else:
+                    redraw_status()
             watch()
 
         with sections['market_status']:

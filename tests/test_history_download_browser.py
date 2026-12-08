@@ -1,6 +1,8 @@
 """The empty-history action is visible and produces a chart with synthetic prices."""
 from browser_runtime import browser_session, start_server
 import os
+from pathlib import Path
+from shutil import copyfile
 import socket
 import subprocess
 import sys
@@ -21,6 +23,7 @@ def test_empty_history_download_in_browser(tmp_path, mode):
     automatic = mode != 'manual'
     journal, _ = setup(tmp_path)
     save_journal(tmp_path, journal, None)
+    copyfile(Path(__file__).with_name('poll_overlap_fixture.py'), tmp_path/'poll_overlap_fixture.py')
     script = tmp_path/'preview.py'
     script.write_text(f'''
 from pathlib import Path
@@ -44,28 +47,10 @@ market.fetch_fx = lambda source, target, start, end: (Observation('fx', 'fx', so
 if {mode!r} == 'position':
     from portfolio_app.interface.views.positions.position_ui import request_position, render_position_dialog
     from portfolio_app.portfolio.positions import read_snapshot
-    from streamlit.proto.WidgetStates_pb2 import WidgetStates
-    from streamlit.runtime.scriptrunner_utils.script_requests import RerunData, ScriptRequests
-    from streamlit.runtime.scriptrunner_utils.script_run_context import ThreadState, get_script_run_ctx
+    from poll_overlap_fixture import overlap_next_refresh
     with (root/'app-renders').open('a') as renders:
         renders.write('x')
-    @st.fragment
-    def idle_timer():
-        return ThreadState.get().fragment_id
-    timer_id = idle_timer()
-    if not hasattr(ScriptRequests, '_original_request'):
-        ScriptRequests._original_request = ScriptRequests.request_rerun
-        def overlap_refresh(requests, data):
-            ctx = get_script_run_ctx(suppress_warning=True)
-            if (ctx and ctx.script_requests is requests and ctx.fragment_ids_this_run
-                    and (root/'history-observations.json').exists()
-                    and data.widget_states is None and not (root/'overlapped').exists()):
-                (root/'overlapped').touch()
-                timer = RerunData(fragment_id=timer_id, is_auto_rerun=True,
-                    widget_states=WidgetStates(widgets=ctx.session_state.get_widget_states()))
-                return requests.request_rerun_batch([timer, data])
-            return requests._original_request(data)
-        ScriptRequests.request_rerun = overlap_refresh
+    overlap_next_refresh(root, lambda: (root/'history-observations.json').exists())
     st.button('Open position', on_click=request_position, args=('position-0',))
     render_position_dialog(root/'holdings.csv', read_snapshot(root/'holdings.csv'), {{ }}, demo=False)
 else:

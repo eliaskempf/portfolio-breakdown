@@ -12,7 +12,8 @@ from urllib.request import urlopen
 import yaml
 
 from test_ux_browser import playwright, click_slice
-from browser_support import select_tab, settle_layout
+from poll_overlap_fixture import OverlapNextSelectionWithPoll
+from browser_support import select_tab, settle, settle_layout
 
 
 def test_navigation_close_and_save_do_not_wait_for_market_data(tmp_path):
@@ -80,6 +81,7 @@ render_app(directory)
         with browser_session() as runner:
             browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
             page = browser.new_page(viewport={'width': 1440, 'height': 1000})
+            overlap = OverlapNextSelectionWithPoll(page)
             page.goto(f'http://127.0.0.1:{port}')
             page.locator('.js-plotly-plot').first.wait_for()
             playwright.expect(page.get_by_test_id('stMetricValue').first).to_contain_text('200.00')
@@ -100,7 +102,14 @@ render_app(directory)
             dialog.get_by_role('button', name='Close', exact=True).last.click()
             playwright.expect(dialog).not_to_be_visible()
             timings['close'] = time.monotonic() - start
+            playwright.expect(dialog).to_have_count(0)
+            settle(page)
+            overlap.armed = True
             click_slice(page, 'Invented Alpha')
+            deadline = time.monotonic() + 5
+            while not overlap.delivered and time.monotonic() < deadline:
+                page.wait_for_timeout(20)
+            assert overlap.delivered
             playwright.expect(dialog).to_be_visible()
             dialog.get_by_role('button', name='Close', exact=True).last.click()
             playwright.expect(dialog).not_to_be_visible()
