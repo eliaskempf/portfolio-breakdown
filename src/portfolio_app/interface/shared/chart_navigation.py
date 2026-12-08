@@ -8,17 +8,20 @@ export default function({parentElement, data, setStateValue}) {
   const owners = window.__portfolioChartNavigation ??= new Map();
   owners.get(data.controlKey)?.();
   let plot;
+  const select = value => setStateValue('selection', {
+    ...value, selectedAt: performance.timeOrigin + performance.now()
+  });
   const clicked = event => {
     const point = event.points?.[0]?.id;
     if (Object.hasOwn(data.positions, point)) {
-      setStateValue('position', {id: data.positions[point], selectedAt: performance.now()});
+      select({id: data.positions[point]});
       return false;
     }
     // The server maps the current center to its parent. Plotly's nextLevel
     // describes its own zoom state, which we suppress in favour of app scope.
     const node = point ?? event.nextLevel;
     if (Object.hasOwn(data.categories, node)) {
-      setStateValue('category', {node, selectedAt: performance.now()});
+      select({node});
       return false;
     }
     return false;
@@ -53,14 +56,20 @@ def sync_chart_category(chart_key: str, categories: dict, control_key: str, *, p
     bridge_key = f"strategic_navigation_{control_key}"
 
     def navigate():
-        event = st.session_state.get(bridge_key, {}).get("category")
-        if event and event.get('node') in categories:
+        event = st.session_state.get(bridge_key, {}).get("selection")
+        if not event:
+            return
+        # A queued timer can carry the selection after this chart unmounts.
+        # Record it outside widget state before navigation requests a rerun.
+        receipt = bridge_key + '_last_click'
+        selected_at = event.get('selectedAt', 0)
+        if selected_at <= st.session_state.get(receipt, 0):
+            return
+        st.session_state[receipt] = selected_at
+        if 'node' in event and event['node'] in categories:
             st.session_state[control_key] = categories[event['node']]
-
-    def show_position():
-        event = st.session_state.get(bridge_key, {}).get('position')
-        if open_position and event and event.get('id') in (positions or {}).values():
+        elif open_position and event.get('id') in (positions or {}).values():
             open_position(event['id'])
 
     component(key=bridge_key, data={"chartKey": chart_key, 'controlKey': control_key, "categories": categories, 'positions': positions or {}, 'eventName': event_name},
-              on_category_change=navigate, on_position_change=show_position)
+              on_selection_change=navigate)
