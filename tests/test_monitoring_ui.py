@@ -57,6 +57,35 @@ def test_heartbeat_observes_aliased_workspace_completion(tmp_path, monkeypatch):
     assert intervals == [.5, 60]
 
 
+def test_alert_click_is_saved_before_an_interrupting_redraw(tmp_path):
+    from portfolio_app.monitoring.monitoring import Evaluation
+    from portfolio_app.monitoring.monitoring_store import record_evaluations, save_rule
+    from test_monitoring import NOW, rule
+
+    alert_rule = rule()
+    save_rule(tmp_path, alert_rule)
+    record_evaluations(tmp_path, alert_rule, [Evaluation('2026-10-09', -3., condition='triggered')], now=NOW)
+    app = AppTest.from_string("""
+import streamlit as st
+from portfolio_app.interface.views.monitoring.monitoring_ui import render_alert_event
+from portfolio_app.monitoring.monitoring_store import load_monitoring, rule_from_dict
+root = st.session_state.root
+if st.session_state.pop('refresh_before_alert', False):
+    st.rerun()
+doc, _ = load_monitoring(root)
+event, = doc['events']
+if not event['acknowledged']:
+    render_alert_event(root, rule_from_dict(doc['rules'][0]), event)
+""")
+    app.session_state.root = tmp_path
+    app.run()
+    app.session_state.refresh_before_alert = True
+    by_label(app.button, 'Acknowledge alert').click().run()
+    assert not app.exception
+    doc, _ = load_monitoring(tmp_path)
+    assert doc['events'][0]['acknowledged'] and doc['rules'][0]['enabled']
+
+
 def launch(tmp_path, *, seed='INVENTED'):
     import json
     service=monitoring_for(tmp_path,demo=True)

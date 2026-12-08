@@ -21,6 +21,8 @@
   Newly downloaded prices update the chart inside the open dialog.
 - In a cash account statement, pressing Enter on a corrected deposit opens its
   transaction details even during a background refresh.
+- Acknowledging a monitoring alert during a background update now silences that
+  episode and keeps the rule enabled.
 
 ### Upgrade from 0.3.1 {#upgrade-032}
 

@@ -136,7 +136,7 @@ def _card(notice, on_navigate):
 def render_notifications(directory, valued, status, doc, refresh_messages, settlement_messages, *,
                          etfs_pending, prices_pending, cache_warning, exposure_issues, on_navigate, demo, launcher_directory):
     from portfolio_app.interface.shared.notification_model import Notice, Destination
-    from portfolio_app.monitoring.monitoring_store import mark_events
+    from portfolio_app.interface.views.monitoring.monitoring_ui import acknowledge_event
     st.subheader('Notifications')
     if not demo:
         release_notification(opened=True, launcher_directory=launcher_directory)
@@ -156,9 +156,8 @@ def render_notifications(directory, valued, status, doc, refresh_messages, settl
         if event.get('recovered'):
             message += ' · Recovered completed-close event'
         _card(Notice(event['id'], event['name'], message, event['condition'], Destination('rule',event['rule_id']), 'View rule', event['observed_at']), on_navigate)
-        if st.button('Acknowledge', key='notice_ack_'+event['id']):
-            mark_events(directory, [event['id']], acknowledge=True)
-            st.rerun()
+        st.button('Acknowledge', key='notice_ack_'+event['id'],
+                  on_click=acknowledge_event, args=(directory, event['id']))
     # Explicitly clear provider status when the last progress message or card goes away.
     provider_status = st.empty()
     if refresh_messages or etfs_pending or settlement_messages:
