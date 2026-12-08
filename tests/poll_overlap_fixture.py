@@ -70,3 +70,36 @@ def overlap_next_refresh(root, ready):
 
     ScriptRequests._original_request = original
     ScriptRequests.request_rerun = request_with_timer
+
+
+def overlap_dialog_dismissal_with_tab(root, tab):
+    """Let a real tab request overtake the armed dialog dismissal on the server."""
+    from threading import Event
+
+    from streamlit.runtime.app_session import AppSession
+    from portfolio_app.interface.views.positions import position_ui
+
+    if hasattr(position_ui, '_portfolio_test_dismissal'):
+        return
+    position_ui._portfolio_test_dismissal = True
+    entered, switched = Event(), Event()
+    request_rerun = AppSession.request_rerun
+    dismiss = position_ui._dismiss_dialog
+
+    def request(session, client_state):
+        result = request_rerun(session, client_state)
+        if entered.is_set() and client_state and not client_state.fragment_id:
+            if any(w.id.endswith('-main_tabs') and w.string_value == tab for w in client_state.widget_states.widgets):
+                (root/'overlapped-dismissal').touch()
+                switched.set()
+        return result
+
+    def hold_dismissal():
+        if (root/'arm-dismissal').exists() and not entered.is_set():
+            entered.set()
+            (root/'dismissal-arrived').touch()
+            switched.wait(5)
+        dismiss()
+
+    AppSession.request_rerun = request
+    position_ui._dismiss_dialog = hold_dismissal

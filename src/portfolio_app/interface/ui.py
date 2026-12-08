@@ -316,6 +316,10 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     st.session_state['main_tab_navigation'] = (selected_tab, default_tab)
 
     def remember_tab_click():
+        # A main tab becomes clickable as soon as the browser dismisses the
+        # modal. Its full rerun can overtake the server's dismissal callback.
+        if st.session_state.get('position_edit_dialog') and st.session_state.get('position_edit_action') == 'Details':
+            st.session_state['position_edit_dialog'] = False
         st.session_state['main_tab_navigation'] = (st.session_state['main_tabs'], default_tab)
 
     tabs = st.tabs(tab_names, default=default_tab, key='main_tabs', on_change=remember_tab_click)
