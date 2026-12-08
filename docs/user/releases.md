@@ -18,6 +18,9 @@
   its transaction before saving the batch. See [import and review](import.md).
 - In a position’s details, switching from **History** to **Transactions** keeps the
   transaction list open even if the price chart refreshes during the switch.
+  Newly downloaded prices update the chart inside the open dialog.
+- In a cash account statement, pressing Enter on a corrected deposit opens its
+  transaction details even during a background refresh.
 
 ### Upgrade from 0.3.1 {#upgrade-032}
 

@@ -89,7 +89,36 @@ def test_cash_row_opens_its_account_from_both_portfolio_views(futures_page):
 
 def test_named_savings_opens_its_statement_alongside_a_futures_investment(futures_page):
     from test_bank_accounts import bank, save
+    from streamlit.proto.BackMsg_pb2 import BackMsg
+    from streamlit.runtime.scriptrunner_utils.script_requests import RerunData, ScriptRequests
+
     page, root, original, _ = futures_page
+    # Deliver the corrected row's activation with the next real timer snapshot,
+    # using the same queue that combines overlapping requests on a busy server.
+    armed = overlapped = False
+    def route(ws):
+        server = ws.connect_to_server()
+        pending = None
+        def send(payload):
+            nonlocal pending, overlapped
+            msg = BackMsg.FromString(payload)
+            if armed and not overlapped and msg.WhichOneof('type') == 'rerun_script':
+                request = msg.rerun_script
+                if pending is None and not request.is_auto_rerun:
+                    pending = msg
+                    return
+                if pending is not None and request.is_auto_rerun:
+                    queue = ScriptRequests()
+                    for incoming in (pending.rerun_script, request):
+                        queue.request_rerun(RerunData(fragment_id=incoming.fragment_id,
+                            widget_states=incoming.widget_states, is_auto_rerun=incoming.is_auto_rerun))
+                    merged = queue.on_scriptrunner_ready().rerun_data
+                    pending.rerun_script.widget_states.CopyFrom(merged.widget_states)
+                    server.send(pending.SerializeToString())
+                    overlapped = True
+            server.send(payload)
+        ws.on_message(send)
+    page.route_web_socket('**/_stcore/stream', route)
     save(root, bank('reserve'), opening=250, day='2026-01-02')
     page.reload()
     select_tab(page, 'Positions')
@@ -117,6 +146,10 @@ def test_named_savings_opens_its_statement_alongside_a_futures_investment(future
     dialog.get_by_role('button', name='Review correction').click()
     dialog.get_by_role('button', name='Save correction').click()
     playwright.expect(dialog.get_by_text('€310.00', exact=True)).to_be_visible()
+    armed = True
+    open_deposit('+60.00')
+    assert overlapped
+    dialog.get_by_role('button', name='Back to transactions').click()
     open_deposit('+60.00')
     dialog.get_by_role('button', name='Reverse only').click()
     dialog.get_by_role('button', name='Review reversal').click()

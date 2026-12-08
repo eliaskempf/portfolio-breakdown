@@ -44,6 +44,28 @@ market.fetch_fx = lambda source, target, start, end: (Observation('fx', 'fx', so
 if {mode!r} == 'position':
     from portfolio_app.interface.views.positions.position_ui import request_position, render_position_dialog
     from portfolio_app.portfolio.positions import read_snapshot
+    from streamlit.proto.WidgetStates_pb2 import WidgetStates
+    from streamlit.runtime.scriptrunner_utils.script_requests import RerunData, ScriptRequests
+    from streamlit.runtime.scriptrunner_utils.script_run_context import ThreadState, get_script_run_ctx
+    with (root/'app-renders').open('a') as renders:
+        renders.write('x')
+    @st.fragment
+    def idle_timer():
+        return ThreadState.get().fragment_id
+    timer_id = idle_timer()
+    if not hasattr(ScriptRequests, '_original_request'):
+        ScriptRequests._original_request = ScriptRequests.request_rerun
+        def overlap_refresh(requests, data):
+            ctx = get_script_run_ctx(suppress_warning=True)
+            if (ctx and ctx.script_requests is requests and ctx.fragment_ids_this_run
+                    and (root/'history-observations.json').exists()
+                    and data.widget_states is None and not (root/'overlapped').exists()):
+                (root/'overlapped').touch()
+                timer = RerunData(fragment_id=timer_id, is_auto_rerun=True,
+                    widget_states=WidgetStates(widgets=ctx.session_state.get_widget_states()))
+                return requests.request_rerun_batch([timer, data])
+            return requests._original_request(data)
+        ScriptRequests.request_rerun = overlap_refresh
     st.button('Open position', on_click=request_position, args=('position-0',))
     render_position_dialog(root/'holdings.csv', read_snapshot(root/'holdings.csv'), {{ }}, demo=False)
 else:
@@ -72,6 +94,7 @@ else:
                 page.get_by_role('button', name='Open position', exact=True).click()
                 page.get_by_role('dialog').wait_for()
                 page.get_by_role('dialog').evaluate('e => window.originalDialog=e')
+                initial_renders = (tmp_path/'app-renders').read_text()
             button = page.get_by_role('button', name='Load prices and FX', exact=True)
             if not automatic:
                 playwright.expect(button).to_be_visible(); settle(page)
@@ -84,6 +107,8 @@ else:
             playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
             assert load_journal(tmp_path)[0] == journal
             if mode == 'position':
+                assert (tmp_path/'overlapped').exists()
+                assert (tmp_path/'app-renders').read_text() == initial_renders
                 assert page.get_by_role('dialog').evaluate('e => e===window.originalDialog')
                 page.locator('.js-plotly-plot').evaluate('e => window.originalChart=e')
                 page.wait_for_timeout(2500)

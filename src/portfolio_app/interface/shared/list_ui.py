@@ -112,7 +112,7 @@ tr[data-group="true"]{cursor:pointer}tr[data-group="true"]>td:first-child{font-w
 """.replace("__GAIN_COLOR__", GAIN_COLOR).replace("__LOSS_COLOR__", LOSS_COLOR)
 
 JS = """
-export default function({parentElement:root,data,setTriggerValue}) {
+export default function({parentElement:root,data,setTriggerValue,setStateValue}) {
   if (!Array.isArray(data.rows)) {
     const {fields,values,idColumn}=data.rows;
     const rows=JSON.parse(values).map(cells=>{
@@ -166,7 +166,11 @@ export default function({parentElement:root,data,setTriggerValue}) {
     if(data.previewColumn)root.awaitingDialogClose=true;
     const host=section.getRootNode().host || section;
     const stale=Boolean(host.closest('[data-stale="true"]'));
-    setTriggerValue('open',{id:row.id,action,revision:data.revision,context:data.context,stale});
+    const event={id:row.id,action,revision:data.revision,context:data.context,stale};
+    // Keep navigation in the next timer snapshot. A second visit to the same
+    // row must also change the selection after Back returns to the statement.
+    if(data.selectRow)setStateValue('open',{...event,selectedAt:performance.now()});
+    else setTriggerValue('open',event);
   };
   let hintAnchor=null, activeHint=null;
   const placeHint=(button,hint)=>{
@@ -606,7 +610,7 @@ def packed_frame_rows(table, *, id_column):
     return PackedFrameRows(payload, frozenset(table[id_column]))
 
 
-def render_list(rows, columns, *, key, context, title, on_open=None, open_label=None, editable=False,
+def render_list(rows, columns, *, key, context, title, on_open=None, open_label=None, editable=False, select_row=False,
                 revision=None, max_height=None, search_label=None, search_hint=None, search_fields=(), default_sort=None,
                 preview_column=None, preview_value_column=None, preview_share_column=None, previews=None, details_column=None, page_size=None, children=None, initial_expanded=(), row_actions=False):
     packed = isinstance(rows, PackedFrameRows)
@@ -646,6 +650,6 @@ def render_list(rows, columns, *, key, context, title, on_open=None, open_label=
     component = st.components.v2.component('portfolio_data_list', html=HTML, css=CSS, js=JS)
     component(key=key, data={'rows': client_rows, 'columns': specs,
         'revision': revision, 'context': context, 'title': title, 'interactive': bool(on_open),
-        'rowActions': row_actions, 'initialExpanded': initial_expanded, 'editable': editable, 'openLabel': open_label, 'maxHeight': max_height, 'pageSize': page_size, 'searchLabel': search_label, 'children': children,
+        'selectRow': select_row, 'rowActions': row_actions, 'initialExpanded': initial_expanded, 'editable': editable, 'openLabel': open_label, 'maxHeight': max_height, 'pageSize': page_size, 'searchLabel': search_label, 'children': children,
         'searchHint': search_hint, 'searchFields': search_fields, 'defaultSort': default_sort, 'detailsColumn': details_column,
         'previewColumn': preview_column, 'previewValueColumn': preview_value_column, 'previewShareColumn': preview_share_column, 'previews': previews}, on_open_change=handle_open)

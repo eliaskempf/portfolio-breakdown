@@ -1123,7 +1123,9 @@ def render_history_results(directory, journal, scope, *, key, label='Historical 
             signature = current
         # Poll only the status element. On a revision, Overview also owns the
         # category comparison, while position charts can update locally.
-        from portfolio_app.interface.shared.background_ui import refresh_allowed, status_fragment
+        from portfolio_app.interface.shared.background_ui import owner_refresh_after_poll, refresh_allowed, status_fragment
+        refresh_result = (owner_refresh_after_poll() if prepared is None and st.session_state.get('position_edit_dialog')
+                          else st.rerun)
         pending_update = None
         @status_fragment()
         @local_dialog_updates()
@@ -1170,10 +1172,10 @@ def render_history_results(directory, journal, scope, *, key, label='Historical 
             if changed and read_observations(directory)[1] == revision:
                 observation_stamp, changed = latest_stamp, False
             if changed and (prepared is None or refresh_allowed()):
-                st.rerun()
+                return refresh_result()
             if _automatic_history_status(key, refresh):
                 refresh = request_refresh(force=True)
-                st.rerun()
+                return refresh_result()
             watch_dialog = prepared is None and st.session_state.get('position_edit_dialog')
             if refresh.pending or watch_dialog or changed:
                 poll(2)
