@@ -4,6 +4,7 @@ import os
 import json
 import re
 from pathlib import Path
+from shutil import copyfile
 import socket
 import subprocess
 import sys
@@ -40,6 +41,19 @@ from portfolio_app.market.prices import PriceService, StaticProvider
 render_app(Path(__file__).parent / 'empty', demo_dir=Path(__file__).parent / 'demo', demo={start_in_demo}, demo_seed={"offline" if public_demo else None!r}, intro={not start_in_demo},
            price_service=None if {public_demo} else PriceService(StaticProvider(Path(__file__).parent / 'demo' / 'demo_prices.json')))
 ''', encoding='utf-8')
+    if getattr(request, 'param', None) == 'welcome-poll':
+        copyfile(Path(__file__).with_name('poll_overlap_fixture.py'), directory/'poll_overlap_fixture.py')
+        with app.open('a', encoding='utf-8') as stream:
+            stream.write("""
+import streamlit as st
+from poll_overlap_fixture import overlap_demo_choice_with_poll
+overlap_demo_choice_with_poll(Path(__file__).parent)
+if st.session_state.get('active_portfolio') == 'My portfolio':
+    @st.fragment(run_every=.6)
+    def personal_workspace_timer():
+        pass
+    personal_workspace_timer()
+""")
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
@@ -316,11 +330,11 @@ def test_intro_automatically_continues_when_animation_resource_fails(intro_page)
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
-@pytest.mark.parametrize('block_animation', [False, True])
+@pytest.mark.parametrize(('block_animation', 'intro_server'), [(False, 'welcome-poll'), (True, None)], indirect=['intro_server'])
 def test_package_smoke_waits_for_intro_completion(intro_page, monkeypatch, block_animation):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / 'tools'))
     from package_smoke import StreamlitReruns, finish_startup_intro, settle_app
-    page, url, _ = intro_page
+    page, url, directory = intro_page
     if block_animation:
         # The supported eight-second fallback exceeds a normal DOM assertion's
         # five seconds. First-script completion cannot acknowledge this phase.
@@ -331,6 +345,11 @@ def test_package_smoke_waits_for_intro_completion(intro_page, monkeypatch, block
     runs.wait()
     finish_startup_intro(page, runs)
     playwright.expect(page.get_by_role('button', name='Explore demo', exact=True)).to_be_visible()
+    if not block_animation:
+        runs.click(page, page.get_by_role('button', name='Explore demo', exact=True))
+        assert (directory/'overlapped-demo-choice').exists()
+        playwright.expect(page.get_by_role('combobox', name='Portfolio workspace')).to_have_value('Demo portfolio')
+        playwright.expect(page.get_by_role('button', name='Not now', exact=True)).to_be_visible()
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 

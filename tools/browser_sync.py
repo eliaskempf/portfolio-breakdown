@@ -39,6 +39,7 @@ class StreamlitReruns:
         self._active = None
         self._awaiting_restart = False
         self._early_scopes = set()
+        self._departing_timers = {}
         self._completed_once = False
         self._commit_request = None
         self._commit_complete = False
@@ -57,6 +58,7 @@ class StreamlitReruns:
         self._active = None
         self._awaiting_restart = False
         self._early_scopes.clear()
+        self._departing_timers.clear()
         self._completed_once = False
         socket.on('framesent', self._sent)
         socket.on('framereceived', self._received)
@@ -112,10 +114,18 @@ class StreamlitReruns:
                 covered.update({scope: self._pending[scope] for scope in self._early_scopes
                                 if scope in self._pending
                                 and (self.expected is None or self._pending[scope] is not self._commit_request)})
+            # A dialog action may hand off to a full render that removes its
+            # old workspace's timers. Streamlit drops requests for unmounted
+            # fragments. Only retire them after that full render succeeds.
+            self._departing_timers.clear()
+            if not scopes and self.expected is None and any(scope and scope in covered for scope in self._early_scopes):
+                self._departing_timers = {scope: req for scope, req in self._pending.items() if req.is_auto}
             # Even an unsolicited/background run invalidates the prior idle
             # state. Its finish only acknowledges the scopes it actually ran.
             self._active = (scopes, covered)
             self._awaiting_restart = False
+        elif kind == 'auto_rerun':
+            self._departing_timers.pop(message.auto_rerun.fragment_id, None)
         elif kind == 'script_finished':
             status = message.script_finished
             if status == ForwardMsg.FINISHED_WITH_COMPILE_ERROR:
@@ -138,7 +148,7 @@ class StreamlitReruns:
                     self._awaiting_restart = True
                 elif status == (ForwardMsg.FINISHED_FRAGMENT_RUN_SUCCESSFULLY if scopes
                                 else ForwardMsg.FINISHED_SUCCESSFULLY):
-                    for scope, request in covered.items():
+                    for scope, request in (self._departing_timers | covered).items():
                         if self._pending.get(scope) is request:
                             del self._pending[scope]
                             self._early_scopes.discard(scope)

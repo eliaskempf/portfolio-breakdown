@@ -103,3 +103,39 @@ def overlap_dialog_dismissal_with_tab(root, tab):
 
     AppSession.request_rerun = request
     position_ui._dismiss_dialog = hold_dismissal
+
+
+def overlap_demo_choice_with_poll(root):
+    """Hold the welcome dialog's full rerun until a real timer snapshot is queued."""
+    from threading import Event
+
+    import streamlit as st
+    from streamlit.runtime.app_session import AppSession
+    from streamlit.runtime.scriptrunner_utils.script_requests import ScriptRequests
+    from streamlit.runtime.scriptrunner_utils.script_run_context import get_script_run_ctx
+
+    if hasattr(AppSession, '_portfolio_test_demo_choice'):
+        return
+    AppSession._portfolio_test_demo_choice = True
+    entered, timer_received = Event(), Event()
+    receive = AppSession.request_rerun
+    request = ScriptRequests.request_rerun
+
+    def receive_with_poll(session, client_state):
+        result = receive(session, client_state)
+        if entered.is_set() and client_state and client_state.is_auto_rerun:
+            timer_received.set()
+        return result
+
+    def rerun_with_snapshot(requests, data):
+        ctx = get_script_run_ctx(suppress_warning=True)
+        if (ctx and ctx.script_requests is requests and ctx.fragment_ids_this_run
+                and data.widget_states is None and not entered.is_set()
+                and st.session_state.get('tour_request', {}).get('workspace') == 'demo'):
+            entered.set()
+            if timer_received.wait(5):
+                (root/'overlapped-demo-choice').touch()
+        return request(requests, data)
+
+    AppSession.request_rerun = receive_with_poll
+    ScriptRequests.request_rerun = rerun_with_snapshot

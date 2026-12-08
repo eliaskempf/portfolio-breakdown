@@ -366,3 +366,35 @@ def test_full_refresh_rejects_error_received_during_dom_settle():
     runs.socket = object()
     with pytest.raises(AssertionError, match='compile failure'):
         runs.click_full_rerun(None, SimpleNamespace(click=lambda **kw: pytest.fail('Must not click')))
+
+
+@pytest.mark.parametrize('timer', ['removed', 'remounted', 'new-request'])
+def test_dialog_to_full_render_retires_only_departed_timer(timer):
+    from streamlit.proto.BackMsg_pb2 import BackMsg
+    from streamlit.proto.ForwardMsg_pb2 import ForwardMsg
+
+    runs = StreamlitReruns(SimpleNamespace(on=lambda *args: None), settle=lambda *a, **kw: None)
+    action = BackMsg()
+    action.rerun_script.fragment_id = 'welcome'
+    poll = BackMsg()
+    poll.rerun_script.fragment_id = 'personal'
+    poll.rerun_script.is_auto_rerun = True
+    runs._sent(action.SerializeToString())
+    runs._sent(poll.SerializeToString())
+    start = ForwardMsg()
+    start.new_session.fragment_ids_this_run.append('welcome')
+    runs._received(start.SerializeToString())
+    runs._received(ForwardMsg(script_finished=ForwardMsg.FINISHED_EARLY_FOR_RERUN).SerializeToString())
+    del start.new_session.fragment_ids_this_run[:]
+    runs._received(start.SerializeToString())
+    if timer == 'remounted':
+        message = ForwardMsg()
+        message.auto_rerun.fragment_id = 'personal'
+        runs._received(message.SerializeToString())
+    elif timer == 'new-request':
+        runs._sent(poll.SerializeToString())
+    assert not runs.idle
+    runs._received(ForwardMsg(script_finished=ForwardMsg.FINISHED_SUCCESSFULLY).SerializeToString())
+    assert runs.idle is (timer == 'removed')
+    if timer != 'removed':
+        assert set(runs._pending) == {'personal'}
