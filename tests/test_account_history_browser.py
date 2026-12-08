@@ -69,10 +69,12 @@ def test_cash_row_opens_its_account_from_both_portfolio_views(futures_page):
     updated = ledger.append_event(updated, ledger.Event('opening-eur', '2026-01-02', 'cash_open',
         account_id='second', currency='EUR', amount=50))
     ledger.save_journal(root, updated, revision)
+    overlap = OverlapNextSelectionWithPoll(page)
     page.reload()
     for origin, currency in [('Overview', 'EUR'), ('Positions', 'USD')]:
         select_tab(page, origin)
         row = page.locator(f'tr[data-position-id="account-cash:second:{currency}"]')
+        overlap.armed = True
         row.locator('td').first.click()
         account = page.get_by_role('combobox', name='Cash account', exact=True)
         playwright.expect(account).to_have_value('Second invented account')
@@ -85,6 +87,7 @@ def test_cash_row_opens_its_account_from_both_portfolio_views(futures_page):
         page.get_by_role('button', name=f'Back to {origin}', exact=True).click()
         playwright.expect(page.get_by_role('tab', name=origin, exact=True)).to_have_attribute('aria-selected', 'true')
         playwright.expect(row).to_be_visible()
+    assert overlap.delivered
     assert ledger.load_journal(root)[0] == updated
 
 

@@ -207,8 +207,20 @@ def test_unknown_starting_cost_can_be_inspected_and_cancelled(tmp_path):
     save_journal(tmp_path, replace(journal, securities=(replace(book, records=(opening,)),)), revision)
     (tmp_path / 'demo_prices.json').write_text('{"prices": {}, "fx": {}}')
     script = tmp_path / 'preview.py'
-    script.write_text('from pathlib import Path\nfrom portfolio_app.interface.ui import render_app\n'
-                      'render_app(Path(__file__).parent, demo=True)\n')
+    # Keep the list render in progress while the user reopens the cancelled edit.
+    script.write_text("""from pathlib import Path
+import time
+from portfolio_app.interface.ui import render_app
+from portfolio_app.interface.views.history import transaction_list_ui
+
+if not hasattr(transaction_list_ui, 'original_render_list'):
+    transaction_list_ui.original_render_list = transaction_list_ui.render_transaction_list
+    def slow_list(*args, **kwargs):
+        transaction_list_ui.original_render_list(*args, **kwargs)
+        time.sleep(.5)
+    transaction_list_ui.render_transaction_list = slow_list
+render_app(Path(__file__).parent, demo=True)
+""")
     evidence = {path: path.read_bytes() for path in (holdings, tmp_path / 'account-journal.json')}
     with history_page(script) as page:
         page.get_by_role('button', name='Edit Invented', exact=True).click()

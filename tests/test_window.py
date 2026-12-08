@@ -120,7 +120,7 @@ def test_real_pipe_child_gracefully_stops_and_workspace_is_preserved(tmp_path):
     port = choose_port(0)
     command = [sys.executable, '-m', 'streamlit', 'run', str(script),
                '--server.address=127.0.0.1', f'--server.port={port}', '--server.headless=true',
-               '--browser.gatherUsageStats=false']
+               '--browser.gatherUsageStats=false', '--logger.level=debug']
     # pytest capture streams do not expose file descriptors; redirect to a temp file.
     with (tmp_path / 'synthetic.log').open('w', encoding='utf-8') as output:
         def spawn(*args, **kwargs):

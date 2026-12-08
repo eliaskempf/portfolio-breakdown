@@ -337,6 +337,8 @@ def render_position_history(directory, row):
                         owner = owners[identity].position_id
                         owner_key = _key(directory, owner)
                         st.session_state[owner_key+'edit_record'] = identity
+                        # A quick reopen may still carry widget values from a cancelled edit.
+                        st.session_state[owner_key+'edit_instance'] = uuid4().hex
                         _history_action(owner_key, 'edit')
                         if owner != row.position_id:
                             from portfolio_app.interface.views.positions.position_ui import request_position
@@ -879,11 +881,13 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
             st.button('Review removal', key=key+'review_record_removal', on_click=_request_removal,
                       args=(key, (identity,), revision))
     from portfolio_app.interface.views.history.transaction_fields_ui import KINDS as NONCASH_KINDS, render_noncash_form
+    instance = st.session_state.get(key+'edit_instance', '')
+    field_key = f'{key}edit_{identity}_{instance}_'
     if event.kind in NONCASH_KINDS:
-        render_noncash_form(directory, journal, revision, snapshot, book, event, key+'edit_'+identity+'_',
+        render_noncash_form(directory, journal, revision, snapshot, book, event, field_key,
                             editing=True, return_key=key)
         return
-    key += 'edit_'+identity+'_'
+    key = field_key
     left, right = st.columns(2)
     stamp = left.date_input('Transaction date', value=date.fromisoformat(event.date) if event.date else None,
         max_value=date.today(), key=key+'date')

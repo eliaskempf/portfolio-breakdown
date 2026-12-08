@@ -169,7 +169,7 @@ export default function({parentElement:root,data,setTriggerValue,setStateValue})
     const event={id:row.id,action,revision:data.revision,context:data.context,stale};
     // Keep navigation in the next timer snapshot. A second visit to the same
     // row must also change the selection after Back returns to the statement.
-    if(data.selectRow)setStateValue('open',{...event,selectedAt:performance.now()});
+    if(data.selectRow)setStateValue('open',{...event,selectedAt:performance.timeOrigin+performance.now()});
     else setTriggerValue('open',event);
   };
   let hintAnchor=null, activeHint=null;
@@ -627,6 +627,13 @@ def render_list(rows, columns, *, key, context, title, on_open=None, open_label=
         event = st.session_state.get(key, {}).get('open')
         if not event or not on_open:
             return
+        if select_row:
+            # Queued timer snapshots can repeat a selection after the list unmounts.
+            selected_at = event.get('selectedAt', 0)
+            receipt = key + '_last_selection'
+            if selected_at <= st.session_state.get(receipt, 0):
+                return
+            st.session_state[receipt] = selected_at
         if (event.get('context') != context or event.get('revision') != revision
                 or not contains_row(event.get('id'))):
             st.warning('The list changed. Select the row again from the refreshed list.')
