@@ -399,6 +399,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#version-032" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Contribution planning and stock attribution in 0.3.2
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Contribution planning and stock attribution in 0.3.2">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-032" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade from 0.3.1
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#version-031" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1411,6 +1439,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#version-032" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Contribution planning and stock attribution in 0.3.2
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Contribution planning and stock attribution in 0.3.2">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-032" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade from 0.3.1
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#version-031" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1617,9 +1673,39 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.3.1 · source <code>07e3a67818c424e5ebc3405f43d7cfdb9f9c5d4c</code></p>
+<p><strong>Development documentation</strong> · app 0.3.2 · source <code>5650ea842f812336d2574eeacc149678ac7454d7</code></p>
 </blockquote>
 <h1 id="releases">Release and upgrade notes</h1>
+<h2 id="version-032">Contribution planning and stock attribution in 0.3.2</h2>
+<ul>
+<li>In <strong>Rebalance → Plan</strong>, enter a contribution for the whole portfolio or a saved
+  category. Expand <strong>Contribution breakdown</strong> to see how much each funded category
+  receives and which purchases it proposes. Edit or skip an individual purchase,
+  redistribute a category’s budget, or keep the money as cash. <strong>View impact</strong> shows
+  how the proposal changes weights and gaps from target, including when a tracked
+  cash account funds the purchases. See <a href="../rebalance/#plan-a-contribution-by-level">contribution planning</a>.</li>
+<li>In <strong>Exposure → Assets</strong>, open a stock’s <strong>Details</strong> to estimate how much it
+  contributed through direct shares and through ETFs. The view shows which sources
+  and dates support each estimate, including when the available history covers
+  only part of the holding period. Switching between <strong>Contribution</strong> and <strong>Sources</strong>
+  keeps keyboard focus in the dialog. Press Escape to return to the stock’s row.
+  See <a href="../exposure/#estimate-a-stocks-contribution-to-wealth">stock contribution</a>.</li>
+<li>In <strong>Positions → Import → Statement PDFs</strong>, select a ready statement to inspect
+  its transaction before saving the batch. See <a href="../import/">import and review</a>.</li>
+<li>In a position’s details, switching from <strong>History</strong> to <strong>Transactions</strong> keeps the
+  transaction list open even if the price chart refreshes during the switch.
+  Newly downloaded prices update the chart inside the open dialog.</li>
+<li>In a cash account statement, pressing Enter on a corrected deposit opens its
+  transaction details even during a background refresh.</li>
+<li>Acknowledging a monitoring alert during a background update now silences that
+  episode and keeps the rule enabled.</li>
+</ul>
+<h3 id="upgrade-032">Upgrade from 0.3.1</h3>
+<p>Save open edits and <a href="../storage/#backup">back up your workspace</a>. On a Windows
+Setup installation, choose <strong>App menu → Help → Check for updates</strong>, then
+<strong>Download update</strong> and <strong>Exit and update</strong>. For other installations, follow the
+<a href="../install/#update">platform update steps</a>. Reopen the same workspace and check
+your saved targets in <strong>Rebalance → Targets</strong>.</p>
 <h2 id="version-031">Position entry, exposure and planning in 0.3.1</h2>
 <ul>
 <li><strong>Positions</strong> shows the exchange and trading currency when choosing a listing

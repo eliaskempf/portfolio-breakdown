@@ -1361,7 +1361,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.3.1 · source <code>07e3a67818c424e5ebc3405f43d7cfdb9f9c5d4c</code></p>
+<p><strong>Development documentation</strong> · app 0.3.2 · source <code>5650ea842f812336d2574eeacc149678ac7454d7</code></p>
 </blockquote>
 <h1 id="data-formats">Data formats</h1>
 <p>Use the task guides for normal app operation. This page describes private file
@@ -1445,6 +1445,9 @@ reveals them in Overview’s positions list, Positions and Exposure, including p
 For a one-off lookup, use <strong>Find a sold or empty position</strong> above the Holdings or History
 list in Positions. Choose a position to open its transaction history. The lookup appears
 when zero-unit positions are hidden. History, realized gains and targets are retained.
+In capital plans that use position targets, a zero-share investment with a blank
+target stays outside the split. A positive target on an empty position can still
+produce a buy. Flexible categories use their own purchase rules.
 The separate Rebalance option <strong>Exclude empty positions and redistribute targets</strong>
 removes zero-share rows from the planning calculation. Their combined target is divided equally among
 remaining unique asset IDs within each category (or the whole legacy portfolio),
@@ -1453,14 +1456,14 @@ This is an equal percentage-point increment, not a proportional scaling. For
 example, removing an invented 20% planned target adds 10 pp to each of two
 remaining assets. Saved positions and targets remain unchanged and editable in
 <strong>Positions</strong>. Visibility never changes targets. Redistribution
-requires complete targets if any targets have been entered; it never treats an
-unknown target as zero. With no targets, the option simply hides empty positions.</p>
+requires complete targets among participating investments if any targets have
+been entered. With no targets, the option simply hides empty positions.</p>
 <h3 id="planning-contracts">Planning contracts</h3>
-<p>The default strategic <strong>Rebalance → Plan → Portfolio contribution</strong> allocates
+<p>The default strategic <strong>Rebalance → Plan</strong> with <strong>Invest in → Whole portfolio</strong> allocates
 a contribution across categories and then positions. It defaults to allowing
 skipped positions, with a minimum purchase of 25 in the reporting currency.
-Choose <strong>Within a category</strong> to access the following three modes. Legacy
-portfolios show these modes directly for the whole portfolio:</p>
+For a category destination, <strong>Rebalance holdings</strong> offers the first two modes.
+Legacy whole portfolios also offer the third mode:</p>
 <ul>
 <li><strong>Fewest trades (buys and sells)</strong> reaches every target range with no new money,
   minimizing changed position/account rows first and total turnover second.</li>
@@ -1542,7 +1545,7 @@ can allow a small holding. Bounds are clipped to 0–100%.</p>
 categories and direct investments—to total 100%. Flexible categories constrain
 only their combined value; legacy planning requires whole-portfolio targets totaling 100%. Both
 require complete valuations in their scope and use final weights including the
-contribution. Portfolio contributions also require complete category targets.
+contribution. A contribution keeps its remaining budget at the first incomplete split.
 Overview filters,
 label selections and ETF display groups do not alter the tradable positions.
 <strong>Only buy existing positions</strong> forbids buying zero-share account rows while retaining
