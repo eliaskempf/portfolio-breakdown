@@ -71,6 +71,29 @@ display prerequisites in [desktop development](desktop-experiment.md). Mac build
 require Python 3.13. Keep local packages private until their contents and builder
 metadata have been reviewed; do not substitute them for accepted hosted bytes.
 
+## Test a repair before pushing
+
+Run the failing case and the cases that share the changed behavior. A dialog
+refresh can affect chart clicks, history updates and dismissal. Run the group
+through to completion so one failure leaves the other results visible. Save one
+pytest selector per line in a file outside the checkout. With Chromium installed,
+pass that file to pytest from the checkout root.
+
+```sh
+PORTFOLIO_REQUIRE_BROWSER=1 uv run --locked --group browser python -m pytest -v --tb=short @/path/to/selected-tests.txt
+```
+
+If timing matters, exercise the same event order on the affected revision and
+the repair. Check the outcome of the action. For a save or export, inspect the
+stored value or downloaded bytes. After dismissing a dialog, try the next
+action on its parent page. Keep run-specific evidence in the external notes.
+
+Push the coherent repair for the normal full Linux and Windows PR checks. If
+the change affects packaging, launch or native behavior, exercise the relevant
+packaged check during repair. After integration, run the affected groups on the
+combined source. Use the complete source run at the frozen commit and the
+exact-artifact acceptance procedure below for release approval.
+
 ## Merge and freeze
 
 After local readiness review and merge approval, integrate the release branch
