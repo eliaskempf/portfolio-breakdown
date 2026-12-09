@@ -15,8 +15,7 @@ def contents(folder):
     return {p.relative_to(folder): p.read_bytes() for p in folder.rglob('*') if p.is_file()}
 
 
-def test_language_switch_only_writes_app_preferences(tmp_path, monkeypatch):
-    monkeypatch.setenv('PORTFOLIO_LOCALIZATION_REVIEW', '1')
+def test_language_switch_only_writes_app_preferences(tmp_path):
     portfolio = tmp_path / 'invented'
     demo = create_demo_data(tmp_path / 'demo')
     initial = contents(demo)
@@ -42,7 +41,6 @@ def test_new_language_uses_registered_guide_and_preserves_format(tmp_path, monke
     from portfolio_app import localization
     from portfolio_app.runtime.documentation import guide_url
 
-    monkeypatch.setenv('PORTFOLIO_LOCALIZATION_REVIEW', '1')
     monkeypatch.setenv('PORTFOLIO_DOCS_URL', 'http://localhost/manual/')
     monkeypatch.setitem(localization.LANGUAGES, 'fr', localization.InterfaceLanguage('Français', guide_directory='fr/'))
     messages = tmp_path / 'portfolio.po'
@@ -67,7 +65,7 @@ def test_new_language_uses_registered_guide_and_preserves_format(tmp_path, monke
 
 def test_catalog_is_complete_for_marked_literal_messages():
     from portfolio_app.localization_audit import inspect_catalog, source_issues
-    assert [issue for issue in inspect_catalog() if issue[0] != 'needs review'] == []
+    assert inspect_catalog() == []
     assert list(source_issues()) == []
     assert catalog('de').gettext('Market exposure') == 'Marktexposure'
     assert catalog('de').gettext('Portfolio equity') == 'Netto Portfoliowert'
@@ -80,7 +78,6 @@ def test_saved_bank_account_identical_in_all_display_modes(tmp_path, monkeypatch
     from uuid import UUID
     from portfolio_app.interface.views.positions import bank_account_ui
     from portfolio_app.ledger import bank_accounts
-    monkeypatch.setenv('PORTFOLIO_LOCALIZATION_REVIEW', '1')
     expected = None
     for language in ('en', 'de'):
         for region in ('current', 'de-DE'):
@@ -138,7 +135,6 @@ def test_snapshot_import_uses_file_number_format_in_all_display_modes(tmp_path, 
     from uuid import UUID
     from portfolio_app.ingestion import imports
     from portfolio_app.portfolio.positions import read_snapshot
-    monkeypatch.setenv('PORTFOLIO_LOCALIZATION_REVIEW', '1')
     # Both names deliberately collide with interface terms.
     source = b'Name;Quantity;Keine Angabe\nCash account;1,234;Exposure\n'
     expected = {}
@@ -194,12 +190,14 @@ def test_regional_formatting_preserves_typed_values_and_opaque_text(monkeypatch)
     assert language.format_message('{stamp}', stamp=stamp) == '02.01.2026 01:02:03.456789+00:00'
 
 
-def test_unreleased_locales_require_review_launch(monkeypatch):
+def test_standard_launch_loads_saved_language_and_format(monkeypatch):
+    from portfolio_app.localization import PresentationPreferences
     monkeypatch.delenv('PORTFOLIO_LOCALIZATION_REVIEW', raising=False)
+    assert load_presentation() == PresentationPreferences()
     save_choice('language', 'de')
+    assert load_presentation() == PresentationPreferences('de', 'current')
     save_choice('region', 'de-DE')
-    assert load_presentation().language == 'en'
-    assert load_presentation().region == 'current'
+    assert load_presentation() == PresentationPreferences('de', 'de-DE')
     pseudo = catalog('qps-ploc')
     text = pseudo.gettext('Explore ETF breakdown with Portfolio Breakdown and {name}.')
     assert all(value in text for value in ('ETF breakdown', 'Portfolio Breakdown', '{name}'))
@@ -229,7 +227,6 @@ def test_fund_estimate_csv_is_identical_in_all_display_modes(tmp_path, monkeypat
     from test_tax_ui import launch
 
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv('PORTFOLIO_LOCALIZATION_REVIEW', '1')
     downloads = []
     original = st.download_button
 
@@ -260,3 +257,58 @@ def test_fund_estimate_csv_is_identical_in_all_display_modes(tmp_path, monkeypat
             exports.append(downloads[-1]().encode('utf-8'))
     assert len(set(exports)) == 1
     assert exports[0].startswith(b'Fund,Account,Vorabpauschale,Tax before allowance,Status')
+
+
+def test_planning_qualifiers_preserve_literal_names_and_canonical_grid(monkeypatch):
+    import pandas as pd
+    import pyarrow as pa
+    from portfolio_app.interface.shared import language
+    from portfolio_app.interface.shared.planning_labels import planning_category_labels, planning_position_labels
+    from portfolio_app.localization import PresentationPreferences
+    from portfolio_app.portfolio.allocation import Allocation, Bucket
+    from portfolio_app.portfolio.rebalance_tables import position_labels
+
+    monkeypatch.setattr(language, 'preferences', lambda: PresentationPreferences('de', 'de-DE'))
+    config = Allocation((Bucket('a', 'Unassigned'), Bucket('b', 'Unassigned (Kategorie 1)')))
+    assert planning_category_labels(config) == {'a': 'Unassigned (Kategorie 2)', 'b': 'Unassigned (Kategorie 1)'}
+
+    positions = pd.DataFrame({'position_id': ['a', 'b', 'c', 'd'],
+                              'name': ['Invented', 'Invented', 'Invented (Position 1)', 'Invented (position 1)']})
+    canonical = position_labels(positions)
+    display = planning_position_labels(positions)
+    assert list(display.values()) == ['Invented (Position 2)', 'Invented (Position 3)',
+                                      'Invented (Position 1)', 'Invented (position 1)']
+    frame = positions[['position_id']].assign(Investment=positions.position_id.map(canonical))
+    app = AppTest.from_string("""
+import streamlit as st
+from portfolio_app.interface.shared.planning_labels import style_editor_labels
+from portfolio_app.interface.shared.view_state import persistent_editor
+st.session_state.saved = persistent_editor(st.session_state.frame, key='caps', disabled=['Investment'],
+    display_style=lambda data: style_editor_labels(data, 'Investment', st.session_state.display))
+""")
+    app.session_state.frame, app.session_state.display = frame, display
+    app.run()
+    assert not app.exception
+    grid = app.dataframe[0]
+    assert grid.value.equals(frame)
+    assert app.session_state.saved.equals(frame)
+    visible = pa.ipc.open_stream(grid.proto.arrow_data.styler.display_values).read_all().to_pandas()
+    assert visible.Investment.tolist() == list(display.values())
+
+
+def test_planning_grid_keeps_english_gaps_and_unrelated_numeric_precision():
+    import json
+    import pyarrow as pa
+
+    app = AppTest.from_string("""
+import pandas as pd
+from portfolio_app.interface.views.portfolio.rebalance_results_ui import show_table
+show_table(pd.DataFrame({'Gap (pp)': [1.25, -2.5, None]}))
+show_table(pd.DataFrame({'Category': ['Unassigned'], 'Magnitude': [.00001234]}), category_display={0: 'Ohne Zuordnung'})
+""").run()
+    assert not app.exception
+    gaps, labels = app.dataframe
+    display = pa.ipc.open_stream(gaps.proto.arrow_data.styler.display_values).read_all().to_pandas()
+    assert display['Gap (pp)'].tolist() == ['+1.25', '-2.50', '—']
+    assert json.loads(labels.proto.columns)['Magnitude']['type_config']['format'] == ''
+    assert labels.value.to_dict('records') == [{'Category': 'Unassigned', 'Magnitude': .00001234}]

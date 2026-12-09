@@ -15,7 +15,9 @@ a category targeting 40% of Portfolio and an investment targeting 25% within it
 imply a 10% portfolio target. **Save** applies a complete 100% split. **Save incomplete
 split** stores unfinished capital targets for later. Blank means unspecified and
 zero means an explicit zero target. Rebalancing requires complete targets for the
-scope being planned.
+scope being planned. A zero-share investment can keep a blank target after a sale.
+Enter a positive target to include it in a future purchase. A holding that still
+has units needs a target in a member-target category.
 
 Open **Manage categories → Edit categories** to change names, parents or sale
 protection, or to group investments. Save new categories before selecting them as parents. Move child

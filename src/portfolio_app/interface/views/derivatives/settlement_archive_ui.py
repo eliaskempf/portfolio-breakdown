@@ -48,10 +48,10 @@ def _signature(directory):
                  for name in ('settlement-archive.json','settlement-collection.json','futures-quotes.json',ledger.FILE,observations))+(collector.error(directory),)
 
 
-def valuation_signature(directory, journal, *, now):
+def valuation_signature(directory, journal, *, now, state=None):
     """Material displayed inputs, excluding check/retrieval times and clock aging."""
     from portfolio_app.derivatives.futures_valuation import load_valuations
-    valuations, rates = load_valuations(directory, journal, now=now)
+    valuations, rates = load_valuations(directory, journal, now=now, state=state)
     observations = []
     for identity, value in sorted(valuations.items()):
         quote = value.observation
@@ -62,7 +62,7 @@ def valuation_signature(directory, journal, *, now):
     return tuple(observations), rates
 
 
-def watch_settlements(directory, journal, *, demo=False, force=False):
+def watch_settlements(directory, journal, *, demo=False, force=False, state=None):
     if demo or not journal or not journal.positions:
         return
     from portfolio_app.derivatives.futures_quotes import collector as quotes
@@ -70,22 +70,28 @@ def watch_settlements(directory, journal, *, demo=False, force=False):
     # Only source changes reselect prices; local fragments handle clock aging.
     now = utc_now()
     observed_files = _signature(directory)
-    signature = valuation_signature(directory, journal, now=now)
+    signature = valuation_signature(directory, journal, now=now, state=state)
     changed = False
-    collector.schedule(directory, journal, force=force)
-    quotes.schedule(directory, journal, force=force)
+    mounted = False
 
     @st.fragment(run_every=2)
     def watch():
-        nonlocal observed_files, changed
+        nonlocal observed_files, changed, mounted
+        if not mounted:
+            mounted = True
+            collector.schedule(directory, journal, force=force, state=state)
+            quotes.schedule(directory, journal, force=force, state=state)
+            return
         latest, _ = ledger.load_journal(directory)
-        collector.schedule(directory, latest)
-        quotes.schedule(directory, latest)
+        journal_changed = latest != journal
+        latest_state = ledger.replay(latest) if journal_changed else state
+        collector.schedule(directory, latest, state=latest_state)
+        quotes.schedule(directory, latest, state=latest_state)
         current_files = _signature(directory)
         if current_files != observed_files:
-            changed = valuation_signature(directory, latest, now=utc_now()) != signature
+            changed = valuation_signature(directory, latest, now=utc_now(), state=latest_state) != signature
             observed_files = current_files
-        if (changed or latest != journal) and refresh_allowed():
+        if (changed or journal_changed) and refresh_allowed():
             st.rerun()
     watch()
 

@@ -92,12 +92,51 @@ def test_archive_rebalance_corrections_absence_and_scope(tmp_path):
     assert [s.position for s in contribution_sources('stock', held.iloc[1:], held, [fund], DAY, DAY+timedelta(days=4))] == ['fund']
     assert len(contribution_sources('stock', held, held, [], DAY, DAY+timedelta(days=4))) == 1
     assert len(contribution_sources('stock', held, held, [replace(fund, proxy_source='invented')], DAY, DAY+timedelta(days=4))) == 1
+    # The archive identifies the fund as a former holder only for the account
+    # that owned it before the complete disclosure of its sale.
+    late = held.iloc[1:].assign(position_id='late')
+    selected = pd.concat([held, late], ignore_index=True)
+    by_account = contribution_sources('stock', selected, held, [fund], DAY, DAY + timedelta(days=4),
+                                      first_purchases={'p': DAY, 'fund': DAY, 'late': DAY + timedelta(days=1)})
+    assert [s.position for s in by_account] == ['p', 'fund']
     first = yaml.safe_load(path.read_text())['holdings_history'][str(DAY)]
     archive = tmp_path / first['file']
     assert sha256(archive.read_bytes()).hexdigest() == first['sha256']
     archive.write_bytes(b'changed')
-    assert sources()[1].weights[DAY] is None
+    # No remaining verified disclosure links the fund to this stock.
+    assert [s.position for s in sources()] == ['p']
 
+
+@pytest.mark.parametrize('companies', [False, True])
+def test_unrelated_etfs_are_not_sources_even_with_incomplete_disclosure(companies):
+    def fund(key, constituent, weight):
+        frame = pd.DataFrame([dict(constituent_id=constituent, name=constituent, ticker=constituent,
+                                   isin='', weight=weight, instrument_type='equity', yahoo_ticker=constituent)])
+        return FundSnapshot(key, key, key.upper(), (key.upper(),), DAY, 'Invented', frame, equity_fund=True)
+
+    funds = [fund('Global', 'AAA', .25), fund('Specialist', 'BBB', 1.), fund('Partial', 'CCC', .2)]
+    held = pd.DataFrame([dict(id=f.fund_id, position_id=f.fund_id, ticker=f.fund_id,
+                              name=f.name, instrument_type='etf', isin=f.isin) for f in funds])
+    sources = contribution_sources('instrument:AAA' if companies else 'AAA', held, held, funds, DAY,
+                                   DAY + timedelta(days=3), companies=companies)
+    assert [s.position for s in sources] == ['Global']
+
+
+@pytest.mark.parametrize('opening_quantity', [0, 1])
+def test_all_preserves_dated_etf_gain_when_lifetime_cannot_be_proven(opening_quantity):
+    from portfolio_app.exposure.contribution_lifetime import since_first_purchase, total_lifetime
+    from portfolio_app.exposure.stock_contribution import Estimate
+
+    buy = SecurityEvent('buy', 'buy', str(DAY), sequence=1, quantity=1, price=200, currency='EUR')
+    later = DAY + timedelta(days=2)
+    end = later + timedelta(days=3)
+    source = Source('fund', 'FUND', {later: (Weight('AAA', .25),)})
+    result = since_first_purchase([source], [book('fund', opening_quantity, buy)], end, Market())['fund']
+    assert result.covered_period == Estimate(15. * (opening_quantity + 1), later, end)
+    assert result.gain is result.cost is result.return_on_cost is None
+    assert total_lifetime([result], end).gain is None
+    if not opening_quantity:
+        assert 'holdings start after the first purchase' in result.reason
 
 def test_adjusted_return_in_reporting_currency_uses_unadjusted_opening_value(tmp_path):
     market = ContributionMarket(tmp_path, 'EUR')

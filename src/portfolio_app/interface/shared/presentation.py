@@ -107,15 +107,21 @@ h3 {font-size:1rem!important;font-weight:600!important;}
   & > button:focus-visible {outline:2px solid currentColor;outline-offset:-2px;}
   /* Paint the glyph in a square viewBox. Keep Plotly's native button and tooltip. */
   & svg.icon {
-    width:1.125rem;height:1.125rem;top:0;background:currentColor;
+    width:1.125rem;height:1.125rem;top:0;background:currentColor;opacity:.65;
     mask:center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 10V4h6v2H6v4zm10-6h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z'/%3E%3C/svg%3E");
   }
+  & > button:is(:hover,:focus-visible) svg.icon {opacity:1;}
   & [data-title="Close fullscreen"] svg.icon {
     mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 9h5V4h2v7H4zm9-5h2v5h5v2h-7zM4 13h7v7H9v-5H4zm9 0h7v2h-5v5h-2z'/%3E%3C/svg%3E");
   }
   & svg.icon path {display:none;}
 }
 .allocation-total {display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;border-bottom:1px solid color-mix(in srgb,currentColor 16%,transparent);padding:10px 0;font-size:.9rem;font-weight:600;}
+.plan-progress {display:flex;align-items:center;gap:.55rem;font-size:.9rem;min-height:2rem;}
+.plan-progress[hidden] {display:none;}
+.plan-progress::before {content:"";width:.9rem;height:.9rem;border:2px solid color-mix(in srgb,currentColor 20%,transparent);border-top-color:var(--st-primary-color);border-radius:50%;animation:plan-spin .8s linear infinite;}
+@keyframes plan-spin {to {transform:rotate(1turn);}}
+@media(prefers-reduced-motion:reduce){.plan-progress::before{animation:none;}}
 .brand {font-size:1.1rem;font-weight:650;letter-spacing:-.25px;padding:4px 0 16px;}
 .empty-state {border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:6px;padding:32px;}
 [data-testid="stAppDeployButton"] {display:none;}

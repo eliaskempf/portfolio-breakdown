@@ -15,7 +15,7 @@ In der Übersicht sehen Sie die Aufteilung nach Kategorien. Unter **Exposure** k
 
 ## Sprache und regionale Formate
 
-Die Sprachauswahl finden Sie im Willkommensfenster und unter **App-Menü → Einstellungen**. Nach dem Wechsel können Sie das vorgeschlagene Zahlen- und Datumsformat übernehmen oder das bisherige beibehalten. Die Einstellung gilt auf diesem Computer auch für andere Portfolios.
+Beim ersten Start ist Englisch eingestellt. Die Sprachauswahl finden Sie im Willkommensfenster und unter **App-Menü → Einstellungen**. Nach dem Wechsel können Sie das vorgeschlagene Zahlen- und Datumsformat übernehmen oder das bisherige beibehalten. Beide Einstellungen bleiben beim nächsten Start erhalten und gelten auf diesem Computer auch für andere Portfolios.
 
 Der Betrag in einer Anzeige kann etwa als **1.234,56 €** erscheinen. Für Eingabefelder gelten weiterhin die jeweiligen Eingabehinweise. Ein Formatwechsel behält Berichtswährung, Eingabewerte und importierte Beträge bei.
 
@@ -23,7 +23,16 @@ Der Betrag in einer Anzeige kann etwa als **1.234,56 €** erscheinen. Für Eing
 
 Öffnen Sie den geführten Rundgang in der Demo. In der Übersicht können Sie eine Kategorie im Diagramm wählen und über die Mitte wieder zur übergeordneten Ebene zurückkehren. Die Wertentwicklung zeigt, wie Einzahlungen und Gewinn zum heutigen Portfolio beitragen. Unter **Exposure** lässt sich über **ETF breakdown** nachvollziehen, welche Anlagen hinter einer Fondsposition stehen. Direkt und über Fonds gehaltene Teile derselben Anlage werden gemeinsam ausgewiesen.
 
-Unter **Positionen** können Sie die gespeicherten Angaben und Buchungen der erfundenen Bestände ansehen. Unter **Rebalancing** geben Sie einen Beispielbetrag ein und prüfen die vorgeschlagene Verteilung. Das Berechnen eines Plans bucht keinen Kauf. Verlassen Sie den Rundgang, wenn Sie selbst navigieren möchten. Wechseln Sie zur Portfolioauswahl, um Ihre eigenen Bestände separat zu erfassen.
+Unter **Positionen** können Sie die gespeicherten Angaben und Buchungen der erfundenen Bestände ansehen. Verlassen Sie den Rundgang, wenn Sie selbst navigieren möchten. Wechseln Sie zur Portfolioauswahl, um Ihre eigenen Bestände separat zu erfassen.
+
+### Einen Beitrag von 500 verteilen
+
+1. Prüfen Sie unter **Rebalancing → Ziele** die Zielgewichte im Beispielportfolio. Unterkategorien beziehen sich auf die übergeordnete Kategorie und Positionen auf ihre eigene Kategorie.
+2. Öffnen Sie **Planung**, belassen Sie **Investieren in** auf **Gesamtes Portfolio** und geben Sie als **Beitrag** den Wert **500** ein. Wählen Sie **Plan berechnen**.
+3. Öffnen Sie in der **Aufschlüsselung des Beitrags** eine Kategorie, der Geld zugewiesen wurde, und prüfen Sie die vorgeschlagenen Käufe. **Auswirkungen ansehen** zeigt die neuen Gewichte und die Abweichungen vom Ziel.
+4. Wählen Sie unter **Investieren in** eine Kategorie, um den gesamten Beitrag dort zu verteilen. Über **Bestände umschichten** können Sie stattdessen mit möglichst wenigen Transaktionen oder einer möglichst geringen zusätzlichen Einzahlung planen.
+
+Der Plan ist eine Vorschau. Die [Anleitung zum Rebalancing](rebalance.md#plan-a-contribution-by-level) erklärt Kaufgrenzen, offene Beträge und die Finanzierung über ein Bankkonto.
 
 ## Erste Sicherung prüfen {#first-backup}
 

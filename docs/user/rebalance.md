@@ -3,7 +3,8 @@
 Under **Rebalance → Targets**, the status shows which targets the plan uses.
 For category targets, choose the portfolio or a category, then **Edit targets**
 to change the same split shown in Overview. **Manage categories** lets you
-organize categories and move positions.
+organize categories and move positions. The target table shows the largest target first,
+with blank targets below explicit zeros. Equal targets keep their original order.
 
 When exposure planning is available, **Targets to edit** lets you inspect
 either set of targets. Editing the active set updates the targets used by the
@@ -11,19 +12,73 @@ plan. To switch which set the plan uses, open **Change planning policy**, choose
 convention for an exposure policy. See [Categories and targets](allocation.md#targets).
 
 Open **Rebalance → Plan** to calculate a plan.
-The default **Portfolio contribution** scope offers **Contribution** in the reporting currency and
-**Options**, then **Calculate plan**. To use **Rebalancing mode**, select
-**Within a category** and choose a **Planning category**. Legacy portfolios
+Choose **Invest in → Whole portfolio** or a saved category. Enter a **Contribution**
+in the reporting currency and click **Calculate plan**. The Overview shortcut opens
+the same planner with the category selected. **Rebalance holdings** offers the
+fewest-trades and minimum-new-money objectives inside a category. Legacy portfolios
 without categories show the mode selector directly. Source instrument/account rows are the tradable units;
 Overview/Exposure filters and ETF display groups do not alter this scope.
 A calculated exposure plan stays visible across reruns while its prices, policy and planning inputs still match.
 
+## Plan a contribution by level
+
+Under **Rebalance → Plan**, enter the contribution and select **Calculate plan**.
+With category targets active, the planner distributes the contribution through every
+funded category as far as the saved targets or buy priorities allow. **Contribution breakdown** starts with funded categories. A category with multiple proposed purchases opens down to those
+positions. You can expand or collapse each branch. Parent rows are
+subtotals. **To assign** shows unused category budgets, including a branch with
+missing targets. **Show unfunded** includes categories receiving zero. **View impact**
+opens on the category selected for planning, or on the whole portfolio for a portfolio plan. **Share of** changes the preview scope. The table
+compares current and planned weights and their signed gaps from target, in
+percentage points.
+
+For an unrestricted group of categories with equal percentage-point tolerances,
+money first reduces the largest shortfall against the post-contribution targets.
+Other categories start sharing when their gaps catch up. **Allocation details** shows
+current, target and projected percentages and the reserved budget. The sharing
+threshold refers to a total contribution to the selected parent, before rounding
+to cents. The amount required to bring the first category exactly to its target
+assumes it receives the entire contribution. Limits, manual splits and funding
+transfers can change the outcome.
+
+Choose **Skip** on a category row to redistribute its budget among its siblings.
+Use **Edit split → Skip and keep as cash** to retain the released amount as cash. Redistribution keeps earlier cash remainders
+and sibling budgets in place and applies purchase limits to the released money.
+If the remaining siblings have all reached target, unconstrained redistribution
+shares the excess to keep their percentage-point overweights as even as possible.
+When a sibling budget grows, the planner recalculates its underlying purchases
+using that branch's category limits.
+The skipped category keeps its holdings and saved target. **Undo last skip**
+restores the previous proposal.
+
+On a purchase row, **Skip purchase** redistributes within its category. Money with
+no eligible destination stays under **To assign**. **Undo last skip** restores the
+previous split. **Edit purchase** opens the split with that position first.
+
+Choose **Edit split** on the branch to set category limits or enter one-time amounts. Applying a change distributes its new budgets through reachable
+children and preserves independent reviewed branches. Changing the contribution, funding or underlying valuation replaces the displayed suggestion, including one-time edits and skips. Once a contribution plan is displayed, it stays
+visible while you edit **Options**. Closing the panel with changed rules calculates
+a fresh suggestion and replaces one-time split edits. Closing it with the original settings keeps the current split.
+**Options → Compare complete plans** opens
+the complete-tree calculation and trade-count comparison. Saved target and leverage
+policies are managed under **Rebalance → Targets**.
+
+Use **Category limits** at a parent to set how many children may receive money and the
+minimum contribution to each funded child. Individual category amounts override the
+shared minimum. Automatic splits reserve enough for at least one minimum purchase
+in each newly funded category. You can still enter a smaller category budget
+manually. Individual orders must meet the purchase minimum. If a
+partly distributed category has purchases below its minimum, its purchases are provisional.
+
+A reservation can stay open even when the category has no eligible purchase. With a
+shared trade limit, distributing the reserved budgets can invest less than calculating
+one plan for the whole scope. A category cap uses actual category capital after purchases and funding transfers.
+
 ## Invest in a saved category
 
-In Overview, select **Capital allocation**, choose a saved category, and click
-**Invest in this category**. You can also open **Rebalance → Invest in a category**
-and choose the category there. Enter the **Amount to invest** and select
-**Calculate plan**. Purchases use the category’s saved capital targets. A flexible
+In Overview, select **Capital allocation**, choose a category, and click
+**Invest in this category**. In **Rebalance → Plan**, the same destination is
+available under **Invest in**. Enter the **Contribution** and select **Calculate plan**. Purchases use the category’s saved capital targets. A flexible
 category has a shared target and uses its saved buy priorities. **Options** holds
 purchase limits, eligible positions, tolerances and temporary caps.
 
@@ -38,6 +93,14 @@ budget there. Funding from inside the selected category also changes the
 category calculation. A shortfall or missing account valuation appears beside
 the funding choice. All balances and trades shown here are previews.
 
+A separately managed future with no member target keeps its funded value in
+**Portfolio impact**. The member percentages apply to the holdings covered by the
+split. For example, two funds worth €500 and €300 with 60/40 targets receive €40
+and €60 from a €100 contribution, including when a separately managed future
+holds another €200 of category capital.
+When allocating between child categories, each child contributes its full funded
+capital to the comparison. The future is managed separately within its own category.
+
 ## Choose scope and mode {#modes}
 
 Within-category planning uses that category's post-contribution value. Portfolio
@@ -46,7 +109,7 @@ Required sibling targets include subcategories and directly owned investments
 and must be complete and total 100%; unrelated category targets are unnecessary for a within-category plan. Relevant valuations
 must be complete. Protected categories and their descendants cannot be sold.
 
-The following modes apply within a category (or to a legacy whole portfolio):
+The first two modes are available under **Rebalance holdings**. Legacy whole portfolios also offer **Allocate new money**.
 
 | Mode | Meaning |
 | --- | --- |
@@ -85,8 +148,8 @@ its own permitted-instrument, funding, fee and futures-collateral constraints.
 ## Purchase rules and tolerances {#constraints}
 
 Portfolio contribution defaults to 500 in the reporting currency, all positions
-eligible, **Allow skipping positions**, and a minimum purchase of 25. Category
-and position tolerances each start at ±0.5 percentage points. Within-category
+eligible, **Allow skipping positions**, and an initial minimum purchase of 25. Changing **Minimum purchase** saves it for
+this portfolio and reporting currency, including future sessions. Category and position tolerances each start at ±0.5 percentage points. Legacy
 **Allocate new money** uses **New money**, and exposes the distribution controls
 below when **Limit buys to selected positions** is enabled. Its selected-position
 distribution defaults to **Buy every selected position**.
@@ -114,7 +177,7 @@ Conflicts with minimum buys or required purchases produce an explanation.
 
 ## Interpret the result {#results}
 
-Suggested trades contains buys/sells; Portfolio impact compares sibling category
+**Contribution breakdown** shows proposed purchases and open category budgets. In the complete-plan view, **Suggested trades** lists buys and sells. **Portfolio impact** compares sibling category
 weights. Plan details includes hold rows, budgets and trade-count comparisons.
 Unallocated money remains in the final denominator. Reserved category budgets can
 remain partly uninvested because of purchase constraints. The preview does not
@@ -122,7 +185,7 @@ create a saved cash holding.
 
 [![Synthetic contribution plan showing a EUR 500 input, three suggested buys, EUR 500 invested and zero unallocated cash.](assets/demo-contribution.png)](assets/demo-contribution.png)
 
-*Synthetic offline example with the default contribution options: the 500 EUR
+*Synthetic offline example using the complete-plan view: the 500 EUR
 budget produces three suggested purchases. Compare Invested contribution with
 Unallocated cash, then inspect Portfolio impact and Plan details. Calculation
 places no orders and saves no quantity changes. Open the image for detail.*

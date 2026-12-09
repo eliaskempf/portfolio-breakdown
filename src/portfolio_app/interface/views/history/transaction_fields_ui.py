@@ -5,6 +5,7 @@ from decimal import Decimal
 
 import streamlit as st
 
+from portfolio_app.interface.shared.dialog_runtime import rerun_after_dialog_edit
 from portfolio_app.performance.cost_basis import component
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.ledger.security_history import AssetCharge, Charge
@@ -158,6 +159,6 @@ def render_noncash_form(directory, journal, revision, snapshot, book, event, key
             expected = st.session_state.pop(key+'submitted_revision')
             save_history(directory, candidate, expected_journal_revision=expected[0], expected_holdings_revision=expected[1])
             _history_action(return_key, 'list')
-            st.rerun()
+            rerun_after_dialog_edit()
     except (DataError, ValueError) as exc:
         (form.error if save else form.caption)(str(exc))

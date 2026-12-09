@@ -63,7 +63,7 @@ def test_full_tour_demo_is_isolated_populated_and_returns_to_original(tmp_path):
         if STEPS[index].dated_portfolio:
             assert by_label(app.date_input, 'Portfolio date').value.year < date.today().year
         if STEPS[index].calculate_plan:
-            assert app.session_state['portfolio_contribution_result'][1]
+            assert any(item.label == 'Proposed purchases' for item in app.metric)
     click(app, 'Finish')
     assert app.session_state['main_tabs'] == 'Overview'
     assert 'tour_step' not in app.session_state.to_dict()
@@ -141,7 +141,7 @@ def test_replay_restores_view_filters_drafts_and_closes_menu(tmp_path, view):
     if view == 'exposure':
         assert not by_label(app.toggle, 'Break down ETFs').value
     elif view == 'rebalance':
-        assert app.session_state['portfolio_contribution_result'][1]
+        assert any(item.label == 'Proposed purchases' for item in app.metric)
 
 
 def test_not_now_is_remembered_but_help_still_replays(tmp_path):
@@ -171,7 +171,8 @@ def test_tour_restores_currency_and_saved_plan(tmp_path, currency, start_demo):
     activate(app, 'Rebalance')
     by_label(app.number_input, f'Contribution ({currency})').set_value(750.).run()
     click(app, 'Calculate plan')
-    plan = app.session_state['portfolio_contribution_result']
+    plan_key = next(k for k in app.session_state.to_dict() if k.startswith('planning_level_') and k.endswith('_result'))
+    plan = app.session_state[plan_key]
     context = app.session_state['currency_context']
     click(app, 'Take the tour')
     assert app.session_state['reporting_currency'] == 'EUR'
@@ -180,7 +181,8 @@ def test_tour_restores_currency_and_saved_plan(tmp_path, currency, start_demo):
     assert app.session_state['currency_context'] == context
     assert app.session_state['main_tabs'] == 'Rebalance'
     assert by_label(app.number_input, f'Contribution ({currency})').value == 750.
-    assert app.session_state['portfolio_contribution_result'][0] == plan[0]
+    assert app.session_state[plan_key] == plan
+    assert any(item.label == 'Proposed purchases' for item in app.metric)
     assert load_settings(original).reporting_currency == currency
     assert tree_bytes(original) == before
 

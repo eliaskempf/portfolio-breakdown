@@ -25,6 +25,11 @@ def scalar(value):
 
 
 def trigger(key):
+    if key.startswith(('planning_level_', 'planning_invest_level_')) and key.endswith((
+            '_apply', '_calculate', '_review', '_clear', '_skip_cash', '_skip_move', '_undo_skip', '_preview', '_details', '_edit')):
+        return True
+    if key.endswith('_preview') and key.startswith(('rebalance_', 'planning_impact')):
+        return True
     return key in {'planning_calculate', 'rebalance_calculate', 'planning_invest_calculate', 'rebalance_category_calculate', 'strategic_invest_category'} or key.startswith('strategic_crumb_') or key.endswith(('_refresh', '_risk_calculate'))
 
 
@@ -39,10 +44,6 @@ def planning_mounted(key, state):
     view = state.get('rebalance_tabs', 'Plan')
     if key == 'rebalance_tabs':
         return True
-    if key.startswith('planning_invest_'):
-        return view == 'Invest in a category'
-    if key.startswith('rebalance_category_') or key == 'ignore_empty_positions':
-        return view in ('Plan', 'Invest in a category')
     return view == 'Plan'
 
 
@@ -181,11 +182,14 @@ FEATURES = (
     FeatureState('planning', Keys(prefixes=('rebalance_', 'planning_'), names=('ignore_empty_positions', 'portfolio_contribution_result')),
         inputs=Keys(prefixes=('rebalance_', 'planning_'), names=('ignore_empty_positions',)),
         mounted=planning_mounted,
-        currency=Keys(names=('planning_amount', 'planning_minimum', 'rebalance_cash', 'rebalance_minimum_purchase',
+        currency=Keys(names=('planning_amount', 'planning_minimum', 'planning_minimum_error', 'planning_replace_funding', 'rebalance_cash', 'rebalance_minimum_purchase',
                             'planning_invest_amount', 'planning_invest_request', 'rebalance_category_minimum',
-                            'rebalance_result', 'portfolio_contribution_result', 'planning_actual_preview', 'planning_exposure_preview')),
+                            'rebalance_result', 'portfolio_contribution_result', 'planning_actual_preview', 'planning_exposure_preview'),
+                      prefixes=('planning_applied_options_', 'planning_options_need_funding_')),
         tour=Keys(prefixes=('rebalance_', 'planning_'), names=('ignore_empty_positions',)),
-        tour_objects=Keys(names=('portfolio_contribution_result', 'planning_actual_preview', 'planning_exposure_preview'))),
+        tour_objects=Keys(names=('portfolio_contribution_result', 'planning_actual_preview', 'planning_exposure_preview'),
+                         predicate=lambda key: key.startswith(('planning_level_', 'planning_invest_level_'))
+                         and key.endswith(('_result', '_issues', '_edits', '_skip_history')))),
     FeatureState('targets', Keys(prefixes=('targets_', 'bulk_bucket_')),
         inputs=Keys(names=('targets_allocation_scope','targets_structure_open','targets_manage_task'), prefixes=('bulk_bucket_positions_', 'targets_category_mode_', 'targets_create_category_'), predicate=lambda key: key.startswith('targets_') and key.endswith('_filter')),
         mounted=targets_mounted,

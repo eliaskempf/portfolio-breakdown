@@ -60,12 +60,15 @@ def test_analytics_views_dialog_and_mobile_layout(ux_page):
     page.get_by_role('switch', name='Expand', exact=True).press('Space')
     playwright.expect(page.get_by_role('switch', name='Expand', exact=True)).not_to_be_checked()
     page.wait_for_function("document.querySelector('.st-key-risk_correlations .js-plotly-plot')?.getBoundingClientRect().height === 420")
+    headers = page.locator('[data-testid=stDataFrame]:visible canvas table [role=columnheader]')
+    playwright.expect(headers.filter(has_text='Beta')).to_have_count(1)
+    original_columns = headers.all_text_contents()
+    assert 'Volatility (%)' in original_columns
     page.get_by_role('button', name='Columns', exact=True).click()
     page.get_by_role('button', name='Remove Beta', exact=True).click()
     page.keyboard.press('Escape')
     settle(page)
-    headers = page.locator('[data-testid=stDataFrame]:visible canvas table [role=columnheader]')
-    assert 'Volatility (%)' in headers.all_text_contents() and 'Beta' not in headers.all_text_contents()
+    playwright.expect(headers).to_have_text([column for column in original_columns if column != 'Beta'])
     assert (directory / 'full-runs.log').read_text() == before
     choose_appearance(page, 'Dark')
     chart.scroll_into_view_if_needed()

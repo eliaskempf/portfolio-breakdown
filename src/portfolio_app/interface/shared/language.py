@@ -151,8 +151,6 @@ def _select_region(key):
 
 
 def language_controls(location):
-    if not review_enabled():
-        return
     if st.session_state.pop('presentation_redraw', False):
         st.rerun()
     selected = preferences()

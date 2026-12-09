@@ -60,6 +60,10 @@ def test_impact_only_siblings_keeps_planned_capacity_and_cash(positions, config)
     assert set(impact.index) == {'Growth', 'Reserve', 'Future', 'Unallocated contribution'}
     assert impact['After %'].sum() == pytest.approx(100)
     assert impact.loc['Growth', 'After %'] == pytest.approx(230 / 300 * 100)
+    for name in ('Growth', 'Reserve'):
+        assert impact.loc[name, 'Current gap (pp)'] == pytest.approx(impact.loc[name, 'Current %'] - impact.loc[name, 'Target %'])
+        assert impact.loc[name, 'Gap (pp)'] == pytest.approx(impact.loc[name, 'After %'] - impact.loc[name, 'Target %'])
+    assert pd.isna(impact.loc['Unallocated contribution', 'Current gap (pp)'])
     children = portfolio_impact(positions, after, config, extra_cash=20, parent='root')
     assert children.Category.tolist() == ['Left', 'Right']
     assert children['After %'].sum() == pytest.approx(100)
@@ -84,3 +88,13 @@ def test_trades_preserve_sells_and_sort_by_amount(positions):
     assert result.Action.tolist() == ['Sell', 'Buy']
     assert result['Trade'].sum() == 0
     assert table['After %'].sum() == pytest.approx(100)
+
+
+def test_impact_localizes_only_generated_summary_rows(positions):
+    config = Allocation((Bucket('left', 'Unassigned'), Bucket('right', 'Unallocated contribution')))
+    positions = positions.assign(bucket_id=['left', 'right', ''])
+    translations = {'Unassigned': 'Ohne Zuordnung', 'Unallocated contribution': 'Nicht zugeteilter Anlagebetrag'}
+    impact = portfolio_impact(positions, positions, config, extra_cash=5., summary_label=translations.__getitem__)
+    assert impact.Category.tolist() == ['Unassigned', 'Unallocated contribution', *translations.values()]
+    canonical = portfolio_impact(positions, positions, config, extra_cash=5.)
+    pd.testing.assert_frame_equal(impact.drop(columns='Category'), canonical.drop(columns='Category'))

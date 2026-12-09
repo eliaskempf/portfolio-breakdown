@@ -48,7 +48,8 @@ def startup_html(show_intro=True):
     </style>'''
     script = r'''<script>
     (() => {
-      const languages = LANGUAGE_LABELS;
+      const supported = SUPPORTED_LANGUAGES;
+      let labels = INITIAL_LABELS;
       let language = INITIAL_LANGUAGE;
       let fullscreen = false;
       const splash = document.querySelector('main');
@@ -72,7 +73,6 @@ def startup_html(show_intro=True):
       slow.innerHTML = '<p>Loading is taking longer than expected.</p><button>Show application</button>';
       splash.append(slow);
       function renderLabels() {
-        const labels = languages[language];
         document.documentElement.lang = language;
         controls.ariaLabel = labels['Window controls'];
         const mode = controls.querySelector('#window-mode');
@@ -88,7 +88,10 @@ def startup_html(show_intro=True):
       window.addEventListener('message', event => {
         if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
         const next = event.data?.portfolioLanguage;
-        if (!Object.hasOwn(languages, next) || next === language) return;
+        if (next === language || !supported.includes(next)) return;
+        const incoming = event.data.windowLabels;
+        if (!incoming || !Object.keys(labels).every(key => typeof incoming[key] === 'string')) return;
+        labels = incoming;
         language = next;
         renderLabels();
       });
@@ -151,13 +154,10 @@ def startup_html(show_intro=True):
     })();
     </script>'''
     import json
-    from portfolio_app.localization import LANGUAGES, catalog, load_presentation, review_enabled
-    labels = ('Window controls', 'Toggle fullscreen (F11)', 'Windowed', 'Fullscreen', 'Exit',
-              'Close Portfolio Breakdown', 'Loading is taking longer than expected.', 'Show application')
+    from portfolio_app.localization import LANGUAGES, load_presentation, window_control_labels
     language = load_presentation().language
-    languages = (*LANGUAGES, 'qps-ploc') if language == 'qps-ploc' else LANGUAGES if review_enabled() else ('en',)
-    messages = {code: {key: catalog(code).gettext(key) for key in labels} for code in languages}
-    script = script.replace('LANGUAGE_LABELS', json.dumps(messages)).replace(
-        'INITIAL_LANGUAGE', json.dumps(language))
+    languages = (*LANGUAGES, 'qps-ploc') if language == 'qps-ploc' else tuple(LANGUAGES)
+    script = script.replace('SUPPORTED_LANGUAGES', json.dumps(languages)).replace(
+        'INITIAL_LABELS', json.dumps(window_control_labels(language))).replace('INITIAL_LANGUAGE', json.dumps(language))
     script = script.replace('PROBE', json.dumps(VIEW_PROBE)).replace('SHOW_INTRO', json.dumps(show_intro))
     return html.replace('</head>', style + '</head>').replace('</body>', script + '</body>')

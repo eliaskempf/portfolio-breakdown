@@ -491,3 +491,26 @@ def test_append_rechecks_future_date_when_the_local_day_changes(tmp_path, monkey
         module.save_observations(tmp_path, update, revision)
     assert load_observations(tmp_path) == (previous, revision)
     assert not (tmp_path / '.backups').exists()
+
+
+def test_cached_history_index_survives_module_reload():
+    from importlib.util import module_from_spec, spec_from_file_location
+    from portfolio_app.performance import history_observations as current
+    from portfolio_app.performance.history_valuation import scope_observation_dates
+    from portfolio_app.ledger.account_journal import Journal
+
+    # Session state can retain objects from the previous load of this module.
+    spec = spec_from_file_location('previous_history_observations', current.__file__)
+    previous = module_from_spec(spec)
+    spec.loader.exec_module(previous)
+    stamp = '2024-01-02'
+    price = previous.Observation('quote', 'price', 'synthetic', stamp, D(10), 'USD')
+    fx = previous.Observation('exchange', 'fx', 'USD/EUR', stamp, D('.9'), 'USD', target='EUR')
+    store = previous.ObservationStore((price, fx))
+    index = store.index
+    assert current.index_observations(index) is index
+    scope = current.HistoryScope(positions=('synthetic',))
+    assert scope_observation_dates(Journal(), scope, index, 'EUR').chart_dates == {stamp}
+    assert current.lookup(index, 'price', 'synthetic', stamp) is price
+    assert current.lookup(store, 'price', 'synthetic', stamp) is price
+    assert current.rate(index, 'USD', 'EUR', stamp) == D('.9')

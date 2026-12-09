@@ -200,3 +200,16 @@ def test_native_account_and_contract_capital_currencies(tmp_path, native, rate):
     assert row.current_value_reporting == pytest.approx(20992*rate)
     assert row.unrealized_gain_reporting == pytest.approx(992*rate)
     assert row.return_pct == pytest.approx(4.96)
+
+
+def test_display_projection_accepts_the_state_from_valuation(tmp_path, monkeypatch):
+    from portfolio_app.derivatives import futures_investments
+    from portfolio_app.ledger.account_journal import replay
+
+    service, journal, _ = grouped(tmp_path)
+    raw, expected, _ = project(tmp_path, service, journal)
+    state = replay(journal)
+    def unexpected_replay(*args):
+        pytest.fail('Grouped display replayed the validated journal')
+    monkeypatch.setattr(futures_investments, 'replay', unexpected_replay)
+    pd.testing.assert_frame_equal(investment_positions(raw, journal, state=state), expected)

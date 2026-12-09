@@ -2,6 +2,8 @@
 from browser_runtime import browser_session, start_server
 from dataclasses import replace
 import os
+from pathlib import Path
+from shutil import copyfile
 import socket
 import subprocess
 import sys
@@ -22,6 +24,7 @@ playwright = pytest.importorskip('playwright.sync_api')
 def test_delayed_retry_rebuilds_owner_and_updates_chart_without_app_rerun(tmp_path, kind):
     journal, _ = setup(tmp_path)
     save_journal(tmp_path, journal, None)
+    copyfile(Path(__file__).with_name('poll_overlap_fixture.py'), tmp_path/'poll_overlap_fixture.py')
     script = tmp_path/'preview.py'
     script.write_text('''
 from pathlib import Path
@@ -94,6 +97,8 @@ if not hasattr(market,'_retry_fixture'):
 st.session_state['position_edit_dialog']=True
 if KIND == 'market-fx':
     st.session_state.reporting_currency='GBP'
+    from poll_overlap_fixture import overlap_next_refresh
+    overlap_next_refresh(root, lambda: (root/'USDEUR=X').exists())
 @st.dialog('Invented history')
 def dialog():
     count('dialog-renders.txt')
@@ -150,6 +155,7 @@ dialog()
                 assert plot.evaluate('el => Array.from(el.data[0].y)') == [100, 110]
             playwright.expect(page.locator('.js-plotly-plot')).to_have_count(1, timeout=15000)
             if kind == 'market-fx':
+                assert (tmp_path/'overlapped').exists()
                 assert page.locator('.js-plotly-plot').evaluate('el => Array.from(el.data[0].y)') == [180, 176]
                 assert [(tmp_path/symbol).read_text() for symbol in ('SYNTH', 'USDEUR=X', 'GBPEUR=X')] == ['1','2','1']
             settle(page)

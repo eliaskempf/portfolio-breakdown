@@ -30,7 +30,7 @@ REGIONS = ('current', 'de-DE')
 
 
 def review_enabled():
-    """Expose unfinished translations only in an explicitly started review build."""
+    """Include unfinished catalog entries during an explicit editorial review."""
     return os.environ.get('PORTFOLIO_LOCALIZATION_REVIEW') == '1'
 
 
@@ -43,8 +43,6 @@ def _read(field, choices, default):
 
 
 def load_presentation():
-    if not review_enabled():
-        return PresentationPreferences()
     if os.environ.get('PORTFOLIO_PSEUDO_LOCALE') == '1':
         return PresentationPreferences('qps-ploc')
     return PresentationPreferences(_read('language', LANGUAGES, 'en'), _read('region', REGIONS, 'current'))
@@ -97,6 +95,14 @@ def catalog(language, *, drafts=False):
     write_mo(binary, messages, use_fuzzy=drafts)
     binary.seek(0)
     return gettext.GNUTranslations(binary)
+
+
+@lru_cache(maxsize=len(LANGUAGES) + 1)
+def window_control_labels(language):
+    """Provide the native window labels for the active interface language."""
+    translate = catalog(language).gettext
+    return {key: translate(key) for key in ('Window controls', 'Toggle fullscreen (F11)', 'Windowed',
+            'Fullscreen', 'Exit', 'Close Portfolio Breakdown', 'Loading is taking longer than expected.', 'Show application')}
 
 
 def desktop_text(message):

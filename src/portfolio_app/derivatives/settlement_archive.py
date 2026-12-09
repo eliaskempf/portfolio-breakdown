@@ -171,6 +171,17 @@ class SettlementArchive:
         history = self._history(self._read(), contract)
         return {stamp: day.versions[day.canonical] for stamp, day in sorted(history.days.items())} if history else {}
 
+    def undisputed_entries(self, contracts):
+        """Read one consistent archive for valuation, retaining the accepted source observation."""
+        if not contracts:
+            return
+        histories = self._read()
+        for contract in contracts:
+            history = self._history(histories, contract)
+            days = history.days if history else {}
+            yield contract.id, [day.versions[day.canonical] for _, day in sorted(days.items())
+                                if day.versions[day.latest].price == day.versions[day.canonical].price]
+
     def record(self, contract, observation) -> None:
         _validate(contract, observation)
         if not observation.observed_at:

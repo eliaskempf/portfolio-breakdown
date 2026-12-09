@@ -56,19 +56,15 @@ def test_language_confirmation_and_bank_editor(intro_page):
     assert not list((root / 'empty').glob('*'))
 
 
-@pytest.fixture(autouse=True)
-def enable_translation_preview(monkeypatch):
-    monkeypatch.setenv('PORTFOLIO_LOCALIZATION_REVIEW', '1')
-
-
 def test_window_controls_follow_language_of_embedded_app(intro_page):
+    from portfolio_app.localization import window_control_labels
     from test_intro_browser import open_window_splash
     page, url, _ = intro_page
     frame = open_window_splash(page, url)
     page.evaluate('PortfolioSplash.setFullscreen(true)')
     playwright.expect(page.get_by_role('button', name='Exit', exact=True)).to_be_visible()
-    frame.locator('body').evaluate("() => parent.postMessage({portfolioLanguage:'de'}, location.origin)")
-    playwright.expect(page.get_by_role('button', name='Beenden', exact=True)).to_be_visible()
-    playwright.expect(page.locator('html')).to_have_attribute('lang', 'de')
-    frame.locator('body').evaluate("() => parent.postMessage({portfolioLanguage:'en'}, location.origin)")
-    playwright.expect(page.get_by_role('button', name='Exit', exact=True)).to_be_visible()
+    for language, label in [('de', 'Beenden'), ('en', 'Exit')]:
+        frame.locator('body').evaluate('(el, data) => parent.postMessage(data, location.origin)',
+                                       {'portfolioLanguage': language, 'windowLabels': window_control_labels(language)})
+        playwright.expect(page.get_by_role('button', name=label, exact=True)).to_be_visible()
+        playwright.expect(page.locator('html')).to_have_attribute('lang', language)

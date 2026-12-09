@@ -1,22 +1,36 @@
 """Scoped target editor shared by Overview and Rebalance."""
 from portfolio_app.interface.shared.language import format_message, tr
+from portfolio_app.interface.shared.planning_labels import planning_category_labels
+from dataclasses import replace
 from uuid import uuid4
 import math
 
 import streamlit as st
 
 from portfolio_app.portfolio.holdings import DataError
-from portfolio_app.portfolio.target_edit import prepare_target_edit, save_target_edit
+from portfolio_app.portfolio.target_edit import participating_targets, prepare_target_edit, save_target_edit
 
 STATE = 'overview_target_dialog'
 
 
-def target_split_status(percentages):
+def target_table_height(rows):
+    # Streamlit caps content height at 10,000 px. Size longer grids explicitly
+    # with room for the header, borders and a horizontal scrollbar.
+    height = 35 * (len(rows) + 1) + 18
+    return height if height > 10_000 else 'content'
+
+
+def target_split_status(percentages, *, require_total=False):
+    if percentages.empty and not require_total:
+        return True, tr('No active position targets')
     missing = int(percentages.isna().sum())
     total = float(percentages.sum())
     complete = not missing and math.isclose(total,100.,abs_tol=1e-7)
-    suffix = f' · {missing} missing' if missing else '' if complete else ' · needs 100%'
-    return complete, f'{total:g}% assigned{suffix}'
+    if missing:
+        return complete, format_message('{total:g}% assigned · {missing} missing', total=total, missing=missing)
+    if complete:
+        return True, format_message('{total:g}% assigned', total=total)
+    return False, format_message('{total:g}% assigned · needs 100%', total=total)
 
 
 def request_target_edit(directory, config, scope, *, market=False, exposure_result=None, displayed_positions=None,
@@ -25,6 +39,9 @@ def request_target_edit(directory, config, scope, *, market=False, exposure_resu
         draft = prepare_target_edit(directory,config,scope,market=market,
             exposure_result=exposure_result,displayed_positions=displayed_positions,policy_settings=policy_settings,
             switch_to_members=switch_to_members,whole_leaf_split=whole_leaf_split)
+        if not draft.rows.empty:
+            draft = replace(draft, rows=draft.rows.sort_values(
+                'Target', ascending=False, kind='stable', ignore_index=True))
         error = None
     except (DataError,OSError) as exc:
         draft, error = None, str(exc)
@@ -58,9 +75,10 @@ def render_target_dialog(directory, *, manage_capital=None, manage_exposure=None
             st.rerun()
         complete = True
         if request['error']:
-            st.info(request['error'])
+            st.info(tr(request['error']))
         else:
-            st.markdown(f'**{draft.label}**')
+            category = planning_category_labels(draft.config)[draft.scope] if draft.scope else tr('Portfolio')
+            st.markdown(f'**{category}**')
             if draft.config is None:
                 st.caption(tr('Whole-portfolio position targets'))
             elif draft.switch_to_members:
@@ -78,17 +96,21 @@ def render_target_dialog(directory, *, manage_capital=None, manage_exposure=None
             edited = draft.rows
             if len(edited):
                 kinds = set(edited.kind)
-                label = 'Investment'
+                label = tr('Investment')
                 if 'category' in kinds:
-                    label = 'Category' if len(kinds) == 1 else 'Category or investment'
+                    label = tr('Category') if len(kinds) == 1 else tr('Category or investment')
                 edited = st.data_editor(edited,hide_index=True,width='stretch',num_rows='fixed',
+                    row_height=35, height=target_table_height(edited),
                     key='overview_target_editor_'+request['token'],
                     disabled=['identity','kind','Investment','Account'],
                     column_config={'identity':None,'kind':None,'Investment':label,
-                        'Account': 'Account' if edited.Account.ne('').any() else None,
+                        'Account': tr('Account') if edited.Account.ne('').any() else None,
                         'Target':st.column_config.NumberColumn(tr('Target (%)'),min_value=0.,max_value=100.,
-                            help=format_message('Share of {category}. A complete split totals 100%.', category=draft.label))})
-                complete, status = target_split_status(edited.Target)
+                            help=(format_message('Share of {category}. A complete split totals 100%.', category=category)
+                                  + (' ' + tr('Zero-share investments may stay blank until you plan to buy them.')
+                                     if draft.policy is None else '')))})
+                targets = participating_targets(edited, draft.holdings) if draft.policy is None else edited.Target
+                complete, status = target_split_status(targets, require_total=draft.switch_to_members)
                 st.caption(status)
             if draft.edits_multiple and multiple is None:
                 st.caption(tr('Total exposure required'))
@@ -100,7 +122,7 @@ def render_target_dialog(directory, *, manage_capital=None, manage_exposure=None
             try:
                 save_target_edit(draft, edited, multiple=multiple, allow_partial=allow_partial)
             except (DataError, OSError, ValueError) as exc:
-                st.error(str(exc))
+                st.error(tr(str(exc)))
             else:
                 st.session_state['portfolio_save_notice'] = 'Targets saved.'
                 dismiss()

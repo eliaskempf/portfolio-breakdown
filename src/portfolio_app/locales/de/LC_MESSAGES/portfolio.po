@@ -11116,3 +11116,1284 @@ msgstr "Vollbild beenden"
 
 msgid "Unavailable category"
 msgstr "Kategorie nicht verfügbar"
+
+msgid " Zero-share investments may stay blank until you plan to buy them."
+msgstr " Bei Anlagen ohne Bestand kann das Ziel leer bleiben, bis Sie einen Kauf planen."
+
+#, python-brace-format
+msgid " · Target {target:.1%}"
+msgstr " · Ziel {target:.1%}"
+
+#, python-format
+msgid "% of final category capital"
+msgstr "% des endgültigen Kategoriekapitals"
+
+msgid "A fund constituent has only an issuer-local ticker. Its market listing is unverified."
+msgstr ""
+"Für einen Fondsbestandteil liegt nur das interne Kürzel des Anbieters vor. Die Börsennotierung "
+"ist nicht bestätigt."
+
+msgid "A listing, closing price or exchange rate is missing."
+msgstr "Eine Börsennotierung, ein Schlusskurs oder ein Wechselkurs fehlt."
+
+msgid ""
+"A maximum allocation leaves less room than the minimum purchase for a selected position. Raise "
+"or clear that cap, lower Minimum purchase, or allow skipping positions. Existing holdings are "
+"never sold to meet a cap."
+msgstr ""
+"Ein Höchstanteil lässt bei einer ausgewählten Position weniger Spielraum als der Mindestkauf. "
+"Erhöhen oder entfernen Sie diese Obergrenze, senken Sie „Mindestkaufbetrag“ oder erlauben Sie "
+"das Überspringen von Positionen. Bestehende Bestände werden nie verkauft, um eine Obergrenze "
+"einzuhalten."
+
+msgid "A positive portfolio value or contribution is required."
+msgstr "Ein positiver Portfoliowert oder eine positive Einzahlung ist erforderlich."
+
+msgid "A purchase exceeds its cap on actual final category capital."
+msgstr ""
+"Ein Kauf überschreitet seine Obergrenze bezogen auf das tatsächliche endgültige "
+"Kategoriekapital."
+
+msgid "A selected position cap cannot accommodate its minimum purchase."
+msgstr "Die Obergrenze einer ausgewählten Position lässt ihren Mindestkauf nicht zu."
+
+msgid "Account or storage label of the contributing portfolio position."
+msgstr "Bezeichnung des Kontos oder Verwahrorts der beitragenden Portfolioposition."
+
+msgid "Add at least one position before calculating a rebalance."
+msgstr "Fügen Sie mindestens eine Position hinzu, bevor Sie ein Rebalancing berechnen."
+
+msgid "After"
+msgstr "Nachher"
+
+msgid "All categories"
+msgstr "Alle Kategorien"
+
+msgid "All in range after plan"
+msgstr "Nach Umsetzung des Plans alle im Zielbereich"
+
+msgid "All targets with shared funding"
+msgstr "Alle Ziele mit gemeinsamer Finanzierung"
+
+msgid "Allocate budget"
+msgstr "Budget zuteilen"
+
+msgid "Allocation method"
+msgstr "Allokationsmethode"
+
+msgid "Allocation saved."
+msgstr "Allokation gespeichert."
+
+msgid "An eligible position is no longer in this portfolio. Select the positions again."
+msgstr ""
+"Eine zulässige Position ist nicht mehr in diesem Portfolio enthalten. Wählen Sie die Positionen"
+" erneut aus."
+
+msgid "An inventory change or balance reset interrupts purchase history."
+msgstr "Eine Bestandsänderung oder ein neu gesetzter Bestand unterbricht die Kaufhistorie."
+
+msgid "Applied"
+msgstr "Angewendet"
+
+msgid "Assign each source position to one saved category before planning."
+msgstr "Weisen Sie vor der Planung jede Quellposition einer gespeicherten Kategorie zu."
+
+msgid "Assign positions to categories before planning."
+msgstr "Ordnen Sie die Positionen vor der Planung Kategorien zu."
+
+msgid "Assign positions to categories before routing a portfolio contribution."
+msgstr "Weisen Sie die Positionen Kategorien zu, bevor Sie eine Einzahlung im Portfolio verteilen."
+
+msgid "Assign positions to strategic buckets before routing a portfolio contribution."
+msgstr ""
+"Ordnen Sie die Positionen strategischen Buckets zu, bevor Sie eine Portfolio-Einzahlung "
+"verteilen."
+
+msgid "Assign these investments under Rebalance → Targets → Manage categories → Move positions."
+msgstr ""
+"Ordnen Sie diese Anlagen zu: Rebalancing → Ziele → Kategorien verwalten → Positionen "
+"verschieben."
+
+msgid "Assignments saved."
+msgstr "Zuordnungen gespeichert."
+
+msgid ""
+"Automatic distribution supports up to 100 destinations at one level. Enter amounts for this "
+"split."
+msgstr ""
+"Die automatische Verteilung unterstützt bis zu 100 Ziele auf einer Ebene. Geben Sie die Beträge"
+" für diese Aufteilung ein."
+
+msgid "Balance checkpoint"
+msgstr "Bestandsabgleich"
+
+msgid "Before (%)"
+msgstr "Vorher (%)"
+
+msgid "Buy"
+msgstr "Kauf"
+
+msgid "Buy every selected position conflicts with No new positions."
+msgstr "„Jede ausgewählte Position kaufen“ steht im Widerspruch zu „Nur vorhandene Positionen kaufen“."
+
+msgid ""
+"Buy every selected position conflicts with No new positions. Deselect empty positions, allow "
+"skipping, or turn off No new positions."
+msgstr ""
+"„Jede ausgewählte Position kaufen“ steht im Widerspruch zu „Nur vorhandene Positionen kaufen“. "
+"Wählen Sie leere Positionen ab, erlauben Sie das Überspringen oder deaktivieren Sie „Nur "
+"vorhandene Positionen kaufen“."
+
+msgid "Buy every selected position conflicts with Only buy existing positions."
+msgstr "„Jede ausgewählte Position kaufen“ steht im Widerspruch zu „Nur bestehende Positionen kaufen“."
+
+#, python-brace-format
+msgid "Buy priority fallback · {category}"
+msgstr "Ersatzregel für die Kaufpriorität · {category}"
+
+msgid "Buying every selected position conflicts with existing positions only."
+msgstr ""
+"Der Kauf jeder ausgewählten Position steht im Widerspruch zur Beschränkung auf bestehende "
+"Positionen."
+
+#, python-brace-format
+msgid ""
+"Buying every selected position requires {count} trades. Increase Maximum trades or allow "
+"skipping."
+msgstr ""
+"Der Kauf jeder ausgewählten Position erfordert {count} Transaktionen. Erhöhen Sie „Höchstzahl "
+"an Transaktionen“ oder erlauben Sie das Überspringen."
+
+msgid "Calculating plan…"
+msgstr "Plan wird berechnet…"
+
+msgid "Caps must be fractions between zero and one for selected positions."
+msgstr "Die Obergrenzen ausgewählter Positionen müssen Anteile zwischen null und eins sein."
+
+msgid "Cash-account funding requires a category investment preview."
+msgstr "Die Finanzierung über ein Bankkonto erfordert eine Vorschau der Anlage nach Kategorien."
+
+msgid "Categories and investments within each parent"
+msgstr "Kategorien und Anlagen je übergeordneter Kategorie"
+
+msgid "Categories saved."
+msgstr "Kategorien gespeichert."
+
+msgid "Category and position tolerances must be between zero and 100%."
+msgstr "Die Toleranzen für Kategorien und Positionen müssen zwischen null und 100% liegen."
+
+msgid "Category composition"
+msgstr "Aufteilung auf Kategorien"
+
+msgid "Category in the saved allocation hierarchy."
+msgstr "Kategorie in der gespeicherten Allokationshierarchie."
+
+#, python-brace-format
+msgid "Category minimum shortfall · {name} · {amount:,.2f}"
+msgstr "Kategorieminimum unterschritten · {name} · {amount:,.2f}"
+
+msgid "Category or investment"
+msgstr "Kategorie oder Anlage"
+
+msgid "Category plan failed allocation-cap verification; no plan is shown."
+msgstr ""
+"Der Kategorieplan hat die Prüfung der Allokationsobergrenzen nicht bestanden; es wird kein Plan"
+" angezeigt."
+
+msgid "Category plan failed minimum purchase verification; no plan is shown."
+msgstr ""
+"Der Kategorieplan hat die Prüfung der Mindestkaufbeträge nicht bestanden; es wird kein Plan "
+"angezeigt."
+
+msgid "Category plan failed source trade restrictions; no plan is shown."
+msgstr ""
+"Der Kategorieplan hat die quellseitigen Handelsbeschränkungen nicht erfüllt; es wird kein Plan "
+"angezeigt."
+
+msgid "Category plan failed target-range verification; no plan is shown."
+msgstr ""
+"Der Kategorieplan hat die Prüfung der Zielbandbreiten nicht bestanden; es wird kein Plan "
+"angezeigt."
+
+msgid "Category plan failed value conservation; no plan is shown."
+msgstr ""
+"Der Kategorieplan hat die Prüfung der Werterhaltung nicht bestanden; es wird kein Plan "
+"angezeigt."
+
+msgid "Category settings changed. Reload before assigning positions."
+msgstr "Die Kategorieeinstellungen wurden geändert. Laden Sie neu, bevor Sie Positionen zuordnen."
+
+msgid "Category settings changed. Reload before saving."
+msgstr "Die Kategorieeinstellungen wurden geändert. Laden Sie vor dem Speichern neu."
+
+msgid "Category shares within each parent"
+msgstr "Kategorieanteile innerhalb der jeweiligen übergeordneten Kategorie"
+
+msgid "Category tolerance must be between 0 and 100 percentage points."
+msgstr "Die Kategorietoleranz muss zwischen 0 und 100 Prozentpunkten liegen."
+
+msgid "Changes apply when you close Options."
+msgstr "Änderungen werden übernommen, wenn Sie die Optionen schließen."
+
+msgid "Changes saved; not applied"
+msgstr "Änderungen gespeichert; nicht angewendet"
+
+msgid "Charges"
+msgstr "Gebühren und Steuern"
+
+#, python-brace-format
+msgid "Checked up to {count} trades"
+msgstr "Varianten mit bis zu {count} Transaktionen geprüft"
+
+msgid "Choose a cap basis and maximum allocations between zero and 100%."
+msgstr ""
+"Wählen Sie eine Bezugsgröße für die Obergrenzen und maximale Allokationen zwischen null und "
+"100%."
+
+msgid "Choose a category with a positive budget."
+msgstr "Wählen Sie eine Kategorie mit positivem Budget."
+
+msgid "Choose a finite tolerance between 0 and 100, in percentage points or relative percent."
+msgstr "Wählen Sie eine endliche Toleranz zwischen 0 und 100, in Prozentpunkten oder relativen Prozent."
+
+msgid "Choose a leaf bucket for a position-level calculation."
+msgstr "Wählen Sie für eine Berechnung auf Positionsebene einen Bucket der untersten Ebene."
+
+msgid "Choose a scope containing 1 to 100 position rows."
+msgstr "Wählen Sie einen Bereich mit 1 bis 100 Positionszeilen."
+
+msgid "Choose a tracked cash account to fund purchases."
+msgstr "Wählen Sie ein erfasstes Bankkonto zur Finanzierung der Käufe."
+
+msgid "Choose an available planning mode."
+msgstr "Wählen Sie einen verfügbaren Planungsmodus."
+
+msgid "Choose an existing parent category."
+msgstr "Wählen Sie eine vorhandene übergeordnete Kategorie."
+
+msgid "Choose an optional proposed purchase to skip."
+msgstr "Wählen Sie einen optionalen vorgeschlagenen Kauf zum Überspringen."
+
+msgid "Choose portfolio or bucket cap scope."
+msgstr "Wählen Sie als Geltungsbereich der Obergrenze Portfolio oder Bucket."
+
+msgid "Choose portfolio or category cap scope."
+msgstr "Wählen Sie Portfolio oder Kategorie als Bezugsbereich der Obergrenzen."
+
+msgid "Choose replacement funding"
+msgstr "Neue Geldquelle wählen"
+
+msgid "Choose target-gap balancing or target weights for the contribution."
+msgstr "Wählen Sie für die Einzahlung den Ausgleich der Ziellücken oder die Zielgewichte."
+
+msgid "Close to update the plan."
+msgstr "Zum Aktualisieren des Plans schließen."
+
+msgid "Comparing trade counts"
+msgstr "Anzahl der Transaktionen wird verglichen"
+
+msgid "Composition gap (pp)"
+msgstr "Abweichung der Zusammensetzung (Prozentpunkte)"
+
+msgid "Confirmation date"
+msgstr "Bestätigungsdatum"
+
+msgid "Contribution by source"
+msgstr "Beitrag nach Quelle"
+
+msgid "Contribution cannot satisfy Buy every selected position and minimum purchases."
+msgstr ""
+"Die Einzahlung reicht nicht aus, um „Jede ausgewählte Position kaufen“ und die Mindestkäufe zu "
+"erfüllen."
+
+msgid "Contribution from covered sources"
+msgstr "Beitrag der abgedeckten Quellen"
+
+msgid "Cost"
+msgstr "Anschaffungskosten"
+
+msgid "Could not verify bucket budgets."
+msgstr "Die Gruppenbudgets konnten nicht verifiziert werden."
+
+#, python-format
+msgid "Current (% equity)"
+msgstr "Ist (% des Netto Portfoliowerts)"
+
+msgid "Current composition (%)"
+msgstr "Aktuelle Zusammensetzung (%)"
+
+#, python-brace-format
+msgid "Current exposure ({currency})"
+msgstr "Aktuelles Exposure ({currency})"
+
+msgid "Current value or exposure in the portfolio currency within the selected portfolio."
+msgstr ""
+"Aktueller Wert oder aktuelles Exposure in der Portfoliowährung innerhalb des ausgewählten "
+"Portfolios."
+
+msgid "Current → Planned"
+msgstr "Aktuell → Geplant"
+
+msgid "Daily exposure or market history has a gap since purchase."
+msgstr "Seit dem Kauf fehlen für einzelne Tage Exposure- oder Marktdaten."
+
+#, python-format
+msgid "Desired (% equity)"
+msgstr "Ziel (% des Netto Portfoliowerts)"
+
+msgid "Desired allocation as a percentage of the selected portfolio."
+msgstr "Gewünschte Allokation in Prozent des ausgewählten Portfolios."
+
+msgid "Desired composition (%)"
+msgstr "Angestrebte Zusammensetzung (%)"
+
+#, python-brace-format
+msgid "Desired exposure ({currency})"
+msgstr "Ziel-Exposure ({currency})"
+
+msgid "Destination"
+msgstr "Ziel"
+
+msgid "Deviation outside ranges (pp)"
+msgstr "Abweichung außerhalb der Bereiche (PP)"
+
+msgid "Direct shares"
+msgstr "Direkt gehaltene Aktien"
+
+msgid "Double-click to edit"
+msgstr "Zum Bearbeiten doppelklicken"
+
+msgid "ETF"
+msgstr "ETF"
+
+msgid "Each category needs a name. Use Delete categories to remove a category."
+msgstr ""
+"Jede Kategorie benötigt einen Namen. Verwenden Sie „Kategorien löschen“, um eine Kategorie zu "
+"entfernen."
+
+msgid "Edit categories"
+msgstr "Kategorien bearbeiten"
+
+msgid "Edit purchase"
+msgstr "Kauf bearbeiten"
+
+msgid "Eligible positions must be a collection of position IDs."
+msgstr "Zulässige Positionen müssen als Sammlung von Positions-IDs angegeben werden."
+
+msgid "Enter a category name."
+msgstr "Geben Sie einen Kategorienamen ein."
+
+msgid "Enter a nonnegative total exposure target."
+msgstr "Geben Sie ein nicht negatives Ziel für das Gesamtexposure ein."
+
+#, python-brace-format
+msgid "Enter a positive {label}."
+msgstr "Geben Sie für {label} einen positiven Wert ein."
+
+#, python-format
+msgid "Enter a target from 0% to 100% for each participating row."
+msgstr "Geben Sie für jede einbezogene Zeile ein Ziel von 0 % bis 100 % ein."
+
+msgid "Enter nonnegative new money, with a positive final portfolio value."
+msgstr ""
+"Geben Sie einen nicht negativen Betrag an neuem Geld ein, der zu einem positiven "
+"Portfolioendwert führt."
+
+#, python-brace-format
+msgid "Enter the {label} in increments of 0.01 in the portfolio currency."
+msgstr "Geben Sie {label} in Schritten von 0,01 in der Portfoliowährung ein."
+
+msgid "Estimate"
+msgstr "Schätzung"
+
+msgid "Estimated contribution to wealth"
+msgstr "Geschätzter Beitrag zur Vermögensentwicklung"
+
+msgid "Estimated gain since first purchase"
+msgstr "Geschätzter Gewinn/Verlust seit dem ersten Kauf"
+
+msgid "Estimated position value after the suggested contribution."
+msgstr "Geschätzter Positionswert nach der vorgeschlagenen Einzahlung."
+
+msgid "Every held position needs a finite, nonnegative reporting-currency valuation."
+msgstr "Jede gehaltene Position benötigt eine endliche, nicht negative Bewertung in der Berichtswährung."
+
+msgid "Every held position needs a finite, nonnegative valuation."
+msgstr "Jede gehaltene Position benötigt eine endliche, nicht negative Bewertung."
+
+msgid "Exchange"
+msgstr "Tausch"
+
+msgid "Fee in units"
+msgstr "Gebühr in Anteilen"
+
+msgid "Field"
+msgstr "Feld"
+
+msgid "Final category cap"
+msgstr "Endgültige Kategorieobergrenze"
+
+msgid "Funded weights. Select Portfolio to edit total exposure."
+msgstr "Kapitalgedeckte Gewichte. Wählen Sie „Portfolio“, um das Gesamtexposure zu bearbeiten."
+
+msgid "Funding requires a known posted account balance in the reporting currency."
+msgstr "Die Finanzierung erfordert einen bekannten gebuchten Kontostand in der Berichtswährung."
+
+#, python-brace-format
+msgid "Funding shortfall · {amount:,.2f}"
+msgstr "Finanzierungslücke · {amount:,.2f}"
+
+#, python-brace-format
+msgid "Funding · {account}"
+msgstr "Finanzierung · {account}"
+
+msgid "Gap (pp)"
+msgstr "Abweichung (Prozentpunkte)"
+
+#, python-brace-format
+msgid "Gap ({currency})"
+msgstr "Abweichung ({currency})"
+
+msgid "Hold"
+msgstr "Halten"
+
+msgid "Holding units could not be verified against dated split and balance evidence."
+msgstr "Anhand der vorliegenden Bestands- und Splitdaten lässt sich die Stückzahl nicht bestätigen."
+
+msgid "Holdings confirmed (YYYY-MM-DD)"
+msgstr "Bestände bestätigt (JJJJ-MM-TT)"
+
+msgid "If allocated (%)"
+msgstr "Bei Zuteilung (%)"
+
+msgid "Income in units"
+msgstr "Ertrag in Anteilen"
+
+msgid "Incomplete targets"
+msgstr "Unvollständige Zielwerte"
+
+msgid "Instrument whose holding or suggested purchase is shown."
+msgstr "Instrument, dessen Bestand oder vorgeschlagener Kauf angezeigt wird."
+
+msgid "Invalid security identifier."
+msgstr "Ungültige Wertpapierkennung."
+
+msgid "Inventory received"
+msgstr "Bestand eingegangen"
+
+msgid "Inventory removed"
+msgstr "Bestand entnommen"
+
+msgid "Invested"
+msgstr "Investiert"
+
+msgid "Keep funded allocation; overlay in one category"
+msgstr "Kapitalaufteilung beibehalten, zusätzliches Exposure einer Kategorie zuordnen"
+
+msgid "Key metrics"
+msgstr "Kennzahlen"
+
+msgid "Known subtotal"
+msgstr "Bekannte Zwischensumme"
+
+#, python-brace-format, python-format
+msgid "Latest fund holdings {date:%d %b %Y} · No covered interval"
+msgstr "Letzte Fondspositionen vom {date:%d %b %Y} · Kein abgedeckter Zeitraum"
+
+msgid "Leaf shares of total exposure"
+msgstr "Anteile der untersten Kategorien am Gesamtexposure"
+
+#, python-format
+msgid "Legacy target (% of portfolio)"
+msgstr "Bisheriges Ziel (% des Portfolios)"
+
+msgid "Lifetime gain from covered sources"
+msgstr "Gewinn/Verlust seit dem ersten Kauf aus abgedeckten Quellen"
+
+msgid "Listing saved. Existing snapshot prices retained."
+msgstr "Börsennotierung gespeichert. Vorhandene Snapshot-Kurse bleiben erhalten."
+
+msgid "Listing saved. Live pricing enabled."
+msgstr "Börsennotierung gespeichert. Live-Kurse aktiviert."
+
+msgid "Loss on the left · gain on the right"
+msgstr "Verlust links · Gewinn rechts"
+
+msgid "Lower"
+msgstr "Untergrenze"
+
+msgid "Macro tolerance must be between 0 and 100 percentage points."
+msgstr "Die Makro-Toleranz muss zwischen 0 und 100 Prozentpunkten liegen."
+
+msgid "Maximum %"
+msgstr "Höchstanteil (%)"
+
+msgid "Maximum allocations must be finite fractions between zero and one."
+msgstr "Höchstanteile müssen endliche Anteile zwischen null und eins sein."
+
+msgid "Maximum allocations must refer to selected position IDs."
+msgstr "Höchstanteile müssen sich auf ausgewählte Positions-IDs beziehen."
+
+msgid "Maximum trades is smaller than the required purchase count."
+msgstr "Die maximale Anzahl der Trades ist kleiner als die erforderliche Anzahl der Käufe."
+
+msgid "Maximum trades is smaller than the selected position count."
+msgstr "Die maximale Anzahl an Trades ist kleiner als die Anzahl der ausgewählten Positionen."
+
+msgid "Maximum trades must be a positive whole number."
+msgstr "Die maximale Anzahl an Trades muss eine positive ganze Zahl sein."
+
+msgid "Maximum trades must be a whole number between one and the position count."
+msgstr ""
+"Wählen Sie als Höchstzahl an Transaktionen eine ganze Zahl zwischen eins und der Anzahl der "
+"Positionen."
+
+msgid "Maximum trades must be a whole number between zero and the position count."
+msgstr ""
+"Wählen Sie als Höchstzahl an Transaktionen eine ganze Zahl zwischen null und der Anzahl der "
+"Positionen."
+
+msgid "Maximum trades must be between one and the number of positions."
+msgstr "Die maximale Anzahl der Trades muss zwischen eins und der Anzahl der Positionen liegen."
+
+msgid "Maximum trades must be positive."
+msgstr "Die maximale Anzahl an Trades muss positiv sein."
+
+#, python-brace-format
+msgid "Minimum purchase preference unavailable. {error}"
+msgstr "Einstellung für Mindestkauf nicht verfügbar. {error}"
+
+msgid "Missing completed equity closes."
+msgstr "Schlusskurse für abgeschlossene Aktienhandelstage fehlen."
+
+msgid "Missing dated quantity history"
+msgstr "Bestandsverlauf mit Stichtagen fehlt"
+
+msgid "Missing historical exchange rates."
+msgstr "Historische Wechselkurse fehlen."
+
+msgid "Missing quote currency or adjusted prices."
+msgstr "Die Kurswährung oder bereinigte Kurse fehlen."
+
+msgid "Monetary valuation"
+msgstr "Geldwert"
+
+msgid "Move positions"
+msgstr "Positionen verschieben"
+
+#, python-brace-format
+msgid "Move positions and child categories before deleting. {error}"
+msgstr "Verschieben Sie vor dem Löschen Positionen und Unterkategorien. {error}"
+
+msgid "Needs a zero opening balance and dated purchases."
+msgstr "Erforderlich sind ein Anfangsbestand von null und Käufe mit Datum."
+
+msgid "Needs comparable trade amounts, FX and closes for every direct trade."
+msgstr ""
+"Für jeden direkten Kauf oder Verkauf werden vergleichbare Handelsbeträge, Wechselkurse und "
+"Schlusskurse benötigt."
+
+msgid "No active position targets"
+msgstr "Keine aktiven Positionsziele"
+
+msgid "No covered interval"
+msgstr "Kein abgedeckter Zeitraum"
+
+#, python-brace-format
+msgid "No eligible purchases · {categories}"
+msgstr "Keine zulässigen Käufe · {categories}"
+
+msgid "No feasible bucket budgets under the selected restrictions."
+msgstr "Unter den gewählten Einschränkungen ist keine zulässige Budgetaufteilung möglich."
+
+msgid "No feasible buy-only plan reaches every category target range."
+msgstr "Kein umsetzbarer Plan nur mit Käufen erreicht die Zielbandbreite jeder Kategorie."
+
+msgid ""
+"No feasible buy: select at least one eligible position allowed by No new positions before "
+"investing new money."
+msgstr ""
+"Kein Kauf möglich: Wählen Sie mindestens eine zulässige Position aus, die mit „Nur vorhandene "
+"Positionen kaufen“ vereinbar ist, bevor Sie neues Geld anlegen."
+
+msgid "No feasible buy: select at least one eligible position allowed by No new positions."
+msgstr ""
+"Kein Kauf möglich: Wählen Sie mindestens eine zulässige Position aus, die mit „Nur vorhandene "
+"Positionen kaufen“ vereinbar ist."
+
+msgid ""
+"No feasible plan under these ranges and position restrictions. Widen the ranges or allow new "
+"positions."
+msgstr ""
+"Kein umsetzbarer Plan mit diesen Bereichen und Positionsbeschränkungen. Erweitern Sie die "
+"Bereiche oder erlauben Sie neue Positionen."
+
+msgid ""
+"No feasible plan under these ranges and restrictions. Try more trades, wider ranges, or allow "
+"new positions."
+msgstr ""
+"Kein umsetzbarer Plan mit diesen Bereichen und Beschränkungen. Versuchen Sie es mit mehr "
+"Transaktionen oder breiteren Bereichen, oder erlauben Sie neue Positionen."
+
+msgid ""
+"No finite buy-only contribution can reach these target ranges with the current restrictions. "
+"Allow sells, new positions, or wider ranges."
+msgstr ""
+"Mit den aktuellen Einschränkungen erreicht keine endliche Einzahlung allein durch Käufe diese "
+"Zielbereiche. Erlauben Sie Verkäufe, neue Positionen oder breitere Bereiche."
+
+msgid "No plan fits the shared trade limit and purchase intent."
+msgstr "Kein Plan erfüllt das gemeinsame Transaktionslimit und die Kaufabsicht."
+
+msgid ""
+"No proven feasible category plan under these restrictions. Review targets, eligible positions "
+"and trade limits."
+msgstr ""
+"Unter diesen Beschränkungen gibt es keinen nachweislich umsetzbaren Kategorieplan. Prüfen Sie "
+"Zielwerte, zulässige Positionen und Trade-Limits."
+
+msgid "No purchases under the remaining budget, minimums and trade limit."
+msgstr "Keine Käufe innerhalb von Restbudget, Mindestbeträgen und Transaktionslimit möglich."
+
+msgid "No qualifying purchase"
+msgstr "Kein geeigneter Kauf"
+
+msgid "No selected source"
+msgstr "Keine Quelle ausgewählt"
+
+msgid "No verified equity listing."
+msgstr "Keine bestätigte Börsennotierung für die Aktie."
+
+msgid "No verified split under these limits. Review the minimums or enter amounts."
+msgstr ""
+"Keine verifizierte Aufteilung innerhalb dieser Grenzen. Prüfen Sie die Mindestbeträge oder "
+"geben Sie Beträge ein."
+
+msgid "Opening Rebalance…"
+msgstr "Rebalancing wird geöffnet…"
+
+msgid "Outside target ranges"
+msgstr "Außerhalb der Zielbereiche"
+
+msgid "Parent"
+msgstr "Übergeordnete Kategorie"
+
+#, python-brace-format
+msgid "Partial period · {dates}"
+msgstr "Teilzeitraum · {dates}"
+
+msgid "Planned category capital"
+msgstr "Geplantes Kategoriekapital"
+
+msgid "Planning amounts and tolerances must be finite and nonnegative."
+msgstr "Planungsbeträge und Toleranzen müssen endlich und nicht negativ sein."
+
+msgid "Portfolio changed while editing. Reopen the editor to review the latest targets."
+msgstr ""
+"Das Portfolio wurde während der Bearbeitung geändert. Öffnen Sie den Editor erneut, um die "
+"aktuellen Ziele zu prüfen."
+
+msgid "Portfolio currency updated. Monetary planning inputs and previous plans have been cleared."
+msgstr "Portfoliowährung aktualisiert. Betragsangaben der Planung und frühere Pläne wurden gelöscht."
+
+msgid "Portfolio inputs changed. Reopen the split to review the updated plan."
+msgstr ""
+"Die Portfoliodaten wurden geändert. Öffnen Sie die Aufteilung erneut, um den aktualisierten "
+"Plan zu prüfen."
+
+msgid "Portfolio routing needs complete nonnegative valuations."
+msgstr "Die Verteilung im Portfolio erfordert vollständige, nicht negative Bewertungen."
+
+msgid ""
+"Portfolio routing needs complete reporting-currency valuations. A sleeve-local calculation may "
+"still be available."
+msgstr ""
+"Die Verteilung im Portfolio erfordert vollständige Bewertungen in der Berichtswährung. Eine "
+"Berechnung innerhalb des Teilportfolios ist möglicherweise weiterhin verfügbar."
+
+#, python-brace-format
+msgid ""
+"Position targets cannot exceed 100% with an untargeted cash balance (currently {total:.2f}%). "
+"Targets are not automatically normalized."
+msgstr ""
+"Bei einem Barbestand ohne Zielwert dürfen die Positionsziele 100 % nicht überschreiten (aktuell"
+" {total:.2f} %). Ziele werden nicht automatisch normalisiert."
+
+#, python-brace-format
+msgid ""
+"Position targets must total 100% (currently {total:.2f}%). Targets are not automatically "
+"normalized."
+msgstr ""
+"Die Positionsziele müssen in Summe 100 % ergeben (aktuell {total:.2f} %). Ziele werden nicht "
+"automatisch normalisiert."
+
+msgid "Position value before the suggested contribution."
+msgstr "Positionswert vor der vorgeschlagenen Einzahlung."
+
+msgid "Positions changed. Reload before saving categories."
+msgstr "Die Positionen wurden geändert. Laden Sie neu, bevor Sie Kategorien speichern."
+
+msgid "Proposed"
+msgstr "Vorgeschlagen"
+
+msgid "Purchase cost, FX or purchase-date weight is missing."
+msgstr "Anschaffungskosten, Wechselkurs oder Gewichtung am Kauftag fehlen."
+
+msgid "Purchase saved."
+msgstr "Kauf gespeichert."
+
+msgid "RMS target gap (pp)"
+msgstr "RMS-Zielabweichung (PP)"
+
+msgid ""
+"Read-only estimate using fractional quantities. Excludes fees, taxes, spreads and lot-size "
+"rules."
+msgstr ""
+"Schätzung nur zur Ansicht, berechnet mit Bruchstücken. Gebühren, Steuern, Spreads und "
+"Mindeststückelungen sind nicht berücksichtigt."
+
+msgid "Remaining acquisition cost"
+msgstr "Verbleibende Anschaffungskosten"
+
+#, python-brace-format
+msgid "Remove selected ({count})"
+msgstr "Ausgewählte entfernen ({count})"
+
+msgid "Replacement balances saved."
+msgstr "Ersatzsalden gespeichert."
+
+msgid "Reserved"
+msgstr "Reserviert"
+
+msgid "Retained purchases must be eligible contributions in whole cents."
+msgstr "Beibehaltene Käufe müssen zulässige Anlagebeträge in ganzen Cent sein."
+
+msgid "Return on covered purchase cost"
+msgstr "Rendite bezogen auf die Anschaffungskosten der abgedeckten Quellen"
+
+msgid "Return on purchase cost"
+msgstr "Rendite bezogen auf die Anschaffungskosten"
+
+msgid "Review purchase caps and category minimums"
+msgstr "Kaufobergrenzen und Kategorie-Mindestwerte prüfen"
+
+msgid "Review the limits for these categories."
+msgstr "Prüfen Sie die Grenzen für diese Kategorien."
+
+msgid ""
+"Review the mixed allocation split under Rebalance → Targets → Exposure targets → Configure "
+"exposure targets."
+msgstr ""
+"Prüfen Sie die gemischte Allokationsaufteilung unter Rebalancing → Ziele → Exposure-Ziele → "
+"Exposure-Ziele konfigurieren."
+
+msgid "Review the saved exposure policy under Rebalance → Targets."
+msgstr "Prüfen Sie die gespeicherte Exposure-Richtlinie unter Rebalancing → Ziele."
+
+msgid "Reviewed transactions applied."
+msgstr "Geprüfte Transaktionen übernommen."
+
+msgid "Save the changed category assignments to holdings."
+msgstr "Geänderte Kategoriezuweisungen in den Beständen speichern."
+
+msgid "Saved"
+msgstr "Gespeichert"
+
+msgid "Saved ETF holdings start after the first purchase."
+msgstr "Die gespeicherten ETF-Zusammensetzungen beginnen erst nach dem ersten Kauf."
+
+msgid "Saved priorities"
+msgstr "Gespeicherte Prioritäten"
+
+msgid "Saved targets"
+msgstr "Gespeicherte Ziele"
+
+msgid "Saved; not applied"
+msgstr "Gespeichert; nicht angewendet"
+
+msgid "Second category starts sharing"
+msgstr "Ab hier Aufteilung mit zweiter Kategorie"
+
+msgid "Select a flexible capital category to review its member targets."
+msgstr "Wählen Sie eine Kategorie mit flexiblem Kapital, um die Ziele ihrer Positionen zu prüfen."
+
+msgid "Select all transactions"
+msgstr "Alle Transaktionen auswählen"
+
+msgid "Select at least one eligible source position."
+msgstr "Wählen Sie mindestens eine zulässige Quellposition aus."
+
+msgid "Select positions to assign."
+msgstr "Wählen Sie Positionen zum Zuweisen aus."
+
+#, python-brace-format
+msgid "Select {name}"
+msgstr "{name} auswählen"
+
+msgid "Selected positions changed; select them again."
+msgstr "Die ausgewählten Positionen haben sich geändert; wählen Sie sie erneut aus."
+
+msgid "Selected purchase positions changed. Review the selection."
+msgstr "Die ausgewählten Kaufpositionen haben sich geändert. Prüfen Sie die Auswahl."
+
+msgid "Selecting eligible positions requires unique position IDs."
+msgstr "Die Auswahl zulässiger Positionen erfordert eindeutige Positions-IDs."
+
+msgid "Sell"
+msgstr "Verkauf"
+
+#, python-brace-format
+msgid "Sell priority fallback · {category}"
+msgstr "Ersatzregel für die Verkaufspriorität · {category}"
+
+msgid ""
+"Set a target for each category and directly held investment in this group. Together they must "
+"total 100%."
+msgstr ""
+"Legen Sie für jede Kategorie und jede direkt gehaltene Anlage in dieser Gruppe ein Ziel fest. "
+"Zusammen müssen sie 100 % ergeben."
+
+msgid ""
+"Set a target for each category and directly held investment in this group. With an untargeted "
+"cash balance, these targets can total up to 100%."
+msgstr ""
+"Legen Sie für jede Kategorie und jede direkt gehaltene Anlage in dieser Gruppe ein Ziel fest. "
+"Bei einem Barbestand ohne Ziel können diese Ziele zusammen bis zu 100 % ergeben."
+
+msgid "Set a target for each category. Together they must total 100%."
+msgstr "Legen Sie für jede Kategorie einen Zielwert fest. Zusammen müssen sie 100% ergeben."
+
+msgid "Set a target for every held investment, including an explicit 0% where appropriate."
+msgstr "Legen Sie für jede gehaltene Anlage ein Ziel fest, gegebenenfalls auch ausdrücklich 0 %."
+
+msgid "Set targets"
+msgstr "Zielwerte festlegen"
+
+msgid ""
+"Set targets for every position before redistributing empty-position targets; missing targets "
+"are unknown."
+msgstr ""
+"Legen Sie für jede Position einen Zielwert fest, bevor Sie die Zielwerte leerer Positionen "
+"umverteilen; fehlende Zielwerte gelten als unbekannt."
+
+#, python-brace-format
+msgid "Set the complete buy priority for {category} before calculating these trades."
+msgstr ""
+"Legen Sie die vollständige Kaufpriorität für {category} fest, bevor diese Transaktionen "
+"berechnet werden."
+
+#, python-brace-format
+msgid "Set the complete sell priority for {category} before calculating these trades."
+msgstr ""
+"Legen Sie die vollständige Verkaufspriorität für {category} fest, bevor diese Transaktionen "
+"berechnet werden."
+
+msgid ""
+"Set the zero-budget branch under Rebalance → Targets → Exposure targets → Configure exposure "
+"targets → Edit whole-portfolio leaf shares."
+msgstr ""
+"Legen Sie den Zweig mit Nullbudget fest: Rebalancing → Ziele → Exposure-Ziele → Exposure-Ziele "
+"einrichten → Endkategorien als Anteile am Gesamtportfolio bearbeiten."
+
+msgid "Share quantities must be finite and nonnegative."
+msgstr "Stückzahlen müssen endlich und nicht negativ sein."
+
+msgid "Share split"
+msgstr "Aktiensplit"
+
+msgid "Skip and redistribute"
+msgstr "Überspringen und neu verteilen"
+
+msgid "Skip purchase"
+msgstr "Kauf überspringen"
+
+msgid "Skipped"
+msgstr "Übersprungen"
+
+msgid "Smallest suggested purchase. Remembered for this portfolio and currency."
+msgstr "Kleinster vorgeschlagener Kauf. Wird für dieses Portfolio und diese Währung gespeichert."
+
+msgid "Starting balance"
+msgstr "Anfangsbestand"
+
+msgid "Suggest purchases"
+msgstr "Käufe vorschlagen"
+
+msgid "Target if funded alone"
+msgstr "Ziel bei alleiniger Einzahlung"
+
+msgid "Targets must be finite fractions between zero and one."
+msgstr "Zielwerte müssen endliche Anteile zwischen null und eins sein."
+
+msgid "Targets must total 100% before saving."
+msgstr "Die Ziele müssen vor dem Speichern zusammen 100 % ergeben."
+
+msgid "Targets saved."
+msgstr "Ziele gespeichert."
+
+msgid "The available budget cannot cover the required minimum amounts."
+msgstr "Das verfügbare Budget reicht für die erforderlichen Mindestbeträge nicht aus."
+
+msgid "The capped plan failed its purchase constraints; no plan is shown."
+msgstr "Der Plan mit Obergrenzen hat seine Kaufbedingungen nicht erfüllt; es wird kein Plan angezeigt."
+
+msgid "The category changed. Reopen the editor."
+msgstr "Die Kategorie hat sich geändert. Öffnen Sie den Editor erneut."
+
+msgid "The contribution or trade limit cannot cover every required purchase."
+msgstr "Die Einzahlung oder das Trade-Limit reicht nicht für alle erforderlichen Käufe aus."
+
+msgid "The funded purchase comparison reached its time limit. Distribute one branch first."
+msgstr ""
+"Der Vergleich der finanzierten Käufe hat das Zeitlimit erreicht. Verteilen Sie zunächst einen "
+"Zweig."
+
+#, python-brace-format
+msgid "The funding account is short by {amount:,.2f} in the reporting currency."
+msgstr "Dem Finanzierungskonto fehlen {amount:,.2f} in der Berichtswährung."
+
+msgid "The interactive calculator supports up to 100 position rows."
+msgstr "Der interaktive Rechner unterstützt bis zu 100 Positionszeilen."
+
+msgid ""
+"The optimization did not prove an optimum within its time limit. No minimum claim or trade plan"
+" is shown."
+msgstr ""
+"Die Optimierung konnte innerhalb ihres Zeitlimits kein Optimum nachweisen. Es werden weder eine"
+" Aussage zum Minimum noch ein Handelsplan angezeigt."
+
+msgid "The saved policy targets equity only. Review it under Rebalance → Targets → Exposure targets."
+msgstr ""
+"Die gespeicherte Richtlinie enthält nur Ziele für Aktien. Prüfen Sie sie unter Rebalancing → "
+"Ziele → Exposure-Ziele."
+
+msgid ""
+"The selected eligible targets are all zero. Set positive targets or choose Rebalance selected "
+"positions."
+msgstr ""
+"Alle ausgewählten zulässigen Zielwerte sind null. Legen Sie positive Zielwerte fest oder wählen"
+" Sie „Ausgewählte Positionen umschichten“."
+
+msgid "The selected funding account has a negative balance."
+msgstr "Das ausgewählte Finanzierungskonto weist einen negativen Kontostand auf."
+
+msgid "The solver changed a position outside the eligible selection; no plan is shown."
+msgstr ""
+"Der Solver hat eine Position außerhalb der zulässigen Auswahl verändert; es wird kein Plan "
+"angezeigt."
+
+msgid "The solver could not prove the minimum new-money amount."
+msgstr "Der Solver konnte den Mindestbetrag an neuem Geld nicht nachweisen."
+
+msgid "The solver could not verify a plan inside every target range."
+msgstr "Der Solver konnte keinen Plan verifizieren, der alle Zielbereiche einhält."
+
+msgid "The solver result exceeded the trade limit; no plan is shown."
+msgstr "Das Ergebnis des Solvers überschreitet das Transaktionslimit; es wird kein Plan angezeigt."
+
+msgid "The solver result failed the portfolio constraints; no plan is shown."
+msgstr "Das Ergebnis des Solvers verletzt die Portfoliobedingungen; es wird kein Plan angezeigt."
+
+msgid "The split calculation reached its time limit. Enter amounts or simplify the limits."
+msgstr ""
+"Die Berechnung der Aufteilung hat ihr Zeitlimit erreicht. Geben Sie Beträge ein oder "
+"vereinfachen Sie die Grenzen."
+
+msgid "The split exceeds its budget or contains an unknown destination."
+msgstr "Die Aufteilung überschreitet ihr Budget oder enthält ein unbekanntes Ziel."
+
+msgid "The split would spend cash set aside for this contribution. Undo the skip or reset the plan."
+msgstr ""
+"Die Aufteilung würde für diese Einzahlung zurückgestellte Barmittel ausgeben. Machen Sie das "
+"Überspringen rückgängig oder setzen Sie den Plan zurück."
+
+msgid "The target rows changed. Reopen the editor."
+msgstr "Die Zielzeilen haben sich geändert. Öffnen Sie den Editor erneut."
+
+msgid "There are no targets to edit in this category."
+msgstr "In dieser Kategorie gibt es keine Ziele zum Bearbeiten."
+
+msgid "These positions are already in this category."
+msgstr "Diese Positionen gehören bereits zu dieser Kategorie."
+
+msgid ""
+"This amount is too small to give every positive-weight recipient at least 0.01. Increase the "
+"amount or choose fewer positions."
+msgstr ""
+"Dieser Betrag ist zu klein, um jedem Empfänger mit positivem Gewicht mindestens 0,01 "
+"zuzuteilen. Erhöhen Sie den Betrag oder wählen Sie weniger Positionen aus."
+
+msgid "This category contains a required purchase. Change the purchase rules to skip it."
+msgstr ""
+"Diese Kategorie enthält einen erforderlichen Kauf. Ändern Sie die Kaufregeln, um die Kategorie "
+"zu überspringen."
+
+msgid ""
+"This category includes separately managed positions. Review their source under Rebalance → "
+"Targets."
+msgstr ""
+"Diese Kategorie enthält separat verwaltete Positionen. Prüfen Sie deren Quelle unter "
+"Rebalancing → Ziele."
+
+msgid "This mode needs positive portfolio value and nonnegative new money."
+msgstr ""
+"Dieser Modus erfordert einen positiven Portfoliowert und einen nicht negativen Betrag an neuem "
+"Geld."
+
+#, python-brace-format
+msgid ""
+"This plan needs at least {required:,.2f} at the chosen minimum purchase. Add {extra:,.2f}, "
+"lower the minimum purchase, or select fewer positions."
+msgstr ""
+"Dieser Plan erfordert beim gewählten Mindestkauf mindestens {required:,.2f}. Erhöhen Sie den "
+"Betrag um {extra:,.2f}, senken Sie den Mindestkauf oder wählen Sie weniger Positionen aus."
+
+msgid "This scope needs complete, nonnegative capital valuations."
+msgstr "Dieser Bereich erfordert vollständige, nicht negative Kapitalbewertungen."
+
+msgid "This split exceeds the maximum number of funded categories."
+msgstr "Diese Aufteilung überschreitet die maximale Anzahl finanzierter Kategorien."
+
+msgid "This split exceeds the remaining trade slots."
+msgstr "Diese Aufteilung überschreitet die Anzahl der verbleibenden Trades."
+
+msgid "This target split must total 100% before saving."
+msgstr "Diese Zielaufteilung muss vor dem Speichern zusammen 100% ergeben."
+
+msgid "This view uses a derived allocation. Review its source under Rebalance → Targets."
+msgstr ""
+"Diese Ansicht verwendet eine abgeleitete Allokation. Prüfen Sie deren Quelle unter Rebalancing "
+"→ Ziele."
+
+msgid "Threshold before purchase limits"
+msgstr "Schwelle vor Kauflimits"
+
+msgid "Together they must total 100%."
+msgstr "Zusammen müssen sie 100% ergeben."
+
+msgid "Tolerances must not exceed 100 and minimum purchases must be positive."
+msgstr "Toleranzen dürfen 100 nicht überschreiten und Mindestkäufe müssen positiv sein."
+
+msgid "Too many funded purchase combinations to compare. Distribute one branch first."
+msgstr "Zu viele finanzierte Kaufkombinationen für einen Vergleich. Verteilen Sie zuerst einen Zweig."
+
+msgid "Total contribution"
+msgstr "Gesamteinzahlung"
+
+msgid "Total market (including physical assets and crypto)"
+msgstr "Gesamtmarkt (einschließlich Sachwerten und Kryptowerten)"
+
+msgid "Trade"
+msgstr "Transaktion"
+
+msgid "Trade value"
+msgstr "Handelswert"
+
+msgid "Transfer between holdings"
+msgstr "Übertrag zwischen Positionen"
+
+msgid "Transfer in"
+msgstr "Einlieferung"
+
+msgid "Transfer out"
+msgstr "Auslieferung"
+
+msgid "Transferred inventory interrupts purchase history."
+msgstr "Ein Bestandsübertrag unterbricht die Kaufhistorie."
+
+msgid "Type"
+msgstr "Typ"
+
+msgid "Unallocated"
+msgstr "Nicht zugeteilt"
+
+msgid "Unallocated contribution"
+msgstr "Nicht zugeteilter Anlagebetrag"
+
+msgid "Undated"
+msgstr "Ohne Datum"
+
+msgid "Undo"
+msgstr "Rückgängig"
+
+msgid "Unit change"
+msgstr "Stückzahländerung"
+
+msgid "Unresolved constituents"
+msgstr "Ungeklärte Bestandteile"
+
+msgid "Unresolved event"
+msgstr "Ungeklärtes Ereignis"
+
+msgid "Upper"
+msgstr "Obergrenze"
+
+msgid "Uses category capital targets."
+msgstr "Verwendet die Kapitalziele der Kategorie."
+
+msgid "Valuation saved."
+msgstr "Bewertung gespeichert."
+
+msgid "Weight"
+msgstr "Gewicht"
+
+msgid "Weight minus target in percentage points"
+msgstr "Gewicht minus Ziel in Prozentpunkten"
+
+msgid "Whole portfolio"
+msgstr "Gesamtes Portfolio"
+
+msgid "Whole portfolio uses exposure targets. Individual categories use capital targets."
+msgstr "Das gesamte Portfolio verwendet Exposure-Ziele. Einzelne Kategorien verwenden Kapitalziele."
+
+msgid "Whole-portfolio caps need complete portfolio valuations."
+msgstr "Obergrenzen für das Gesamtportfolio erfordern vollständige Portfoliobewertungen."
+
+msgid "Whole-portfolio leaf shares require a leaf composition policy."
+msgstr "Blattanteile am Gesamtportfolio erfordern eine Richtlinie zur Blattzusammensetzung."
+
+msgid "With an untargeted cash balance, these targets can total up to 100%."
+msgstr "Bei einem Barbestand ohne Ziel können diese Ziele zusammen bis zu 100% ergeben."
+
+msgid "With no invested capital, choose an amount in Allocate new money first."
+msgstr "Ohne investiertes Kapital wählen Sie zuerst unter „Einzahlung verteilen“ einen Betrag."
+
+msgid "Within target ranges"
+msgstr "Innerhalb der Zielbereiche"
+
+msgid "Zero exposure budget. Choose Edit whole-portfolio leaf shares under Configure exposure targets."
+msgstr ""
+"Exposure-Budget von null. Wählen Sie unter Exposure-Ziele konfigurieren die Option Blattanteile"
+" am Gesamtportfolio bearbeiten."
+
+msgid "Zero-share investments may stay blank until you plan to buy them."
+msgstr "Anlagen ohne Bestand können leer bleiben, bis Sie einen Kauf planen."
+
+msgid "account"
+msgstr "Konto"
+
+msgid "allocation"
+msgstr "Allokation"
+
+msgid "category"
+msgstr "Kategorie"
+
+msgid "category minimum"
+msgstr "Kategorieminimum"
+
+msgid "contribution"
+msgstr "Einzahlung"
+
+msgid "minimum purchase"
+msgstr "Mindestkauf"
+
+msgid "name"
+msgstr "Name"
+
+msgid "position"
+msgstr "Position"
+
+msgid "positions"
+msgstr "Positionen"
+
+#, python-brace-format
+msgid "{amount:.2f}"
+msgstr "{amount:.2f}"
+
+#, python-brace-format
+msgid "{category} · Direct investments"
+msgstr "{category} · Direkt zugeordnete Anlagen"
+
+#, python-brace-format
+msgid "{count} required purchases outstanding."
+msgstr "{count} erforderliche Käufe ausstehend."
+
+#, python-brace-format
+msgid "{count} trades · {cash} unallocated"
+msgstr "{count} Transaktionen · {cash} nicht zugeteilt"
+
+#, python-brace-format
+msgid "{count} unassigned position(s) · choose a category"
+msgstr "{count} nicht zugewiesene Position(en) · Kategorie wählen"
+
+#, python-brace-format
+msgid "{date} {transaction} · {quantity:g} units"
+msgstr "{date} {transaction} · {quantity:g} Stück"
+
+#, python-brace-format
+msgid "{details} · Attributed purchase cost {cost}"
+msgstr "{details} · Anteilige Anschaffungskosten {cost}"
+
+#, python-brace-format
+msgid "{exposure} · {multiple:g}× whole-portfolio net equity"
+msgstr "{exposure} · {multiple:g}× Netto Portfoliowert"
+
+#, python-brace-format
+msgid "{gap:.3f} pp"
+msgstr "{gap:.3f} Prozentpunkte"
+
+#, python-brace-format
+msgid "{label} (category {number})"
+msgstr "{label} (Kategorie {number})"
+
+#, python-brace-format
+msgid "{label} (position {number})"
+msgstr "{label} (Position {number})"
+
+#, python-brace-format
+msgid "{name} exceeds its purchase capacity or has an invalid amount."
+msgstr "{name} überschreitet den möglichen Kaufumfang oder hat einen ungültigen Betrag."
+
+#, python-brace-format
+msgid "{name} is skipped. Undo the skip or clear the split to buy it again."
+msgstr ""
+"{name} wird übersprungen. Machen Sie das Überspringen rückgängig oder löschen Sie die "
+"Aufteilung, um den Kauf wieder zuzulassen."
+
+#, python-brace-format
+msgid "{name} requires at least {minimum:,.2f}."
+msgstr "{name} erfordert mindestens {minimum:,.2f}."
+
+#, python-brace-format
+msgid "{name}: no positions · planned capacity"
+msgstr "{name}: keine Positionen · geplante Kapazität"
+
+#, python-brace-format
+msgid "{name}: {total:.2f}% assigned · needs 100%"
+msgstr "{name}: {total:.2f} % zugewiesen · 100 % erforderlich"
+
+#, python-brace-format
+msgid "{name}: {total:.2f}% assigned · {missing} missing targets"
+msgstr "{name}: {total:.2f} % zugewiesen · {missing} ohne Ziel"
+
+#, python-brace-format
+msgid "{rate:+.2%}"
+msgstr "{rate:+.2%}"
+
+#, python-brace-format
+msgid "{rate:+.2%} on {cost} purchased"
+msgstr "{rate:+.2%} bei Anschaffungskosten von {cost}"
+
+#, python-brace-format
+msgid "{share:.0%} of gain"
+msgstr "{share:.0%} des Gewinns"
+
+#, python-brace-format
+msgid "{share:.0%} of loss"
+msgstr "{share:.0%} des Verlusts"
+
+#, python-brace-format, python-format
+msgid "{start:%d %b %Y} – {end:%d %b %Y}"
+msgstr "{start:%d %b %Y} – {end:%d %b %Y}"
+
+#, python-brace-format
+msgid "{total:g}% assigned"
+msgstr "{total:g} % zugewiesen"
+
+#, python-brace-format
+msgid "{total:g}% assigned · needs 100%"
+msgstr "{total:g} % zugewiesen · 100 % erforderlich"
+
+#, python-brace-format
+msgid "{total:g}% assigned · {missing} missing"
+msgstr "{total:g} % zugewiesen · {missing} fehlend"

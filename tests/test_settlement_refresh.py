@@ -25,8 +25,8 @@ def test_watcher_ignores_ticks_starts_retrievals_and_notices_but_defers_new_pric
     import portfolio_app.derivatives.futures_valuation as valuation
     monkeypatch.setattr(valuation, 'utc_now', lambda: clock[0])
     monkeypatch.setattr(ui, 'refresh_allowed', lambda: allowed[0])
-    monkeypatch.setattr(ui.collector, 'schedule', lambda *a, **k: scheduled.append('settlement') or True)
-    monkeypatch.setattr(quotes, 'schedule', lambda *a, **k: scheduled.append('quote') or True)
+    monkeypatch.setattr(ui.collector, 'schedule', lambda *a, **k: scheduled.append(('settlement', k)) or True)
+    monkeypatch.setattr(quotes, 'schedule', lambda *a, **k: scheduled.append(('quote', k)) or True)
     def fragment(**options):
         assert options == {'run_every': 2}
         def decorate(fn):
@@ -35,11 +35,14 @@ def test_watcher_ignores_ticks_starts_retrievals_and_notices_but_defers_new_pric
         return decorate
     monkeypatch.setattr(ui.st, 'fragment', fragment)
     monkeypatch.setattr(ui.st, 'rerun', lambda: reruns.append(True))
-    ui.watch_settlements(tmp_path, journal)
+    state = ledger.replay(journal)
+    ui.watch_settlements(tmp_path, journal, state=state, force=True)
+    assert scheduled == [(service, {'force': True, 'state': state}) for service in ('settlement', 'quote')]
     tick = callbacks[0]
     clock[0] += timedelta(minutes=5)
     tick()
-    assert not reruns and len(scheduled) == 6
+    assert not reruns
+    assert scheduled[2:] == [(service, {'state': state}) for service in ('settlement', 'quote')]
     # A later download time cannot make the same source observation fresh.
     record(replace(observed, observed_at=clock[0].isoformat()), now=clock[0])
     tick(); assert not reruns
@@ -53,6 +56,27 @@ def test_watcher_ignores_ticks_starts_retrievals_and_notices_but_defers_new_pric
     tick(); tick(); assert not reruns
     allowed[0] = True
     tick(); assert reruns == [True]
+
+
+def test_watcher_financial_inputs_reuse_the_validated_account_state(tmp_path, monkeypatch):
+    from portfolio_app.derivatives import futures_valuation
+    from portfolio_app.derivatives.futures_quotes import active_contracts
+    from portfolio_app.derivatives.settlement_collection import tracked_contracts
+
+    _, journal, _ = setup(tmp_path)
+    state = ledger.replay(journal)
+    active = active_contracts(journal, NOW)
+    tracked = tracked_contracts(journal, NOW.date(), include_today=True)
+    signature = ui.valuation_signature(tmp_path, journal, now=NOW)
+
+    def unexpected_replay(*args, **kwargs):
+        pytest.fail('A validated account state was already supplied')
+
+    monkeypatch.setattr(ledger, 'replay', unexpected_replay)
+    monkeypatch.setattr(futures_valuation, 'replay', unexpected_replay)
+    assert active_contracts(journal, NOW, state=state) == active
+    assert tracked_contracts(journal, NOW.date(), include_today=True, state=state) == tracked
+    assert ui.valuation_signature(tmp_path, journal, now=NOW, state=state) == signature
 
 
 def test_journal_changes_refresh_even_without_new_quote(tmp_path, monkeypatch):

@@ -63,10 +63,9 @@ def test_fund_components_reused_until_constituent_evidence_changes(multi_fund_wo
 
 
 @pytest.mark.parametrize('language', ['en', 'de'])
-def test_scope_before_first_assignment_keeps_holdings_file_intact(multi_fund_workspace, monkeypatch, language):
+def test_scope_before_first_assignment_keeps_holdings_file_intact(multi_fund_workspace, language):
     from portfolio_app.localization import catalog, save_choice
 
-    monkeypatch.setenv('PORTFOLIO_LOCALIZATION_REVIEW', '1')
     save_choice('language', language)
     directory = multi_fund_workspace
     holdings = directory / 'holdings.csv'

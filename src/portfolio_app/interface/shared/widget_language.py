@@ -2,7 +2,7 @@
 import streamlit as st
 
 from portfolio_app.interface.shared.language import preferences, tr
-from portfolio_app.localization import review_enabled
+from portfolio_app.localization import window_control_labels
 
 
 # Limit replacements to framework-owned controls. In particular, never walk an
@@ -12,7 +12,7 @@ export default function({data, parentElement}) {
   parentElement.restoreLanguage?.();
   const originalLang = document.documentElement.lang;
   document.documentElement.lang = data.language;
-  if (window.parent !== window) window.parent.postMessage({portfolioLanguage:data.language}, location.origin);
+  if (window.parent !== window) window.parent.postMessage({portfolioLanguage:data.language, windowLabels:data.windowLabels}, location.origin);
   const changes = new Map();
   const labels = data.labels;
   const selectors = {
@@ -110,12 +110,11 @@ export default function({data, parentElement}) {
 
 
 def configure_widget_language():
-    if not review_enabled():
-        return
     messages = ('Increment', 'Decrement', 'Close', 'Upload', 'Upload directories',
                 'Help for {label}', '{size} per file')
     grid_labels = ('Show/hide columns', 'Download as CSV', 'Search', 'Fullscreen', 'Close fullscreen')
     bridge = st.components.v2.component('portfolio_widget_language', js=SCRIPT)
     bridge(key='widget_language', data={'language': preferences().language,
+                                       'windowLabels': window_control_labels(preferences().language),
                                        'labels': {message: tr(message) for message in messages},
                                        'gridLabels': {message: tr(message) for message in grid_labels}})

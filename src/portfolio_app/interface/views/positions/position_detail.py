@@ -54,33 +54,31 @@ def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edi
     views = ['History', 'Key metrics', 'Transactions', 'Details']
     if st.session_state.get(view_key) == 'Price history':
         st.session_state[view_key] = 'History'
-    view = st.segmented_control(tr('Position detail view'), views,
+    view = st.segmented_control(tr('Position detail view'), views, format_func=option_labels(),
         default='History', required=True, key=view_key, label_visibility='collapsed') or views[0]
     from portfolio_app.performance.position_summary import render_position_summary
     view_guard = partial(_position_view_guard, row.position_id, checked_journal=checked_journal)
     headline_repairs = render_position_summary(row, data_dir, journal, has_history=has_history, demo=demo, input_revisions=input_revisions,
                             is_active=view_guard(include_view=False))
-    active_class = 'position_active_'+view.replace(' ', '_')
-    # Native selection changes in the browser before Python finishes its rerun.
-    # Hide the outgoing view at that point, including nested fragments which
-    # Streamlit does not always mark stale during a parent-dialog rerun.
+    # The browser changes the radio before Python switches views. Remove the
+    # outgoing panel from layout and hit testing as soon as the user selects
+    # another view. Incoming controls can appear as soon as they are rendered.
+    panels = {name: 'position_active_'+name.replace(' ', '_') for name in views}
     rules = []
-    for index, name in enumerate(views, 1):
-        selector = (f'[role="dialog"]:has([aria-label="Position detail view"] [role="radio"]:nth-of-type({index})[aria-checked="true"]) '
-                    f'.st-key-position_view_body:not(:has([data-position-view-ready="{name}"]))')
-        # Streamlit explicitly restores visibility on some element wrappers;
-        # hide descendants too while the incoming view is still being built.
-        rules.append(selector+', '+selector+' * {visibility:hidden!important;}')
+    for index, panel in enumerate(panels.values(), 1):
+        selected = f'[class*="st-key-position_edit_detail_view_"] [role="radio"]:nth-of-type({index})[aria-checked="true"]'
+        rules.append(f'[role="dialog"]:has({selected}) .st-key-position_view_body '
+                     f'[class*="st-key-position_active_"]:not(.st-key-{panel}) {{display:none!important;}}')
     st.html('<style>'+''.join(rules)+'</style>')
-    # Clear the old subtree before slow work, keeping the dialog/selector stable.
-    # The inner key prevents outgoing controls being reused for another view.
     with st.container(key='position_view_body'):
-        body = st.empty()
-        with body.container():
-            with st.container(key=active_class):
-                _render_position_view(view, row, data_dir, journal, has_history, demo=demo, allocation=allocation, funds=funds,
-                                      input_revisions=input_revisions, view_guard=view_guard, headline_repairs=headline_repairs)
-                st.html(f'<span hidden data-position-view-ready="{view}"></span>')
+        # Streamlit addresses nested chart fragments by their position. Give
+        # each view its own slot so a late chart update cannot replace the list.
+        for name, panel in panels.items():
+            with st.container(key=panel):
+                if view == name:
+                    _render_position_view(view, row, data_dir, journal, has_history, demo=demo, allocation=allocation, funds=funds,
+                                          input_revisions=input_revisions, view_guard=view_guard, headline_repairs=headline_repairs)
+                    st.html(f'<span hidden data-position-view-ready="{view}"></span>')
     # Header actions replace this dialog. Mount them after its body so a fast
     # click cannot interrupt the first render while it is still emitting rows.
     with actions:
@@ -261,11 +259,11 @@ def _render_history_view(row, data_dir, journal, has_history, *, demo, allocatio
     # fragment, while keeping the selector and outer dialog in place.
     rules = []
     for index, name in enumerate(['Holdings', 'Price'], 1):
-        selector = (f'[role="dialog"]:has([aria-label="History type"] [role="radio"]:nth-of-type({index})[aria-checked="true"]) '
+        selector = (f'[role="dialog"]:has([class*="st-key-position_edit_history_mode_"] [role="radio"]:nth-of-type({index})[aria-checked="true"]) '
                     f'.st-key-position_history_body:not(:has([data-position-history-ready="{name}"]))')
         rules.append(selector+', '+selector+' * {visibility:hidden!important;}')
         other = 'Price' if name == 'Holdings' else 'Holdings'
-        rules.append(f'[role="dialog"]:has([aria-label="History type"] [role="radio"]:nth-of-type({index})[aria-checked="true"]) '
+        rules.append(f'[role="dialog"]:has([class*="st-key-position_edit_history_mode_"] [role="radio"]:nth-of-type({index})[aria-checked="true"]) '
                      f'.st-key-position_history_{other} {{display:none!important;}}')
     st.html('<style>'+''.join(rules)+'</style>')
     with st.container(key='position_history_body'):

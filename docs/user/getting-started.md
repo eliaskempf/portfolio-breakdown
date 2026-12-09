@@ -5,6 +5,10 @@ and preview a contribution. The app tour also walks through Monitoring.
 Afterwards, switch to your own workspace, save a holding and make a backup. If you have not installed
 the app, start with [Install and run](install.md#install).
 
+## Language and regional formats
+
+A fresh installation opens in English. Choose **Deutsch** in the welcome dialog or under **App menu → Preferences → Language**. You can keep your current number and date formats or switch to German formats. The app remembers both choices across restarts and uses them for every portfolio on this computer.
+
 ## Explore a temporary demo {#demo}
 
 Launch the installed app from your shortcut and choose **Explore demo** in the
@@ -96,15 +100,13 @@ empty portfolio. See [Positions and buy-ins](positions.md#positions).
 1. Open **Rebalance → Targets**. Inspect category targets relative to their
    parent and position targets relative to their own category. Complete sibling
    targets must total 100%; blank means unknown.
-2. Return to **Plan**. Keep **Portfolio contribution**, enter **500** in
+2. Return to **Plan**. Keep **Invest in → Whole portfolio**, enter **500** in
    **Contribution**, then choose **Calculate plan**. Amounts use the portfolio
    currency. The demo already has the targets needed for this exercise.
-3. Read **Suggested trades**, **Portfolio impact**, and **Plan details**.
-   The plan proposes purchases; it neither places orders nor saves new holdings.
-   Purchase restrictions can leave money unallocated.
-4. To explore the three rebalancing modes, choose **Within a category**, then a
-   **Planning category**. This reveals **Rebalancing mode**. Portfolio contribution
-   has its own options and does not offer that mode selector.
+3. Expand a funded category in **Contribution breakdown** to inspect proposed
+   purchases. Open **View impact** to compare weights and gaps.
+4. Choose a category under **Invest in** to direct the full contribution there.
+   **Rebalance holdings** offers fewest-trades and minimum-new-money planning.
 
 For your own portfolio, missing targets or valuations can block a plan.
 [Rebalance](rebalance.md#planning) explains tolerances, minimum purchases and caps.

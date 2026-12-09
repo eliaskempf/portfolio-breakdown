@@ -29,6 +29,21 @@ class DataError(ValueError):
     """An editable input file is invalid."""
 
 
+def fixed_cash(positions):
+    """Named account balances stay fixed in capital plans, including cash in transit."""
+    if 'fixed_cash' in positions:
+        return positions.fixed_cash.eq(True)
+    return pd.Series(False, index=positions.index)
+
+
+def empty_investments(positions):
+    """Zero-unit investments with no capital, excluding named cash balances."""
+    empty = positions.shares.eq(0) & ~fixed_cash(positions)
+    if 'current_value_reporting' in positions:
+        empty &= positions.current_value_reporting.eq(0)
+    return empty.fillna(False)
+
+
 def load_holdings(path: Path) -> pd.DataFrame:
     try:
         return parse_holdings(path.read_text(encoding="utf-8-sig"))

@@ -9,7 +9,7 @@ from portfolio_app.exposure.exposure_targets import load_exposure_targets, save_
 from portfolio_app.exposure.mixed_exposure_targets import validate_source_membership
 from portfolio_app.portfolio.allocation import load_allocation, migration_preview
 from portfolio_app.portfolio.category_commands import publish_category_edit
-from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.portfolio.holdings import DataError, empty_investments
 from portfolio_app.portfolio.positions import read_snapshot
 from portfolio_app.portfolio.strategic import category_labels
 from portfolio_app.workspace.storage import revision
@@ -46,7 +46,24 @@ def target_holdings(holdings):
     return holdings.assign(**missing) if missing else holdings
 
 
+def participating_targets(rows, holdings):
+    """Keep zero-unit rows editable for a buyback, but accept blanks on those rows."""
+    empty_ids = holdings.loc[empty_investments(holdings), 'position_id']
+    optional = rows.kind.eq('position') & rows.identity.isin(empty_ids) & rows.Target.isna()
+    return rows.loc[~optional, 'Target']
+
+
+def _position_targets(holdings):
+    rows = holdings[['position_id','name','account','target_allocation']].rename(
+        columns={'position_id':'identity','name':'Investment','account':'Account','target_allocation':'Target'}).copy()
+    rows['Target'] *= 100
+    rows['kind'] = 'position'
+    return rows
+
+
 def capital_target_rows(config, scope, holdings):
+    if not scope and not config.buckets:
+        return _position_targets(holdings).to_dict('records')
     rows = [dict(identity=b.id, kind='category', Investment=b.name, Account='',
                  Target=100*b.target if b.target is not None else float('nan')) for b in config.children(scope)]
     if scope:
@@ -64,16 +81,16 @@ def prepare_target_edit(directory, config, scope, *, market=False, exposure_resu
         snapshot = read_snapshot(directory/'holdings.csv')
         holdings = target_holdings(snapshot.holdings)
         current = load_allocation(directory/'allocation.yaml', holdings)
-        if current is None and (config is None or config == migration_preview(holdings)[0]):
+        legacy_view = current is None and (config is None or config == migration_preview(holdings)[0])
+        empty_hierarchy = current is not None and not current.buckets and current == config and not scope
+        if legacy_view or empty_hierarchy:
+            saved = None
             if market and stamps['exposure-targets.json'] is not None:
                 saved, _ = load_exposure_targets(directory, config, validate=False)
-                if saved is not None:
+                if saved is not None and legacy_view:
                     raise DataError('Review the saved exposure policy under Rebalance → Targets.')
-            rows = holdings[['position_id','name','account','target_allocation']].rename(
-                columns={'position_id':'identity','name':'Investment','account':'Account','target_allocation':'Target'}).copy()
-            rows['Target'] *= 100
-            rows['kind'] = 'position'
-            return TargetEdit(directory,None,'','Portfolio',scope,False,None,stamps,rows,holdings)
+            if saved is None:
+                return TargetEdit(directory,None,'','Portfolio',scope,False,None,stamps,_position_targets(holdings),holdings)
         if current != config:
             raise DataError('This view uses a derived allocation. Review its source under Rebalance → Targets.')
         if scope == 'unassigned':
@@ -146,9 +163,11 @@ def save_target_edit(draft, edited, *, multiple=None, allow_partial=False):
         values = pd.to_numeric(edited.Target,errors='coerce')
         missing = values.isna()
         invalid = (edited.Target.notna() & missing).any() or not values.dropna().between(0,100).all()
-        if invalid or (missing.any() and not allow_partial):
-            raise DataError('Enter a target from 0% to 100% for every row.')
-        if not allow_partial and not math.isclose(float(values.sum()),100.,abs_tol=1e-7):
+        participating = participating_targets(edited, draft.holdings) if draft.policy is None else values
+        if invalid or (participating.isna().any() and not allow_partial):
+            raise DataError('Enter a target from 0% to 100% for each participating row.')
+        requires_total = not participating.empty or draft.switch_to_members
+        if not allow_partial and requires_total and not math.isclose(float(values.sum()),100.,abs_tol=1e-7):
             raise DataError('Targets must total 100% before saving.')
     elif not draft.edits_multiple:
         raise DataError('There are no targets to edit in this category.')

@@ -66,7 +66,7 @@ STEPS = (
         ('.st-key-tour_position_targets',), 'Targets', target_scope='equity'),
     TourStep('Rebalance', 'Plan how to invest new money',
         'Choose a planning scope and contribution, then Calculate plan. Options control eligible positions and purchase rules. This demo uses a €500 contribution.',
-        (':is(.st-key-rebalance_tabs, .st-key-rebalance_tabs_localized) [role="tablist"]', '.st-key-planning_scope', '.st-key-planning_amount', '.st-key-planning_calculate'), 'Plan'),
+        (':is(.st-key-rebalance_tabs, .st-key-rebalance_tabs_localized) [role="tablist"]', '.st-key-planning_destination', '.st-key-planning_amount', '.st-key-planning_calculate'), 'Plan'),
     TourStep('Rebalance', 'Review the proposed changes',
         'The plan shows suggested purchases and their allocation impact. It does not place trades or change your holdings.',
         ('.st-key-tour_plan_results',), 'Plan', calculate_plan=True),

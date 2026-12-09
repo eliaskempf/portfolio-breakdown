@@ -169,16 +169,24 @@ def test_failed_statement_offers_local_masked_report_without_saving(transaction_
 
 def test_fee_free_purchase_needs_no_manual_confirmation(transaction_page):
     from consors_audit_fixtures import COMPANY_FOOTER, with_margin_reference
+    from playwright.sync_api import expect
     page, root = transaction_page
     dialog = page.get_by_role('dialog')
     dialog.get_by_role('radio', name='Transactions', exact=True).click(); settle(page)
     dialog.get_by_role('button', name='Import PDFs', exact=True).click(); settle(page)
-    source = root/'invented-savings-plan.pdf'
+    source = root/'synthetic-monthly-savings-plan-statement-000000123.pdf'
     source.write_bytes(with_margin_reference(statement(fees=False, price='50,000001', extra=(
         'Bestand zugunsten Wertpapierrechnung Luxemburg', 'CBL 000123',
         'BIC 00000000', '00000 SYNTHETIC Seite: 2 VON 4',
         'Tel +00 (0) 000 / 11111, Fax +00 (0) 000 / 22222,', COMPANY_FOOTER))))
+    before = load_journal(root)
     dialog.locator('input[type=file]').set_input_files([source]); settle(page)
+    preview = dialog.get_by_test_id('stDataFrame').first
+    expect(preview).to_be_visible()
+    expect(preview.get_by_text('synthetic…000000123.pdf', exact=True)).to_have_count(1)
+    expect(dialog.get_by_test_id('stText').get_by_text(source.name, exact=True)).to_be_visible()
+    expect(dialog.get_by_text('Debit', exact=True)).to_be_visible()
+    assert load_journal(root) == before
     confirm_identity(page, dialog)
     assert dialog.get_by_text('I checked that all fees and taxes are included', exact=True).count() == 0
     dialog.get_by_role('button', name='Save transactions and review', exact=True).click(); settle(page)
@@ -393,7 +401,6 @@ def test_excluding_one_statement_survives_selecting_another_row(transaction_page
     confirm_identity(page,dialog)
     dialog.get_by_text('Include this transaction',exact=True).click();settle(page)
     assert dialog.get_by_role('button',name='Save transactions and review',exact=True).is_enabled()
-    dialog.get_by_text('Show ready statements (1)', exact=True).click();settle(page)
     # Select the ready row, then return to the excluded statement. Selection
     # must not re-include it or change what the save action writes.
     table=dialog.get_by_test_id('stDataFrame').first
@@ -560,7 +567,7 @@ def test_bulk_selection_includes_offscreen_transactions(transaction_page):
     assert not page.get_by_test_id('stException').count()
 
 
-def test_ready_pdfs_hide_by_default_and_checks_remain_visible(transaction_page):
+def test_pdf_preview_shows_all_statements_before_save(transaction_page):
     from consors_audit_fixtures import BUY, LOSS_SALE, SUPPLEMENTARY_DETAILS, text_pdf
     from playwright.sync_api import expect
     page, root = transaction_page
@@ -573,19 +580,17 @@ def test_ready_pdfs_hide_by_default_and_checks_remain_visible(transaction_page):
     dialog.locator('input[type=file]').set_input_files([ready, review]); settle(page)
     confirm_identity(page, dialog)
     table = dialog.locator('[data-testid="stDataFrame"]:visible').first
-    assert table.get_by_text('ready-invented.pdf', exact=True).count() == 0
+    expect(table.get_by_text('ready-invented.pdf', exact=True)).to_have_count(1)
     expect(table.get_by_text('review-invented.pdf', exact=True)).to_have_count(1)
     assert dialog.get_by_test_id('stText').filter(has_text='review-invented.pdf').count() == 1
     save = dialog.get_by_role('button', name='Save transactions and review', exact=True)
     assert save.is_disabled()
     dialog.get_by_role('button', name='Confirm statement charges', exact=True).click(); settle(page)
-    assert dialog.locator('[data-testid="stDataFrame"]:visible').count() == 0
-    assert dialog.get_by_text('All selected statements are ready.', exact=True).count() == 1
-    assert save.is_enabled()
-    dialog.get_by_text('Show ready statements (2)', exact=True).click(); settle(page)
-    table = dialog.locator('[data-testid="stDataFrame"]:visible').first
     expect(table.get_by_text('ready-invented.pdf', exact=True)).to_have_count(1)
     expect(table.get_by_text('review-invented.pdf', exact=True)).to_have_count(1)
+    assert save.is_enabled()
+    dialog.get_by_text('Show ready statements (2)', exact=True).click(); settle(page)
+    assert dialog.get_by_text('All selected statements are ready.', exact=True).count() == 1
     before = load_journal(root)[0]
     save.click(); settle(page)
     saved = load_journal(root)[0].securities[0]

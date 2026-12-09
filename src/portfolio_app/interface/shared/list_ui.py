@@ -34,6 +34,7 @@ class ListColumn:
     neutral_when: str = ''
     secondary_help: str = ''
     secondary_compact: str = ''
+    share_bar: str = ''
     translate_label: bool = False
 
 
@@ -57,6 +58,16 @@ input::placeholder{color:inherit;opacity:.55}.scroll{overflow-x:auto;border:1px 
 table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}th,td{padding:10px 12px;border-bottom:1px solid color-mix(in srgb,currentColor 12%,transparent);white-space:nowrap}
 table.sized{table-layout:fixed}table.sized tr[data-position-id]>td{overflow:hidden;text-overflow:ellipsis}
 th{position:sticky;top:0;background:var(--st-secondary-background-color);font-weight:600;z-index:1}.header-help{position:fixed;inset:auto;margin:0;border:0;white-space:normal;text-align:left;width:min(260px,calc(100vw - 16px));padding:9px 12px;border-radius:5px;background:var(--st-secondary-background-color);color:var(--st-text-color);box-shadow:0 2px 8px #0003;font-size:12px;font-weight:400;pointer-events:none}th button{width:100%;padding:0;border:0;background:transparent;text-align:inherit;font-weight:inherit;cursor:pointer}
+.share-track{display:block;width:min(100%,6rem);height:3px;margin:3px 0 0 auto;background:color-mix(in srgb,currentColor 9%,transparent)}
+.share-fill{display:block;height:100%;background:var(--st-primary-color)}
+.row-actions{width:1%;text-align:right}
+.row-actions .action-strip{display:inline-flex;align-items:center;gap:4px}
+.row-actions button{min-height:32px;min-width:32px;display:inline-grid;place-items:center;font:inherit;padding:3px 6px;white-space:nowrap;border:1px solid color-mix(in srgb,currentColor 22%,transparent);border-radius:var(--st-base-radius,5px);background:var(--st-background-color);color:inherit}
+.row-actions button:hover,.row-actions button:focus-visible{border-color:var(--st-primary-color);color:var(--st-primary-color)}
+.row-actions svg{width:16px;height:16px}
+@media(pointer:coarse){.row-actions button{min-width:44px;min-height:44px}}
+section:has(.row-actions) td{white-space:normal}
+@media(max-width:640px){section:has(.row-actions) :is(td,th){padding:6px 3px}.action-strip:has(>button:nth-of-type(3)){display:grid;grid-template-columns:auto auto}.action-strip:has(>button:nth-of-type(3)) button:last-of-type{grid-column:span 2}}
 section[data-interactive="true"] tbody tr{cursor:pointer}tbody tr:hover,tbody tr:focus{background:var(--st-secondary-background-color)}tbody tr:last-child td{border-bottom:0}
 .pagination{display:flex;gap:10px;align-items:center;padding:10px 12px;font-size:13px}.pagination[hidden]{display:none}
 .pagination button{font:inherit;color:inherit;border:1px solid color-mix(in srgb,currentColor 20%,transparent);border-radius:4px;background:transparent;padding:4px 10px;cursor:pointer}.pagination button:disabled{opacity:.45;cursor:default}
@@ -118,7 +129,7 @@ def _list_captions(tr):
 
 
 JS = """
-export default function({parentElement:root,data,setTriggerValue}) {
+export default function({parentElement:root,data,setTriggerValue,setStateValue}) {
   if (!Array.isArray(data.rows)) {
     const {fields,values,idColumn}=data.rows;
     const rows=JSON.parse(values).map(cells=>{
@@ -137,9 +148,9 @@ export default function({parentElement:root,data,setTriggerValue}) {
   window.addEventListener('resize',hideHints,{signal:tooltipEvents.signal});
   const input=root.querySelector('input'), head=root.querySelector('thead tr'), body=root.querySelector('tbody');
   const section=root.querySelector('section'), viewport=root.querySelector('.scroll'), table=root.querySelector('table');
-  section.dataset.interactive=String(data.interactive);
+  section.dataset.interactive=String(data.interactive && !data.rowActions);
   section.classList.toggle('with-open-action',Boolean(data.openLabel));
-  const hasActions=Boolean(data.editable || data.openLabel || data.previewColumn);
+  const hasActions=Boolean(data.editable || data.openLabel || data.previewColumn || data.rowActions);
   const detailHint=root.querySelector('#exposure-details-hint');
   const captions=data.captions || __ENGLISH_CAPTIONS__;
   const message=(template,values)=>template.replace(/[{]([a-z]+)[}]/g, (_,key)=>String(values[key]));
@@ -157,6 +168,10 @@ export default function({parentElement:root,data,setTriggerValue}) {
   const storageKey='portfolio-list-'+data.context;
   let saved={};try{saved=JSON.parse(sessionStorage.getItem(storageKey)||'{}');}catch{}
   const state=root.listContext===data.context?root.listState:{key:data.defaultSort,direction:-1,query:'',...saved};
+  const defaultGroups=new Set(data.initialExpanded || []);
+  // Keep explicit clicks across rerenders while newly funded branches follow the current plan.
+  state.groupOverrides ??= Object.fromEntries((state.expandedGroups || []).map(id=>[id,true]));
+  delete state.expandedGroups;
   root.listContext=data.context;root.listState=state;input.value=state.query;
   const persist=()=>{try{sessionStorage.setItem(storageKey,JSON.stringify(state));}catch{}};
   const columns=data.columns;
@@ -173,7 +188,11 @@ export default function({parentElement:root,data,setTriggerValue}) {
     if(data.previewColumn)root.awaitingDialogClose=true;
     const host=section.getRootNode().host || section;
     const stale=Boolean(host.closest('[data-stale="true"]'));
-    setTriggerValue('open',{id:row.id,action,revision:data.revision,context:data.context,stale});
+    const event={id:row.id,action,revision:data.revision,context:data.context,stale};
+    // Keep navigation in the next timer snapshot. A second visit to the same
+    // row must also change the selection after Back returns to the statement.
+    if(data.selectRow)setStateValue('open',{...event,selectedAt:performance.timeOrigin+performance.now()});
+    else setTriggerValue('open',event);
   };
   let hintAnchor=null, activeHint=null;
   const placeHint=(button,hint)=>{
@@ -183,9 +202,8 @@ export default function({parentElement:root,data,setTriggerValue}) {
       ?anchor.bottom+6:anchor.top-box.height-6)+'px';
   };
   window.addEventListener('scroll',()=>{
-    // Scrolling a sticky Details button into view can finish after mouseenter or focus.
-    if(activeHint?.matches(':popover-open') &&
-        (hintAnchor?.matches(':focus') || (activeHint===detailHint && hintAnchor?.matches(':hover')))){
+    // Focusing an action can scroll it into view after its hint has opened.
+    if(activeHint?.matches(':popover-open') && hintAnchor?.matches(':hover,:focus')){
       const rect=hintAnchor.getBoundingClientRect();
       if(rect.top<window.innerHeight && rect.bottom>0 && rect.left<window.innerWidth && rect.right>0){
         placeHint(hintAnchor,activeHint);return;
@@ -211,10 +229,17 @@ export default function({parentElement:root,data,setTriggerValue}) {
     button.onclick=()=>open(row);
     return button;
   };
+  const actionPaths={
+    edit:'m4 16-.75 4.75L8 20 20 8l-4-4L4 16Zm9.5-9.5 4 4',
+    skip:'M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18ZM8 12h8',
+    undo:'m8 5-5 5 5 5M3 10h10a5 5 0 0 1 0 10h-2'
+  };
   const groupRows=row=>data.children?.[row.id]||[];
-  const expanded=row=>(state.expandedGroups||[]).includes(row.id);
+  const expanded=row=>Object.hasOwn(state.groupOverrides,row.id)?state.groupOverrides[row.id]:defaultGroups.has(row.id);
   const toggleGroup=row=>{
-    state.expandedGroups=expanded(row)?state.expandedGroups.filter(id=>id!==row.id):[...(state.expandedGroups||[]),row.id];
+    const next=!expanded(row);
+    if(next===defaultGroups.has(row.id))delete state.groupOverrides[row.id];
+    else state.groupOverrides[row.id]=next;
     persist();render();
     body.querySelector('tr[data-position-id="'+CSS.escape(row.id)+'"] [data-group-toggle]')?.focus({preventScroll:true});
   };
@@ -270,6 +295,12 @@ export default function({parentElement:root,data,setTriggerValue}) {
       } else {
         const subtitle=element('span',String(row[column.secondary]));subtitle.className='secondary';td.appendChild(subtitle);
       }
+    }
+    if(column.share_bar && row[column.share_bar]>0){
+      const track=element('span',''),fill=element('span','');
+      track.className='share-track';track.setAttribute('aria-hidden','true');
+      fill.className='share-fill';fill.style.width=Math.min(100,100*row[column.share_bar])+'%';
+      track.append(fill);td.append(track);
     }
     return td;
   };
@@ -427,7 +458,7 @@ export default function({parentElement:root,data,setTriggerValue}) {
     if(hasActions){
       const actions=element('th','');actions.scope='col';actions.setAttribute('aria-label',captions.actions);
       if(data.previewColumn)actions.className='exposure-action-cell';
-      else if(!data.editable)actions.className='open-action-cell';
+      else if(!data.editable && !data.rowActions)actions.className='open-action-cell';
       head.appendChild(actions);
     }
     const pages=data.pageSize?Math.max(1,Math.ceil(rows.length/data.pageSize)):1;
@@ -443,12 +474,12 @@ export default function({parentElement:root,data,setTriggerValue}) {
     }
     for(const row of pageRows){
       const group=groupRows(row).length>0;
-      const tr=document.createElement('tr');tr.tabIndex=(data.interactive && !data.openLabel && !data.previewColumn)||group?0:-1;tr.dataset.positionId=row.id;
+      const tr=document.createElement('tr');tr.tabIndex=(data.interactive && !data.openLabel && !data.previewColumn && !data.rowActions)||group?0:-1;tr.dataset.positionId=row.id;
       tr.dataset.group=String(group);
       const act=()=>{
         if(group)toggleGroup(row);
         else if(data.previewColumn)preview(row);
-        else open(row);
+        else if(!data.rowActions)open(row);
       };
       tr.onclick=event=>{if(!event.target.closest('button,details'))act();};
       tr.onkeydown=event=>{
@@ -501,12 +532,34 @@ export default function({parentElement:root,data,setTriggerValue}) {
           details.setAttribute('aria-describedby',detailHint.id);
           attachHint(details,details,detailHint);td.appendChild(details);
         }
+        if(data.rowActions){
+          td.className='row-actions';
+          const strip=element('div','');strip.className='action-strip';td.append(strip);
+          for(const [action,label] of Object.entries(row.actions || {})){
+            const pathData=actionPaths[action];
+            const button=element('button',pathData?'':label);
+            if(pathData){
+              const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+              icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');
+              const path=document.createElementNS(icon.namespaceURI,'path');
+              path.setAttribute('d',pathData);path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');
+              path.setAttribute('stroke-width','1.75');path.setAttribute('stroke-linejoin','round');path.setAttribute('stroke-linecap','round');
+              icon.append(path);button.append(icon);
+              const hint=element('span',label);
+              hint.className='header-help';hint.setAttribute('popover','manual');hint.setAttribute('aria-hidden','true');
+              attachHint(button,button,hint);strip.append(hint);
+            }
+            button.dataset.rowAction=action;
+            button.type='button';button.setAttribute('aria-label',label+' · '+row[columns[0].key]);
+            button.onclick=()=>open(row,action);strip.append(button);
+          }
+        }
         if(data.openLabel)td.appendChild(openButton(row,data.openLabel));
         if(data.editable){
           const button=element('button','✎');button.type='button';
           button.setAttribute('aria-label',row.editLabel||message(captions.editName,{name:row.name||row.id}));
           button.title=captions.edit;button.onclick=()=>open(row,'edit');td.appendChild(button);
-        }else if(!data.previewColumn)td.className='open-action-cell';
+        }else if(!data.previewColumn && !data.rowActions)td.className='open-action-cell';
         tr.appendChild(td);
       }
       if(data.previewColumn)updateToggle(tr,row);
@@ -529,6 +582,11 @@ export default function({parentElement:root,data,setTriggerValue}) {
     let target=focused;
     if(state.focusAction==='preview')target=focused?.querySelector('[data-preview-toggle]');
     else if(state.focusAction==='disclosure')target=focused?.querySelector('[data-detail-toggle]');
+    else if(data.rowActions && focused && (Object.hasOwn(actionPaths,state.focusAction)||state.focusAction==='targets')){
+      const buttonFor=action=>focused.querySelector('button[data-row-action="'+CSS.escape(action)+'"]');
+      const alternate={skip:'undo',undo:'skip'}[state.focusAction];
+      target=buttonFor(state.focusAction)||(alternate && buttonFor(alternate))||focused;
+    }
     else if((data.openLabel || data.previewColumn) && focused)target=Array.from(focused.querySelectorAll('[data-open-row]')).find(button=>button.getClientRects().length);
     target?.focus({preventScroll:true});
   };
@@ -575,9 +633,9 @@ def packed_frame_rows(table, *, id_column):
     return PackedFrameRows(payload, frozenset(table[id_column]))
 
 
-def render_list(rows, columns, *, key, context, title, on_open=None, open_label=None, editable=False,
+def render_list(rows, columns, *, key, context, title, on_open=None, open_label=None, editable=False, select_row=False,
                 revision=None, max_height=None, search_label=None, search_hint=None, search_fields=(), default_sort=None,
-                preview_column=None, preview_value_column=None, preview_share_column=None, previews=None, details_column=None, page_size=None, children=None):
+                preview_column=None, preview_value_column=None, preview_share_column=None, previews=None, details_column=None, page_size=None, children=None, initial_expanded=(), row_actions=False):
     packed = isinstance(rows, PackedFrameRows)
     client_rows = rows.payload if packed else rows
     revision = revision or sha256(repr((client_rows, children)).encode()).hexdigest()
@@ -592,12 +650,24 @@ def render_list(rows, columns, *, key, context, title, on_open=None, open_label=
         event = st.session_state.get(key, {}).get('open')
         if not event or not on_open:
             return
+        if select_row:
+            # Queued timer snapshots can repeat a selection after the list unmounts.
+            selected_at = event.get('selectedAt', 0)
+            receipt = key + '_last_selection'
+            if selected_at <= st.session_state.get(receipt, 0):
+                return
+            st.session_state[receipt] = selected_at
         if (event.get('context') != context or event.get('revision') != revision
                 or not contains_row(event.get('id'))):
             st.warning(tr('The list changed. Select the row again from the refreshed list.'))
             return
         action = event.get('action')
-        if action == 'details' or (editable and action == 'edit'):
+        if row_actions:
+            siblings = [rows, *(children or {}).values()]
+            if not event.get('stale') and any(action in row.get('actions', {}) for group in siblings
+                                              for row in group if row['id'] == event['id']):
+                on_open(event)
+        elif action == 'details' or (editable and action == 'edit'):
             on_open(event)
 
     from portfolio_app.interface.shared.currency_display import money_label
@@ -615,6 +685,6 @@ def render_list(rows, columns, *, key, context, title, on_open=None, open_label=
     region = preferences().region
     component(key=key, data={'captions': captions, 'region': None if region == 'current' else region, 'rows': client_rows, 'columns': specs,
         'revision': revision, 'context': context, 'title': title, 'interactive': bool(on_open),
-        'editable': editable, 'openLabel': open_label, 'maxHeight': max_height, 'pageSize': page_size, 'searchLabel': search_label, 'children': children,
+        'selectRow': select_row, 'rowActions': row_actions, 'initialExpanded': initial_expanded, 'editable': editable, 'openLabel': open_label, 'maxHeight': max_height, 'pageSize': page_size, 'searchLabel': search_label, 'children': children,
         'searchHint': search_hint, 'searchFields': search_fields, 'defaultSort': default_sort, 'detailsColumn': details_column,
         'previewColumn': preview_column, 'previewValueColumn': preview_value_column, 'previewShareColumn': preview_share_column, 'previews': previews}, on_open_change=handle_open)

@@ -6,7 +6,8 @@ import numpy as np
 
 from portfolio_app.portfolio.category_rebalancing import category_plan
 from portfolio_app.portfolio.rebalancing import fixed_cash, RebalanceError, TargetSplitError, prepare_rebalance, balanced_cash_tradeoffs, _positive_cents
-from portfolio_app.portfolio.scoped_rebalancing import ScopedPlan, _route
+from portfolio_app.portfolio.scoped_rebalancing import ScopedPlan, combine_trade_candidates
+from portfolio_app.portfolio.level_routing import route_budgets
 
 
 def mixed_contribution(valued, config, amount, *, eligible_ids, minimum_purchase=.01, buy_all=False,
@@ -83,7 +84,7 @@ def mixed_contribution(valued, config, amount, *, eligible_ids, minimum_purchase
         values = np.array([entry[2]*100 for entry in entries])
         lower = [sum(floors[key] for key in entry[3]) for entry in entries]
         upper = [min(cents, sum(capacities[key] for key in entry[3])) for entry in entries]
-        split = _route(values, np.array(targets), budget, lower, upper, macro_tolerance/100)
+        split = route_budgets(values, np.array(targets), budget, lower, upper, macro_tolerance/100, minimum=minimum)
         routed_totals[parent] = sum(values)/100+budget/100
         for entry, cash in zip(entries, split):
             if isinstance(entry[0], tuple):
@@ -125,23 +126,9 @@ def mixed_contribution(valued, config, amount, *, eligible_ids, minimum_purchase
         if not buy_all:
             frontier.insert(0, (0, 0., 0., None))
         frontiers.append(frontier)
-    states = {0: (0., 0., [])}
-    for frontier in frontiers:
-        updated = {}
-        for used, (invested, error, selected) in states.items():
-            for count, spend, gap, plan in frontier:
-                key = used+count
-                if key > maximum:
-                    continue
-                candidate = (invested+spend, error+gap, selected+([plan] if plan is not None else []))
-                if key not in updated or (-candidate[0], candidate[1]) < (-updated[key][0], updated[key][1]):
-                    updated[key] = candidate
-        states = updated
-    if not states:
-        raise RebalanceError('No plan fits the shared trade limit and purchase intent.')
-    best = min(states.items(), key=lambda item: (-item[1][0], item[1][1], item[0]))[1]
-    notes = [note for p in best[2] for note in getattr(p, 'priority_notes', ())]
-    tables = [p.table for p in best[2]]
+    chosen = combine_trade_candidates(frontiers, maximum)
+    notes = [note for p in chosen for note in getattr(p, 'priority_notes', ())]
+    tables = [p.table for p in chosen]
     trades = pd.concat(tables, ignore_index=True) if tables else pd.DataFrame(columns=['position_id', 'Trade'])
     after = valued.copy()
     delta = trades.set_index('position_id').Trade

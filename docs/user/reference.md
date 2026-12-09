@@ -95,6 +95,9 @@ reveals them in Overview’s positions list, Positions and Exposure, including p
 For a one-off lookup, use **Find a sold or empty position** above the Holdings or History
 list in Positions. Choose a position to open its transaction history. The lookup appears
 when zero-unit positions are hidden. History, realized gains and targets are retained.
+In capital plans that use position targets, a zero-share investment with a blank
+target stays outside the split. A positive target on an empty position can still
+produce a buy. Flexible categories use their own purchase rules.
 The separate Rebalance option **Exclude empty positions and redistribute targets**
 removes zero-share rows from the planning calculation. Their combined target is divided equally among
 remaining unique asset IDs within each category (or the whole legacy portfolio),
@@ -103,16 +106,16 @@ This is an equal percentage-point increment, not a proportional scaling. For
 example, removing an invented 20% planned target adds 10 pp to each of two
 remaining assets. Saved positions and targets remain unchanged and editable in
 **Positions**. Visibility never changes targets. Redistribution
-requires complete targets if any targets have been entered; it never treats an
-unknown target as zero. With no targets, the option simply hides empty positions.
+requires complete targets among participating investments if any targets have
+been entered. With no targets, the option simply hides empty positions.
 
 ### Planning contracts
 
-The default strategic **Rebalance → Plan → Portfolio contribution** allocates
+The default strategic **Rebalance → Plan** with **Invest in → Whole portfolio** allocates
 a contribution across categories and then positions. It defaults to allowing
 skipped positions, with a minimum purchase of 25 in the reporting currency.
-Choose **Within a category** to access the following three modes. Legacy
-portfolios show these modes directly for the whole portfolio:
+For a category destination, **Rebalance holdings** offers the first two modes.
+Legacy whole portfolios also offer the third mode:
 
 - **Fewest trades (buys and sells)** reaches every target range with no new money,
   minimizing changed position/account rows first and total turnover second.
@@ -197,7 +200,7 @@ Within-category rebalancing requires each Member targets partition—child
 categories and direct investments—to total 100%. Flexible categories constrain
 only their combined value; legacy planning requires whole-portfolio targets totaling 100%. Both
 require complete valuations in their scope and use final weights including the
-contribution. Portfolio contributions also require complete category targets.
+contribution. A contribution keeps its remaining budget at the first incomplete split.
 Overview filters,
 label selections and ETF display groups do not alter the tradable positions.
 **Only buy existing positions** forbids buying zero-share account rows while retaining

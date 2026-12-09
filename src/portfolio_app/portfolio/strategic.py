@@ -24,16 +24,17 @@ def bucket_paths(config: Allocation) -> dict[str, tuple[str, ...]]:
     return paths
 
 
-def category_labels(config):
+def category_labels(config, *, qualify=None):
     paths = bucket_paths(config)
     names = {b.id: b.name for b in config.buckets}
     labels = {b.id: ' › '.join(names[key] for key in paths[b.id]) for b in config.buckets}
     used = {'Portfolio', 'Unassigned'}
+    literal_names = set(labels.values()) if qualify else set()
     result = {}
     for key, label in labels.items():
         candidate, suffix = label, 1
-        while candidate in used:
-            candidate = f'{label} (category {suffix})'
+        while candidate in used or (candidate != label and candidate in literal_names):
+            candidate = qualify(label, suffix) if qualify else f'{label} (category {suffix})'
             suffix += 1
         result[key] = candidate
         used.add(candidate)

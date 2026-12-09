@@ -480,12 +480,11 @@ def test_stock_wealth_estimate_in_both_exposure_details(exposure_page):
         dialog.get_by_text('All', exact=True).click()
         playwright.expect(panel.get_by_text('Lifetime history is incomplete.', exact=False)).to_be_visible()
         playwright.expect(panel.get_by_text('Return on purchase cost', exact=False)).to_be_visible()
-        # Sources is pre-rendered. Its table can appear before the response
-        # removes the previous contribution result from the dialog.
+        # Sources is pre-rendered. The server removes the contribution result
+        # when it handles the switch, after the browser hides the old tab.
         result = dialog.locator('.st-key-stock_contribution_result')
         playwright.expect(result).to_be_visible()
-        sources = dialog.get_by_role('tab', name='Sources', exact=True)
-        page.streamlit_reruns.click(page, sources)
+        dialog.get_by_role('tab', name='Sources', exact=True).click()
         playwright.expect(result).to_have_count(0)
         source_panel = dialog.get_by_role('tabpanel', name='Sources')
         if companies:
@@ -494,6 +493,18 @@ def test_stock_wealth_estimate_in_both_exposure_details(exposure_page):
             playwright.expect(source_panel.get_by_role('table', name='Exposure sources')).to_contain_text('Invented Satellite')
             playwright.expect(source_panel.get_by_text('Classifications', exact=True)).to_be_visible()
         playwright.expect(split).to_have_count(0)
+        sources_tab = dialog.get_by_role('tab', name='Sources', exact=True)
+        playwright.expect(dialog.and_(page.locator(':focus-within'))).to_be_visible()
+        # While the dialog's controls are unavailable during a redraw, the
+        # browser can only move focus to the body. Exercise that timing explicitly.
+        sources_tab.focus()
+        sources_tab.evaluate('''tab => {
+            const modal = tab.closest('[role="dialog"]');
+            modal.inert = true;
+            tab.blur();
+            requestAnimationFrame(() => { modal.inert = false; });
+        }''')
+        playwright.expect(sources_tab).to_be_focused()
         assert not page.get_by_test_id('stException').count()
         playwright.expect(dialog.locator(':focus')).to_have_count(1)
         page.keyboard.press('Escape')

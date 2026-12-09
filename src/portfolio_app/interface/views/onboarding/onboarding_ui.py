@@ -7,7 +7,7 @@ def _start(choice):
     from portfolio_app.interface.views.onboarding.tour import request_tour
     request_tour(choice)
     if choice == 'demo':
-        st.session_state['active_portfolio'] = 'Demo portfolio'
+        st.session_state['welcome_demo_requested'] = True
         return
     st.session_state['onboarding_started'] = True
     st.session_state['onboarding_step'] = 'categories'

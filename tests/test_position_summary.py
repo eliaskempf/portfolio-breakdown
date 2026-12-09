@@ -198,8 +198,7 @@ render_position_detail(row, root, demo=True)
 
 def test_headline_watcher_updates_only_on_new_evidence_or_day(tmp_path, monkeypatch):
     from datetime import date, timedelta
-    import streamlit as st
-    from portfolio_app.interface.shared import background_ui, dialog_runtime, input_cache
+    from portfolio_app.interface.shared import background_ui, input_cache
     from portfolio_app.performance import position_summary
     from portfolio_app.performance.history_observations import FILE
 
@@ -213,7 +212,6 @@ def test_headline_watcher_updates_only_on_new_evidence_or_day(tmp_path, monkeypa
             return lambda: fn(intervals.append)
         return capture
     monkeypatch.setattr(background_ui, 'status_fragment', register)
-    monkeypatch.setattr(dialog_runtime, 'local_fragment_updates', lambda: lambda fn: fn)
     def read(directory):
         reads.append(directory)
         return None, revision[0]
@@ -222,7 +220,7 @@ def test_headline_watcher_updates_only_on_new_evidence_or_day(tmp_path, monkeypa
         pass
     def rerender():
         raise Rerender
-    monkeypatch.setattr(st, 'rerun', rerender)
+    monkeypatch.setattr(background_ui, 'owner_refresh_after_poll', lambda: rerender)
 
     today = date.today()
     path = tmp_path / FILE

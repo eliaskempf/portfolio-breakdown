@@ -794,3 +794,24 @@ def test_transaction_evidence_keeps_subcent_recorded_amounts():
     assert table['Shares'][0] == '1.23456789'
     assert list(table['Trade value']) == ['99.008 EUR', '0.40 EUR', 'Gross 1.555 GBP · Net 1.55 GBP', 'Unknown']
     assert list(table['Charges']) == ['Fee 0.125 EUR / Fee 0.03 USD', '0.00 EUR', 'Fee 0.005 GBP', 'Unknown']
+
+
+def test_transaction_list_summarizes_only_confirmed_zero_charges():
+    from dataclasses import replace
+    from portfolio_app.interface.views.history.history_ui import _recorded_charges, _transaction_table
+    from portfolio_app.ledger.security_history import AssetCharge, Charge
+
+    trade = E('trade', 'sell', '2025-03-03', quantity=D(1), price=D(10), currency='EUR', charges_known=True)
+    fee = Charge(D(0), 'EUR', '2025-03-04')
+    tax = Charge(D(0), 'EUR', kind='tax')
+    dated = replace(trade, charges=(fee,))
+    events = [trade, dated, replace(trade, charges=(fee, tax)),
+              replace(dated, charges_known=False),
+              replace(dated, asset_charges=(AssetCharge('invented-payer', D('.25')),))]
+    book = SecurityBook('position', 'instrument', ('1', '10', 'EUR'))
+    assert list(_transaction_table(events, book)['Charges']) == [
+        '0.00 EUR', '0.00 EUR', '0.00 EUR',
+        'Fee 0.00 EUR · 2025-03-04 / Additional charges unknown',
+        'Fee 0.00 EUR · 2025-03-04 / Fee 0.25 asset units',
+    ]
+    assert _recorded_charges(dated) == 'Fee 0.00 EUR · 2025-03-04'

@@ -132,3 +132,25 @@ def test_invalid_historical_csv_limits_only_its_own_disclosure(tmp_path, bad_csv
     assert opening_weights(source, first.as_of, sorted(weights)) == (Weight('EXAMPLE', .4),)
     assert opening_weights(source, date(2025, 1, 10), sorted(weights)) is None
     assert opening_weights(source, last.as_of, sorted(weights)) == (Weight('EXAMPLE', .6),)
+
+
+def test_file_stamp_detects_same_time_replacement_without_resolving_ancestors(tmp_path, monkeypatch):
+    import os
+    from pathlib import Path
+    from portfolio_app.interface.shared.input_cache import file_stamp
+
+    path = tmp_path / 'synthetic.csv'
+    replacement = tmp_path / 'new.csv'
+    path.write_text('one')
+    replacement.write_text('two')
+    if not path.stat().st_ino or not replacement.stat().st_ino:
+        pytest.skip('Filesystem does not supply file IDs')
+    timestamp = path.stat().st_mtime_ns
+    os.utime(replacement, ns=(timestamp, timestamp))
+    monkeypatch.setattr(Path, 'resolve', lambda *args: pytest.fail('Unexpected path traversal'))
+    original = file_stamp(path)
+    assert file_stamp(path) == original
+    replacement.replace(path)
+    assert file_stamp(path) != original
+    path.unlink()
+    assert file_stamp(path) != original

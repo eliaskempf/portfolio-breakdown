@@ -202,9 +202,11 @@ def _open_position_task(task):
 def _dismiss_dialog():
     _dismiss()
     editing = st.session_state.get('position_edit_action') in {'Add position', 'Edit position'}
-    if editing and st.session_state.get('position_draft'):
-        # The resume action lives on the parent page. A saved session draft
-        # needs that page refreshed; read-only dismissal still stays local.
+    page_rendered_dialog = st.session_state.pop('position_dialog_open_in_page_render', False)
+    # A queued full render can reopen the native modal after the browser
+    # closes it. A fragment rerun leaves that page's dialog block mounted.
+    # The parent also owns the resume action for a newly saved session draft.
+    if page_rendered_dialog or (editing and st.session_state.get('position_draft')):
         st.rerun()
     from portfolio_app.interface.shared.dialog_runtime import route_position_callback
     route_position_callback()
@@ -309,7 +311,8 @@ def render_position_dialog(path, snapshot, funds, *, demo=False, allocation=None
         mounted = True
         st.session_state['position_dialog_host_ready'] = True
         if not st.session_state.get('position_edit_dialog') and not st.session_state.get('position_edit_open_request'):
-            # Read-only open/close never rebuilds the portfolio. Persisted changes
+            st.session_state.pop('position_dialog_open_in_page_render', None)
+            # Ordinary read-only open/close stays local. Persisted changes
             # get one parent refresh once the dialog has actually closed.
             # Refresh the parent toolbar when a draft is created or discarded,
             # while keeping ordinary read-only dismissal local.
@@ -318,6 +321,8 @@ def render_position_dialog(path, snapshot, funds, *, demo=False, allocation=None
             if revisiting and (position_dialog_sources(path.parent) != baseline or _has_position_draft() != draft_visible):
                 st.rerun()
             return
+        if not revisiting and st.session_state.get('position_edit_dialog'):
+            st.session_state['position_dialog_open_in_page_render'] = True
         values(read_only=True)
         _render_position_dialog(path, snapshot, funds, demo=demo, journal=journal_snapshot[0], values=values)
     host()

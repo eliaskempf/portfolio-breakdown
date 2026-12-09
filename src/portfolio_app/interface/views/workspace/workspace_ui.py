@@ -25,6 +25,10 @@ def app_header(data_dir: Path, demo_dir: Path | None, *, demo: bool, demo_seed: 
                 st.html(f'<div class="app-brand">{image}<span>Breakdown</span></div>')
             if demo_dir is not None:
                 choices = ['My portfolio', 'Demo portfolio']
+                # Apply the welcome choice after queued timer snapshots, which
+                # may still carry the previous workspace selector value.
+                if st.session_state.pop('welcome_demo_requested', False):
+                    st.session_state['active_portfolio'] = 'Demo portfolio'
                 # The browser's initial value follows the launcher even before a rerun.
                 # Keep it independent of later workspace switches and the guided tour.
                 if 'active_portfolio' in st.session_state and st.session_state.active_portfolio is None:

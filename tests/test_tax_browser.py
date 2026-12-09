@@ -9,9 +9,10 @@ import time
 from urllib.request import urlopen
 
 import pytest
+from portfolio_app.taxes.tax_evidence import load_inputs
 from browser_runtime import browser_session, start_server
 from tax_sample import create_tax_sample
-from browser_support import choose_appearance, open_app, select_tab, StreamlitReruns, settle
+from browser_support import choose_appearance, open_app, select_tab, StreamlitReruns, settle, settle_layout
 
 playwright = pytest.importorskip('playwright.sync_api')
 
@@ -100,8 +101,10 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             assert [r['Fund'] for r in records] == ['Invented Alpha ETF', 'Invented Beta ETF']
             assert {r['Account'] for r in records} == {'Invented broker A'}
             assert {float(r['Vorabpauschale']) for r in records} == {177.10}
+            previous_table = table.element_handle()
             alpha_a.click(); settle(page)
-            page.get_by_text('Price overrides', exact=True).click(); settle(page)
+            dialog.get_by_text('Price overrides', exact=True).click()
+            settle_layout(page)
             price_override = page.get_by_role('textbox', name='Year-start price override', exact=True)
             original = price_override.input_value()
             price_override.fill('987')
@@ -110,14 +113,23 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             cancel = page.get_by_role('dialog').get_by_role('button', name='Cancel', exact=True)
             playwright.expect(cancel).to_be_focused()
             cancel.press('Enter')
-            settle(page)
-            playwright.expect(page.get_by_role('dialog')).to_have_count(0)
+            playwright.expect(dialog).to_have_count(0)
+            # Cancel replaces the fund table to clear submitted form state. Wait
+            # for the new trigger before reopening the same fund.
+            page.wait_for_function('table => !table.isConnected', arg=previous_table)
+            playwright.expect(alpha_a).to_be_focused()
             alpha_a.click(); settle(page)
-            page.get_by_text('Price overrides', exact=True).click(); settle(page)
+            dialog.get_by_text('Price overrides', exact=True).click()
+            settle_layout(page)
             playwright.expect(price_override).to_have_value(original)
             price_override.fill('101')
             page.get_by_role('textbox', name='Evidence / assumption', exact=True).fill('Invented browser assumption')
-            page.get_by_role('button', name='Save tax inputs', exact=True).click(); settle(page)
+            # Form edits stay in the browser until submission. Observe the one
+            # Save request and verify its persisted evidence as well as the total.
+            page.streamlit_reruns.click(page, dialog.get_by_role('button', name='Save tax inputs', exact=True))
+            playwright.expect(dialog).to_have_count(0)
+            saved = load_inputs(data)[0]['funds']['2025:SYNTHETIC001']
+            assert saved['start_price'] == '101' and saved['source'] == 'Invented browser assumption'
             playwright.expect(page.get_by_text('€355.97', exact=True)).to_be_visible()
             playwright.expect(alpha_a).to_be_focused()
             page.get_by_role('combobox', name='Calculation year', exact=True).click()
@@ -158,7 +170,6 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
 def test_tax_component_grid_download_preserves_english_csv_across_display_modes(tmp_path, monkeypatch):
     from portfolio_app.localization import catalog, save_choice
 
-    monkeypatch.setenv('PORTFOLIO_LOCALIZATION_REVIEW', '1')
     monkeypatch.setenv('PORTFOLIO_STATE_DIR', str(tmp_path/'preferences'))
     expected = None
     with tax_server(tmp_path) as (url, _), browser_session() as runner:

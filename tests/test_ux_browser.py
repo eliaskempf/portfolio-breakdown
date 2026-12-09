@@ -393,6 +393,39 @@ if not hasattr(position_ui, '_original_remember_draft'):
             time.sleep(.7)
     position_ui._remember_draft = slow_remember
 '''
+    if getattr(request, 'param', '') == 'planning_transitions':
+        setup = """from pathlib import Path
+import time
+from portfolio_app.interface import ui
+from portfolio_app.interface.views.portfolio import level_plan_ui
+if not hasattr(ui, '_original_prepare'):
+    root = Path(__file__).parent
+    def pause(stage):
+        if (root / ('pause-' + stage)).exists():
+            deadline = time.monotonic() + 10
+            while not (root / ('release-' + stage)).exists() and time.monotonic() < deadline:
+                time.sleep(.02)
+    ui._original_prepare = ui.prepare_application
+    def measured_prepare(*args, **kwargs):
+        with (root / 'valuation-calls').open('a') as log:
+            log.write('1')
+        pause('valuation')
+        return ui._original_prepare(*args, **kwargs)
+    ui.prepare_application = measured_prepare
+    from portfolio_app.interface.shared.overview_navigation import ViewSources
+    original_current = ViewSources.current
+    def delayed_check(sources):
+        pause('source-check')
+        return original_current(sources)
+    ViewSources.current = delayed_check
+    original_solve = level_plan_ui._complete_plan
+    def delayed_solve(*args, **kwargs):
+        with (root / 'solve-calls').open('a') as log:
+            log.write('1')
+        pause('solve')
+        return original_solve(*args, **kwargs)
+    level_plan_ui._complete_plan = delayed_solve
+"""
     if getattr(request, 'param', '') == 'delayed_category_draft':
         setup = """from pathlib import Path
 import time

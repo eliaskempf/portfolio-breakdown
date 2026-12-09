@@ -2,6 +2,8 @@
 from browser_runtime import browser_session, start_server
 import json
 import os
+from pathlib import Path
+from shutil import copyfile
 import socket
 import subprocess
 import sys
@@ -12,7 +14,8 @@ from urllib.request import urlopen
 import yaml
 
 from test_ux_browser import playwright, click_slice
-from browser_support import select_tab, settle_layout
+from poll_overlap_fixture import OverlapNextSelectionWithPoll
+from browser_support import select_tab, settle, settle_layout
 
 
 def test_navigation_close_and_save_do_not_wait_for_market_data(tmp_path):
@@ -26,6 +29,7 @@ def test_navigation_close_and_save_do_not_wait_for_market_data(tmp_path):
     stamp = (datetime.now(timezone.utc) - timedelta(minutes=16)).isoformat()
     (cache / 'prices.json').write_text(json.dumps({'price:SYNTH-A': {
         'quote': dict(price=100, currency='EUR', observed_at=stamp), 'attempted_at': stamp, 'error': ''}}))
+    copyfile(Path(__file__).with_name('poll_overlap_fixture.py'), tmp_path/'poll_overlap_fixture.py')
     script = tmp_path / 'app.py'
     script.write_text('''
 from pathlib import Path
@@ -36,7 +40,9 @@ from portfolio_app.funds.etf_refresh import coordinator as etf_coordinator
 from portfolio_app.market.history import HistoryService, HistoryResult
 from portfolio_app.market.prices import PriceService, Quote
 from portfolio_app.interface.ui import render_app
+from poll_overlap_fixture import overlap_dialog_dismissal_with_tab
 directory = Path(__file__).parent
+overlap_dialog_dismissal_with_tab(directory, 'Rebalance')
 def wait_for(name):
     for _ in range(1200):
         if (directory / name).exists():
@@ -80,6 +86,7 @@ render_app(directory)
         with browser_session() as runner:
             browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
             page = browser.new_page(viewport={'width': 1440, 'height': 1000})
+            overlap = OverlapNextSelectionWithPoll(page)
             page.goto(f'http://127.0.0.1:{port}')
             page.locator('.js-plotly-plot').first.wait_for()
             playwright.expect(page.get_by_test_id('stMetricValue').first).to_contain_text('200.00')
@@ -100,20 +107,30 @@ render_app(directory)
             dialog.get_by_role('button', name='Close', exact=True).last.click()
             playwright.expect(dialog).not_to_be_visible()
             timings['close'] = time.monotonic() - start
+            playwright.expect(dialog).to_have_count(0)
+            settle(page)
+            overlap.armed = True
             click_slice(page, 'Invented Alpha')
+            deadline = time.monotonic() + 5
+            while not overlap.delivered and time.monotonic() < deadline:
+                page.wait_for_timeout(20)
+            assert overlap.delivered
             playwright.expect(dialog).to_be_visible()
+            (tmp_path/'arm-dismissal').touch()
             dialog.get_by_role('button', name='Close', exact=True).last.click()
             playwright.expect(dialog).not_to_be_visible()
             assert (tmp_path / 'history_calls').read_text().splitlines() == ['1y']
-            # Closing the dialog schedules a full rerun. Let it finish before
-            # clicking navigation, which the rerun can otherwise replace.
-            # The synthetic providers remain blocked throughout this wait.
-            page.wait_for_function("document.querySelector('[data-testid=stApp]')?.getAttribute('data-test-script-state') === 'notRunning'")
+            deadline = time.monotonic() + 5
+            while not (tmp_path/'dismissal-arrived').exists() and time.monotonic() < deadline:
+                page.wait_for_timeout(10)
+            assert (tmp_path/'dismissal-arrived').exists()
             start = time.monotonic()
             page.get_by_role('tab', name='Rebalance', exact=True).click()
             page.get_by_role('tab', name='Targets', exact=True).click()
             playwright.expect(page.get_by_role('button',name='Edit targets',exact=True)).to_be_visible()
             timings['navigate_to_targets'] = time.monotonic() - start
+            assert (tmp_path/'overlapped-dismissal').exists()
+            playwright.expect(dialog).to_have_count(0)
             start = time.monotonic()
             page.get_by_text('Manage categories',exact=True).click()
             playwright.expect(page.get_by_role('button', name='Save categories')).to_be_visible()

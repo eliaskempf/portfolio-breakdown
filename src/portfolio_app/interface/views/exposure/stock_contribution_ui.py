@@ -1,5 +1,5 @@
 """Stock-specific wealth attribution in Exposure details only."""
-from portfolio_app.interface.shared.language import format_message, tr, translated_tabs
+from portfolio_app.interface.shared.language import format_message, option_labels, preferences, tr, translated_tabs
 from datetime import date, timedelta
 
 import streamlit as st
@@ -34,14 +34,15 @@ def render_stock_detail_views(asset, *, key, sources, contribution):
             contribution(asset)
 
 
-def _dates(estimate):
+def _dates(estimate, *, canonical=False):
     if estimate is None:
-        return 'No covered interval'
+        return 'No covered interval' if canonical else tr('No covered interval')
     first, last = estimate.start, estimate.end
+    if not canonical and preferences().region == 'de-DE':
+        return format_message('{start:%d %b %Y} – {end:%d %b %Y}', start=first, end=last)
     if first.year != last.year:
         return f'{first:%d %b %Y} – {last:%d %b %Y}'
     return f'{first:%d %b} – {last:%d %b %Y}'
-
 
 def render_stock_contribution(asset, selected, holdings, funds, directory, *, demo, companies, identities):
     key = f'stock_contribution_{companies}_{asset}'
@@ -53,7 +54,7 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
     from portfolio_app.portfolio.holdings import DataError
     from portfolio_app.ledger.security_history import selected_events
     from portfolio_app.performance.history_view import PERIODS, period_start
-    period = st.segmented_control(tr('Contribution period'), PERIODS, default='All', required=True,
+    period = st.segmented_control(tr('Contribution period'), PERIODS, default='All', format_func=option_labels(), required=True,
                                   key=key+'_range', label_visibility='collapsed')
     lifetime = period == 'All'
     today = date.today()
@@ -70,7 +71,10 @@ def render_stock_contribution(asset, selected, holdings, funds, directory, *, de
             first_purchases = {}
             for pid in selected.position_id:
                 if pid in books:
-                    first = next((e.date for e in selected_events(books[pid]) if e.kind == 'buy'), None)
+                    records = selected_events(books[pid])
+                    first = next((e.date for e in records if e.kind == 'buy'), None)
+                    if records and (not first or records[0].quantity):
+                        first = records[0].date
                     if first and first <= end.isoformat():
                         first_purchases[pid] = date.fromisoformat(first)
             start = end
@@ -150,13 +154,13 @@ def _render_period(result, sources, selected, missing, start, end, market_notes)
     if combined:
         summary, split = summary.columns([2, 3], gap='medium')
     with summary:
-        label = 'Contribution from covered sources' if show_sources and shown else 'Estimated contribution to wealth'
-        st.metric(label, money(shown.amount, signed=True) if shown else 'Unavailable',
+        label = tr('Contribution from covered sources') if show_sources and shown else tr('Estimated contribution to wealth')
+        st.metric(label, money(shown.amount, signed=True) if shown else tr('Unavailable'),
                   help=tr('Direct shares plus eligible ETF holdings over the same covered dates. '
                        'The estimate uses opening exposure and daily stock returns including dividends and currency movements.'))
         if combined:
             partial = combined.start > start or combined.end < end
-            st.caption(('Partial period · ' if partial else '') + _dates(combined))
+            st.caption(format_message('Partial period · {dates}', dates=_dates(combined)) if partial else _dates(combined))
         elif shown:
             st.caption(format_message('{covered_count} of {sources_count} sources · {dates}',
                 covered_count=len(covered), sources_count=len(sources), dates=_dates(shown)))
@@ -169,7 +173,7 @@ def _render_period(result, sources, selected, missing, start, end, market_notes)
         channel_rows = []
         for i, label in enumerate(('Direct shares', 'ETF-derived')):
             has_source = any((s.weights is None) == (i == 0) for s in sources)
-            channel_rows.append((label, result.common_split[i], '' if has_source else 'No selected source'))
+            channel_rows.append((label, result.common_split[i], '' if has_source else tr('No selected source')))
         with split:
             _render_split(channel_rows, comparable=True)
 
@@ -177,27 +181,27 @@ def _render_period(result, sources, selected, missing, start, end, market_notes)
     names = selected.set_index('position_id')
     for source in sources:
         estimate = result.by_position[source.position]
-        detail = _dates(estimate)
+        detail = estimate or 'No covered interval'
         if source.position in missing:
             detail = 'Missing dated quantity history'
         elif not estimate and source.weights:
-            detail = f'Latest fund holdings {max(source.weights):%d %b %Y} · No covered interval'
+            detail = max(source.weights)
         position = names.loc[source.position]
         rows.append({'Position': position['name'], 'Source': 'Direct' if source.weights is None else 'ETF',
                      'Covered period': detail,
-                     'Estimate': money(estimate.amount, signed=True) if estimate else 'Unavailable'})
+                     'Estimate': estimate.amount if estimate else None})
     if show_sources:
-        st.dataframe(rows, hide_index=True, width='stretch')
+        _source_table(rows)
     with st.popover(tr('Coverage by source')):
         st.caption(format_message('Requested period · {start:%d %b %Y} – {end:%d %b %Y}', start=start, end=end))
         if not show_sources:
-            st.dataframe(rows, hide_index=True, width='stretch')
+            _source_table(rows)
         for direct, label, estimate in ((True, 'Direct shares', result.direct), (False, 'ETF-derived', result.etf)):
             has_sources = any((s.weights is None) == direct for s in sources)
             if estimate and has_sources and (not combined or (estimate.start, estimate.end) != (combined.start, combined.end)):
-                st.caption(f'{label} · {money(estimate.amount, signed=True)} · {_dates(estimate)}')
+                st.caption(f'{tr(label)} · {money(estimate.amount, signed=True)} · {_dates(estimate)}')
         if market_notes:
-            st.caption(' '.join(sorted(market_notes)))
+            st.caption(' '.join(tr(note) for note in sorted(market_notes)))
         st.caption(tr('Direct shares and enabled physical equity ETFs. Trades change the next day’s exposure. '
                    'Fund weights are carried forward for up to 31 days. Figures exclude fees and taxes.'))
 
@@ -211,19 +215,23 @@ def _render_lifetime(estimates, sources, selected, end, *, requested=None):
     summary = st.container(key='stock_contribution_result')
     if not incomplete:
         summary, split = summary.columns([2, 3], gap='medium')
-    gain_label = 'Lifetime gain from covered sources' if show_sources else 'Estimated gain since first purchase'
-    summary.metric(gain_label, money(total.gain.amount, signed=True) if total.gain else 'Unavailable')
+    gain_label = tr('Lifetime gain from covered sources') if show_sources else tr('Estimated gain since first purchase')
+    summary.metric(gain_label, money(total.gain.amount, signed=True) if total.gain else tr('Unavailable'))
     rate = total.return_on_cost
-    rate_label = 'Return on covered purchase cost' if show_sources else 'Return on purchase cost'
-    rate_text = f'{rate:+.2%}' if rate is not None else 'Unavailable'
+    rate_label = tr('Return on covered purchase cost') if show_sources else tr('Return on purchase cost')
+    rate_text = format_message('{rate:+.2%}', rate=rate) if rate is not None else tr('Unavailable')
     summary.caption(f'{rate_label} · **{rate_text}**',
                     help=tr('Estimated gain divided by all gross purchases attributed to this stock for the displayed sources.'))
     if total.gain:
-        count = f'{len(covered)} of {len(sources)} sources · ' if incomplete else ''
-        cost = ' · Attributed purchase cost ' + money(total.cost) if total.cost is not None else ''
-        summary.caption(count + _dates(total.gain) + cost)
+        details = _dates(total.gain)
+        if incomplete:
+            details = format_message('{covered_count} of {sources_count} sources · {dates}',
+                                     covered_count=len(covered), sources_count=len(sources), dates=details)
+        if total.cost is not None:
+            details = format_message('{details} · Attributed purchase cost {cost}', details=details, cost=money(total.cost))
+        summary.caption(details)
     else:
-        summary.caption(tr('Lifetime history is incomplete. See coverage by source for the missing evidence.'))
+        summary.caption(tr('Lifetime history is incomplete. See the coverage for each source below.'))
     if requested and end < requested:
         summary.caption(format_message('As of {end:%d %b %Y} · Awaiting a completed market close or exchange rate.', end=end))
     if not incomplete:
@@ -232,9 +240,9 @@ def _render_lifetime(estimates, sources, selected, end, *, requested=None):
             members = [estimates[s.position] for s in sources if (s.weights is None) == direct]
             result = total_lifetime(members, end)
             amount = result.gain.amount if result.gain else 0.
-            note = '' if members else 'No selected source'
+            note = '' if members else tr('No selected source')
             if result.return_on_cost is not None:
-                note = f'{result.return_on_cost:+.2%} on {money(result.cost)} purchased'
+                note = format_message('{rate:+.2%} on {cost} purchased', rate=result.return_on_cost, cost=money(result.cost))
             rows.append((label, amount, note))
         with split:
             _render_split(rows, comparable=True)
@@ -243,21 +251,62 @@ def _render_lifetime(estimates, sources, selected, end, *, requested=None):
     rows = []
     for source in sources:
         result = estimates[source.position]
-        period = _dates(result.gain) if result.gain else result.reason
-        rows.append({'Position': names.loc[source.position], 'Source': 'Direct' if source.weights is None else 'ETF',
-                     'Covered period': period, 'Gain': money(result.gain.amount, signed=True) if result.gain else 'Unavailable'})
-    if show_sources:
-        st.dataframe(rows, column_config={key: tr(key) for key in ('Position', 'Source', 'Lifetime gain', 'Coverage')}, hide_index=True, width='stretch')
+        row = {'Position': names.loc[source.position], 'Source': 'Direct' if source.weights is None else 'ETF',
+               'Lifetime gain': result.gain.amount if result.gain else None,
+               'Coverage': result.gain or result.reason}
+        if result.covered_period:
+            row['Covered-period gain'] = result.covered_period.amount
+            row['Covered period'] = result.covered_period
+        rows.append(row)
+    if incomplete:
+        _source_table(rows)
     with st.popover(tr('Coverage by source')):
-        if not show_sources:
-            st.dataframe(rows, hide_index=True, width='stretch')
+        if not incomplete:
+            _source_table(rows)
         for source in sources:
             result = estimates[source.position]
             if result.gain and result.reason:
-                st.caption(f'{names.loc[source.position]} · {result.reason}')
+                st.caption(f'{names.loc[source.position]} · {tr(result.reason)}')
         st.caption(tr('Direct gain includes trade-price differences from the close. ETF gain starts at the purchase-day close. '
                    'Each fund purchase uses the stock weight on that date. Fund rebalancing adds no investor purchase cost. '
                    'All figures are gross of fees and taxes.'))
+
+
+def _source_table(rows):
+    # Keep the native grid's CSV values and keys in their original format.
+    from portfolio_app.exposure.stock_contribution import Estimate
+    from portfolio_app.interface.shared.money import display_money
+    import pandas as pd
+
+    original = []
+    formats = {}
+    currency = reporting_currency()
+    for row in rows:
+        record = {}
+        for column, value in row.items():
+            if column == 'Position':
+                record[column] = value
+                continue
+            if column in ('Estimate', 'Lifetime gain', 'Covered-period gain'):
+                raw = display_money(value, currency, signed=True, missing='Unavailable')
+                shown = money(value, signed=True, missing=tr('Unavailable'))
+            elif isinstance(value, Estimate):
+                raw, shown = _dates(value, canonical=True), _dates(value)
+            elif isinstance(value, date):
+                message = 'Latest fund holdings {date:%d %b %Y} · No covered interval'
+                raw, shown = message.format(date=value), format_message(message, date=value)
+            else:
+                raw, shown = value, tr(value) if value else value
+            record[column] = raw
+            if raw != shown:
+                formats.setdefault(column, {})[raw] = shown
+        original.append(record)
+    frame = pd.DataFrame(original)
+    if formats:
+        frame = frame.style.format({column: (lambda cell, labels=labels: labels.get(cell, cell))
+                                    for column, labels in formats.items()}, na_rep='')
+    columns = dict.fromkeys(column for row in rows for column in row)
+    st.dataframe(frame, column_config={column: tr(column) for column in columns}, hide_index=True, width='stretch')
 
 
 def _render_split(rows, *, comparable):
@@ -267,17 +316,17 @@ def _render_split(rows, *, comparable):
     mixed = chart and min(amount for _, amount, _ in rows) < 0 < max(amount for _, amount, _ in rows)
     segments, labels = [], []
     for i, (label, amount, note) in enumerate(rows):
-        value = escape(money(amount, signed=True)) if amount is not None else 'Unavailable'
+        value = escape(money(amount, signed=True)) if amount is not None else tr('Unavailable')
         details = []
         if chart and amount:
             share = abs(amount) / magnitude
             order = 0 if mixed and amount < 0 else i + 1
             segments.append(f'<span class="split-color-{i}" style="width:{share:.6%};order:{order}"></span>')
             if not mixed:
-                details.append(f'{share:.0%} of {"loss" if amount < 0 else "gain"}')
+                details.append(escape(format_message('{share:.0%} of loss' if amount < 0 else '{share:.0%} of gain', share=share)))
         if note:
             details.append(escape(note))
-        labels.append(f'<div><dt><i class="split-color-{i}"></i>{label}</dt><dd>{value}</dd>'
+        labels.append(f'<div><dt><i class="split-color-{i}"></i>{escape(tr(label))}</dt><dd>{value}</dd>'
                       f'<small>{" · ".join(details)}</small></div>')
     track = ''
     if chart:
@@ -286,7 +335,7 @@ def _render_split(rows, *, comparable):
         if mixed:
             zero = sum(-amount for _, amount, _ in rows if amount < 0) / magnitude
             marker = f'<b class="split-zero" style="left:{zero:.6%}"></b>'
-            caption = '<small>Loss on the left · gain on the right</small>'
+            caption = '<small>' + escape(tr('Loss on the left · gain on the right')) + '</small>'
         track = f'<div class="split-track" aria-hidden="true">{"".join(segments)}{marker}</div>{caption}'
     st.html('''<style>
     .contribution-split {color:inherit;font-variant-numeric:tabular-nums;}
@@ -299,5 +348,5 @@ def _render_split(rows, *, comparable):
     .split-zero {position:absolute;height:100%;border-left:2px solid currentColor;}
     .split-track {position:relative;display:flex;height:.5rem;overflow:hidden;border-radius:.25rem;}
     .split-track span + span {box-shadow:inset 1px 0 var(--st-background-color);}
-    </style>''' + '<section class="contribution-split" aria-label="Contribution by source">'
+    </style>''' + f'<section class="contribution-split" aria-label="{escape(tr("Contribution by source"))}">'
             + '<dl>' + ''.join(labels) + '</dl>' + track + '</section>')

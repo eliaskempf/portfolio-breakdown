@@ -190,7 +190,7 @@ def render_bank_detail(directory, snapshot, config, valued, account, *, editing=
             st.session_state[key+'selected'] = row['id']
         render_list(frame_rows(pd.DataFrame(rows), id_column='entry_id'), columns, key=key+'statement',
                     title=tr('Cash account statement'), context=list_context(directory)+key, revision=stamp,
-                    default_sort='Date', on_open=open_transaction)
+                    default_sort='Date', on_open=open_transaction, select_row=True)
 
 
 def _transaction(directory, journal, stamp, account, state, key):

@@ -148,6 +148,32 @@ def test_quote_worker_single_flight_backoff_and_manual_records_untouched(tmp_pat
     assert len(calls) == 1
 
 
+def test_valuation_reads_archive_once_and_honors_reviewed_prices(tmp_path, monkeypatch):
+    from portfolio_app.derivatives.futures_valuation import load_valuations
+
+    _, journal, contract = setup(tmp_path)
+    other = make_contract('FMWN', '2026-06-19')
+    journal = ledger.add_contract(journal, other)
+    archive = SettlementArchive(tmp_path)
+    first = PriceObservation(contract.id, '2026-01-06', 1010)
+    latest = replace(first, date='2026-01-07', price=1020)
+    correction = replace(latest, price=1025)
+    for observation in (first, latest, correction):
+        archive.record(contract, observation)
+    reads = []
+    original_read = SettlementArchive._read
+    def counted_read(self):
+        reads.append(self.path)
+        return original_read(self)
+    monkeypatch.setattr(SettlementArchive, '_read', counted_read)
+    assert load_valuations(tmp_path, journal, now=NOW)[0]['p'].observation.price == first.price
+    assert reads == [archive.path]
+    archive.accept_latest(contract, latest.date, correction.price)
+    reads.clear()
+    assert load_valuations(tmp_path, journal, now=NOW)[0]['p'].observation.price == correction.price
+    assert reads == [archive.path]
+
+
 def test_partial_close_roll_and_closed_leg_do_not_reuse_wrong_contract_quote(tmp_path):
     _,journal,contract = setup(tmp_path)
     next_contract = make_contract('FMWN','2026-06-19')

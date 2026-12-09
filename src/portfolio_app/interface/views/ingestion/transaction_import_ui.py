@@ -16,6 +16,12 @@ def _money(value):
     return 'Unknown' if value is None else format_money(value.amount, value.currency)
 
 
+def _statement_label(filename):
+    if len(filename) <= 24:
+        return filename
+    return filename[:9] + '…' + filename[-13:]
+
+
 def _charges(values, gross, confirmed):
     if values:
         totals = {}
@@ -114,14 +120,14 @@ def render_pdf_import(directory, row, book, journal, revision, snapshot, key):
     st.caption(format_message('{ready_count} ready · {pending_count} to check · {files_count} excluded',
         ready_count=len(ready), pending_count=len(pending), files_count=len(files) - len(included)))
     passed = [i for i in included if status(i) == 'Ready']
-    show_ready = st.checkbox(format_message('Show ready statements ({count})', count=len(passed)), key=review_key+'show_ready') if passed else False
+    show_ready = st.checkbox(format_message('Show ready statements ({count})', count=len(passed)), value=True, key=review_key+'show_ready') if passed else False
     # Keep the displayed-row mapping independent of upload order. Changing this
     # mapping resets the table selection, so a decision never targets another PDF.
     ordered = sorted((i for i in range(len(drafts)) if show_ready or i not in passed),
         key=lambda i: (drafts[i].trade_date or '', drafts[i].trade_time or ''), reverse=True)
     ordered.sort(key=lambda i: (0 if i in pending or problems[i] or i in similar else 1 if i not in passed else 2))
     if ordered:
-        entries = [{'File': files[i].name, 'Date': drafts[i].trade_date or 'Unknown',
+        entries = [{'File': _statement_label(files[i].name), 'Date': drafts[i].trade_date or 'Unknown',
             'Type': (drafts[i].kind or 'Unknown').title(),
             'Shares': str(drafts[i].quantity) if drafts[i].quantity is not None else 'Unknown',
             'Trade value': _money(drafts[i].gross), 'Fees': _charges(drafts[i].fees, drafts[i].gross, complete(i)),
@@ -130,7 +136,7 @@ def render_pdf_import(directory, row, book, journal, revision, snapshot, key):
         selected = st.dataframe(pd.DataFrame(entries), hide_index=True, width='stretch',
             on_select='rerun', selection_mode='single-row',
             key=review_key+'table_'+str(st.session_state.get(review_key+'table_revision', 0))+'_'+sha256(repr(ordered).encode()).hexdigest()[:12],
-            column_config={'File':st.column_config.TextColumn(tr('Statement'), help=tr('Select a row to inspect or exclude that statement.'))})
+            column_config={'File':st.column_config.TextColumn(tr('Statement'), width=160, help=tr('Select a row to inspect or exclude that statement.'))})
         selected_rows = selected.selection.rows
         previous = st.session_state.get(review_key+'focus')
         default = next((i for i in pending if i in ordered), ordered[0])

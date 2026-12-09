@@ -121,7 +121,7 @@ def _move(index: int) -> None:
     else:
         if step.view == 'Targets':
             st.session_state['targets_allocation_scope'] = step.target_scope
-        st.session_state.update(rebalance_tabs=step.view, planning_scope='Portfolio contribution', planning_amount=500.)
+        st.session_state.update(rebalance_tabs=step.view, planning_destination='', planning_objective='Contribution', planning_amount=500.)
 
 
 def _end() -> None:

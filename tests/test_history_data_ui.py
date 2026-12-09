@@ -136,9 +136,8 @@ _market_form(path,journal,scope,store,revision,scope_names(path,journal,scope),'
 
 @pytest.mark.parametrize('language', ['en', 'de'])
 @pytest.mark.parametrize('side', ['before', 'after'])
-def test_advanced_flow_values_and_cash_classification_keep_readable_labels(tmp_path, monkeypatch, language, side):
+def test_advanced_flow_values_and_cash_classification_keep_readable_labels(tmp_path, language, side):
     from portfolio_app.localization import save_choice
-    monkeypatch.setenv('PORTFOLIO_LOCALIZATION_REVIEW', '1')
     save_choice('language', language)
     from portfolio_app.ledger.account_journal import Account, Event, save_journal
     journal = Journal(version=2, accounts=(Account('account-private-id', 'Invented account'),), events=(

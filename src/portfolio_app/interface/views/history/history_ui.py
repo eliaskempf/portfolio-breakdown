@@ -11,6 +11,7 @@ from uuid import uuid4, uuid5, NAMESPACE_URL
 import pandas as pd
 import streamlit as st
 
+from portfolio_app.interface.shared.dialog_runtime import rerun_after_dialog_edit
 from portfolio_app.interface.shared.render_sections import render_sections
 
 from portfolio_app.ingestion.transaction_matching import holding_label
@@ -176,7 +177,10 @@ def _visible_records(book):
     return list(current_records(book))
 
 
-def _recorded_charges(event):
+def _recorded_charges(event, *, summarize_zero=False):
+    if (summarize_zero and event.currency and event.charges_known and not event.asset_charges
+            and all(charge.amount == 0 for charge in event.charges)):
+        return _recorded_money(Decimal(0), event.currency)
     entries = []
     for charge in event.charges:
         value = _recorded_money(charge.amount, charge.currency) if charge.amount is not None else f'Unknown {charge.currency}'
@@ -209,7 +213,7 @@ def _transaction_table(records, book):
         trade_value = _recorded_money(e.amount, e.currency) if e.amount is not None else _money(e.gross, e.currency)
         entries.append(dict(zip(columns, [e.date or 'Unknown', _KIND_LABELS.get(e.kind,e.kind.title()),
             f'{e.quantity} → {e.received_quantity}' if e.kind == 'swap' else str(e.quantity) if e.quantity or e.kind in ('opening','checkpoint') else '—', '—' if e.kind in ('swap','reward','asset_fee','checkpoint','inventory_in','inventory_out') else trade_value,
-            _recorded_charges(e),
+            _recorded_charges(e, summarize_zero=True),
             'Applied' if e.id in book.active_ids else 'Changes saved; not applied' if e.replaces else 'Saved; not applied'])))
         if e.kind == 'opening':
             entries[-1]['Charges'] = '—'
@@ -261,7 +265,7 @@ def _remove_transactions(directory, journal, revision, snapshot, book, row, key)
             save_history(directory, candidates[0], other_changes=tuple(candidates[1:]),
                 expected_journal_revision=revision, expected_holdings_revision=snapshot.revision, activate=True)
             _history_action(key, 'list')
-            st.rerun()
+            rerun_after_dialog_edit()
         return
     owner = candidates[0]
     source_row = history_holding(snapshot.holdings, owner.position_id)
@@ -334,6 +338,8 @@ def render_position_history(directory, row):
                         owner = owners[identity].position_id
                         owner_key = _key(directory, owner)
                         st.session_state[owner_key+'edit_record'] = identity
+                        # A quick reopen may still carry widget values from a cancelled edit.
+                        st.session_state[owner_key+'edit_instance'] = uuid4().hex
                         _history_action(owner_key, 'edit')
                         if owner != row.position_id:
                             from portfolio_app.interface.views.positions.position_ui import request_position
@@ -347,6 +353,7 @@ def render_position_history(directory, row):
                     if section.open:
                         details = pd.DataFrame([dict(Date=e.date, Note=e.note, Source=_source_label(e.source),
                             Estimated=e.estimated or e.valuation_quality == 'estimated' or any(p.get('quality') == 'estimated' for p in e.costs),
+                            Charges=_recorded_charges(e) if e.kind != 'opening' else '—',
                             Acquisition_cost=' + '.join(_recorded_money(_decimal(p.get('amount'), optional=True), p.get('currency', '')) for p in e.costs),
                             Observed=e.observed_at or ('Unknown' if e.kind == 'checkpoint' else '—'),
                             Cost_source='; '.join(dict.fromkeys(p.get('source', '') for p in e.costs)),
@@ -646,7 +653,7 @@ def _legacy_evidence(directory, journal, revision, snapshot, book, row, key):
                 currency=batch['currency'], charges=(Charge(_decimal(purchase['fees']), batch['currency']),),
                 charges_known=True, source=source, note='Review overlap: legacy '+batch['mode']))
         save_history(directory, append_evidence(book, additions), expected_journal_revision=revision, expected_holdings_revision=snapshot.revision)
-        st.rerun()
+        rerun_after_dialog_edit()
 
 
 def _activation(directory, journal, revision, snapshot, candidate, row, key, *, resolution, review_container=None, show_review=False, removal=False, other_changes=(), return_key=None):
@@ -710,7 +717,7 @@ def _activation(directory, journal, revision, snapshot, candidate, row, key, *, 
             expected_observations_revision=observation_revision, expected_reporting_currency=target)
         st.session_state.pop(key+'reviewed', None)
         st.session_state[(return_key or _key(directory, candidate.position_id))+'screen'] = 'list'
-        st.rerun()
+        rerun_after_dialog_edit()
     preview = render_history_review(build, key=key, apply=apply, keep=keep, removal=removal)
     if preview is None:
         return
@@ -752,7 +759,7 @@ def _complete_fees(directory, journal, revision, snapshot, candidate, key):
             # Only retain the correction here, not the candidate's temporary zero boundary.
             save_history(directory, append_evidence(stored, (corrected,)), expected_journal_revision=revision,
                 expected_holdings_revision=snapshot.revision)
-            st.rerun()
+            rerun_after_dialog_edit()
 
 
 def _complete_cost_fx(directory, costs, target, historical, key):
@@ -770,7 +777,7 @@ def _complete_cost_fx(directory, costs, target, historical, key):
                 store, revision = load_observations(directory)
                 observation = Observation(uuid4().hex, 'fx', currency+'/'+target, stamp, _decimal(value), currency, target)
                 save_observations(directory, add_observation(store, observation), revision)
-                st.rerun()
+                rerun_after_dialog_edit()
 
 
 def _charge_label(label, currency_key, default_currency, trade_currency):
@@ -846,7 +853,7 @@ def _add_transaction(directory, journal, revision, snapshot, book, key):
         if save:
             expected = st.session_state.pop(key+'submitted_revision')
             _save_evidence(directory, candidate, *expected, screen='list')
-            st.rerun()
+            rerun_after_dialog_edit()
     except (DataError, ValueError) as exc:
         (feedback.error if save else feedback.caption)(str(exc))
 
@@ -875,11 +882,13 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
             st.button(tr('Review removal'), key=key+'review_record_removal', on_click=_request_removal,
                       args=(key, (identity,), revision))
     from portfolio_app.interface.views.history.transaction_fields_ui import KINDS as NONCASH_KINDS, render_noncash_form
+    instance = st.session_state.get(key+'edit_instance', '')
+    field_key = f'{key}edit_{identity}_{instance}_'
     if event.kind in NONCASH_KINDS:
-        render_noncash_form(directory, journal, revision, snapshot, book, event, key+'edit_'+identity+'_',
+        render_noncash_form(directory, journal, revision, snapshot, book, event, field_key,
                             editing=True, return_key=key)
         return
-    key += 'edit_'+identity+'_'
+    key = field_key
     left, right = st.columns(2)
     stamp = left.date_input(tr('Transaction date'), value=date.fromisoformat(event.date) if event.date else None,
         max_value=date.today(), key=key+'date')
@@ -971,7 +980,7 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
                 _save_evidence(directory, candidate, *expected, screen='list')
             else:
                 _history_action(_key(directory, book.position_id), 'list')
-            st.rerun()
+            rerun_after_dialog_edit()
         if not direct:
             st.caption(tr('Full precision is preserved. Changes affect your holding only after Review against portfolio.'))
     except (DataError, ValueError) as exc:
@@ -1119,7 +1128,9 @@ def render_history_results(directory, journal, scope, *, key, label='Historical 
             signature = current
         # Poll only the status element. On a revision, Overview also owns the
         # category comparison, while position charts can update locally.
-        from portfolio_app.interface.shared.background_ui import refresh_allowed, status_fragment
+        from portfolio_app.interface.shared.background_ui import owner_refresh_after_poll, refresh_allowed, status_fragment
+        refresh_result = (owner_refresh_after_poll() if prepared is None and st.session_state.get('position_edit_dialog')
+                          else st.rerun)
         pending_update = None
         @status_fragment()
         @local_dialog_updates()
@@ -1166,10 +1177,10 @@ def render_history_results(directory, journal, scope, *, key, label='Historical 
             if changed and read_observations(directory)[1] == revision:
                 observation_stamp, changed = latest_stamp, False
             if changed and (prepared is None or refresh_allowed()):
-                st.rerun()
+                return refresh_result()
             if _automatic_history_status(key, refresh):
                 refresh = request_refresh(force=True)
-                st.rerun()
+                return refresh_result()
             watch_dialog = prepared is None and st.session_state.get('position_edit_dialog')
             if refresh.pending or watch_dialog or changed:
                 poll(2)

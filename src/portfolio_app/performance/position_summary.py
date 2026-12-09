@@ -97,25 +97,24 @@ def render_position_summary(row, directory, journal, *, has_history, input_revis
 
 
 def _watch_summary_evidence(directory, stamp, revision, today, is_active):
-    from portfolio_app.interface.shared.background_ui import status_fragment
-    from portfolio_app.interface.shared.dialog_runtime import local_fragment_updates
+    from portfolio_app.interface.shared.background_ui import owner_refresh_after_poll, status_fragment
     from portfolio_app.interface.shared.input_cache import file_stamp, observation_snapshot
     from portfolio_app.performance.history_observations import FILE
 
     # A retry or an external correction can finish while Price is open.
     # Keeping the watcher separate lets unchanged polls leave all three cards in place.
+    refresh_summary = owner_refresh_after_poll()
     @status_fragment(run_every=2)
-    @local_fragment_updates()
     def watch(poll):
         nonlocal stamp
         if is_active is not None and not is_active():
             poll(None)
             return
         if date.today() != today:
-            st.rerun()
+            return refresh_summary()
         current = file_stamp(directory / FILE)
         if current != stamp:
             if observation_snapshot(directory)[1] != revision:
-                st.rerun()
+                return refresh_summary()
             stamp = current
     watch()

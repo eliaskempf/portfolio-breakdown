@@ -18,11 +18,17 @@ from portfolio_app.exposure.taxonomy import copy_classifications, load_classific
 
 
 def file_stamp(path):
+    # stat follows symlinks and identifies their target without resolving each
+    # parent directory again. Fall back to the resolved name on filesystems
+    # that cannot supply a file ID.
+    name = str(path.absolute())
     try:
         stat = path.stat()
-        return (str(path.resolve()), stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
     except FileNotFoundError:
-        return (str(path.resolve()), None)
+        return (name, None)
+    if not stat.st_ino:
+        name = str(path.resolve())
+    return (name, stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
 
 
 def cached_input(key, signature, loader, *, immutable=False):
@@ -116,7 +122,7 @@ def _fund_stamp(path):
     try:
         return (*stamp, sha256(path.read_bytes()).digest())
     except FileNotFoundError:
-        return str(path.resolve()), None
+        return str(path.absolute()), None
 
 
 def fund_sources(directory):

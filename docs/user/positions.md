@@ -35,9 +35,8 @@ accounts and leaves whole-portfolio gain unchanged.
 
 Savings contributes to portfolio net equity and to its category’s share in
 capital rebalancing. **Rebalance → Plan** holds account balances and pending cash claims
-fixed. Enter additional money in **Contribution** to budget for purchases. In
-**Rebalance → Invest in a category**, you can preview purchases funded from
-a named account’s posted balance under **Portfolio impact**.
+fixed. Enter additional money in **Contribution** to budget for purchases. Choose a named account under **Funding source** to preview purchases from its
+posted balance. **View impact** includes the resulting debit.
 Broker margin uses the cash and
 collateral in the relevant brokerage account. A maturity date is informational;
 enter the actual interest and transfers when they occur.
@@ -268,8 +267,8 @@ and **Add starting balance** are under **Add earlier history**.
 **Import PDFs** accepts a batch of Consorsbank stock/ETF buy and sale statements
 for the selected position and account (up to 100 PDFs / 100 MB per batch,
 20 MB per file). Files are read locally; original PDFs are not stored in history
-or sent to a service. Ready statements are hidden by default; **Show ready
-statements** reveals them. Problems and statements needing review come first,
+or sent to a service. The preview shows every statement before saving. Clear **Show ready
+statements** to hide reconciled rows. Problems and statements needing review come first,
 with newest dates first within each group. Ready, review and excluded counts
 always describe the whole batch; hiding a ready statement does not exclude it.
 Select a table row to inspect its amounts or change **Include this transaction**. Identical imports and invalid statements cannot be included.

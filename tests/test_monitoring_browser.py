@@ -113,7 +113,12 @@ def test_trigger_dialog_acknowledgment_and_account_rule_navigation(monitoring_pa
     playwright.expect(page.get_by_text('Required to save: trigger percentage, warning percentage.',exact=True)).to_be_visible()
     page.get_by_role('combobox',name='Account metric',exact=True).click()
     page.get_by_role('option',name='Maintenance headroom',exact=True).click()
-    page.get_by_role('textbox',name='Trigger at headroom (%)',exact=True).fill('0')
+    playwright.expect(page.get_by_role('textbox',name='Account rule name',exact=True)).to_have_value(
+        'Invented account maintenance headroom')
+    trigger = page.get_by_role('textbox',name='Trigger at headroom (%)',exact=True)
+    trigger.fill('0')
+    trigger.press('Enter')
+    playwright.expect(page.get_by_text('Required to save: warning percentage.',exact=True)).to_be_visible()
     warning = page.get_by_role('textbox',name='Warn at headroom (%)',exact=True)
     warning.fill('10')
     # Submit the last value by clicking Save directly, including its focus change.

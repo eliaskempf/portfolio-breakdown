@@ -131,7 +131,8 @@ def test_warm_stock_projection_survives_frame_eviction_and_respects_reviewed_lin
     current['analysis_asset_id'] = current.analysis_asset_id.fillna('')
     current['analysis_asset_name'] = current.analysis_asset_name.fillna('')
     reviewed = [replace(funds[0], constituents=current)]
-    assert stock('c0', reviewed) == ()
+    assert history.contribution_sources('c0', positions, positions, reviewed,
+                                        months[-4], months[-1], archive=archive) == []
     assert stock('issuer', reviewed)[0].listing == 'FAKE0'
     assert len(validated) > reads
 

@@ -119,9 +119,9 @@ def scan_dates(directory, contract, days, *, fetch=fetch_settlement, now=None):
     return result
 
 
-def tracked_contracts(journal, today, *, include_today=False):
+def tracked_contracts(journal, today, *, include_today=False, state=None):
     """Active contracts and recently closed legs, deduplicated across accounts."""
-    state = ledger.replay(journal)
+    state = ledger.replay(journal) if state is None else state
     events = ledger.effective_events(journal)
     cutoff = (today-timedelta(days=30)).isoformat()
     result = {}
@@ -200,14 +200,14 @@ class SettlementCollector:
         with self._lock:
             return self._errors.get(str(Path(directory).resolve()),'')
 
-    def schedule(self,directory,journal,*,demo=False,force=False):
+    def schedule(self,directory,journal,*,demo=False,force=False,state=None):
         if demo or not journal or not journal.positions:
             return False
         directory=Path(directory).resolve()
         key=str(directory)
         try:
             records=read_status(directory)['contracts']
-            eligible={cid:pair for cid,pair in tracked_contracts(journal,business_date(self.now()),include_today=True).items()
+            eligible={cid:pair for cid,pair in tracked_contracts(journal,business_date(self.now()),include_today=True,state=state).items()
                       if due_days(records.get(cid,{}),pair[1],self.now(),force=force)}
         except (DataError,OSError) as exc:
             with self._lock: self._errors[key]=str(exc)

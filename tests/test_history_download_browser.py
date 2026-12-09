@@ -1,6 +1,8 @@
 """The empty-history action is visible and produces a chart with synthetic prices."""
 from browser_runtime import browser_session, start_server
 import os
+from pathlib import Path
+from shutil import copyfile
 import socket
 import subprocess
 import sys
@@ -21,6 +23,7 @@ def test_empty_history_download_in_browser(tmp_path, mode):
     automatic = mode != 'manual'
     journal, _ = setup(tmp_path)
     save_journal(tmp_path, journal, None)
+    copyfile(Path(__file__).with_name('poll_overlap_fixture.py'), tmp_path/'poll_overlap_fixture.py')
     script = tmp_path/'preview.py'
     script.write_text(f'''
 from pathlib import Path
@@ -44,6 +47,10 @@ market.fetch_fx = lambda source, target, start, end: (Observation('fx', 'fx', so
 if {mode!r} == 'position':
     from portfolio_app.interface.views.positions.position_ui import request_position, render_position_dialog
     from portfolio_app.portfolio.positions import read_snapshot
+    from poll_overlap_fixture import overlap_next_refresh
+    with (root/'app-renders').open('a') as renders:
+        renders.write('x')
+    overlap_next_refresh(root, lambda: (root/'history-observations.json').exists())
     st.button('Open position', on_click=request_position, args=('position-0',))
     render_position_dialog(root/'holdings.csv', read_snapshot(root/'holdings.csv'), {{ }}, demo=False)
 else:
@@ -72,6 +79,7 @@ else:
                 page.get_by_role('button', name='Open position', exact=True).click()
                 page.get_by_role('dialog').wait_for()
                 page.get_by_role('dialog').evaluate('e => window.originalDialog=e')
+                initial_renders = (tmp_path/'app-renders').read_text()
             button = page.get_by_role('button', name='Load prices and FX', exact=True)
             if not automatic:
                 playwright.expect(button).to_be_visible(); settle(page)
@@ -84,6 +92,8 @@ else:
             playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
             assert load_journal(tmp_path)[0] == journal
             if mode == 'position':
+                assert (tmp_path/'overlapped').exists()
+                assert (tmp_path/'app-renders').read_text() == initial_renders
                 assert page.get_by_role('dialog').evaluate('e => e===window.originalDialog')
                 page.locator('.js-plotly-plot').evaluate('e => window.originalChart=e')
                 page.wait_for_timeout(2500)

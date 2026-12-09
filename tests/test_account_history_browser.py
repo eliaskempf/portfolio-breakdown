@@ -1,4 +1,5 @@
 """Account history navigation uses applied records without confirmation controls."""
+from poll_overlap_fixture import OverlapNextSelectionWithPoll
 from browser_support import settle, select_tab
 from portfolio_app.ledger.account_journal import load_journal
 from portfolio_app.performance.history_observations import load_observations
@@ -68,13 +69,13 @@ def test_cash_row_opens_its_account_from_both_portfolio_views(futures_page):
     updated = ledger.append_event(updated, ledger.Event('opening-eur', '2026-01-02', 'cash_open',
         account_id='second', currency='EUR', amount=50))
     ledger.save_journal(root, updated, revision)
-    with page.expect_websocket(predicate=lambda socket: '/_stcore/stream' in socket.url):
-        page.reload()
-    page.reruns.wait()
+    overlap = OverlapNextSelectionWithPoll(page)
+    page.reload()
     for origin, currency in [('Overview', 'EUR'), ('Positions', 'USD')]:
         select_tab(page, origin)
         row = page.locator(f'tr[data-position-id="account-cash:second:{currency}"]')
-        page.reruns.click(page, row.locator('td').first)
+        overlap.armed = True
+        row.locator('td').first.click()
         account = page.get_by_role('combobox', name='Cash account', exact=True)
         playwright.expect(account).to_have_value('Second invented account')
         playwright.expect(page.get_by_role('tab', name='Futures', exact=True)).to_have_attribute('aria-selected', 'true')
@@ -86,12 +87,14 @@ def test_cash_row_opens_its_account_from_both_portfolio_views(futures_page):
         page.reruns.click(page, page.get_by_role('button', name=f'Back to {origin}', exact=True))
         playwright.expect(page.get_by_role('tab', name=origin, exact=True)).to_have_attribute('aria-selected', 'true')
         playwright.expect(row).to_be_visible()
+    assert overlap.delivered
     assert ledger.load_journal(root)[0] == updated
 
 
 def test_named_savings_opens_its_statement_alongside_a_futures_investment(futures_page):
     from test_bank_accounts import bank, save
     page, root, original, _ = futures_page
+    overlap = OverlapNextSelectionWithPoll(page)
     save(root, bank('reserve'), opening=250, day='2026-01-02')
     page.reload()
     select_tab(page, 'Positions')
@@ -119,6 +122,10 @@ def test_named_savings_opens_its_statement_alongside_a_futures_investment(future
     dialog.get_by_role('button', name='Review correction').click()
     dialog.get_by_role('button', name='Save correction').click()
     playwright.expect(dialog.get_by_text('€310.00', exact=True)).to_be_visible()
+    overlap.armed = True
+    open_deposit('+60.00')
+    assert overlap.delivered
+    dialog.get_by_role('button', name='Back to transactions').click()
     open_deposit('+60.00')
     dialog.get_by_role('button', name='Reverse only').click()
     dialog.get_by_role('button', name='Review reversal').click()

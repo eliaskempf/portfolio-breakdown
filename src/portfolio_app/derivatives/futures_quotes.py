@@ -97,9 +97,10 @@ def quote_due(item, now):
         return True
 
 
-def active_contracts(journal, now):
+def active_contracts(journal, now, *, state=None):
     result = {}
-    for balance in ledger.replay(journal).positions.values():
+    state = ledger.replay(journal) if state is None else state
+    for balance in state.positions.values():
         if not balance.quantity or business_date(now).isoformat() > (balance.contract.last_trade_date or balance.contract.expiry):
             continue
         try:
@@ -124,7 +125,7 @@ class QuoteCollector:
         with self._lock:
             return self._errors.get(str(Path(directory).resolve()), '')
 
-    def schedule(self, directory, journal, *, demo=False, force=False):
+    def schedule(self, directory, journal, *, demo=False, force=False, state=None):
         if demo or not journal:
             return False
         directory = Path(directory).resolve()
@@ -132,7 +133,7 @@ class QuoteCollector:
         try:
             saved = read_quotes(directory)['contracts']
             if not any(force or quote_due(saved.get(cid, {}), self.now())
-                       for cid in active_contracts(journal, self.now())):
+                       for cid in active_contracts(journal, self.now(), state=state)):
                 return False
         except (DataError, OSError) as exc:
             with self._lock:

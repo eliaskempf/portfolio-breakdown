@@ -6,7 +6,7 @@ Kategorien bilden die von Ihnen gewählte Gliederung Ihres Portfolios ab. Eine P
 
 Ein Ziel von 20 % auf der obersten Ebene bezieht sich auf das gesamte Portfolio. Ein Ziel innerhalb einer Kategorie bezieht sich auf die übergeordnete Kategorie. Achten Sie bei einem Vergleich von Ist- und Zielgewichtung auf die ausgewählte Ebene. Eine Abweichung von 15 % auf 20 % beträgt fünf Prozentpunkte.
 
-Lassen Sie eine Zielgewichtung leer, wenn Sie noch keine festgelegt haben. Null ist ein ausdrücklich erfasstes Ziel. Für einen Plan braucht die App vollständige Zielgewichtungen für den gewählten Bereich.
+Lassen Sie eine Zielgewichtung leer, wenn Sie noch keine festgelegt haben. Null ist ein ausdrücklich erfasstes Ziel. Bei einem Beitrag verteilt die App das Geld bis zur ersten unvollständigen Aufteilung. Dort zeigt sie das offene Budget. Wenn Sie eine Position vollständig verkaufen, darf ihr Ziel in einer Kategorie mit Positionszielen leer bleiben. Soll die Position bei einem künftigen Kauf wieder berücksichtigt werden, geben Sie ein positives Ziel ein. Für Positionen mit Bestand braucht die Aufteilung weiterhin ein Ziel.
 
 ## Klassifikationen {#classifications}
 

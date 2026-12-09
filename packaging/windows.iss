@@ -27,9 +27,7 @@ LanguageDetectionMethod=none
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
-#if GetEnv("PORTFOLIO_LOCALIZATION_REVIEW") == "1"
 Name: "german"; MessagesFile: "compiler:Languages\German.isl"
-#endif
 
 [CustomMessages]
 english.DesktopShortcut=Create a desktop shortcut
@@ -38,13 +36,11 @@ english.OpenApp=Open Portfolio Breakdown
 english.OpenBrowser=Open Portfolio Breakdown in your browser
 english.WebViewError=WebView2 could not be installed. Check your internet connection and retry, or go Back and deselect WebView2 to use the browser shortcut.
 
-#if GetEnv("PORTFOLIO_LOCALIZATION_REVIEW") == "1"
 german.DesktopShortcut=Desktopverknüpfung erstellen
 german.InstallWebView=Microsoft Edge WebView2 für das App-Fenster installieren (Internetverbindung erforderlich)
 german.OpenApp=Portfolio Breakdown öffnen
 german.OpenBrowser=Portfolio Breakdown im Browser öffnen
 german.WebViewError=WebView2 konnte nicht installiert werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut. Sie können auch zurückgehen und WebView2 abwählen, um die Browserverknüpfung zu verwenden.
-#endif
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:DesktopShortcut}"; Flags: unchecked

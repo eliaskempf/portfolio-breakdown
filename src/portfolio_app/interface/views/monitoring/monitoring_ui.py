@@ -675,6 +675,12 @@ def render_alert_dialog(directory):
     dialog()
 
 
+def acknowledge_event(directory, event_id):
+    """Persist the click before a concurrent polling fragment can interrupt rendering."""
+    mark_events(directory, [event_id], acknowledge=True)
+    st.rerun()
+
+
 def render_alert_event(directory, rule, event, *, review=None):
     """Shared alert explanation and acknowledgment for delivery and the isolated tour."""
     condition_text, observed = alert_details(rule, event['evaluation'])
@@ -699,7 +705,6 @@ def render_alert_event(directory, rule, event, *, review=None):
     acknowledge, details = st.columns(2) if review is not None else (st, None)
     if details is not None:
         details.button(tr('View rule'), key='monitoring_dialog_'+event['id'], on_click=review, args=(event['rule_id'],), width='stretch')
-    if acknowledge.button(tr('Acknowledge alert'), type='primary', key='monitoring_ack_'+event['id'], width='stretch',
-                help=tr('Silence this alert episode. The rule remains enabled and rearms after recovery.')):
-        mark_events(directory, [event['id']], acknowledge=True)
-        st.rerun()
+    acknowledge.button(tr('Acknowledge alert'), type='primary', key='monitoring_ack_'+event['id'], width='stretch',
+                       on_click=acknowledge_event, args=(directory, event['id']),
+                       help=tr('Silence this alert episode. The rule remains enabled and rearms after recovery.'))
