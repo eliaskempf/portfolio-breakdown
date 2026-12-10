@@ -14,7 +14,7 @@ from portfolio_app.runtime.launcher import request_instance
 from portfolio_app.portfolio.portfolio_settings import save_settings
 from portfolio_app.workspace.workspace import inventory
 from portfolio_app.workspace.workspace_selection import selection
-from browser_support import open_app_menu, select_tab, settle, settle_layout
+from browser_support import open_app, open_app_menu, select_tab, settle, settle_layout
 
 playwright = pytest.importorskip('playwright.sync_api')
 
@@ -107,12 +107,11 @@ def test_archive_review_cancel_switch_restart_and_tabs(backup_app, tmp_path):
         browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
         page = browser.new_page(viewport={'width': 1440, 'height': 1000})
         page.set_default_timeout(15000)
-        page.goto(url)
+        open_app(page, url)
         page.get_by_role('tab', name='Overview', exact=True).wait_for()
         stale = browser.new_page()
-        stale.goto(url)
+        open_app(stale, url)
         stale.get_by_role('tab', name='Overview', exact=True).wait_for()
-        playwright.expect(stale.get_by_test_id('stApp')).to_have_attribute('data-test-script-state', 'notRunning')
         open_app_menu(stale, 'Preferences')
         stale.get_by_role('radio', name='USD', exact=True).click()
         stale.get_by_role('button', name='Review currency change').click()

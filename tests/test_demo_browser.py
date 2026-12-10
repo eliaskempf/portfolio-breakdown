@@ -2,14 +2,19 @@
 import pytest
 
 from test_intro_browser import intro_page as intro_page, intro_server as intro_server, playwright
-from browser_support import show_asset_sources, select_tab, settle
+from browser_support import open_app, show_asset_sources, select_tab, settle
 
 
 @pytest.mark.parametrize('intro_server', ['public-demo'], indirect=True)
 def test_public_demo_breakdown_sectors_geography_and_rebalance(intro_page):
     page, url, root = intro_page
     page.emulate_media(reduced_motion='reduce')
-    page.goto(url)
+    open_app(page, url)
+    # The first render may mount the intro. Its completion triggers the
+    # welcome render, even when the browser requests reduced motion.
+    intro = page.locator('iframe[title*=portfolio_breakdown_intro]')
+    intro.wait_for(state='detached')
+    page.streamlit_reruns.wait()
     explore = page.get_by_role('button', name='Explore demo', exact=True)
     playwright.expect(explore).to_be_visible()
     assert not (root / 'demo').exists()
