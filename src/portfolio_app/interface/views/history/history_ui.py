@@ -1235,11 +1235,13 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
             st.session_state[unit_key] = not st.session_state.get(unit_key, False)
         interaction_key = value_key
     displayed_gain = (100*twr if twr is not None else None) if percent else gain
-    gain_text = return_metric(displayed_gain) if percent else (money(gain,signed=True) if gain is not None else 'Unavailable')
-    gain_tooltip = ('Daily TWR · ' if percent else 'Gain · ') + ('All history' if view.covers_full_history else period) + (' · Click for amount' if percent else ' · Click for TWR')
-    gain_help = ('Estimated TWR: uses supplied transaction estimates and the normal daily timing convention.'
+    gain_text = return_metric(displayed_gain) if percent else (money(gain,signed=True) if gain is not None else tr('Unavailable'))
+    gain_tooltip = format_message(
+        'Daily TWR · {period} · Click for amount' if percent else 'Gain · {period} · Click for TWR',
+        period=tr('All history') if view.covers_full_history else period)
+    gain_help = (tr('Estimated TWR: uses supplied transaction estimates and the normal daily timing convention.')
                  if (full if view.covers_full_history else result).estimated else '') if percent else (
-                     known.coverage_help if known.coverage_note == 'Estimated gain' else '')
+                     tr(known.coverage_help) if known.coverage_note == 'Estimated gain' else '')
     if gain_help:
         gain_tooltip += ' · '+gain_help
     twr_result = full if view.covers_full_history else result
@@ -1265,7 +1267,7 @@ def _render_history_results(directory, journal, scope, *, key, label='Historical
                         + gain_help + ' '
                         + explanation((full if view.covers_full_history else result).time_weighted_reasons if percent else known.reasons))
                 if known.partial and known.coverage_note != 'Estimated gain':
-                    st.caption(known.coverage_note, help=known.coverage_help)
+                    st.caption(tr(known.coverage_note), help=tr(known.coverage_help))
             from portfolio_app.interface.shared.metric_interactions import toggle_gain_unit
             toggle_gain_unit(percent=percent, on_toggle=on_toggle_gain, container_key=value_key, interaction_key=interaction_key, tooltip=gain_tooltip)
             with cols[1].container(key=key+'hover_capital'):

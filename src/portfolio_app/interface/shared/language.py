@@ -127,7 +127,7 @@ def _select_language(key):
     for widget in context.session_state.get_widget_states():
         if widget.WhichOneof('value') in ('string_value', 'string_array_value'):
             widget_key = user_key_from_element_id(widget.id)
-            if widget_key and widget_key in st.session_state:
+            if widget_key and not widget_key.startswith('app_regional_format_') and widget_key in st.session_state:
                 saved[widget_key] = st.session_state[widget_key]
     if _save('language', language):
         for widget_key, value in saved.items():
@@ -146,8 +146,13 @@ def _region_name(region):
     return tr('Current app formats') if region == 'current' else 'Deutsch (Deutschland)'
 
 
-def _select_region(key):
-    _save('region', st.session_state[key])
+def _select_region(key, rendered_preferences):
+    # A previous selectbox can still send its displayed label after the language
+    # or format prompt has replaced it. Only apply the active control's choice.
+    region = st.session_state.get(key)
+    if preferences() == rendered_preferences and region in REGIONS:
+        if not _save('region', region):
+            st.session_state[key] = rendered_preferences.region
 
 
 def language_controls(location):
@@ -160,9 +165,9 @@ def language_controls(location):
     st.selectbox(tr('Language'), list(LANGUAGES), index=list(LANGUAGES).index(selected.language),
                  format_func=lambda code: LANGUAGES[code].name, key=key, on_change=_select_language, args=(key,))
     if location == 'menu':
-        key = 'app_regional_format'
+        key = f'app_regional_format_{selected.language}_{selected.region}'
         st.selectbox(tr('Regional format'), REGIONS, index=REGIONS.index(selected.region),
-                     format_func={code: _region_name(code) for code in REGIONS}.__getitem__, key=key, on_change=_select_region, args=(key,))
+                     format_func={code: _region_name(code) for code in REGIONS}.__getitem__, key=key, on_change=_select_region, args=(key, selected))
     if st.session_state.pop('presentation_save_failed', False):
         st.error(tr('Could not save your preference. Try again.'))
 
@@ -185,7 +190,6 @@ def format_prompt():
             st.text(f'{label} · {display_money(1234.56, "EUR", region=choice)} · {example}')
         if st.button(tr('Use German format') if region == 'de-DE' else tr('Use original app formats'), type='primary'):
             if _save('region', region):
-                st.session_state.pop('app_regional_format', None)
                 _dismiss_format()
                 st.rerun()
             st.session_state.pop('presentation_save_failed', None)

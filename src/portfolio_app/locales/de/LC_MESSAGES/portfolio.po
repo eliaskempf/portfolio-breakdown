@@ -12397,3 +12397,109 @@ msgstr "{total:g} % zugewiesen · 100 % erforderlich"
 #, python-brace-format
 msgid "{total:g}% assigned · {missing} missing"
 msgstr "{total:g} % zugewiesen · {missing} fehlend"
+
+msgid "Show gain as amount"
+msgstr "Gewinn/Verlust als Betrag anzeigen"
+
+msgid "Show gain as percentage"
+msgstr "Gewinn/Verlust in Prozent anzeigen"
+
+msgid "Estimated TWR: uses supplied transaction estimates."
+msgstr "Geschätzte zeitgewichtete Rendite auf Basis der für die Buchungen angegebenen Schätzwerte."
+
+#, python-brace-format
+msgid "TWR: all recorded history. Contributions and withdrawals are excluded from investment profit. {gain_help}"
+msgstr "Zeitgewichtete Rendite über den gesamten erfassten Zeitraum. Ein- und Auszahlungen zählen nicht zum Anlageergebnis. {gain_help}"
+
+#, python-brace-format
+msgid "Total known gain: realized + unrealized + recorded income, less costs once. Valued {as_of}; quote/FX dates in price details. Click for full-history TWR. {gain_help}"
+msgstr "Gesamter erfasster Gewinn/Verlust aus realisierten und nicht realisierten Ergebnissen sowie verbuchten Erträgen. Die Kosten werden einmal abgezogen. Bewertung zum {as_of}. Die Stichtage der Kurse und Wechselkurse stehen in den Kursdetails. Anklicken für die zeitgewichtete Rendite über den gesamten Zeitraum. {gain_help}"
+
+msgid "Assets minus debt. Gain includes holdings performance and net futures P&L. "
+msgstr "Vermögenswerte abzüglich Schulden. Der Gewinn/Verlust umfasst das Ergebnis der Positionen und das Nettoergebnis aus Futures. "
+
+msgid "Current holdings value and gain on recorded costs. "
+msgstr "Aktueller Wert der Positionen und Gewinn/Verlust auf Basis der erfassten Anschaffungskosten. "
+
+msgid "TWR · All history · Click for amount"
+msgstr "Zeitgewichtete Rendite · Gesamter Zeitraum · Anklicken für den Betrag"
+
+msgid "Total gain · Click for TWR"
+msgstr "Gesamter Gewinn/Verlust · Anklicken für die zeitgewichtete Rendite"
+
+#, python-brace-format
+msgid "{missing} missing prices. Performance coverage: {covered} of {eligible}. Click gain to switch amount / %."
+msgstr "Fehlende Kurse: {missing}. Wertentwicklung für {covered} von {eligible} Positionen erfasst. Gewinn/Verlust anklicken, um zwischen Betrag und Prozent zu wechseln."
+
+msgid "Estimated gain"
+msgstr "Geschätzter Gewinn/Verlust"
+
+msgid "Incomplete gain history"
+msgstr "Gewinn/Verlust nur teilweise erfasst"
+
+msgid "Complete gain history"
+msgstr "Gewinn/Verlust vollständig erfasst"
+
+msgid "Gain includes imported estimates for acquisition costs or transaction valuations."
+msgstr "Der Gewinn/Verlust enthält importierte Schätzwerte für Anschaffungskosten oder Buchungswerte."
+
+msgid "Available values and costs are insufficient to calculate a gain."
+msgstr "Die vorliegenden Werte und Anschaffungskosten reichen für die Berechnung des Gewinns oder Verlusts nicht aus."
+
+msgid "Gain uses available costs and recorded transactions. Missing history or inputs may leave gains, income or costs unaccounted for."
+msgstr "Die Berechnung verwendet die verfügbaren Anschaffungskosten und Buchungen. Bei lückenhaften Angaben können Gewinne, Verluste, Erträge oder Kosten fehlen."
+
+msgid "Gain includes recorded transactions, income and costs."
+msgstr "Der Gewinn/Verlust berücksichtigt erfasste Buchungen, Erträge und Kosten."
+
+msgid "Portfolio leverage · gross"
+msgstr "Portfoliohebel · brutto"
+
+msgid "Portfolio leverage · net"
+msgstr "Portfoliohebel · netto"
+
+msgid "Category leverage · gross"
+msgstr "Kategoriehebel · brutto"
+
+msgid "Category leverage · net"
+msgstr "Kategoriehebel · netto"
+
+msgid "Gross equity exposure"
+msgstr "Brutto-Aktienexposure"
+
+msgid "Net equity exposure"
+msgstr "Netto-Aktienexposure"
+
+msgid "Show net market exposure"
+msgstr "Netto-Marktexposure anzeigen"
+
+msgid "Show gross market exposure"
+msgstr "Brutto-Marktexposure anzeigen"
+
+msgid "Show net equity exposure"
+msgstr "Netto-Aktienexposure anzeigen"
+
+msgid "Show gross equity exposure"
+msgstr "Brutto-Aktienexposure anzeigen"
+
+#, python-brace-format
+msgid "{value:.2f}×"
+msgstr "{value:.2f}×"
+
+#, python-brace-format
+msgid "{amount} exposure / {equity} net equity = {value:.4f}×. "
+msgstr "{amount} Exposure / {equity} Netto Portfoliowert = {value:.4f}×. "
+
+msgid "Click to switch net/gross. Net offsets longs and shorts; gross adds absolute exposures before offsets. Exposure / selected capital, including allocated futures cash and cumulative P&L. Futures contribute contract notional to exposure; their allocated cash is counted only in capital. Portfolio debt is included only at portfolio scope; category leverage is unavailable with unassigned debt. Physical assets and crypto count; cash contributes zero exposure."
+msgstr "Anklicken zum Wechseln zwischen Netto und Brutto. Netto werden Long- und Short-Positionen verrechnet, brutto werden ihre absoluten Beträge addiert. Die Kennzahl setzt das Exposure ins Verhältnis zum Kapital des gewählten Bereichs, einschließlich des zugeordneten Futures-Guthabens und des kumulierten Ergebnisses. Futures gehen mit ihrem Nominalwert ins Exposure ein, das zugeordnete Guthaben nur ins Kapital. Schulden werden nur auf Portfolioebene berücksichtigt. Bei nicht zugeordneten Schulden lässt sich der Hebel einer Kategorie nicht bestimmen. Sachwerte und Kryptowährungen zählen zum Exposure, Guthaben nicht."
+
+#, python-brace-format
+msgid "Daily TWR · {period} · Click for amount"
+msgstr "Zeitgewichtete Rendite (tagesgenau) · {period} · Anklicken für den Betrag"
+
+#, python-brace-format
+msgid "Gain · {period} · Click for TWR"
+msgstr "Gewinn/Verlust · {period} · Anklicken für die zeitgewichtete Rendite"
+
+msgid "Estimated TWR: uses supplied transaction estimates and the normal daily timing convention."
+msgstr "Geschätzte zeitgewichtete Rendite auf Basis der angegebenen Buchungsschätzwerte und der üblichen tagesbezogenen Zuordnung der Zahlungsströme."

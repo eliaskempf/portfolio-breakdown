@@ -40,33 +40,40 @@ def render_exposure_coverage(rows, sources, *, field='market_exposure_reporting'
 def render_equity_exposure_metric(result, *, market=False, bucket_ids=None, freshness=None, freshness_rows=None):
     from portfolio_app.interface.shared.metric_interactions import toggle_metric_value
     gross = st.session_state.get('exposure_multiple_mode', 'net') == 'gross'
-    basis = 'market' if market else 'equity'
     value = result.selected_multiple(bucket_ids, gross=gross, market=market)
-    scope = 'Category' if bucket_ids is not None else 'Portfolio'
-    label = (f'{scope} leverage · gross' if gross else f'{scope} leverage · net') if market else ('Gross equity exposure' if gross else 'Net equity exposure')
-    text = '—' if value is None else f'{value:.2f}×'
+    if market:
+        if bucket_ids is None:
+            label = tr('Portfolio leverage · gross' if gross else 'Portfolio leverage · net')
+        else:
+            label = tr('Category leverage · gross' if gross else 'Category leverage · net')
+        action = tr('Show net market exposure' if gross else 'Show gross market exposure')
+    else:
+        label = tr('Gross equity exposure' if gross else 'Net equity exposure')
+        action = tr('Show net equity exposure' if gross else 'Show gross equity exposure')
+    text = '—' if value is None else format_message('{value:.2f}×', value=value)
     calculation = ''
     if value is not None and bucket_ids is None:
         amount = result.market_amount(gross=gross) if market else result.gross_exposure if gross else result.net_exposure
-        calculation = (f'{format_money(amount,result.reporting_currency)} exposure / '
-                       f'{format_money(result.net_equity,result.reporting_currency)} net equity = {value:.4f}×. ')
+        calculation = format_message('{amount} exposure / {equity} net equity = {value:.4f}×. ',
+                                     amount=format_money(amount, result.reporting_currency),
+                                     equity=format_money(result.net_equity, result.reporting_currency), value=value)
     from portfolio_app.interface.shared.freshness_ui import render_freshness
     from portfolio_app.derivatives.futures_valuation import summarize_freshness
     def render(rows):
         current_freshness = summarize_freshness(rows) if rows is not None else freshness
         with st.container(key='equity_exposure_metric'):
             st.metric(label, text,
-                      help=calculation+'Click to switch net/gross. Net offsets longs and shorts; gross adds absolute exposures before offsets. '
+                      help=calculation+tr('Click to switch net/gross. Net offsets longs and shorts; gross adds absolute exposures before offsets. '
                            'Exposure / selected capital, including allocated futures cash and cumulative P&L. '
                            'Futures contribute contract notional to exposure; their allocated cash is counted only in capital. '
                            'Portfolio debt is included only at portfolio scope; category leverage is unavailable with unassigned debt. '
-                           'Physical assets and crypto count; cash contributes zero exposure.')
+                           'Physical assets and crypto count; cash contributes zero exposure.'))
             if current_freshness and current_freshness[0]:
                 st.caption(current_freshness[0], help=current_freshness[1])
     render_freshness(freshness_rows, render)
     def toggle():
         st.session_state['exposure_multiple_mode'] = 'net' if gross else 'gross'
-    toggle_metric_value(label=f'Show {"net" if gross else "gross"} {basis} exposure',
+    toggle_metric_value(label=action,
                         on_toggle=toggle, container_key='equity_exposure_metric', interaction_key='equity_exposure')
 
 

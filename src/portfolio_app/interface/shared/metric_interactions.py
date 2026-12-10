@@ -1,6 +1,7 @@
 """Accessible click/keyboard toggles on native metrics."""
 
 import streamlit as st
+from portfolio_app.interface.shared.language import tr
 
 
 JS = """
@@ -79,7 +80,7 @@ def toggle_gain_unit(*, percent: bool, on_toggle, container_key='overview_value'
     component_key = container_key.rstrip('_') + '_gain_toggle'
     component(key=component_key, data={
         'containerKey': container_key, 'interactionKey': interaction_key, 'tooltip': tooltip,
-        'label': 'Show gain as amount' if percent else 'Show gain as percentage',
+        'label': tr('Show gain as amount' if percent else 'Show gain as percentage'),
     }, on_toggle_change=_consume_toggle(component_key, on_toggle))
 
 
