@@ -4,12 +4,12 @@ import zipfile
 
 from windows_bundle import download
 
-BASELINE_VERSION = '0.3.1'
+BASELINE_VERSION = '0.3.2'
 BASELINE_FILES = {
     f'portfolio-breakdown-{BASELINE_VERSION}-windows-x64-setup.exe':
-        '718747c683e28fc98a2c01516d4ab007b72bddcd5aa2e33e2b5c7a1dceb52837',
+        'a7264a8fc65d4fe6badc2b52e19553690eeb4af8d2dc1530b97d023e21968e8c',
     f'portfolio-breakdown-{BASELINE_VERSION}-windows-x64.zip':
-        '3b9521544f26a5a117850efae416ccc9299ab00660fc6ade2b19cd0de1178025',
+        '84f9d3a974761455ea0e81cd6e2179d4c1ad858c70f41a396cfc25a496387a37',
 }
 
 

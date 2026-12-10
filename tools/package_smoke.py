@@ -79,6 +79,22 @@ def finish_startup_intro(page, runs):
     expect(page.get_by_role('heading', name='Welcome to Portfolio Breakdown', exact=True)).to_be_visible()
 
 
+def exercise_welcome_language(page):
+    """Load the catalog from the running installation and restore the English defaults."""
+    dialog = page.get_by_role('dialog')
+    dialog.get_by_role('combobox', name='Language', exact=True).click()
+    page.get_by_role('option', name='Deutsch', exact=True).click()
+    dialog.get_by_role('button', name='Deutsches Format verwenden', exact=True).click()
+    expect(dialog.get_by_role('button', name='Demo öffnen', exact=True)).to_be_visible()
+    expect(page.locator('html')).to_have_attribute('lang', 'de')
+    settle_app(page)
+    dialog.get_by_role('combobox', name='Sprache', exact=True).click()
+    page.get_by_role('option', name='English', exact=True).click()
+    dialog.get_by_role('button', name='Use original app formats', exact=True).click()
+    expect(page.locator('html')).to_have_attribute('lang', 'en')
+    settle_app(page)
+
+
 @contextmanager
 def browser_page(evidence, stage, *, viewport=None):
     """Capture this invented scenario while its browser and event loop are alive."""
@@ -425,6 +441,7 @@ def _smoke(command, evidence, installation):
                         page.goto(url)
                     runs.wait()
                     finish_startup_intro(page, runs)
+                    exercise_welcome_language(page)
                     runs.click(page, page.get_by_role('button', name='Explore demo', exact=True))
                     runs.click(page, page.get_by_role('button', name='Not now', exact=True))
                     page.locator('.js-plotly-plot').first.wait_for()

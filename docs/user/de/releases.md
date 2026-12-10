@@ -1,5 +1,15 @@
 # Versionen und Aktualisierung {#releases}
 
+## Deutsche Oberfläche und regionale Formate in Version 0.4.0 {#version-040}
+
+Wählen Sie im Willkommensfenster oder unter **App menu → Preferences → Language** die Option **Deutsch**. Beim ersten Start ist Englisch eingestellt. Unter [Erste Schritte](getting-started.md#sprache-und-regionale-formate) erfahren Sie, wie Sie das bisherige Zahlen- und Datumsformat beibehalten oder das deutsche Format wählen. Die App merkt sich beide Einstellungen und öffnet die Offline-Hilfe in der gewählten Sprache.
+
+Sie können dasselbe Portfolio in beiden Sprachen öffnen. Beim Sprachwechsel bleiben Ihre Bestände, Buchungen und Kategorienamen sowie die Importregeln und Exportformate erhalten.
+
+### Von Version 0.3.2 aktualisieren {#upgrade-040}
+
+Speichern Sie offene Änderungen und [sichern Sie Ihren Arbeitsbereich](storage.md#backup). Bei einer Windows-Setup-Installation öffnen Sie **App menu → Help → Check for updates**. Für die portable Version, Ubuntu und macOS folgen Sie der [Anleitung für Ihre Plattform](install.md#update). Öffnen Sie nach der Aktualisierung Ihren bisherigen Arbeitsbereich.
+
 ## Beitragsplanung und Aktienbeiträge in Version 0.3.2 {#version-032}
 
 - Unter **Rebalancing → Planung** können Sie einen Beitrag dem gesamten Portfolio oder einer Kategorie zuweisen. Die **Aufschlüsselung des Beitrags** zeigt, wie viel jede Kategorie erhält und welche Käufe sie vorschlägt. Einzelne Käufe können Sie bearbeiten oder überspringen, ein Kategoriebudget neu verteilen oder als Guthaben behalten. **Auswirkungen ansehen** zeigt Gewichte und Zielabweichungen, auch bei Finanzierung aus einem erfassten Bankkonto. Zur [Beitragsplanung](rebalance.md#plan-a-contribution-by-level).

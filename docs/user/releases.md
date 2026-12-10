@@ -1,5 +1,15 @@
 # Release and upgrade notes {#releases}
 
+## German interface and regional formats in 0.4.0 {#version-040}
+
+Choose **Deutsch** in the welcome dialog or under **App menu → Preferences → Language**. English is the default. The [getting started guide](getting-started.md#language-and-regional-formats) explains how to keep your current number and date formats or switch to German formats. The app remembers both choices across restarts. Offline help opens in the selected language.
+
+You can reopen the same portfolio in either language. Switching languages preserves your holdings, transactions, category names, import rules and export formats.
+
+### Upgrade from 0.3.2 {#upgrade-040}
+
+Save open edits and [back up your workspace](storage.md#backup). On Windows Setup installations, open **App menu → Help → Check for updates**. For portable, Ubuntu and macOS installations, follow the [platform update steps](install.md#update). Reopen your existing workspace after the update.
+
 ## Contribution planning and stock attribution in 0.3.2 {#version-032}
 
 - In **Rebalance → Plan**, enter a contribution for the whole portfolio or a saved
