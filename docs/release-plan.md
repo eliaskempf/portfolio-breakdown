@@ -73,15 +73,24 @@ metadata have been reviewed; do not substitute them for accepted hosted bytes.
 
 ## Test a repair before pushing
 
-Run the failing case and the cases that share the changed behavior. A dialog
-refresh can affect chart clicks, history updates and dismissal. Run the group
-through to completion so one failure leaves the other results visible. Save one
-pytest selector per line in a file outside the checkout. With Chromium installed,
-pass that file to pytest from the checkout root.
+Choose cases by the user workflows a change affects. When localizing a control,
+exercise its action in the changed language and check the resulting state or
+export. For dialog or tab changes, cover dismissal and the next action on the
+parent page, such as opening an account or returning to planning. Run the
+selected cases through to completion so all related failures are visible before
+the next push.
+
+Save one pytest selector per line in a file outside the checkout. With Chromium
+installed, pass that file to pytest from the checkout root.
 
 ```sh
 PORTFOLIO_REQUIRE_BROWSER=1 uv run --locked --group browser python -m pytest -v --tb=short @/path/to/selected-tests.txt
 ```
+
+For dialog or tab changes, also run the responsiveness group defined in
+`tools/run_candidate_tests.py` on its own. Concurrent tests can distort its
+latency measurements. On a threshold failure, inspect the trace to identify
+which action consumed the time before changing a wait or its limit.
 
 If timing matters, exercise the same event order on the affected revision and
 the repair. Check the outcome of the action. For a save or export, inspect the
