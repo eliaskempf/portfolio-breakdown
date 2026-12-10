@@ -16,6 +16,7 @@ from portfolio_app.interface.shared.metric_interactions import toggle_gain_unit
 CSS = """
 <style>
 [data-stale="true"][data-portfolio-superseded] {display:none!important;}
+[class*="st-key-position_dialog_dismissal_"] {display:none;}
 .block-container {max-width:1440px;padding:2rem 2.5rem 3rem;}
 [data-testid="stHeader"] {background:transparent;}
 /* App menu owns appearance and printing. Keep Streamlit's theme handlers mounted. */

@@ -191,6 +191,7 @@ def _remember_draft():
 
 def _dismiss():
     _remember_draft()
+    st.session_state.pop('position_dialog_instance', None)
     st.session_state['position_edit_dialog'] = False
 
 
@@ -312,6 +313,7 @@ def render_position_dialog(path, snapshot, funds, *, demo=False, allocation=None
         st.session_state['position_dialog_host_ready'] = True
         if not st.session_state.get('position_edit_dialog') and not st.session_state.get('position_edit_open_request'):
             st.session_state.pop('position_dialog_open_in_page_render', None)
+            st.session_state.pop('position_dialog_instance', None)
             # Ordinary read-only open/close stays local. Persisted changes
             # get one parent refresh once the dialog has actually closed.
             # Refresh the parent toolbar when a draft is created or discarded,
@@ -364,7 +366,9 @@ def _checked_position_journal(path, stamps, revisions, journal_snapshot, *, retr
 
 
 def _render_position_dialog(path, snapshot, funds, *, demo, journal, values):
-    from portfolio_app.interface.shared.dialog_runtime import local_dialog_updates, close_dialog_button
+    from portfolio_app.interface.shared.dialog_runtime import (
+        close_dialog_button, local_dialog_updates, preserve_position_dismissal, render_position_modal,
+    )
     _consume_position_event(path, snapshot, journal)
     if not st.session_state.get('position_edit_dialog'):
         if st.session_state.get('positions_workflow_request'):
@@ -395,13 +399,13 @@ def _render_position_dialog(path, snapshot, funds, *, demo, journal, values):
                 display_title = f'{tr(title)} · {qualified_name}'
     if bank:
         display_title = bank.name
-    @st.dialog(display_title, width='large', on_dismiss=_dismiss_dialog)
     def dialog():
         # Button callbacks run before the dialog body. Never execute its data
         # loaders again when the user has already requested dismissal.
         if not st.session_state.get('position_edit_dialog'):
             st.rerun()
         with local_dialog_updates(), st.container(key='position_dialog_'+str(st.session_state.get('position_edit_selected', 'new'))+'_'+st.session_state.get('position_edit_action', 'Details')):
+            preserve_position_dismissal()
             # A queued child from the previous render can still match the same
             # position and view after an external edit removes its history or row.
             st.session_state['position_detail_generation'] = st.session_state.get('position_detail_generation', 0) + 1
@@ -464,7 +468,7 @@ def _render_position_dialog(path, snapshot, funds, *, demo, journal, values):
                 if not rendered and st.button(tr('Cancel'), help=tr('Discard this position draft without saving.')):
                     _clear_editor()
                     st.rerun()
-    dialog()
+    render_position_modal(display_title, dialog, _dismiss_dialog)
 
 
 def _reload_stale_position(action):
