@@ -1,4 +1,5 @@
 """Coalesce provider completions into one refresh of the visible metrics."""
+from portfolio_app.interface.shared.language import tr
 import streamlit as st
 
 from portfolio_app.analytics.analytics_service import load_metrics
@@ -31,7 +32,7 @@ def view_metrics(holdings, data_dir, *, demo=False, refresh=False, dialog=False,
         if changed and (in_position or refresh_allowed()) and not (editing_key and st.session_state.get(editing_key)):
             st.rerun()
         if changed is None:
-            st.caption('Updating fundamentals…')
+            st.caption(tr('Updating fundamentals…'))
         if changed is not False:
             poll(.5)
 

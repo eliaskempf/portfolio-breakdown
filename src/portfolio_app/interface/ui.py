@@ -1,5 +1,6 @@
 """Streamlit controls and presentation; calculations live in pure modules."""
 
+from portfolio_app.interface.shared.language import format_message, tr, translated_tabs
 import argparse
 from hashlib import sha256
 from pathlib import Path
@@ -62,6 +63,8 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     apply_style()
     from portfolio_app.interface.shared.chart_inspection import install_chart_inspection
     install_chart_inspection()
+    from portfolio_app.interface.shared.widget_language import configure_widget_language
+    configure_widget_language()
     if intro:
         from portfolio_app.interface.views.onboarding.intro import render_startup_intro
         if not render_startup_intro():
@@ -83,6 +86,10 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         with settings_panel:
             from portfolio_app.interface.shared.appearance_ui import appearance_controls
             appearance_controls()
+            from portfolio_app.interface.shared.language import language_controls
+            language_controls('menu')
+    from portfolio_app.interface.shared.language import format_prompt
+    prompting_format = format_prompt()
     configure_calendar(data_dir, settings_panel)
     from portfolio_app.interface.views.workspace.backup_ui import render_backup_dialog
     if not demo and not ignore_selection:
@@ -90,7 +97,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     if workspace_panel is not None:
         with workspace_panel:
             workspace_info(data_dir, persistent_data_dir, demo=demo, managed=managed, recovery=ignore_selection)
-    if not demo and render_backup_dialog(data_dir, persistent_data_dir, chosen.generation):
+    if not prompting_format and not demo and render_backup_dialog(data_dir, persistent_data_dir, chosen.generation):
         mark_view_ready()
         return
     if tour_active():
@@ -141,14 +148,14 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     finish_import()
     for notice_key in ('portfolio_save_notice', 'position_saved_notice'):
         if notice := st.session_state.pop(notice_key, None):
-            st.success(notice)
+            st.success(tr(notice))
     if demo and (data_dir / '.market-history-demo').exists():
-        st.caption('History demo · Invented holdings and transactions · Downloaded market prices')
+        st.caption(tr('History demo · Invented holdings and transactions · Downloaded market prices'))
     elif demo and (data_dir / '.history-demo').exists():
-        st.caption('History demo · All holdings, transactions and prices are invented · Edits stay in this playground')
+        st.caption(tr('History demo · All holdings, transactions and prices are invented · Edits stay in this playground'))
     elif demo and not demo_pending:
-        st.caption("Offline demo · Invented holdings, transactions and market data · Resets on restart" if offline_demo else
-                   "Demo · Invented holdings and transactions · Public market data · Resets on restart")
+        st.caption(tr("Offline demo · Invented holdings, transactions and market data · Resets on restart") if offline_demo else
+                   tr("Demo · Invented holdings and transactions · Public market data · Resets on restart"))
     from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_exposure_targets, render_leverage_editor
     # Fragment comparisons must start before the reads that produced the displayed values.
     dialog_baseline = position_dialog_sources(data_dir)
@@ -171,9 +178,9 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     leverage_supported, feature_active = leverage_context.supported, leverage_context.active
     unsupported_records = leverage_context.unsupported_records
     if unsupported_records:
-        st.warning('Saved leverage records are in EUR. Switch reporting currency to EUR to see complete portfolio totals, exposure, risk and plans. Your saved records are unchanged.')
+        st.warning(tr('Saved leverage records are in EUR. Switch reporting currency to EUR to see complete portfolio totals, exposure, risk and plans. Your saved records are unchanged.'))
         from dataclasses import asdict
-        with st.expander('Saved EUR leverage records'):
+        with st.expander(tr('Saved EUR leverage records')):
             if sandbox:
                 st.json(asdict(sandbox[0]))
             st.json(asdict(leverage))
@@ -205,18 +212,21 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     percent, hide_empty = False, not st.session_state.get('show_sold_positions', False)
     if display_settings is not None:
         with display_settings:
-            st.markdown('**Display**')
-            percent = st.segmented_control('Performance display', [currency_symbol(), '%'], help='Show unrealized performance as a currency amount or a percentage of known cost.',
+            st.markdown(tr('**Display**'))
+            percent = st.segmented_control(tr('Performance display'), [currency_symbol(), '%'], help=tr('Show unrealized performance as a currency amount or a percentage of known cost.'),
                 required=True, default='%' if st.session_state.get('performance_preferences', {}).get(context_key) == '%' else currency_symbol(),
                 key=unit_key, on_change=remember_unit) == '%'
-            hide_empty = not st.checkbox('Show sold positions', key='show_sold_positions',
-                help='Include zero-unit positions in Overview groups, Positions and Exposure. History, targets and planning weights are retained.')
-    if holdings.empty and st.session_state.get('currency_change_requested'):
+            hide_empty = not st.checkbox(tr('Show sold positions'), key='show_sold_positions',
+                help=tr('Include zero-unit positions in Overview groups, Positions and Exposure. History, targets and planning weights are retained.'))
+    if not prompting_format and holdings.empty and st.session_state.get('currency_change_requested'):
         if render_currency_dialog(data_dir, snapshot, currency_settings, price_service or prices_for(data_dir), historical):
             mark_view_ready()
             return
     if holdings.empty and not demo and not feature_active and not security_active:
         from portfolio_app.interface.views.onboarding.onboarding_ui import render_welcome, render_guided_setup
+        if prompting_format and not st.session_state.get("onboarding_started"):
+            mark_view_ready()
+            return
         if render_welcome(demo_available=demo_dir is not None):
             mark_view_ready()
             return
@@ -241,7 +251,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         (market_workspace, snapshot.revision, leverage_context.journal_revision),
         ValuationCostCache, immutable=True)
     with valuation_requests(price_service, historical) as valuation_history:
-        with st.spinner('Valuing portfolio…'):
+        with st.spinner(tr('Valuing portfolio…')):
             prepared = prepare_application(inputs, price_service, refresh=refresh,
                 reporting_currency=reporting_currency, historical=valuation_history, cost_cache=cost_cache)
         valued, status = prepared.valued, prepared.status
@@ -258,8 +268,8 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                 mark_view_ready()
                 return
     if notice := st.session_state.pop('currency_notice', None):
-        st.info(notice)
-    if render_currency_dialog(data_dir, snapshot, currency_settings, price_service, historical):
+        st.info(tr(notice))
+    if not prompting_format and render_currency_dialog(data_dir, snapshot, currency_settings, price_service, historical):
         mark_view_ready()
         return
     if demo_pending:
@@ -271,12 +281,12 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
             if market_coordinator.pending(market_workspace):
                 # Keep the status running across renders; a context manager would
                 # mark it complete as soon as this non-blocking render returns.
-                demo_status = st.status('Preparing your demo…', state='running', expanded=True)
-                demo_status.write('Fetching current market prices. Your demo will open automatically.')
+                demo_status = st.status(tr('Preparing your demo…'), state='running', expanded=True)
+                demo_status.write(tr('Fetching current market prices. Your demo will open automatically.'))
             else:
-                st.warning('Some prices could not be loaded. Choose Refresh prices to try again.')
+                st.warning(tr('Some prices could not be loaded. Choose Refresh prices to try again.'))
                 st.dataframe(valued.loc[valued.current_value_reporting.isna(), ['name', 'valuation_note']], hide_index=True)
-                st.caption('You can also explore an offline example with App menu → Help → Take the tour, or select My portfolio in the header’s portfolio selector.')
+                st.caption(tr('You can also explore an offline example with App menu → Help → Take the tour, or select My portfolio in the header’s portfolio selector.'))
                 mark_view_ready()
         return
     exposure_signature = exposure_result = None
@@ -322,7 +332,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
             st.session_state['position_edit_dialog'] = False
         st.session_state['main_tab_navigation'] = (st.session_state['main_tabs'], default_tab)
 
-    tabs = st.tabs(tab_names, default=default_tab, key='main_tabs', on_change=remember_tab_click)
+    tabs = translated_tabs(tab_names, default=default_tab, key='main_tabs', on_change=remember_tab_click)
     overview, exposure, positions, rebalance = tabs[:4]
     if not overview.open:
         st.session_state.pop('import_complete', None)
@@ -452,7 +462,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     if exposure.open and not unsupported_records:
         with exposure:
             if visible.empty and exposure_result is None:
-                st.info('No open positions', icon=':material/info:')
+                st.info(tr('No open positions'), icon=':material/info:')
             else:
                 render_analysis(data_dir, holdings, classifications, funds, demo=offline_demo,
                     price_service=price_service, source_valued=visible, performance_percent=percent,
@@ -461,7 +471,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                     current_view=(lambda: current_view('Exposure')) if view_sources and not supplied_prices else None)
     if not rebalance.open and not unsupported_records:
         from portfolio_app.interface.shared.planning_ui import plan_activity
-        rebalance.html(plan_activity('Opening Rebalance…'))
+        rebalance.html(plan_activity(tr('Opening Rebalance…')))
     if rebalance.open and not unsupported_records:
         with rebalance:
             views = ['Plan', 'Targets']
@@ -469,7 +479,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                 st.session_state.update(rebalance_tabs='Plan', planning_destination=st.session_state.get('planning_invest_category', ''))
             if st.session_state.get('rebalance_tabs', 'Plan') not in views:
                 st.session_state['rebalance_tabs'] = 'Plan'
-            plan_tab, targets_tab = st.tabs(views, key='rebalance_tabs', on_change='rerun')
+            plan_tab, targets_tab = translated_tabs(views, key='rebalance_tabs', on_change='rerun')
             if targets_tab.open:
                 with targets_tab:
                     from portfolio_app.interface.views.portfolio.allocation_ui import render_allocation_editor
@@ -477,17 +487,17 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                     policies = target_policy_labels(allocation)
                     active_targets = policies[leverage.active_basis if leverage_supported else 'capital']
                     with st.container(horizontal=True, vertical_alignment='center'):
-                        st.caption(f'Your plan uses {active_targets.lower()}.')
+                        st.caption(format_message('Your plan uses {active_targets}.', active_targets=tr(active_targets.lower())))
                         if leverage_supported:
                             render_policy_settings(data_dir, allocation, future=actual_future)
                     if st.session_state.get('exposure_target_mode') == 'Capital targets':
                         st.session_state['exposure_target_mode'] = 'Category targets'
                     target_mode = 'Category targets'
                     if (leverage.enabled or broker_workspace) and leverage_supported:
-                        target_mode = st.segmented_control('Targets to edit', ['Category targets', 'Exposure targets'],
-                            format_func=lambda value: policies['capital'] if value == 'Category targets' else value, required=True,
+                        target_mode = st.segmented_control(tr('Targets to edit'), ['Category targets', 'Exposure targets'],
+                            format_func={'Category targets': tr(policies['capital']), 'Exposure targets': tr(policies['exposure'])}.__getitem__, required=True,
                             default='Exposure targets' if leverage.active_basis == 'exposure' else 'Category targets',
-                            key='exposure_target_mode', help='Choose which saved targets to view and edit. Change planning policy selects which targets the plan uses.')
+                            key='exposure_target_mode', help=tr('Choose which saved targets to view and edit. Change planning policy selects which targets the plan uses.'))
                     if target_mode == 'Exposure targets':
                         render_exposure_targets(data_dir, allocation, exposure_result, active_basis=leverage.active_basis)
                     else:
@@ -529,9 +539,14 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                         else:
                             render_rebalancing(capital_plan_positions(valued) if actual_active else valued, target_scope='', directory=data_dir)
                     except RebalanceError as exc:
-                        st.error(str(exc))
+                        from portfolio_app.interface.shared.planning_ui import plan_message
+                        st.error(plan_message(exc))
     if background_prices or market_coordinator.channel_state(market_workspace, 'valuation') != (market_revision, False):
         render_market_status(market_workspace, market_revision, reader=background_reader, show_caption=False)
+    if prompting_format:
+        finish_view_inputs()
+        mark_view_ready()
+        return
     if not tour_active():
         render_alert_dialog(data_dir)
     render_position_dialog(data_dir / 'holdings.csv', snapshot, funds, demo=offline_demo, allocation=allocation, valued=valued, prices=price_service,
@@ -557,7 +572,7 @@ def render_market_status(market_workspace, market_revision, *, reader=None, show
         if pending or revision != market_revision:
             poll(.5)
         if show_caption and pending:
-            st.caption('Updating prices in the background · Saved quotes remain visible with their original dates')
+            st.caption(tr('Updating prices in the background · Saved quotes remain visible with their original dates'))
     market_status()
 
 

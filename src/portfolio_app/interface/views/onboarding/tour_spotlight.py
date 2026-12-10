@@ -172,7 +172,7 @@ export default function({parentElement, data, setTriggerValue}) {
     document.removeEventListener('scroll', schedule, true);
     document.removeEventListener('keydown', keyboard, true);
     requestAnimationFrame(() => {
-      if (!document.querySelector('.st-key-app_tour')) document.querySelector('.st-key-main_tabs [aria-selected="true"]')?.focus({preventScroll:true});
+      if (!document.querySelector('.st-key-app_tour')) document.querySelector(':is(.st-key-main_tabs, .st-key-main_tabs_localized) [aria-selected="true"]')?.focus({preventScroll:true});
     });
     if (window.__portfolioTourDispose === dispose) delete window.__portfolioTourDispose;
   };

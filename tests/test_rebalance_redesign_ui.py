@@ -266,6 +266,40 @@ def test_category_add_discard_delete_and_block_in_use(workspace):
     assert 'empty' not in {b.id for b in load_allocation(workspace / 'allocation.yaml').buckets}
 
 
+def test_german_category_grid_distinguishes_named_and_unassigned_positions(workspace):
+    from portfolio_app.localization import catalog, save_choice
+    from streamlit.testing.v1 import AppTest
+
+    save_choice('language', 'de')
+    path = workspace / 'allocation.yaml'
+    path.write_text(path.read_text().replace('Core category', 'Ohne Zuordnung'))
+    holdings = workspace / 'holdings.csv'
+    holdings.write_text(holdings.read_text().replace('Second,active,0.5', 'Second,,'))
+    app = AppTest.from_string("""
+from pathlib import Path
+from portfolio_app.portfolio.positions import read_snapshot
+from portfolio_app.portfolio.allocation import load_allocation
+from portfolio_app.interface.views.portfolio.allocation_ui import render_allocation_editor
+path = Path(WORKSPACE) / 'holdings.csv'
+render_allocation_editor(path, read_snapshot(path), load_allocation(path.parent / 'allocation.yaml'))
+""".replace('WORKSPACE', repr(str(workspace)))).run()
+    tr = catalog('de', drafts=True).gettext
+    app.session_state['targets_structure_open'] = True
+    app.run()
+    by_label(app.get('button_group'), tr('Category management')).set_value('Move positions').run()
+    grid = next(item for item in app.dataframe if 'within_bucket_target' in item.value)
+    options = json.loads(grid.proto.columns)['Category']['type_config']['options']
+    wire = {item['label']: item['value'] for item in options}
+    edit(app, 'targets_positions_', {0: {'Category': wire['Ohne Zuordnung (Systemoption)']},
+                                    1: {'Category': wire['Ohne Zuordnung']}})
+    by_label(app.radio, tr('Targets after moving')).set_value('Clear targets').run()
+    by_label(app.button, tr('Save assignments')).click().run()
+    assert not app.exception and not app.error
+    result = read_snapshot(holdings).holdings.set_index('position_id')
+    assert result.loc['first', 'bucket_id'] == ''
+    assert result.loc['second', 'bucket_id'] == 'core'
+
+
 def test_target_reassignment_remains_visible_in_draft_and_discard_restores(workspace):
     original = (workspace / 'holdings.csv').read_bytes()
     app = launch(workspace, tab='Rebalance', subtab='Targets')

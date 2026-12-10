@@ -1405,6 +1405,7 @@ name = "portfolio-breakdown"
 version = "0.3.2"
 source = { editable = "." }
 dependencies = [
+    { name = "babel" },
     { name = "exchange-calendars" },
     { name = "pandas" },
     { name = "platformdirs" },
@@ -1446,6 +1447,7 @@ release = [
 
 [package.metadata]
 requires-dist = [
+    { name = "babel", specifier = ">=2.17,<3" },
     { name = "exchange-calendars", specifier = ">=4.11,<5" },
     { name = "pandas", specifier = ">=2.2,<4" },
     { name = "platformdirs", specifier = ">=4,<5" },

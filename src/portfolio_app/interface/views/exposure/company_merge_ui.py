@@ -1,4 +1,5 @@
 """Source-by-source review and persistent undo for analytical company merges."""
+from portfolio_app.interface.shared.language import tr
 from collections.abc import Callable
 from dataclasses import replace
 from hashlib import sha256
@@ -12,18 +13,18 @@ from portfolio_app.portfolio.holdings import DataError
 
 
 def render_company_merges(load_plan: Callable[[], MergePlan], settings: MergeSettings, path: Path) -> None:
-    panel = st.expander('Company merges', key='exposure_merges_open', on_change='rerun')
+    panel = st.expander(tr('Company merges'), key='exposure_merges_open', on_change='rerun')
     if not panel.open:
         return
     with panel:
         plan = load_plan()
-        st.caption('* marks an estimated company match. Review the original holdings below; undo keeps their exposures separate.')
+        st.caption(tr('* marks an estimated company match. Review the original holdings below; undo keeps their exposures separate.'))
         if not plan.groups:
-            st.caption('No overlapping company holdings found.')
+            st.caption(tr('No overlapping company holdings found.'))
             return
         context = sha256(str(path.resolve()).encode()).hexdigest()[:12]
         choices = {group.key: group for group in plan.groups}
-        selected = st.selectbox('Review company', list(choices), help='Inspect suggested company identity matches before combining their exposures.', key=f'merge_review_{context}',
+        selected = st.selectbox(tr('Review company'), list(choices), help=tr('Inspect suggested company identity matches before combining their exposures.'), key=f'merge_review_{context}',
                                 format_func=lambda key: choices[key].name + (' *' if choices[key].basis == 'Estimated name match' else '')
                                 + (' · Separate' if not choices[key].enabled else ''))
         group = choices[selected]
@@ -41,6 +42,6 @@ def render_company_merges(load_plan: Callable[[], MergePlan], settings: MergeSet
                 save_settings(path, replace(settings, disabled=disabled))
             except (DataError, OSError) as exc:
                 st.session_state[error_key] = str(exc)
-        st.button(label, help='Enable or disable this reviewed company-identity merge in exposure calculations.', key=f'merge_action_{context}_{group.key}_{group.enabled}', on_click=change_merge)
+        st.button(label, help=tr('Enable or disable this reviewed company-identity merge in exposure calculations.'), key=f'merge_action_{context}_{group.key}_{group.enabled}', on_click=change_merge)
         if error := st.session_state.pop(error_key, None):
             st.error(error)

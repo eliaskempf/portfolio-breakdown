@@ -1,4 +1,5 @@
 """Interactive futures overlay, separate from funded-asset targets."""
+from portfolio_app.interface.shared.language import control_labels, format_message, option_labels, tr
 from portfolio_app.interface.shared.chart_hover import chart_hover
 from hashlib import sha256
 from dataclasses import replace
@@ -18,11 +19,12 @@ from portfolio_app.studies.futures_reference import ECB_URL, IBKR_URL, load_refe
 
 
 def render_futures(valued, data_dir, position, revision, *, allocation=None, funds=(), leverage=None):
-    st.subheader(f'{position.instrument} · {CONTRACTS[position.instrument][0]} futures')
+    st.subheader(format_message('{instrument} · {contracts} futures',
+        instrument=position.instrument, contracts=CONTRACTS[position.instrument][0]))
     if position.instrument == 'FMAE':
-        st.info('This saved mock is still FMAE. Switching starts FMWN at invented 500-point entry and mark prices, '
-                'resets margin and futures-beta assumptions, and keeps a private backup of the old position.')
-        if st.button('Start FMWN mock position'):
+        st.info(tr('This saved mock is still FMAE. Switching starts FMWN at invented 500-point entry and mark prices, '
+                'resets margin and futures-beta assumptions, and keeps a private backup of the old position.'))
+        if st.button(tr('Start FMWN mock position')):
             try:
                 switch_to_fmwn(data_dir, revision)
             except (DataError, OSError) as exc:
@@ -30,12 +32,12 @@ def render_futures(valued, data_dir, position, revision, *, allocation=None, fun
             else:
                 st.rerun()
     context = sha256(str(data_dir.resolve()).encode()).hexdigest()[:12]
-    view = st.segmented_control('Futures analysis', ['Funding policies', 'Stress & history', 'Investment outcomes'],
+    view = st.segmented_control(tr('Futures analysis'), ['Funding policies', 'Stress & history', 'Investment outcomes'], format_func=option_labels(),
                                 default='Funding policies', required=True, key=f'futures_input_{context}_view_v3',
                                 label_visibility='collapsed')
     stress_mode = None
     if view == 'Stress & history':
-        stress_mode = st.radio('Stress analysis', ['Funding replay', 'Price scenarios'], horizontal=True,
+        stress_mode = st.radio(tr('Stress analysis'), ['Funding replay', 'Price scenarios'], format_func=option_labels(), horizontal=True,
                                key=f'futures_input_{context}_stress_mode')
     shock = stress_mode == 'Price scenarios'
     results_area = st.container()
@@ -50,27 +52,27 @@ def render_futures(valued, data_dir, position, revision, *, allocation=None, fun
     if shock:
         with results_area:
             with st.container(horizontal=True, vertical_alignment='center'):
-                st.markdown('**Move the market**', width='content')
-                editor = st.popover('Mock position', help='Inspect or edit the contract, prices and funded capital used by this scenario.')
+                st.markdown(tr('**Move the market**'), width='content')
+                editor = st.popover(tr('Mock position'), help=tr('Inspect or edit the contract, prices and funded capital used by this scenario.'))
                 save_area = st.container(horizontal=True, width='content', vertical_alignment='center')
-            mode = st.radio('Scenario', ['Futures only; base holdings stay flat', 'Global market; both respond to assumed beta'],
+            mode = st.radio(tr('Scenario'), ['Futures only; base holdings stay flat', 'Global market; both respond to assumed beta'], format_func=option_labels(),
                             key=f'futures_input_{context}_mode', horizontal=True)
             move_base = mode.startswith('Global')
             if move_base:
                 beta_area = st.container()
-            move = st.slider('Market move from current price (%)', -30., 30., 0., step=1., key=f'futures_input_{context}_move')
+            move = st.slider(tr('Market move from current price (%)'), -30., 30., 0., step=1., key=f'futures_input_{context}_move')
     else:
         editor = settings_area
         save_area = settings_area
         with settings_area:
-            st.subheader('Position, assumptions & data')
+            st.subheader(tr('Position, assumptions & data'))
             _render_references(data_dir, position, revision, context, reference)
     with editor:
         preview = _render_position(valued, data_dir, position, revision, allocation, funds, context, reference,
                                    shock=shock, beta_area=beta_area)
     if preview is None:
         if shock:
-            results_area.warning('Review the inputs in Mock position to calculate this scenario.')
+            results_area.warning(tr('Review the inputs in Mock position to calculate this scenario.'))
         return
     with save_area:
         _save_mock_position(data_dir, position, preview, revision, shock=shock)
@@ -85,7 +87,7 @@ def render_futures(valued, data_dir, position, revision, *, allocation=None, fun
     with settings_area:
         from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_saved_collateral
         render_saved_collateral(position)
-        with st.expander('Portfolio effect'):
+        with st.expander(tr('Portfolio effect')):
             _render_portfolio_effect(preview, summary, marked)
     with results_area:
         from portfolio_app.interface.views.studies.futures_assumptions_ui import render_shared_assumptions
@@ -95,9 +97,9 @@ def render_futures(valued, data_dir, position, revision, *, allocation=None, fun
         if assumptions is None:
             return
         if view == 'Investment outcomes':
-            outcome = st.radio('Investment analysis', ['Collateral & savings', 'Historical quarters'], horizontal=True,
+            outcome = st.radio(tr('Investment analysis'), ['Collateral & savings', 'Historical quarters'], format_func=option_labels(), horizontal=True,
                                key=f'futures_input_{context}_outcome')
-            st.caption('Standalone investment comparison · no top-ups or re-entry after a model exit.')
+            st.caption(tr('Standalone investment comparison · no top-ups or re-entry after a model exit.'))
             if outcome == 'Historical quarters':
                 from portfolio_app.interface.views.studies.futures_history_ui import render_historical
                 render_historical(preview, data_dir, context, assumptions, settings_area)
@@ -116,19 +118,21 @@ def render_futures(valued, data_dir, position, revision, *, allocation=None, fun
 
 
 def _render_references(data_dir, position, revision, context, reference):
-    with st.expander('ECB and IBKR reference data'):
+    with st.expander(tr('ECB and IBKR reference data')):
         if reference:
-            st.caption(f"€STR {reference['estr_rate']:.3%} · Reference date {reference['estr_reference_date']} · "
-                       f"IBKR margins observed {reference['fetched_at'][:10]}. Snapshots do not update automatically.")
+            st.caption(format_message('€STR {estr_rate:.3%} · Reference date {estr_reference_date} · IBKR margins observed '
+                '{fetched_at}. Snapshots do not update automatically.',
+                estr_rate=reference['estr_rate'], estr_reference_date=reference['estr_reference_date'], fetched_at=reference['fetched_at'][:10]))
         else:
-            st.info('No published reference snapshot saved. Inputs below are hypothetical until you load one.')
-        st.markdown(f'[ECB €STR]({ECB_URL}) · [IBKR Ireland futures margins]({IBKR_URL})')
-        if st.button('Refresh ECB / IBKR reference data'):
+            st.info(tr('No published reference snapshot saved. Inputs below are hypothetical until you load one.'))
+        st.markdown(format_message('[ECB €STR]({ecb_url}) · [IBKR Ireland futures margins]({ibkr_url})',
+            ecb_url=ECB_URL, ibkr_url=IBKR_URL))
+        if st.button(tr('Refresh ECB / IBKR reference data')):
             try:
-                with st.spinner('Reading published rates and margins…'):
+                with st.spinner(tr('Reading published rates and margins…')):
                     refresh_references(data_dir)
             except (OSError, ValueError) as exc:
-                st.error(f'Refresh failed; existing snapshot retained. {exc}')
+                st.error(format_message('Refresh failed; existing snapshot retained. {exc}', exc=exc))
             else:
                 if position.instrument == 'FMWN':
                     st.session_state[f'futures_input_{context}_published'] = True
@@ -138,11 +142,11 @@ def _render_references(data_dir, position, revision, context, reference):
 
 def _render_position(valued, data_dir, position, revision, allocation, funds, context, reference, *, shock, beta_area):
     key = f'futures_input_{context}_{revision}_'
-    with (st.container() if shock else st.expander('Mock position')):
+    with (st.container() if shock else st.expander(tr('Mock position'))):
         from portfolio_app.portfolio.strategic import category_labels
-        labels = {'': 'Unassigned', **(category_labels(allocation) if allocation else {})}
+        labels = control_labels({'': tr('Unassigned')}, category_labels(allocation) if allocation else {})
         choices = ['', *sorted(allocation.descendants())] if allocation else ['']
-        bucket_id = st.selectbox('Futures strategy category', choices, index=choices.index(position.bucket_id) if position.bucket_id in choices else 0, format_func=labels.get, key=key + 'bucket')
+        bucket_id = st.selectbox(tr('Futures strategy category'), choices, index=choices.index(position.bucket_id) if position.bucket_id in choices else 0, format_func=labels.get, key=key + 'bucket')
         from portfolio_app.funds.etf import matching_fund
         companions = {'': 'None · keep index constituents unresolved'}
         for row in valued.to_dict('records'):
@@ -151,19 +155,19 @@ def _render_position(valued, data_dir, position, revision, allocation, funds, co
                 companions[row['position_id']] = row['name'] + (' · ' + row.get('account', '') if row.get('account') else '')
         if position.proxy_position_id and position.proxy_position_id not in companions:
             companions[position.proxy_position_id] = 'Unavailable saved companion · review selection'
-        proxy_position_id = st.selectbox('Companion ETF / holdings proxy', list(companions),
+        proxy_position_id = st.selectbox(tr('Companion ETF / holdings proxy'), list(companions),
             index=list(companions).index(position.proxy_position_id), format_func=companions.get,
-            key=key + 'proxy', help='Choose an ETF tracking the same index. Its holdings approximate the future’s company, sector and geographic exposure; weights and dates may differ from the index.')
+            key=key + 'proxy', help=tr('Choose an ETF tracking the same index. Its holdings approximate the future’s company, sector and geographic exposure; weights and dates may differ from the index.'))
         left, middle, right = st.columns(3)
-        contracts = left.number_input('Signed contracts', min_value=-10000, max_value=10000,
-            value=position.contracts, step=1, key=key + 'contracts', help='Positive = long; negative = short; zero removes exposure.')
-        entry = middle.number_input('Entry price (points)', min_value=0.05, value=float(position.entry_price),
+        contracts = left.number_input(tr('Signed contracts'), min_value=-10000, max_value=10000,
+            value=position.contracts, step=1, key=key + 'contracts', help=tr('Positive = long; negative = short; zero removes exposure.'))
+        entry = middle.number_input(tr('Entry price (points)'), min_value=0.05, value=float(position.entry_price),
                                     step=0.05, format='%.2f', key=key + 'entry')
-        mark = right.number_input('Current mock price (points)', min_value=0.05, value=float(position.mark_price),
+        mark = right.number_input(tr('Current mock price (points)'), min_value=0.05, value=float(position.mark_price),
                                  step=0.05, format='%.2f', key=key + 'mark')
         render_price_provenance(position, entry, mark)
-    with (st.container() if shock else st.expander('Margin assumptions')):
-        published = st.checkbox('Use published IBKR overnight margins', value=bool(reference) and position.instrument == 'FMWN',
+    with (st.container() if shock else st.expander(tr('Margin assumptions'))):
+        published = st.checkbox(tr('Use published IBKR overnight margins'), value=bool(reference) and position.instrument == 'FMWN',
             disabled=not reference or position.instrument != 'FMWN', key=f'futures_input_{context}_published')
         side = 'short' if contracts < 0 else 'long'
         use_reference = published and reference is not None and position.instrument == 'FMWN'
@@ -171,40 +175,40 @@ def _render_position(valued, data_dir, position, revision, allocation, funds, co
         maintenance_value = reference[f'{side}_maintenance'] if use_reference else (position.maintenance_per_contract if position.maintenance_per_contract is not None else position.margin_per_contract)
         left, right = st.columns(2)
         source_key = f"{side}_{reference['fetched_at']}" if use_reference else 'custom'
-        margin = left.number_input('Initial margin per contract (€)', min_value=0., value=float(initial_value),
+        margin = left.number_input(tr('Initial margin per contract (€)'), min_value=0., value=float(initial_value),
                                    step=100., key=key + source_key + '_margin', disabled=bool(use_reference))
-        maintenance = right.number_input('Maintenance margin per contract (€)', min_value=0., value=float(maintenance_value),
+        maintenance = right.number_input(tr('Maintenance margin per contract (€)'), min_value=0., value=float(maintenance_value),
                                    step=100., key=key + source_key + '_maintenance', disabled=bool(use_reference))
         collateral = position.collateral_budget  # Legacy position metadata; analysis cash is shared below.
         if position.instrument == 'FMWN':
-            st.caption('Published mode uses the IBKR overnight margin for the selected contract direction. '
-                       'Account-specific offsets and future changes are excluded.')
+            st.caption(tr('Published mode uses the IBKR overnight margin for the selected contract direction. '
+                       'Account-specific offsets and future changes are excluded.'))
         else:
-            st.caption(f'{position.instrument} uses custom margin assumptions.')
+            st.caption(format_message('{instrument} uses custom margin assumptions.', instrument=position.instrument))
         base_beta = st.session_state.get(key+'base_beta', position.base_beta)
         future_beta = st.session_state.get(key+'future_beta', position.futures_beta)
         if beta_area is not None:
             left, right = beta_area.columns(2)
-            base_beta = left.number_input('Base portfolio beta (assumption)', min_value=-3., max_value=3.,
+            base_beta = left.number_input(tr('Base portfolio beta (assumption)'), min_value=-3., max_value=3.,
                                           value=float(position.base_beta), step=.05, key=key+'base_beta',
-                                          help='Sensitivity of funded base holdings to the selected global market move.')
-            future_beta = right.number_input('Futures beta (assumption)', min_value=-3., max_value=3.,
+                                          help=tr('Sensitivity of funded base holdings to the selected global market move.'))
+            future_beta = right.number_input(tr('Futures beta (assumption)'), min_value=-3., max_value=3.,
                                              value=float(position.futures_beta), step=.05, key=key+'future_beta',
-                                             help='Sensitivity of the futures price to the same global market move.')
-    with (st.container() if shock else st.expander('Strategy capital & lifetime gains')):
-        reference_capital = st.number_input('Reference capital (€)', min_value=0.01, value=position.reference_capital_eur,
-            key=key + 'reference_capital', help='Dedicated cash not already recorded in other holdings. Leave blank for a legacy unfunded overlay.')
-        net_funding = st.number_input('Net additional funding (€)', value=float(position.net_funding_eur), key=key + 'net_funding')
-        closed_pnl = st.number_input('Previous contracts P&L (€)', value=float(position.closed_pnl_eur), key=key + 'closed_pnl')
-        fees = st.number_input('Lifetime transaction fees (€)', min_value=0., value=float(position.fees_eur), key=key + 'fees')
-        st.caption('Value = reference capital + net additional funding + previous and active contract P&L − fees. '
+                                             help=tr('Sensitivity of the futures price to the same global market move.'))
+    with (st.container() if shock else st.expander(tr('Strategy capital & lifetime gains'))):
+        reference_capital = st.number_input(tr('Reference capital (€)'), min_value=0.01, value=position.reference_capital_eur,
+            key=key + 'reference_capital', help=tr('Dedicated cash not already recorded in other holdings. Leave blank for a legacy unfunded overlay.'))
+        net_funding = st.number_input(tr('Net additional funding (€)'), value=float(position.net_funding_eur), key=key + 'net_funding')
+        closed_pnl = st.number_input(tr('Previous contracts P&L (€)'), value=float(position.closed_pnl_eur), key=key + 'closed_pnl')
+        fees = st.number_input(tr('Lifetime transaction fees (€)'), min_value=0., value=float(position.fees_eur), key=key + 'fees')
+        st.caption(tr('Value = reference capital + net additional funding + previous and active contract P&L − fees. '
                    'Net funding is extra deposits minus withdrawals; it changes value, not gain. '
                    'Return always uses fixed reference capital. Cash earns 0%. No transaction ledger is required. '
-                   'Standalone Starting cash is an independent analysis input.')
-        st.caption('To roll: save the old contract’s closing mark and fees, close it below, then enter the new contract. '
+                   'Standalone Starting cash is an independent analysis input.'))
+        st.caption(tr('To roll: save the old contract’s closing mark and fees, close it below, then enter the new contract. '
                    'Closing preserves cash and moves its P&L into Previous contracts P&L. '
-                   'Updating a mark never resets lifetime gains. This model does not simulate automatic liquidation.')
-        if st.button('Close saved contract and retain cash', disabled=position.reference_capital_eur is None or not position.contracts):
+                   'Updating a mark never resets lifetime gains. This model does not simulate automatic liquidation.'))
+        if st.button(tr('Close saved contract and retain cash'), disabled=position.reference_capital_eur is None or not position.contracts):
             from portfolio_app.studies.futures import close_contract
             try:
                 save_sandbox(data_dir, close_contract(position), revision)
@@ -226,8 +230,8 @@ def _render_position(valued, data_dir, position, revision, allocation, funds, co
 
 def _save_mock_position(data_dir, position, preview, revision, *, shock):
     changed = preview != position
-    if (changed or not shock) and st.button('Save mock position', type='primary', key='futures_save',
-            help='Save the current contract, capital, margin and beta assumptions in this sandbox.'):
+    if (changed or not shock) and st.button(tr('Save mock position'), type='primary', key='futures_save',
+            help=tr('Save the current contract, capital, margin and beta assumptions in this sandbox.')):
         try:
             if position.reference_capital_eur is not None and position.contracts and preview.contracts != position.contracts:
                 raise DataError('Close the saved contract first to preserve its P&L before changing contract count.')
@@ -238,30 +242,31 @@ def _save_mock_position(data_dir, position, preview, revision, *, shock):
             st.session_state['futures_saved_notice'] = True
             st.rerun()
     if st.session_state.pop('futures_saved_notice', False):
-        st.success('Mock position saved in this sandbox.')
+        st.success(tr('Mock position saved in this sandbox.'))
     if changed:
-        st.caption('Unsaved mock position', help='The scenario uses these edits. Save to use them across the sandbox and after restart.')
+        st.caption(tr('Unsaved mock position'), help=tr('The scenario uses these edits. Save to use them across the sandbox and after restart.'))
 
 
 def _render_portfolio_effect(preview, summary, marked):
     columns = st.columns(4)
-    columns[0].metric('Base holdings value', euros(summary.base_value))
-    columns[1].metric('Cumulative futures P&L', euros(preview.lifetime_gain))
-    columns[2].metric('Net equity', euros(marked.net_equity), delta=euros(preview.lifetime_gain))
-    columns[3].metric('Signed futures exposure', euros(preview.notional))
+    columns[0].metric(tr('Base holdings value'), euros(summary.base_value))
+    columns[1].metric(tr('Cumulative futures P&L'), euros(preview.lifetime_gain))
+    columns[2].metric(tr('Net equity'), euros(marked.net_equity), delta=euros(preview.lifetime_gain))
+    columns[3].metric(tr('Signed futures exposure'), euros(preview.notional))
     from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_equity_exposure_metric
     render_equity_exposure_metric(marked)
-    st.caption('Current equity exposure uses classified funded assets plus signed futures notional. Cash contributes zero. '
-               'Integrated beta is unavailable without suitable underlying beta coverage. Scenario beta inputs remain illustrative.')
+    st.caption(tr('Current equity exposure uses classified funded assets plus signed futures notional. Cash contributes zero. '
+               'Integrated beta is unavailable without suitable underlying beta coverage. Scenario beta inputs remain illustrative.'))
     for issue in marked.issues:
         st.warning(issue)
     if summary.missing_prices:
-        st.warning(f'{summary.missing_prices} held positions have missing valuations. Whole-portfolio equity, leverage and beta '
-                   'are unavailable; futures P&L remains calculable.')
+        st.warning(format_message('{missing_prices} held positions have missing valuations. Whole-portfolio equity, leverage and '
+            'beta are unavailable; futures P&L remains calculable.',
+            missing_prices=summary.missing_prices))
     elif summary.equity is not None and summary.equity <= 0:
-        st.warning('Simulated net equity is zero or negative. Leverage and beta ratios are undefined.')
+        st.warning(tr('Simulated net equity is zero or negative. Leverage and beta ratios are undefined.'))
     if preview.reference_capital_eur is None and summary.base_value is not None and preview.collateral_budget > summary.base_value:
-        st.warning('The collateral budget exceeds the base portfolio value. It is not added as new capital.')
+        st.warning(tr('The collateral budget exceeds the base portfolio value. It is not added as new capital.'))
 
 
 def _render_price_scenarios(data_dir, context, reference, preview, summary, marked, move, move_base):
@@ -271,9 +276,9 @@ def _render_price_scenarios(data_dir, context, reference, preview, summary, mark
     equity = equity_col.empty()
     shortfall = shortfall_col.empty()
     if marked.net_equity is None:
-        equity_col.caption('Incomplete portfolio valuation')
-    breakdown = equity_col.popover('Starting portfolio', key=f'futures_shock_portfolio_{context}', on_change='rerun',
-                                      help='Inspect the funded positions, futures exposure and debt before the selected move.')
+        equity_col.caption(tr('Incomplete portfolio valuation'))
+    breakdown = equity_col.popover(tr('Starting portfolio'), key=f'futures_shock_portfolio_{context}', on_change='rerun',
+                                      help=tr('Inspect the funded positions, futures exposure and debt before the selected move.'))
     if breakdown.open:
         with breakdown:
             _render_portfolio_effect(preview, summary, marked)
@@ -283,21 +288,22 @@ def _render_price_scenarios(data_dir, context, reference, preview, summary, mark
             st.dataframe(table, hide_index=True, width='stretch')
             from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_capital_reconciliation
             render_capital_reconciliation(marked)
-    with shortfall_col.popover('Collateral assumptions', help='Adjust the starting cash and maintenance margin used to estimate a shortfall.'):
-        st.caption(f'Maintenance margin at the current mark · {euros(preview.maintenance_margin)}')
+    with shortfall_col.popover(tr('Collateral assumptions'), help=tr('Adjust the starting cash and maintenance margin used to estimate a shortfall.')):
+        st.caption(format_message('Maintenance margin at the current mark · {maintenance_margin}',
+            maintenance_margin=euros(preview.maintenance_margin)))
         assumptions = render_shock_assumptions(preview, data_dir, context, reference)
     if assumptions is None:
-        st.warning('Review Collateral assumptions to calculate the shortfall.')
+        st.warning(tr('Review Collateral assumptions to calculate the shortfall.'))
         return
     moves = sorted({*range(-30, 31), move})
     curve = futures_scenarios(summary, preview, [value / 100 for value in moves], move_base=move_base,
                               assumptions=assumptions, portfolio_result=marked)
     selected = curve.iloc[moves.index(move)]
-    gain.metric('Additional futures gain / loss', euros(selected['Additional futures P&L (EUR)']))
-    equity.metric('Scenario net equity', euros(None if pd.isna(selected['With futures (EUR)']) else selected['With futures (EUR)']))
-    shortfall.metric('Illustrative collateral shortfall', euros(selected['Illustrative collateral shortfall (EUR)']))
-    values = gain_col.popover('Scenario values', key=f'futures_shock_values_{context}', on_change='rerun',
-                              help='See gains, equity and collateral shortfalls across market moves.')
+    gain.metric(tr('Additional futures gain / loss'), euros(selected['Additional futures P&L (EUR)']))
+    equity.metric(tr('Scenario net equity'), euros(None if pd.isna(selected['With futures (EUR)']) else selected['With futures (EUR)']))
+    shortfall.metric(tr('Illustrative collateral shortfall'), euros(selected['Illustrative collateral shortfall (EUR)']))
+    values = gain_col.popover(tr('Scenario values'), key=f'futures_shock_values_{context}', on_change='rerun',
+                              help=tr('See gains, equity and collateral shortfalls across market moves.'))
     if values.open:
         with values:
             points = sorted({-30, -20, -10, -5, 0, 5, 10, 20, 30, move})
@@ -316,16 +322,19 @@ def _render_price_scenarios(data_dir, context, reference, preview, summary, mark
     figure.update_layout(height=340, margin=dict(l=10, r=10, t=15, b=10),
                          xaxis_title='Move from current market (%)', legend=dict(orientation='h', y=1.12))
     st.plotly_chart(chart_hover(figure), width='stretch', config=chart_config(zoom=True))
-    with st.expander('How this price shock works'):
+    with st.expander(tr('How this price shock works')):
         multiplier = CONTRACTS[preview.instrument][1]
-        st.markdown(f'Additional futures gain or loss = signed contracts × €{multiplier:g} per point × '
-                    '(scenario price − current mark). In Futures only, the selected move applies directly to the mark. '
-                    'In Global market, the futures beta scales that move. The base portfolio beta scales the change in funded holdings.')
-        st.markdown('Scenario net equity includes the shocked base holdings, dedicated strategy capital and cumulative futures P&L, '
+        st.markdown(format_message('Additional futures gain or loss = signed contracts × €{multiplier:g} per point × (scenario '
+            'price − current mark). In Futures only, the selected move applies directly to the mark. In '
+            'Global market, the futures beta scales that move. The base portfolio beta scales the change in'
+            ' funded holdings.',
+            multiplier=multiplier))
+        st.markdown(tr('Scenario net equity includes the shocked base holdings, dedicated strategy capital and cumulative futures P&L, '
                     'less recorded EUR debt. Cumulative futures P&L includes previous contracts and the open contract at the '
-                    'scenario price, after recorded lifetime fees. Debt stays fixed.')
-        st.markdown('Illustrative shortfall = max(0, stressed maintenance margin − starting cash − cumulative futures P&L at the scenario price). '
+                    'scenario price, after recorded lifetime fees. Debt stays fixed.'))
+        st.markdown(tr('Illustrative shortfall = max(0, stressed maintenance margin − starting cash − cumulative futures P&L at the scenario price). '
                     'Starting cash comes from Collateral assumptions. The multiplier stresses current maintenance margin. '
                     'With price scaling enabled, margin also changes in proportion to the futures price. '
-                    'An instantaneous shock accrues no financing or new fees and does not model broker liquidation.')
-        st.markdown(f'[{preview.instrument} contract information at Eurex]({CONTRACTS[preview.instrument][2]})')
+                    'An instantaneous shock accrues no financing or new fees and does not model broker liquidation.'))
+        st.markdown(format_message('[{instrument} contract information at Eurex]({contracts})',
+            instrument=preview.instrument, contracts=CONTRACTS[preview.instrument][2]))

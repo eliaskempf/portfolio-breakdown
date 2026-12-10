@@ -36,6 +36,10 @@ def chart_config(*, zoom=False, fullscreen=False, toolbar=False):
 Return fresh containers so a view cannot alter another chart's controls.
 """
     config = dict(displayModeBar=toolbar, showSendToCloud=False, displaylogo=False)
+    from portfolio_app.interface.shared.language import preferences, tr
+    if preferences().language == 'de':
+        actions = ('Zoom', 'Pan', 'Reset axes', 'Autoscale', 'Zoom in', 'Zoom out', 'Download plot as a PNG')
+        config.update(locale='de', locales={'de': {'dictionary': {name: tr(name) for name in actions}}})
     if zoom:
         config.update(displayModeBar=True, modeBarButtons=[['zoom2d', 'pan2d', 'resetScale2d']], doubleClick='reset')
     elif fullscreen:

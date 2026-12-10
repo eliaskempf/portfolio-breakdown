@@ -23,9 +23,28 @@ AllowNoIcons=yes
 CloseApplications=yes
 RestartApplications=no
 
+LanguageDetectionMethod=none
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "german"; MessagesFile: "compiler:Languages\German.isl"
+
+[CustomMessages]
+english.DesktopShortcut=Create a desktop shortcut
+english.InstallWebView=Install Microsoft Edge WebView2 for the app window (requires internet)
+english.OpenApp=Open Portfolio Breakdown
+english.OpenBrowser=Open Portfolio Breakdown in your browser
+english.WebViewError=WebView2 could not be installed. Check your internet connection and retry, or go Back and deselect WebView2 to use the browser shortcut.
+
+german.DesktopShortcut=Desktopverknüpfung erstellen
+german.InstallWebView=Microsoft Edge WebView2 für das App-Fenster installieren (Internetverbindung erforderlich)
+german.OpenApp=Portfolio Breakdown öffnen
+german.OpenBrowser=Portfolio Breakdown im Browser öffnen
+german.WebViewError=WebView2 konnte nicht installiert werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut. Sie können auch zurückgehen und WebView2 abwählen, um die Browserverknüpfung zu verwenden.
+
 [Tasks]
-Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
-Name: "webview"; Description: "Install Microsoft Edge WebView2 for the app window (requires internet)"; Check: not HasWebView2
+Name: "desktopicon"; Description: "{cm:DesktopShortcut}"; Flags: unchecked
+Name: "webview"; Description: "{cm:InstallWebView}"; Check: not HasWebView2
 
 [Files]
 Source: "{#BundleDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -37,8 +56,8 @@ Name: "{group}\Portfolio Breakdown (browser)"; Filename: "{app}\Portfolio Breakd
 Name: "{userdesktop}\Portfolio Breakdown"; Filename: "{app}\Portfolio Breakdown.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Portfolio Breakdown.exe"; Description: "Open Portfolio Breakdown"; Flags: nowait postinstall skipifsilent; Check: HasWebView2
-Filename: "{app}\Portfolio Breakdown.exe"; Parameters: "--browser"; Description: "Open Portfolio Breakdown in your browser"; Flags: nowait postinstall skipifsilent; Check: not HasWebView2
+Filename: "{app}\Portfolio Breakdown.exe"; Description: "{cm:OpenApp}"; Flags: nowait postinstall skipifsilent; Check: HasWebView2
+Filename: "{app}\Portfolio Breakdown.exe"; Parameters: "--browser"; Description: "{cm:OpenBrowser}"; Flags: nowait postinstall skipifsilent; Check: not HasWebView2
 
 [Code]
 function HasRuntimeAt(Root: Integer): Boolean;
@@ -63,7 +82,6 @@ begin
     ExtractTemporaryFile('MicrosoftEdgeWebview2Setup.exe');
     if not Exec(ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe'),
       '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, Code) or not HasWebView2 then
-      Result := 'WebView2 could not be installed. Check your internet connection and retry, '
-        + 'or go Back and deselect WebView2 to use the browser shortcut.';
+      Result := CustomMessage('WebViewError');
   end;
 end;

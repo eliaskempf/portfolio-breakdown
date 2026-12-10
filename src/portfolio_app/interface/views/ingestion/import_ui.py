@@ -1,4 +1,5 @@
 """Experimental snapshot onboarding and optional later market-listing setup."""
+from portfolio_app.interface.shared.language import control_labels, format_message, option_labels, tr
 from hashlib import sha256
 from pathlib import Path
 
@@ -37,11 +38,12 @@ FIELD_LABELS = {
 def _mapping_controls(fields, table, suggestions, prefix):
     mapping = {}
     columns = st.columns(3)
+    labels = control_labels({'': tr('Not supplied')}, {name: name for name in table.columns})
+    choices = list(labels)
     for index, field in enumerate(fields):
-        choices = ['', *table.columns]
         mapping[field] = review_control(columns[index % 3].selectbox,
-            FIELD_LABELS[field], choices, index=choices.index(suggestions[field]),
-            format_func=lambda item: item or 'Not supplied', key=prefix + field)
+            tr(FIELD_LABELS[field]), choices, index=choices.index(suggestions[field]),
+            format_func=labels.__getitem__, key=prefix + field)
     return mapping
 
 
@@ -67,24 +69,24 @@ def _statement_position(directory, snapshot):
         positions = positions.loc[~positions.instrument_type.isin(['cash', 'future'])]
     labels = position_labels(positions)
     if not labels:
-        st.info('Add the holding first to import its Consorsbank buy or sale statements.')
-        st.button('Add holding for statement', on_click=st.session_state.update,
+        st.info(tr('Add the holding first to import its Consorsbank buy or sale statements.'))
+        st.button(tr('Add holding for statement'), on_click=st.session_state.update,
                   kwargs={'positions_workflow_request': 'Positions', 'positions_existing_holding_requested': True})
         return
-    select = st.selectbox('Holding on the statement', list(labels), format_func=labels.get,
-                          index=None, placeholder='Choose a holding', key='import_pdf_position')
+    select = st.selectbox(tr('Holding on the statement'), list(labels), format_func=labels.get,
+                          index=None, placeholder=tr('Choose a holding'), key='import_pdf_position')
     def open_statements():
         request_position(select, local=False)
         st.session_state[f'position_edit_detail_view_{select}'] = 'Transactions'
         _history_action(_key(directory, select), 'import_pdf')
-    st.button('Open statement import', disabled=select is None, on_click=open_statements)
+    st.button(tr('Open statement import'), disabled=select is None, on_click=open_statements)
 
 
 def render_import(path, snapshot, funds, *, demo=False):
     kinds = {'Transactions': 'Transaction CSV', 'Statement PDFs': 'Statement PDFs',
              'Holdings snapshot': 'Holdings snapshot'}
-    kind = review_control(st.segmented_control, 'Import type', list(kinds),
-        format_func=kinds.get, required=True, default='Transactions', key='import_kind')
+    kind = review_control(st.segmented_control, tr('Import type'), list(kinds),
+        format_func={key: tr(label) for key, label in kinds.items()}.__getitem__, required=True, default='Transactions', key='import_kind')
     if kind == 'Statement PDFs':
         _statement_position(path.parent, snapshot)
         return
@@ -92,23 +94,23 @@ def render_import(path, snapshot, funds, *, demo=False):
         from portfolio_app.interface.views.ingestion.csv_transaction_import_ui import render_transaction_import
         render_transaction_import(path.parent, demo=demo)
         return
-    st.subheader('Import holdings snapshot')
-    st.caption('Current holdings only. Import first; add allocation, targets and classifications later.')
+    st.subheader(tr('Import holdings snapshot'))
+    st.caption(tr('Current holdings only. Import first; add allocation, targets and classifications later.'))
     if not snapshot.holdings.empty:
-        st.info('Holdings snapshots initialize an empty portfolio. Import trades using Transaction CSV above.')
-        st.button('Update balances', key='import_existing_balances', on_click=st.session_state.update,
+        st.info(tr('Holdings snapshots initialize an empty portfolio. Import trades using Transaction CSV above.'))
+        st.button(tr('Update balances'), key='import_existing_balances', on_click=st.session_state.update,
                   kwargs={'positions_workflow_request': 'Update balances'})
         return
-    st.button('Cancel import', help='Discard the staged import without changing saved holdings.', on_click=clear_import)
-    st.info('FinanzManager column recognition is provisional. Export a current holdings report, not a transaction ledger. '
-            'Check the report date and choose Bank or FinanzManager quantity explicitly if both are present.')
-    with st.expander('Export and privacy help'):
-        st.markdown('In FinanzManager, look for a current depot/holdings report and **Bericht exportieren**. '
+    st.button(tr('Cancel import'), help=tr('Discard the staged import without changing saved holdings.'), on_click=clear_import)
+    st.info(tr('FinanzManager column recognition is provisional. Export a current holdings report, not a transaction ledger. '
+            'Check the report date and choose Bank or FinanzManager quantity explicitly if both are present.'))
+    with st.expander(tr('Export and privacy help')):
+        st.markdown(tr('In FinanzManager, look for a current depot/holdings report and **Bericht exportieren**. '
                     'Available formats and columns depend on your version. Use Excel or a delimited text export; '
                     'QIF, PDF and transaction-history exports are not supported.\n\n'
                     'Files are processed locally and held in this session. Only accepted position fields are saved '
                     'in the selected private portfolio directory. Prices from the report remain dated manual prices '
-                    'until you explicitly switch to live pricing.')
+                    'until you explicitly switch to live pricing.'))
     uploads = import_files()
     if not uploads:
         return
@@ -124,18 +126,20 @@ def render_import(path, snapshot, funds, *, demo=False):
                 excel = Path(filename).suffix.lower() in {'.xls', '.xlsx'}
                 detected = None if excel else detect_text_format(content)
                 settings = st.columns(3)
-                decimal_label = review_control(settings[0].selectbox, 'Number format', ['1.234,56 (German)', '1,234.56 (English)'], key=prefix + 'decimal')
-                decimal = ',' if 'German' in decimal_label else '.'
-                header = review_control(settings[1].number_input, 'Header row', min_value=1, value=1, step=1, key=prefix + 'header')
+                file_formats = {'1.234,56 (German)': ',', '1,234.56 (English)': '.'}
+                decimal_label = review_control(settings[0].selectbox, tr('Number format'), list(file_formats),
+                                               format_func=option_labels(), key=prefix + 'decimal')
+                decimal = file_formats[decimal_label]
+                header = review_control(settings[1].number_input, tr('Header row'), min_value=1, value=1, step=1, key=prefix + 'header')
                 sheet, encoding, delimiter = 0, 'utf-8-sig', ';'
                 if excel:
-                    sheet = review_control(settings[2].selectbox, 'Worksheet', excel_sheets(content), key=prefix + 'sheet')
+                    sheet = review_control(settings[2].selectbox, tr('Worksheet'), excel_sheets(content), key=prefix + 'sheet')
                 else:
                     encodings = ['utf-8-sig', 'cp1252', 'utf-16']
-                    encoding = review_control(settings[2].selectbox, 'Text encoding', encodings, index=encodings.index(detected.encoding), key=prefix + 'encoding')
-                    delimiter = review_control(st.selectbox, 'Delimiter', [';', '\t', ',', '|'], index=[';', '\t', ',', '|'].index(detected.delimiter),
-                                             format_func=lambda item: 'Tab' if item == '\t' else item, key=prefix + 'delimiter')
-                    with st.expander('First lines (for header selection)'):
+                    encoding = review_control(settings[2].selectbox, tr('Text encoding'), encodings, index=encodings.index(detected.encoding), key=prefix + 'encoding')
+                    delimiter = review_control(st.selectbox, tr('Delimiter'), [';', '\t', ',', '|'], index=[';', '\t', ',', '|'].index(detected.delimiter),
+                                             format_func={'\t': tr('Tab'), ';': ';', ',': ',', '|': '|'}.__getitem__, key=prefix + 'delimiter')
+                    with st.expander(tr('First lines (for header selection)')):
                         st.text('\n'.join(content.decode(encoding).splitlines()[:12]))
                 table = read_table(content, excel=excel, sheet=sheet, header_row=int(header), encoding=encoding,
                                    delimiter=delimiter, decimal=decimal)
@@ -144,32 +148,32 @@ def render_import(path, snapshot, funds, *, demo=False):
                 schema = sha256(repr((sheet, header, encoding, delimiter, decimal, list(table.columns))).encode()).hexdigest()[:10]
                 prefix += schema + '_'
                 suggestions = suggest_mapping(table.columns)
-                st.caption('Check the column mappings. Unmapped columns are not saved. WKN is not a price ticker.')
+                st.caption(tr('Check the column mappings. Unmapped columns are not saved. WKN is not a price ticker.'))
                 mapping = _mapping_controls(['name', 'shares', 'account'], table, suggestions, prefix)
-                with st.expander('Optional identifiers, snapshot prices and buy-ins'):
+                with st.expander(tr('Optional identifiers, snapshot prices and buy-ins')):
                     mapping.update(_mapping_controls([field for field in FIELD_LABELS if field not in {'name', 'shares', 'account'}],
                                                      table, suggestions, prefix))
                 defaults = {}
-                with st.expander('Optional values for blank cells'):
-                    st.caption('These values apply to this file only. Leave unknown information blank.')
+                with st.expander(tr('Optional values for blank cells')):
+                    st.caption(tr('These values apply to this file only. Leave unknown information blank.'))
                     for field, label in [('account', 'Account / depot for this file'), ('price_currency', 'Snapshot currency'),
                                          ('price_date', 'Snapshot date (YYYY-MM-DD)'), ('acquisition_currency', 'Buy-in currency for this file')]:
-                        defaults[field] = review_control(st.text_input, label, key=prefix + 'default_' + field)
-                use_prices = review_control(st.checkbox, 'Use dated snapshot prices', value=bool(mapping['price']), key=prefix + 'use_prices')
-                units = review_control(st.checkbox, 'Quantities are shares/units and prices are amounts per unit (not nominal values or percent quotes)',
+                        defaults[field] = review_control(st.text_input, tr(label), key=prefix + 'default_' + field)
+                use_prices = review_control(st.checkbox, tr('Use dated snapshot prices'), value=bool(mapping['price']), key=prefix + 'use_prices')
+                units = review_control(st.checkbox, tr('Quantities are shares/units and prices are amounts per unit (not nominal values or percent quotes)'),
                                     key=prefix + 'units')
-                st.caption('Correct cells below or uncheck Include for headings, totals and other non-position rows.')
+                st.caption(tr('Correct cells below or uncheck Include for headings, totals and other non-position rows.'))
                 include_column = 'Include'
                 while include_column in table:
                     include_column += ' row'
                 editor = table.copy()
                 editor.insert(0, include_column, True)
                 edited = persistent_editor(editor, key=prefix + 'rows', hide_index=True, width='stretch',
-                                           column_config={include_column: st.column_config.CheckboxColumn(required=True)})
+                                           column_config={include_column: st.column_config.CheckboxColumn(label=tr('Include') if include_column == 'Include' else include_column, required=True)})
                 included = edited[include_column].fillna(False).tolist()
                 if any(included) and not units:
                     awaiting_units = True
-                    st.caption(f'Confirm the quantity and price convention for {filename} to review these rows.')
+                    st.caption(format_message('Confirm the quantity and price convention for {filename} to review these rows.', filename=filename))
                     continue
                 draft = normalize_table(edited.drop(columns=[include_column]),
                                         ImportOptions(mapping, decimal, defaults, use_prices, 'units' if units else ''),
@@ -180,13 +184,13 @@ def render_import(path, snapshot, funds, *, demo=False):
                 st.error(str(exc))
                 failed = True
     draft = combine_drafts(drafts)
-    st.subheader('Review import')
+    st.subheader(tr('Review import'))
     if drafts:
-        st.write(f'{draft.included} reviewed rows · {draft.excluded} explicitly excluded rows')
+        st.write(format_message('{included} reviewed rows · {excluded} explicitly excluded rows', included=draft.included, excluded=draft.excluded))
     for issue in draft.issues:
         st.error(issue)
     if draft.warnings:
-        with st.expander(f'{len(draft.warnings)} missing-information notices'):
+        with st.expander(format_message('{count} missing-information notices', count=len(draft.warnings))):
             for warning in draft.warnings:
                 st.warning(warning)
     if not draft.positions.empty:
@@ -195,9 +199,10 @@ def render_import(path, snapshot, funds, *, demo=False):
                      hide_index=True, width='stretch')
         priced = draft.positions.manual_price.ne('').sum()
         live = (draft.positions.manual_price.eq('') & draft.positions.ticker.ne('')).sum()
-        st.caption(f'{priced} dated snapshot prices · {live} live-price tickers (availability not verified). '
-                   'Missing prices remain unknown. Allocation and targets are not inferred.')
-    if st.button('Import reviewed positions', help='Save the reviewed holdings and optional dated prices to the active workspace.', type='primary', disabled=failed or awaiting_units or bool(draft.issues) or draft.positions.empty):
+        st.caption(format_message('{priced} dated snapshot prices · {live} live-price tickers (availability not verified). '
+            'Missing prices remain unknown. Allocation and targets are not inferred.',
+            priced=priced, live=live))
+    if st.button(tr('Import reviewed positions'), help=tr('Save the reviewed holdings and optional dated prices to the active workspace.'), type='primary', disabled=failed or awaiting_units or bool(draft.issues) or draft.positions.empty):
         try:
             save_import(path, draft, expected_revision=st.session_state['import_revision'],
                         validate=lambda frame: validate_fund_listings(frame, funds))
@@ -233,41 +238,42 @@ def apply_import_destination():
 
 
 def render_import_next_steps():
-    st.success('Portfolio imported. Allocation, targets, buy-ins and classifications can be completed whenever you need them.')
+    st.success(tr('Portfolio imported. Allocation, targets, buy-ins and classifications can be completed whenever you need them.'))
     allocation, prices, done = st.columns(3)
-    allocation.button('Set up allocation', on_click=st.session_state.update, kwargs={'import_destination': 'Rebalance'},
-                      help='Create categories and assign targets for the imported portfolio.')
-    prices.button('Connect live prices', on_click=st.session_state.update, kwargs={'import_destination': 'Positions'},
-                  help='Link imported instruments to verified exchange listings for live quotes.')
-    done.button('Dismiss import tips', on_click=st.session_state.pop, args=('import_complete', None),
-                help='Hide these next-step suggestions for the current session.')
+    allocation.button(tr('Set up allocation'), on_click=st.session_state.update, kwargs={'import_destination': 'Rebalance'},
+                      help=tr('Create categories and assign targets for the imported portfolio.'))
+    prices.button(tr('Connect live prices'), on_click=st.session_state.update, kwargs={'import_destination': 'Positions'},
+                  help=tr('Link imported instruments to verified exchange listings for live quotes.'))
+    done.button(tr('Dismiss import tips'), on_click=st.session_state.pop, args=('import_complete', None),
+                help=tr('Hide these next-step suggestions for the current session.'))
 
 
 def render_listing_link(path, snapshot, funds, *, demo=False):
-    st.subheader('Connect live prices')
+    st.subheader(tr('Connect live prices'))
     if snapshot.holdings.empty:
-        st.info('Import or add positions first.')
+        st.info(tr('Import or add positions first.'))
         return
     instruments = snapshot.holdings.drop_duplicates('id').set_index('id')
-    asset_id = st.selectbox('Instrument to link', list(instruments.index), help='Choose the saved instrument whose live-price listing should be configured.',
+    asset_id = st.selectbox(tr('Instrument to link'), list(instruments.index), help=tr('Choose the saved instrument whose live-price listing should be configured.'),
                             format_func=lambda value: str(instruments.loc[value, 'name']), key='import_link_asset')
     row = instruments.loc[asset_id]
     if metal := METALS.get(row.get('price_source')):
-        st.info(f'This holding uses the {metal.name.lower()} spot price. Change its valuation method in Edit position.')
+        st.info(format_message('This holding uses the {name} spot price. Change its valuation method in Edit position.',
+            name=metal.name.lower()))
         return
     prefix = f'import_link_{asset_id}_{snapshot.revision}_'
-    st.caption('Listing changes apply to all accounts for this instrument. Quantities, costs and allocation assignments stay saved.')
-    query = st.text_input('Search by ISIN, WKN, ticker or name', help='Search public instrument metadata; verify identity and exchange before saving.', value=row['isin'] or row.get('wkn', '') or row['name'], key=prefix + 'query')
+    st.caption(tr('Listing changes apply to all accounts for this instrument. Quantities, costs and allocation assignments stay saved.'))
+    query = st.text_input(tr('Search by ISIN, WKN, ticker or name'), help=tr('Search public instrument metadata; verify identity and exchange before saving.'), value=row['isin'] or row.get('wkn', '') or row['name'], key=prefix + 'query')
     def clear_review():
         st.session_state[prefix + 'confirm'] = False
         st.session_state[prefix + 'live'] = False
 
-    if st.button('Search listings', help='Find candidate quote listings for this instrument.', key=prefix + 'search'):
+    if st.button(tr('Search listings'), help=tr('Find candidate quote listings for this instrument.'), key=prefix + 'search'):
         try:
             results = catalog_search(query) if demo else InstrumentSearch(path.parent / '.cache' / 'yahoo').search(query)
         except Exception:  # noqa: BLE001 -- optional external provider; offline fallback remains usable
             results = catalog_search(query)
-            st.warning('Live search is unavailable. Showing matching local catalog entries.')
+            st.warning(tr('Live search is unavailable. Showing matching local catalog entries.'))
         st.session_state[prefix + 'results'] = results
         st.session_state[prefix + 'searched'] = normalized_query(query)
         # A fresh search may reorder candidates. Never carry a selection or
@@ -288,17 +294,18 @@ def render_listing_link(path, snapshot, funds, *, demo=False):
         clear_review()
     results = st.session_state.get(prefix + 'results', [])
     if not results or st.session_state.get(prefix + 'searched') != normalized_query(query):
-        st.caption('Search for a price source. You can also keep the holding without a live quote.')
+        st.caption(tr('Search for a price source. You can also keep the holding without a live quote.'))
         return
-    index = st.selectbox('Price listing', range(len(results)), help='The app uses this quote to value the holding.', index=None,
+    index = st.selectbox(tr('Price listing'), range(len(results)), help=tr('The app uses this quote to value the holding.'), index=None,
                          format_func=lambda value: results[value].label, key=prefix + 'listing', on_change=clear_review)
     if index is None:
         return
     listing = results[index]
-    st.write(f'ISIN: {listing.isin or "not yet verified"} · Currency: {listing.currency or "not supplied"}')
-    live = st.checkbox('Switch to live prices and clear dated manual prices for this instrument', help='Remove manual-price overrides for this instrument so provider prices can be used.', key=prefix + 'live')
-    confirmed = st.checkbox('I confirm this is the same instrument/share class and intended exchange listing', help='Confirm identity and listing; similar names alone are insufficient.', key=prefix + 'confirm')
-    if st.button('Save listing', help='Save the verified ticker and selected pricing changes for this instrument.', disabled=not confirmed, key=prefix + 'save'):
+    st.write(format_message('ISIN: {value} · Currency: {value_next}',
+        value=listing.isin or 'not yet verified', value_next=listing.currency or 'not supplied'))
+    live = st.checkbox(tr('Switch to live prices and clear dated manual prices for this instrument'), help=tr('Remove manual-price overrides for this instrument so provider prices can be used.'), key=prefix + 'live')
+    confirmed = st.checkbox(tr('I confirm this is the same instrument/share class and intended exchange listing'), help=tr('Confirm identity and listing; similar names alone are insufficient.'), key=prefix + 'confirm')
+    if st.button(tr('Save listing'), help=tr('Save the verified ticker and selected pricing changes for this instrument.'), disabled=not confirmed, key=prefix + 'save'):
         try:
             if not demo:
                 listing = InstrumentSearch(path.parent / '.cache' / 'yahoo').details(listing)

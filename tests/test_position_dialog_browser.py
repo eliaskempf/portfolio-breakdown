@@ -85,7 +85,14 @@ st.button('Open position',on_click=request_position,args=('position-0',))
         process.terminate();process.wait(timeout=10)
 
 
-def test_position_close_survives_an_in_flight_page_refresh(tmp_path):
+@pytest.mark.parametrize('language, close_label, dismiss_with', [
+    ('en', 'Close', 'footer'), ('de', 'Schließen', 'footer'),
+    ('en', 'Close', 'escape'), ('de', 'Schließen', 'header'), ('en', 'Close', 'backdrop'),
+    ('en', 'Close', 'reopen'),
+])
+def test_position_close_survives_an_in_flight_page_refresh(tmp_path, language, close_label, dismiss_with):
+    from portfolio_app.localization import save_choice
+    save_choice('language', language)
     from streamlit.proto.ForwardMsg_pb2 import ForwardMsg
     from test_history_data_browser import history_page
     from browser_support import settle
@@ -96,10 +103,14 @@ def test_position_close_survives_an_in_flight_page_refresh(tmp_path):
 from pathlib import Path
 import streamlit as st
 from portfolio_app.portfolio.positions import read_snapshot
+from portfolio_app.interface.shared.widget_language import configure_widget_language
+from portfolio_app.interface.shared.presentation import CSS
 from portfolio_app.interface.views.positions.position_ui import render_position_dialog, request_position
 
 root = Path(__file__).parent
 st.session_state.runs = st.session_state.get('runs', 0) + 1
+configure_widget_language()
+st.html(CSS)
 st.text(f'Page renders: {st.session_state.runs}')
 render_position_dialog(root/'holdings.csv', read_snapshot(root/'holdings.csv'), {}, demo=True)
 st.button('Open position', on_click=request_position, args=('position-0',))
@@ -110,6 +121,7 @@ if st.button('Confirm main page action'):
         queued_messages = []
         delay_delivery = False
         rendered_open = False
+        refresh_finished = False
         browser_socket = None
 
         def route(ws):
@@ -118,12 +130,14 @@ if st.button('Confirm main page action'):
             server = ws.connect_to_server()
 
             def receive(payload):
-                nonlocal rendered_open
+                nonlocal rendered_open, refresh_finished
                 if delay_delivery:
                     queued_messages.append(payload)
                     message = ForwardMsg.FromString(payload)
                     if message.WhichOneof('type') == 'delta' and message.delta.add_block.dialog.is_open:
                         rendered_open = True
+                    if rendered_open and message.WhichOneof('type') == 'script_finished':
+                        refresh_finished = True
                 else:
                     ws.send(payload)
 
@@ -134,7 +148,9 @@ if st.button('Confirm main page action'):
         opener = page.get_by_role('button', name='Open position')
         opener.click()
         dialog = page.get_by_role('dialog')
-        close = dialog.get_by_role('button', name='Close', exact=True).last
+        close = dialog.get_by_role('button', name=close_label, exact=True).last
+        if language == 'de':
+            playwright.expect(dialog.get_by_role('radio', name='Kennzahlen', exact=True)).to_be_visible()
         playwright.expect(close).to_be_visible()
         settle(page)
         # Ordinary dismissal stays local, including when the same position is reopened.
@@ -146,20 +162,62 @@ if st.button('Confirm main page action'):
         playwright.expect(close).to_be_visible()
         settle(page)
 
+        # A normal full refresh preserves an open dialog and its controls.
+        page.keyboard.press('r')
+        playwright.expect(page.get_by_text('Page renders: 2', exact=True)).to_be_attached()
+        settle(page)
+        playwright.expect(close).to_be_visible()
+
         # Delay delivery of the refresh to the browser. The server has already
         # rendered the open dialog when the user clicks its native Close button.
         delay_delivery = True
         page.keyboard.press('r')  # Streamlit's page rerun shortcut.
         deadline = time.monotonic() + 5
-        while not rendered_open and time.monotonic() < deadline:
+        while not refresh_finished and time.monotonic() < deadline:
             page.wait_for_timeout(10)
-        assert rendered_open
-        close.click()
+        assert refresh_finished
+        instance_selector = '[class*="st-key-position_dialog_dismissal_"]'
+        old_marker = dialog.locator(instance_selector).evaluate(
+            "el => [...el.classList].find(name => name.startsWith('st-key-position_dialog_dismissal_'))")
+        stale_refresh = queued_messages.copy()
+        queued_messages.clear()
+        if dismiss_with == 'escape':
+            page.keyboard.press('Escape')
+        elif dismiss_with == 'header':
+            dialog.get_by_role('button', name=close_label, exact=True).first.click()
+        elif dismiss_with == 'backdrop':
+            page.get_by_test_id('stDialog').click(position={'x': 3, 'y': 3})
+        else:
+            close.click()
         playwright.expect(dialog).to_have_count(0)
-        delay_delivery = False
-        for payload in queued_messages:
+        # Deliver only the stale open. The next click must reach the server
+        # while the response acknowledging dismissal is still in flight.
+        if dismiss_with == 'reopen':
+            # Its opener may already have reached the server when this older
+            # response is delivered to the browser.
+            opener.click()
+        elif dismiss_with == 'escape':
+            page.get_by_text('Page renders: 2', exact=True).click()
+        for payload in stale_refresh:
             browser_socket.send(payload)
         settle(page)
-        page.get_by_role('button', name='Confirm main page action').click(timeout=5000)
+        playwright.expect(dialog).to_have_count(0)
+        if dismiss_with != 'reopen':
+            page.get_by_role('button', name='Confirm main page action').click(timeout=5000)
+        while queued_messages:
+            batch = queued_messages.copy()
+            queued_messages.clear()
+            for payload in batch:
+                browser_socket.send(payload)
+        delay_delivery = False
+        if dismiss_with == 'reopen':
+            playwright.expect(dialog.locator(instance_selector + ':not(.' + old_marker + ')')).to_be_attached()
+            settle(page)
+            metrics = dialog.get_by_role('radio', name='Key metrics', exact=True)
+            metrics.click()
+            playwright.expect(dialog.get_by_role('button', name='Refresh', exact=True)).to_be_visible()
+            close.click()
+            playwright.expect(dialog).to_have_count(0)
+            return
         playwright.expect(page.get_by_text('Main page action received', exact=True)).to_be_visible()
         playwright.expect(dialog).to_have_count(0)

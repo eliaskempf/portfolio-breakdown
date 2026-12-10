@@ -3,6 +3,7 @@ import re
 import time
 
 import pytest
+from browser_support import open_app, select_tab
 from test_ux_browser import ux_page as _ux_page, playwright
 
 ux_page = _ux_page
@@ -10,6 +11,15 @@ ux_page = _ux_page
 
 def settle(page):
     page.wait_for_function("document.querySelector('[data-testid=stApp]')?.getAttribute('data-test-script-state') === 'notRunning'")
+
+
+def reload_planner(page):
+    # The fixture files changed on disk. Wait for the new session's initial
+    # render before sending the navigation action on its WebSocket.
+    with page.expect_event('websocket', predicate=lambda socket: '/_stcore/stream' in socket.url):
+        page.reload()
+    page.streamlit_reruns.wait()
+    select_tab(page, 'Rebalance')
 
 
 @pytest.mark.parametrize('ux_page', ['planning_transitions'], indirect=True)
@@ -137,8 +147,8 @@ def test_minimum_purchase_reopens_in_a_fresh_browser_session(ux_page):
     assert load_preferences(directory).minimum_purchases == {'EUR': 75.5}
     fresh = page.context.browser.new_page()
     try:
-        fresh.goto(page.url)
-        fresh.get_by_role('tab', name='Rebalance', exact=True).click()
+        open_app(fresh, page.url)
+        select_tab(fresh, 'Rebalance')
         fresh.get_by_role('button', name='Options', exact=True).click()
         restored = fresh.get_by_role('spinbutton', name='Minimum purchase (EUR)', exact=True)
         playwright.expect(restored).to_have_value('75.50')
@@ -347,8 +357,7 @@ def test_opening_mixed_category_shows_its_direct_purchases(ux_page):
     path.write_text(yaml.safe_dump(config))
     holdings = directory / 'holdings.csv'
     holdings.write_text(holdings.read_text().replace('Second,core,0.4', 'Second,sub,1'))
-    page.reload()
-    page.get_by_role('tab', name='Rebalance', exact=True).click()
+    reload_planner(page)
     page.get_by_role('combobox', name='Invest in', exact=True).click()
     page.streamlit_reruns.click(page, page.get_by_role('option', name='ETF core', exact=True))
     page.get_by_role('button', name='Calculate plan', exact=True).click()
@@ -373,9 +382,7 @@ def test_budget_drilldown_and_manual_remainder(ux_page):
     holdings = directory / 'holdings.csv'
     holdings.write_text(holdings.read_text().replace('First,active,1', 'First,active,'))
     initial = holdings.read_bytes()
-    page.reload()
-    page.locator('.js-plotly-plot').first.wait_for(timeout=45000)
-    page.get_by_role('tab', name='Rebalance', exact=True).click()
+    reload_planner(page)
     page.get_by_role('button', name='Calculate plan', exact=True).wait_for()
     settle(page)
     page.streamlit_reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
@@ -447,8 +454,7 @@ def test_missing_nested_targets_link_to_the_affected_split(ux_page):
     config['buckets'][0]['target'] = None
     config['buckets'].append(dict(id='parent', name='Invented group', target=1.))
     path.write_text(yaml.safe_dump(config))
-    page.reload()
-    page.get_by_role('tab', name='Rebalance', exact=True).click()
+    reload_planner(page)
     page.get_by_role('button', name='Calculate plan', exact=True).click()
     playwright.expect(page.get_by_role('heading', name='Contribution breakdown')).to_be_visible()
     page.get_by_role('button', name='Set targets · Invented group', exact=True).click()
@@ -475,8 +481,7 @@ def test_flat_portfolio_plan_links_to_position_targets(ux_page, empty_config):
         'fund-a,a,Invented First,SYNTH-A,2,1\n'
         'fund-b,b,Invented Second,SYNTH-B,1,\n')
     before = holdings.read_bytes()
-    page.reload()
-    page.get_by_role('tab', name='Rebalance', exact=True).click()
+    reload_planner(page)
     playwright.expect(page.get_by_test_id('stAlert').filter(has_text='Portfolio')).to_contain_text('Set a target for every held investment')
     page.get_by_role('button', name='Review targets', exact=True).click()
     page.get_by_role('button', name='Edit targets', exact=True).click()

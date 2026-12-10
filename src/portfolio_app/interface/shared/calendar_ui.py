@@ -6,6 +6,7 @@ leave the original language, region, number formats and browser settings intact.
 The native calendar computes its grid and keyboard navigation from this locale.
 Remove this bridge when date_input exposes a week-start option.
 """
+from portfolio_app.interface.shared.language import option_labels, tr
 import streamlit as st
 
 from portfolio_app.workspace.display_preferences import WEEK_STARTS, load_preferences, save_preferences
@@ -49,8 +50,8 @@ def configure_calendar(directory, settings_panel):
                     save_preferences(directory, st.session_state[key], preferences.revision)
                 except DataError as exc:
                     st.session_state['calendar_preference_error'] = str(exc)
-            st.segmented_control('Week starts on', WEEK_STARTS, default=preferences.week_start, required=True,
-                key=key, on_change=save, help='First weekday in all date pickers. Saved for this portfolio.')
+            st.segmented_control(tr('Week starts on'), WEEK_STARTS, format_func=option_labels(), default=preferences.week_start, required=True,
+                key=key, on_change=save, help=tr('First weekday in all date pickers. Saved for this portfolio.'))
             if error := st.session_state.pop('calendar_preference_error', None):
                 st.error(error)
     bridge = st.components.v2.component('portfolio_calendar_locale', js=SCRIPT)

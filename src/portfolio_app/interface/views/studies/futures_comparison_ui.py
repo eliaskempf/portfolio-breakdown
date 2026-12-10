@@ -1,4 +1,5 @@
 """Charts consume the shared futures assumptions; no independent financial inputs."""
+from portfolio_app.interface.shared.language import format_message, tr
 from portfolio_app.interface.shared.number_format import return_percent, signed_percent
 from portfolio_app.interface.shared.chart_hover import chart_hover
 from dataclasses import replace
@@ -20,7 +21,7 @@ def holding_result(position, settings):
 
 
 def render_comparison(position, settings, provenance, base_value):
-    st.subheader('Collateral & savings')
+    st.subheader(tr('Collateral & savings'))
     return_estimate = provenance['estimate']
     if settings.historical_drift and return_estimate is None:
         st.warning(provenance['error'] or 'Historical index growth needs a saved EUR proxy history. Refresh historical index returns '
@@ -43,34 +44,41 @@ def render_comparison(position, settings, provenance, base_value):
     scale_margin, historical_drift = settings.scale_margin, settings.historical_drift
     capital, minimum, maximum = settings.comparison_capital, settings.capital_min, settings.capital_max
     stress, roll_fee, slippage = settings.margin_stress, settings.roll_fee_per_side, settings.roll_slippage_points
-    st.info(f'Simulation: {start.isoformat()} → {end.isoformat()} · {settings.horizon_days} calendar days. '
-            f'Starting futures price {position.mark_price:,.2f} points.')
+    st.info(format_message('Simulation: {start} → {end} · {horizon_days} calendar days. Starting futures price '
+        '{mark_price:,.2f} points.',
+        start=start.isoformat(), end=end.isoformat(), horizon_days=settings.horizon_days, mark_price=position.mark_price))
     if position.quote_date and start.isoformat() != position.quote_date:
-        st.warning(f'The price reference is from {position.quote_date}, not the selected start date. This is a scenario using that older/newer price.')
-    st.caption(f'Opening margin: {euros(position.margin*stress)} · Maintenance floor: {euros(position.maintenance_margin*stress)} '
-               f'· {abs(position.contracts)} contracts · {"Short" if position.contracts < 0 else "Long"} · '
-               f'Exposure {euros(abs(position.notional))}')
+        st.warning(format_message('The price reference is from {quote_date}, not the selected start date. This is a scenario '
+            'using that older/newer price.',
+            quote_date=position.quote_date))
+    st.caption(format_message('Opening margin: {margin} · Maintenance floor: {maintenance_margin} · {abs} contracts · '
+        '{description} · Exposure {abs_next}',
+        margin=euros(position.margin * stress), maintenance_margin=euros(position.maintenance_margin * stress), abs=abs(position.contracts), description='Short' if position.contracts < 0 else 'Long', abs_next=euros(abs(position.notional))))
     if base_value is not None and maximum > base_value:
-        st.info('Some comparison amounts exceed the current base portfolio value. These are hypothetical funding levels.')
+        st.info(tr('Some comparison amounts exceed the current base portfolio value. These are hypothetical funding levels.'))
     try:
-        with st.spinner('Comparing collateral levels…'):
+        with st.spinner(tr('Comparing collateral levels…')):
             result, path, schedule = holding_result(position, settings)
     except DataError as exc:
         st.error(str(exc))
         return
     if rolling:
-        st.caption(f'{rolling_years} years · {len(schedule)} planned quarterly rolls if funded throughout. '
-                   'Risk accumulates across the entire period; cash and P&L carry forward, with no top-ups or re-entry.')
-    st.caption(f'Financing source: {provenance["financing_label"]}')
-    st.caption(f'Model assumptions: index drift {signed_percent(index_return * 100)}/year · financing {financing:.2%}/year · '
-               f'volatility {volatility:.1f}%/year · margin {"scales with contract value" if scale_margin else "fixed in euros"}. '
-               'These are constant scenario inputs, not forecasts.')
+        st.caption(format_message('{rolling_years} years · {schedule_count} planned quarterly rolls if funded throughout. Risk '
+            'accumulates across the entire period; cash and P&L carry forward, with no top-ups or re-entry.',
+            rolling_years=rolling_years, schedule_count=len(schedule)))
+    st.caption(format_message('Financing source: {financing_label}', financing_label=provenance['financing_label']))
+    st.caption(format_message('Model assumptions: index drift {index_return}/year · financing {financing:.2%}/year · '
+        'volatility {volatility:.1f}%/year · margin {description}. These are constant scenario inputs, '
+        'not forecasts.',
+        index_return=signed_percent(index_return * 100), financing=financing, volatility=volatility,
+        description=tr('scales with contract value') if scale_margin else tr('fixed in euros')))
     if historical_drift:
-        st.caption(f"Growth source: historical MSCI World EUR proxy (EUNL.DE), {return_estimate['start_date']} → "
-                   f"{return_estimate['end_date']} · historical CAGR {return_percent(return_estimate['cagr'] * 100)}. "
-                   'Proxy data, not FMWN settlement history; past performance is not a forecast.')
-    st.caption('This is a forward simulation from the selected start, calibrated using historical index growth; '
-               'it is not the realised performance of the previous quarter. Use Historical quarters for the past reconstruction.')
+        st.caption(format_message('Growth source: historical MSCI World EUR proxy (EUNL.DE), {start_date} → {end_date} · '
+            'historical CAGR {cagr}. Proxy data, not FMWN settlement history; past performance is not a '
+            'forecast.',
+            start_date=return_estimate['start_date'], end_date=return_estimate['end_date'], cagr=return_percent(return_estimate['cagr'] * 100)))
+    st.caption(tr('This is a forward simulation from the selected start, calibrated using historical index growth; '
+               'it is not the realised performance of the previous quarter. Use Historical quarters for the past reconstruction.'))
     dates = pd.Timestamp(start) + pd.to_timedelta(path.day, unit='D')
     chart = go.Figure()
     chart.add_scatter(x=dates, y=path.low, mode='lines', line=dict(width=0), showlegend=False)
@@ -83,22 +91,23 @@ def render_comparison(position, settings, provenance, base_value):
                         legend=dict(orientation='h', y=1.12), margin=dict(l=10, r=10, t=35, b=10))
     st.plotly_chart(chart_hover(chart), width='stretch', config=chart_config(zoom=True))
     if path['median'].isna().all():
-        st.warning('Starting cash does not cover initial margin plus costs. Cash and the fully funded index alternatives remain available.')
+        st.warning(tr('Starting cash does not cover initial margin plus costs. Cash and the fully funded index alternatives remain available.'))
     else:
         a, b, c = st.columns(3)
-        a.metric('Futures median at end', euros(path['median'].iloc[-1]))
-        b.metric('Cash benchmark at end', euros(path.cash.iloc[-1]))
-        c.metric('Simulated margin-floor breach', f'{path.breach.iloc[-1]:.1f}%')
-    st.caption('Futures values include cash, settlement P&L and model exits. The band is a simulated distribution, not a forecast guarantee. '
-               'Earlier mock P&L and other portfolio holdings are excluded. Use Reset axes in the chart toolbar to undo zooming, or double-click the plot. Settings are below.')
-    st.caption('Index buy-and-hold invests the same starting cash fully in the index, without leverage. '
+        a.metric(tr('Futures median at end'), euros(path['median'].iloc[-1]))
+        b.metric(tr('Cash benchmark at end'), euros(path.cash.iloc[-1]))
+        c.metric(tr('Simulated margin-floor breach'), f'{path.breach.iloc[-1]:.1f}%')
+    st.caption(tr('Futures values include cash, settlement P&L and model exits. The band is a simulated distribution, not a forecast guarantee. '
+               'Earlier mock P&L and other portfolio holdings are excluded. Use Reset axes in the chart toolbar to undo zooming, or double-click the plot. Settings are below.'))
+    st.caption(tr('Index buy-and-hold invests the same starting cash fully in the index, without leverage. '
                'Its median uses the same simulated net-total-return paths as the futures; it stays invested after any futures exit. '
                'It is always long, including when the futures position is short. No futures financing, margin or execution costs apply; '
-               'additional index-investment trading costs and taxes are excluded.')
-    st.subheader('Margin-floor breach versus starting cash')
-    st.caption(f'Chance of reaching the maintenance floor at least once from {start.isoformat()} to {end.isoformat()} '
-               f'({settings.horizon_days} calendar days). Contract count stays fixed at {abs(position.contracts)} '
-               f'({"short" if position.contracts < 0 else "long"}) while starting cash varies.')
+               'additional index-investment trading costs and taxes are excluded.'))
+    st.subheader(tr('Margin-floor breach versus starting cash'))
+    st.caption(format_message('Chance of reaching the maintenance floor at least once from {start} to {end} ({horizon_days} '
+        'calendar days). Contract count stays fixed at {abs} ({description}) while starting cash '
+        'varies.',
+        start=start.isoformat(), end=end.isoformat(), horizon_days=settings.horizon_days, abs=abs(position.contracts), description='short' if position.contracts < 0 else 'long'))
     risk = go.Figure()
     risk.add_scatter(x=result['Collateral (EUR)'], y=result['Margin breach (%)'], mode='lines+markers', name='Simulated breach',
         hovertemplate='Starting cash €%{x:,.0f}<br>Margin-floor breach %{y:.1f}%<extra></extra>')
@@ -120,14 +129,15 @@ def render_comparison(position, settings, provenance, base_value):
     risk.update_layout(height=340, xaxis_title='Starting cash (€)', yaxis_title='Simulated paths (%)',
                        yaxis_range=[0, 100], legend=dict(orientation='h', y=1.12), margin=dict(l=10, r=10, t=35, b=10))
     st.plotly_chart(chart_hover(risk), width='stretch', config=chart_config(zoom=True))
-    st.caption(f'Opening requirement including costs: {euros(opening)}. Cash below this cannot open the position and has no breach estimate. '
-               'The dotted line marks your selected starting cash. '
-               'Extra simulated points concentrate near the opening requirement, with fewer points in the higher-cash tail. '
-               'Edit the plotted cash range under Shared futures assumptions below.')
+    st.caption(format_message('Opening requirement including costs: {opening}. Cash below this cannot open the position and '
+        'has no breach estimate. The dotted line marks your selected starting cash. Extra simulated '
+        'points concentrate near the opening requirement, with fewer points in the higher-cash tail. '
+        'Edit the plotted cash range under Shared futures assumptions below.',
+        opening=euros(opening)))
     if result['Margin breach (%)'].isna().all():
-        st.info('None of the cash amounts in the plotted range covers the opening requirement.')
+        st.info(tr('None of the cash amounts in the plotted range covers the opening requirement.'))
     if rolling:
-        st.subheader('Cumulative risk over the holding period')
+        st.subheader(tr('Cumulative risk over the holding period'))
         cumulative = go.Figure()
         for column, label in [('breach', 'Maintenance-floor breach'), ('roll_failure', 'Cannot fund next contract'),
                               ('forced_exit', 'Any forced exit')]:
@@ -135,21 +145,21 @@ def render_comparison(position, settings, provenance, base_value):
         cumulative.update_layout(height=330, xaxis_title='Date', yaxis_title='Simulated paths (%)',
                                  yaxis=dict(autorange=True, rangemode='tozero'), legend=dict(orientation='h', y=1.15))
         st.plotly_chart(chart_hover(cumulative), width='stretch', config=chart_config(zoom=True))
-        st.caption('For the selected starting cash: probability of a first exit by each date. '
+        st.caption(tr('For the selected starting cash: probability of a first exit by each date. '
                    'Failure to meet initial margin at a roll stops the strategy even without a maintenance breach. '
                    'These are separate, mutually exclusive first-exit causes; their sum is any forced exit. '
-                   'A lower maintenance-breach estimate can reflect earlier exits at rolls.')
-        with st.expander('Planned roll dates'):
+                   'A lower maintenance-breach estimate can reflect earlier exits at rolls.'))
+        with st.expander(tr('Planned roll dates')):
             st.dataframe(schedule, hide_index=True, width='stretch')
-    with st.expander('Collateral details & end values'):
+    with st.expander(tr('Collateral details & end values')):
         st.dataframe(result[['Collateral (EUR)', 'Opening status', 'Notional / collateral (x)', 'Initial loss buffer (EUR)',
                              'Adverse move to floor (%)', 'Initial floor price (points)', 'Margin breach (%)']],
                      hide_index=True, width='stretch')
-        st.caption('The adverse move is a fall for a long, a rise for a short. It is the initial cash-only threshold before '
+        st.caption(tr('The adverse move is a fall for a long, a rise for a short. It is the initial cash-only threshold before '
                    'interest, not a permanent liquidation price. An absent positive-price barrier is shown as blank. '
                    'Price barriers are also blank when rolling margins scale with contract value. '
-                   'Insufficient opening collateral has no simulated trade or probability.')
-        st.markdown('**Same starting cash: futures, cash and index**')
+                   'Insufficient opening collateral has no simulated trade or probability.'))
+        st.markdown(tr('**Same starting cash: futures, cash and index**'))
         wealth = go.Figure()
         x = result['Collateral (EUR)']
         wealth.add_scatter(x=x, y=result['Futures p05 end value (EUR)'], mode='lines', line=dict(width=0), showlegend=False)
@@ -164,12 +174,12 @@ def render_comparison(position, settings, provenance, base_value):
         st.dataframe(result[['Collateral (EUR)', 'Cash benchmark gain (EUR)', 'Futures median gain (EUR)',
                              'Futures p05 end value (EUR)', 'Futures p95 end value (EUR)', 'Futures beat cash (%)']],
                      hide_index=True, width='stretch')
-        st.caption('Futures values include the original collateral, cash interest and P&L after model exits; they are not notional values. '
+        st.caption(tr('Futures values include the original collateral, cash interest and P&L after model exits; they are not notional values. '
                    'After exit, remaining cash earns the chosen futures cash yield and the model never re-enters. '
-                   'Losses can exceed collateral; negative balances are not clipped. All results are before tax.')
-    with st.expander('Model and limitations'):
+                   'Losses can exceed collateral; negative balances are not clipped. All results are before tax.'))
+    with st.expander(tr('Model and limitations')):
         if rolling:
-            st.markdown('5,000 shared seeded index paths, observed on weekdays, with constant volatility and index drift. '
+            st.markdown(tr('5,000 shared seeded index paths, observed on weekdays, with constant volatility and index drift. '
                         'Quarterly maturities use the third Friday and rolls the preceding weekday; exchange holidays are not modelled. '
                         'The first maturity uses the saved contract date. Approximate price = net-total-return index × '
                         '(1 + financing rate / 360) raised to calendar days to maturity. The starting index is inferred from the saved futures mark. '
@@ -178,11 +188,11 @@ def render_comparison(position, settings, provenance, base_value):
                         'Margin is fixed in euros or proportional to contract value, as selected. Exits are permanent. '
                         'Model uncertainty includes jumps, intraday moves, changing rates/volatility, '
                         'broker margin changes, portfolio offsets, liquidity, debt interest and taxes are omitted. '
-                        'Long horizons magnify these assumptions; zero simulated breaches is not zero real-world risk.')
+                        'Long horizons magnify these assumptions; zero simulated breaches is not zero real-world risk.'))
         else:
-            st.markdown('Single-contract mode uses the same index-growth, financing, cash-settlement, execution-cost and margin '
+            st.markdown(tr('Single-contract mode uses the same index-growth, financing, cash-settlement, execution-cost and margin '
                         'model as rolling mode, stopping by the selected contract expiry. Financing is deducted exactly once '
                         'through the futures price’s remaining carry. No roll is made. Weekday observations can miss intraday breaches; '
-                        'constant growth, volatility, financing and margin ratios remain scenario assumptions.')
-        st.markdown('The cash benchmark keeps the chosen rate constant and compounds it daily. Real €STR changes, '
-                    'fund fees, tracking differences and deposit terms affect realised cash returns.')
+                        'constant growth, volatility, financing and margin ratios remain scenario assumptions.'))
+        st.markdown(tr('The cash benchmark keeps the chosen rate constant and compounds it daily. Real €STR changes, '
+                    'fund fees, tracking differences and deposit terms affect realised cash returns.'))

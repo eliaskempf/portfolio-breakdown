@@ -124,6 +124,28 @@ def test_automatic_category_budgets_can_fund_at_least_one_purchase():
     assert not draft.purchases()
 
 
+def test_planning_diagnostic_preserves_category_name_and_formats_typed_minimum(monkeypatch):
+    from portfolio_app.interface.shared import language
+    from portfolio_app.interface.shared.planning_ui import plan_message
+    from portfolio_app.localization import PresentationPreferences
+
+    rows, cfg = example()
+    name = 'Unassigned · {minimum:,.2f} / Portfolio'
+    cfg = replace(cfg, buckets=(replace(cfg.buckets[0], name=name), cfg.buckets[1]))
+    planner = LevelPlanner(rows, cfg, '', 2000., eligible_ids=rows.position_id)
+    with pytest.raises(RebalanceError) as raised:
+        planner.distribute(planner.empty, '', LevelRules(overrides={'a': 123456}),
+                           manual={('category', 'a'): 10000})
+    expected = f'{name} requires at least 1,234.56.'
+    assert str(raised.value) == expected
+    assert plan_message(raised.value) == expected
+    monkeypatch.setattr(language, 'preferences', lambda: PresentationPreferences('de', 'de-DE'))
+    translated = plan_message(raised.value)
+    assert name in translated
+    assert '1.234,56' in translated
+    assert str(raised.value) == expected
+
+
 def test_category_minimums_and_global_trade_limit():
     rows, config = example()
     planner = LevelPlanner(rows, config, '', 1000., eligible_ids=rows.position_id, max_trades=1)

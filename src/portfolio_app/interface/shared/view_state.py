@@ -19,7 +19,7 @@ def finish_view_inputs():
     st.session_state['view_unmounted_inputs'] = list(retained_inputs(st.session_state))
 
 
-def persistent_editor(data, *, key, **kwargs):
+def persistent_editor(data, *, key, display_style=None, **kwargs):
     """Keep edited rows across unmounts without assigning read-only widget state.
 
     Callers include source revisions in keys, so a successful save or external
@@ -29,7 +29,8 @@ def persistent_editor(data, *, key, **kwargs):
     bases = st.session_state.setdefault('view_editor_bases', {})
     if key not in st.session_state or key not in bases:
         bases[key] = drafts.get(key, data).copy(deep=True)
-    edited = st.data_editor(bases[key], key=key, **kwargs)
+    visible = display_style(bases[key]) if display_style else bases[key]
+    edited = st.data_editor(visible, key=key, **kwargs)
     drafts[key] = edited.copy(deep=True)
     # Bound obsolete revisions retained during a long editing session.
     while len(drafts) > 32:

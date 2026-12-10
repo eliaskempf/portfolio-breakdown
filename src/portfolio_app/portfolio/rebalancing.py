@@ -16,13 +16,29 @@ from portfolio_app.portfolio.holdings import DataError, fixed_cash
 SOLVER_TOL = 2e-6
 
 
+class PlanMessage(str):
+    """English diagnostic retaining typed fields for alternate display formats."""
+
+    def __new__(cls, template, **values):
+        message = super().__new__(cls, template.format_map(values) if values else template)
+        message.template = template
+        message.values = values
+        return message
+
+    def __getnewargs_ex__(self):
+        return (self.template,), self.values
+
+
 class RebalanceError(DataError):
-    pass
+    def __init__(self, template, **values):
+        super().__init__(template.format_map(values) if values else template)
+        self.template = template
+        self.values = values
 
 
 class TargetSplitError(RebalanceError):
-    def __init__(self, message, scope=None):
-        super().__init__(message)
+    def __init__(self, message, scope=None, **values):
+        super().__init__(message, **values)
         self.scope = scope
 
     @classmethod
@@ -85,8 +101,9 @@ def prepare_rebalance(valued: pd.DataFrame, *, tolerance: float = .5,
     if not np.isfinite(targets).all() or ((targets < 0) | (targets > 1)).any():
         raise TargetSplitError("Targets must be finite fractions between zero and one.", target_scope)
     if not math.isclose(math.fsum(targets), 1., abs_tol=1e-9, rel_tol=0) and not (untargeted.any() and sum(targets) < 1):
-        limit = 'cannot exceed 100% with an untargeted cash balance' if untargeted.any() else 'must total 100%'
-        raise TargetSplitError(f"Position targets {limit} (currently {100 * math.fsum(targets):.2f}%). Targets are not automatically normalized.", target_scope)
+        message = ('Position targets cannot exceed 100% with an untargeted cash balance (currently {total:.2f}%). Targets are not automatically normalized.'
+                   if untargeted.any() else 'Position targets must total 100% (currently {total:.2f}%). Targets are not automatically normalized.')
+        raise TargetSplitError(message, target_scope, total=100 * math.fsum(targets))
     if tolerance_type not in {"pp", "relative"} or not math.isfinite(tolerance) or not 0 <= tolerance <= 100:
         raise RebalanceError("Choose a finite tolerance between 0 and 100, in percentage points or relative percent.")
     margin = tolerance / 100 * (targets if tolerance_type == "relative" else np.ones(len(targets)))
@@ -380,11 +397,12 @@ def cash_candidates(problem: RebalanceInput, new_money: float, *, eligible_posit
     if not isinstance(max_trades, int) or isinstance(max_trades, bool) or not 1 <= max_trades <= len(problem.values):
         raise RebalanceError("Maximum trades must be a whole number between one and the position count.")
     if buy_all and max_trades < count:
-        raise RebalanceError(f"Buying every selected position requires {count} trades. Increase Maximum trades or allow skipping.")
+        raise RebalanceError("Buying every selected position requires {count} trades. Increase Maximum trades or allow skipping.", count=count)
     required = minimum * (count if buy_all else 1)
     if cents < required:
-        raise RebalanceError((f"This plan needs at least {required / 100:,.2f} at the chosen minimum purchase. "
-                             f"Add {(required - cents) / 100:,.2f}, lower the minimum purchase, or select fewer positions."))
+        raise RebalanceError("This plan needs at least {required:,.2f} at the chosen minimum purchase. "
+                             "Add {extra:,.2f}, lower the minimum purchase, or select fewer positions.",
+                             required=required / 100, extra=(required - cents) / 100)
     deficits = (problem.targets[allowed] * (problem.total + new_money) - problem.values[allowed]) * 100
     caps = np.full(len(problem.values), np.nan)
     if max_allocations is not None:
@@ -429,10 +447,10 @@ def cash_candidates(problem: RebalanceInput, new_money: float, *, eligible_posit
 
 def _positive_cents(amount: float, label: str) -> int:
     if not math.isfinite(amount) or amount <= 0 or not math.isfinite(amount * 100):
-        raise RebalanceError(f"Enter a positive {label}.")
+        raise RebalanceError("Enter a positive {label}.", label=PlanMessage(label))
     cents = round(amount * 100)
     if cents < 1 or not math.isclose(amount * 100, cents, abs_tol=1e-6, rel_tol=0):
-        raise RebalanceError(f"Enter the {label} in increments of 0.01 in the portfolio currency.")
+        raise RebalanceError("Enter the {label} in increments of 0.01 in the portfolio currency.", label=PlanMessage(label))
     return cents
 
 

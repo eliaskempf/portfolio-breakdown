@@ -50,6 +50,8 @@ def path_problem(filename: str) -> str | None:
     path = PurePosixPath(filename)
     if any(part in PRIVATE_PARTS for part in path.parts) or path.name.startswith(".env"):
         return "private data or local configuration"
+    if filename == 'src/portfolio_app/locales/de/LC_MESSAGES/portfolio.po':
+        return None  # Public interface copy; normal staged text scans still apply.
     if filename in ROOT_FILES | RELEASE_FILES | ICON_FILES | DEMO_IMAGE_FILES | DOCS_FILES or filename == ".githooks/pre-commit":
         return None
     if path.parts[:2] == ("docs", "user") and path.suffix == ".md":

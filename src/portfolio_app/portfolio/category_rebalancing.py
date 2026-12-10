@@ -7,7 +7,7 @@ import pandas as pd
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
 
 from portfolio_app.portfolio.allocation import analysis_targets, validate_allocation
-from portfolio_app.portfolio.rebalancing import fixed_cash, RebalanceError, TargetSplitError, RebalancePlan, _positive_cents
+from portfolio_app.portfolio.rebalancing import fixed_cash, PlanMessage, RebalanceError, TargetSplitError, RebalancePlan, _positive_cents
 from portfolio_app.portfolio.strategic import bucket_positions, category_labels
 
 
@@ -306,14 +306,16 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
         for direction, priority, sign in (('buy', b.buy_priority, 1), ('sell', b.sell_priority, -1)):
             changed = [i for i in member_indexes if sign*delta[i] > 0]
             if changed and len(members) > 1 and not members <= set(priority):
-                raise RebalanceError(f'Set the complete {direction} priority for {b.name} before calculating these trades.')
+                raise RebalanceError('Set the complete buy priority for {category} before calculating these trades.' if direction == 'buy' else
+                                     'Set the complete sell priority for {category} before calculating these trades.', category=b.name)
             if any(priority and ids[i] != priority[0] for i in changed):
-                notes.append(f'{direction.capitalize()} priority fallback · {b.name}')
+                notes.append(PlanMessage('Buy priority fallback · {category}' if direction == 'buy' else
+                                         'Sell priority fallback · {category}', category=b.name))
     unallocated = max(0., amount-float(delta.sum()))
     if funding_index is not None:
         final[funding_index] -= float(delta.sum())
         if final[funding_index] < -1e-6:
-            raise RebalanceError(f'The funding account is short by {-final[funding_index]:,.2f} in the reporting currency.')
+            raise RebalanceError('The funding account is short by {amount:,.2f} in the reporting currency.', amount=-final[funding_index])
     expected_value = initial if funding_index is not None else total
     residual = 0. if funding_index is not None else unallocated
     if abs(float(final.sum())+residual-expected_value) > max(1e-5, total*1e-7) or (final < -1e-6).any():

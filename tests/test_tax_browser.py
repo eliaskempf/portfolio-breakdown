@@ -1,4 +1,5 @@
 """Real browser acceptance using only an invented local portfolio."""
+from contextlib import contextmanager
 import csv
 import os
 import socket
@@ -11,15 +12,15 @@ import pytest
 from portfolio_app.taxes.tax_evidence import load_inputs
 from browser_runtime import browser_session, start_server
 from tax_sample import create_tax_sample
-from browser_support import choose_appearance, StreamlitReruns, settle, settle_layout
+from browser_support import choose_appearance, open_app, select_tab, StreamlitReruns, settle, settle_layout
 
 playwright = pytest.importorskip('playwright.sync_api')
 
 
-def test_tax_year_broker_selection_review_and_navigation(tmp_path):
+@contextmanager
+def tax_server(tmp_path):
     data = tmp_path/'synthetic-tax-data'
     create_tax_sample(data)
-    before = (data/'account-journal.json').read_bytes()
     app = tmp_path/'app.py'
     app.write_text('from pathlib import Path\nfrom portfolio_app.interface.ui import render_app\n'
                    f'render_app(Path({str(data)!r}), demo=True, ignore_selection=True)\n')
@@ -38,11 +39,20 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
                     break
             except OSError:
                 time.sleep(.1)
+        yield f'http://127.0.0.1:{port}', data
+    finally:
+        process.terminate()
+        process.wait(timeout=10)
+
+
+def test_tax_year_broker_selection_review_and_navigation(tmp_path):
+    with tax_server(tmp_path) as (url, data):
+        before = (data/'account-journal.json').read_bytes()
         with browser_session() as runner:
             browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
             page = browser.new_page(viewport={'width': 1440, 'height': 1050})
             page.streamlit_reruns = StreamlitReruns(page, settle=settle)
-            page.goto(f'http://127.0.0.1:{port}')
+            page.goto(url)
             page.get_by_role('tab', name='Taxes', exact=True).click(); settle(page)
             page.get_by_role('heading', name='Vorabpauschale', exact=True).wait_for()
             # Direct Streamlit launch deliberately omits theme flags. The app
@@ -127,9 +137,9 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             page.get_by_role('combobox', name='Calculation year', exact=True).press('Enter'); settle(page)
             playwright.expect(page.get_by_text('€82.71', exact=True)).to_be_visible()
             playwright.expect(page.get_by_text('2 of 3 fund holdings selected', exact=False)).to_be_visible()
-            page.get_by_role('tab', name='Overview', exact=True).click(); settle(page)
-            assert page.get_by_test_id('stPlotlyChart').count() > 0
-            page.get_by_role('tab', name='Taxes', exact=True).click(); settle(page)
+            select_tab(page, 'Overview')
+            playwright.expect(page.get_by_test_id('stPlotlyChart').first).to_be_visible()
+            select_tab(page, 'Taxes')
             playwright.expect(page.get_by_text('€82.71', exact=True)).to_be_visible()
             playwright.expect(page.get_by_text('2 of 3 fund holdings selected', exact=False)).to_be_visible()
             assert not page.get_by_test_id('stException').count()
@@ -155,6 +165,63 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             playwright.expect(alpha_b).to_be_focused()
             assert (data/'account-journal.json').read_bytes() == before
             browser.close()
-    finally:
-        process.terminate()
-        process.wait(timeout=10)
+
+
+def test_tax_component_grid_download_preserves_english_csv_across_display_modes(tmp_path, monkeypatch):
+    from portfolio_app.localization import catalog, save_choice
+
+    monkeypatch.setenv('PORTFOLIO_STATE_DIR', str(tmp_path/'preferences'))
+    expected = None
+    with tax_server(tmp_path) as (url, _), browser_session() as runner:
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
+        for language in ('en', 'de'):
+            translate = catalog(language, drafts=True).gettext
+            for region in ('current', 'de-DE'):
+                save_choice('language', language)
+                save_choice('region', region)
+                page = browser.new_page()
+                page.add_init_script('delete window.showSaveFilePicker')
+                open_app(page, url)
+                select_tab(page, translate('Taxes'))
+                year = page.get_by_role('combobox', name=translate('Calculation year'), exact=True)
+                year.click()
+                page.get_by_role('option', name='2025', exact=True).click()
+                settle(page)
+                page.get_by_text(translate('Calculation and sources'), exact=True).click()
+                grid = page.get_by_test_id('stDataFrame')
+                panel = grid.locator('xpath=ancestor::details[1]')
+                playwright.expect(panel).to_have_css('overflow-y', 'visible')
+                grid.scroll_into_view_if_needed()
+                toolbar = grid.get_by_test_id('stElementToolbar')
+                download = grid.get_by_role('button', name=translate('Download as CSV'), exact=True)
+                page.mouse.move(0, 0)
+                toolbar.get_by_role('button', name=translate('Show/hide columns'), exact=True).focus()
+                page.keyboard.press('Tab')
+                playwright.expect(download).to_be_focused()
+                playwright.expect(toolbar).to_have_css('opacity', '1')
+                with page.expect_download() as keyboard_download:
+                    page.keyboard.press('Enter')
+                keyboard_bytes = keyboard_download.value.path().read_bytes()
+
+                download.blur()
+                grid.hover()
+                playwright.expect(toolbar).to_have_css('opacity', '1')
+                download.hover()
+                playwright.expect(page.get_by_role('tooltip')).to_have_text(translate('Download as CSV'))
+                with page.expect_download() as downloading:
+                    download.click()
+                downloaded = downloading.value.path().read_bytes()
+                if expected is None:
+                    # The UTF-8 BOM, headers, and formatted monetary strings are the
+                    # existing native grid export, checked on the pre-fix English build.
+                    assert downloaded.startswith('\ufeffComponent,Amount\nCapital gains tax,€77.48\n'.encode('utf-8'))
+                    expected = downloaded
+                assert downloaded == keyboard_bytes == expected, (language, region)
+                if region == 'current':
+                    grid.hover()
+                    fullscreen = grid.get_by_role('button', name=translate('Fullscreen'), exact=True)
+                    fullscreen.click()
+                    grid.get_by_role('button', name=translate('Close fullscreen'), exact=True).click()
+                    playwright.expect(fullscreen).to_be_visible()
+                page.close()
+        browser.close()

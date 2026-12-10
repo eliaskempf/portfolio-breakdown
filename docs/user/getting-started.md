@@ -5,6 +5,10 @@ and preview a contribution. The app tour also walks through Monitoring.
 Afterwards, switch to your own workspace, save a holding and make a backup. If you have not installed
 the app, start with [Install and run](install.md#install).
 
+## Language and regional formats
+
+A fresh installation opens in English. Choose **Deutsch** in the welcome dialog or under **App menu → Preferences → Language**. You can keep your current number and date formats or switch to German formats. The app remembers both choices across restarts and uses them for every portfolio on this computer.
+
 ## Explore a temporary demo {#demo}
 
 Launch the installed app from your shortcut and choose **Explore demo** in the

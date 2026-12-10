@@ -6,6 +6,22 @@ from portfolio_app.performance.history_observations import load_observations
 from test_futures_freshness_browser import futures_page, playwright  # noqa: F401
 
 
+def dismiss_and_open_futures(page, dialog, dismiss):
+    from streamlit.proto.BackMsg_pb2 import BackMsg
+
+    def user_rerun(payload):
+        message = BackMsg.FromString(payload)
+        return message.WhichOneof("type") == "rerun_script" and not message.rerun_script.is_auto_rerun
+
+    with page.reruns.socket.expect_event("framesent", predicate=user_rerun, timeout=page.reruns.timeout_ms):
+        dismiss()
+    # The departing position dialog can still have a fragment poll in flight.
+    dialog.wait_for(state='hidden')
+    futures = page.get_by_role('tab', name='Futures', exact=True)
+    page.reruns.click_full_rerun(page, futures)
+    playwright.expect(futures).to_have_attribute('aria-selected', 'true')
+
+
 def test_cash_account_draft_resumes_and_saves_once(futures_page):
     page, root, original, _ = futures_page
     select_tab(page, 'Positions')
@@ -50,8 +66,8 @@ def test_contract_history_and_account_workspace_have_no_confirmation_step(future
     dialog.get_by_role('radio', name='Contract history', exact=True).click(); settle(page)
     playwright.expect(dialog.get_by_text('Review account history completeness', exact=True)).to_have_count(0)
     playwright.expect(dialog.get_by_role('button', name='Confirm complete history', exact=True)).to_have_count(0)
-    dialog.get_by_role('button', name='Close', exact=True).first.click(); settle(page)
-    select_tab(page, 'Futures')
+    close = dialog.get_by_role('button', name='Close', exact=True).first
+    dismiss_and_open_futures(page, dialog, close.click)
     page.get_by_role('radio', name='Positions & transactions', exact=True).click(); settle(page)
     playwright.expect(page.get_by_text('Review account history completeness', exact=True)).to_have_count(0)
     playwright.expect(page.get_by_role('button', name='Confirm complete history', exact=True)).to_have_count(0)
@@ -84,7 +100,7 @@ def test_cash_row_opens_its_account_from_both_portfolio_views(futures_page):
         action.click()
         page.get_by_role('option', name='Deposit / withdrawal', exact=True).click()
         playwright.expect(page.get_by_role('combobox', name='Currency', exact=True)).to_have_value(currency)
-        page.get_by_role('button', name=f'Back to {origin}', exact=True).click()
+        page.reruns.click(page, page.get_by_role('button', name=f'Back to {origin}', exact=True))
         playwright.expect(page.get_by_role('tab', name=origin, exact=True)).to_have_attribute('aria-selected', 'true')
         playwright.expect(row).to_be_visible()
     assert overlap.delivered
@@ -143,8 +159,7 @@ def test_named_savings_opens_its_statement_alongside_a_futures_investment(future
     from portfolio_app.ledger.account_journal import effective_events
     opening, = [e for e in effective_events(load_journal(root)[0]) if e.account_id == 'reserve' and e.kind == 'cash_open']
     assert opening.date == '2026-01-01' and opening.amount == 280
-    page.keyboard.press('Escape')
-    select_tab(page, 'Futures')
+    dismiss_and_open_futures(page, dialog, lambda: page.keyboard.press('Escape'))
     page.get_by_role('radio', name='Collateral', exact=True).click()
     playwright.expect(page.get_by_role('combobox', name='Collateral account')).to_have_value(original.accounts[0].name)
     assert load_journal(root)[0].investments == original.investments

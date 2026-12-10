@@ -88,3 +88,13 @@ def test_trades_preserve_sells_and_sort_by_amount(positions):
     assert result.Action.tolist() == ['Sell', 'Buy']
     assert result['Trade'].sum() == 0
     assert table['After %'].sum() == pytest.approx(100)
+
+
+def test_impact_localizes_only_generated_summary_rows(positions):
+    config = Allocation((Bucket('left', 'Unassigned'), Bucket('right', 'Unallocated contribution')))
+    positions = positions.assign(bucket_id=['left', 'right', ''])
+    translations = {'Unassigned': 'Ohne Zuordnung', 'Unallocated contribution': 'Nicht zugeteilter Anlagebetrag'}
+    impact = portfolio_impact(positions, positions, config, extra_cash=5., summary_label=translations.__getitem__)
+    assert impact.Category.tolist() == ['Unassigned', 'Unallocated contribution', *translations.values()]
+    canonical = portfolio_impact(positions, positions, config, extra_cash=5.)
+    pd.testing.assert_frame_equal(impact.drop(columns='Category'), canonical.drop(columns='Category'))

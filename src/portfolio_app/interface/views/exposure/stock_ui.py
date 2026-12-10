@@ -1,4 +1,5 @@
 """Company ownership ranking for the Assets view of Exposure."""
+from portfolio_app.interface.shared.language import format_message, tr
 from hashlib import sha256
 
 import streamlit as st
@@ -44,21 +45,21 @@ def _render_ranking(companies, sources, facts, labels, list_key, current_view, s
     rows = cached_input('company_ranking_rows', list_key, pack, immutable=True)
     revision = sha256(repr(list_key).encode()).hexdigest()
     columns = [
-        ListColumn('Company', 'Company', width=250),
-        ListColumn('Total', 'Total', numeric=True, width=145, help='Direct shares plus ownership through selected funds.'),
+        ListColumn('Company', 'Company', width=250, translate_label=True),
+        ListColumn('Total', 'Total', numeric=True, width=145, help=tr('Direct shares plus ownership through selected funds.'), translate_label=True),
         ListColumn('Selected stock-universe %', '% of stocks', numeric=True, width=168,
-                   help='Share of selected equity holdings, including unresolved equity.'),
+                   help=tr('Share of selected equity holdings, including unresolved equity.'), translate_label=True),
         ListColumn('Whole-portfolio %', '% of selected portfolio', numeric=True, width=180,
-                   help='Share of the selected source portfolio before any company-specific category exclusions.'),
-        ListColumn('Sources', 'Sources', width=175, help='Show the positions contributing to this company.'),
-        ListColumn('Direct', 'Direct', numeric=True, width=125, help='Value of company shares held directly.'),
+                   help=tr('Share of the selected source portfolio before any company-specific category exclusions.'), translate_label=True),
+        ListColumn('Sources', 'Sources', width=175, help=tr('Show the positions contributing to this company.'), translate_label=True),
+        ListColumn('Direct', 'Direct', numeric=True, width=125, help=tr('Value of company shares held directly.'), translate_label=True),
         ListColumn('ETF-derived', 'ETF-derived', numeric=True, width=135,
-                   help='Value of company shares held through funds, using each fund’s constituent weights.'),
+                   help=tr('Value of company shares held through funds, using each fund’s constituent weights.'), translate_label=True),
     ]
     if show_tickers:
         columns.insert(1, ListColumn('Tickers', 'Tickers', width=110,
-                                     help='Tickers of the shares contributing to this company.'))
-    previews = dict(facts, symbol=currency_symbol(), entity='company', plural='companies', shareLabel='of this exposure')
+                                     help=tr('Tickers of the shares contributing to this company.'), translate_label=True))
+    previews = dict(facts, symbol=currency_symbol(), entity='company', plural=tr('companies'), shareLabel=tr('of this exposure'))
     if len(rows.ids) < len(facts['assets']):
         previews['assets'] = {company: facts['assets'][company] for company in rows.ids}
 
@@ -69,19 +70,19 @@ def _render_ranking(companies, sources, facts, labels, list_key, current_view, s
 
     def draw():
         render_list(rows, columns, key='exposure_company_ranking', context='exposure_company_ranking',
-                    title='Company exposure', revision=revision, on_open=open_company, default_sort='Total',
+                    title=tr('Company exposure'), revision=revision, on_open=open_company, default_sort='Total',
                     max_height=BOUNDED_LIST_HEIGHT, page_size=100 if len(companies) > 200 else None,
                     preview_column='Sources', preview_value_column='Total', preview_share_column='Selected stock-universe %',
                     previews=previews)
         company = st.session_state.pop('exposure_open_company', None)
         if company in rows.ids:
-            @st.dialog('Company details', width='large')
+            @st.dialog(tr('Company details'), width='large')
             def details():
                 stock_detail_heading(companies.loc[companies['Company ID'].eq(company), 'Company'].iloc[0])
                 render_stock_detail_views(company, key=f'company_detail_view_{company}',
                     sources=lambda active: render_company_sources(sources.loc[sources['Company ID'].eq(company)], labels),
                     contribution=wealth_detail)
-                close_dialog_button('Close company details', key='exposure_company_sources_close')
+                close_dialog_button(tr('Close company details'), key='exposure_company_sources_close')
             details()
 
     render_view_fragment('exposure_company_list', draw, current=current_view)
@@ -112,15 +113,15 @@ def render_stock_exposure(valued, funds, data_dir, *, query='', allocation=None,
                                   | security_ids.str.contains(query, case=False, regex=False, na=False)]
     coverage = ('Partial company coverage · stock-universe percentages unavailable' if result.stock_value is None
                 else f'Selected stock universe: {money(result.stock_value)}')
-    st.caption(f'Companies only · Funded ownership · {coverage}', help='Includes direct shares and the shares held through funds at their reported weights. '
+    st.caption(format_message('Companies only · Funded ownership · {coverage}', coverage=coverage), help=tr('Includes direct shares and the shares held through funds at their reported weights. '
                'Futures notional is excluded. Stock percentages include unresolved equity in the denominator. '
                'Portfolio percentages use the selected source scope before additional category exclusions. '
-               'Search keeps both denominators unchanged. Separate share classes and depositary receipts combine only when linked to the same company.')
+               'Search keeps both denominators unchanged. Separate share classes and depositary receipts combine only when linked to the same company.'))
     if not result.unresolved.empty:
         render_detail_panel('Holdings without a company breakdown', 'company_unresolved',
                             lambda: render_company_sources(result.unresolved, labels), current=current_view)
     if companies.empty:
-        st.info('No companies match this search.' if query else 'No identified companies in the selected holdings.')
+        st.info(tr('No companies match this search.') if query else tr('No identified companies in the selected holdings.'))
     else:
         facts = cached_input('company_source_previews', key, lambda: _company_previews(result.sources, valued), immutable=True)
         _render_ranking(companies, result.sources, facts, labels, (key, query.casefold(), show_tickers), current_view, show_tickers, wealth_detail)

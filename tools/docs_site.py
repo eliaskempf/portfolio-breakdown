@@ -95,6 +95,10 @@ def on_page_markdown(markdown, *, config, **kwargs):
     info = config.extra['build']
     label = 'Development' if info['channel'] == 'dev' else 'Frozen candidate'
     dirty = ' · uncommitted local changes' if info['dirty'] else ''
+    if config.theme['language'] == 'de':
+        channel = 'Entwicklungsversion' if info['channel'] == 'dev' else 'Versionsgebundene Dokumentation'
+        status = ' · lokale Änderungen' if info['dirty'] else ''
+        return f'> **{channel}** · App {info["app_version"]} · Quellstand `{info["source_sha"]}`{status}\n\n' + markdown
     return (f'> **{label} documentation** · app {info["app_version"]} · '
             f'source `{info["source_sha"]}`{dirty}\n\n' + markdown)
 
@@ -113,6 +117,29 @@ def on_post_build(config, **kwargs):
     directory = Path(config.site_dir)
     (directory / 'assets').mkdir(exist_ok=True)
     shutil.copyfile(FAVICON, directory / 'assets/favicon.ico')
+    if config.theme['language'] == 'de':
+        return
+    from mkdocs.commands.build import build as mkdocs_build
+    from mkdocs.config import load_config
+    # Build a separate navigation tree and search index within the same release.
+    de = load_config(str(ROOT / 'mkdocs.yml'), docs_dir=str(ROOT / 'docs/user/de'),
+                     site_dir=str(directory / 'de'), site_url=config.site_url.rstrip('/') + '/de/',
+                     site_description='Lokale Portfolioanalyse – Benutzerhandbuch',
+                     extra={'build': config.extra['build']}, exclude_docs='', strict=True,
+                     plugins=[{'search': {'lang': 'de'}}],
+                     nav=[{'Start': 'index.md'}, {'Erste Schritte': 'getting-started.md'},
+                          {'Positionen': 'positions.md'}, {'Kategorien und Ziele': 'allocation.md'},
+                          {'Exposure und ETFs': 'exposure.md'}, {'Überwachung': 'monitoring.md'},
+                          {'Installation': 'install.md'}, {'Import': 'import.md'},
+                          {'Wertentwicklung': 'performance.md'}, {'Kennzahlen und Risiko': 'analytics.md'},
+                          {'Rebalancing': 'rebalance.md'}, {'Futures': 'futures.md'},
+                          {'Vorabpauschale': 'taxes.md'}, {'Sicherungen': 'storage.md'},
+                          {'Hilfe bei Problemen': 'troubleshooting.md'}, {'Datenformate': 'reference.md'},
+                          {'Versionen und Aktualisierung': 'releases.md'}])
+    de.theme['language'] = 'de'
+    for palette in de.theme['palette']:
+        palette['toggle']['name'] = ('Helle Darstellung' if palette['scheme'] == 'slate' else 'Dunkle Darstellung')
+    mkdocs_build(de)
     info = dict(config.extra['build'], site_url=config.site_url, topics=TOPICS,
                 files=file_hashes(directory))
     (directory / 'build-info.json').write_text(json.dumps(info, indent=2) + '\n', encoding='utf-8', newline='\n')
@@ -172,6 +199,8 @@ def check_site(directory: Path, *, link_root: Path | None = None) -> dict:
             check_link(page, link)
     for link in info['topics'].values():
         check_link('index.html', link)
+        if 'de/index.html' in documents:
+            check_link('de/index.html', link)
     if errors:
         raise ValueError('\n'.join(errors))
     print(f'Checked {len(documents)} HTML pages, {len(info["topics"])} help topics and {len(info["files"])} files')
@@ -276,24 +305,33 @@ def host(archive: Path, destination: Path) -> None:
             source = re.sub(r'(<link\s+rel="icon"\s+href=")[^"]+("[^>]*>)',
                             lambda match: match[1] + favicon + match[2], source)
             links = []
+            german = name.startswith('de/')
             for route, label in choices:
+                if german:
+                    label = 'Entwicklungsversion' if route == 'dev/' else f'Aktuelle Version · {route.split("/")[1]}'
                 target = destination / route / name
                 if not target.is_file():
-                    target = destination / route / 'index.html'
+                    target = destination / route / ('de/index.html' if german else 'index.html')
+                    if german and not target.is_file():
+                        target = destination / route / 'index.html'
+                        label += ' (Englisch)'
                 href = Path(os.path.relpath(target, page.parent)).as_posix()
                 current = ' aria-current="page"' if relative.as_posix() + '/' == route else ''
                 links.append(f'<a href="{escape(href, quote=True)}"{current}>{escape(label)}</a>')
             label = ''
             if relative.as_posix() + '/' not in {route for route, _ in choices}:
                 kind = 'Release' if relative.parts[0] == 'releases' else 'Candidate'
+                if german:
+                    kind = 'Version' if relative.parts[0] == 'releases' else 'Versionskandidat'
                 label = f'<span>{kind} · {escape(info["app_version"])}</span>'
-            navigation = '<nav class="docs-versions" aria-label="Documentation version">' + label + ''.join(links) + '</nav>'
+            nav_label = 'Dokumentationsversion' if german else 'Documentation version'
+            navigation = f'<nav class="docs-versions" aria-label="{nav_label}">' + label + ''.join(links) + '</nav>'
             style = ('<style>.docs-versions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:0 0 1.5rem;font-size:.7rem}'
                      '.docs-versions a,.docs-versions span{padding:.3rem .65rem;border-radius:.3rem;border:1px solid var(--md-default-fg-color--lightest)}'
                      '.docs-versions [aria-current]{background:var(--md-accent-fg-color--transparent);color:var(--md-typeset-a-color)}'
                      '.docs-versions span{color:var(--md-default-fg-color--light)}</style>')
             # This exact generated banner is presentation; provenance stays in metadata.
-            source = re.sub(r'<blockquote>\s*<p><strong>(?:Frozen candidate|Development) documentation</strong>.*?</blockquote>', '', source, count=1, flags=re.DOTALL)
+            source = re.sub(r'<blockquote>\s*<p><strong>(?:(?:Frozen candidate|Development) documentation|Entwicklungsversion|Versionsgebundene Dokumentation)</strong>.*?</blockquote>', '', source, count=1, flags=re.DOTALL)
             source, count = re.subn(r'(<article\b[^>]*>)', lambda match: match[0] + style + navigation, source, count=1)
             if count != 1:
                 raise ValueError(f'Missing documentation article: {relative / name}')

@@ -1,4 +1,5 @@
 """Examples for each choice in the shared Add position dialog."""
+from portfolio_app.interface.shared.language import option_labels, tr
 from html import escape
 
 
@@ -46,10 +47,10 @@ def position_type(chooser):
         hover_styles.append(f'{scope}:has({option}:hover) {example} {{visibility:visible}}')
     # A pointer inspecting another option takes precedence over keyboard focus.
     styles.append('@media (hover:hover) {' + '\n'.join(hover_styles) + '}')
-    examples = ''.join(f'<span>{escape(text)}</span>' for text in TYPES.values())
+    examples = ''.join(f'<span>{escape(tr(text))}</span>' for text in TYPES.values())
     control.html('<style>' + '\n'.join(styles) + '</style>'
                  + f'<div class="position-type-examples" aria-hidden="true">{examples}</div>')
-    choice = control.segmented_control('Position type', list(TYPES), required=True,
+    choice = control.segmented_control(tr('Position type'), list(TYPES), format_func=option_labels(), required=True,
         default='Listed investment', key=key, wrap=True,
-        help='\n\n'.join(f'**{label}** — {example}' for label, example in TYPES.items()))
+        help='\n\n'.join(f'**{tr(label)}** — {tr(example)}' for label, example in TYPES.items()))
     return choice or 'Listed investment'

@@ -1,5 +1,6 @@
 """Portfolio-currency review and progressively disclosed cost conversion controls."""
 
+from portfolio_app.interface.shared.language import format_message, tr
 from portfolio_app.interface.shared.currency_display import reporting_currency
 from decimal import Decimal
 from hashlib import sha256
@@ -20,13 +21,13 @@ from portfolio_app.application import historical_for, valuation_requests
 
 
 def render_currency_setting(directory, settings):
-    currency = st.segmented_control('Portfolio currency', REPORTING_CURRENCIES, required=True,
+    currency = st.segmented_control(tr('Portfolio currency'), REPORTING_CURRENCIES, required=True,
         default=settings.reporting_currency, key='currency_setting_choice')
     if currency != settings.reporting_currency:
         def request_change():
             st.session_state['currency_change_requested'] = currency
             st.session_state['app_menu'] = False
-        st.button('Review currency change', on_click=request_change)
+        st.button(tr('Review currency change'), on_click=request_change)
 
 
 def reset_currency_views():
@@ -45,7 +46,7 @@ def render_currency_dialog(directory, snapshot, settings, prices, historical):
         st.session_state.pop('currency_estimate_review', None)
         st.session_state.pop('currency_setting_choice', None)
 
-    @st.dialog('Change portfolio currency', width='large', on_dismiss=dismiss)
+    @st.dialog(tr('Change portfolio currency'), width='large', on_dismiss=dismiss)
     def review():
         from portfolio_app.portfolio.portfolio import prepare_portfolio
         from portfolio_app.portfolio.balances import patch_holdings
@@ -54,7 +55,7 @@ def render_currency_dialog(directory, snapshot, settings, prices, historical):
             validate_currency_change(directory, target)
         except DataError as exc:
             st.error(str(exc))
-            if st.button('Cancel currency change'):
+            if st.button(tr('Cancel currency change')):
                 dismiss()
                 st.rerun()
             return
@@ -65,20 +66,23 @@ def render_currency_dialog(directory, snapshot, settings, prices, historical):
         eligible = held.loc[~cash_balance_only(held)]
         missing = eligible.loc[eligible.cost_basis_reporting.isna()]
         st.write(f'{settings.reporting_currency} → {target}')
-        st.caption('Original purchases remain in their recorded currencies. Current values use current FX; gains need converted purchase costs.')
-        st.write(f'{eligible.unrealized_gain_reporting.notna().sum()} of {len(eligible)} positions have comparable gains in {target}.')
+        st.caption(tr('Original purchases remain in their recorded currencies. Current values use current FX; gains need converted purchase costs.'))
+        st.write(format_message('{sum} of {eligible_count} positions have comparable gains in {target}.',
+            sum=eligible.unrealized_gain_reporting.notna().sum(), eligible_count=len(eligible), target=target))
         if len(eligible) < len(held):
-            st.caption('Cash balances without a recorded conversion basis are excluded from purchase-based performance. Their values still use current FX; FX gains and interest are not inferred.')
+            st.caption(tr('Cash balances without a recorded conversion basis are excluded from purchase-based performance. Their values still use current FX; FX gains and interest are not inferred.'))
         if not missing.empty:
-            st.warning(f'{len(missing)} positions have incomplete costs in {target} and will be excluded from gains. Their available current values still count.')
+            st.warning(format_message('{missing_count} positions have incomplete costs in {target} and will be excluded from gains. '
+                'Their available current values still count.',
+                missing_count=len(missing), target=target))
             st.dataframe(missing[['name', 'performance_note']].rename(columns={'name': 'Position', 'performance_note': 'Missing information'}), hide_index=True)
         render_fx_progress(directory, prices)
         labels = dict(zip(missing.position_id, missing.name))
-        selection = st.multiselect('Estimate missing conversions for selected positions', list(labels),
+        selection = st.multiselect(tr('Estimate missing conversions for selected positions'), list(labels),
             format_func=lambda key: labels[key], key='currency_estimate_selection') if labels else []
         signature = (target, snapshot.revision, settings.revision, tuple(selection))
         saved = st.session_state.get('currency_estimate_review')
-        if selection and st.button('Review FX estimates'):
+        if selection and st.button(tr('Review FX estimates')):
             try:
                 changes, records = {}, []
                 for identity in selection:
@@ -99,15 +103,15 @@ def render_currency_dialog(directory, snapshot, settings, prices, historical):
         confirmed = False
         if selection and valid_review:
             st.dataframe(pd.DataFrame(saved['records']), hide_index=True)
-            st.warning('These estimates use current FX for historical costs and may hide currency gains or losses. The reviewed rates will stay fixed.')
+            st.warning(tr('These estimates use current FX for historical costs and may hide currency gains or losses. The reviewed rates will stay fixed.'))
             token = sha256(repr(saved).encode()).hexdigest()[:12]
-            confirmed = st.checkbox('Use these FX estimates for the selected positions', key='currency_estimate_confirm_' + token)
-        st.caption('Applying clears monetary planning inputs and calculated plans.')
+            confirmed = st.checkbox(tr('Use these FX estimates for the selected positions'), key='currency_estimate_confirm_' + token)
+        st.caption(tr('Applying clears monetary planning inputs and calculated plans.'))
         if st.session_state.get('position_draft'):
-            st.warning('Applying also discards your unsaved position edit.')
+            st.warning(tr('Applying also discards your unsaved position edit.'))
         with st.container(horizontal=True):
-            apply = st.button('Apply currency change', type='primary', disabled=bool(selection) and not confirmed)
-            cancel = st.button('Cancel currency change')
+            apply = st.button(tr('Apply currency change'), type='primary', disabled=bool(selection) and not confirmed)
+            cancel = st.button(tr('Cancel currency change'))
         if apply:
             try:
                 from portfolio_app.workspace.workspace_lock import workspace_lock
@@ -119,7 +123,7 @@ def render_currency_dialog(directory, snapshot, settings, prices, historical):
                         patch_holdings(directory / 'holdings.csv', saved['changes'], expected_revision=snapshot.revision)
                     save_settings(directory, target, settings.revision)
             except (DataError, OSError) as exc:
-                st.error(f'Currency change was not completed: {exc}')
+                st.error(format_message('Currency change was not completed: {exc}', exc=exc))
             else:
                 st.session_state.pop('currency_change_requested', None)
                 st.session_state.pop('currency_setting_choice', None)
@@ -137,19 +141,21 @@ def cost_conversion_controls(parts, target, directory, prices, *, key, demo=Fals
     if len(parts) != 1 or parts[0]['currency'] == target or not parts[0]['amount']:
         return parts
     part = parts[0]
-    st.caption(f'Convert this cost to {target}. For purchases on different dates, use Bulk add purchases or supply their combined converted cost.')
-    method = st.selectbox('Purchase conversion', ['Keep saved conversion', 'Leave unresolved', 'Purchase date', 'Exchange rate', 'Converted total cost', 'Latest FX estimate'] if part['date'] or part.get('conversions') else ['Leave unresolved', 'Purchase date', 'Exchange rate', 'Converted total cost', 'Latest FX estimate'], key=key + 'method')
+    st.caption(format_message('Convert this cost to {target}. For purchases on different dates, use Bulk add purchases or '
+        'supply their combined converted cost.',
+        target=target))
+    method = st.selectbox(tr('Purchase conversion'), ['Keep saved conversion', 'Leave unresolved', 'Purchase date', 'Exchange rate', 'Converted total cost', 'Latest FX estimate'] if part['date'] or part.get('conversions') else ['Leave unresolved', 'Purchase date', 'Exchange rate', 'Converted total cost', 'Latest FX estimate'], key=key + 'method')
     if method != 'Keep saved conversion':
         part['conversions'].pop(target, None)
     if method == 'Purchase date':
-        day = st.date_input('Purchase date', value=__import__('datetime').date.fromisoformat(part['date']) if part['date'] else None, key=key + 'date', max_value=__import__('datetime').date.today())
+        day = st.date_input(tr('Purchase date'), value=__import__('datetime').date.fromisoformat(part['date']) if part['date'] else None, key=key + 'date', max_value=__import__('datetime').date.today())
         part['date'] = day.isoformat() if day else ''
     elif method == 'Exchange rate':
-        rate = st.number_input(f'1 {part["currency"]} in {target}', min_value=0., value=None, format='%.8f', key=key + 'rate')
+        rate = st.number_input(format_message('1 {currency} in {target}', currency=part['currency'], target=target), min_value=0., value=None, format='%.8f', key=key + 'rate')
         if rate is not None:
             supplied_conversion(part, target, rate=rate)
     elif method == 'Converted total cost':
-        amount = st.number_input(f'Total buy-in ({target})', min_value=0., value=None, format='%.8f', key=key + 'amount')
+        amount = st.number_input(format_message('Total buy-in ({target})', target=target), min_value=0., value=None, format='%.8f', key=key + 'amount')
         if amount is not None:
             supplied_conversion(part, target, amount=amount)
     historical = historical_for(directory, demo=demo)
@@ -158,11 +164,13 @@ def cost_conversion_controls(parts, target, directory, prices, *, key, demo=Fals
             parts = estimate_missing(parts, target, prices, historical)
             conversion = parts[0]['conversions'].get(target)
             if conversion is None:
-                st.caption('Historical conversion is available; no latest-FX estimate is needed.')
+                st.caption(tr('Historical conversion is available; no latest-FX estimate is needed.'))
                 return freeze_historical(parts, target, historical)
-            st.warning(f"Estimate: 1 {part['currency']} = {Decimal(conversion['rate']):.8g} {target}; observed {conversion['observed_on']}. This may hide currency gains or losses.")
+            st.warning(format_message('Estimate: 1 {currency} = {decimal:.8g} {target}; observed {observed_on}. This may hide '
+                'currency gains or losses.',
+                currency=part['currency'], decimal=Decimal(conversion['rate']), target=target, observed_on=conversion['observed_on']))
             token = sha256(repr(conversion).split('saved_at')[0].encode()).hexdigest()[:12]
-            if not st.checkbox('Confirm this FX approximation', key=key + 'confirm_' + token):
+            if not st.checkbox(tr('Confirm this FX approximation'), key=key + 'confirm_' + token):
                 parts[0]['conversions'].pop(target, None)
         except DataError as exc:
             st.warning(str(exc))
@@ -170,7 +178,8 @@ def cost_conversion_controls(parts, target, directory, prices, *, key, demo=Fals
     if resolved.amount is None:
         st.warning(resolved.note + ' The position remains included in available current-value totals.')
     else:
-        st.caption(f'Converted cost: {resolved.amount:,.2f} {target} · {resolved.note or "Recorded cost"}')
+        st.caption(format_message('Converted cost: {amount:,.2f} {target} · {value}',
+            amount=resolved.amount, target=target, value=resolved.note or 'Recorded cost'))
     render_fx_progress(directory, prices)
     if method == 'Keep saved conversion':
         return parts
@@ -203,7 +212,7 @@ def render_fx_progress(directory, prices=None):
         waiting = reader is not None and reader.submit_waiting()
         current, still_pending = coordinator.channel_state(workspace, 'valuation')
         if waiting or still_pending:
-            st.caption('Loading exchange rates…')
+            st.caption(tr('Loading exchange rates…'))
             poll(.5)
         elif pending or current != revision:
             st.rerun()

@@ -1,4 +1,5 @@
 """Focused corrections for historical market evidence, separate from transaction review."""
+from portfolio_app.interface.shared.language import format_message, option_labels, tr
 from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -236,7 +237,7 @@ def render_return_inputs(directory, journal, scope, observations, revision, reas
         names = scope_names(directory, journal, scope)
         if many_reasons:
             messages = readable_reasons(directory, journal, scope, reasons, names=names)
-            reasons_panel = st.expander(f'Reasons ({len(messages)})') if issues else st.container()
+            reasons_panel = st.expander(format_message('Reasons ({messages_count})', messages_count=len(messages))) if issues else st.container()
             with reasons_panel:
                 for message in messages:
                     st.text(message)
@@ -248,15 +249,15 @@ def render_return_inputs(directory, journal, scope, observations, revision, reas
             return f'{subject} · {issue.date}'
         issue = issues[0]
         if 1 < len(issues) <= 5:
-            issue = st.radio('Missing input', issues, format_func=describe, key=key+'input')
+            issue = st.radio(tr('Missing input'), issues, format_func=describe, key=key+'input')
         elif len(issues) > 5:
-            issue = st.selectbox('Missing input', issues, format_func=describe, key=key+'input')
+            issue = st.selectbox(tr('Missing input'), issues, format_func=describe, key=key+'input')
         else:
             st.caption(describe(issue))
         input_key = key+f'{issue.kind}_{issue.subject}_{issue.date}_'
         currency = issue.currency
         if issue.kind == 'price':
-            currency = st.text_input('Price currency', value=currency, key=input_key+'currency').strip().upper()
+            currency = st.text_input(tr('Price currency'), value=currency, key=input_key+'currency').strip().upper()
         _save_form(directory, observations, revision, kind=issue.kind, subject=issue.subject,
                    stamp=issue.date, currency=currency, target=issue.target, key=input_key)
     return True
@@ -325,30 +326,35 @@ def _save_form(directory, observations, revision, *, kind, subject, stamp, curre
     except DataError as exc:
         st.caption(str(exc))
         return
-    label = f'1 {currency} equals ({target})' if kind == 'fx' else f'{"Price" if kind == "price" else "Total value"} ({currency or "currency required"})'
+    if kind == 'fx':
+        label = format_message('1 {currency} equals ({target})', currency=currency, target=target)
+    else:
+        unit = currency or tr('currency required')
+        label = (format_message('Price ({currency})', currency=unit) if kind == 'price'
+                 else format_message('Total value ({currency})', currency=unit))
     # A pending edit belongs to one mark and the exact saved version the user saw.
     identity = sha256(repr((existing_key, previous.id if previous else None)).encode()).hexdigest()[:16]
     input_key = key + 'observation_' + identity + '_'
     amount = st.text_input(label, key=input_key+'amount')
     if previous:
         formatted = str(previous.amount) if kind == 'fx' else format_money(previous.amount, previous.currency)
-        st.caption(f'Saved: {formatted} · The original stays in the correction history.')
+        st.caption(format_message('Saved: {formatted} · The original stays in the correction history.', formatted=formatted))
     provenance = None
     if kind == 'price':
         provenance_key = input_key+'provenance_'
-        with st.expander('Quote provenance'):
+        with st.expander(tr('Quote provenance')):
             source = previous.source.removeprefix('manual: ') if previous else 'manual'
-            source = st.text_input('Source', value=source, key=provenance_key+'source',
-                help='Your source description. Saving records a manual observation, not an automatically verified provider quote.')
-            listing = st.text_input('Quote listing', value=previous.listing if previous else '', key=provenance_key+'listing',
-                help='Listing used for this historical quote. This does not change the holding’s current listing.')
-            calendar = st.text_input('Exchange calendar', value=previous.calendar if previous else '', key=provenance_key+'calendar',
-                help='Optional supported exchange calendar code, such as XNYS. Supply only evidence for this quote’s exchange; blank leaves closure coverage unknown.')
-            zone = st.text_input('Exchange timezone', value=previous.exchange_timezone if previous else '', key=provenance_key+'zone',
-                help='Optional exchange timezone, such as America/New_York. These details are supplied by you and are not automatically verified.')
+            source = st.text_input(tr('Source'), value=source, key=provenance_key+'source',
+                help=tr('Your source description. Saving records a manual observation, not an automatically verified provider quote.'))
+            listing = st.text_input(tr('Quote listing'), value=previous.listing if previous else '', key=provenance_key+'listing',
+                help=tr('Listing used for this historical quote. This does not change the holding’s current listing.'))
+            calendar = st.text_input(tr('Exchange calendar'), value=previous.calendar if previous else '', key=provenance_key+'calendar',
+                help=tr('Optional supported exchange calendar code, such as XNYS. Supply only evidence for this quote’s exchange; blank leaves closure coverage unknown.'))
+            zone = st.text_input(tr('Exchange timezone'), value=previous.exchange_timezone if previous else '', key=provenance_key+'zone',
+                help=tr('Optional exchange timezone, such as America/New_York. These details are supplied by you and are not automatically verified.'))
             provenance = dict(source=source.strip() or 'manual', listing=listing.strip(),
                               calendar=calendar.strip(), exchange_timezone=zone.strip())
-    if st.button('Replace saved value' if previous else 'Save value', key=input_key+'save'):
+    if st.button(tr('Replace saved value') if previous else tr('Save value'), key=input_key+'save'):
         try:
             observation = Observation(uuid4().hex, kind, subject, stamp, _amount(amount), currency,
                                       target, side, boundary)
@@ -364,15 +370,15 @@ def _market_form(directory, journal, scope, observations, revision, names, targe
     identities = [b.position_id for b in journal.securities if b.position_id in scope.positions]
     identities += [p.id for p in journal.positions if p.account_id in scope.accounts]
     if kind == 'price' and not identities:
-        st.caption('No position history in this selection.')
+        st.caption(tr('No position history in this selection.'))
         return
     subject = issue.subject if issue else ''
     if kind == 'price':
         if issue:
-            st.caption(names.get(subject, 'Selected holding'))
+            st.caption(names.get(subject, tr('Selected holding')))
         else:
-            subject = identities[0] if len(identities) == 1 else st.selectbox('Holding', identities, format_func=names.get, key=key+'subject')
-    stamp = st.date_input('Date', value=date.fromisoformat(issue.date if issue else end), max_value=date.today(), key=key+'date').isoformat()
+            subject = identities[0] if len(identities) == 1 else st.selectbox(tr('Holding'), identities, format_func=names.get, key=key+'subject')
+    stamp = st.date_input(tr('Date'), value=date.fromisoformat(issue.date if issue else end), max_value=date.today(), key=key+'date').isoformat()
     previous = lookup(observations, 'price', subject, stamp) if kind == 'price' else None
     if kind == 'price' and previous is None:
         aliases = {b.position_id: b.instrument_id for b in journal.securities}
@@ -383,8 +389,8 @@ def _market_form(directory, journal, scope, observations, revision, names, targe
             subject = previous.subject
     currency = issue.currency if issue else previous.currency if previous else ''
     currency_key = key+f'currency_{subject}_{stamp}' if kind == 'price' else key+'currency'
-    currency = st.text_input('Price currency' if kind == 'price' else 'From currency', value=currency, key=currency_key).strip().upper()
-    converted = st.text_input('To currency', value=issue.target if issue else target, key=key+'target').strip().upper() if kind == 'fx' else ''
+    currency = st.text_input(tr('Price currency') if kind == 'price' else tr('From currency'), value=currency, key=currency_key).strip().upper()
+    converted = st.text_input(tr('To currency'), value=issue.target if issue else target, key=key+'target').strip().upper() if kind == 'fx' else ''
     if kind == 'fx':
         subject = currency+'/'+converted
     _save_form(directory, observations, revision, kind=kind, subject=subject, stamp=stamp,
@@ -392,20 +398,20 @@ def _market_form(directory, journal, scope, observations, revision, names, targe
 
 
 def _advanced(directory, journal, scope, observations, revision, view, target, names, key):
-    action = st.selectbox('Correction', ['Total valuation', 'Value around a cash flow', 'Cash adjustment meaning'], key=key+'action')
+    action = st.selectbox(tr('Correction'), ['Total valuation', 'Value around a cash flow', 'Cash adjustment meaning'], format_func=option_labels(), key=key+'action')
     if action == 'Cash adjustment meaning':
         adjustments = [e for e in effective_events(journal) if e.kind == 'cash_adjust'
                        and e.account_id in scope.accounts and view.all_start <= e.date <= view.today]
         if not adjustments:
-            st.caption('No cash adjustments in this selection.')
+            st.caption(tr('No cash adjustments in this selection.'))
             return
         choices = dict(observations.classifications)
-        labels = {'boundary':'Unresolved balance correction', 'external':'Contribution or withdrawal',
-                  'income':'Investment income', 'expense':'Investment expense'}
+        labels = {'boundary': tr('Unresolved balance correction'), 'external': tr('Contribution or withdrawal'),
+                  'income': tr('Investment income'), 'expense': tr('Investment expense')}
         for event in adjustments:
             choices[event.id] = st.selectbox(f'{event.date} · {names.get(event.account_id, "Account")} · {format_money(event.amount, event.currency)}',
                 list(labels), index=list(labels).index(choices.get(event.id, 'boundary')), format_func=labels.get, key=key+'class_'+event.id)
-        if st.button('Save classifications', key=key+'class_save'):
+        if st.button(tr('Save classifications'), key=key+'class_save'):
             try:
                 save_observations(directory, replace(observations, classifications=tuple(choices.items()), reviews=()), revision)
                 st.rerun()
@@ -416,34 +422,40 @@ def _advanced(directory, journal, scope, observations, revision, view, target, n
     if action == 'Value around a cash flow':
         flows, _ = external_flows(journal, scope, observations, view.all_start, view.today, target)
         if not flows:
-            st.caption('No contributions or withdrawals in this interval.')
+            st.caption(tr('No contributions or withdrawals in this interval.'))
             return
         labels = {f.id: f'{f.date} · {format_money(f.amount, target)}' for f in flows}
-        boundary = st.selectbox('Contribution or withdrawal', list(labels), format_func=labels.get, key=key+'flow')
+        boundary = st.selectbox(tr('Contribution or withdrawal'), list(labels), format_func=labels.get, key=key+'flow')
         stamp = next(f.date for f in flows if f.id == boundary)
-        side = st.radio('Value measured', ['before', 'after'], format_func=lambda s: s.title()+' the cash flow', horizontal=True, key=key+'side')
-        st.caption('Use the value of the entire selection immediately before or after this cash flow.')
+        timing = {'before': tr('Before the cash flow'), 'after': tr('After the cash flow')}
+        side = st.radio(tr('Value measured'), list(timing), format_func=timing.get, horizontal=True, key=key+'side')
+        st.caption(tr('Use the value of the entire selection immediately before or after this cash flow.'))
     else:
-        stamp = st.date_input('Date', value=date.fromisoformat(view.all_end), max_value=date.today(), key=key+'date').isoformat()
-        st.caption('Value of the entire selection at the end of the day. This overrides its calculated value for this date.')
-    currency = st.text_input('Currency', value=target, key=key+'currency').strip().upper()
+        stamp = st.date_input(tr('Date'), value=date.fromisoformat(view.all_end), max_value=date.today(), key=key+'date').isoformat()
+        st.caption(tr('Value of the entire selection at the end of the day. This overrides its calculated value for this date.'))
+    currency = st.text_input(tr('Currency'), value=target, key=key+'currency').strip().upper()
     _save_form(directory, observations, revision, kind='value', subject=scope.key, stamp=stamp,
                currency=currency, side=side, boundary=boundary, key=key)
 
 
 def render_history_data(directory, journal, scope, observations, revision, view, target, key):
-    panel = st.expander('Correct market data', key=key+'market_data', on_change='rerun')
+    panel = st.expander(tr('Correct market data'), key=key+'market_data', on_change='rerun')
     if not panel.open:
         return
     with panel:
         names = scope_names(directory, journal, scope)
         issues = missing_inputs(view, journal, scope, observations, target)
         options = (['Missing prices or rates'] if issues else []) + ['Correct a price', 'Correct an exchange rate', 'Advanced corrections']
-        action = st.selectbox('Correction', options, key=key+'data_action', label_visibility='collapsed')
+        action = st.selectbox(tr('Correction'), options, format_func=option_labels(), key=key+'data_action', label_visibility='collapsed')
         if action == 'Missing prices or rates':
-            labels = {i: f'{issue.date} · '+(f'{issue.currency}/{issue.target} exchange rate' if issue.kind == 'fx'
-                       else f'{names.get(issue.subject, "Holding")} price') for i, issue in enumerate(issues)}
-            chosen = st.selectbox('Missing input', list(labels), format_func=labels.get, key=key+'missing')
+            labels = {}
+            for i, issue in enumerate(issues):
+                if issue.kind == 'fx':
+                    label = format_message('{currency}/{target} exchange rate', currency=issue.currency, target=issue.target)
+                else:
+                    label = format_message('{name} price', name=names.get(issue.subject, tr('Holding')))
+                labels[i] = f'{issue.date} · {label}'
+            chosen = st.selectbox(tr('Missing input'), list(labels), format_func=labels.get, key=key+'missing')
             issue = issues[chosen]
             _market_form(directory, journal, scope, observations, revision, names, target,
                          key+f'missing_{issue.kind}_{issue.subject}_{issue.date}_', issue=issue, end=view.all_end)
@@ -452,7 +464,7 @@ def render_history_data(directory, journal, scope, observations, revision, view,
         else:
             kind = 'price' if action == 'Correct a price' else 'fx'
             _market_form(directory, journal, scope, observations, revision, names, target, key+kind+'_', kind=kind, end=view.all_end)
-        saved = st.expander('Saved market data', key=key+'saved_data', on_change='rerun')
+        saved = st.expander(tr('Saved market data'), key=key+'saved_data', on_change='rerun')
         if saved.open:
             with saved:
                 values = scoped_observations(journal, scope, observations, target)

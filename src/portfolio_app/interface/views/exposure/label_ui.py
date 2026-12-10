@@ -1,4 +1,5 @@
 """A direct comparison of selected labels, alongside the advanced tree views."""
+from portfolio_app.interface.shared.language import format_message, option_labels, tr
 from portfolio_app.interface.shared.number_format import change_columns
 from portfolio_app.interface.shared.display_names import display_name
 from portfolio_app.interface.shared.chart_hover import chart_hover
@@ -31,22 +32,22 @@ def render_label_comparison(exposures: pd.DataFrame, classifications: Classifica
                             targets: TargetExposures | None = None, portfolio_value: float = 0., valuation_complete: bool = True,
                             performance: PerformanceExposures | None = None, performance_percent: bool = True, measure=None, equity=None, complete=True, ticker_holdings=None) -> None:
     market = measure == 'Market exposure'
-    st.subheader("Themes & sectors")
+    st.subheader(tr("Themes & sectors"))
     choose, navigation, options = st.columns([1.2, 3, 1.2], vertical_alignment='bottom')
-    controls = options.popover('Chart options', help='Adjust the grouping, hierarchy and display of this chart.')
+    controls = options.popover(tr('Chart options'), help=tr('Adjust the grouping, hierarchy and display of this chart.'))
     with st.container(key="exposure_theme_results"):
         chart_area, table_area = st.columns([1, 1.3], gap="large", vertical_alignment="center")
     names = taxonomy_names(classifications)
     if not names:
-        st.info("Add classification labels to your investments to compare their allocation.")
+        st.info(tr("Add classification labels to your investments to compare their allocation."))
         return
-    with choose.popover("Choose labels", help='Choose the classification labels included in this comparison.'):
+    with choose.popover(tr("Choose labels"), help=tr('Choose the classification labels included in this comparison.')):
         # A first live download can add sectors after this view has mounted.
         # Adopt the useful default until the user explicitly chooses a label set.
         if (st.session_state.get('label_compare_set') not in names
                 or not st.session_state.get('label_compare_set_chosen', False)):
             st.session_state['label_compare_set'] = next((name for name in ('labels', 'sector') if name in names), names[0])
-        taxonomy = st.selectbox("Label set", names, help='Select the classification system used for this analysis.', key="label_compare_set",
+        taxonomy = st.selectbox(tr("Label set"), names, help=tr('Select the classification system used for this analysis.'), key="label_compare_set",
                                 on_change=lambda: st.session_state.update(label_compare_set_chosen=True))
         choices = available_labels(classifications, taxonomy)
         by_key = {label.key: label for label in choices}
@@ -55,17 +56,17 @@ def render_label_comparison(exposures: pd.DataFrame, classifications: Classifica
         signature = sha256(repr(list(by_key)).encode()).hexdigest()[:16]
         remembered = st.session_state.get('label_compare_saved', {})
         defaults = [key for key in remembered.get(taxonomy, defaults) if key in by_key]
-        selected = st.multiselect("Labels to compare", list(by_key), default=defaults,
+        selected = st.multiselect(tr("Labels to compare"), list(by_key), default=defaults,
                                   format_func=lambda key: by_key[key].title,
                                   key=f"label_compare_selection_{signature}",
-                                  help="Select any labels. Each includes assets assigned to it or to a category beneath it.")
+                                  help=tr("Select any labels. Each includes assets assigned to it or to a category beneath it."))
         st.session_state['label_compare_saved'] = {**remembered, taxonomy: selected}
     labels = [by_key[key] for key in selected]
     if taxonomy == 'sector' and any(label.path[0] == 'No business sector' for label in labels):
-        st.caption('No business sector groups money market, precious metals, crypto and cash separately. Unclassified means sector data is missing.')
+        st.caption(tr('No business sector groups money market, precious metals, crypto and cash separately. Unclassified means sector data is missing.'))
     colors = taxonomy_colors(classifications, taxonomy)
     if not labels:
-        st.info("Choose one or more labels to compare their combined asset allocations.")
+        st.info(tr("Choose one or more labels to compare their combined asset allocations."))
         return
     selection = LabelSelection(classifications, labels)
     def overlaps(asset_ids):
@@ -77,15 +78,15 @@ def render_label_comparison(exposures: pd.DataFrame, classifications: Classifica
     policy = "split"  # With disjoint labels, both policies give the same result.
     with controls:
         if has_overlap:
-            choice = st.radio("Assets matching multiple labels", ["Split equally", "Count in each label"], index=None,
+            choice = st.radio(tr("Assets matching multiple labels"), ["Split equally", "Count in each label"], format_func=option_labels(), index=None,
                               key="label_compare_overlap",
-                              help="Splitting gives a 100% allocation. Counting in each label shows overlapping exposures whose percentages can exceed 100%.")
+                              help=tr("Splitting gives a 100% allocation. Counting in each label shows overlapping exposures whose percentages can exceed 100%."))
             if choice is None:
-                st.info("Choose how to count assets that match multiple selected labels.")
+                st.info(tr("Choose how to count assets that match multiple selected labels."))
                 return
             policy = "split" if choice == "Split equally" else "overlap"
         chart_types = ["Bar"] if has_overlap and policy == "overlap" else ["Bar", "Pie", "Sunburst", "Treemap"]
-        chart_type = st.selectbox("Chart", chart_types, help='Choose how the selected analysis is visualized.', index=chart_types.index("Sunburst") if "Sunburst" in chart_types else 0,
+        chart_type = st.selectbox(tr("Chart"), chart_types, help=tr('Choose how the selected analysis is visualized.'), index=chart_types.index("Sunburst") if "Sunburst" in chart_types else 0,
                                   key=f"label_compare_chart_{policy}")
     detail_key = f'label_compare_detail_{taxonomy}'
     # Streamlit publishes the selected drill and chart options before the rerun.
@@ -95,17 +96,19 @@ def render_label_comparison(exposures: pd.DataFrame, classifications: Classifica
         exposures = with_asset_tickers(exposures, ticker_holdings)
     comparison = selection.compare(exposures, overlap=policy)
     if comparison.unmatched_value:
-        st.caption(f'Outside selected labels: {money(comparison.unmatched_value)} · These assets remain in the Assets view.')
+        st.caption(format_message('Outside selected labels: {unmatched_value} · These assets remain in the Assets view.',
+            unmatched_value=money(comparison.unmatched_value)))
     if targets is not None:
         target_caption(valuation_complete=valuation_complete)
     if not comparison.branches:
-        st.info("No positive valued assets match these labels in the current portfolio selection.")
+        st.info(tr("No positive valued assets match these labels in the current portfolio selection."))
     else:
         coverage = comparison.matched_value / comparison.portfolio_value if comparison.portfolio_value > 0 else float("nan")
         if complete and comparison.portfolio_value > 0:
-            st.caption(f"Coverage: {coverage:.1%} of selected exposure · {money(comparison.unmatched_value)} falls outside these labels.")
+            st.caption(format_message('Coverage: {coverage:.1%} of selected exposure · {unmatched_value} falls outside these labels.',
+                coverage=coverage, unmatched_value=money(comparison.unmatched_value)))
         else:
-            st.caption('Composition percentages are unavailable with incomplete or nonpositive totals.')
+            st.caption(tr('Composition percentages are unavailable with incomplete or nonpositive totals.'))
         if has_overlap:
             st.caption(f"{money(comparison.overlapping_value)} matches multiple selected labels. " +
                        ("Its value is split equally between those labels." if policy == "split" else
@@ -113,13 +116,13 @@ def render_label_comparison(exposures: pd.DataFrame, classifications: Classifica
         roots = comparison.branches
         if st.session_state.get(detail_key, ()) not in [(), *roots]:
             st.session_state[detail_key] = ()
-        root = navigation.selectbox("Detail view", [(), *roots],
+        root = navigation.selectbox(tr("Detail view"), [(), *roots],
                             format_func=lambda path: "All selected labels" if not path else " › ".join((by_key[path[0]].title, *path[1:])),
                             key=detail_key,
-                            help="Choose a label or subcategory to update both the chart and its individual-assets table.")
+                            help=tr("Choose a label or subcategory to update both the chart and its individual-assets table."))
         if root:
-            navigation.button("Back to overview", help='Return to the overview of all labels in this selection.', on_click=lambda: st.session_state.update({detail_key: ()}))
-        assets_only = (controls.checkbox("Show individual assets directly", help='Display individual investments instead of grouping them beneath labels.', key="label_compare_assets_only")
+            navigation.button(tr("Back to overview"), help=tr('Return to the overview of all labels in this selection.'), on_click=lambda: st.session_state.update({detail_key: ()}))
+        assets_only = (controls.checkbox(tr("Show individual assets directly"), help=tr('Display individual investments instead of grouping them beneath labels.'), key="label_compare_assets_only")
                        if root or chart_type in {"Sunburst", "Treemap"} else False)
         tree = sort_allocation_nodes(comparison_tree(comparison, labels, root=root, assets_only=assets_only, include_holdings=assets_only))
         if root:
@@ -131,7 +134,7 @@ def render_label_comparison(exposures: pd.DataFrame, classifications: Classifica
         if signed or bounded:
             from portfolio_app.interface.views.exposure.portfolio_exposure_ui import signed_chart
             with chart_area:
-                st.caption('Signed contributions' if signed else 'Largest contributions; all rows remain available in the table.')
+                st.caption(tr('Signed contributions') if signed else tr('Largest contributions; all rows remain available in the table.'))
                 shown = tree.loc[tree.is_leaf, ['label', 'value']]
                 signed_chart(shown, 'label', 'value', 'exposure_label_signed')
         else:
@@ -154,10 +157,10 @@ def render_label_comparison(exposures: pd.DataFrame, classifications: Classifica
                         categories[tree.iloc[0].node_id] = root[:-1] if root else ()
                         sync_chart_category(chart_key, categories, detail_key, event_name=f'plotly_{chart_type.lower()}click')
             else:
-                st.info("This branch has no positive allocation. Its amounts are shown below.")
+                st.info(tr("This branch has no positive allocation. Its amounts are shown below."))
         if root:
             allocation_total(" › ".join((by_key[root[0]].title, *root[1:])), float(tree.iloc[0]["value"]))
-            st.caption("Asset percentages use this detail’s assigned value. Assets with several paths within a label share its value equally across those paths.")
+            st.caption(tr("Asset percentages use this detail’s assigned value. Assets with several paths within a label share its value equally across those paths."))
             assets = comparison_assets(comparison, root, include_ids=True)
             if targets is not None:
                 target_details = [selection.measure_values(measure, overlap=policy, root=root)
@@ -186,7 +189,7 @@ def render_label_comparison(exposures: pd.DataFrame, classifications: Classifica
             table_area.dataframe(change_columns(assets, percent=["Performance"] if performance_percent else [], points=["Gap (pp)"]), column_order=['Investment', 'Value', 'Allocation %', 'Labels', *(['% of portfolio equity'] if market else [])], hide_index=True, height="content", width="stretch", column_config={
                 "Labels": badge_column("Labels", colors),
                 "Value": st.column_config.NumberColumn(format=money_format()),
-                "Allocation %": st.column_config.NumberColumn("Within this detail (%)", help='Share normalized within this selected detail, not the entire portfolio.', format="%.2f %%"),
+                "Allocation %": st.column_config.NumberColumn(tr("Within this detail (%)"), help=tr('Share normalized within this selected detail, not the entire portfolio.'), format="%.2f %%"),
             } | target_column_config() | performance_column_config(percent=performance_percent))
             return
         allocation_total("Assets matching the selected labels — counted once", comparison.matched_value)
@@ -210,8 +213,8 @@ def render_label_comparison(exposures: pd.DataFrame, classifications: Classifica
     table_area.dataframe(change_columns(table, percent=["Performance"] if performance_percent else [], points=["Gap (pp)"]), column_order=['Label', 'Value', 'Portfolio %', 'Selected labels %', *(['% of portfolio equity'] if market else [])], hide_index=True, height="content", width="stretch", column_config={
         "Label": badge_column("Label", colors),
         "Value": st.column_config.NumberColumn(format=money_format()),
-        "Selected labels %": st.column_config.NumberColumn("% of labels", format="%.2f %%",
-                                                           help="Share of the unique value matching any selected label."),
-        "Portfolio %": st.column_config.NumberColumn("% of scope", help='Share of the value in the current portfolio scope.', format="%.2f %%"),
-        "Assets": st.column_config.NumberColumn(help="Unique matching assets; direct and ETF-derived exposure to the same asset count once."),
+        "Selected labels %": st.column_config.NumberColumn(tr("% of labels"), format="%.2f %%",
+                                                           help=tr("Share of the unique value matching any selected label.")),
+        "Portfolio %": st.column_config.NumberColumn(tr("% of scope"), help=tr('Share of the value in the current portfolio scope.'), format="%.2f %%"),
+        "Assets": st.column_config.NumberColumn(help=tr("Unique matching assets; direct and ETF-derived exposure to the same asset count once.")),
     } | target_column_config() | performance_column_config(percent=performance_percent))

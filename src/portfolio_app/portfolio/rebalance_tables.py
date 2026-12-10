@@ -8,13 +8,25 @@ from portfolio_app.interface.shared.display_names import ambiguous_position_labe
 from portfolio_app.portfolio.strategic import category_labels
 
 
-def position_labels(positions, config=None):
-    categories = category_labels(config) if config else {}
+def position_labels(positions, config=None, *, categories=None, qualify=None):
+    if categories is None:
+        categories = category_labels(config) if config else {}
     labels = {}
     for row in positions.to_dict('records'):
         parts = [instrument_name(row), row.get('account', ''), categories.get(row.get('bucket_id', ''), '')]
         labels[row['position_id']] = ' · '.join(str(part) for part in parts if part)
     counts = Counter(labels.values())
+    if qualify and any(count > 1 for count in counts.values()):
+        used = set(labels.values())
+        for number, (key, label) in enumerate(labels.items(), start=1):
+            if counts[label] > 1:
+                candidate = qualify(label, number)
+                while candidate in used:
+                    number += 1
+                    candidate = qualify(label, number)
+                labels[key] = candidate
+                used.add(candidate)
+        return labels
     return {key: f'{label} (position {i + 1})' if counts[label] > 1 else label
             for i, (key, label) in enumerate(labels.items())}
 
@@ -72,7 +84,7 @@ def category_budgets(budgets, trades, positions, config):
         ['Category', 'Reserved', 'Invested', 'Unallocated']]
 
 
-def portfolio_impact(before, after, config, *, extra_cash=0., parent=''):
+def portfolio_impact(before, after, config, *, extra_cash=0., parent='', summary_label=str):
     """Compare siblings, never add overlapping parent/child rows together."""
     leaves = config.descendants(parent)
     before_scope = before.loc[before.bucket_id.isin(leaves)] if parent else before
@@ -107,7 +119,7 @@ def portfolio_impact(before, after, config, *, extra_cash=0., parent=''):
                    value(after, after.position_id.eq(position.position_id)), target)
     if not parent:
         if before.bucket_id.eq('').any() or after.bucket_id.eq('').any():
-            append('Unassigned', value(before, before.bucket_id.eq('')), value(after, after.bucket_id.eq('')), None)
+            append(summary_label('Unassigned'), value(before, before.bucket_id.eq('')), value(after, after.bucket_id.eq('')), None)
         if extra_cash:
-            append('Unallocated contribution', 0., extra_cash, None)
+            append(summary_label('Unallocated contribution'), 0., extra_cash, None)
     return pd.DataFrame(rows, columns=['Category', 'Current %', 'After %', 'Target %', 'Current gap (pp)', 'Gap (pp)'])

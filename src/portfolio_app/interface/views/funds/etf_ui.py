@@ -1,4 +1,5 @@
 """ETF snapshot presentation, separate from portfolio calculations."""
+from portfolio_app.interface.shared.language import format_message, option_labels, tr
 from portfolio_app.interface.shared.chart_hover import chart_hover
 from portfolio_app.interface.shared.ui_help import column_help
 
@@ -22,20 +23,25 @@ def render_snapshot_controls(funds: list[FundSnapshot], *, demo: bool = False) -
         if fund.isin == "IE00BMC38736" or source is not None:
             provider = source.provider if source else 'VanEck'
             label = f'Update from {provider}' + (' (proxy)' if fund.proxy_source else '')
-            if st.button(label, help='Download and validate a fund snapshot from its configured provider. Offline demos retain their synthetic snapshots.', disabled=demo, key=f"refresh_etf_{fund.fund_id}"):
+            if st.button(label, help=tr('Download and validate a fund snapshot from its configured provider. Offline demos retain their synthetic snapshots.'), disabled=demo, key=f"refresh_etf_{fund.fund_id}"):
                 try:
-                    with st.spinner(f"Downloading and validating {provider} holdings…"):
+                    with st.spinner(format_message('Downloading and validating {provider} holdings…', provider=provider)):
                         fund = (refresh_provider_snapshot if source else refresh_snapshot)(fund)
-                    st.success(f"{provider} holdings checked; snapshot as of {fund.as_of.isoformat()}.")
+                    st.success(format_message('{provider} holdings checked; snapshot as of {as_of}.',
+                        provider=provider, as_of=fund.as_of.isoformat()))
                 except Exception as exc:
-                    st.warning(f"{provider} update failed; keeping the snapshot from {fund.as_of.isoformat()}: {exc}")
+                    st.warning(format_message('{provider} update failed; keeping the snapshot from {as_of}: {exc}',
+                        provider=provider, as_of=fund.as_of.isoformat(), exc=exc))
             age = snapshot_age_days(fund)
             caption = compact_fund_name(fund.name) if source else 'VanEck holdings'
-            st.caption(f"{caption}: {fund.as_of.isoformat()} · {age} day(s) old")
+            st.caption(format_message('{caption}: {as_of} · {age} day(s) old',
+                caption=caption, as_of=fund.as_of.isoformat(), age=age))
             if age > 7:
-                st.warning(f"{provider} holdings are {age} days old. Update the snapshot before relying on current ETF weights.")
+                st.warning(format_message('{provider} holdings are {age} days old. Update the snapshot before relying on current ETF '
+                    'weights.',
+                    provider=provider, age=age))
             elif age < 0:
-                st.warning(f"{provider} snapshot date is in the future; check the data file date.")
+                st.warning(format_message('{provider} snapshot date is in the future; check the data file date.', provider=provider))
         updated.append(fund)
     return updated
 
@@ -61,32 +67,35 @@ def render_fund_details(funds: list[FundSnapshot], selected: pd.DataFrame, *, ho
     for index, fund in enumerate(funds):
         positions = source_groups[index]
         label = instrument_name(positions[0]) if positions else compact_fund_name(fund.name)
-        panel = st.expander(f"ETF breakdown: {label}", key=f'{key_prefix}etf_detail_{fund.fund_id}', on_change='rerun')
+        panel = st.expander(format_message('ETF breakdown: {label}', label=label), key=f'{key_prefix}etf_detail_{fund.fund_id}', on_change='rerun')
         if not panel.open:
             continue
         with panel:
             if fund.proxy_source:
-                st.info(f'Approximate breakdown · {fund.proxy_source}')
-            st.caption(f"ISIN {fund.isin} · Holdings as of {fund.as_of.isoformat()} · {snapshot_age_days(fund)} day(s) old")
+                st.info(format_message('Approximate breakdown · {proxy_source}', proxy_source=fund.proxy_source))
+            st.caption(format_message('ISIN {isin} · Holdings as of {as_of} · {snapshot_age_days} day(s) old',
+                isin=fund.isin, as_of=fund.as_of.isoformat(), snapshot_age_days=snapshot_age_days(fund)))
             if fund.source.startswith(('https://', 'http://')):
-                st.markdown(f"[Holdings source]({fund.source})")
+                st.markdown(format_message('[Holdings source]({source})', source=fund.source))
             else:
-                st.caption(f'Source: {fund.source}')
-            st.caption(f'{len(fund.constituents):,} components · {100 * fund.constituents.weight.sum():.2f}% covered')
+                st.caption(format_message('Source: {source}', source=fund.source))
+            st.caption(format_message('{constituents_count:,} components · {text:.2f}% covered',
+                constituents_count=len(fund.constituents), text=100 * fund.constituents.weight.sum()))
             if fund.notes:
                 st.caption(fund.notes)
-            view = st.segmented_control('Breakdown view', ['Holdings', 'Summary'], help='Choose between fund composition summaries and individual underlying holdings.',
+            view = st.segmented_control(tr('Breakdown view'), ['Holdings', 'Summary'], format_func=option_labels(), help=tr('Choose between fund composition summaries and individual underlying holdings.'),
                 required=True, default='Summary' if fund.asset_class in {'fixed_income', 'money_market'} else 'Holdings',
                 key=f'{key_prefix}fund_view_{fund.fund_id}')
             if view == 'Summary':
                 render_fund_summary(fund, key_prefix=key_prefix)
                 continue
             if fund.breakdown_basis == 'economic':
-                st.info('Economic allocation; the substitute basket below is separate from portfolio exposure.')
+                st.info(tr('Economic allocation; the substitute basket below is separate from portfolio exposure.'))
             if fund.basket is not None:
-                with st.expander('Actual substitute basket · excluded from portfolio exposure'):
-                    st.caption('These are fund-held securities, not the overnight-rate economic allocation. Signed weights are retained. '
-                               f'Net basket coverage: {fund.basket.weight.sum():.4%}.')
+                with st.expander(tr('Actual substitute basket · excluded from portfolio exposure')):
+                    st.caption(format_message('These are fund-held securities, not the overnight-rate economic allocation. Signed weights are'
+                        ' retained. Net basket coverage: {sum:.4%}.',
+                        sum=fund.basket.weight.sum()))
                     basket = fund.basket.copy()
                     basket['Basket weight %'] = basket.pop('weight') * 100
                     st.dataframe(basket.drop(columns=['constituent_id'], errors='ignore'), hide_index=True, height=350)
@@ -105,11 +114,11 @@ def render_fund_details(funds: list[FundSnapshot], selected: pd.DataFrame, *, ho
                     table["Selected ETF exposure"] = table["weight"] * values.sum()
                     columns.append("Selected ETF exposure")
                 if values.isna().any():
-                    st.caption("Exposure amounts exclude ETF positions that could not be valued.")
+                    st.caption(tr("Exposure amounts exclude ETF positions that could not be valued."))
             elif percentages_only:
-                st.caption('Fund composition is available independently of position pricing.')
+                st.caption(tr('Fund composition is available independently of position pricing.'))
             else:
-                st.caption("No position in this ETF is selected. Fund percentages are available independently of your holdings.")
+                st.caption(tr("No position in this ETF is selected. Fund percentages are available independently of your holdings."))
             columns += [column for column in table if column.startswith("classification:") and
                         (classification_names is None or column.removeprefix("classification:") in classification_names)]
             labels = {'name': 'Holding', 'ticker': 'Ticker'}
@@ -119,36 +128,39 @@ def render_fund_details(funds: list[FundSnapshot], selected: pd.DataFrame, *, ho
                      for column in columns if column != 'ticker' or show_tickers]
             render_list(frame_rows(table[columns]), specs, key=f'{key_prefix}etf_holdings_{fund.fund_id}',
                         context=f'{key_prefix}etf_holdings_{fund.fund_id}', title=f'{label} holdings', max_height=BOUNDED_LIST_HEIGHT,
-                        default_sort='Fund allocation %', search_label='Filter ETF holdings',
-                        search_hint='Find by holding name or ticker…', search_fields=['name', 'ticker'])
-            st.caption("Other retains the weight not assigned to named constituents, including cash and rounding residuals. Partial holdings are never scaled up to 100%.")
+                        default_sort='Fund allocation %', search_label=tr('Filter ETF holdings'),
+                        search_hint=tr('Find by holding name or ticker…'), search_fields=['name', 'ticker'])
+            st.caption(tr("Other retains the weight not assigned to named constituents, including cash and rounding residuals. Partial holdings are never scaled up to 100%."))
 
 
 def render_fund_summary(fund, *, key_prefix=''):
     from portfolio_app.funds.fund_summary import composition_summary, DIMENSIONS
     if fund.breakdown_basis == 'economic':
         description = ' · '.join(fund.constituents['name'].astype(str))
-        basket_note = 'The substitute basket is available under Holdings.' if fund.basket is not None else 'Substitute basket unavailable.'
-        st.info(f'{description}. This represents the economic benchmark, not a bank deposit. {basket_note}')
-        st.caption('100% economic representation · Basket coverage is reported separately. No basket securities enter portfolio allocation.')
+        basket_note = tr('The substitute basket is available under Holdings.' if fund.basket is not None else 'Substitute basket unavailable.')
+        st.info(format_message('{description}. This represents the economic benchmark, not a bank deposit. {basket_note}',
+            description=description, basket_note=basket_note))
+        st.caption(tr('100% economic representation · Basket coverage is reported separately. No basket securities enter portfolio allocation.'))
         return
-    dimension = st.selectbox('Summarize by', list(DIMENSIONS), help='Choose the dimension used to summarize fund holdings.', key=f'{key_prefix}fund_summary_{fund.fund_id}')
+    dimension = st.selectbox(tr('Summarize by'), list(DIMENSIONS), help=tr('Choose the dimension used to summarize fund holdings.'), key=f'{key_prefix}fund_summary_{fund.fund_id}')
     frame = composition_summary(fund, dimension)
     provider = fund.summaries.get(dimension)
     if provider and 'rows' in provider and frame[dimension].isin(['Unknown', 'Other']).all():
         frame = pd.DataFrame(provider['rows']).rename(columns={'label': dimension, 'percentage': 'Fund allocation %'})
-        st.caption(f"Provider aggregate · {provider['as_of']} · These categories are not assigned to individual securities.")
-        st.markdown(f"[Summary source]({provider['source']})")
+        st.caption(format_message('Provider aggregate · {as_of} · These categories are not assigned to individual securities.',
+            as_of=provider['as_of']))
+        st.markdown(format_message('[Summary source]({source})', source=provider['source']))
     else:
         coverage = fund.constituents.weight.sum()
         if coverage < 1 - 1e-8:
-            st.caption(f'Partial holdings summary · {coverage:.2%} covered; Other retains the remainder. '
-                       'These are not whole-fund issuer, country or currency totals.')
-        st.caption(f'Calculated from holdings dated {fund.as_of}; missing metadata remains Unknown.')
+            st.caption(format_message('Partial holdings summary · {coverage:.2%} covered; Other retains the remainder. These are not '
+                'whole-fund issuer, country or currency totals.',
+                coverage=coverage))
+        st.caption(format_message('Calculated from holdings dated {as_of}; missing metadata remains Unknown.', as_of=fund.as_of))
     if dimension == 'Denomination currency':
-        st.caption('Security denomination, not net currency risk after hedging.')
+        st.caption(tr('Security denomination, not net currency risk after hedging.'))
     if dimension == 'Issuer':
-        st.caption('Issuer identifiers group bonds without combining their security identities or merging with shares.')
+        st.caption(tr('Issuer identifiers group bonds without combining their security identities or merging with shares.'))
     chart = px.bar(frame, x='Fund allocation %', y=dimension, orientation='h')
     chart.update_layout(yaxis={'categoryorder': 'total ascending'}, height=max(280, min(650, len(frame) * 28)))
     st.plotly_chart(chart_hover(chart), width='stretch', key=f'{key_prefix}fund_summary_chart_{fund.fund_id}',
@@ -160,5 +172,6 @@ def render_fund_summary(fund, *, key_prefix=''):
               'weightedAvgCoupon': 'Weighted average coupon (%)', 'weightedAverageCoupon': 'Weighted average coupon (%)'}
     for key, item in fund.summaries.items():
         if key in labels and 'value' in item:
-            st.caption(f"{labels[key]}: {item['value']:.2f} · Provider figure as of {item['as_of']}")
-            st.markdown(f"[Metric source]({item['source']})")
+            st.caption(format_message('{labels}: {value:.2f} · Provider figure as of {as_of}',
+                labels=labels[key], value=item['value'], as_of=item['as_of']))
+            st.markdown(format_message('[Metric source]({source})', source=item['source']))

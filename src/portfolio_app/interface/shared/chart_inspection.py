@@ -2,7 +2,7 @@
 import streamlit as st
 
 JS = """
-export default function({parentElement}) {
+export default function({parentElement, data}) {
   parentElement.disposeChartInspection?.();
   const plots = new Map();
   const attach = () => {
@@ -15,11 +15,11 @@ export default function({parentElement}) {
       const metrics = points => {
         const config = plot.layout?.meta?.historyInspection;
         if (!config || !plot.isConnected) return;
-        const number = new Intl.NumberFormat('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
-        const currency = new Intl.NumberFormat('en-US', {style:'currency',currency:config.currency,minimumFractionDigits:2,maximumFractionDigits:2});
+        const number = new Intl.NumberFormat(data.region || 'en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+        const currency = new Intl.NumberFormat(data.region || 'en-US', {style:'currency',currency:config.currency,minimumFractionDigits:2,maximumFractionDigits:2});
         const money = amount => config.symbol_money ? currency.format(amount) : number.format(amount) + ' ' + config.currency;
         const signed = amount => (amount >= 0 ? '+' : '-') + money(Math.abs(amount));
-        const date = new Intl.DateTimeFormat('en-GB', {day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'});
+        const date = new Intl.DateTimeFormat(data.region || 'en-GB', {day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'});
         for (const metric of config.metrics) {
           const container = document.querySelector('.st-key-' + CSS.escape(metric.key));
           const label = container?.querySelector('[data-testid="stMetricLabel"] p');
@@ -104,4 +104,7 @@ export default function({parentElement}) {
 
 
 def install_chart_inspection():
-    st.components.v2.component('portfolio_chart_inspection', js=JS)(key='chart_inspection')
+    from portfolio_app.interface.shared.language import preferences
+    pref = preferences()
+    st.components.v2.component('portfolio_chart_inspection', js=JS)(
+        key='chart_inspection', data={'region': pref.region if pref.region != 'current' else None})

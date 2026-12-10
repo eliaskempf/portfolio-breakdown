@@ -11,7 +11,7 @@ from portfolio_app.portfolio.category_rebalancing import category_plan, covered_
 from portfolio_app.interface.shared.display_names import ambiguous_position_labels, instrument_name
 from portfolio_app.portfolio.level_routing import Destination, route_level
 from portfolio_app.portfolio.rebalancing import (
-    RebalanceError, _positive_cents, CashCandidate, cash_candidates, fixed_cash, prepare_rebalance,
+    PlanMessage, RebalanceError, _positive_cents, CashCandidate, cash_candidates, fixed_cash, prepare_rebalance,
 )
 from portfolio_app.portfolio.scoped_rebalancing import trade_count_choices
 from portfolio_app.portfolio.strategic import bucket_positions
@@ -339,11 +339,11 @@ class LevelPlanner:
         for key, entry in by_key.items():
             value = amounts.get(key, 0)
             if value and entry.kind == 'position' and entry.id in draft.skipped_positions:
-                raise RebalanceError(f'{entry.name} is skipped. Undo the skip or clear the split to buy it again.')
+                raise RebalanceError('{name} is skipped. Undo the skip or clear the split to buy it again.', name=entry.name)
             if not isinstance(value, int) or value < 0 or value > entry.maximum:
-                raise RebalanceError(f'{entry.name} exceeds its purchase capacity or has an invalid amount.')
+                raise RebalanceError('{name} exceeds its purchase capacity or has an invalid amount.', name=entry.name)
             if (value or entry.required) and value < max(1, entry.minimum):
-                raise RebalanceError(f'{entry.name} requires at least {entry.minimum / 100:,.2f}.')
+                raise RebalanceError('{name} requires at least {minimum:,.2f}.', name=entry.name, minimum=entry.minimum / 100)
         category_rules = draft.category_rules.copy()
         if rules != LevelRules():
             category_rules[parent] = rules
@@ -677,10 +677,10 @@ class LevelPlanner:
         """Explain minimums that still need purchases before the draft is actionable."""
         buys = draft.purchases()
         missing = self.required - set(buys)
-        reasons = [f'{len(missing)} required purchases outstanding.'] if missing else []
+        reasons = [PlanMessage('{count} required purchases outstanding.', count=len(missing))] if missing else []
         spent = sum(buys.values()) / 100
         if self.posted is not None and spent > self.posted + 1e-7:
-            reasons.append(f'Funding shortfall · {spent-self.posted:,.2f}')
+            reasons.append(PlanMessage('Funding shortfall · {amount:,.2f}', amount=spent-self.posted))
         if self.investment_preview and self.cap_scope == 'bucket' and self.caps:
             after = self.after(draft)
             balances = after.set_index('position_id').current_value_reporting
@@ -699,7 +699,8 @@ class LevelPlanner:
                 invested = sum(value for pid, value in buys.items() if self.owner[pid] in owners)
                 if 0 < invested < split.rules.floor(key):
                     name = next(b.name for b in self.config.buckets if b.id == key)
-                    reasons.append(f'Category minimum shortfall · {name} · {(split.rules.floor(key)-invested)/100:,.2f}')
+                    reasons.append(PlanMessage('Category minimum shortfall · {name} · {amount:,.2f}',
+                                               name=name, amount=(split.rules.floor(key)-invested)/100))
         return reasons
 
     def after(self, draft):

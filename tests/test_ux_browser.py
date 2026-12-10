@@ -475,11 +475,16 @@ if not hasattr(allocation_ui, '_original_bucket_editor'):
         process.terminate(); process.wait(timeout=10)
 
 
-def click_slice(page, label):
+def click_slice(page, label, *, wait_for_rerun=False):
     chart = page.locator('.js-plotly-plot').first
     page.wait_for_function("document.querySelector('[data-testid=stApp]')?.getAttribute('data-test-script-state') === 'notRunning'")
     page.wait_for_function("!!document.querySelector('.js-plotly-plot')?._ev?._events?.plotly_sunburstclick")
     text = chart.locator('text.slicetext').filter(has_text=re.compile(r'\s*'.join(map(re.escape, label.split()))))
+    if wait_for_rerun:
+        # Even the portfolio center sends a component event. The unchanged category
+        # cannot tell us when its rerun is done and the next click is safe.
+        page.streamlit_reruns.click(page, text, force=True)
+        return
     # Plotly's SVG labels delegate pointer events to the slice underneath.
     # Wait for layout, retrying only when a rerun replaces the element before
     # a click has been dispatched.
@@ -651,7 +656,7 @@ def test_category_scope_performance_and_tab_roundtrip(ux_page):
             && document.querySelector('.js-plotly-plot')?.data?.[0]?.labels?.[0] === 'Portfolio';
     }""")
     playwright.expect(page.get_by_role('combobox', name='Category', exact=True)).to_have_value('Portfolio')
-    click_slice(page, 'Portfolio')  # Root center is a safe no-op.
+    click_slice(page, 'Portfolio', wait_for_rerun=True)  # Root center is a safe no-op.
     playwright.expect(page.get_by_role('combobox', name='Category', exact=True)).to_have_value('Portfolio')
     click_slice(page, 'ETF core')
     playwright.expect(page.get_by_role('combobox', name='Category', exact=True)).to_have_value('ETF core')

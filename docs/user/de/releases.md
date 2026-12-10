@@ -1,0 +1,29 @@
+# Versionen und Aktualisierung {#releases}
+
+## Beitragsplanung und Aktienbeiträge in Version 0.3.2 {#version-032}
+
+- Unter **Rebalancing → Planung** können Sie einen Beitrag dem gesamten Portfolio oder einer Kategorie zuweisen. Die **Aufschlüsselung des Beitrags** zeigt, wie viel jede Kategorie erhält und welche Käufe sie vorschlägt. Einzelne Käufe können Sie bearbeiten oder überspringen, ein Kategoriebudget neu verteilen oder als Guthaben behalten. **Auswirkungen ansehen** zeigt Gewichte und Zielabweichungen, auch bei Finanzierung aus einem erfassten Bankkonto. Zur [Beitragsplanung](rebalance.md#plan-a-contribution-by-level).
+- Unter **Exposure → Vermögenswerte** zeigen die **Details** einer Aktie deren geschätzten Beitrag zur Vermögensentwicklung aus direkten und über ETFs gehaltenen Anteilen. Quellen und Zeiträume lassen sich auch bei nur teilweise belegter Haltedauer nachvollziehen. Beim Umschalten zwischen **Beitrag** und **Quellen** bleibt der Tastaturfokus im Dialog. Mit Escape kehren Sie zur Aktienzeile zurück. Zum [Beitrag einer Aktie](exposure.md#estimate-a-stocks-contribution-to-wealth).
+- Unter **Positionen → Import → Wertpapierabrechnungen (PDF)** können Sie eine importbereite Abrechnung wählen und deren Transaktion prüfen, bevor Sie den Stapel speichern. Zur [Prüfung der Abrechnungen](positions.md#transaction-history).
+- Wechseln Sie in den Positionsdetails von **Verlauf** zu **Transaktionen**, bleibt die Transaktionsliste auch bei einer gleichzeitigen Kursaktualisierung geöffnet. Neu geladene Kurse erscheinen im Diagramm des offenen Dialogs.
+- Im Kontoauszug eines Bankkontos öffnet die Eingabetaste die Details einer korrigierten Einzahlung auch während einer Hintergrundaktualisierung.
+- Bestätigen Sie während einer Hintergrundaktualisierung eine Überwachungsmeldung, verstummt sie für den laufenden Vorfall. Die Regel bleibt aktiv.
+
+### Von Version 0.3.1 aktualisieren {#upgrade-032}
+
+Speichern Sie offene Änderungen und [sichern Sie den Arbeitsbereich](storage.md#backup). Bei einer Windows-Setup-Installation wählen Sie **App-Menü → Hilfe → Nach Updates suchen**, anschließend **Update herunterladen** und **Beenden und aktualisieren**. Für andere Installationen folgen Sie den [Aktualisierungsschritten für Ihre Plattform](install.md#update). Öffnen Sie anschließend denselben Arbeitsbereich und prüfen Sie die gespeicherten Ziele unter **Rebalancing → Ziele**.
+
+## Version 0.3.1 {#version-031}
+
+- Unter **Positionen** sehen Sie bei der Auswahl einer Börsennotierung den Handelsplatz und die Handelswährung. Bei der Korrektur einer Transaktion bleiben Eingaben nach einem Prüfungsfehler erhalten.
+- Die **Übersicht** öffnet die Aufteilung. Diagramme für Aufteilung und Wertentwicklung lassen sich im Vollbild öffnen. Die Investitionsplanung einer Kategorie zeigt die Auswirkungen einer zusätzlichen Einzahlung oder eines Betrags von einem erfassten Bankkonto.
+- Unter **Exposure** können Sie die Ansicht auf Unternehmen begrenzen und anschließend direkte Aktienbestände zusammen mit Unternehmensanteilen über Fonds untersuchen.
+- In der Zielplanung sehen Sie, welche Vorgaben dem Plan zugrunde liegen. Wenn eine fehlende Aufteilung die Berechnung verhindert, können Sie die betreffende Aufteilung öffnen. In der Steueransicht lassen sich die Eingaben je Fonds und Konto prüfen.
+
+## Aktualisieren {#upgrade-031}
+
+Speichern Sie offene Entwürfe und erstellen Sie eine [Sicherung](storage.md#backup). Bei einer über das Windows-Setup installierten Version können Sie im App-Menü unter Hilfe nach Updates suchen. Nach dem Herunterladen und Prüfen startet **Beenden und aktualisieren** das Setup. Bei portablen Installationen, unter Ubuntu oder macOS verwenden Sie das Paket für Ihre Plattform. Öffnen Sie denselben Arbeitsbereich wieder und prüfen Sie Version, Positionen und Zielvorgaben.
+
+## Frühere Versionen
+
+Version 0.3.0 erweiterte die historische Portfolioansicht, die Demo und die geführte Einführung. Flexible Kategorien können Positionen unter einem gemeinsamen Ziel mit getrennten Kauf- und Verkaufsprioritäten führen. Die Erfassung unterstützt Bankkonten, physische Anlagen und beim Verkauf gezahlte Steuern. Version 0.2.1 ergänzte die Schätzung der [Vorabpauschale](taxes.md). Die mit der jeweiligen Version ausgelieferte Dokumentation beschreibt deren Bedienung.

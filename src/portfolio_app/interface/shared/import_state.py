@@ -4,6 +4,7 @@ Only ordinary review controls use review_control. Uploads are retained as bytes;
 buttons, uploader state and editor patches are never restored as widget values.
 Cancel, completion and workspace switching clear the import_ namespace.
 """
+from portfolio_app.interface.shared.language import format_message, tr
 import streamlit as st
 
 
@@ -38,12 +39,11 @@ def import_files():
         st.session_state['import_files'] = [
             (upload.name, upload.getvalue()) for upload in st.session_state.get('import_uploads', [])]
 
-    uploads = st.file_uploader('Holdings files', type=['csv', 'txt', 'tsv', 'xls', 'xlsx'],
+    uploads = st.file_uploader(tr('Holdings files'), type=['csv', 'txt', 'tsv', 'xls', 'xlsx'],
                               accept_multiple_files=True, key='import_uploads', on_change=remember_uploads)
     if uploads:
         st.session_state['import_files'] = [(upload.name, upload.getvalue()) for upload in uploads]
     files = st.session_state.get('import_files', [])
     if files and not uploads:
-        st.caption('Reviewing retained files: ' + ', '.join(name for name, _ in files)
-                   + '. Upload files to replace this selection, or cancel to discard it.')
+        st.caption(format_message('Reviewing retained files: {names}. Upload files to replace this selection, or cancel to discard it.', names=', '.join(name for name, _ in files)))
     return files

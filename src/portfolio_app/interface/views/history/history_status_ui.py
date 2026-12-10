@@ -1,4 +1,5 @@
 """One actionable history checklist inside the existing Positions views."""
+from portfolio_app.interface.shared.language import tr
 from datetime import date
 from hashlib import sha256
 
@@ -52,7 +53,7 @@ def render_history_status_list(path, snapshot, holdings, *, demo=False):
                 refresh = refresher.request(path.parent, latest, scope, target)
                 published = journal_revision, observation_snapshot(path.parent)[1]
             if refresh.pending:
-                st.caption('Loading historical prices and FX…')
+                st.caption(tr('Loading historical prices and FX…'))
                 poll(2)
             elif published != displayed:
                 if refresh_allowed():
@@ -61,7 +62,7 @@ def render_history_status_list(path, snapshot, holdings, *, demo=False):
                     update_checklist()
                 poll(2)
             elif refresh.errors:
-                if st.button('Retry prices', key='history_status_retry'):
+                if st.button(tr('Retry prices'), key='history_status_retry'):
                     latest, _ = load_journal(path.parent)
                     refresh = refresher.request(path.parent, latest, scope, target, force=True)
                     update_checklist()
@@ -81,9 +82,9 @@ def _render_history_status_list(path, snapshot, holdings, journal, observations,
                  target, date.today(), tuple((row.position_id, getattr(row, 'instrument_type', ''), getattr(row, 'account_id', '')) for row in holdings.itertuples()))
     statuses = cached_input('position_history_status', signature,
         lambda: position_history_statuses(holdings, journal, observations, target=target))
-    only_issues = st.checkbox('Only show positions needing attention', value=True, key='positions_history_only_issues',
-        help='Checks use saved evidence and the recorded interval. Matching balances cannot prove that no transactions are missing.')
-    st.caption('Select a position to review its history.')
+    only_issues = st.checkbox(tr('Only show positions needing attention'), value=True, key='positions_history_only_issues',
+        help=tr('Checks use saved evidence and the recorded interval. Matching balances cannot prove that no transactions are missing.'))
+    st.caption(tr('Select a position to review its history.'))
     names = {row.position_id: instrument_name(row) for row in holdings.itertuples()}
     names.update(ambiguous_position_labels((row.position_id, names[row.position_id], row.name, row.account)
                                            for row in holdings.itertuples()))
@@ -97,19 +98,19 @@ def _render_history_status_list(path, snapshot, holdings, journal, observations,
         rows.append(dict(id=item.position_id, name=names[item.position_id], transactions=item.transactions,
                          market=item.market, money_weighted=item.money_weighted, time_weighted=item.time_weighted, freshness=item.freshness, action=item.action, explanation=((f'Checked {item.start} – {item.end}. ' if item.start else '')+' '.join(explanations))))
     if not rows:
-        st.info('No missing history inputs detected for these positions.' if statuses else 'No positions to check.')
+        st.info(tr('No missing history inputs detected for these positions.') if statuses else tr('No positions to check.'))
         return
     def open_position(event):
         item = details[event['id']]
         st.session_state['position_edit_open_request'] = dict(event, context=list_context(path), revision=snapshot.revision, history_target=item.target, history_screen=item.screen)
         from portfolio_app.interface.shared.dialog_runtime import route_position_callback
         route_position_callback()
-    columns = [ListColumn('name', 'Position'), ListColumn('transactions', 'Transactions', tooltip='explanation'),
-               ListColumn('market', 'Market data', tooltip='explanation'),
-               ListColumn('money_weighted', 'Annualized', tooltip='explanation'),
-               ListColumn('time_weighted', 'TWR', tooltip='explanation'),
-               ListColumn('freshness', 'Valuation'), ListColumn('action', 'Next step')]
-    render_list(rows, columns, key='positions_history_list', context=list_context(path)+'-history', title='History status',
-                revision=sha256(repr(signature).encode()).hexdigest(), on_open=open_position, search_label='Filter history',
-                search_hint='Find by name, history status or next step…',
+    columns = [ListColumn('name', 'Position', translate_label=True), ListColumn('transactions', 'Transactions', tooltip='explanation', translate_label=True),
+               ListColumn('market', 'Market data', tooltip='explanation', translate_label=True),
+               ListColumn('money_weighted', 'Annualized', tooltip='explanation', translate_label=True),
+               ListColumn('time_weighted', 'TWR', tooltip='explanation', translate_label=True),
+               ListColumn('freshness', 'Valuation', translate_label=True), ListColumn('action', 'Next step', translate_label=True)]
+    render_list(rows, columns, key='positions_history_list', context=list_context(path)+'-history', title=tr('History status'),
+                revision=sha256(repr(signature).encode()).hexdigest(), on_open=open_position, search_label=tr('Filter history'),
+                search_hint=tr('Find by name, history status or next step…'),
                 search_fields=['name', 'transactions', 'market', 'freshness', 'money_weighted', 'time_weighted', 'action'], default_sort='name')

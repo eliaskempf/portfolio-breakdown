@@ -248,3 +248,38 @@ render_exposure_coverage(rows, sources)
     assert not details.proto.expanded
     assert app.dataframe[0].value.Source.tolist() == ['Invented fund']
     assert 'opaque-synthetic-position' not in app.dataframe[0].value.to_string()
+
+
+def test_gap_table_localizes_generated_labels_but_keeps_grid_numbers_native(monkeypatch, tmp_path):
+    import pandas as pd
+    from streamlit.dataframe_util import convert_arrow_bytes_to_pandas_df
+    from streamlit.testing.v1 import AppTest
+    from portfolio_app.localization import save_choice
+
+    monkeypatch.setenv('PORTFOLIO_STATE_DIR', str(tmp_path/'preferences'))
+    gaps = pd.DataFrame({'Bucket ID': ['invented', '', 'other'],
+                         'Category': ['Unassigned', 'Unassigned', 'Ohne Zuordnung'],
+                         'Current exposure (EUR)': [0.123456789, 0.000000123456, None],
+                         'Desired (% equity)': [2.345, 1.234, None],
+                         'Coverage': ['Known', 'Unassigned', None]})
+    for language in ('en', 'de'):
+        for region in ('current', 'de-DE'):
+            save_choice('language', language)
+            save_choice('region', region)
+            app = AppTest.from_string("""
+import streamlit as st
+from portfolio_app.interface.views.exposure.portfolio_exposure_ui import _render_gap_table
+_render_gap_table(st.session_state.gaps, None, '', 'EUR')
+""")
+            app.session_state.gaps = gaps
+            app.run()
+            assert not app.exception
+            grid = app.dataframe[0]
+            pd.testing.assert_frame_equal(grid.value, gaps.drop(columns='Bucket ID'), check_dtype=False)
+            columns = json.loads(grid.proto.columns)
+            for column in gaps.select_dtypes('number'):
+                assert columns[column]['type_config']['format'] == ''
+            if language == 'de':
+                display = convert_arrow_bytes_to_pandas_df(grid.proto.arrow_data.styler.display_values)
+                assert display['Category'].tolist() == ['Unassigned', 'Ohne Zuordnung', 'Ohne Zuordnung']
+                assert display['Coverage'].tolist() == ['Bekannt', 'Ohne Zuordnung', '']

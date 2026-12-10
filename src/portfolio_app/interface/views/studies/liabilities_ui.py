@@ -1,4 +1,5 @@
 """Named legacy EUR liabilities, with one-record revision-checked saves."""
+from portfolio_app.interface.shared.language import tr
 from dataclasses import replace
 from uuid import uuid4
 
@@ -33,30 +34,30 @@ def render_liabilities(directory, *, future=None):
     settings, revision = load_leverage_settings(directory, future=future)
     journal, _ = load_journal(directory)
     adopted = set(journal.adopted_liability_ids)
-    st.markdown('**Recorded liabilities**')
+    st.markdown(tr('**Recorded liabilities**'))
     if settings.liabilities:
         st.dataframe(pd.DataFrame([{'Liability': item.name, 'Account': item.account,
             'Balance (EUR)': 'Unknown' if item.balance_eur is None else f'{item.balance_eur:,.2f}',
             'Managed in': 'Cash & financing' if item.id in adopted else 'Liabilities'} for item in settings.liabilities]), hide_index=True)
     records = {item.id: item for item in settings.liabilities}
     key = 'exposure_liability_'
-    selected = st.selectbox('Liability', ['', *records], format_func=lambda value:
+    selected = st.selectbox(tr('Liability'), ['', *records], format_func=lambda value:
         'Add liability' if not value else records[value].name + (f' · {records[value].account}' if records[value].account else ''), key=key+'selected')
     if selected in adopted:
-        st.caption('Already adopted into the account journal. Update its loan under Futures → Cash & financing.')
+        st.caption(tr('Already adopted into the account journal. Update its loan under Futures → Cash & financing.'))
         return
     existing = records.get(selected)
     form_key = key+selected+'_'+str(revision)
     with st.form(form_key):
-        name = st.text_input('Liability name', value=existing.name if existing else '')
-        account = st.text_input('Account or lender', value=existing.account if existing else '')
-        balance = st.text_input('Outstanding balance (EUR)', value=str(existing.balance_eur) if existing and existing.balance_eur is not None else '',
-            help='Blank means unknown. Enter 0 for a known zero balance. Record debt once, separately from owned assets.')
-        save = st.form_submit_button('Save liability', type='primary')
+        name = st.text_input(tr('Liability name'), value=existing.name if existing else '', key=form_key + '_name')
+        account = st.text_input(tr('Account or lender'), value=existing.account if existing else '', key=form_key + '_account')
+        balance = st.text_input(tr('Outstanding balance (EUR)'), value=str(existing.balance_eur) if existing and existing.balance_eur is not None else '',
+            help=tr('Blank means unknown. Enter 0 for a known zero balance. Record debt once, separately from owned assets.'), key=form_key + '_balance')
+        save = st.form_submit_button(tr('Save liability'), type='primary')
     remove = False
     if existing is not None:
-        confirm = st.checkbox('Remove this liability', key=form_key+'_confirm_removal')
-        remove = st.button('Remove liability', key=form_key+'_remove', disabled=not confirm)
+        confirm = st.checkbox(tr('Remove this liability'), key=form_key+'_confirm_removal')
+        remove = st.button(tr('Remove liability'), key=form_key+'_remove', disabled=not confirm)
     if save or remove:
         try:
             if remove and not confirm:

@@ -1,4 +1,5 @@
 """One reconciliation screen for manual, PDF and CSV transaction histories."""
+from portfolio_app.interface.shared.language import format_message, tr
 from dataclasses import dataclass
 from decimal import Decimal
 from types import SimpleNamespace
@@ -61,7 +62,7 @@ def _similar_transactions(preview, key):
         records = [e for e in books[position].records if e.id in members]
         item = comparisons[position]
         group_key = key+'similar_'+digest(sorted(members))[:16]
-        with st.expander(f'{len(records)} similar transactions · {item["name"]}'):
+        with st.expander(format_message('{records_count} similar transactions · {name}', records_count=len(records), name=item['name'])):
             table = _transaction_table(records, SimpleNamespace(active_ids=()))
             table.insert(0, 'Entry', range(1, len(records)+1))
             table['Status'] = ['Included in review' if e.id in preview.editable else 'Already recorded' for e in records]
@@ -74,9 +75,9 @@ def _similar_transactions(preview, key):
                     help='Repeated fills can share dates and amounts. Applying retains the selected entries; excluded source evidence stays saved.')
                 excluded.update(set(options)-set(kept))
             if position in preview.known_positions and comparison_status(item) != 'Units differ':
-                st.caption('All entries: units reconcile', help='The selected entries reconstruct the recorded holding.')
+                st.caption(tr('All entries: units reconcile'), help=tr('The selected entries reconstruct the recorded holding.'))
             elif position not in preview.known_positions:
-                st.caption('No reference balance')
+                st.caption(tr('No reference balance'))
     return excluded
 
 
@@ -124,15 +125,15 @@ def _balances(preview, key, *, review_step='', reviewed=()):
     ]), hide_index=True, border='horizontal')
     status = comparison_status(item)
     if not known:
-        st.caption('New holding · no reference balance')
+        st.caption(tr('New holding · no reference balance'))
     elif status == 'Units and cost match':
-        st.caption('Units and cost match')
+        st.caption(tr('Units and cost match'))
     elif 'differ' in status or 'becomes unknown' in status:
-        st.caption(status, help='Applying replaces the current holding with the reconstructed balances.')
+        st.caption(status, help=tr('Applying replaces the current holding with the reconstructed balances.'))
     else:
         st.caption(status)
     if len(items) > 1:
-        with st.expander('All affected holdings'):
+        with st.expander(tr('All affected holdings')):
             table = pd.DataFrame(preview.comparisons)
             table['Comparison'] = [comparison_status(c) if c['position_id'] in preview.known_positions else 'New holding' for c in preview.comparisons]
             table['before_quantity'] = [number(c['before_quantity']) if c['position_id'] in preview.known_positions else '—' for c in preview.comparisons]
@@ -144,7 +145,7 @@ def _balances(preview, key, *, review_step='', reviewed=()):
                 'after_cost':'From history cost', 'currency':'Currency'}), hide_index=True, width='stretch')
     if preview.cash:
         names = {a.id:a.name for a in preview.journal.accounts}
-        st.markdown('**Cash balance changes**')
+        st.markdown(tr('**Cash balance changes**'))
         st.table(pd.DataFrame([{'Account':names.get(c['account'], 'Linked account'), 'Currency':c['currency'],
             'Current balance':_money(c['before']), 'After applying':_money(c['after'])} for c in preview.cash]), hide_index=True, border='horizontal')
 
@@ -160,7 +161,7 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, kee
         excluded = _similar_transactions(preview, key)
         if excluded:
             preview = build_preview(excluded)
-            st.caption(f'{len(excluded)} excluded')
+            st.caption(format_message('{excluded_count} excluded', excluded_count=len(excluded)))
     except (DataError, ValueError) as exc:
         from portfolio_app.ledger.history_order import OrderReviewRequired
         if isinstance(exc, OrderReviewRequired):
@@ -173,11 +174,11 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, kee
     # A click from a previous selection must not submit a different reconstruction.
     selection = digest([sorted(excluded), st.session_state.get(key+'order', {})])[:16]
     if not preview.comparisons:
-        st.caption('No new transactions selected')
+        st.caption(tr('No new transactions selected'))
         if preview.excluded:
-            if st.button('Save exclusions', key=key+'exclude_'+selection, type='primary'):
+            if st.button(tr('Save exclusions'), key=key+'exclude_'+selection, type='primary'):
                 apply(excluded)
-        elif decisions_pending and st.button('Save decisions', key=key+'decisions_'+selection, type='primary'):
+        elif decisions_pending and st.button(tr('Save decisions'), key=key+'decisions_'+selection, type='primary'):
             apply(excluded)
         st.button(keep_label, key=key+'keep', on_click=keep)
         return preview
@@ -206,18 +207,19 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, kee
         st.dataframe(table.drop(columns=['position_id']), hide_index=True, width='stretch')
         checkpoints = review_control(st.checkbox, 'Accept the displayed replacement balances', key=key+'checkpoints')
     if preview.warnings:
-        with st.expander('Transaction details'):
+        with st.expander(tr('Transaction details')):
             for warning in preview.warnings:
                 st.caption(warning)
     blocked = not checkpoints or any(c['after'] is None for c in preview.cash)
     if blocked:
-        st.caption('Confirm replacement balances' if not checkpoints else 'Cash amounts missing')
+        st.caption(tr('Confirm replacement balances') if not checkpoints else tr('Cash amounts missing'))
     if multiple:
         identities = [c['position_id'] for c in preview.comparisons]
         complete = all(p in choices for p in identities)
-        st.caption(f'Reviewed {len(choices)} / {len(identities)}')
+        st.caption(format_message('Reviewed {choices_count} / {identities_count}',
+            choices_count=len(choices), identities_count=len(identities)))
         if position in choices:
-            st.caption('Reviewed')
+            st.caption(tr('Reviewed'))
         def decide():
             current = st.session_state.get(state_key, {})
             if (blocked or current.get('signature') != signature or position in current.get('choices', {})
@@ -230,11 +232,11 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, kee
             st.session_state[key+'holding'] = following
             st.session_state.setdefault('import_controls', {})[key+'holding'] = following
         if not complete:
-            st.button('Accept this holding', key=key+'confirm_asset_'+review_step+'_'+digest(position)[:16],
+            st.button(tr('Accept this holding'), key=key+'confirm_asset_'+review_step+'_'+digest(position)[:16],
                       disabled=blocked or position in choices,
                       on_click=decide, type='primary')
         with st.container(horizontal=True, key=key+'actions'):
-            pressed = st.button('Apply reviewed holdings', key=key+'save_'+review_step,
+            pressed = st.button(tr('Apply reviewed holdings'), key=key+'save_'+review_step,
                                 disabled=blocked or not complete, type='primary' if complete else 'secondary')
             if pressed and complete and not blocked:
                 apply(excluded)
@@ -242,12 +244,12 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, kee
         return preview
     with st.container(horizontal=True, key=key+'actions'):
         if removal:
-            st.button('Keep transactions', key=key+'keep', on_click=keep)
-            if st.button('Remove transactions', key=key+'save_'+selection, disabled=blocked):
+            st.button(tr('Keep transactions'), key=key+'keep', on_click=keep)
+            if st.button(tr('Remove transactions'), key=key+'save_'+selection, disabled=blocked):
                 apply(excluded)
         else:
-            if st.button('Apply history', key=key+'save_'+selection, disabled=blocked, type='primary',
-                         help='Apply the displayed balances and retain selected similar entries.'):
+            if st.button(tr('Apply history'), key=key+'save_'+selection, disabled=blocked, type='primary',
+                         help=tr('Apply the displayed balances and retain selected similar entries.')):
                 apply(excluded)
             st.button(keep_label, key=key+'keep', on_click=keep)
     return preview
@@ -255,10 +257,10 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, kee
 
 def _review_order(groups, key):
     from portfolio_app.interface.views.history.history_ui import _event_label
-    st.warning('Review same-day order')
-    st.caption('Earlier transactions first', help='Statement times have no recorded timezone. '
+    st.warning(tr('Review same-day order'))
+    st.caption(tr('Earlier transactions first'), help=tr('Statement times have no recorded timezone. '
         'Mixed sources or separate date-only files need a reviewed order before balances can be calculated. '
-        'This records order only; original timestamps remain unchanged.')
+        'This records order only; original timestamps remain unchanged.'))
     overrides = {}
     for group in groups:
         st.markdown('**'+group[0][1].date+'**')
@@ -269,4 +271,4 @@ def _review_order(groups, key):
                 value=index, step=1, key=key+'rank_'+event.id))
     def accept():
         st.session_state[key+'order'] = overrides
-    st.button('Use reviewed order', key=key+'use_order', type='primary', on_click=accept)
+    st.button(tr('Use reviewed order'), key=key+'use_order', type='primary', on_click=accept)

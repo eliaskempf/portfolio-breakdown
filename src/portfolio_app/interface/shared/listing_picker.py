@@ -1,4 +1,5 @@
 """One inline listing control with a lazy, searchable popup."""
+from portfolio_app.interface.shared.language import tr
 from dataclasses import replace
 from uuid import uuid4
 
@@ -21,7 +22,7 @@ def render_listing_picker(asset, listings, default, *, key, directory, currency,
             st.session_state[search_key+'_generation'] = uuid4().hex
 
     chosen = listings.get(ticker)
-    popup = st.popover(listing_label(chosen) if chosen else 'No price listing',
+    popup = st.popover(listing_label(chosen) if chosen else tr('No price listing'),
                        help='Price listing · '+asset, width='stretch', wrap=False,
                        key=popup_key, on_change=toggle)
     # Reserve the popup's size before lazy content arrives so placement can flip
@@ -64,7 +65,7 @@ def render_listing_picker(asset, listings, default, *, key, directory, currency,
         message = error or ('No matching listings.' if len(lookup) >= 2 and not candidates else '')
         render_search_box(query, groups, message, ticker, key=search_key, compact=True,
                           allow_clear=allow_clear, on_selected_change=choose)
-        if error and st.button('Retry search', key=search_key+'_retry'):
+        if error and st.button(tr('Retry search'), key=search_key+'_retry'):
             for term in (lookup, *preferred):
                 st.session_state['import_tx_listing_cache'].pop((term, demo), None)
             st.rerun()

@@ -15,6 +15,7 @@ datas += [(str(path), str(Path('portfolio_app') / path.parent.relative_to(root /
           if not set(path.relative_to(root / 'src/portfolio_app').parts) & (PRIVATE_PARTS | {'__pycache__'})]
 datas += [(str(assets / name), 'portfolio_app/assets') for name in BRANDING_ASSETS if (assets / name).is_file()]
 datas += [(str(root / 'src/portfolio_app/intro_frontend/index.html'), 'portfolio_app/intro_frontend')]
+datas += collect_data_files('portfolio_app', includes=['locales/*/LC_MESSAGES/*.po'])
 datas += copy_metadata('portfolio-breakdown', recursive=True)
 datas += copy_metadata('pywebview', recursive=True)
 datas += collect_data_files('webview')

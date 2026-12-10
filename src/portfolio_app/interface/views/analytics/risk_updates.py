@@ -1,4 +1,5 @@
 """Reuse the last risk calculation in a session while its financial inputs are current."""
+from portfolio_app.interface.shared.language import tr
 from dataclasses import dataclass, replace
 from datetime import date
 
@@ -41,7 +42,7 @@ class RiskSnapshot:
 
 
 def _refresh_failure():
-    st.warning('Historical risk could not be updated. Showing cached histories.')
+    st.warning(tr('Historical risk could not be updated. Showing cached histories.'))
 
 
 def mounted_risk_current(result):
@@ -64,7 +65,7 @@ def _observe(job):
                 st.rerun()
         else:
             job.submit()
-            st.caption('Updating historical risk…')
+            st.caption(tr('Updating historical risk…'))
         poll(.5)
 
     status()

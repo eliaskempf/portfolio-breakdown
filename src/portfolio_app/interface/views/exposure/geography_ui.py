@@ -1,4 +1,5 @@
 """Region/country exploration over the same normalized portfolio exposures."""
+from portfolio_app.interface.shared.language import format_message, option_labels, tr
 from portfolio_app.interface.shared.chart_hover import chart_hover
 from portfolio_app.interface.shared.input_cache import cached_input
 
@@ -35,21 +36,21 @@ def render_geography(exposures: pd.DataFrame, geography: Geography, selected: pd
         matching_paths = {path for path in allocations.path.unique() if term in ' / '.join(path).casefold()}
         allocations = allocations.loc[allocations.asset_id.isin(matching_assets) | allocations.path.isin(matching_paths)]
     if allocations.empty:
-        st.info('No matching geography or asset.')
+        st.info(tr('No matching geography or asset.'))
         return
     level_col, detail_col = st.columns([1, 2])
-    level = level_col.segmented_control('Geography granularity', ['Regions', 'Countries'],
-                                       help='Company country from local classifications and ETF metadata, not revenue by region. '
-                                            'Group by country or region; Europe includes the UK. Precious metals, crypto, cash and money market are shown separately.', required=True, default='Regions',
+    level = level_col.segmented_control(tr('Geography granularity'), ['Regions', 'Countries'], format_func=option_labels(),
+                                       help=tr('Company country from local classifications and ETF metadata, not revenue by region. '
+                                            'Group by country or region; Europe includes the UK. Precious metals, crypto, cash and money market are shown separately.'), required=True, default='Regions',
                                        key='geography_level') or 'Regions'
     paths = sorted({p[:i] for p in allocations.path for i in range(1, len(p) + 1)})
     if st.session_state.get('geography_detail', ()) not in [(), *paths]:
         st.session_state['geography_detail'] = ()
-    root = detail_col.selectbox('Geography detail', [(), *paths], help='Choose the geography breakdown to inspect. Search and drill-down keep percentages relative to the selected portfolio.',
+    root = detail_col.selectbox(tr('Geography detail'), [(), *paths], help=tr('Choose the geography breakdown to inspect. Search and drill-down keep percentages relative to the selected portfolio.'),
                                format_func=lambda p: 'Entire selection' if not p else ' › '.join(p),
                                key='geography_detail')
     if root:
-        st.button('Back to geography overview', help='Return from this geographic detail to the full geography view.', on_click=lambda: st.session_state.update(geography_detail=()))
+        st.button(tr('Back to geography overview'), help=tr('Return from this geographic detail to the full geography view.'), on_click=lambda: st.session_state.update(geography_detail=()))
     rows = allocations.loc[allocations.path.map(lambda p: p[:len(root)] == root)]
     assets = bool(root) and (len(root) == 2 or root[0] in SPECIAL | {UNKNOWN})
     if assets:
@@ -76,7 +77,7 @@ def render_geography(exposures: pd.DataFrame, geography: Geography, selected: pd
     chart_area, table_area = st.columns([1, 1.3], gap='large')
     plotted = table.loc[table['Value'].notna() & table['Value'].ne(0)]
     if len(plotted) > 30:
-        st.caption('Chart: 30 largest absolute contributions. The table retains every row.')
+        st.caption(tr('Chart: 30 largest absolute contributions. The table retains every row.'))
         plotted = plotted.loc[plotted.Value.abs().nlargest(30).index]
     plotted = plotted.iloc[::-1]
     if not plotted.empty:
@@ -86,30 +87,31 @@ def render_geography(exposures: pd.DataFrame, geography: Geography, selected: pd
                              margin=dict(t=12, b=20, l=12, r=12))
         chart_area.plotly_chart(chart_hover(figure), width='stretch', config=chart_config())
     else:
-        chart_area.info('No nonzero priced exposure in this selection.')
+        chart_area.info(tr('No nonzero priced exposure in this selection.'))
     if not table['Missing valuations'].any():
         table = table.drop(columns='Missing valuations')
     value_label = 'Matching value' if searching else 'Value'
     if not complete:
         value_label = 'Known ' + value_label.lower()
     table_area.dataframe(table, hide_index=True, width='stretch', column_config={
-        'Value': st.column_config.NumberColumn(value_label, help='Exposure in the portfolio currency with available valuations; unavailable prices remain excluded.', format=money_format()),
+        'Value': st.column_config.NumberColumn(value_label, help=tr('Exposure in the portfolio currency with available valuations; unavailable prices remain excluded.'), format=money_format()),
         '% of selected portfolio': st.column_config.NumberColumn(format='%.2f %%'),
     })
     if exposures.value.lt(0).any():
-        st.caption('Signed exposure includes short positions. Unknown geography and non-geographic amounts remain separate; offsets can reduce totals.')
+        st.caption(tr('Signed exposure includes short positions. Unknown geography and non-geographic amounts remain separate; offsets can reduce totals.'))
     elif total > 0:
         basis = "market exposure" if measure == "Market exposure" else "value"
-        st.caption((f'Country coverage: {country_value / total:.1%} of {"" if complete else "priced "}{basis} in the selected portfolio · '
-                   f'Non-geographic: {money(special)} · Region only: {money(regional_only)} · Unknown geography: {money(unknown)}'))
+        st.caption((format_message('Country coverage: {country_value:.1%} of {description}{basis} in the selected portfolio · '
+            'Non-geographic: {special} · Region only: {regional_only} · Unknown geography: {unknown}',
+            country_value=country_value / total, description='' if complete else 'priced ', basis=basis, special=money(special), regional_only=money(regional_only), unknown=money(unknown))))
     if not complete:
-        st.caption('Amounts include known values only; full-portfolio percentages are unavailable while prices are missing.')
+        st.caption(tr('Amounts include known values only; full-portfolio percentages are unavailable while prices are missing.'))
     if assets:
         field = 'exposure_geography_source_asset'
         if st.session_state.get(field) is not None and st.session_state[field] not in asset_names:
             st.session_state[field] = None
-        asset = st.selectbox('Source holdings across all geographies', list(asset_names),
-            index=None, placeholder='Choose an asset', format_func=asset_names.get, key=field, width=400,
-            help='Show the positions contributing to the whole asset within the selected portfolio scope.')
+        asset = st.selectbox(tr('Source holdings across all geographies'), list(asset_names),
+            index=None, placeholder=tr('Choose an asset'), format_func=asset_names.get, key=field, width=400,
+            help=tr('Show the positions contributing to the whole asset within the selected portfolio scope.'))
         if asset is not None:
             render_asset_sources(exposures, selected, asset, key='geography_asset', measure=measure)

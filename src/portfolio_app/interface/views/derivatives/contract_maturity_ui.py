@@ -1,4 +1,5 @@
 """Source-listed exact maturities, with an explicit manual/history escape hatch."""
+from portfolio_app.interface.shared.language import tr
 from datetime import date
 
 import streamlit as st
@@ -35,7 +36,7 @@ def maturity_input(product, *, key, label='Exact contract maturity', after=None)
     """Return an explicitly selected date; unknown/custom contracts stay manual."""
     if product not in CATALOG:
         return st.date_input(label, value=None, key=key+'manual',
-            help='Enter the exact maturity from your contract or trade confirmation.')
+            help=tr('Enter the exact maturity from your contract or trade confirmation.'))
     failure = ''
     try:
         dates = maturity_options(listed_contracts(product), after=after)
@@ -52,9 +53,9 @@ def maturity_input(product, *, key, label='Exact contract maturity', after=None)
     # cannot silently select a maturity for a different product or roll.
     selected = st.selectbox(label, options, index=None,
         format_func=lambda value: 'Historical / manual maturity…' if value == 'manual' else value,
-        placeholder='Choose a listed maturity' if dates else 'Listed maturities unavailable — choose manual entry',
+        placeholder=tr('Choose a listed maturity') if dates else tr('Listed maturities unavailable — choose manual entry'),
         key=key+product+'_'+str(after or '')+'_listed', help=help_text)
     if selected == 'manual':
-        return st.date_input('Manual maturity', value=None, key=key+product+'_manual',
-            help='Use the exact maturity from your contract or trade confirmation; this date is not source-verified.')
+        return st.date_input(tr('Manual maturity'), value=None, key=key+product+'_manual',
+            help=tr('Use the exact maturity from your contract or trade confirmation; this date is not source-verified.'))
     return date.fromisoformat(selected) if selected else None

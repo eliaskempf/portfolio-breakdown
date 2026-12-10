@@ -202,6 +202,30 @@ claim that applied records prove the absence of omitted real-world transactions.
 Legacy completeness records remain readable but do not gate results. Market-data
 correction stays separate from transaction reconciliation.
 
+## Interface languages
+
+English is the default for a fresh installation. The welcome screen and app preferences offer **English** and **Deutsch** in ordinary launches. The language and the number/date format are separate choices. The confirmation shows both formats using the same amount and date. Both preferences live in the application state directory under `presentation/`. Windows Setup also offers English and German. Run `uv run portfolio-app --offline-demo` to exercise either language with invented holdings. Set `PORTFOLIO_LOCALIZATION_REVIEW=1` only when testing unfinished catalog entries.
+
+Call `tr()` where application copy reaches the screen. Use named placeholders for values and gettext plurals for counts. Keep widget keys, option values, table keys and routing identifiers stable. Use a display formatter for fixed choices. Render user-supplied names, notes, taxonomy paths, instrument identifiers and provider evidence verbatim. Editors, clipboard parsers, file schemas, exports and calculation modules retain their existing conventions. Apply regional formatting to typed values at the final read-only display boundary.
+
+| English source | German interface |
+| --- | --- |
+| Breakdown, ETF breakdown | Breakdown, ETF breakdown |
+| Cash account | Bankkonto |
+| Exposure / Market exposure | Exposure / Marktexposure |
+| Portfolio equity (net equity of the whole portfolio) | Netto Portfoliowert |
+| Return rate / monetary gain or loss | Rendite / Gewinn/Verlust |
+
+Maintain the German gettext catalog under `src/portfolio_app/locales/de/LC_MESSAGES/`. Keep drafts marked `fuzzy` until the complete message has been checked in its screen context. Source and translation must preserve placeholders, units, product names, keyboard hints and the distinction between cash balances, funded value and market exposure.
+
+Streamlit selectboxes return choices by visible text. When a control combines a built-in action with user-supplied names, use `control_labels()` so each choice has a unique label and a stable internal ID. A category named **Ohne Zuordnung** is a valid category. Selecting the built-in unassigned option must save an empty category ID in either language.
+
+The native dataframe CSV download uses the underlying column names and cell values. Keep those stable and apply translated column titles and regional cell formatting through display settings. Test the actual grid download in all four language and format combinations, including when a separate export button is present.
+
+Run `uv run python -m portfolio_app.localization_audit --details` to locate unresolved catalog entries and direct widget text. Use `--release` for a failing exit status while issues remain. Add `PORTFOLIO_PSEUDO_LOCALE=1` to a review launch to exercise expanded labels. Review dynamic messages, dialogs, tables, charts, native window controls and help in a running app. Check sorting, search, clipping, accessibility labels and user-entered names that coincide with translated words. Exercise the same synthetic save, import and export under each language and format combination. A new locale also needs finance-language review, version-matched offline help and installed-platform verification before release.
+
+To add another language, register its code and native name with `InterfaceLanguage` in `localization.LANGUAGES` and supply `locales/<code>/LC_MESSAGES/portfolio.po`. Use a catalog with the target language’s plural rules. The optional `suggested_region` offers an existing format to the user. Omit it to keep their current format without a prompt. Set `guide_directory` to the translated manual’s path relative to the documentation root. Add the exact public catalog path to the Git privacy allowlist after reviewing its contents. Add a version-matched manual, package the catalog, and run the audit with `--language <code>`. Exercise a clean start, a switch in each direction and the same synthetic workspace under each format before making that language selectable in a release.
+
 ## Architecture and verification
 
 See the [package ownership and complete module move map](package-layout.md) for

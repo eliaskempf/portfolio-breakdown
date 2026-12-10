@@ -1,4 +1,5 @@
 """Compact everyday buy/sell entry shared by new and existing positions."""
+from portfolio_app.interface.shared.language import format_message, tr
 from datetime import date
 from uuid import uuid4
 
@@ -16,18 +17,18 @@ from portfolio_app.portfolio.portfolio_settings import REPORTING_CURRENCIES
 
 def trade_inputs(prefix, journal, *, kind='buy'):
     left, right = st.columns(2)
-    stamp = left.date_input('Trade date', value=date.today(), max_value=date.today(), key=prefix+'trade_date')
-    currency = right.selectbox('Trade currency', REPORTING_CURRENCIES, accept_new_options=True,
+    stamp = left.date_input(tr('Trade date'), value=date.today(), max_value=date.today(), key=prefix+'trade_date')
+    currency = right.selectbox(tr('Trade currency'), REPORTING_CURRENCIES, accept_new_options=True,
         index=REPORTING_CURRENCIES.index(reporting_currency()), key=prefix+'trade_currency').strip().upper()
     amounts = st.columns(4 if kind == 'sell' else 3)
     left, middle, right = amounts[:3]
     quantity_label = 'Quantity bought' if kind == 'buy' else 'Quantity sold'
     quantity = left.text_input(quantity_label, key=prefix+'trade_quantity')
-    price = middle.text_input('Unit price', key=prefix+'trade_price')
-    fees = right.text_input('Fees', value='0', key=prefix+'trade_fees',
-        help='Total fees in the trade currency, entered separately from the unit price.')
-    taxes = amounts[3].text_input('Taxes paid / withheld', value='0', key=prefix+'trade_taxes',
-        help='Actual taxes deducted from this sale in the trade currency. Enter 0 if none. Recorded separately from fees.') if kind == 'sell' else '0'
+    price = middle.text_input(tr('Unit price'), key=prefix+'trade_price')
+    fees = right.text_input(tr('Fees'), value='0', key=prefix+'trade_fees',
+        help=tr('Total fees in the trade currency, entered separately from the unit price.'))
+    taxes = amounts[3].text_input(tr('Taxes paid / withheld'), value='0', key=prefix+'trade_taxes',
+        help=tr('Actual taxes deducted from this sale in the trade currency. Enter 0 if none. Recorded separately from fees.')) if kind == 'sell' else '0'
     try:
         qty = decimal_input(quantity, quantity_label, positive=True)
         unit_price = decimal_input(price, 'Unit price')
@@ -54,7 +55,7 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
     book = book_for(journal, row)
     expected = st.session_state.setdefault(prefix+'trade_revisions', (snapshot.revision, revision))
     if expected != (snapshot.revision, revision):
-        st.warning('History or holdings changed. Close and reopen this form before saving.')
+        st.warning(tr('History or holdings changed. Close and reopen this form before saving.'))
         return
     sections = render_sections(prefix, 'fields', 'preview', 'actions')
     with sections['fields']:
@@ -64,10 +65,10 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
             confirmed = row.get('holdings_confirmed_on', '')
             if confirmed:
                 opening_date = confirmed
-                st.caption(f'Existing holding: {row.shares:g} units as of {confirmed}')
+                st.caption(format_message('Existing holding: {shares:g} units as of {confirmed}', shares=row.shares, confirmed=confirmed))
             else:
-                stamp = st.date_input('Holding as of', value=None, max_value=date.today(), key=prefix+'opening_date',
-                    help='Date of the existing total, before this trade. The trade adds to or subtracts from that total. Earlier history stays unknown.')
+                stamp = st.date_input(tr('Holding as of'), value=None, max_value=date.today(), key=prefix+'opening_date',
+                    help=tr('Date of the existing total, before this trade. The trade adds to or subtracts from that total. Earlier history stays unknown.'))
                 opening_date = stamp.isoformat() if stamp else ''
     with sections['preview']:
         accept_duplicate = False
@@ -77,7 +78,7 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
             candidate = append_evidence(book, (event,))
             candidate = replace(candidate, active_ids=(*book.active_ids, event.id))
             if any(event.id in pair for pair in duplicate_candidates(candidate)):
-                accept_duplicate = st.checkbox('This is a separate trade', key=prefix+'duplicate')
+                accept_duplicate = st.checkbox(tr('This is a separate trade'), key=prefix+'duplicate')
             try:
                 proposed = prepare_trade(journal, snapshot.holdings, position_id, event,
                     opening_date=opening_date, accept_duplicate=accept_duplicate)
@@ -86,13 +87,14 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
                     for key in sorted(set(before.cash) | set(after.cash)):
                         if before.cash.get(key) != after.cash.get(key):
                             value = after.cash.get(key)
-                            st.caption(f'Linked cash ({key[1]}): {"Unknown" if key in after.unknown_cash else f"{value:,.2f}"}')
+                            st.caption(format_message('Linked cash ({key}): {description}',
+                                key=key[1], description='Unknown' if key in after.unknown_cash else f'{value:,.2f}'))
             except (DataError, ValueError) as exc:
                 error = str(exc)
         if error:
             st.caption(error)
     with sections['actions']:
-        if st.button('Save purchase' if kind == 'buy' else 'Save sale', type='primary', key=prefix+'save_trade'):
+        if st.button(tr('Save purchase') if kind == 'buy' else tr('Save sale'), type='primary', key=prefix+'save_trade'):
             if error:
                 st.error(error)
             else:

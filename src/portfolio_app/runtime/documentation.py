@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sys
 import threading
+from portfolio_app.localization import LANGUAGES
 from portfolio_app.settings import package_path
 
 
@@ -46,8 +47,9 @@ def documentation_server():
             os.environ['PORTFOLIO_DOCS_URL'] = previous
 
 
-def guide_url(topic='') -> str | None:
+def guide_url(topic='', *, language='en') -> str | None:
     """Packages link to their exact offline copy; source previews use dev guides."""
     default = '' if getattr(sys, 'frozen', False) else 'https://eliaskempf.github.io/portfolio-breakdown/dev/'
     base = os.environ.get('PORTFOLIO_DOCS_URL', default)
-    return base + topic if base else None
+    directory = LANGUAGES.get(language, LANGUAGES['en']).guide_directory
+    return base + directory + topic if base else None

@@ -1,5 +1,6 @@
 """Read-only position details and instrument market-price history."""
 
+from portfolio_app.interface.shared.language import column_labels, format_message, option_labels, tr
 from functools import partial
 
 import pandas as pd
@@ -53,7 +54,7 @@ def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edi
     views = ['History', 'Key metrics', 'Transactions', 'Details']
     if st.session_state.get(view_key) == 'Price history':
         st.session_state[view_key] = 'History'
-    view = st.segmented_control('Position detail view', views,
+    view = st.segmented_control(tr('Position detail view'), views, format_func=option_labels(),
         default='History', required=True, key=view_key, label_visibility='collapsed') or views[0]
     from portfolio_app.performance.position_summary import render_position_summary
     view_guard = partial(_position_view_guard, row.position_id, checked_journal=checked_journal)
@@ -65,7 +66,7 @@ def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edi
     panels = {name: 'position_active_'+name.replace(' ', '_') for name in views}
     rules = []
     for index, panel in enumerate(panels.values(), 1):
-        selected = f'[aria-label="Position detail view"] [role="radio"]:nth-of-type({index})[aria-checked="true"]'
+        selected = f'[class*="st-key-position_edit_detail_view_"] [role="radio"]:nth-of-type({index})[aria-checked="true"]'
         rules.append(f'[role="dialog"]:has({selected}) .st-key-position_view_body '
                      f'[class*="st-key-position_active_"]:not(.st-key-{panel}) {{display:none!important;}}')
     st.html('<style>'+''.join(rules)+'</style>')
@@ -82,10 +83,10 @@ def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edi
     # click cannot interrupt the first render while it is still emitting rows.
     with actions:
         if on_edit:
-            st.button('Edit position', icon=':material/edit:', on_click=on_edit)
+            st.button(tr('Edit position'), icon=':material/edit:', on_click=on_edit)
         if row.get('ticker'):
             from portfolio_app.interface.views.monitoring.monitoring_ui import request_monitoring
-            st.button('Track', help='Track this asset in Monitoring', icon=':material/notifications:',
+            st.button(tr('Track'), help=tr('Track this asset in Monitoring'), icon=':material/notifications:',
                 key='position_track_'+row.position_id, on_click=request_monitoring, kwargs={'symbol':row.ticker})
 
 
@@ -113,12 +114,12 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
     if view == 'Holdings':
         if not has_history:
             if row.get('instrument_type') == 'cash':
-                st.caption('Cash history is available in Accounts & futures.')
+                st.caption(tr('Cash history is available in Accounts & futures.'))
                 return
-            st.caption('Add and review transactions to see your holdings history.')
+            st.caption(tr('Add and review transactions to see your holdings history.'))
             def open_transactions():
                 st.session_state[f'position_edit_detail_view_{row.position_id}'] = 'Transactions'
-            st.button('Add transactions', on_click=open_transactions)
+            st.button(tr('Add transactions'), on_click=open_transactions)
             return
         from portfolio_app.interface.views.history.history_ui import render_history_results, _key
         from portfolio_app.performance.history_observations import HistoryScope
@@ -135,7 +136,7 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
         return
     if view == 'Price':
         if metal := METALS.get(row.get('price_source')):
-            st.caption(f'{metal.name} spot price history is not available yet.')
+            st.caption(format_message('{name} spot price history is not available yet.', name=metal.name))
             return
         from portfolio_app.interface.views.history.market_history_ui import render_market_history
         synthetic_prices = demo and not (data_dir / '.market-history-demo').exists()
@@ -193,16 +194,16 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
                         'Recorded purchase payments': money(components.purchase_payments),
                         'Recorded sale proceeds (net)': money(components.sale_proceeds)})
     with st.container():
-        st.dataframe(pd.DataFrame(details.items(), columns=['Position', 'Details']), hide_index=True, width='stretch')
+        st.dataframe(pd.DataFrame(details.items(), columns=['Position', 'Details']), column_config=column_labels('Position', 'Details'), hide_index=True, width='stretch')
         if has_history and components.reasons:
-            st.caption('Some gain components need evidence', help=' '.join(components.reasons))
+            st.caption(tr('Some gain components need evidence'), help=' '.join(components.reasons))
     from portfolio_app.funds.etf import matching_fund
     if fund := matching_fund(row, funds):
         from portfolio_app.interface.views.funds.etf_ui import render_fund_details
         render_fund_details([fund], row.to_frame().T, key_prefix='position_detail_',
                             percentages_only=True)
     from portfolio_app.performance.cost_basis import active_components
-    with st.expander('Original costs and conversions'):
+    with st.expander(tr('Original costs and conversions')):
         parts = active_components(row)
         records = []
         for part in parts:
@@ -251,18 +252,18 @@ def _render_history_view(row, data_dir, journal, has_history, *, demo, allocatio
         preferences[row.position_id] = selected
         st.session_state['position_history_preferences'] = preferences
 
-    mode = st.segmented_control('History type', ['Holdings', 'Price'], default=default,
+    mode = st.segmented_control(tr('History type'), ['Holdings', 'Price'], format_func=option_labels(), default=default,
         required=True, key=key, on_change=remember, label_visibility='collapsed',
-        help='Holdings: your value, invested capital and returns. Price: the instrument’s market price.') or default
+        help=tr('Holdings: your value, invested capital and returns. Price: the instrument’s market price.')) or default
     # Clear the outgoing chart immediately, including its independently polling
     # fragment, while keeping the selector and outer dialog in place.
     rules = []
     for index, name in enumerate(['Holdings', 'Price'], 1):
-        selector = (f'[role="dialog"]:has([aria-label="History type"] [role="radio"]:nth-of-type({index})[aria-checked="true"]) '
+        selector = (f'[role="dialog"]:has([class*="st-key-position_edit_history_mode_"] [role="radio"]:nth-of-type({index})[aria-checked="true"]) '
                     f'.st-key-position_history_body:not(:has([data-position-history-ready="{name}"]))')
         rules.append(selector+', '+selector+' * {visibility:hidden!important;}')
         other = 'Price' if name == 'Holdings' else 'Holdings'
-        rules.append(f'[role="dialog"]:has([aria-label="History type"] [role="radio"]:nth-of-type({index})[aria-checked="true"]) '
+        rules.append(f'[role="dialog"]:has([class*="st-key-position_edit_history_mode_"] [role="radio"]:nth-of-type({index})[aria-checked="true"]) '
                      f'.st-key-position_history_{other} {{display:none!important;}}')
     st.html('<style>'+''.join(rules)+'</style>')
     with st.container(key='position_history_body'):

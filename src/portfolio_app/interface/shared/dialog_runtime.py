@@ -64,6 +64,95 @@ def _local_updates(fragment, dialog_only):
         raise
 
 
+def render_position_modal(title, content, on_dismiss):
+    """Give each opening its own native dismissal event, including same-position reopens."""
+    from uuid import uuid4
+
+    from streamlit.delta_generator_singletons import get_dg_singleton_instance
+    from streamlit.elements.lib.utils import compute_and_register_element_id
+    from streamlit.runtime.fragment import _fragment, _FragmentLifetime
+    from streamlit.runtime.state import register_widget
+
+    if 'position_dialog_instance' not in st.session_state:
+        st.session_state['position_dialog_instance'] = uuid4().hex
+    instance = st.session_state['position_dialog_instance']
+    parent = get_dg_singleton_instance().event_dg
+    modal = parent._dialog(title=title, width='large', dismissible=True)
+    # st.dialog keys its dismissal by title. A replay of the previous
+    # opening must never run the callback of a newly opened editor.
+    widget_id = compute_and_register_element_id('dialog', user_key=None, key_as_main_identity=False,
+                                                dg=parent, title=title, instance=instance)
+
+    def dismiss():
+        if st.session_state.get('position_dialog_instance') == instance:
+            on_dismiss()
+
+    register_widget(widget_id, deserializer=bool, serializer=bool, ctx=get_script_run_ctx(),
+                    on_change_handler=dismiss, value_type='trigger_value')
+    modal._current_proto.id = modal._current_proto.dialog.id = widget_id
+    modal.open()
+    # The native dialog's children outlive reruns of its opener fragment.
+    with modal:
+        _fragment(content, lifetime=_FragmentLifetime.FULL_APP_SCOPED)()
+
+
+def preserve_position_dismissal():
+    """Restore a client dismissal when a previously issued open arrives late."""
+    instance = st.session_state['position_dialog_instance']
+    guard = st.components.v2.component('portfolio_position_dismissal', js=_POSITION_DISMISSAL)
+    render = st.session_state.get('position_dialog_render', 0) + 1
+    st.session_state['position_dialog_render'] = render
+    guard(key='position_dialog_dismissal_'+instance, data={'instance': instance, 'render': render})
+
+
+_POSITION_DISMISSAL = r"""
+export default function({parentElement, data: {instance, render}}) {
+    const host = parentElement.getRootNode().host || parentElement;
+    const modal = host.closest('[role="dialog"]');
+    if (!modal) return;
+    const nativeClose = () => modal.querySelector('button[aria-label="Close"],button[data-portfolio-dismiss]');
+    const state = window.portfolioPositionDismissal ??= {};
+    const listeners = new AbortController();
+    const options = {capture:true, signal:listeners.signal};
+    const restore = () => {
+        // Streamlit can briefly mount the previous contents on a new open.
+        // Only a later render of the dismissed opening can be stale.
+        if (state.closed?.instance !== instance || render <= state.closed.render ||
+            !modal.isConnected || modal.dataset.dismissedPosition === instance) return;
+        const button = nativeClose();
+        if (button) {
+            modal.dataset.dismissedPosition = instance;
+            button.click();
+        }
+    };
+    state.restore = restore;
+    if (state.closed?.instance === instance) restore();
+    else {
+        const observeDismissal = () => {
+            requestAnimationFrame(() => {
+                if (modal.isConnected && !modal.closest('[data-exiting]')) return;
+                state.closed = {instance, render};
+                if (state.restore !== restore) state.restore?.();
+            });
+        };
+        document.addEventListener('click', event => {
+            if (event.composedPath().includes(nativeClose())) observeDismissal();
+        }, options);
+        document.addEventListener('pointerup', event => {
+            if (event.target === modal.closest('[data-testid="stDialog"]')) observeDismissal();
+        }, options);
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape') observeDismissal();
+        }, options);
+    }
+    return () => {
+        listeners.abort();
+        if (state.restore === restore) state.restore = null;
+    };
+}
+"""
+
+
 def close_dialog_button(label, *, key):
     """Use native dismissal for both X and Close, without a second server roundtrip."""
     component = st.components.v2.component('portfolio_dialog_close',
@@ -76,7 +165,7 @@ def close_dialog_button(label, *, key):
                 let element=button;
                 while(element){
                     const dialog=element.closest('[role="dialog"]');
-                    if(dialog){dialog.querySelector('button[aria-label="Close"]')?.click();return;}
+                    if(dialog){dialog.querySelector('button[aria-label="Close"],button[data-portfolio-dismiss]')?.click();return;}
                     element=element.getRootNode().host;
                 }
             };

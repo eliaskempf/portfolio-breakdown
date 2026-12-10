@@ -1,5 +1,6 @@
 """Shared visual styling for the local app; no portfolio calculations."""
 
+from portfolio_app.interface.shared.language import tr
 from portfolio_app.interface.shared.currency_display import money
 
 from html import escape
@@ -15,6 +16,7 @@ from portfolio_app.interface.shared.metric_interactions import toggle_gain_unit
 CSS = """
 <style>
 [data-stale="true"][data-portfolio-superseded] {display:none!important;}
+[class*="st-key-position_dialog_dismissal_"] {display:none;}
 .block-container {max-width:1440px;padding:2rem 2.5rem 3rem;}
 [data-testid="stHeader"] {background:transparent;}
 /* App menu owns appearance and printing. Keep Streamlit's theme handlers mounted. */
@@ -86,7 +88,9 @@ h3 {font-size:1rem!important;font-weight:600!important;}
    stable button so the detached icon cannot be mistaken for an outside click. */
 [data-testid="stPopoverButton"] * {pointer-events:none;}
 [data-testid="stExpander"] {border-radius:6px!important;}
-[data-testid="stDataFrame"] {border-radius:5px;overflow:hidden;}
+/* The toolbar extends above the grid. Round only the cell viewport. */
+[data-testid="stDataFrameResizable"] {border-radius:5px;overflow:hidden;}
+[data-testid="stDataFrame"] [data-testid="stElementToolbar"]:focus-within {opacity:1;}
 /* Let the investment picker share the row with the intrinsic-width type buttons. */
 .st-key-position_identity_chooser .st-key-position_edit_instrument {
   flex:1 1 12rem;min-width:0;max-width:min(100%,26rem);
@@ -139,15 +143,15 @@ def apply_style() -> None:
 
 
 def workspace_header(demo: bool) -> None:
-    st.title("Portfolio")
+    st.title(tr("Portfolio"))
 
 
 def empty_overview() -> None:
     def add_position():
         st.session_state.update(main_tabs='Positions', positions_workflow_request='Positions',
                                 empty_overview_add_requested=True)
-    st.info('No positions yet.')
-    st.button('Add position', key='empty_overview_add', icon=':material/add:',
+    st.info(tr('No positions yet.'))
+    st.button(tr('Add position'), key='empty_overview_add', icon=':material/add:',
               type='primary', on_click=add_position)
 
 
@@ -186,7 +190,7 @@ def value_metric(value, performance, *, missing=0, percent=False, key, on_toggle
     def render(rows):
         current_freshness = summarize_freshness(rows) if rows is not None else freshness
         with st.container(key=key):
-            st.metric(label or ('Priced value' if missing else 'Current value'), money(value),
+            st.metric(label or tr('Priced value' if missing else 'Current value'), money(value),
                       delta=gain_text, delta_color=('inverse' if percent and gain < 0 else 'normal') if gain and not (current_freshness and current_freshness[2]) else 'off', delta_arrow='off',
                       help=(known_help if known is not None else
                            ('Assets minus debt. Gain includes holdings performance and net futures P&L. ' if strategy_gain else

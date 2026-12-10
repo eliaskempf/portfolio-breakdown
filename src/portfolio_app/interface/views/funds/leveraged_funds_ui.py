@@ -1,4 +1,5 @@
 """Manual exposure metadata for held funds; price-return histories stay untouched."""
+from portfolio_app.interface.shared.language import format_message, tr
 from dataclasses import replace
 from datetime import date
 from hashlib import sha256
@@ -48,11 +49,11 @@ def update_fund_factor(directory, position_id, factor, *, settings_revision, hol
 
 
 def render_leveraged_funds(directory, valued):
-    st.subheader('Leveraged funds')
-    with st.expander('About exposure factors'):
-        st.write('Record a dated signed exposure factor for a held ETF. For example, 2 means twice its current value; '
+    st.subheader(tr('Leveraged funds'))
+    with st.expander(tr('About exposure factors')):
+        st.write(tr('Record a dated signed exposure factor for a held ETF. For example, 2 means twice its current value; '
                  '−1 means inverse exposure. The ETF retains its actual market value and observed returns. '
-                 'A daily reset factor does not promise the same multiple over several days.')
+                 'A daily reset factor does not promise the same multiple over several days.'))
     try:
         settings, revision = load_leverage_settings(directory)
         snapshot = read_snapshot(directory / 'holdings.csv')
@@ -65,12 +66,12 @@ def render_leveraged_funds(directory, valued):
     names = {row['position_id']: row['name'] + (f" · {row['account']}" if row.get('account') else '') for row in funds.to_dict('records')}
     unavailable = {pid: value for pid, value in records.items() if pid not in names}
     if unavailable:
-        with st.expander('Unavailable saved funds', expanded=True):
-            st.caption('These saved factors no longer match a held ETF. They are retained until explicitly removed.')
+        with st.expander(tr('Unavailable saved funds'), expanded=True):
+            st.caption(tr('These saved factors no longer match a held ETF. They are retained until explicitly removed.'))
             for index, (pid, value) in enumerate(unavailable.items(), 1):
                 st.write(f"Saved fund {index} · {value.benchmark or 'No benchmark recorded'} · {value.as_of or 'Undated'} · "
                          + ('Unknown factor' if value.factor is None else f'{value.factor:g}×'))
-                with st.expander(f'Saved fund {index} provenance'):
+                with st.expander(format_message('Saved fund {index} provenance', index=index)):
                     st.json(value.__dict__)
                 if confirm_removal(f'Remove unavailable fund {index}', scope=(directory, 'fund factor', pid, revision),
                                    keep='Keep recorded factor', consequence='Removing this saved factor also removes its source and benchmark details.'):
@@ -81,31 +82,31 @@ def render_leveraged_funds(directory, valued):
                     else:
                         st.rerun()
     if funds.empty:
-        st.caption('Add an ETF to Holdings to record its exposure factor.')
+        st.caption(tr('Add an ETF to Holdings to record its exposure factor.'))
         return
     key = 'leveraged_funds_' + sha256(str(directory.resolve()).encode()).hexdigest()[:12]
-    position_id = st.selectbox('ETF position', list(names), format_func=names.get, key=key + '_position')
+    position_id = st.selectbox(tr('ETF position'), list(names), format_func=names.get, key=key + '_position')
     existing = records.get(position_id)
     form_key = key + '_' + position_id + '_' + str(revision)
     with st.form(form_key):
-        known = st.radio('Exposure factor', ['Known', 'Unknown'], index=0 if existing is None or existing.factor is not None else 1)
-        number = st.text_input('Signed factor', value=str(existing.factor) if existing and existing.factor is not None else '',
-                               placeholder='e.g. 2 or -1')
-        stamp = st.date_input('Factor as of', value=date.fromisoformat(existing.as_of) if existing and existing.as_of else date.today(), max_value=date.today())
-        method = st.text_input('Source or method', value=existing.method if existing else '',
-                               help='Issuer factsheet or your documented estimate. A known factor requires a source.')
-        benchmark = st.text_input('Reference benchmark (optional)', value=existing.benchmark if existing else '')
-        reset = st.selectbox('Reset convention', ['daily', 'other', 'unknown'],
-                             index=['daily', 'other', 'unknown'].index(existing.reset_convention if existing else 'daily'))
+        known = st.radio(tr('Exposure factor'), ['Known', 'Unknown'], index=0 if existing is None or existing.factor is not None else 1, key=form_key + '_factor_type')
+        number = st.text_input(tr('Signed factor'), value=str(existing.factor) if existing and existing.factor is not None else '',
+                               placeholder=tr('e.g. 2 or -1'), key=form_key + '_factor')
+        stamp = st.date_input(tr('Factor as of'), value=date.fromisoformat(existing.as_of) if existing and existing.as_of else date.today(), max_value=date.today(), key=form_key + '_date')
+        method = st.text_input(tr('Source or method'), value=existing.method if existing else '',
+                               help=tr('Issuer factsheet or your documented estimate. A known factor requires a source.'), key=form_key + '_source')
+        benchmark = st.text_input(tr('Reference benchmark (optional)'), value=existing.benchmark if existing else '', key=form_key + '_benchmark')
+        reset = st.selectbox(tr('Reset convention'), ['daily', 'other', 'unknown'],
+                             index=['daily', 'other', 'unknown'].index(existing.reset_convention if existing else 'daily'), key=form_key + '_reset')
         proxy_options = [''] + [pid for pid in names if pid != position_id and pid not in records]
         proxy = existing.proxy_position_id if existing else ''
         if proxy and proxy not in proxy_options:
             proxy_options.append(proxy)
-        proxy_id = st.selectbox('Unlevered reference ETF (optional)', proxy_options, index=proxy_options.index(proxy),
-                                format_func=lambda value: names.get(value, 'Unavailable saved proxy · choose a held ETF') if value else 'None')
-        st.caption('A reference ETF documents the benchmark approximation. Its holdings are not treated as this fund’s owned basket. '
-                   'Unknown means exposure remains incomplete; it is not assumed to be 1×.')
-        save = st.form_submit_button('Save fund factor', type='primary')
+        proxy_id = st.selectbox(tr('Unlevered reference ETF (optional)'), proxy_options, index=proxy_options.index(proxy),
+                                format_func=lambda value: names.get(value, 'Unavailable saved proxy · choose a held ETF') if value else 'None', key=form_key + '_proxy')
+        st.caption(tr('A reference ETF documents the benchmark approximation. Its holdings are not treated as this fund’s owned basket. '
+                   'Unknown means exposure remains incomplete; it is not assumed to be 1×.'))
+        save = st.form_submit_button(tr('Save fund factor'), type='primary')
     remove = existing is not None and confirm_removal(
         'Remove recorded factor', scope=(directory, 'fund factor', position_id, revision), keep='Keep recorded factor',
         consequence='Removing this saved factor also removes its source and benchmark details.')
