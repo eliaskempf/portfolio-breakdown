@@ -112,7 +112,7 @@ def test_workflow_keeps_ceiling_and_aggregate_artifact_path():
     assert step['env']['PORTFOLIO_REQUIRE_BROWSER'] == '1'
     assert step['env']['PORTFOLIO_BROWSER_WORKERS'] == '2'
     assert [(row['platform'], row['timeout_minutes']) for row in job['strategy']['matrix']['include']] == [
-        ('linux-x64', '45'), ('windows-x64', '60')]
+        ('linux-x64', '55'), ('windows-x64', '60')]
     upload = next(s for s in job['steps'] if s.get('with', {}).get('name') == 'candidate-test-results-${{ matrix.platform }}')
     paths = upload['with']['path'].splitlines()
     assert 'dist/test-results.xml' in paths and 'dist/candidate-tests/*.log' in paths

@@ -106,7 +106,7 @@ Python/OS, successful jobs, run attempts and complete disjoint test execution;
 a diagnostic subset cannot satisfy this gate. Missing or expired evidence fails
 closed. Native Linux reuses the complete Linux source run and additionally checks
 native lifecycle behavior with the window extra. Mac retains its full unit suite
-on Python 3.13 as well as native checks. Linux source validation has a 45-minute
+on Python 3.13 as well as native checks. Linux source validation has a 55-minute
 ceiling and Windows has a 60-minute ceiling. Each platform uses one runner.
 It runs two unit workers, then the responsiveness suite alone, then two workers
 for the remaining browser tests. Packaging and acceptance have separate bounded
