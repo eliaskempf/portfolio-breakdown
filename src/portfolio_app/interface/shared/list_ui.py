@@ -191,7 +191,7 @@ export default function({parentElement:root,data,setTriggerValue,setStateValue})
     const event={id:row.id,action,revision:data.revision,context:data.context,stale};
     // Keep navigation in the next timer snapshot. A second visit to the same
     // row must also change the selection after Back returns to the statement.
-    if(data.selectRow)setStateValue('open',{...event,selectedAt:performance.timeOrigin+performance.now()});
+    if(data.lastSelection!=null)setStateValue('open',{...event,selectedAt:performance.timeOrigin+performance.now()});
     else setTriggerValue('open',event);
   };
   let hintAnchor=null, activeHint=null;
@@ -683,8 +683,11 @@ def render_list(rows, columns, *, key, context, title, on_open=None, open_label=
     component = st.components.v2.component('portfolio_data_list', html=HTML, css=CSS, js=JS)
     captions = _list_captions(tr)
     region = preferences().region
+    # A selection can unmount the list while fragment polls age its browser cache.
+    # Echo its receipt so Back sends a fresh table. Ordinary redraws still share it.
+    last_selection = st.session_state.get(key + '_last_selection', 0) if select_row else None
     component(key=key, data={'captions': captions, 'region': None if region == 'current' else region, 'rows': client_rows, 'columns': specs,
         'revision': revision, 'context': context, 'title': title, 'interactive': bool(on_open),
-        'selectRow': select_row, 'rowActions': row_actions, 'initialExpanded': initial_expanded, 'editable': editable, 'openLabel': open_label, 'maxHeight': max_height, 'pageSize': page_size, 'searchLabel': search_label, 'children': children,
+        'lastSelection': last_selection, 'rowActions': row_actions, 'initialExpanded': initial_expanded, 'editable': editable, 'openLabel': open_label, 'maxHeight': max_height, 'pageSize': page_size, 'searchLabel': search_label, 'children': children,
         'searchHint': search_hint, 'searchFields': search_fields, 'defaultSort': default_sort, 'detailsColumn': details_column,
         'previewColumn': preview_column, 'previewValueColumn': preview_value_column, 'previewShareColumn': preview_share_column, 'previews': previews}, on_open_change=handle_open)
