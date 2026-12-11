@@ -1180,6 +1180,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#interface-languages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Interface languages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#architecture-and-verification" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1489,6 +1500,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#interface-languages" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Interface languages
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#architecture-and-verification" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1717,7 +1739,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.3.2 · source <code>5650ea842f812336d2574eeacc149678ac7454d7</code></p>
+<p><strong>Development documentation</strong> · app 0.4.0 · source <code>c0c095e179669f889872eb6ab0d1c3994814efdd</code></p>
 </blockquote>
 <h1 id="source-development">Source development</h1>
 <p>This page is for contributors working in a source checkout. Installed-app users
@@ -1904,6 +1926,44 @@ metric-specific limitations. Do not infer evidence before a starting snapshot or
 claim that applied records prove the absence of omitted real-world transactions.
 Legacy completeness records remain readable but do not gate results. Market-data
 correction stays separate from transaction reconciliation.</p>
+<h2 id="interface-languages">Interface languages</h2>
+<p>English is the default for a fresh installation. The welcome screen and app preferences offer <strong>English</strong> and <strong>Deutsch</strong> in ordinary launches. The language and the number/date format are separate choices. The confirmation shows both formats using the same amount and date. Both preferences live in the application state directory under <code>presentation/</code>. Windows Setup also offers English and German. Run <code>uv run portfolio-app --offline-demo</code> to exercise either language with invented holdings. Set <code>PORTFOLIO_LOCALIZATION_REVIEW=1</code> only when testing unfinished catalog entries.</p>
+<p>Call <code>tr()</code> where application copy reaches the screen. Use named placeholders for values and gettext plurals for counts. Keep widget keys, option values, table keys and routing identifiers stable. Use a display formatter for fixed choices. Render user-supplied names, notes, taxonomy paths, instrument identifiers and provider evidence verbatim. Editors, clipboard parsers, file schemas, exports and calculation modules retain their existing conventions. Apply regional formatting to typed values at the final read-only display boundary.</p>
+<table>
+<thead>
+<tr>
+<th>English source</th>
+<th>German interface</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Breakdown, ETF breakdown</td>
+<td>Breakdown, ETF breakdown</td>
+</tr>
+<tr>
+<td>Cash account</td>
+<td>Bankkonto</td>
+</tr>
+<tr>
+<td>Exposure / Market exposure</td>
+<td>Exposure / Marktexposure</td>
+</tr>
+<tr>
+<td>Portfolio equity (net equity of the whole portfolio)</td>
+<td>Netto Portfoliowert</td>
+</tr>
+<tr>
+<td>Return rate / monetary gain or loss</td>
+<td>Rendite / Gewinn/Verlust</td>
+</tr>
+</tbody>
+</table>
+<p>Maintain the German gettext catalog under <code>src/portfolio_app/locales/de/LC_MESSAGES/</code>. Keep drafts marked <code>fuzzy</code> until the complete message has been checked in its screen context. Source and translation must preserve placeholders, units, product names, keyboard hints and the distinction between cash balances, funded value and market exposure.</p>
+<p>Streamlit selectboxes return choices by visible text. When a control combines a built-in action with user-supplied names, use <code>control_labels()</code> so each choice has a unique label and a stable internal ID. A category named <strong>Ohne Zuordnung</strong> is a valid category. Selecting the built-in unassigned option must save an empty category ID in either language.</p>
+<p>The native dataframe CSV download uses the underlying column names and cell values. Keep those stable and apply translated column titles and regional cell formatting through display settings. Test the actual grid download in all four language and format combinations, including when a separate export button is present.</p>
+<p>Run <code>uv run python -m portfolio_app.localization_audit --details</code> to locate unresolved catalog entries and direct widget text. Use <code>--release</code> for a failing exit status while issues remain. Add <code>PORTFOLIO_PSEUDO_LOCALE=1</code> to a review launch to exercise expanded labels. Review dynamic messages, dialogs, tables, charts, native window controls and help in a running app. Check sorting, search, clipping, accessibility labels and user-entered names that coincide with translated words. Exercise the same synthetic save, import and export under each language and format combination. A new locale also needs finance-language review, version-matched offline help and installed-platform verification before release.</p>
+<p>To add another language, register its code and native name with <code>InterfaceLanguage</code> in <code>localization.LANGUAGES</code> and supply <code>locales/&lt;code&gt;/LC_MESSAGES/portfolio.po</code>. Use a catalog with the target language’s plural rules. The optional <code>suggested_region</code> offers an existing format to the user. Omit it to keep their current format without a prompt. Set <code>guide_directory</code> to the translated manual’s path relative to the documentation root. Add the exact public catalog path to the Git privacy allowlist after reviewing its contents. Add a version-matched manual, package the catalog, and run the audit with <code>--language &lt;code&gt;</code>. Exercise a clean start, a switch in each direction and the same synthetic workspace under each format before making that language selectable in a release.</p>
 <h2 id="architecture-and-verification">Architecture and verification</h2>
 <p>See the <a href="../package-layout/">package ownership and complete module move map</a> for
 source navigation and the procedure for transferring active flat-layout work.</p>

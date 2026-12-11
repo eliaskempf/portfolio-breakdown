@@ -1,0 +1,1097 @@
+
+<!doctype html>
+<html lang="de" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Lokale Portfolioanalyse – Benutzerhandbuch">
+      
+      
+      
+        <link rel="canonical" href="https://eliaskempf.github.io/portfolio-breakdown/dev/de/exposure/">
+      
+      
+        <link rel="prev" href="../allocation/">
+      
+      
+        <link rel="next" href="../monitoring/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/favicon.ico">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.1">
+    
+    
+      
+        <title>Exposure und ETFs - Portfolio Breakdown</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="teal">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#look-through" class="md-skip">
+          Zum Inhalt
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Kopfzeile">
+    <a href=".." title="Portfolio Breakdown" class="md-header__button md-logo" aria-label="Portfolio Breakdown" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Portfolio Breakdown
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Exposure und ETFs
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Helle Darstellung"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Helle Darstellung" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="teal"  aria-label="Dunkle Darstellung"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Dunkle Darstellung" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Suche" placeholder="Suche" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Suche">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Zurücksetzen" aria-label="Zurücksetzen" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Suche wird initialisiert
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Portfolio Breakdown" class="md-nav__button md-logo" aria-label="Portfolio Breakdown" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Portfolio Breakdown
+  </label>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Erste Schritte
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../positions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Positionen
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../allocation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kategorien und Ziele
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exposure und ETFs
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exposure und ETFs
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Inhaltsverzeichnis">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Inhaltsverzeichnis
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#filters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Direkte und indirekte Positionen
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#marktexposure-und-netto-portfoliowert" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Marktexposure und Netto Portfoliowert
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#other" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Restanteil und Datenstand
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Datenquellen
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bonds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Anleihe- und Tagesgeld-ETFs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#merges" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Zusammengefasste Unternehmen prüfen
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#marktexposure-und-eigentumsanteil" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Marktexposure und Eigentumsanteil
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#labels" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Überlappende Klassifikationen
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#estimate-a-stocks-contribution-to-wealth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Geschätzter Beitrag einer Aktie
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../monitoring/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Überwachung
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../install/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../import/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Import
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Wertentwicklung
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../analytics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Kennzahlen und Risiko
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../rebalance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rebalancing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../futures/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Futures
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../taxes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Vorabpauschale
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../storage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Sicherungen
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hilfe bei Problemen
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Datenformate
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../releases/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Versionen und Aktualisierung
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Inhaltsverzeichnis">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Inhaltsverzeichnis
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#filters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Direkte und indirekte Positionen
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#marktexposure-und-netto-portfoliowert" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Marktexposure und Netto Portfoliowert
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#other" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Restanteil und Datenstand
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#sources" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Datenquellen
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bonds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Anleihe- und Tagesgeld-ETFs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#merges" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Zusammengefasste Unternehmen prüfen
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#marktexposure-und-eigentumsanteil" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Marktexposure und Eigentumsanteil
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#labels" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Überlappende Klassifikationen
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#estimate-a-stocks-contribution-to-wealth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Geschätzter Beitrag einer Aktie
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+
+<blockquote>
+<p><strong>Entwicklungsversion</strong> · App 0.4.0 · Quellstand <code>c0c095e179669f889872eb6ab0d1c3994814efdd</code></p>
+</blockquote>
+<h1 id="look-through">Exposure und ETFs</h1>
+<h2 id="filters">Direkte und indirekte Positionen</h2>
+<p>Öffnen Sie <strong>Exposure</strong> und wählen Sie die Quellpositionen aus, die Sie untersuchen möchten. Mit dem <strong>ETF breakdown</strong> sehen Sie die Anlagen innerhalb eines unterstützten Fonds. Halten Sie eine Aktie direkt und zusätzlich über einen ETF, zeigt die gemeinsame Position beide Beiträge. Öffnen Sie die Zeile, um die Herkunft und die verwendeten Gewichte zu prüfen.</p>
+<p>Ein Filter auf die Quellpositionen verändert den betrachteten Ausschnitt. Die Suche innerhalb der daraus berechneten Liste blendet Zeilen aus. Ihr Prozentwert bezieht sich weiterhin auf denselben Ausschnitt. Eine geografische Zuordnung zum Sitz eines Unternehmens beschreibt seinen Standort. Sie sagt allein nichts über die Herkunft seiner Umsätze aus.</p>
+<h2 id="marktexposure-und-netto-portfoliowert">Marktexposure und Netto Portfoliowert</h2>
+<p>Bei Futures berücksichtigt das <strong>Marktexposure</strong> den Nominalwert mit Vorzeichen. Eine Short-Position kann einen negativen Beitrag liefern. Die Bezugsgröße einer Prozentangabe steht an der jeweiligen Spalte. Ein Anteil am <strong>Netto Portfoliowert</strong> kann bei Hebeleinsatz über 100 % liegen. Kontoguthaben fließt in den Netto Portfoliowert ein und hat ein Marktexposure von null.</p>
+<h2 id="other">Restanteil und Datenstand</h2>
+<p>Deckt eine veröffentlichte Bestandsliste nur einen Teil des ETF ab, bleibt der Rest als eigener Anteil erhalten. Fehlende Branchenangaben und fehlende Kursdaten haben unterschiedliche Auswirkungen. Prüfen Sie den Datenstand und die Abdeckung beim betreffenden Fonds.</p>
+<h2 id="sources">Datenquellen</h2>
+<p>Unter den Daten und Einstellungen des Exposure-Bereichs lassen sich hinterlegte Fondsquellen prüfen und aktualisieren. Das Datum der Bestandsliste kann vom Kursdatum abweichen. Bei einer Näherung finden Sie die verwendete Quelle in den Details.</p>
+<h2 id="bonds">Anleihe- und Tagesgeld-ETFs</h2>
+<p>Die Fondsübersicht kann Anleihen nach Emittent, Land, Nennwährung, Fälligkeit und Bonität zusammenfassen. Die Fälligkeitsgruppen beziehen sich auf den Stichtag der Bestandsliste. Eine veröffentlichte Ratingverteilung des Gesamtfonds lässt sich unabhängig von den Einzelanleihen ansehen. Prüfen Sie bei Duration und Rendite den jeweils angegebenen Datenstand.</p>
+<p>Fehlt eine vollständige Bestandsliste, behalten bekannte Anleihen ihren veröffentlichten Anteil am Gesamtfonds. Der verbleibende Anteil wird gesondert ausgewiesen. Beim synthetisch replizierenden Tagesgeld-ETF XEON verwendet die App für das wirtschaftliche Exposure den EUR-Tagesgeldzins. Den Sicherheitenkorb können Sie getrennt einsehen.</p>
+<h2 id="merges">Zusammengefasste Unternehmen prüfen</h2>
+<p>Öffnen Sie die Unternehmenszuordnungen und vergleichen Sie Bezeichnungen, Kennungen, Fondsquellen und Stichtage. Ein Stern kennzeichnet eine geschätzte Übereinstimmung anhand des Namens. Sie können eine Zusammenfassung aufheben und bei Bedarf wiederherstellen. Die Zuordnung wirkt auf die Auswertung der Unternehmensanteile. Direkte Positionen und Kaufbuchungen behalten ihre Identität.</p>
+<h2 id="marktexposure-und-eigentumsanteil">Marktexposure und Eigentumsanteil</h2>
+<p>Das Marktexposure eines Futures folgt der Richtung und Größe der Kontraktposition. Für die wirtschaftliche Aufteilung kann ein festgelegter ETF die Indexzusammensetzung annähern. In den Quellen sehen Sie getrennt, aus welchen gehaltenen Anlagen und welchen Futures die Beiträge stammen. Die Summe der Marktpositionen und der Netto Portfoliowert haben unterschiedliche Bezugsgrößen. Eine Short-Position kann einen negativen Beitrag liefern.</p>
+<p>Mit dem Filter für Unternehmen zeigt die Vermögenswerttabelle die gemeinsamen Anteile aus direkt gehaltenen Aktien und den erfassten Fondsbeständen. Verschiedene Aktiengattungen oder ähnliche Namen können eine Prüfung der Zuordnung erfordern. Futures-Nominalwerte gehören nicht zum finanzierten Eigentumsanteil an einem Unternehmen. Für einen ETF mit Hebel kann ein dokumentierter Faktor das effektive Exposure verändern. Fehlen Angaben zum Faktor oder Vergleichsindex, bleibt die betroffene Aufteilung offen. Schulden mindern das Nettovermögen, ohne einen zusätzlichen Aktienbestand zu erzeugen.</p>
+<h2 id="labels">Überlappende Klassifikationen</h2>
+<p>Eine ausgewählte Klassifikation umfasst ihre Unterkategorien. Gehört eine Anlage zu mehreren ausgewählten Zweigen, treffen Sie eine ausdrückliche Wahl. Bei gleichmäßiger Aufteilung wird der Wert auf die passenden Zweige verteilt. Bei vollständiger Anrechnung in jedem Zweig darf die Summe der Anteile 100 % überschreiten. Das Balkendiagramm zeigt diese Überschneidungen. Die Abdeckung gibt an, welcher Wert außerhalb der Auswahl liegt. Eine KI-Klassifikation beschreibt beispielsweise die geschäftliche Rolle eines Unternehmens. Sie misst keinen Anteil am Umsatz.</p>
+<h2 id="estimate-a-stocks-contribution-to-wealth">Geschätzter Beitrag einer Aktie</h2>
+<p>Klappen Sie eine Aktien- oder Unternehmenszeile auf, um die beitragenden Positionen zu sehen. Über die Details öffnen Sie den geschätzten Beitrag zum Vermögenszuwachs für den gewählten Zeitraum. Direkt gehaltene Aktien und Beiträge über ETFs werden gesondert ausgewiesen. Geöffnete Zeiträume können nur bis zum letzten gemeinsam verfügbaren abgeschlossenen Handelstag reichen. Die Schätzung verwendet je Tag den Anfangswert, den zugeordneten Aktienanteil und die um Ausschüttungen und Splits bereinigte Rendite in Berichtswährung. Fehlende Kurse, Wechselkurse oder Fondsbestände können die Abdeckung begrenzen.</p>
+<p>Die Auswahl berücksichtigt direkte Aktienpositionen und aktivierte physisch replizierende Aktien-ETFs, deren veröffentlichte Bestände die Aktie ausweisen. Auch ein ETF, der die Aktie inzwischen verkauft hat, kann dazugehören, wenn eine Bestandsmeldung einen Teil der untersuchten Haltedauer abdeckt. Ohne Beleg für einen Bestand erscheint der ETF nicht als Quelle. Die Auswahl der Quellpositionen und <strong>Verkaufte Positionen anzeigen</strong> bestimmen, welche Positionen in die Schätzung eingehen.</p>
+<p>Wählen Sie unter <strong>Exposure → Vermögenswerte</strong> die <strong>Details</strong> einer Aktie und öffnen Sie <strong>Beitrag</strong>. Der Zeitraum <strong>Alle</strong> zeigt den geschätzten Gewinn oder Verlust seit dem ersten Kauf. Die Rendite bezieht sich auf die der Aktie zugerechneten Anschaffungskosten. Dafür muss der Verlauf mit einem Bestand von null beginnen und alle Käufe und Verkäufe enthalten. Bei unvollständigem Verlauf sehen Sie für diesen Zeitraum nur eine Zwischensumme der vollständig abgedeckten Quellen. Ihre Rendite verwendet die Anschaffungskosten genau dieser Quellen.</p>
+<p>Bei einem ETF mit unvollständigem Verlauf kann die Tabelle zusätzlich den Gewinn oder Verlust für den letzten lückenlos belegten Teilzeitraum ausweisen. Maßgeblich sind datierte Fondsbestände, Stückzahlen und Marktdaten. Der Teilzeitraum hat eigene Anfangs- und Enddaten. Sein Ergebnis fließt weder in die Zwischensumme seit dem ersten Kauf noch in deren Rendite ein. Für kürzere Zeiträume bildet die App eine Zwischensumme nur bei übereinstimmenden Stichtagen. Andernfalls zeigt sie die Werte je Quelle.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Fußzeile" >
+        
+          
+          <a href="../allocation/" class="md-footer__link md-footer__link--prev" aria-label="Zurück: Kategorien und Ziele">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Zurück
+              </span>
+              <div class="md-ellipsis">
+                Kategorien und Ziele
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../monitoring/" class="md-footer__link md-footer__link--next" aria-label="Weiter: Überwachung">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Weiter
+              </span>
+              <div class="md-ellipsis">
+                Überwachung
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 11v2h12l-5.5 5.5 1.42 1.42L19.84 12l-7.92-7.92L10.5 5.5 16 11z"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.sections", "navigation.expand", "navigation.footer", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "In Zwischenablage kopiert", "clipboard.copy": "In Zwischenablage kopieren", "search.result.more.one": "1 weiteres Suchergebnis auf dieser Seite", "search.result.more.other": "# weitere Suchergebnisse auf dieser Seite", "search.result.none": "Keine Suchergebnisse", "search.result.one": "1 Suchergebnis", "search.result.other": "# Suchergebnisse", "search.result.placeholder": "Suchbegriff eingeben", "search.result.term.missing": "Es fehlt", "select.version": "Version ausw\u00e4hlen"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
