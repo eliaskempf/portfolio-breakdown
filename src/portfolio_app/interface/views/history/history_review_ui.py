@@ -131,36 +131,28 @@ def _balances(preview, key, *, review_step='', reviewed=()):
         delta = right - left if right is not None and left is not None else None
         rows.append({tr('Measure'): label, tr('Current portfolio'): formatter(left) if known else '—',
                      tr('From history'): formatter(right), tr('Change'): formatter(delta) if known else '—'})
-    activity = item.get('activity', {})
-    if activity:
+    if 'purchase_cash' in item:
         from portfolio_app.interface.shared.money import format_money
-        from portfolio_app.ledger.review_activity import ReviewAmount
 
-        def activity_value(result):
-            value = format_money(result.amount, currency, signed=result.amount is not None and result.amount < 0,
-                                 missing=tr('Unknown'))
-            if result.amount is not None and 0 < abs(result.amount) < Decimal('0.005'):
-                value = ('−' if result.amount < 0 else '') + '<' + format_money(Decimal('0.01'), currency)
-            return '≈ ' + value if result.estimated and result.amount is not None else value
+        def metric_value(value, estimated, *, signed=False):
+            if value is None:
+                return tr('Unknown')
+            text = format_money(value, currency, signed=signed or value < 0)
+            if 0 < abs(value) < Decimal('0.005'):
+                text = ('−' if value < 0 else '') + '<' + format_money(Decimal('0.01'), currency)
+            return '≈ ' + text if estimated else text
 
-        paid = activity.get('purchases', ReviewAmount())
-        if 'purchases' in activity or 'rewards' in activity:
-            columns = st.columns(2) if 'rewards' in activity else [st]
-            columns[0].metric(tr('Paid for purchases'), activity_value(paid),
-                              help=tr('Includes purchase fees paid in cash. Corrections show the difference.'))
-            if 'rewards' in activity:
-                columns[1].metric(tr('Earned in rewards'), activity_value(activity['rewards']),
-                                  help=tr('Value of the units received as income.'))
+        cash, basis = st.columns(2)
+        paid = item['purchase_cash']
+        cash.metric(tr('Paid for purchases'), metric_value(paid.amount, paid.estimated),
+                    help=tr('Includes purchase fees paid in cash. Corrections show the difference.'))
+        if known:
+            change = after - before if after is not None and before is not None else None
+            basis.metric(tr('Change in remaining cost basis'), metric_value(change, item['basis_estimated'], signed=True))
         else:
-            st.metric(tr('Cost basis removed by asset fees'), activity_value(activity['fee_basis']))
+            basis.metric(tr('Remaining cost basis'), metric_value(after, item['basis_estimated']))
         st.caption(format_message('Units after import · {units}', units=number(new)))
-        if after is None:
-            st.caption(tr('Remaining cost basis unknown'))
-        details = st.expander(tr('Cost basis details'))
-        details.table(pd.DataFrame(rows), hide_index=True, border='horizontal')
-        if 'fee_basis' in activity and ('purchases' in activity or 'rewards' in activity):
-            details.caption(format_message('Cost basis removed by asset fees · {value}',
-                                           value=activity_value(activity['fee_basis'])))
+        st.expander(tr('Cost basis details')).table(pd.DataFrame(rows), hide_index=True, border='horizontal')
     else:
         st.table(pd.DataFrame(rows), hide_index=True, border='horizontal')
     status = comparison_status(item)
@@ -174,7 +166,7 @@ def _balances(preview, key, *, review_step='', reviewed=()):
         st.caption(status)
     if len(items) > 1:
         with st.expander(tr('All affected holdings')):
-            table = pd.DataFrame(preview.comparisons).drop(columns=['activity'], errors='ignore')
+            table = pd.DataFrame(preview.comparisons).drop(columns=['purchase_cash', 'basis_estimated'], errors='ignore')
             table['Comparison'] = [comparison_status(c) if c['position_id'] in preview.known_positions else 'New holding' for c in preview.comparisons]
             table['before_quantity'] = [number(c['before_quantity']) if c['position_id'] in preview.known_positions else '—' for c in preview.comparisons]
             table['before_cost'] = [money(c['before_cost']) if c['position_id'] in preview.known_positions else '—' for c in preview.comparisons]

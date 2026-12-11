@@ -782,17 +782,22 @@ class Reconciliation:
     currency: str
     quantity_matches: bool
     cost_matches: bool | None
+    basis_estimated: bool = False
 
 
 def reconcile_balances(row, current_state, state, *, target, historical):
     from portfolio_app.performance.cost_basis import resolve_cost
     original, costs = _recorded_balance(row, current_state)
     tolerance = min(Decimal('1e-9'), abs(original)*Decimal('1e-9'))
-    old_cost = resolve_cost(costs, target, historical).exact_amount if costs else (ZERO if not original else None)
-    new_cost = resolve_cost(state.costs, target, historical).exact_amount if state.costs else (ZERO if not state.quantity else None)
+    old = resolve_cost(costs, target, historical)
+    remaining = state.costs
+    new = resolve_cost(remaining, target, historical)
+    old_cost = old.exact_amount if costs or not original else None
+    new_cost = new.exact_amount if remaining or not state.quantity else None
     return Reconciliation(original, state.quantity, old_cost, new_cost, target,
         abs(state.quantity-original) <= tolerance,
-        abs(old_cost-new_cost) <= Decimal('.01') if old_cost is not None and new_cost is not None else None)
+        abs(old_cost-new_cost) <= Decimal('.01') if old_cost is not None and new_cost is not None else None,
+        old.estimated or new.estimated)
 
 
 def reconcile(book, row, *, other_books=(), target='EUR', historical=None, current_state=None):

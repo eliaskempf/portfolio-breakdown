@@ -663,26 +663,28 @@ def test_partial_fills_share_one_optional_group_and_apply_together(import_page):
     assert next(iter(replay_securities(journal.securities).positions.values())).quantity == 0
 
 
-def test_purchase_cash_reward_income_and_remaining_basis_in_review(import_page):
+def test_two_cost_metrics_for_new_and_existing_holdings(import_page):
     page, path = import_page
     header = b'reference,date,type,asset,quantity,amount,currency,fee,estimated\n'
     upload(page, header + b'start,2024-01-02,buy,AUR,10,80,EUR,0,no\n')
     review = page.get_by_role('button', name='Review against portfolio', exact=True)
     apply = page.get_by_role('button', name='Apply history', exact=True)
     review.click(); settle(page)
+    new_basis = page.get_by_test_id('stMetric').filter(has_text='Remaining cost basis')
+    playwright.expect(new_basis.get_by_test_id('stMetricValue')).to_have_text('€80.00')
     apply.click(); settle(page)
 
     upload(page, header + b'b,2024-02-02,buy,AUR,3,33,EUR,2,no\n'
            b'r,2024-02-03,income,AUR,1,2.50,EUR,0,yes\n'
            b'f,2024-02-04,fee,AUR,.25,,,0,no\n')
     review.click(); settle(page)
-    for label, value in [('Paid for purchases', '€35.00'), ('Earned in rewards', '≈ €2.50')]:
+    playwright.expect(page.get_by_test_id('stMetric')).to_have_count(2)
+    for label, value in [('Paid for purchases', '€35.00'), ('Change in remaining cost basis', '≈ +€35.50')]:
         metric = page.get_by_test_id('stMetric').filter(has_text=label)
         playwright.expect(metric.get_by_test_id('stMetricValue')).to_have_text(value)
     basis = page.get_by_text('Remaining cost basis (EUR)', exact=True)
     playwright.expect(basis).not_to_be_visible()
     page.get_by_text('Cost basis details', exact=True).click(); settle(page)
-    playwright.expect(page.get_by_text('Cost basis removed by asset fees · -€2.00', exact=True)).to_be_visible()
     for label, values in [
         ('Remaining cost basis (EUR)', ['80.00', '115.50', '35.50']),
         ('Average cost basis per unit (EUR)', ['8.00', '8.40', '0.40']),

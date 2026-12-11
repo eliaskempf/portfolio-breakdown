@@ -12510,18 +12510,6 @@ msgstr "Verbleibende Anschaffungskosten ({currency})"
 msgid "Average cost basis per unit ({currency})"
 msgstr "Durchschnittliche Anschaffungskosten je Einheit ({currency})"
 
-msgid "Cash paid for purchases (incl. fees)"
-msgstr "Für Käufe gezahlt (inkl. Gebühren)"
-
-msgid "Reward income received in units"
-msgstr "Erträge aus in Einheiten erhaltenen Rewards"
-
-msgid "Cost basis removed by asset fees"
-msgstr "Abgang von Anschaffungskosten durch Gebühren in Einheiten"
-
-msgid "Transaction changes in this import"
-msgstr "Änderungen durch diesen Import"
-
 msgid "Measure"
 msgstr "Kennzahl"
 
@@ -12540,14 +12528,8 @@ msgstr "{value:.2f}"
 msgid "Paid for purchases"
 msgstr "Für Käufe gezahlt"
 
-msgid "Earned in rewards"
-msgstr "Erhaltene Rewards"
-
 msgid "Includes purchase fees paid in cash. Corrections show the difference."
 msgstr "Enthält in Geld gezahlte Kaufgebühren. Bei Korrekturen erscheint die Differenz."
-
-msgid "Value of the units received as income."
-msgstr "Wert der als Ertrag erhaltenen Einheiten."
 
 msgid "Units after import · {units}"
 msgstr "Einheiten nach dem Import · {units}"
@@ -12555,8 +12537,8 @@ msgstr "Einheiten nach dem Import · {units}"
 msgid "Cost basis details"
 msgstr "Details zu den Anschaffungskosten"
 
-msgid "Cost basis removed by asset fees · {value}"
-msgstr "Durch Gebühren in Einheiten abgegangene Anschaffungskosten · {value}"
+msgid "Change in remaining cost basis"
+msgstr "Änderung der verbleibenden Anschaffungskosten"
 
-msgid "Remaining cost basis unknown"
-msgstr "Verbleibende Anschaffungskosten unbekannt"
+msgid "Remaining cost basis"
+msgstr "Verbleibende Anschaffungskosten"

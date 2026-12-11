@@ -448,10 +448,10 @@ def test_review_changes_exclude_saved_rows_and_use_net_corrected_purchase():
     result = prepare_import(active, holdings(), [changed, reward], MAPPING,
                             selected_ids=[changed.identity, reward.identity], correction_ids=[changed.identity],
                             include_activity=True)
-    assert result.comparisons[0]['activity'] == {'purchases': ReviewAmount(D(3)), 'rewards': ReviewAmount(D(6))}
+    assert result.comparisons[0]['purchase_cash'] == ReviewAmount(D(3))
     result = prepare_import(active, holdings(), [first, reward], MAPPING,
                             selected_ids=[first.identity, reward.identity], include_activity=True)
-    assert result.comparisons[0]['activity'] == {'rewards': ReviewAmount(D(6))}
+    assert result.comparisons[0]['purchase_cash'] == ReviewAmount(D(0))
 
 
 def test_review_fee_basis_belongs_to_payer_and_unknown_inputs_stay_unknown():
@@ -465,8 +465,8 @@ def test_review_fee_basis_belongs_to_payer_and_unknown_inputs_stay_unknown():
     reviewed = prepare_import(Journal(), holdings(), [purchase, fee, reward], mapping,
         starts_at_zero=True, allow_incomplete=True, selected_ids=[r.identity for r in (purchase, fee, reward)],
         include_activity=True)
-    changes = {c['position_id']:c['activity'] for c in reviewed.comparisons}
-    assert changes['desk']['purchases'].amount == 102
-    assert changes['desk']['fee_basis'].amount == D('-10.2')
-    assert changes['orb']['purchases'].amount is None  # missing dated FX
-    assert changes['orb']['rewards'].amount is None
+    changes = {c['position_id']:c for c in reviewed.comparisons}
+    assert changes['desk']['purchase_cash'].amount == 102
+    assert D(changes['desk']['after_cost']) == D('91.8')
+    assert changes['orb']['purchase_cash'].amount is None  # missing dated FX
+    assert changes['orb']['after_cost'] is None
