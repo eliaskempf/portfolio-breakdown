@@ -153,8 +153,8 @@ choose **Import options → Before the first transaction → Earlier holdings** 
 the CSV or the holding's History before applying.
 The ending reference is only a comparison; it never supplies a balancing opening.
 
-For each holding, the preview shows the change in units, remaining cost basis and
-average cost basis per unit. Cash paid for purchases includes cash purchase fees.
+For purchases and in-kind rewards, the preview shows how much you paid and earned.
+Open **Cost basis details** to compare balances and average cost basis per unit. Cash paid for purchases includes cash purchase fees.
 In-kind rewards add their receipt value to cost basis with zero purchase cash.
 Fees paid in units remove the carrying cost of the units spent. Transaction changes
 reflect the reviewed selection, including the net effect of corrections. Sales,

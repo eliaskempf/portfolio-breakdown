@@ -131,24 +131,38 @@ def _balances(preview, key, *, review_step='', reviewed=()):
         delta = right - left if right is not None and left is not None else None
         rows.append({tr('Measure'): label, tr('Current portfolio'): formatter(left) if known else '—',
                      tr('From history'): formatter(right), tr('Change'): formatter(delta) if known else '—'})
-    st.table(pd.DataFrame(rows), hide_index=True, border='horizontal')
-
-    if activity := item.get('activity'):
+    activity = item.get('activity', {})
+    if activity:
+        from portfolio_app.interface.shared.money import format_money
         from portfolio_app.ledger.review_activity import ReviewAmount
-        effects = []
-        for field, label in [('purchases', tr('Cash paid for purchases (incl. fees)')),
-                             ('rewards', tr('Reward income received in units')),
-                             ('fee_basis', tr('Cost basis removed by asset fees'))]:
-            if field == 'fee_basis' and field not in activity:
-                continue
-            result = activity.get(field, ReviewAmount())
-            value = amount(result.amount)
+
+        def activity_value(result):
+            value = format_money(result.amount, currency, signed=result.amount is not None and result.amount < 0,
+                                 missing=tr('Unknown'))
             if result.amount is not None and 0 < abs(result.amount) < Decimal('0.005'):
-                value = ('−' if result.amount < 0 else '') + '<' + amount(Decimal('0.01'))
-            if result.estimated and result.amount is not None:
-                value = '≈ ' + value
-            effects.append({tr('Transaction changes in this import'): label, currency: value})
-        st.table(pd.DataFrame(effects), hide_index=True, border='horizontal')
+                value = ('−' if result.amount < 0 else '') + '<' + format_money(Decimal('0.01'), currency)
+            return '≈ ' + value if result.estimated and result.amount is not None else value
+
+        paid = activity.get('purchases', ReviewAmount())
+        if 'purchases' in activity or 'rewards' in activity:
+            columns = st.columns(2) if 'rewards' in activity else [st]
+            columns[0].metric(tr('Paid for purchases'), activity_value(paid),
+                              help=tr('Includes purchase fees paid in cash. Corrections show the difference.'))
+            if 'rewards' in activity:
+                columns[1].metric(tr('Earned in rewards'), activity_value(activity['rewards']),
+                                  help=tr('Value of the units received as income.'))
+        else:
+            st.metric(tr('Cost basis removed by asset fees'), activity_value(activity['fee_basis']))
+        st.caption(format_message('Units after import · {units}', units=number(new)))
+        if after is None:
+            st.caption(tr('Remaining cost basis unknown'))
+        details = st.expander(tr('Cost basis details'))
+        details.table(pd.DataFrame(rows), hide_index=True, border='horizontal')
+        if 'fee_basis' in activity and ('purchases' in activity or 'rewards' in activity):
+            details.caption(format_message('Cost basis removed by asset fees · {value}',
+                                           value=activity_value(activity['fee_basis'])))
+    else:
+        st.table(pd.DataFrame(rows), hide_index=True, border='horizontal')
     status = comparison_status(item)
     if not known:
         st.caption(tr('New holding · no reference balance'))

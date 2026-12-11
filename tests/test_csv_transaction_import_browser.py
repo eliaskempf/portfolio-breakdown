@@ -676,10 +676,14 @@ def test_purchase_cash_reward_income_and_remaining_basis_in_review(import_page):
            b'r,2024-02-03,income,AUR,1,2.50,EUR,0,yes\n'
            b'f,2024-02-04,fee,AUR,.25,,,0,no\n')
     review.click(); settle(page)
+    for label, value in [('Paid for purchases', '€35.00'), ('Earned in rewards', '≈ €2.50')]:
+        metric = page.get_by_test_id('stMetric').filter(has_text=label)
+        playwright.expect(metric.get_by_test_id('stMetricValue')).to_have_text(value)
+    basis = page.get_by_text('Remaining cost basis (EUR)', exact=True)
+    playwright.expect(basis).not_to_be_visible()
+    page.get_by_text('Cost basis details', exact=True).click(); settle(page)
+    playwright.expect(page.get_by_text('Cost basis removed by asset fees · -€2.00', exact=True)).to_be_visible()
     for label, values in [
-        ('Cash paid for purchases (incl. fees)', ['35.00']),
-        ('Reward income received in units', ['≈ 2.50']),
-        ('Cost basis removed by asset fees', ['-2.00']),
         ('Remaining cost basis (EUR)', ['80.00', '115.50', '35.50']),
         ('Average cost basis per unit (EUR)', ['8.00', '8.40', '0.40']),
     ]:

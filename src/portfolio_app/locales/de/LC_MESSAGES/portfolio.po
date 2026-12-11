@@ -12536,3 +12536,27 @@ msgstr "Änderung"
 
 msgid "{value:.2f}"
 msgstr "{value:.2f}"
+
+msgid "Paid for purchases"
+msgstr "Für Käufe gezahlt"
+
+msgid "Earned in rewards"
+msgstr "Erhaltene Rewards"
+
+msgid "Includes purchase fees paid in cash. Corrections show the difference."
+msgstr "Enthält in Geld gezahlte Kaufgebühren. Bei Korrekturen erscheint die Differenz."
+
+msgid "Value of the units received as income."
+msgstr "Wert der als Ertrag erhaltenen Einheiten."
+
+msgid "Units after import · {units}"
+msgstr "Einheiten nach dem Import · {units}"
+
+msgid "Cost basis details"
+msgstr "Details zu den Anschaffungskosten"
+
+msgid "Cost basis removed by asset fees · {value}"
+msgstr "Durch Gebühren in Einheiten abgegangene Anschaffungskosten · {value}"
+
+msgid "Remaining cost basis unknown"
+msgstr "Verbleibende Anschaffungskosten unbekannt"

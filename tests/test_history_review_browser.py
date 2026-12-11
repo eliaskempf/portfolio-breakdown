@@ -61,11 +61,10 @@ def test_delayed_accept_click_cannot_accept_an_unseen_holding(import_page):
     assert not path.exists(), 'Acceptance must not publish holdings'
     reviewed = {first}
     apply = page.get_by_role('button', name='Apply reviewed holdings', exact=True)
-    shares = page.get_by_role('row').filter(has=page.get_by_text('Shares', exact=True)).get_by_role('cell').nth(2)
     for count in range(2, 7):
         shown = holding.input_value()
         assert shown not in reviewed, 'A single click should advance to an unreviewed holding'
-        playwright.expect(shares).to_have_text(str(quantities_by_label[shown]))
+        playwright.expect(page.get_by_text(f'Units after import · {quantities_by_label[shown]}', exact=True)).to_be_visible()
         playwright.expect(apply).to_be_disabled()
         accept.click(); settle(page)
         reviewed.add(shown)
@@ -75,7 +74,7 @@ def test_delayed_accept_click_cannot_accept_an_unseen_holding(import_page):
     playwright.expect(apply).to_be_enabled()
     holding.click()
     page.get_by_role('option', name=first+' · Reviewed', exact=True).click(); settle(page)
-    playwright.expect(shares).to_have_text(str(quantities_by_label[first]))
+    playwright.expect(page.get_by_text(f'Units after import · {quantities_by_label[first]}', exact=True)).to_be_visible()
     playwright.expect(accept).to_have_count(0)
     apply.click()
     playwright.expect(page.get_by_text('Reviewed transactions applied.', exact=True)).to_be_visible()
