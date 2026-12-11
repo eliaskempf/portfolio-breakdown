@@ -12503,3 +12503,36 @@ msgstr "Gewinn/Verlust · {period} · Anklicken für die zeitgewichtete Rendite"
 
 msgid "Estimated TWR: uses supplied transaction estimates and the normal daily timing convention."
 msgstr "Geschätzte zeitgewichtete Rendite auf Basis der angegebenen Buchungsschätzwerte und der üblichen tagesbezogenen Zuordnung der Zahlungsströme."
+
+msgid "Remaining cost basis ({currency})"
+msgstr "Verbleibende Anschaffungskosten ({currency})"
+
+msgid "Average cost basis per unit ({currency})"
+msgstr "Durchschnittliche Anschaffungskosten je Einheit ({currency})"
+
+msgid "Cash paid for purchases (incl. fees)"
+msgstr "Für Käufe gezahlt (inkl. Gebühren)"
+
+msgid "Reward income received in units"
+msgstr "Erträge aus in Einheiten erhaltenen Rewards"
+
+msgid "Cost basis removed by asset fees"
+msgstr "Abgang von Anschaffungskosten durch Gebühren in Einheiten"
+
+msgid "Transaction changes in this import"
+msgstr "Änderungen durch diesen Import"
+
+msgid "Measure"
+msgstr "Kennzahl"
+
+msgid "Current portfolio"
+msgstr "Aktuelles Portfolio"
+
+msgid "From history"
+msgstr "Aus der Historie"
+
+msgid "Change"
+msgstr "Änderung"
+
+msgid "{value:.2f}"
+msgstr "{value:.2f}"

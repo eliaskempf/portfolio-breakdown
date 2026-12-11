@@ -87,19 +87,27 @@ def proposed_journal(journal, books):
     return replace(journal, version=max(5, journal.version), securities=tuple(merged.values()))
 
 
-def history_comparisons(journal, proposed, holdings, positions, *, target='EUR', historical=None):
+def history_comparisons(journal, proposed, holdings, positions, *, target='EUR', historical=None, include_activity=False):
     before = replay_securities(journal.securities)
     current = effective_holdings(holdings, journal.securities, security_state=before).set_index('position_id')
-    states = replay_securities(proposed.securities).positions
+    after = replay_securities(proposed.securities)
+    states = after.positions
+    activity = {}
+    if positions and include_activity:
+        from portfolio_app.ledger.review_activity import review_activity
+        activity = review_activity(journal, proposed, before, after, positions, target, historical)
     comparisons = []
     for identity in sorted(positions):
         if identity not in current.index or identity not in states:
             raise DataError('Every affected holding needs an explicit starting balance before applying.')
         row, state = current.loc[identity], states[identity]
         compared = reconcile_balances(row, before.positions.get(identity), state, target=target, historical=historical)
-        comparisons.append(dict(position_id=identity, name=row['name'], account=row['account'],
+        item = dict(position_id=identity, name=row['name'], account=row['account'],
             before_quantity=str(compared.recorded_quantity), after_quantity=str(compared.reconstructed_quantity),
-            before_cost=compared.recorded_cost, after_cost=compared.reconstructed_cost, currency=target))
+            before_cost=compared.recorded_cost, after_cost=compared.reconstructed_cost, currency=target)
+        if identity in activity:
+            item['activity'] = activity[identity]
+        comparisons.append(item)
     return tuple(comparisons)
 
 

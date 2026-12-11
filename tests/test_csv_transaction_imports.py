@@ -437,3 +437,36 @@ def test_repeated_reference_with_mixed_order_stays_ambiguous_on_reimport():
             prepare_import(journal, holdings(), rows, {})
     missing = read_csv((header + trade + '\n' + trade + '\n').replace('test-order,', ','))
     assert missing[0].identity != missing[1].identity
+
+
+def test_review_changes_exclude_saved_rows_and_use_net_corrected_purchase():
+    from portfolio_app.ledger.review_activity import ReviewAmount
+    first = scenario()[0]
+    active = activated([first]).journal
+    changed = normalize({**first.raw, 'fee_amount': '5'})
+    reward = row(8, 'reward', valuation_amount='6', valuation_currency='EUR')
+    result = prepare_import(active, holdings(), [changed, reward], MAPPING,
+                            selected_ids=[changed.identity, reward.identity], correction_ids=[changed.identity],
+                            include_activity=True)
+    assert result.comparisons[0]['activity'] == {'purchases': ReviewAmount(D(3)), 'rewards': ReviewAmount(D(6))}
+    result = prepare_import(active, holdings(), [first, reward], MAPPING,
+                            selected_ids=[first.identity, reward.identity], include_activity=True)
+    assert result.comparisons[0]['activity'] == {'rewards': ReviewAmount(D(6))}
+
+
+def test_review_fee_basis_belongs_to_payer_and_unknown_inputs_stay_unknown():
+    rows = scenario()[:2]
+    fee = normalize({**rows[1].raw, 'asset_id':'ORB', 'account_id':'Vault', 'fee_asset_id':'AUR',
+                     'fee_amount':'1', 'gross_amount':'30', 'currency':'USD'})
+    mapping = {**MAPPING, ('Vault','AUR'):'desk'}
+    purchase = normalize({**rows[0].raw, 'account_id':'Vault'})
+    reward = normalize({**fee.raw, 'event_id':'reward', 'event_type':'reward', 'gross_amount':'', 'currency':'',
+                        'fee_asset_id':'', 'fee_amount':'0', 'timestamp_utc':'2024-04-04T09:00:00Z'})
+    reviewed = prepare_import(Journal(), holdings(), [purchase, fee, reward], mapping,
+        starts_at_zero=True, allow_incomplete=True, selected_ids=[r.identity for r in (purchase, fee, reward)],
+        include_activity=True)
+    changes = {c['position_id']:c['activity'] for c in reviewed.comparisons}
+    assert changes['desk']['purchases'].amount == 102
+    assert changes['desk']['fee_basis'].amount == D('-10.2')
+    assert changes['orb']['purchases'].amount is None  # missing dated FX
+    assert changes['orb']['rewards'].amount is None

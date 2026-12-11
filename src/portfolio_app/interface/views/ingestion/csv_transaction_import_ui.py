@@ -330,7 +330,7 @@ def _review_import(directory, draft):
                 'order_overrides': st.session_state.get(review_key+'order', {})}
     def build(excluded):
         preview = prepare_import(journal, holdings, draft['rows'], draft['mapping'], target=target,
-            historical=ObservationFX(observations), **options(excluded))
+            historical=ObservationFX(observations), include_activity=True, **options(excluded))
         note = ''
         if draft['zero'] and preview.applied:
             names = holdings.set_index('position_id')['name']

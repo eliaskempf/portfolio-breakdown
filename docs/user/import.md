@@ -153,7 +153,12 @@ choose **Import options → Before the first transaction → Earlier holdings** 
 the CSV or the holding's History before applying.
 The ending reference is only a comparison; it never supplies a balancing opening.
 
-The comparison shows whether units and acquisition costs match current holdings.
+For each holding, the preview shows the change in units, remaining cost basis and
+average cost basis per unit. Cash paid for purchases includes cash purchase fees.
+In-kind rewards add their receipt value to cost basis with zero purchase cash.
+Fees paid in units remove the carrying cost of the units spent. Transaction changes
+reflect the reviewed selection, including the net effect of corrections. Sales,
+transfers and opening balances can also change the remaining basis.
 The final apply action accepts the displayed reconstruction; a matching balance
 does not itself prove completeness because missing movements can cancel out.
 Similar transactions are shown once as a group, with all entries retained by

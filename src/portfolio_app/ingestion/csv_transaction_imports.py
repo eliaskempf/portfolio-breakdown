@@ -94,7 +94,7 @@ def _previous_event(receipt, receipts, owners, primary):
 
 def prepare_import(journal, holdings, rows, mapping, *, cash_accounts=None, selected_ids=(),
                    starts_at_zero=False, allow_incomplete=False, correction_ids=(), keep_ids=(), reconsider_ids=(), accept_duplicates=False,
-                   target='EUR', historical=None, aggregate_accounts=(), excluded_ids=(), order_overrides=None):
+                   target='EUR', historical=None, aggregate_accounts=(), excluded_ids=(), order_overrides=None, include_activity=False):
     """Retain every row; only selected, explicitly interpretable rows become active.
 
     A correction replaces the whole economic event. Existing history outside the
@@ -387,7 +387,8 @@ def prepare_import(journal, holdings, rows, mapping, *, cash_accounts=None, sele
     from portfolio_app.ledger.history_commands import history_comparisons
     comparisons = [dict(c, before_cost=None if c['before_cost'] is None else str(c['before_cost']),
                         after_cost=None if c['after_cost'] is None else str(c['after_cost']))
-        for c in history_comparisons(journal, proposed, holdings, touched, target=target, historical=historical)]
+        for c in history_comparisons(journal, proposed, holdings, touched, target=target, historical=historical,
+                                     include_activity=include_activity)]
     before, after = replay(journal), replay(proposed)
     keys = set(before.cash) | set(after.cash) | set(before.unknown_cash) | set(after.unknown_cash)
     cash_changes = []

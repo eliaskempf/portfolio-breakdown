@@ -661,3 +661,31 @@ def test_partial_fills_share_one_optional_group_and_apply_together(import_page):
     open_transactions(page, 'Aur')
     assert len(journal.transaction_imports) == 4
     assert next(iter(replay_securities(journal.securities).positions.values())).quantity == 0
+
+
+def test_purchase_cash_reward_income_and_remaining_basis_in_review(import_page):
+    page, path = import_page
+    header = b'reference,date,type,asset,quantity,amount,currency,fee,estimated\n'
+    upload(page, header + b'start,2024-01-02,buy,AUR,10,80,EUR,0,no\n')
+    review = page.get_by_role('button', name='Review against portfolio', exact=True)
+    apply = page.get_by_role('button', name='Apply history', exact=True)
+    review.click(); settle(page)
+    apply.click(); settle(page)
+
+    upload(page, header + b'b,2024-02-02,buy,AUR,3,33,EUR,2,no\n'
+           b'r,2024-02-03,income,AUR,1,2.50,EUR,0,yes\n'
+           b'f,2024-02-04,fee,AUR,.25,,,0,no\n')
+    review.click(); settle(page)
+    for label, values in [
+        ('Cash paid for purchases (incl. fees)', ['35.00']),
+        ('Reward income received in units', ['≈ 2.50']),
+        ('Cost basis removed by asset fees', ['-2.00']),
+        ('Remaining cost basis (EUR)', ['80.00', '115.50', '35.50']),
+        ('Average cost basis per unit (EUR)', ['8.00', '8.40', '0.40']),
+    ]:
+        row = page.get_by_role('row').filter(has=page.get_by_text(label, exact=True))
+        playwright.expect(row.get_by_role('cell')).to_have_text([label, *values])
+    apply.click(); settle(page)
+    journal, _ = load_journal(path.parent)
+    assert len(journal.transaction_imports) == 4
+    assert not page.get_by_test_id('stException').count()

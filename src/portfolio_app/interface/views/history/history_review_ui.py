@@ -117,12 +117,38 @@ def _balances(preview, key, *, review_step='', reviewed=()):
     old, new = Decimal(item['before_quantity']), Decimal(item['after_quantity'])
     before = None if item['before_cost'] is None else Decimal(str(item['before_cost']))
     after = None if item['after_cost'] is None else Decimal(str(item['after_cost']))
-    st.table(pd.DataFrame([
-        {'Measure':'Shares', 'Current portfolio':number(old) if known else '—', 'From history':number(new)},
-        {'Measure':'Acquisition cost ('+item['currency']+')', 'Current portfolio':_money(before) if known else '—', 'From history':_money(after)},
-        {'Measure':'Average buy-in ('+item['currency']+')', 'Current portfolio':_money(before/old if before is not None and old else None) if known else '—',
-         'From history':_money(after/new if after is not None and new else None)},
-    ]), hide_index=True, border='horizontal')
+    def amount(value):
+        return tr('Unknown') if value is None else format_message('{value:.2f}', value=value)
+
+    currency = item['currency']
+    rows = []
+    for label, left, right, formatter in (
+        (tr('Shares'), old, new, number),
+        (format_message('Remaining cost basis ({currency})', currency=currency), before, after, amount),
+        (format_message('Average cost basis per unit ({currency})', currency=currency),
+         before / old if before is not None and old else None, after / new if after is not None and new else None, amount),
+    ):
+        delta = right - left if right is not None and left is not None else None
+        rows.append({tr('Measure'): label, tr('Current portfolio'): formatter(left) if known else '—',
+                     tr('From history'): formatter(right), tr('Change'): formatter(delta) if known else '—'})
+    st.table(pd.DataFrame(rows), hide_index=True, border='horizontal')
+
+    if activity := item.get('activity'):
+        from portfolio_app.ledger.review_activity import ReviewAmount
+        effects = []
+        for field, label in [('purchases', tr('Cash paid for purchases (incl. fees)')),
+                             ('rewards', tr('Reward income received in units')),
+                             ('fee_basis', tr('Cost basis removed by asset fees'))]:
+            if field == 'fee_basis' and field not in activity:
+                continue
+            result = activity.get(field, ReviewAmount())
+            value = amount(result.amount)
+            if result.amount is not None and 0 < abs(result.amount) < Decimal('0.005'):
+                value = ('−' if result.amount < 0 else '') + '<' + amount(Decimal('0.01'))
+            if result.estimated and result.amount is not None:
+                value = '≈ ' + value
+            effects.append({tr('Transaction changes in this import'): label, currency: value})
+        st.table(pd.DataFrame(effects), hide_index=True, border='horizontal')
     status = comparison_status(item)
     if not known:
         st.caption(tr('New holding · no reference balance'))
@@ -134,7 +160,7 @@ def _balances(preview, key, *, review_step='', reviewed=()):
         st.caption(status)
     if len(items) > 1:
         with st.expander(tr('All affected holdings')):
-            table = pd.DataFrame(preview.comparisons)
+            table = pd.DataFrame(preview.comparisons).drop(columns=['activity'], errors='ignore')
             table['Comparison'] = [comparison_status(c) if c['position_id'] in preview.known_positions else 'New holding' for c in preview.comparisons]
             table['before_quantity'] = [number(c['before_quantity']) if c['position_id'] in preview.known_positions else '—' for c in preview.comparisons]
             table['before_cost'] = [money(c['before_cost']) if c['position_id'] in preview.known_positions else '—' for c in preview.comparisons]
