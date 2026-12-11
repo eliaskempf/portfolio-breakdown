@@ -55,6 +55,9 @@ Read the project specification / implementation handoff before making substantia
 
 Do not duplicate those requirements here.
 
+For release preparation and fixes found during validation, follow the
+[focused repair procedure](docs/release-plan.md#test-a-repair-before-pushing).
+
 ## Interface design
 
 Read and follow the [interface design principles](docs/user/development.md#interface-design)
