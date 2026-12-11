@@ -11,6 +11,14 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def pytest_runtest_logreport(report):
+    if report.failed:
+        crash = getattr(report.longrepr, 'reprcrash', None)
+        message = crash.message if crash else str(report.longrepr)
+        print('\nFocused failure ' + json.dumps(dict(
+            test=report.nodeid, phase=report.when, assertion=message)), flush=True)
+
+
 def selections(requested, canonical):
     if not requested or len(requested) != len(set(requested)):
         raise ValueError('Select distinct collected tests or test files')
@@ -30,6 +38,7 @@ def selections(requested, canonical):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--nodeid', action='append')
+    parser.add_argument('--live-failures', action='store_true', help='Report failed assertions and finish selected sibling tests')
     parser.add_argument('--repeat', type=int, default=1)
     parser.add_argument('--cpu-rate', type=int, choices=[1, 4], default=1)
     parser.add_argument('--suite', choices=['tests', 'source-smoke', 'native-startup', 'native-interaction', 'packaged-browser', 'installer', 'installer-upgrade'], default='tests')
@@ -44,6 +53,8 @@ def main():
     if not 1 <= args.repeat <= 10:
         parser.error('Repetitions must be between 1 and 10')
     packaged = args.suite not in ('tests', 'source-smoke')
+    if args.live_failures and args.suite != 'tests':
+        parser.error('Live failures require the tests suite')
     if args.build_artifact and (not packaged or args.artifact_run):
         parser.error('Build only for packaged checks without a saved artifact run')
     if bool(args.artifact_run) != bool(args.artifact_name):
@@ -98,7 +109,8 @@ def main():
             evidence = args.output/str(attempt)
             evidence.mkdir()
             if args.suite == 'tests':
-                command = [sys.executable, '-m', 'pytest', '-x', '-v', '--durations=10',
+                options = ['-p', 'tools.run_diagnostics'] if args.live_failures else ['-x']
+                command = [sys.executable, '-u', '-m', 'pytest', *options, '-v', '--durations=10',
                            '--junitxml='+str(evidence/'tests.xml'), *selected]
             elif args.suite == 'source-smoke':
                 command = [sys.executable, str(ROOT/'tools/package_smoke.py'), '--evidence', str(evidence/'source-smoke')]
@@ -107,13 +119,23 @@ def main():
                            '--stage', args.suite, '--evidence', str(evidence)]
             started = time.monotonic()
             with (evidence/'check.log').open('w', encoding='utf-8') as log:
-                result = subprocess.run(command, cwd=ROOT, env=dict(env, PORTFOLIO_BROWSER_EVIDENCE=str(evidence/'browser')),
-                                        stdout=log, stderr=subprocess.STDOUT)
-            report['attempts'].append(dict(number=attempt, command=command, exit_code=result.returncode,
+                check_env = dict(env, PORTFOLIO_BROWSER_EVIDENCE=str(evidence/'browser'))
+                if args.live_failures:
+                    with subprocess.Popen(command, cwd=ROOT, env=check_env, stdout=subprocess.PIPE,
+                                          stderr=subprocess.STDOUT, text=True, errors='replace') as process:
+                        for line in process.stdout:
+                            log.write(line)
+                            if line.startswith('Focused failure '):
+                                print(line.rstrip(), flush=True)
+                        exit_code = process.wait()
+                else:
+                    exit_code = subprocess.run(command, cwd=ROOT, env=check_env,
+                                               stdout=log, stderr=subprocess.STDOUT).returncode
+            report['attempts'].append(dict(number=attempt, command=command, exit_code=exit_code,
                                            seconds=time.monotonic()-started, evidence=str(evidence)))
             print(json.dumps(report['attempts'][-1]), flush=True)
-            if result.returncode:
-                return result.returncode
+            if exit_code:
+                return exit_code
         return 0
     except Exception as exc:
         report['error'] = str(exc)
