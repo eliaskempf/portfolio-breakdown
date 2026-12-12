@@ -23,6 +23,9 @@ thead .number{font-weight:500;font-size:.88em}
 .inclusion label{display:inline-grid;place-items:center;min-height:28px;min-width:40px;cursor:pointer}
 .inclusion input{appearance:auto;width:17px;height:17px;margin:0;padding:0;accent-color:var(--st-primary-color)}
 tbody tr:last-child th{border-bottom:0}
+.cost-note{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:help;
+  text-decoration:underline dotted;text-underline-offset:.2em}
+.note:not(:empty){display:block;padding:.4rem .8rem;font-size:.88em}
 """
 JS = """
 export default function({parentElement, data, setStateValue}) {
@@ -35,6 +38,13 @@ export default function({parentElement, data, setStateValue}) {
     input.checked = !data.skipped.includes(input.value);
     if (input.value === focused) input.focus({preventScroll:true});
   });
+  root.onclick = event => {
+    const button = event.target.closest('.cost-note');
+    if (button) {
+      const note = root.querySelector('.note');
+      note.textContent = note.textContent === button.title ? '' : button.title;
+    }
+  };
   root.onchange = () => {
     const skipped = Array.from(root.querySelectorAll('input:not(:checked)'), input => input.value);
     setStateValue('skipped', skipped);
@@ -60,9 +70,9 @@ def _quantities(item):
     return rounded
 
 
-def purchase_balances(available, preview, known_positions, skipped, key):
+def purchase_balances(available, preview, known_positions, skipped, key, *, selectable=True):
     from portfolio_app.ingestion.transaction_csv import digest
-    multiple = len(available) > 1
+    multiple = selectable and len(available) > 1
     changes = {item['position_id']: item for item in preview.comparisons} if preview else {}
     metrics = [
         (tr('Quantity'), tr('All units held, including rewards.')),
@@ -92,32 +102,25 @@ def purchase_balances(available, preview, known_positions, skipped, key):
             columns = [(before, '—') for before, _ in columns]
         cells = []
         for index, (before, after) in enumerate(columns):
-            exact_before = item['before_quantity'] if index == 0 and known else ''
-            exact_after = item['after_quantity'] if index == 0 else ''
-            cells.append(f'<td class="number before" title="{escape(exact_before)}">{escape(before) if known else "—"}</td>'
-                         f'<td class="number" title="{escape(exact_after)}">{escape(after)}</td>')
+            for side, value, purchases in [('before', before, previous), ('after', after, following)]:
+                exact = item[side+'_quantity'] if index == 0 else ''
+                shown = known if side == 'before' else value != '—'
+                content = escape(value) if shown else '—'
+                if shown and index and purchases.estimated:
+                    dates = ', '.join(sorted(purchases.estimate_dates))
+                    detail = (format_message('Estimated transaction value on {date}.', date=dates)
+                              if dates else tr('Includes an estimated transaction value.'))
+                    content = f'<button type="button" class="cost-note" title="{escape(detail)}">{content}</button>'
+                cells.append(f'<td class="number {side}" title="{escape(exact) if shown else ""}">{content}</td>')
         name = holding_label(item)
-        note = ''
-        before_estimated = known and previous.estimated
-        if before_estimated or following.estimated:
-            if before_estimated and following.estimated:
-                detail = tr('Both cost comparisons include an estimated purchase value.')
-            elif before_estimated:
-                detail = tr('The cost figures before import include an estimated purchase value.')
-            else:
-                detail = tr('The cost figures after import include an estimated purchase value.')
-            dates = set(previous.estimate_dates if known else ()) | set(following.estimate_dates)
-            if len(dates) == 1:
-                detail += ' ' + format_message('Estimated transaction value on {date}.', date=next(iter(dates)))
-            note = f'<span class="secondary" title="{escape(detail)}">{escape(tr("Estimated cost"))}</span>'
         if multiple:
             label = format_message('Include {name}', name=name)
             cells.append(f'<td class="inclusion"><label><input type="checkbox" aria-label="{escape(label)}" '
                          f'value="{escape(item["position_id"])}" /></label></td>')
-        rows.append(f'<tr><th scope="row">{escape(name)}{note}</th>{"".join(cells)}</tr>')
-    table = (f'<table aria-label="{escape(tr("Before import → After import"))}"><thead>'
+        rows.append(f'<tr><th scope="row">{escape(name)}</th>{"".join(cells)}</tr>')
+    table = (f'<div><table aria-label="{escape(tr("Before import → After import"))}"><thead>'
              f'<tr><th scope="col" rowspan="2">{escape(tr("Holding"))}</th>{headings}{inclusion}</tr>'
-             f'<tr>{subheads}</tr></thead><tbody>{"".join(rows)}</tbody></table>')
+             f'<tr>{subheads}</tr></thead><tbody>{"".join(rows)}</tbody></table><output class="note" aria-live="polite"></output></div>')
     component = st.components.v2.component('purchase_review_table', html='<div class="scroll"></div>', css=CSS, js=JS)
     component(key=key, data={'table': table, 'revision': digest([table, sorted(skipped)]), 'skipped': sorted(skipped)},
               default={'skipped': []}, on_skipped_change=lambda: None)

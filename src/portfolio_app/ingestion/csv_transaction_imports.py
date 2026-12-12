@@ -365,6 +365,20 @@ def prepare_import(journal, holdings, rows, mapping, *, cash_accounts=None, sele
         raise DataError('Map valid transactions before excluding them from history.')
     # Start boundaries for destination-only histories too. An explicit confirmation
     # is necessary even when the current summary happens to contain zero units.
+    # Zero was confirmed for the whole file. A partial import must leave room
+    # for earlier deferred movements, including the other side of a swap.
+    deferred_first, deferred_openings = {}, set()
+    if deferred and starts_at_zero:
+        for row in interpreted:
+            if identities[id(row)] not in deferred or row.issues:
+                continue
+            for pair in row.pairs:
+                pos = mapping.get(pair)
+                if pos in touched:
+                    if row.facts['event_type'] in ('opening', 'checkpoint'):
+                        deferred_openings.add(pos)
+                    else:
+                        deferred_first[pos] = min(row.date, deferred_first.get(pos, row.date))
     all_events = [(b, e) for b in books.values() for e in selected_events(b)]
     for pos in touched:
         book = books[pos]
@@ -376,6 +390,9 @@ def prepare_import(journal, holdings, rows, mapping, *, cash_accounts=None, sele
         if not openings:
             if not starts_at_zero:
                 raise DataError('Confirm zero holdings before the first transaction, or supply opening inventory in History.')
+            if pos in deferred_openings:
+                raise DataError('Include the starting balance for this holding before applying its transactions.')
+            earliest = min(earliest, deferred_first.get(pos, earliest))
             boundary = (datetime.fromisoformat(earliest).date()-timedelta(days=1)).isoformat()
             opening = SecurityEvent('import-zero:'+digest((pos, boundary)), 'opening', boundary,
                                     source='confirmed_zero_start')

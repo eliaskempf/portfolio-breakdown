@@ -134,7 +134,7 @@ def test_reloading_changed_portfolio_requires_fresh_source_choice(tmp_path):
     button(app, 'Reload transaction review').click().run()
     assert not app.exception
     assert next(w for w in app.radio if w.label == 'Source decision').value is None
-    assert button(app, 'Save evidence only').disabled
+    assert button(app, 'Save upload for later').disabled
     assert load_journal(tmp_path)[0].kept_imports == baseline.kept_imports == ()
 
 
@@ -162,7 +162,7 @@ def test_matching_holdings_preview_then_confirm_without_blanket_checkboxes(tmp_p
 
 def test_earlier_holdings_require_explicit_starting_inventory(tmp_path):
     app = launch(tmp_path, b'reference,date,type,asset,quantity,amount,currency\nb,2024-01-02,buy,BTC,2,100,EUR\n')
-    next(s for s in app.selectbox if s.label == 'Before the first transaction').set_value('Earlier holdings').run()
+    next(s for s in app.radio if s.label.startswith('Starting balance ·')).set_value('Earlier holdings').run()
     assert not app.exception
     assert not any(b.label.startswith('Apply') for b in app.button)
     assert any('Record the earlier starting balance' in message.value for message in app.caption)
@@ -225,7 +225,7 @@ def test_asset_filter_includes_received_leg_without_excluding_other_transactions
         b'b,2024-01-01,buy,AUR,10,100,EUR,,\nx,2024-01-02,exchange,AUR,2,25,EUR,ORB,4\n')
     next(s for s in app.selectbox if s.label == 'Show transactions for').set_value('ORB').run()
     assert not app.exception
-    assert app.dataframe[0].value.Transaction.tolist() == ['Exchange']
+    assert app.dataframe[0].value.Type.tolist() == ['Exchange']
     button(app, 'Review against portfolio').click().run()
     assert not app.exception
     assert len(purchase_cells(app)) == 6
@@ -458,12 +458,14 @@ def test_save_only_keep_decisions_with_other_rows_deselected(tmp_path):
     app = launch(tmp_path, incoming.encode())
     next(w for w in app.radio if w.label == 'Source decision').set_value('Keep current').run()
     assert any(c.value == 'Keep on save · 1' for c in app.caption)
-    next(w for w in app.multiselect if w.label == 'Included transactions').set_value([]).run()
+    button(app, 'Review against portfolio').click().run()
+    draft = app.session_state['import_tx_review']
+    draft['skipped_transactions'] = {r.identity for r in draft['rows'] if r.key[1] == 'b'}
+    app.run()
     button(app, 'Save decisions').click().run()
     journal, _ = load_journal(tmp_path)
     assert not app.exception and journal.transaction_imports == saved.transaction_imports
     assert len(journal.kept_imports) == 1 and journal.securities == saved.securities
-    assert any(c.value == 'Kept current · 1' for c in app.caption)
     assert not (tmp_path/'holdings.csv').exists()
 
 
@@ -472,5 +474,23 @@ def test_versioned_csv_review_displays_the_supplied_event_reference(tmp_path):
                b'1,Sample depot,TICKET-8,2024-01-03T10:00:00Z,buy,Demo,TEST,4,50,GBP,0\n')
     app = launch(tmp_path, content)
     assert not app.exception
-    preview = next(table.value for table in app.dataframe if 'CSV reference' in table.value.columns)
-    assert preview['CSV reference'].tolist() == ['TICKET-8']
+    assert list(app.dataframe[0].value.columns) == ['Date', 'Asset', 'Type', 'Quantity', 'Value', 'Fee']
+    assert 'TICKET-8' not in app.dataframe[0].value.to_string()
+    def details(content):
+        from portfolio_app.ingestion.transaction_csv import read_csv
+        from portfolio_app.interface.views.ingestion.transaction_review_ui import _source_detail
+        _source_detail(read_csv(content)[0])
+    detail = AppTest.from_function(details, args=(content,)).run()
+    assert detail.code[0].value == 'TICKET-8'
+
+
+def test_upload_table_distinguishes_small_unknown_and_zero_fees(tmp_path):
+    content = (b'reference,date,type,asset,quantity,amount,currency,fee,fee_currency\n'
+               b'a,2024-01-02,buy,AUR,1,7.123456,EUR,0.0009,EUR\n'
+               b'b,2024-01-03,buy,AUR,1,8,EUR,,EUR\n'
+               b'c,2024-01-04,buy,AUR,1,9,EUR,0,EUR\n')
+    app = launch(tmp_path, content)
+    assert not app.exception
+    values = app.dataframe[0].value
+    assert values.Fee.tolist() == ['< €0.01', 'Unknown', '€0.00']
+    assert values.Value.tolist() == ['€7.12', '€8.00', '€9.00']

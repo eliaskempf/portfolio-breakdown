@@ -167,7 +167,7 @@ def _cash_balances(preview):
 
 
 def render_history_review(build_preview, *, key, apply, keep, removal=False, keep_label='Keep portfolio unchanged',
-                          decisions_pending=False, skipped_holdings=None):
+                          decisions_pending=False, skipped_holdings=None, deferred_transactions=()):
     """Build from unchanged evidence, then recompute exclusions before final acceptance."""
     try:
         preview = build_preview(set())
@@ -186,13 +186,13 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, kee
         st.button(keep_label, key=key+'keep', on_click=keep)
         return None
     # A click from a previous selection must not submit a different reconstruction.
-    selection = digest([sorted(excluded), st.session_state.get(key+'order', {}), sorted(skipped_holdings or ())])[:16]
+    selection = digest([sorted(excluded), st.session_state.get(key+'order', {}), sorted(skipped_holdings or ()), sorted(deferred_transactions)])[:16]
     if not preview.comparisons:
         st.caption(tr('No new transactions selected'))
         if preview.excluded:
             if st.button(tr('Save exclusions'), key=key+'exclude_'+selection, type='primary'):
                 apply(excluded)
-        elif skipped_holdings and not decisions_pending:
+        elif (skipped_holdings or deferred_transactions) and not decisions_pending:
             st.button(tr('Apply import'), key=key+'empty_'+selection, disabled=True)
         elif decisions_pending and st.button(tr('Save decisions'), key=key+'decisions_'+selection, type='primary'):
             apply(excluded)

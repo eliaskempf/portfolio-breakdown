@@ -140,7 +140,10 @@ order**. Original timestamps remain retained; PDF statement times without a
 timezone are never treated as UTC. Already applied history keeps its accepted
 order until an explicit review changes it.
 
-Use **Save evidence only** to retain the upload without changing active balances.
+Below the asset mapping, choose **Review against portfolio** to preview the changes.
+**Save upload for later** keeps the entire upload as evidence without applying it.
+Filtering the transaction list only changes the rows shown. Select a row to see
+its original reference, exact amounts and valuation details.
 Mapped transactions appear in the usual Transactions view. Saved imports for new
 positions can be reopened from the import screen. **Review against portfolio**
 opens the same reconciliation screen used for manual and PDF transaction history.
@@ -149,7 +152,7 @@ the apply action saves the reviewed holdings and history together.
 For assets without a recorded starting balance, it previews zero holdings before
 the first movement and states that assumption beside the apply actions. Applying
 confirms that starting point. If the export begins after you already held assets,
-choose **Import options → Before the first transaction → Earlier holdings** and supply an opening balance in
+choose **Earlier holdings** under the named starting balance and supply an opening balance in
 the CSV or the holding's History before applying.
 The ending reference is only a comparison; it never supplies a balancing opening.
 
@@ -185,9 +188,10 @@ holdings in a single save. For a multi-holding CSV, every affected holding start
 checked. Clear **Include** to defer its transactions, then choose **Apply import**.
 The After columns reflect that selection. A swap, transfer, asset fee or linked
 source group is deferred in full if any holding it affects is unchecked.
-Reupload the original file to import the deferred activity later.
-Estimates stay labelled, and missing prices or amounts still limit their dependent
-metrics. Application replaces the managed balance; it does not add the same
+Open **Choose transactions** to defer individual entries. Linked source rows share
+one checkbox. Reupload the original file to import deferred activity later.
+Select an underlined cost figure to see the date of an estimated transaction.
+Missing prices or amounts still limit their dependent metrics. Application replaces the managed balance; it does not add the same
 trades to the existing snapshot again.
 
 The **CSV reference** in the upload review and saved imports comes from your file.

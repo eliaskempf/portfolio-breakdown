@@ -12605,3 +12605,39 @@ msgstr "Zurückgestellte Transaktionen mit einer abgewählten Position: {count}"
 
 msgid "Transactions to import: {count}"
 msgstr "Zu importierende Transaktionen: {count}"
+
+msgid "Includes an estimated transaction value."
+msgstr "Enthält einen geschätzten Transaktionswert."
+
+msgid "Discard"
+msgstr "Verwerfen"
+
+msgid "Starting balance · {names}"
+msgstr "Anfangsbestand · {names}"
+
+msgid "Save upload for later"
+msgstr "Datei für später speichern"
+
+msgid "Save the entire upload. Holdings change only when you apply an import."
+msgstr "Speichert die gesamte Datei. Bestände ändern sich erst beim Übernehmen eines Imports."
+
+msgid "Choose transactions"
+msgstr "Transaktionen auswählen"
+
+msgid "CSV reference"
+msgstr "CSV-Referenz"
+
+msgid "{count} ready"
+msgstr "{count} bereit"
+
+msgid "Select a row for its CSV reference and exact amounts."
+msgstr "Zeile auswählen, um die CSV-Referenz und die genauen Beträge zu sehen."
+
+msgid "{value} · estimated"
+msgstr "{value} · geschätzt"
+
+msgid "Source value"
+msgstr "Quellwert"
+
+msgid "Superseded"
+msgstr "Ersetzt"

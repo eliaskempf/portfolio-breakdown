@@ -253,13 +253,13 @@ def test_changed_sources_show_fields_and_require_individual_decisions(import_pag
     page.locator('input[type=file]').set_input_files({'name': 'invented-invalid-correction.csv', 'mimeType': 'text/csv',
         'buffer': pending.encode()})
     settle(page)
-    playwright.expect(page.get_by_role('button', name='Save evidence only', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_role('button', name='Save upload for later', exact=True)).to_be_visible()
     assert not page.get_by_test_id('stException').count()
     for index in range(2):
         radio = open_correction(page, index)
         page.get_by_text('Use correction', exact=True).nth(index).click(); settle(page)
         playwright.expect(radio).to_be_checked()
-    page.get_by_role('button', name='Save evidence only', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Save upload for later', exact=True).click(); settle(page)
     assert len(load_journal(path.parent)[0].transaction_imports) == 4
     page.locator('input[type=file]').set_input_files({'name': 'invented-corrections.csv', 'mimeType': 'text/csv', 'buffer': incoming.encode()})
     settle(page)
@@ -316,7 +316,7 @@ def test_keep_current_cancel_and_reimport(import_page):
     page.get_by_text('Keep current', exact=True).click(); settle(page)
     save = page.get_by_role('button', name='Save decisions', exact=True)
     playwright.expect(save).to_be_enabled()
-    page.get_by_role('button', name='Discard review', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Discard', exact=True).click(); settle(page)
     assert not load_journal(path.parent)[0].kept_imports and not path.exists()
     send('unknown')
     open_correction(page, 0)
@@ -368,7 +368,7 @@ def test_saved_keep_can_be_reconsidered_after_removal_without_reupload(import_pa
     playwright.expect(page.get_by_text('Use correction restores your removed transaction.', exact=True)).to_be_visible()
     page.get_by_text('Use correction', exact=True).click(); settle(page)
     playwright.expect(radio).to_be_checked()
-    playwright.expect(page.get_by_role('button', name='Save evidence only')).to_have_count(0)
+    playwright.expect(page.get_by_role('button', name='Save upload for later')).to_have_count(0)
     review = page.get_by_role('button', name='Review against portfolio', exact=True)
     review.click(); settle(page)
     page.get_by_role('button', name='Back to import', exact=True).click(); settle(page)
@@ -395,7 +395,7 @@ def test_simple_upload_apply_edit_and_remove_in_normal_transactions(import_page)
     asset_filter.click()
     page.get_by_role('option', name='ORB', exact=True).click(); settle(page)
     assert not path.exists()
-    page.get_by_role('button', name='Save evidence only', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Save upload for later', exact=True).click(); settle(page)
     assert len(load_journal(path.parent)[0].transaction_imports) == 2
     assert not path.exists()
     page.get_by_role('tab', name='Overview', exact=True).click(); settle(page)
@@ -623,15 +623,15 @@ def test_discard_exists_only_for_a_review_and_stays_in_import(import_page):
     page, path = import_page
     page.get_by_role('button', name='Import', exact=True).click(); settle(page)
     assert not page.get_by_role('button', name='Cancel transaction import', exact=True).count()
-    assert not page.get_by_role('button', name='Discard review', exact=True).count()
+    assert not page.get_by_role('button', name='Discard', exact=True).count()
     page.locator('input[type=file]').set_input_files({'name':'invented.csv', 'mimeType':'text/csv',
         'buffer': b'reference,date,type,asset,quantity,amount,currency\nb,2024-01-02,buy,BTC,1,100,EUR\n'})
     settle(page)
-    page.get_by_role('button', name='Discard review', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Discard', exact=True).click(); settle(page)
     playwright.expect(page.get_by_role('heading', name='Import', exact=True)).to_be_visible()
     playwright.expect(page.get_by_role('radio', name='Transaction CSV', exact=True)).to_be_checked()
     playwright.expect(page.get_by_role('button', name='Download CSV template', exact=True)).to_be_visible()
-    assert not page.get_by_role('button', name='Discard review', exact=True).count()
+    assert not page.get_by_role('button', name='Discard', exact=True).count()
     assert not path.exists()
 
 
