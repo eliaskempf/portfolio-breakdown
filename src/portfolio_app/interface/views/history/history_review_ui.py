@@ -165,44 +165,6 @@ def _cash_balances(preview):
             'Current balance':_money(c['before']), 'After applying':_money(c['after'])} for c in preview.cash]), hide_index=True, border='horizontal')
 
 
-def _purchase_balances(preview):
-    from html import escape
-    from portfolio_app.ingestion.transaction_matching import holding_label
-    from portfolio_app.interface.shared.money import format_money
-    from portfolio_app.portfolio.position_entry import compact_decimal
-
-    def money(summary, value, currency):
-        if value is None:
-            return '—' if not summary.units and not summary.partial else tr('Unknown')
-        text = format_money(value, currency)
-        if 0 < value < Decimal('0.005'):
-            text = '<' + format_money(Decimal('0.01'), currency)
-        if summary.estimated:
-            text = '≈ ' + text
-        return format_message('{value} (partial)', value=text) if summary.partial else text
-
-    headers = [
-        (tr('Holding'), ''),
-        (tr('Quantity'), tr('All units held, including rewards.')),
-        (tr('Total cost'), tr('Cost of purchased units still held, including units bought with another asset.')),
-        (tr('Avg. buy-in'), tr('Total cost divided by the purchased units still held.')),
-    ]
-    headings = ''.join(f'<th scope="col" title="{escape(tip)}">{escape(label)}</th>' for label, tip in headers)
-    rows = []
-    for item in preview.comparisons:
-        known = item['position_id'] in preview.known_positions
-        previous, following = item['before_purchases'], item['after_purchases']
-        currency = item['currency']
-        amounts = [(compact_decimal(item['before_quantity']), compact_decimal(item['after_quantity'])),
-                   (money(previous, previous.paid, currency), money(following, following.paid, currency)),
-                   (money(previous, previous.average, currency), money(following, following.average, currency))]
-        cells = ''.join(f'<td>{escape(before) if known else "—"} → {escape(after)}</td>' for before, after in amounts)
-        rows.append(f'<tr><th scope="row">{escape(holding_label(item))}</th>{cells}</tr>')
-    caption = escape(tr('Before import → After import'))
-    st.html(f'<div style="overflow-x:auto"><table style="width:100%"><caption style="text-align:left">'
-            f'{caption}</caption><thead><tr>{headings}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>')
-
-
 def render_history_review(build_preview, *, key, apply, keep, removal=False, keep_label='Keep portfolio unchanged',
                           decisions_pending=False):
     """Build from unchanged evidence, then recompute exclusions before final acceptance."""
@@ -247,9 +209,12 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, kee
             st.session_state[state_key] = state
         choices = state['choices']
         review_step = digest([signature, sorted(choices)])[:16]
+    approved = True
     with balances:
         if purchase_review:
-            _purchase_balances(preview)
+            from portfolio_app.interface.views.history.purchase_review_table import purchase_balances
+            table_key = key + 'purchases_' + digest([str(preview.comparisons), selection])[:16]
+            approved = purchase_balances(preview, table_key)
         else:
             position = _balances(preview, key, review_step=review_step, reviewed=choices)
         _cash_balances(preview)
@@ -304,8 +269,9 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, kee
             if st.button(tr('Remove transactions'), key=key+'save_'+selection, disabled=blocked):
                 apply(excluded)
         else:
-            if st.button(tr('Apply history'), key=key+'save_'+selection, disabled=blocked, type='primary',
-                         help=tr('Apply the displayed balances and retain selected similar entries.')):
+            apply_label = tr('Apply reviewed holdings') if purchase_review and len(preview.comparisons) > 1 else tr('Apply history')
+            if st.button(apply_label, key=key+'save_'+selection, disabled=blocked or not approved, type='primary',
+                         help=tr('Apply the displayed balances and retain selected similar entries.')) and approved and not blocked:
                 apply(excluded)
             st.button(keep_label, key=key+'keep', on_click=keep)
     return preview

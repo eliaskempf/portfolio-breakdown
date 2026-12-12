@@ -23,9 +23,13 @@ def button(app, label):
 
 
 def purchase_cells(app):
+    import json
     from xml.etree import ElementTree
-    html = next(item.proto.body for item in app.get('html') if 'Before import → After import' in item.proto.body)
-    return [cell.text for cell in ElementTree.fromstring(html).findall('.//tbody/tr/td')]
+    widget = next(item for item in app.get('bidi_component') if item.proto.component_name == 'purchase_review_table')
+    table = ElementTree.fromstring(json.loads(widget.proto.json)['table'])
+    values = [cell.text for cell in table.findall('.//tbody/tr/td') if 'number' in cell.get('class', '')]
+    return [f'{before} → {after}' for before, after in zip(values[::2], values[1::2], strict=True)]
+
 
 
 def test_rejected_swaps_reserve_destination_and_reopen_without_placeholders(tmp_path):
@@ -227,12 +231,7 @@ def test_asset_filter_includes_received_leg_without_excluding_other_transactions
     assert len(purchase_cells(app)) == 6
     assert not any(s.label == 'Holding to review' for s in app.selectbox)
     assert not load_journal(tmp_path)[0].securities
-    button(app, 'Apply history').click().run()
-    assert not app.exception
-    journal = load_journal(tmp_path)[0]
-    assert all(b.reviews and not b.reviews[-1].complete_from for b in journal.securities)
-    positions = replay_securities(load_journal(tmp_path)[0].securities).positions
-    assert sorted(s.quantity for s in positions.values()) == [4,8]
+    assert button(app, 'Apply reviewed holdings').disabled
 
 
 def test_similar_entries_are_one_group_and_exclusions_recompute_balances(tmp_path):
@@ -440,12 +439,12 @@ def test_changing_reviewed_entries_updates_batch_and_invalidates_old_apply(tmp_p
         b'a,2024-01-01,buy,AUR,1,10,EUR\nb,2024-01-01,buy,AUR,1,10,EUR\nc,2024-01-01,buy,ORB,1,10,EUR\n')
     button(app, 'Review against portfolio').click().run()
     original = purchase_cells(app)
-    original_apply = button(app, 'Apply history').proto.id
+    original_apply = button(app, 'Apply reviewed holdings').proto.id
     choice = next(s for s in app.multiselect if s.label.startswith('Keep transactions'))
     choice.set_value(choice.value[:1]).run()
     assert not app.exception
     assert purchase_cells(app) != original
-    assert button(app, 'Apply history').proto.id != original_apply
+    assert button(app, 'Apply reviewed holdings').proto.id != original_apply
     assert not load_journal(tmp_path)[0].securities
 
 

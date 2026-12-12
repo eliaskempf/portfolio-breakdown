@@ -12,6 +12,7 @@ class RemainingPurchases:
     paid: Decimal | None
     estimated: bool = False
     partial: bool = False
+    estimate_dates: tuple[str, ...] = ()
 
     @property
     def average(self):
@@ -19,6 +20,7 @@ class RemainingPurchases:
 
 
 def remaining_purchases(state, row, quantity, target, historical):
+    estimate_dates = ()
     if state is None:
         # A summary buy-in can include noncash receipts. Only verified purchase
         # records establish the purchased portion of an unmanaged snapshot.
@@ -33,6 +35,8 @@ def remaining_purchases(state, row, quantity, target, historical):
         parts = [part for lot in purchases for part in lot.costs]
         partial = any(not isinstance(lot, TradeLot) for lot in state.lots)
         estimated = any(lot.estimated for lot in purchases)
+        if estimated:
+            estimate_dates = tuple(sorted({lot.date for lot in purchases if lot.estimated and lot.date}))
     cost = resolve_cost(parts, target, historical)
     return RemainingPurchases(units, None if partial and not units else cost.exact_amount,
-                              estimated or cost.estimated, partial)
+                              estimated or cost.estimated, partial, estimate_dates)

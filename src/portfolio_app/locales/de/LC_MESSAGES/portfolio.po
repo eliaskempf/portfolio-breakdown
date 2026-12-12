@@ -12569,3 +12569,27 @@ msgstr "Kosten der noch gehaltenen gekauften Einheiten, einschließlich Käufen 
 
 msgid "Total cost divided by the purchased units still held."
 msgstr "Gesamtkosten geteilt durch die noch gehaltenen gekauften Einheiten."
+
+msgid "Before"
+msgstr "Vorher"
+
+msgid "Approve"
+msgstr "Bestätigen"
+
+msgid "Approve {name}"
+msgstr "{name} bestätigen"
+
+msgid "Estimated cost"
+msgstr "Kosten geschätzt"
+
+msgid "Both cost comparisons include an estimated purchase value."
+msgstr "Beide Kostenvergleiche enthalten einen geschätzten Anschaffungswert."
+
+msgid "The cost figures before import include an estimated purchase value."
+msgstr "Die Kosten vor dem Import enthalten einen geschätzten Anschaffungswert."
+
+msgid "The cost figures after import include an estimated purchase value."
+msgstr "Die Kosten nach dem Import enthalten einen geschätzten Anschaffungswert."
+
+msgid "Estimated transaction value on {date}."
+msgstr "Geschätzter Transaktionswert am {date}."
