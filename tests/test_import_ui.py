@@ -121,6 +121,19 @@ def test_cancel_leaves_no_holdings_and_clears_private_draft(tmp_path, monkeypatc
     assert not any(key.startswith('import_') for key in app.session_state['view_editor_drafts'])
 
 
+def test_cancel_snapshot_preserves_transaction_review_and_listing_search(tmp_path, monkeypatch):
+    app, path = launch(tmp_path, monkeypatch)
+    app.session_state['import_tx_content'] = b'synthetic transaction draft'
+    app.session_state['import_link_search'] = 'SYNTH'
+    app.session_state['import_controls']['import_tx_start'] = 'Zero holdings'
+    by_label(app.button, 'Cancel import').click().run()
+    assert not app.exception and not path.exists()
+    assert app.session_state['import_tx_content'] == b'synthetic transaction draft'
+    assert app.session_state['import_link_search'] == 'SYNTH'
+    assert app.session_state['import_controls'] == {'import_tx_start': 'Zero holdings'}
+    assert 'import_files' not in app.session_state.to_dict()
+
+
 def test_workspace_switch_clears_import_state(tmp_path, monkeypatch):
     app, path = launch(tmp_path, monkeypatch, workspaces=True)
     confirm_units(app)

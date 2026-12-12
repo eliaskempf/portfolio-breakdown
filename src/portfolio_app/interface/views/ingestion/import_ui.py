@@ -47,14 +47,23 @@ def _mapping_controls(fields, table, suggestions, prefix):
     return mapping
 
 
-def clear_import():
+def clear_import(*, snapshot_only=False):
+    def owns(key):
+        if snapshot_only:
+            return key.startswith('import_snapshot_') or key in {
+                'import_kind', 'import_files', 'import_revision', 'import_uploads'}
+        return key.startswith('import_')
+
+    for store in ('view_editor_drafts', 'view_editor_bases', 'import_controls'):
+        values = st.session_state.get(store, {})
+        for key in list(values):
+            if owns(key):
+                del values[key]
+    if not st.session_state.get('import_controls'):
+        st.session_state.pop('import_controls', None)
     for key in list(st.session_state):
-        if key.startswith('import_'):
+        if owns(key):
             del st.session_state[key]
-    for store in ('view_editor_drafts', 'view_editor_bases'):
-        for key in list(st.session_state.get(store, {})):
-            if key.startswith('import_'):
-                del st.session_state[store][key]
     st.session_state['positions_workflow'] = 'Positions'
     st.session_state['positions_workflow_request'] = 'Positions'
 
@@ -101,7 +110,6 @@ def render_import(path, snapshot, funds, *, demo=False):
         st.button(tr('Update balances'), key='import_existing_balances', on_click=st.session_state.update,
                   kwargs={'positions_workflow_request': 'Update balances'})
         return
-    st.button(tr('Cancel import'), help=tr('Discard the staged import without changing saved holdings.'), on_click=clear_import)
     st.info(tr('FinanzManager column recognition is provisional. Export a current holdings report, not a transaction ledger. '
             'Check the report date and choose Bank or FinanzManager quantity explicitly if both are present.'))
     with st.expander(tr('Export and privacy help')):
@@ -120,7 +128,7 @@ def render_import(path, snapshot, funds, *, demo=False):
     awaiting_units = False
     for number, (filename, content) in enumerate(uploads):
         token = sha256(content).hexdigest()[:16]
-        prefix = f'import_{number}_{token}_'
+        prefix = f'import_snapshot_{number}_{token}_'
         with st.expander(f'{number + 1}. {filename}', expanded=True):
             try:
                 excel = Path(filename).suffix.lower() in {'.xls', '.xlsx'}
@@ -202,7 +210,11 @@ def render_import(path, snapshot, funds, *, demo=False):
         st.caption(format_message('{priced} dated snapshot prices · {live} live-price tickers (availability not verified). '
             'Missing prices remain unknown. Allocation and targets are not inferred.',
             priced=priced, live=live))
-    if st.button(tr('Import reviewed positions'), help=tr('Save the reviewed holdings and optional dated prices to the active workspace.'), type='primary', disabled=failed or awaiting_units or bool(draft.issues) or draft.positions.empty):
+    with st.container(horizontal=True):
+        submit = st.button(tr('Import reviewed positions'), help=tr('Save the reviewed holdings and optional dated prices to the active workspace.'), type='primary', disabled=failed or awaiting_units or bool(draft.issues) or draft.positions.empty)
+        st.button(tr('Cancel import'), help=tr('Discard the staged import without changing saved holdings.'),
+                  on_click=clear_import, kwargs={'snapshot_only': True})
+    if submit:
         try:
             save_import(path, draft, expected_revision=st.session_state['import_revision'],
                         validate=lambda frame: validate_fund_listings(frame, funds))

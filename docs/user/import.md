@@ -94,7 +94,7 @@ application. Create categories in **Rebalance → Targets** when needed.
 table by asset, including received exchange legs and asset fees. It does not
 exclude transactions from the import.
 
-Before upload, there is no review to cancel. After upload, **Discard review** clears
+Before upload, there is no review to cancel. After upload, **Discard** clears
 the file and unsaved choices and returns to the uploader. Changing tabs retains
 the draft. After **Apply history**, **Reviewed transactions applied** confirms
 the save. You can then open **Positions → Import** for the next file.

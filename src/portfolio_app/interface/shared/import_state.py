@@ -2,7 +2,7 @@
 
 Only ordinary review controls use review_control. Uploads are retained as bytes;
 buttons, uploader state and editor patches are never restored as widget values.
-Cancel, completion and workspace switching clear the import_ namespace.
+Cancel clears the current draft. Completion and workspace switching clear the import_ namespace.
 """
 from portfolio_app.interface.shared.language import format_message, tr
 import streamlit as st
