@@ -151,7 +151,12 @@ native lifecycle behavior with the window extra. Mac retains its full unit suite
 on Python 3.13 as well as native checks. Linux source validation has a 55-minute
 ceiling and Windows has a 60-minute ceiling. Each platform uses one runner.
 It runs two unit workers, then the responsiveness suite alone, then two workers
-for the remaining browser tests. Packaging and acceptance have separate bounded
+for the remaining browser tests. For this last phase, Linux and Windows each use
+file durations from their own JUnit results in the most recent successful default-branch
+CI push. New files use their collected case counts times the median case duration.
+When history is unavailable, the runner balances by collected case counts.
+The current collection and execution receipts still determine completeness.
+Packaging and acceptance have separate bounded
 jobs. These ceilings are not expected durations or a
 billing cap. Separate acceptance runners add setup/download overhead on a fully
 successful run, but a failed check no longer repeats source validation or packaging.

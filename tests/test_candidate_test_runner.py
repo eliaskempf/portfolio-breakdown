@@ -290,3 +290,28 @@ def test_each_nonbrowser_phase_worker_requires_complete_evidence(tmp_path, fault
         data['executed_nodeids'] = []
         path.write_text(json.dumps(data))
     assert finish(tmp_path, groups, results, nodeids)['status'] == 'failed'
+
+
+def test_duration_schedule_keeps_files_and_estimates_new_browser_cases(tmp_path):
+    files = ['tests/test_a_browser.py', 'tests/test_b_browser.py', 'tests/test_c_browser.py',
+             'tests/test_new_browser.py', 'tests/test_market_data_browser.py',
+             'tests/test_unified_exposure_browser.py', 'tests/test_first.py', 'tests/test_second.py']
+    nodes = [path+'::test_example' for path in files]
+    baseline, phases, counts = runner.build_schedule(files, nodes)
+    (tmp_path/'manifest.json').write_text(json.dumps({'phases': phases}))
+    for worker, cases in zip(phases[-1], [
+        [('tests.test_a_browser.Example', '10'), ('tests.test_b_browser', '1')],
+        [('tests.test_c_browser', '9'), ('tests.test_removed_browser', '800')],
+    ], strict=True):
+        suite = ET.Element('testsuite')
+        for module, seconds in cases:
+            ET.SubElement(suite, 'testcase', classname=module, time=seconds)
+        ET.ElementTree(suite).write(tmp_path/(worker+'.xml'))
+    assert runner.browser_weights_from_history(tmp_path, files[:4], counts) == dict(zip(files[:4], [10, 1, 9, 9]))
+    groups, actual_phases, actual_counts = runner.build_schedule(files, nodes, browser_history=tmp_path)
+    assert (actual_phases, actual_counts) == (phases, counts)
+    assert groups == {**baseline, 'browser-0': [files[0], files[1]], 'browser-1': [files[2], files[3]]}
+    assert groups != baseline
+    # Incomplete evidence must fall back as a whole, keeping every current case.
+    (tmp_path/'browser-1.xml').write_text('<testsuite')
+    assert runner.build_schedule(files, nodes, browser_history=tmp_path) == (baseline, phases, counts)

@@ -2,9 +2,11 @@
 import argparse
 from collections import Counter
 import json
+import math
 import os
 from pathlib import Path
 import signal
+from statistics import median
 import subprocess
 import sys
 import time
@@ -190,7 +192,40 @@ def worker_phases(browser_workers):
     return [['unit-0', 'unit-1'], ['responsiveness'], [f'browser-{i}' for i in range(browser_workers)]]
 
 
-def build_schedule(files, nodeids, *, browser_workers=2):
+def browser_weights_from_history(directory, files, counts):
+    """Estimate current file costs from completed browser workers on this OS."""
+    if directory is None:
+        return counts
+    modules = {path[:-3].replace('/', '.'): path for path in files}
+    seconds_per_file = Counter()
+    case_seconds = []
+    try:
+        workers = json.loads((directory / 'manifest.json').read_text())['phases'][-1]
+        if workers != worker_phases(len(workers))[-1]:
+            raise ValueError('Unrecognized historical browser workers')
+        for worker in workers:
+            for case in ET.parse(directory / (worker + '.xml')).iter('testcase'):
+                module = case.attrib['classname']
+                while module and module not in modules:
+                    module = module.rpartition('.')[0]
+                if not module:
+                    continue
+                seconds = float(case.attrib['time'])
+                if not math.isfinite(seconds) or seconds < 0:
+                    raise ValueError('Invalid historical case duration')
+                seconds_per_file[modules[module]] += seconds
+                case_seconds.append(seconds)
+        per_case = median(case_seconds) if case_seconds else 0
+        if per_case <= 0:
+            raise ValueError('No usable historical browser timings')
+    except (OSError, ValueError, KeyError, TypeError, IndexError, ET.ParseError) as error:
+        print(f'Using case counts for browser scheduling: {error}', flush=True)
+        return counts
+    print(f'Using historical durations for {len(seconds_per_file)} of {len(files)} browser files', flush=True)
+    return {path: seconds_per_file[path] or max(1, counts[path]) * per_case for path in files}
+
+
+def build_schedule(files, nodeids, *, browser_workers=2, browser_history=None):
     """Balance unit/browser files separately; keep responsiveness alone."""
     files = sorted(files)
     counts = Counter(node.split('::')[0] for node in nodeids)
@@ -204,12 +239,13 @@ def build_schedule(files, nodeids, *, browser_workers=2):
     groups['responsiveness'] = responsiveness
     if not set(responsiveness) <= set(files):
         raise ValueError('Missing isolated responsiveness test file')
-    for workers, candidates in ((phases[0], unit), (phases[2], browser)):
+    browser_weights = browser_weights_from_history(browser_history, browser, counts)
+    for workers, candidates, costs in ((phases[0], unit, counts), (phases[2], browser, browser_weights)):
         weights = dict.fromkeys(workers, 0)
-        for path in sorted(candidates, key=lambda path: (-counts[path], path)):
+        for path in sorted(candidates, key=lambda path: (-costs[path], path)):
             group = min(weights, key=lambda name: (weights[name], name))
             groups[group].append(path)
-            weights[group] += counts[path]
+            weights[group] += costs[path]
     if not all(groups.values()):
         raise ValueError('Expected nonempty unit, responsiveness and browser groups')
     assigned = [path for paths in groups.values() for path in paths]
@@ -283,7 +319,9 @@ def main(args):
     canonical = json.loads((output/'canonical.collection.json').read_text())
     assert not canonical['skipped_browsers']
     browser_workers = int(os.environ.get('PORTFOLIO_BROWSER_WORKERS', '2'))
-    groups, phases, counts = build_schedule(files, canonical['nodeids'], browser_workers=browser_workers)
+    history = os.environ.get('PORTFOLIO_BROWSER_HISTORY')
+    groups, phases, counts = build_schedule(files, canonical['nodeids'], browser_workers=browser_workers,
+                                           browser_history=Path(history) if history else None)
     manifest = {'source': expected, 'groups': groups, 'phases': phases, 'max_processes': browser_workers,
                 'canonical_cases_per_file': counts,
                 'mandatory_browser': True, 'all_test_files': files}
