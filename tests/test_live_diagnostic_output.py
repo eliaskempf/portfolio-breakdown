@@ -13,6 +13,9 @@ def test_diagnostic_failure_delivery(tmp_path, monkeypatch, live, broken):
     tools = Path(__file__).resolve().parents[1] / 'tools'
     monkeypatch.syspath_prepend(str(tools))
     import run_diagnostics as diagnostic
+    # CI creates tmp_path inside the checkout. Give the synthetic project
+    # its own root so its collected test IDs are relative to that project.
+    (tmp_path / 'pytest.ini').write_text('[pytest]\ntestpaths = tests\n')
     (tmp_path / 'tools').mkdir()
     for module in ('run_candidate_tests.py', 'run_diagnostics.py'):
         shutil.copyfile(tools / module, tmp_path / 'tools' / module)
