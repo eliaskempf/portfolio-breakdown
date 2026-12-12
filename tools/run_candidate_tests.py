@@ -2,9 +2,11 @@
 import argparse
 from collections import Counter
 import json
+import math
 import os
 from pathlib import Path
 import signal
+from statistics import median
 import subprocess
 import sys
 import time
@@ -218,6 +220,30 @@ def build_schedule(files, nodeids, *, browser_workers=2):
     return groups, phases, dict(counts)
 
 
+def duration_groups(baseline, counts, history):
+    weights = {}
+    rates = []
+    for group in baseline:
+        for case in ET.parse(history / (group + '.xml')).iter('testcase'):
+            module = case.attrib['classname'].split('.')
+            path = '/'.join(module[:2]) + '.py'
+            seconds = float(case.attrib['time'])
+            if not math.isfinite(seconds) or seconds < 0:
+                raise ValueError(f'Invalid historical duration for {path}')
+            weights[path] = weights.get(path, 0) + seconds
+            rates.append(seconds)
+    fallback = median(rates)
+    candidates = [path for paths in baseline.values() for path in paths]
+    estimates = {path: weights.get(path, counts[path] * fallback) for path in candidates}
+    groups = {name: [] for name in baseline}
+    totals = dict.fromkeys(groups, 0.0)
+    for path in sorted(candidates, key=lambda path: (-estimates[path], path)):
+        name = min(groups, key=lambda name: (totals[name], name))
+        groups[name].append(path)
+        totals[name] += estimates[path]
+    return groups
+
+
 def run_phases(groups, phases, start, output):
     """Finish every worker in a phase before starting the next; never retry."""
     results, timings, processes = {}, {}, {}
@@ -284,6 +310,16 @@ def main(args):
     assert not canonical['skipped_browsers']
     browser_workers = int(os.environ.get('PORTFOLIO_BROWSER_WORKERS', '2'))
     groups, phases, counts = build_schedule(files, canonical['nodeids'], browser_workers=browser_workers)
+    expected_nodes = canonical['nodeids']
+    if args.browser_comparison:
+        baseline = {name: groups[name] for name in phases[-1]}
+        groups = (duration_groups(baseline, counts, args.history)
+                  if args.browser_comparison == 'duration' else baseline)
+        expected_files = {path for paths in baseline.values() for path in paths}
+        if Counter(path for paths in groups.values() for path in paths) != Counter(sorted(expected_files)):
+            raise ValueError('Both policies must assign exactly the same files once')
+        expected_nodes = [node for node in expected_nodes if node.split('::')[0] in expected_files]
+        phases = [list(groups)]
     manifest = {'source': expected, 'groups': groups, 'phases': phases, 'max_processes': browser_workers,
                 'canonical_cases_per_file': counts,
                 'mandatory_browser': True, 'all_test_files': files}
@@ -295,11 +331,13 @@ def main(args):
         return start_worker(command(name), cwd=checkout, env=child_env, log_path=output/(name+'.log'))
     results, timings = run_phases(groups, phases, start, output)
     unchanged = head(checkout) == expected and clean(checkout)
-    result = final_evidence(output, groups, results, canonical['nodeids'],
+    result = final_evidence(output, groups, results, expected_nodes,
                             source_unchanged=unchanged, aggregate=args.junit.resolve())
     from release_evidence import identity
     result.update(identity(checkout))
     result.update(source=expected, seconds=time.monotonic()-started, worker_seconds=timings)
+    if args.browser_comparison:
+        result.update(mode=args.browser_comparison, publishable=False)
     (output/'results.json').write_text(json.dumps(result, indent=2))
     print(json.dumps(result), flush=True)
     return 0 if result['status'] == 'passed' else 1
@@ -312,5 +350,12 @@ if __name__ == '__main__':
     parser.add_argument('--junit', type=Path, default=ROOT/'dist/test-results.xml')
     parser.add_argument('--expected-sha')
     parser.add_argument('--worker')
+    parser.add_argument('--browser-comparison', choices=['count', 'duration'])
+    parser.add_argument('--history', type=Path, help='Prior platform evidence for the duration comparison')
     args = parser.parse_args()
+    if args.browser_comparison:
+        if args.browser_comparison == 'duration' and args.history is None:
+            parser.error('Supply prior platform evidence for the duration comparison')
+        args.output = ROOT/'dist/browser-comparison'
+        args.junit = args.output/'tests.xml'
     raise SystemExit(child(args) if args.worker else main(args))
