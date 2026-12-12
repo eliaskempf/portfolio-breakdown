@@ -394,14 +394,16 @@ full saved precision. Complex starting lots remain available in the advanced edi
 
 When ready, choose **Review against portfolio**. By default, the selected records
 start with your first purchase and zero shares beforehand. This assumption is
-shown in the review; use **Review options → Add starting balance** if you already
+shown in the review; use **Add starting balance** beside it if you already
 owned shares before the earliest recorded transaction. Applying history records
 the zero boundary at the end of the day before the earliest transaction or fee;
 merely opening the review saves nothing and does not invent a purchase. The
 internal zero boundary is not a transaction and is omitted from the transaction
 list and the **Included transactions** picker.
-**Review options** also lets you change which records are included and optionally
-link a cash account.
+Open the transaction count above the comparison to change the selection. The
+cash destination appears before Apply. Adding a starting balance from this review
+saves evidence and returns here with your selection preserved. Back to review
+leaves the opening unsaved. Apply history commits the reviewed balances.
 
 Alternatively, **Add starting balance** records a dated, known quantity and optional
 total acquisition cost when earlier transactions are unavailable. It is optional,

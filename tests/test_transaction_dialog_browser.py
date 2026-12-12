@@ -3,6 +3,7 @@ from browser_support import reveal_earlier_history
 from browser_support import open_app
 from browser_runtime import browser_session, start_server
 import os
+import re
 import json
 import socket
 import subprocess
@@ -237,7 +238,7 @@ def test_edit_and_reconfirm_replaces_review_with_transaction_list(transaction_pa
         playwright.expect(dialog.get_by_role('button', name='Review against portfolio', exact=True, include_hidden=True)).to_have_count(1)
         for label in ('Apply history', 'Apply incomplete history', 'Keep portfolio unchanged', 'Back to transactions'):
             playwright.expect(dialog.get_by_role('button', name=label, exact=True)).to_have_count(0)
-        playwright.expect(dialog.get_by_text('Review options', exact=True)).to_have_count(0)
+        playwright.expect(dialog.get_by_text(re.compile(r'^Transactions · \d+ of \d+ included$'))).to_have_count(0)
         playwright.expect(dialog.get_by_text('Confirm complete history', exact=False)).to_have_count(0)
         book = load_journal(root)[0].securities[0]
         assert book.reviews[-1].date
@@ -265,7 +266,7 @@ def test_edit_and_reconfirm_replaces_review_with_transaction_list(transaction_pa
     return_to_list(dialog.get_by_role('button', name='Keep portfolio unchanged', exact=True))
     assert load_journal(root)[1] == applied_revision
     playwright.expect(table).to_have_count(1)
-    playwright.expect(dialog.get_by_text('Review options', exact=True)).to_have_count(0)
+    playwright.expect(dialog.get_by_text(re.compile(r'^Transactions · \d+ of \d+ included$'))).to_have_count(0)
 
 
 @pytest.mark.parametrize('action', ['save', 'review'])

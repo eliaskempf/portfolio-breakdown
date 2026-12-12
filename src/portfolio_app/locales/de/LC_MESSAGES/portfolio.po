@@ -7481,6 +7481,30 @@ msgstr "Verknüpfte Kontobewegungen prüfen."
 msgid "Review member targets"
 msgstr "Zielanteile der Positionen prüfen"
 
+msgid "Back to review"
+msgstr "Zurück zur Prüfung"
+
+msgid "Transactions · {count} of {total} included"
+msgstr "Transaktionen · {count} von {total} einbezogen"
+
+msgid "Linked cash account: {account}"
+msgstr "Verknüpftes Geldkonto: {account}"
+
+msgid "Saved starting balance excluded. Include it under Transactions to use it."
+msgstr "Der gespeicherte Anfangsbestand ist ausgeschlossen. Unter Transaktionen können Sie ihn einbeziehen."
+
+msgid "Select transactions to compare them with your portfolio."
+msgstr "Wählen Sie Transaktionen für den Vergleich mit Ihrem Portfolio aus."
+
+msgid "Starting balance saved for review."
+msgstr "Anfangsbestand für die Prüfung gespeichert."
+
+msgid "Do not change cash balances"
+msgstr "Geldkonten unverändert lassen"
+
+msgid "The selected cash account is unavailable. Review the cash destination before applying."
+msgstr "Das ausgewählte Geldkonto ist nicht verfügbar. Prüfen Sie vor dem Anwenden das Zielkonto."
+
 msgid "Review options"
 msgstr "Optionen prüfen"
 
