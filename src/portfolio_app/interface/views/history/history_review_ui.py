@@ -131,27 +131,30 @@ def _balances(preview, key, *, review_step='', reviewed=()):
         delta = right - left if right is not None and left is not None else None
         rows.append({tr('Measure'): label, tr('Current portfolio'): formatter(left) if known else '—',
                      tr('From history'): formatter(right), tr('Change'): formatter(delta) if known else '—'})
-    if 'purchase_cash' in item:
+    if 'after_purchases' in item:
         from portfolio_app.interface.shared.money import format_money
 
-        def metric_value(value, estimated, *, signed=False):
+        def purchase_value(summary, value):
             if value is None:
-                return tr('Unknown')
-            text = format_money(value, currency, signed=signed or value < 0)
-            if 0 < abs(value) < Decimal('0.005'):
-                text = ('−' if value < 0 else '') + '<' + format_money(Decimal('0.01'), currency)
-            return '≈ ' + text if estimated else text
+                return '—' if not summary.units and not summary.partial else tr('Unknown')
+            text = format_money(value, currency)
+            if 0 < value < Decimal('0.005'):
+                text = '<' + format_money(Decimal('0.01'), currency)
+            if summary.estimated:
+                text = '≈ ' + text
+            return format_message('{value} (partial)', value=text) if summary.partial else text
 
-        cash, basis = st.columns(2)
-        paid = item['purchase_cash']
-        cash.metric(tr('Paid for purchases'), metric_value(paid.amount, paid.estimated),
-                    help=tr('Includes purchase fees paid in cash. Corrections show the difference.'))
-        if known:
-            change = after - before if after is not None and before is not None else None
-            basis.metric(tr('Change in remaining cost basis'), metric_value(change, item['basis_estimated'], signed=True))
-        else:
-            basis.metric(tr('Remaining cost basis'), metric_value(after, item['basis_estimated']))
+        previous, following = item['before_purchases'], item['after_purchases']
+        summary = [{tr('Purchase metrics'): label,
+                    tr('Before import'): purchase_value(previous, left) if known else '—',
+                    tr('After import'): purchase_value(following, right)}
+                   for label, left, right in (
+                       (tr('Total paid for units still held'), previous.paid, following.paid),
+                       (tr('Average buy-in per purchased unit'), previous.average, following.average))]
+        st.table(pd.DataFrame(summary), hide_index=True, border='horizontal')
         st.caption(format_message('Units after import · {units}', units=number(new)))
+        if (known and previous.partial) or following.partial:
+            st.caption(tr('Purchase history is incomplete for some units.'))
         st.expander(tr('Cost basis details')).table(pd.DataFrame(rows), hide_index=True, border='horizontal')
     else:
         st.table(pd.DataFrame(rows), hide_index=True, border='horizontal')
@@ -166,7 +169,7 @@ def _balances(preview, key, *, review_step='', reviewed=()):
         st.caption(status)
     if len(items) > 1:
         with st.expander(tr('All affected holdings')):
-            table = pd.DataFrame(preview.comparisons).drop(columns=['purchase_cash', 'basis_estimated'], errors='ignore')
+            table = pd.DataFrame(preview.comparisons).drop(columns=['before_purchases', 'after_purchases'], errors='ignore')
             table['Comparison'] = [comparison_status(c) if c['position_id'] in preview.known_positions else 'New holding' for c in preview.comparisons]
             table['before_quantity'] = [number(c['before_quantity']) if c['position_id'] in preview.known_positions else '—' for c in preview.comparisons]
             table['before_cost'] = [money(c['before_cost']) if c['position_id'] in preview.known_positions else '—' for c in preview.comparisons]

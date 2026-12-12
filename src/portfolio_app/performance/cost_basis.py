@@ -487,6 +487,32 @@ def _legacy_components(row, *, document=None, reviewed_fx=False, skip_matching_r
     return None
 
 
+def snapshot_purchase_parts(row):
+    """Return only explicit purchases still backed by the current snapshot."""
+    if not row.get('purchase_history') or row.get('balance_replaced_at'):
+        return ()
+    from portfolio_app.portfolio.purchases import read_purchase_history
+    from portfolio_app.ledger.security_history import opening_costs
+
+    row = opening_cost_row(row)
+    verified = _legacy_components(row)
+    if verified is None:
+        return ()
+    active = active_components(row)
+    if not same_purchase_costs(verified, active, [None] * len(verified)):
+        return ()
+    # The first add batch may start with an aggregate balance. The purchase
+    # entries form the suffix after that opening, or the whole reconciled batch.
+    count = 0
+    for batch in read_purchase_history(row['purchase_history']):
+        if batch['mode'] == 'reconcile':
+            count = 0
+        count += len(batch['purchases'])
+    if isinstance(active, ReconciledPurchases):
+        return opening_costs(row, Decimal(row['shares']))
+    return active[-count:] if count else ()
+
+
 def supplied_conversion(part, target, *, rate=None, amount=None):
     if amount is not None:
         converted, method = decimal(amount), 'supplied_cost'

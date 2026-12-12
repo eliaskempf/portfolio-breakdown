@@ -108,6 +108,13 @@ class SecurityLot:
 
 
 @dataclass(frozen=True)
+class TradeLot(SecurityLot):
+    """Replay-only origin retained when FIFO partitions, transfers or splits a lot."""
+    cash_purchase: bool = False
+    estimated: bool = False
+
+
+@dataclass(frozen=True)
 class SecurityEvent:
     id: str
     kind: str
@@ -629,14 +636,15 @@ class _SecurityReplay:
                     costs = (component(e.quantity, e.valuation_amount, e.valuation_currency, e.date),)
                     if e.valuation_quality == 'estimated':
                         costs[0].update(quality='estimated', source=e.valuation_source)
-                    lots = (*lots, SecurityLot(e.id, e.quantity, costs, True, e.date, e.sequence))
+                    lots = (*lots, TradeLot(e.id, e.quantity, costs, True, e.date, e.sequence))
                 elif e.kind == 'buy':
                     costs = [component(e.quantity, e.gross, e.currency, e.date)]
                     # Cost components partition quantity. Additional charges carry zero units.
                     costs.extend(component(0, c.amount, c.currency, c.date or e.date) for c in e.charges if c.kind == 'fee')
                     if not e.charges_known:
                         costs.append(component(0, None, e.currency, e.date))
-                    lots = (*lots, SecurityLot(e.id, e.quantity, tuple(costs), True, e.date, e.sequence))
+                    lots = (*lots, TradeLot(e.id, e.quantity, tuple(costs), True, e.date, e.sequence,
+                                           cash_purchase=True, estimated=e.estimated))
                 elif e.kind == 'transfer' and e.other_position_id == book.position_id and book.custody_id.startswith('aggregate:'):
                     # Explicit aggregate scope: owned principal never leaves this
                     # asset's inventory. Asset/fiat charges still apply once.
@@ -652,7 +660,7 @@ class _SecurityReplay:
                         costs = (component(e.received_quantity, e.valuation_amount, e.valuation_currency, e.date),)
                         if e.valuation_quality == 'estimated':
                             costs[0].update(quality='estimated', source=e.valuation_source)
-                        received = SecurityLot(e.id+':received', e.received_quantity, costs, True, e.date, e.sequence)
+                        received = TradeLot(e.id+':received', e.received_quantity, costs, True, e.date, e.sequence)
                         states[destination.position_id] = replace(other, quantity=other.quantity+e.received_quantity,
                             lots=tuple(sorted((*other.lots, received), key=lambda lot: (lot.date, lot.sequence))))
                     if e.kind == 'transfer':
@@ -782,7 +790,6 @@ class Reconciliation:
     currency: str
     quantity_matches: bool
     cost_matches: bool | None
-    basis_estimated: bool = False
 
 
 def reconcile_balances(row, current_state, state, *, target, historical):
@@ -796,8 +803,7 @@ def reconcile_balances(row, current_state, state, *, target, historical):
     new_cost = new.exact_amount if remaining or not state.quantity else None
     return Reconciliation(original, state.quantity, old_cost, new_cost, target,
         abs(state.quantity-original) <= tolerance,
-        abs(old_cost-new_cost) <= Decimal('.01') if old_cost is not None and new_cost is not None else None,
-        old.estimated or new.estimated)
+        abs(old_cost-new_cost) <= Decimal('.01') if old_cost is not None and new_cost is not None else None)
 
 
 def reconcile(book, row, *, other_books=(), target='EUR', historical=None, current_state=None):

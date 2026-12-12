@@ -153,13 +153,15 @@ choose **Import options → Before the first transaction → Earlier holdings** 
 the CSV or the holding's History before applying.
 The ending reference is only a comparison; it never supplies a balancing opening.
 
-The review shows cash paid for purchases and the change in remaining cost basis.
-For a new holding it shows the resulting basis.
-Open **Cost basis details** to compare balances and average cost basis per unit. Cash paid for purchases includes cash purchase fees.
-In-kind rewards add their receipt value to cost basis with zero purchase cash.
-Fees paid in units remove the carrying cost of the units spent. Transaction changes
-reflect the reviewed selection, including the net effect of corrections. Sales,
-transfers and opening balances can also change the remaining basis.
+For each holding, the review compares **Total paid for units still held** and
+**Average buy-in per purchased unit** before and after the import. Both use the
+remaining purchased units and include their share of cash purchase fees. Sales
+and fees paid in units remove the oldest units first. Rewards and units received
+in exchanges are excluded from both purchase figures. If the origin of some units
+is unknown, a partial figure covers only documented purchases. With no traceable
+purchase history for an unexplained balance, the figures show **Unknown**.
+Open **Cost basis details** for the separate accounting basis, which includes
+the receipt value of in-kind rewards.
 The final apply action accepts the displayed reconstruction; a matching balance
 does not itself prove completeness because missing movements can cancel out.
 Similar transactions are shown once as a group, with all entries retained by

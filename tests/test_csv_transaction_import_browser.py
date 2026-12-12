@@ -670,28 +670,31 @@ def test_two_cost_metrics_for_new_and_existing_holdings(import_page):
     review = page.get_by_role('button', name='Review against portfolio', exact=True)
     apply = page.get_by_role('button', name='Apply history', exact=True)
     review.click(); settle(page)
-    new_basis = page.get_by_test_id('stMetric').filter(has_text='Remaining cost basis')
-    playwright.expect(new_basis.get_by_test_id('stMetricValue')).to_have_text('€80.00')
+    def expect_amounts(label, before, after):
+        row = page.get_by_role('row').filter(has=page.get_by_text(label, exact=True))
+        playwright.expect(row.get_by_role('cell')).to_have_text([label, before, after])
+
+    expect_amounts('Total paid for units still held', '—', '€80.00')
+    expect_amounts('Average buy-in per purchased unit', '—', '€8.00')
     apply.click(); settle(page)
 
     upload(page, header + b'b,2024-02-02,buy,AUR,3,33,EUR,2,no\n'
            b'r,2024-02-03,income,AUR,1,2.50,EUR,0,yes\n'
-           b'f,2024-02-04,fee,AUR,.25,,,0,no\n')
+           b'f,2024-02-04,fee,AUR,.25,,,0,no\n'
+           b's,2024-02-05,sell,AUR,2,40,EUR,0,no\n')
     review.click(); settle(page)
-    playwright.expect(page.get_by_test_id('stMetric')).to_have_count(2)
-    for label, value in [('Paid for purchases', '€35.00'), ('Change in remaining cost basis', '≈ +€35.50')]:
-        metric = page.get_by_test_id('stMetric').filter(has_text=label)
-        playwright.expect(metric.get_by_test_id('stMetricValue')).to_have_text(value)
+    expect_amounts('Total paid for units still held', '€80.00', '€97.00')
+    expect_amounts('Average buy-in per purchased unit', '€8.00', '€9.02')
     basis = page.get_by_text('Remaining cost basis (EUR)', exact=True)
     playwright.expect(basis).not_to_be_visible()
     page.get_by_text('Cost basis details', exact=True).click(); settle(page)
     for label, values in [
-        ('Remaining cost basis (EUR)', ['80.00', '115.50', '35.50']),
-        ('Average cost basis per unit (EUR)', ['8.00', '8.40', '0.40']),
+        ('Remaining cost basis (EUR)', ['80.00', '99.50', '19.50']),
+        ('Average cost basis per unit (EUR)', ['8.00', '8.47', '0.47']),
     ]:
         row = page.get_by_role('row').filter(has=page.get_by_text(label, exact=True))
         playwright.expect(row.get_by_role('cell')).to_have_text([label, *values])
     apply.click(); settle(page)
     journal, _ = load_journal(path.parent)
-    assert len(journal.transaction_imports) == 4
+    assert len(journal.transaction_imports) == 5
     assert not page.get_by_test_id('stException').count()

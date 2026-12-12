@@ -439,8 +439,8 @@ def test_repeated_reference_with_mixed_order_stays_ambiguous_on_reimport():
     assert missing[0].identity != missing[1].identity
 
 
-def test_review_changes_exclude_saved_rows_and_use_net_corrected_purchase():
-    from portfolio_app.ledger.review_activity import ReviewAmount
+def test_holding_review_retains_saved_purchases_and_excludes_reward_units():
+    from portfolio_app.ledger.review_activity import RemainingPurchases
     first = scenario()[0]
     active = activated([first]).journal
     changed = normalize({**first.raw, 'fee_amount': '5'})
@@ -448,10 +448,11 @@ def test_review_changes_exclude_saved_rows_and_use_net_corrected_purchase():
     result = prepare_import(active, holdings(), [changed, reward], MAPPING,
                             selected_ids=[changed.identity, reward.identity], correction_ids=[changed.identity],
                             include_activity=True)
-    assert result.comparisons[0]['purchase_cash'] == ReviewAmount(D(3))
+    assert result.comparisons[0]['before_purchases'] == RemainingPurchases(D(10), D(102))
+    assert result.comparisons[0]['after_purchases'] == RemainingPurchases(D(10), D(105))
     result = prepare_import(active, holdings(), [first, reward], MAPPING,
                             selected_ids=[first.identity, reward.identity], include_activity=True)
-    assert result.comparisons[0]['purchase_cash'] == ReviewAmount(D(0))
+    assert result.comparisons[0]['after_purchases'] == result.comparisons[0]['before_purchases']
 
 
 def test_review_fee_basis_belongs_to_payer_and_unknown_inputs_stay_unknown():
@@ -466,7 +467,41 @@ def test_review_fee_basis_belongs_to_payer_and_unknown_inputs_stay_unknown():
         starts_at_zero=True, allow_incomplete=True, selected_ids=[r.identity for r in (purchase, fee, reward)],
         include_activity=True)
     changes = {c['position_id']:c for c in reviewed.comparisons}
-    assert changes['desk']['purchase_cash'].amount == 102
+    assert changes['desk']['after_purchases'].paid == D('91.8')
+    assert changes['desk']['after_purchases'].average == D('10.2')
     assert D(changes['desk']['after_cost']) == D('91.8')
-    assert changes['orb']['purchase_cash'].amount is None  # missing dated FX
+    assert changes['orb']['after_purchases'].paid is None  # missing dated FX
     assert changes['orb']['after_cost'] is None
+
+
+def test_buy_in_follows_transferred_units_and_ignores_swaps_and_rewards():
+    # The transfer moves 12 bought units after a one-unit charge. The swap
+    # then consumes a second unit as a fee and four more as principal.
+    result = activated(scenario()[:6], include_activity=True)
+    by_position = {c['position_id']: c['after_purchases'] for c in result.comparisons}
+    assert (by_position['desk'].units, by_position['desk'].paid) == (2, 40)
+    assert (by_position['vault'].units, by_position['vault'].paid) == (7, D('100.8'))
+    assert by_position['orb'].paid == 0
+    assert by_position['orb'].average is None
+    assert not by_position['orb'].partial
+
+
+def test_buy_in_unknown_opening_stays_partial_only_while_untraced_units_remain():
+    from portfolio_app.ledger.review_activity import RemainingPurchases
+    rows = read_csv('reference,date,type,asset,quantity,amount,currency\n'
+                    'o,2024-01-01,opening,AUR,2,30,EUR\n'
+                    'b,2024-01-02,buy,AUR,3,60,EUR\n'
+                    's,2024-01-03,sell,AUR,2,90,EUR\n'
+                    'r,2024-01-04,income,AUR,1,16,EUR\n'
+                    't,2024-01-05,split,AUR,2,,\n'
+                    'x,2024-01-06,sell,AUR,8,100,EUR\n')
+    journal = Journal()
+    expected = [RemainingPurchases(D(0), None, partial=True),
+                RemainingPurchases(D(3), D(60), partial=True),
+                RemainingPurchases(D(3), D(60)), RemainingPurchases(D(3), D(60)),
+                RemainingPurchases(D(6), D(60)), RemainingPurchases(D(0), D(0))]
+    for row, purchase in zip(rows, expected, strict=True):
+        review = prepare_import(journal, holdings(), [row], {('Portfolio','AUR'): 'desk'},
+                                selected_ids=[row.identity], include_activity=True)
+        assert review.comparisons[0]['after_purchases'] == purchase
+        journal = review.journal

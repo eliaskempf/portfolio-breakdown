@@ -22,6 +22,10 @@ def button(app, label):
     return next(item for item in app.button if item.label == label)
 
 
+def balance_table(app):
+    return next(table.value for table in app.table if 'From history' in table.value.columns)
+
+
 def test_rejected_swaps_reserve_destination_and_reopen_without_placeholders(tmp_path):
     first = b'reference,date,type,asset,quantity,amount,currency\na,2024-01-02,buy,BTC,10,100,EUR\n'
     app = launch(tmp_path,first)
@@ -138,7 +142,7 @@ def test_matching_holdings_preview_then_confirm_without_blanket_checkboxes(tmp_p
     assert not any(b.label.startswith('Apply') for b in app.button)
     button(app, 'Review against portfolio').click().run()
     assert not app.exception
-    assert app.table[0].value['From history'].tolist() == ['2', '100.00', '50.00']
+    assert balance_table(app)['From history'].tolist() == ['2', '100.00', '50.00']
     assert any(item.value == 'Units and cost match' for item in app.caption)
     assert not any(s.label.startswith('Holding ·') for s in app.selectbox)
     assert not button(app, 'Apply history').disabled
@@ -285,11 +289,11 @@ def test_similar_entries_are_one_group_and_exclusions_recompute_balances(tmp_pat
     assert not app.exception
     choices = [s for s in app.multiselect if s.label.startswith('Keep transactions')]
     assert len(choices) == 1 and len(choices[0].value) == 3
-    assert app.table[0].value['From history'].iloc[0] == '3'
+    assert balance_table(app)['From history'].iloc[0] == '3'
     entries = read_csv(content)
     choices[0].set_value([entries[0].identity, entries[2].identity]).run()
     assert not app.exception
-    assert app.table[0].value['From history'].iloc[0] == '2'
+    assert balance_table(app)['From history'].iloc[0] == '2'
     assert not button(app, 'Apply history').disabled
     button(app, 'Apply history').click().run()
     assert not app.exception
@@ -416,7 +420,7 @@ def test_partial_fills_use_same_review_for_every_source(tmp_path, source):
     ordinary = history_app(history_dir)
     button(ordinary, 'Review against portfolio').click().run()
     assert not ordinary.exception
-    assert imported.table[0].value.equals(ordinary.table[0].value)
+    assert balance_table(imported).equals(balance_table(ordinary))
     for app in (imported, ordinary):
         assert not any(s.label.startswith('Resolve match') for s in app.selectbox)
         choices = [m for m in app.multiselect if m.label.startswith('Keep transactions')]
@@ -436,7 +440,7 @@ def test_new_holding_zero_is_not_reconciliation_evidence(tmp_path):
     app = launch(tmp_path, content)
     button(app, 'Review against portfolio').click().run()
     assert not app.exception
-    assert app.table[0].value['Current portfolio'].tolist() == ['—','—','—']
+    assert balance_table(app)['Current portfolio'].tolist() == ['—','—','—']
     assert not any(c.value == 'All entries: units reconcile' for c in app.caption)
     assert any(c.value == 'No reference balance' for c in app.caption)
 

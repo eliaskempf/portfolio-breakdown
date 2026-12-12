@@ -12525,20 +12525,29 @@ msgstr "Änderung"
 msgid "{value:.2f}"
 msgstr "{value:.2f}"
 
-msgid "Paid for purchases"
-msgstr "Für Käufe gezahlt"
-
-msgid "Includes purchase fees paid in cash. Corrections show the difference."
-msgstr "Enthält in Geld gezahlte Kaufgebühren. Bei Korrekturen erscheint die Differenz."
-
 msgid "Units after import · {units}"
 msgstr "Einheiten nach dem Import · {units}"
 
 msgid "Cost basis details"
 msgstr "Details zu den Anschaffungskosten"
 
-msgid "Change in remaining cost basis"
-msgstr "Änderung der verbleibenden Anschaffungskosten"
+msgid "{value} (partial)"
+msgstr "{value} (teilweise)"
 
-msgid "Remaining cost basis"
-msgstr "Verbleibende Anschaffungskosten"
+msgid "Purchase metrics"
+msgstr "Kaufkennzahlen"
+
+msgid "Before import"
+msgstr "Vor dem Import"
+
+msgid "After import"
+msgstr "Nach dem Import"
+
+msgid "Total paid for units still held"
+msgstr "Kaufkosten der noch gehaltenen Einheiten"
+
+msgid "Average buy-in per purchased unit"
+msgstr "Durchschnittlicher Kaufpreis je gekaufter Einheit"
+
+msgid "Purchase history is incomplete for some units."
+msgstr "Für einige Einheiten ist die Kaufhistorie unvollständig."

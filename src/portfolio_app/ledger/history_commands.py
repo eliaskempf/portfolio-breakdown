@@ -92,10 +92,6 @@ def history_comparisons(journal, proposed, holdings, positions, *, target='EUR',
     current = effective_holdings(holdings, journal.securities, security_state=before).set_index('position_id')
     after = replay_securities(proposed.securities)
     states = after.positions
-    purchases = {}
-    if positions and include_activity:
-        from portfolio_app.ledger.review_activity import purchase_cash_changes
-        purchases = purchase_cash_changes(before, after, positions, target, historical)
     comparisons = []
     for identity in sorted(positions):
         if identity not in current.index or identity not in states:
@@ -105,9 +101,11 @@ def history_comparisons(journal, proposed, holdings, positions, *, target='EUR',
         item = dict(position_id=identity, name=row['name'], account=row['account'],
             before_quantity=str(compared.recorded_quantity), after_quantity=str(compared.reconstructed_quantity),
             before_cost=compared.recorded_cost, after_cost=compared.reconstructed_cost, currency=target)
-        if identity in purchases:
-            item['purchase_cash'] = purchases[identity]
-            item['basis_estimated'] = compared.basis_estimated
+        if include_activity:
+            from portfolio_app.ledger.review_activity import remaining_purchases
+            item['before_purchases'] = remaining_purchases(before.positions.get(identity), row,
+                compared.recorded_quantity, target, historical)
+            item['after_purchases'] = remaining_purchases(state, row, state.quantity, target, historical)
         comparisons.append(item)
     return tuple(comparisons)
 
