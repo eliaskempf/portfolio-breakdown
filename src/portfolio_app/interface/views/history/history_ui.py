@@ -319,7 +319,8 @@ def render_position_history(directory, row):
                 if account is None or (account and account not in {a.id for a in journal.accounts}):
                     st.warning(tr('The selected cash account is unavailable. Review the cash destination before applying.'))
                 else:
-                    _fix_history(directory, journal, revision, snapshot, book, row, key+'advanced_', account=account)
+                    _fix_history(directory, journal, revision, snapshot, book, row, key+'advanced_',
+                                 account=account, review_draft=draft)
             elif screen == 'trade':
                 from portfolio_app.interface.views.positions.trade_entry_ui import render_trade
                 render_trade(directory, snapshot, journal, revision, book.position_id, key+'trade_',
@@ -406,26 +407,32 @@ def render_position_history(directory, row):
         _show_error(exc)
 
 
+def _review_selection(book, records, draft=None):
+    """Keep surviving choices and let corrected evidence inherit its original's choice."""
+    superseded = {event.replaces for event in records if event.replaces}
+    if draft is None:
+        return [event.id for event in records if event.id not in superseded]
+    previous_ids, selected, _ = draft
+    included = set(selected)
+    for event in book.records:
+        if event.id not in previous_ids and (not event.replaces or event.replaces in included):
+            included.add(event.id)
+    return [event.id for event in records if event.id in included
+            and (event.id not in superseded or event.id in selected)]
+
+
 def _review_history(directory, journal, revision, snapshot, book, row, key):
     st.subheader(tr('Review against portfolio'))
     records = _visible_records(book)
     by_id = {e.id:e for e in records}
-    superseded = {e.replaces for e in records if e.replaces}
     selection_key = key+'included_'+str(revision)
     account_key = key+'review_account'
-    defaults = [identity for identity in by_id if identity not in superseded]
+    defaults = _review_selection(book, records)
     restored = st.session_state.pop(key+'review_return', None)
     if restored is not None:
-        previous_ids, selected, account = restored
-        # Preserve choices for surviving evidence. New records get the usual review default.
-        # Corrections inherit inclusion from the evidence they replace.
-        included_ids = set(selected)
-        for event in book.records:
-            if event.id not in previous_ids and (not event.replaces or event.replaces in included_ids):
-                included_ids.add(event.id)
-        st.session_state[selection_key] = [i for i in by_id if i in included_ids and (i in selected or i in defaults)]
+        st.session_state[selection_key] = _review_selection(book, records, restored)
         if not book.active:
-            st.session_state[account_key] = account
+            st.session_state[account_key] = restored[2]
     included = st.session_state.get(selection_key, defaults)
     heading = format_message('Transactions · {count} of {total} included', count=len(included), total=len(records))
     balances = st.container()
@@ -564,13 +571,13 @@ def _opening_form(directory, journal, revision, snapshot, book, row, key, *, fro
         st.caption(str(exc))
 
 
-def _event_rows(book):
+def _event_rows(book, included):
     replaced = {e.replaces for e in book.records if e.replaces}
     result = []
     for e in book.records:
-        if e.kind == 'void' or (e.id in replaced and e.id not in book.active_ids):
+        if e.source == 'confirmed_zero_start' or e.kind == 'void' or (e.id in replaced and e.id not in book.active_ids):
             continue
-        result.append(dict(record=e.id, Use=e.id in book.active_ids, Kind=e.kind, Date=e.date,
+        result.append(dict(record=e.id, Use=e.id in included, Kind=e.kind, Date=e.date,
             Order=e.sequence, Quantity=str(e.quantity), Price='' if e.price is None else str(e.price),
             Gross='' if e.amount is None else str(e.amount), Currency=e.currency,
             Fees='' if not e.charges else str(e.charges[0].amount) if e.charges[0].amount is not None else '',
@@ -590,13 +597,14 @@ def _holding_choices(snapshot, book):
     return choices
 
 
-def _fix_history(directory, journal, revision, snapshot, book, row, key, *, account=None):
+def _fix_history(directory, journal, revision, snapshot, book, row, key, *, account=None, review_draft=None):
     st.caption(tr('Use selects the reconstruction to activate. Saving evidence alone leaves balances unchanged.'))
-    rows = _event_rows(book)
+    included = _review_selection(book, _visible_records(book), review_draft) if review_draft is not None else book.active_ids
+    rows = _event_rows(book, set(included))
     defaults = None
     if not rows:
         defaults = opening_defaults(journal, book, snapshot.holdings)
-        rows = [dict(record='', Use=True, Kind='opening', Date='', Order=0, Quantity=str(defaults['quantity']),
+        rows = [dict(record='', Use=review_draft is None, Kind='opening', Date='', Order=0, Quantity=str(defaults['quantity']),
             Price='', Gross=str(defaults['amount']) if defaults['amount'] is not None else '',
             Currency=defaults['currency'], Fees='', Fee_currency='', Fee_date='',
             Charges_known=False, Destination='', Note='')]
@@ -615,7 +623,7 @@ def _fix_history(directory, journal, revision, snapshot, book, row, key, *, acco
             'Destination': st.column_config.SelectboxColumn(tr('Destination holding'), options=list(destination_ids))})
     with st.expander(tr('Starting lots, fees and taxes')):
         st.caption(tr('Opening lots are optional. Supply actual lot costs and ordering for FIFO after partial sales. Separate fees and taxes can also be entered as dated fee/tax rows.'))
-        opening_id = st.selectbox(tr('Opening record'), ['']+[e.id for e in book.records if e.kind == 'opening'],
+        opening_id = st.selectbox(tr('Opening record'), ['']+[e.id for e in book.records if e.kind == 'opening' and e.source != 'confirmed_zero_start'],
             format_func=lambda x: 'Save the opening evidence first' if not x else next(e.date or 'Undated opening' for e in book.records if e.id == x), key=key+'lot_open')
         existing = next((e for e in book.records if e.id == opening_id), None)
         lot_rows = [dict(Date=l.date, Quantity=str(l.quantity), Cost=l.costs[0]['amount'] if l.costs else '',
@@ -679,9 +687,11 @@ def _fix_history(directory, journal, revision, snapshot, book, row, key, *, acco
         candidate = append_evidence(book, additions)
         st.button(tr('Save evidence'), key=key+'save_evidence', on_click=_save_evidence,
             args=(directory, candidate, revision, snapshot.revision))
-        candidate = replace(candidate, account_id=book.account_id if account is None else account,
-                            active_ids=tuple(selected) + tuple(e.id for e in book.records if e.kind == 'void' and e.id in book.active_ids))
         if selected:
+            selected_ids = set(selected)
+            has_opening = any(e.id in selected_ids and e.kind in ('opening', 'checkpoint') for e in candidate.records)
+            candidate = reconstruction_candidate(replace(candidate, account_id=book.account_id if account is None else account),
+                                                 selected, starts_at_zero=not has_opening)
             _activation(directory, journal, revision, snapshot, candidate, row, key+'fix_', resolution='accept')
         if book.records:
             with st.expander(tr('Retained evidence')):

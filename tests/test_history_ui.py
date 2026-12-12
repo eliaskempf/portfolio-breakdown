@@ -874,3 +874,28 @@ def test_detour_rechecks_new_records_and_missing_cash_destination(tmp_path):
     assert cash.value is None and not any(b.label == 'Apply history' for b in app.button)
     cash.set_value('').run()
     assert not label(app.button, 'Apply history').disabled
+
+
+def test_advanced_review_applies_the_selection_carried_from_the_holding(tmp_path):
+    from portfolio_app.ledger.account_journal import load_journal
+    from portfolio_app.ledger.security_history import replay_securities
+
+    fixture(tmp_path)
+    journal, revision = load_journal(tmp_path)
+    book, = journal.securities
+    pending = E('pending', 'buy', '2024-02-01', quantity=D(1), price=D(10), currency='EUR', charges_known=True)
+    save_journal(tmp_path, replace(journal, securities=(replace(book, records=(*book.records, pending)),)), revision)
+    app = launch(tmp_path)
+    label(app.button, 'Review against portfolio').click().run()
+    label(app.multiselect, 'Included transactions').set_value([pending.id]).run()
+    label(app.button, 'Edit transactions, starting lots and fees').click().run()
+    grid = app.dataframe[0].value
+    assert grid.loc[grid.Use, 'record'].tolist() == [pending.id]
+    assert load_journal(tmp_path)[0].securities[0].active_ids == book.active_ids
+    label(app.button, 'Review history').click().run()
+    label(app.button, 'Apply history').click().run()
+    assert not app.exception
+    saved, = load_journal(tmp_path)[0].securities
+    active = [event for event in saved.records if event.id in saved.active_ids]
+    assert {event.id for event in active if event.source != 'confirmed_zero_start'} == {pending.id}
+    assert replay_securities((saved,)).positions[saved.position_id].quantity == 1

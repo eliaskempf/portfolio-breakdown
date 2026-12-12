@@ -399,8 +399,9 @@ the zero boundary at the end of the day before the earliest transaction or fee;
 merely opening the review saves nothing and does not invent a purchase. The
 internal zero boundary is not a transaction and is omitted from the transaction
 list and the **Included transactions** picker.
-Open the transaction count above the comparison to change the selection. The
-cash destination appears before Apply. Adding a starting balance from this review
+Open the transaction count below the comparison to change the selection. The
+cash destination appears before Apply. The advanced editor opens with the same
+transactions selected. Adding a starting balance from this review
 saves evidence and returns here with your selection preserved. Back to review
 leaves the opening unsaved. Apply history commits the reviewed balances.
 
