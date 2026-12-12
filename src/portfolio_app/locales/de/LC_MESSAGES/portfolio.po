@@ -1440,6 +1440,9 @@ msgstr "Bearbeitung abbrechen"
 msgid "Cancel import"
 msgstr "Import abbrechen"
 
+msgid "Cancel review"
+msgstr "Prüfung abbrechen"
+
 msgid "Cancel restore"
 msgstr "Wiederherstellung abbrechen"
 
