@@ -288,7 +288,8 @@ def test_changed_sources_show_fields_and_require_individual_decisions(import_pag
     quantity = 5 if removal else 16
     assert replay_securities(load_journal(path.parent)[0].securities).positions['aur'].quantity == quantity
     assert not load_journal(path.parent)[0].kept_imports
-    page.get_by_role('button', name='Apply history', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Apply history', exact=True).click()
+    playwright.expect(page.get_by_text('Reviewed transactions applied.', exact=True)).to_be_visible()
     saved, _ = load_journal(path.parent)
     assert replay_securities(saved.securities).positions['aur'].quantity == quantity
     assert {r.facts['gross_amount'] for r in saved.kept_imports} == {'101'}
