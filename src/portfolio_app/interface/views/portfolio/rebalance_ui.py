@@ -35,7 +35,7 @@ def render_rebalancing(valued: pd.DataFrame | None, *, scope: str = '', portfoli
     mode_col, amount_col, options_col = st.columns([3, 2, 1], vertical_alignment='bottom')
     mode = mode_col.selectbox(tr("Rebalancing mode"), MODES[:2] if target_scope else MODES, format_func=option_labels(), help=tr('Choose how purchases should move the portfolio toward its saved targets.'), key="rebalance_mode")
     new_money = amount_col.number_input(money_label(tr("New money")), help=tr("Additional cash available for this contribution plan."), min_value=0., value=500., step=100., key="rebalance_cash") if mode == MODES[2] else 0.
-    with options_col.popover(tr('Options'), help=tr('Configure minimum purchases, trade limits and contribution constraints.'), width='stretch'):
+    with options_col.popover(tr('Trade rules'), help=tr('Configure minimum purchases, trade limits and contribution constraints.'), width='stretch'):
         st.markdown(tr('**Positions**'))
         valued = planning_positions(valued)
         no_new = st.toggle(tr("Only buy existing positions"), key="rebalance_no_new",

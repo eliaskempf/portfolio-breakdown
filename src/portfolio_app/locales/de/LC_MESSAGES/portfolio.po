@@ -1831,11 +1831,11 @@ msgid "Choose a name"
 msgstr "Namen eingeben"
 
 msgid ""
-"Choose a planning scope and contribution, then Calculate plan. Options control eligible positions"
-" and purchase rules. This demo uses a €500 contribution."
+"Choose a planning scope and contribution, then Calculate plan. Open Trade rules to set purchase limits"
+" and eligible positions. This demo uses a €500 contribution."
 msgstr ""
 "Wählen Sie den Planungsbereich und den Einzahlungsbetrag. Berechnen Sie anschließend den Plan. In"
-" den Optionen legen Sie fest, welche Positionen infrage kommen und welche Kaufregeln gelten. In "
+" den Handelsregeln legen Sie fest, welche Positionen infrage kommen und welche Kaufregeln gelten. In "
 "diesem Beispiel beträgt die Einzahlung 500 €."
 
 msgid "Choose a price listing. Your quantity, costs and category stay in the form."
@@ -7015,6 +7015,9 @@ msgstr ""
 "Zielen in Prozentpunkten. „Nach Zielgewichtung verteilen“ teilt den Beitrag proportional auf."
 " „Rebalancing optimieren“ minimiert die Abweichung außerhalb der Toleranzbereiche."
 
+msgid "Trade rules"
+msgstr "Handelsregeln"
+
 msgid "Rebalancing mode"
 msgstr "Rebalancing-Modus"
 
@@ -11332,8 +11335,8 @@ msgstr "Kategorieanteile innerhalb der jeweiligen übergeordneten Kategorie"
 msgid "Category tolerance must be between 0 and 100 percentage points."
 msgstr "Die Kategorietoleranz muss zwischen 0 und 100 Prozentpunkten liegen."
 
-msgid "Changes apply when you close Options."
-msgstr "Änderungen werden übernommen, wenn Sie die Optionen schließen."
+msgid "Changes apply when you close Trade rules."
+msgstr "Änderungen werden übernommen, wenn Sie die Handelsregeln schließen."
 
 msgid "Changes saved; not applied"
 msgstr "Änderungen gespeichert; nicht angewendet"
