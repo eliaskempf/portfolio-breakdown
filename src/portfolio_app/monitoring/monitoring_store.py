@@ -2,10 +2,9 @@
 from dataclasses import asdict
 from hashlib import sha256
 import json
-from time import sleep
 from uuid import uuid4
 
-from portfolio_app.workspace.atomic_file import staged_text
+from portfolio_app.workspace.atomic_file import replace_when_readers_close, staged_text
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.monitoring.monitoring import Rule, SeriesSpec, Evaluation, utc_now
 from portfolio_app.workspace.storage import load_finite_json, revision as file_revision, save_document
@@ -72,19 +71,11 @@ def load_monitoring(directory):
 
 
 def _replace_monitoring(temporary, path, revision):
-    # Windows can refuse an atomic rename while another reader has monitoring.json open.
-    delays = iter((0.01, 0.02, 0.04, 0.08, 0.16))
-    while True:
+    def validate_revision():
         if file_revision(path) != revision:
             raise DataError('Monitoring changed during this update; retry.')
-        try:
-            temporary.replace(path)
-            return
-        except PermissionError as exc:
-            delay = next(delays, None)
-            if getattr(exc, 'winerror', None) not in (5, 32) or delay is None:
-                raise
-            sleep(delay)
+
+    replace_when_readers_close(temporary, path, validate=validate_revision)
 
 
 def _write(directory, document, revision, *, backup=False):
