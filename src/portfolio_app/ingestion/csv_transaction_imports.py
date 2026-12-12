@@ -96,9 +96,33 @@ def _previous_event(receipt, receipts, owners, primary):
     return owner.latest.get(owner.roots[previous], owner.records[previous]).id
 
 
+def receipt_holdings(rows, mapping, proposed):
+    """Holdings required by each source row, its correction lineage and its source group."""
+    events = {event.id: (book, event) for book in proposed.securities for event in book.records}
+    positions, groups = {}, {}
+    for row in rows:
+        identity = row.identity
+        # Accepted events are authoritative about the old and new economic legs.
+        # Evidence-only rows may have a mapping but no event in the journal yet.
+        touched = set() if identity in events else {mapping[pair] for pair in row.pairs if pair in mapping}
+        previous = identity
+        while previous in events:
+            book, event = events[previous]
+            touched.update(affected_positions(book, event))
+            previous = event.replaces
+        positions[identity] = touched
+        if group := row.facts['group_id']:
+            groups.setdefault((row.key[0], group), []).append(identity)
+    for members in groups.values():
+        together = set().union(*(positions[identity] for identity in members))
+        for identity in members:
+            positions[identity] = together
+    return positions
+
+
 def prepare_import(journal, holdings, rows, mapping, *, cash_accounts=None, selected_ids=(),
                    starts_at_zero=False, allow_incomplete=False, correction_ids=(), keep_ids=(), reconsider_ids=(), accept_duplicates=False,
-                   target='EUR', historical=None, aggregate_accounts=(), excluded_ids=(), order_overrides=None, include_activity=False):
+                   target='EUR', historical=None, aggregate_accounts=(), excluded_ids=(), order_overrides=None, include_activity=False, deferred_ids=()):
     """Retain every row; only selected, explicitly interpretable rows become active.
 
     A correction replaces the whole economic event. Existing history outside the
@@ -117,7 +141,14 @@ def prepare_import(journal, holdings, rows, mapping, *, cash_accounts=None, sele
     excluded_ids = {aliases.get(identity, identity) for identity in excluded_ids}
     keep_ids = {aliases.get(identity, identity) for identity in keep_ids}
     kept = {item.id: item for item in journal.kept_imports}
+    # File order belongs to the whole upload, including rows deferred until a later import.
+    identities = {id(row): row.identity for row in interpreted}
+    batch_domain = 'file:'+digest(sorted(identities.values()))
+    deferred = {aliases.get(identity, identity) for identity in deferred_ids}
     inputs = set(aliases.values())
+    if deferred and (deferred - inputs or deferred & (selected_ids | correction_ids | keep_ids | reconsider_ids | excluded_ids)):
+        raise DataError('Deferred transactions must be separate from the current import decisions.')
+    inputs -= deferred
     remembered = kept.keys() - {item.id for item in journal.transaction_imports} if kept else set()
     reconsider_ids = {aliases.get(identity, identity) for identity in reconsider_ids}
     if not reconsider_ids <= remembered & correction_ids & selected_ids & inputs:
@@ -126,9 +157,7 @@ def prepare_import(journal, holdings, rows, mapping, *, cash_accounts=None, sele
     if keep_ids - inputs or skip_ids & (correction_ids | excluded_ids):
         raise DataError('Review the conflicting import decisions again.')
     selected_ids.difference_update(skip_ids)
-    rows = interpreted
-    identities = {id(row): row.identity for row in rows}
-    batch_domain = 'file:'+digest(sorted(identities.values()))
+    rows = tuple(row for row in interpreted if identities[id(row)] not in deferred) if deferred else interpreted
     def row_domain(row):
         return 'utc' if row.facts['timestamp_utc'] else 'reviewed' if row.raw.get('order') else batch_domain
     if excluded_ids & selected_ids or excluded_ids - {identities[id(r)] for r in rows}:

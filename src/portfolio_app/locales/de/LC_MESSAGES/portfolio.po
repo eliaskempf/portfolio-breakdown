@@ -12593,3 +12593,15 @@ msgstr "Die Kosten nach dem Import enthalten einen geschätzten Anschaffungswert
 
 msgid "Estimated transaction value on {date}."
 msgstr "Geschätzter Transaktionswert am {date}."
+
+msgid "Include {name}"
+msgstr "{name} einbeziehen"
+
+msgid "Apply import"
+msgstr "Import übernehmen"
+
+msgid "Transactions deferred because they also involve a skipped holding: {count}"
+msgstr "Zurückgestellte Transaktionen mit einer abgewählten Position: {count}"
+
+msgid "Transactions to import: {count}"
+msgstr "Zu importierende Transaktionen: {count}"

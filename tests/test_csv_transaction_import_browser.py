@@ -104,13 +104,6 @@ def listing_field(page, asset):
     return page.locator(f'[class*="{digest(asset)[:12]}_listing_"][class*="_picker"]').get_by_role('button').first
 
 
-def approve_csv_holdings(page):
-    boxes = page.get_by_role('table', name='Before import → After import').get_by_role('checkbox')
-    playwright.expect(boxes).to_have_count(2)
-    for box in boxes.all():
-        box.check(); settle(page)
-
-
 def apply_reviewed_batch(page):
     for _ in range(2):
         page.get_by_role('button', name='Accept this holding', exact=True).click(); settle(page)
@@ -408,8 +401,7 @@ def test_simple_upload_apply_edit_and_remove_in_normal_transactions(import_page)
     page.get_by_role('tab', name='Overview', exact=True).click(); settle(page)
     page.get_by_role('tab', name='Positions', exact=True).click(); settle(page)
     page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
-    approve_csv_holdings(page)
-    page.get_by_role('button', name='Apply reviewed holdings', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Apply import', exact=True).click(); settle(page)
     open_transactions(page, 'Aur')
     table = page.get_by_role('table', name='Transactions', exact=True)
     playwright.expect(table).to_be_visible()
@@ -462,8 +454,7 @@ def test_multi_holding_review_explains_replacement_balance_blocker(import_page):
         writer.writerow(row('opening-'+asset, asset_id=asset, **estimate()).facts)
     upload(page, stream.getvalue().encode())
     page.get_by_role('button', name='Review against portfolio', exact=True).click()
-    accept = page.get_by_role('button', name='Apply reviewed holdings', exact=True)
-    approve_csv_holdings(page)
+    accept = page.get_by_role('button', name='Apply import', exact=True)
     playwright.expect(accept).to_be_disabled()
     playwright.expect(page.get_by_text('Confirm replacement balances', exact=True)).to_be_visible()
     page.get_by_text('Accept the displayed replacement balances', exact=True).click()

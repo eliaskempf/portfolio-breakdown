@@ -505,3 +505,27 @@ def test_buy_in_unknown_opening_stays_partial_only_while_untraced_units_remain()
                                 selected_ids=[row.identity], include_activity=True)
         assert review.comparisons[0]['after_purchases'] == purchase
         journal = review.journal
+
+
+def test_holding_filter_uses_replaced_swap_legs_and_linked_source_groups():
+    from portfolio_app.ingestion.csv_transaction_imports import receipt_holdings
+    original = scenario()[:4]
+    active = activated(original).journal
+    sell = normalize({**original[-1].raw, 'event_type': 'sell', 'currency': 'EUR', 'gross_amount': '80',
+                      'received_asset_id': '', 'received_quantity': '', 'valuation_amount': '',
+                      'valuation_currency': '', 'group_id': 'invented-exchange'})
+    linked = normalize({**row(9).raw, 'currency': 'EUR', 'gross_amount': '11', 'group_id': 'invented-exchange'})
+    independent = normalize({**row(10).raw, 'currency': 'EUR', 'gross_amount': '17'})
+    rows = (sell, linked, independent)
+    all_ids = {r.identity for r in rows}
+    full = prepare_import(active, holdings(), rows, MAPPING, selected_ids=all_ids, correction_ids={sell.identity})
+    positions = receipt_holdings(rows, MAPPING, full.journal)
+    assert positions[sell.identity] == positions[linked.identity] == {'desk', 'vault', 'orb'}
+    assert positions[independent.identity] == {'desk'}
+    deferred = {i for i, required in positions.items() if 'orb' in required}
+    partial = prepare_import(active, holdings(), rows, MAPPING, selected_ids=all_ids-deferred, deferred_ids=deferred)
+    assert partial.added == partial.applied == 1
+    assert {c['position_id'] for c in partial.comparisons} == {'desk'}
+    later = prepare_import(partial.journal, holdings(), rows, MAPPING, selected_ids=all_ids, correction_ids={sell.identity})
+    assert later.applied == 2 and later.duplicates == 1
+    assert replay_securities(later.journal.securities).positions == replay_securities(full.journal.securities).positions

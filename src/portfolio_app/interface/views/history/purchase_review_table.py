@@ -1,4 +1,4 @@
-"""CSV holding comparisons and per-row approval of the displayed reconstruction."""
+"""CSV holding comparisons and selection of holdings to import."""
 from decimal import Decimal
 from html import escape
 
@@ -17,23 +17,27 @@ th{position:static}
 tbody th{background:transparent;text-align:left}
 thead th,tbody th,td{padding:8px 14px}
 thead .group{text-align:center}
-.group,.before,.approval{border-left:1px solid color-mix(in srgb,currentColor 16%,transparent)}
+.group,.before,.inclusion{border-left:1px solid color-mix(in srgb,currentColor 16%,transparent)}
 thead .number{font-weight:500;font-size:.88em}
-.approval{text-align:center;width:1%}
-.approval label{display:inline-grid;place-items:center;min-height:28px;min-width:40px;cursor:pointer}
-.approval input{appearance:auto;width:17px;height:17px;margin:0;padding:0;accent-color:var(--st-primary-color)}
+.inclusion{text-align:center;width:1%}
+.inclusion label{display:inline-grid;place-items:center;min-height:28px;min-width:40px;cursor:pointer}
+.inclusion input{appearance:auto;width:17px;height:17px;margin:0;padding:0;accent-color:var(--st-primary-color)}
 tbody tr:last-child th{border-bottom:0}
 """
 JS = """
 export default function({parentElement, data, setStateValue}) {
   const root = parentElement.querySelector('.scroll');
   if (root.dataset.revision === data.revision) return;
+  const focused = root.getRootNode().activeElement?.value;
   root.dataset.revision = data.revision;
   root.innerHTML = data.table;
-  root.querySelectorAll('input').forEach(input => {input.checked = data.checked.includes(input.value);});
+  root.querySelectorAll('input').forEach(input => {
+    input.checked = !data.skipped.includes(input.value);
+    if (input.value === focused) input.focus({preventScroll:true});
+  });
   root.onchange = () => {
-    const checked = Array.from(root.querySelectorAll('input:checked'), input => input.value);
-    setStateValue('approved', checked);
+    const skipped = Array.from(root.querySelectorAll('input:not(:checked)'), input => input.value);
+    setStateValue('skipped', skipped);
   };
 }
 """
@@ -56,8 +60,10 @@ def _quantities(item):
     return rounded
 
 
-def purchase_balances(preview, key):
-    multiple = len(preview.comparisons) > 1
+def purchase_balances(available, preview, known_positions, skipped, key):
+    from portfolio_app.ingestion.transaction_csv import digest
+    multiple = len(available) > 1
+    changes = {item['position_id']: item for item in preview.comparisons} if preview else {}
     metrics = [
         (tr('Quantity'), tr('All units held, including rewards.')),
         (tr('Total cost'), tr('Cost of purchased units still held, including units bought with another asset.')),
@@ -67,15 +73,23 @@ def purchase_balances(preview, key):
                        for label, tip in metrics)
     subheads = (f'<th class="number before" scope="col">{escape(tr("Before"))}</th>'
                 f'<th class="number" scope="col">{escape(tr("After"))}</th>') * len(metrics)
-    approval = f'<th class="approval" scope="col" rowspan="2">{escape(tr("Approve"))}</th>' if multiple else ''
+    inclusion = f'<th class="inclusion" scope="col" rowspan="2">{escape(tr("Include"))}</th>' if multiple else ''
     rows = []
-    for item in preview.comparisons:
-        known = item['position_id'] in preview.known_positions
+    for baseline in available:
+        position = baseline['position_id']
+        known = position in known_positions
+        item = changes.get(position)
+        if item is None:
+            item = {**baseline, 'after_quantity': baseline['before_quantity'],
+                    'after_purchases': baseline['before_purchases']}
+
         previous, following = item['before_purchases'], item['after_purchases']
         currency = item['currency']
         columns = [_quantities(item),
                    [_money(previous, previous.paid, currency), _money(following, following.paid, currency)],
                    [_money(previous, previous.average, currency), _money(following, following.average, currency)]]
+        if item['position_id'] not in changes and (not known or preview is None):
+            columns = [(before, '—') for before, _ in columns]
         cells = []
         for index, (before, after) in enumerate(columns):
             exact_before = item['before_quantity'] if index == 0 and known else ''
@@ -97,15 +111,13 @@ def purchase_balances(preview, key):
                 detail += ' ' + format_message('Estimated transaction value on {date}.', date=next(iter(dates)))
             note = f'<span class="secondary" title="{escape(detail)}">{escape(tr("Estimated cost"))}</span>'
         if multiple:
-            label = format_message('Approve {name}', name=name)
-            cells.append(f'<td class="approval"><label><input type="checkbox" aria-label="{escape(label)}" '
+            label = format_message('Include {name}', name=name)
+            cells.append(f'<td class="inclusion"><label><input type="checkbox" aria-label="{escape(label)}" '
                          f'value="{escape(item["position_id"])}" /></label></td>')
         rows.append(f'<tr><th scope="row">{escape(name)}{note}</th>{"".join(cells)}</tr>')
     table = (f'<table aria-label="{escape(tr("Before import → After import"))}"><thead>'
-             f'<tr><th scope="col" rowspan="2">{escape(tr("Holding"))}</th>{headings}{approval}</tr>'
+             f'<tr><th scope="col" rowspan="2">{escape(tr("Holding"))}</th>{headings}{inclusion}</tr>'
              f'<tr>{subheads}</tr></thead><tbody>{"".join(rows)}</tbody></table>')
     component = st.components.v2.component('purchase_review_table', html='<div class="scroll"></div>', css=CSS, js=JS)
-    checked = st.session_state.get(key, {}).get('approved', [])
-    result = component(key=key, data={'table': table, 'revision': key, 'checked': checked},
-                       default={'approved': []}, on_approved_change=lambda: None)
-    return not multiple or set(result.approved) == {item['position_id'] for item in preview.comparisons}
+    component(key=key, data={'table': table, 'revision': digest([table, sorted(skipped)]), 'skipped': sorted(skipped)},
+              default={'skipped': []}, on_skipped_change=lambda: None)

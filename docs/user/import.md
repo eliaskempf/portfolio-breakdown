@@ -181,8 +181,11 @@ When either entry has only a date, matching economic details still appear in the
 similar-transactions group.
 
 **Apply history** makes the reviewed ledger authoritative for the resulting
-holdings in a single save. For a multi-holding CSV, approve each row, then choose
-**Apply reviewed holdings**. Changing the reviewed transactions clears those approvals.
+holdings in a single save. For a multi-holding CSV, every affected holding starts
+checked. Clear **Include** to defer its transactions, then choose **Apply import**.
+The After columns reflect that selection. A swap, transfer, asset fee or linked
+source group is deferred in full if any holding it affects is unchecked.
+Reupload the original file to import the deferred activity later.
 Estimates stay labelled, and missing prices or amounts still limit their dependent
 metrics. Application replaces the managed balance; it does not add the same
 trades to the existing snapshot again.

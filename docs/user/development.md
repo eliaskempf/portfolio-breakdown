@@ -190,7 +190,7 @@ linked-cash validation and recoverable position/journal publication on this path
 The normal buy/sell form must not require a separate history activation step.
 
 For historical reconstruction of a single holding, use **Apply history** after
-reconciliation. The CSV import compares all affected holdings in one table with individual row approvals before the atomic save. For multiple holdings in the manual history review, review each with **Accept this holding**, then **Apply reviewed holdings**
+reconciliation. The CSV import compares all affected holdings in one table with per-holding inclusion before the atomic save. For multiple holdings in the manual history review, review each with **Accept this holding**, then **Apply reviewed holdings**
 in one atomic save. Changes to reviewed facts reset these balance-review decisions.
 Applying makes the selected ledger authoritative for the resulting holdings,
 including when it replaces a different current balance. There is no separate

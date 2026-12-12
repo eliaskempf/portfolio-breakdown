@@ -231,7 +231,7 @@ def test_asset_filter_includes_received_leg_without_excluding_other_transactions
     assert len(purchase_cells(app)) == 6
     assert not any(s.label == 'Holding to review' for s in app.selectbox)
     assert not load_journal(tmp_path)[0].securities
-    assert button(app, 'Apply reviewed holdings').disabled
+    assert not button(app, 'Apply import').disabled
 
 
 def test_similar_entries_are_one_group_and_exclusions_recompute_balances(tmp_path):
@@ -439,12 +439,12 @@ def test_changing_reviewed_entries_updates_batch_and_invalidates_old_apply(tmp_p
         b'a,2024-01-01,buy,AUR,1,10,EUR\nb,2024-01-01,buy,AUR,1,10,EUR\nc,2024-01-01,buy,ORB,1,10,EUR\n')
     button(app, 'Review against portfolio').click().run()
     original = purchase_cells(app)
-    original_apply = button(app, 'Apply reviewed holdings').proto.id
+    original_apply = button(app, 'Apply import').proto.id
     choice = next(s for s in app.multiselect if s.label.startswith('Keep transactions'))
     choice.set_value(choice.value[:1]).run()
     assert not app.exception
     assert purchase_cells(app) != original
-    assert button(app, 'Apply reviewed holdings').proto.id != original_apply
+    assert button(app, 'Apply import').proto.id != original_apply
     assert not load_journal(tmp_path)[0].securities
 
 

@@ -202,7 +202,7 @@ def test_mixed_starting_balance_and_new_exchange_destination_can_be_reviewed(tmp
     next(b for b in app.button if b.label == 'Review against portfolio').click().run()
     assert not app.exception
     assert not any(b.label=='Accept this holding' for b in app.button)
-    assert next(b for b in app.button if b.label=='Apply reviewed holdings').disabled
+    assert not next(b for b in app.button if b.label=='Apply import').disabled
     assert not (tmp_path/'holdings.csv').exists()
 
 
