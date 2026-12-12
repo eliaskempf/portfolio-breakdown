@@ -1,4 +1,4 @@
-"""Cash purchase cost attributable to the units still held in a reviewed position."""
+"""Purchase cost attributable to the units still held in a reviewed position."""
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -21,14 +21,14 @@ class RemainingPurchases:
 def remaining_purchases(state, row, quantity, target, historical):
     if state is None:
         # A summary buy-in can include noncash receipts. Only verified purchase
-        # records establish the cash-paid portion of an unmanaged snapshot.
+        # records establish the purchased portion of an unmanaged snapshot.
         from portfolio_app.performance.cost_basis import snapshot_purchase_parts
         parts = snapshot_purchase_parts(row) if quantity else ()
         units = _exact_sum(Decimal(p['shares']) for p in parts)
         partial = units != quantity
         estimated = False
     else:
-        purchases = [lot for lot in state.lots if isinstance(lot, TradeLot) and lot.cash_purchase]
+        purchases = [lot for lot in state.lots if isinstance(lot, TradeLot) and lot.purchased]
         units = _exact_sum(lot.quantity for lot in purchases)
         parts = [part for lot in purchases for part in lot.costs]
         partial = any(not isinstance(lot, TradeLot) for lot in state.lots)

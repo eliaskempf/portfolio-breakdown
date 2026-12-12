@@ -131,33 +131,7 @@ def _balances(preview, key, *, review_step='', reviewed=()):
         delta = right - left if right is not None and left is not None else None
         rows.append({tr('Measure'): label, tr('Current portfolio'): formatter(left) if known else '—',
                      tr('From history'): formatter(right), tr('Change'): formatter(delta) if known else '—'})
-    if 'after_purchases' in item:
-        from portfolio_app.interface.shared.money import format_money
-
-        def purchase_value(summary, value):
-            if value is None:
-                return '—' if not summary.units and not summary.partial else tr('Unknown')
-            text = format_money(value, currency)
-            if 0 < value < Decimal('0.005'):
-                text = '<' + format_money(Decimal('0.01'), currency)
-            if summary.estimated:
-                text = '≈ ' + text
-            return format_message('{value} (partial)', value=text) if summary.partial else text
-
-        previous, following = item['before_purchases'], item['after_purchases']
-        summary = [{tr('Purchase metrics'): label,
-                    tr('Before import'): purchase_value(previous, left) if known else '—',
-                    tr('After import'): purchase_value(following, right)}
-                   for label, left, right in (
-                       (tr('Total paid for units still held'), previous.paid, following.paid),
-                       (tr('Average buy-in per purchased unit'), previous.average, following.average))]
-        st.table(pd.DataFrame(summary), hide_index=True, border='horizontal')
-        st.caption(format_message('Units after import · {units}', units=number(new)))
-        if (known and previous.partial) or following.partial:
-            st.caption(tr('Purchase history is incomplete for some units.'))
-        st.expander(tr('Cost basis details')).table(pd.DataFrame(rows), hide_index=True, border='horizontal')
-    else:
-        st.table(pd.DataFrame(rows), hide_index=True, border='horizontal')
+    st.table(pd.DataFrame(rows), hide_index=True, border='horizontal')
     status = comparison_status(item)
     if not known:
         st.caption(tr('New holding · no reference balance'))
@@ -178,13 +152,55 @@ def _balances(preview, key, *, review_step='', reviewed=()):
             st.dataframe(table.drop(columns=['position_id']).rename(columns={'name':'Position', 'account':'Account',
                 'before_quantity':'Current units', 'after_quantity':'From history', 'before_cost':'Current cost',
                 'after_cost':'From history cost', 'currency':'Currency'}), hide_index=True, width='stretch')
+    return position
+
+
+def _cash_balances(preview):
     if preview.cash:
+        from portfolio_app.interface.views.history.history_ui import _money
+
         names = {a.id:a.name for a in preview.journal.accounts}
         st.markdown(tr('**Cash balance changes**'))
         st.table(pd.DataFrame([{'Account':names.get(c['account'], 'Linked account'), 'Currency':c['currency'],
             'Current balance':_money(c['before']), 'After applying':_money(c['after'])} for c in preview.cash]), hide_index=True, border='horizontal')
 
-    return position
+
+def _purchase_balances(preview):
+    from html import escape
+    from portfolio_app.ingestion.transaction_matching import holding_label
+    from portfolio_app.interface.shared.money import format_money
+    from portfolio_app.portfolio.position_entry import compact_decimal
+
+    def money(summary, value, currency):
+        if value is None:
+            return '—' if not summary.units and not summary.partial else tr('Unknown')
+        text = format_money(value, currency)
+        if 0 < value < Decimal('0.005'):
+            text = '<' + format_money(Decimal('0.01'), currency)
+        if summary.estimated:
+            text = '≈ ' + text
+        return format_message('{value} (partial)', value=text) if summary.partial else text
+
+    headers = [
+        (tr('Holding'), ''),
+        (tr('Quantity'), tr('All units held, including rewards.')),
+        (tr('Total cost'), tr('Cost of purchased units still held, including units bought with another asset.')),
+        (tr('Avg. buy-in'), tr('Total cost divided by the purchased units still held.')),
+    ]
+    headings = ''.join(f'<th scope="col" title="{escape(tip)}">{escape(label)}</th>' for label, tip in headers)
+    rows = []
+    for item in preview.comparisons:
+        known = item['position_id'] in preview.known_positions
+        previous, following = item['before_purchases'], item['after_purchases']
+        currency = item['currency']
+        amounts = [(compact_decimal(item['before_quantity']), compact_decimal(item['after_quantity'])),
+                   (money(previous, previous.paid, currency), money(following, following.paid, currency)),
+                   (money(previous, previous.average, currency), money(following, following.average, currency))]
+        cells = ''.join(f'<td>{escape(before) if known else "—"} → {escape(after)}</td>' for before, after in amounts)
+        rows.append(f'<tr><th scope="row">{escape(holding_label(item))}</th>{cells}</tr>')
+    caption = escape(tr('Before import → After import'))
+    st.html(f'<div style="overflow-x:auto"><table style="width:100%"><caption style="text-align:left">'
+            f'{caption}</caption><thead><tr>{headings}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>')
 
 
 def render_history_review(build_preview, *, key, apply, keep, removal=False, keep_label='Keep portfolio unchanged',
@@ -217,7 +233,8 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, kee
             apply(excluded)
         st.button(keep_label, key=key+'keep', on_click=keep)
         return preview
-    multiple = len(preview.comparisons) > 1 and not removal
+    purchase_review = 'after_purchases' in preview.comparisons[0]
+    multiple = len(preview.comparisons) > 1 and not removal and not purchase_review
     review_step, choices = '', {}
     if multiple:
         from portfolio_app.ledger.security_history import history_fingerprint
@@ -231,7 +248,11 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, kee
         choices = state['choices']
         review_step = digest([signature, sorted(choices)])[:16]
     with balances:
-        position = _balances(preview, key, review_step=review_step, reviewed=choices)
+        if purchase_review:
+            _purchase_balances(preview)
+        else:
+            position = _balances(preview, key, review_step=review_step, reviewed=choices)
+        _cash_balances(preview)
     if preview.starting_note:
         st.caption(preview.starting_note)
     checkpoints = True

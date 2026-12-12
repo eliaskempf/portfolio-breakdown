@@ -474,15 +474,15 @@ def test_review_fee_basis_belongs_to_payer_and_unknown_inputs_stay_unknown():
     assert changes['orb']['after_cost'] is None
 
 
-def test_buy_in_follows_transferred_units_and_ignores_swaps_and_rewards():
+def test_buy_in_follows_transfers_and_counts_swaps_but_excludes_rewards():
     # The transfer moves 12 bought units after a one-unit charge. The swap
     # then consumes a second unit as a fee and four more as principal.
     result = activated(scenario()[:6], include_activity=True)
     by_position = {c['position_id']: c['after_purchases'] for c in result.comparisons}
     assert (by_position['desk'].units, by_position['desk'].paid) == (2, 40)
     assert (by_position['vault'].units, by_position['vault'].paid) == (7, D('100.8'))
-    assert by_position['orb'].paid == 0
-    assert by_position['orb'].average is None
+    assert by_position['orb'].paid == 72
+    assert by_position['orb'].average == 40
     assert not by_position['orb'].partial
 
 

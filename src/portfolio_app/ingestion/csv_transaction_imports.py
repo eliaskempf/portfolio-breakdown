@@ -9,7 +9,7 @@ from portfolio_app.ledger.security_history import (
     duplicate_candidates, effective_holdings, replay_securities, selected_events,
 )
 from portfolio_app.ledger.history_commands import book_for, reviewed_holding_source
-from portfolio_app.ingestion.transaction_csv import ImportReceipt, digest, repeated_upload_rows, retain_import_interpretations
+from portfolio_app.ingestion.transaction_csv import CLASSIFIED_RECEIPTS, ImportReceipt, digest, repeated_upload_rows, retain_import_interpretations
 
 
 @dataclass(frozen=True)
@@ -48,6 +48,8 @@ def event_for(row, mapping, *, replaces='', identity=None, order_domain=''):
     elif f['fee_currency'] and f['fee_amount'] != '0':
         charges = (Charge(Decimal(f['fee_amount']) if f['fee_amount'] else None, f['fee_currency']),)
     kind = {'stake': 'transfer', 'unstake': 'transfer', 'fee': 'asset_fee', 'cash_fee': 'fee'}.get(f['event_type'], f['event_type'])
+    if kind in CLASSIFIED_RECEIPTS:
+        kind = 'inventory_in'
     other = (position(f['counter_account_id'], f['asset_id']) if kind == 'transfer' else
              position(f['account_id'], f['received_asset_id']) if kind == 'swap' else '')
     costs = ()
@@ -63,6 +65,8 @@ def event_for(row, mapping, *, replaces='', identity=None, order_domain=''):
             with localcontext() as context:
                 context.prec = 60
                 costs += (component(Decimal(f['quantity'])-Decimal(cost_quantity), None, f['acquisition_currency']),)
+        if f['event_type'] in CLASSIFIED_RECEIPTS:
+            costs = tuple({**part, 'purchase_origin': f['event_type']} for part in costs)
     return SecurityEvent(identity or row.identity, kind, stamp.date().isoformat(), sequence,
         quantity=Decimal(f['quantity']), amount=Decimal(f['gross_amount']) if f['gross_amount'] else (Decimal(f['valuation_amount']) if kind in ('transfer_in', 'transfer_out') and f['valuation_amount'] else None),
         currency=f['currency'] or (f['valuation_currency'] if kind in ('transfer_in', 'transfer_out') else ''), charges=charges, charges_known=bool(f['fee_amount']),

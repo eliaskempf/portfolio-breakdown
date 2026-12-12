@@ -153,15 +153,21 @@ choose **Import options → Before the first transaction → Earlier holdings** 
 the CSV or the holding's History before applying.
 The ending reference is only a comparison; it never supplies a balancing opening.
 
-For each holding, the review compares **Total paid for units still held** and
-**Average buy-in per purchased unit** before and after the import. Both use the
-remaining purchased units and include their share of cash purchase fees. Sales
-and fees paid in units remove the oldest units first. Rewards and units received
-in exchanges are excluded from both purchase figures. If the origin of some units
-is unknown, a partial figure covers only documented purchases. With no traceable
-purchase history for an unexplained balance, the figures show **Unknown**.
-Open **Cost basis details** for the separate accounting basis, which includes
-the receipt value of in-kind rewards.
+The CSV review shows every affected holding in one table. **Quantity**, **Total cost**
+and **Avg. buy-in** compare the whole holding before and after the import.
+Total cost covers the remaining purchased units, including units bought with
+another asset. Avg. buy-in divides that cost by those units. Rewards increase
+quantity only. Disposals and fees paid in units remove units in FIFO order.
+A partial value covers documented purchases when the origin of other units is
+unknown. Unknown purchase amounts remain unknown.
+
+For versioned CSVs that record only the incoming side of an exchange, use
+`exchange_receipt` with the incoming lot's acquisition cost. If the exchange
+already appears as a two-sided swap, it already supplies the purchased lot.
+Use `unpaid_receipt` for inventory confirmed or explicitly assumed to have no
+payment. Its acquisition basis and external-flow valuation remain independent.
+Ordinary `inventory_in` leaves the purchase origin unknown.
+
 The final apply action accepts the displayed reconstruction; a matching balance
 does not itself prove completeness because missing movements can cancel out.
 Similar transactions are shown once as a group, with all entries retained by
@@ -175,11 +181,7 @@ When either entry has only a date, matching economic details still appear in the
 similar-transactions group.
 
 **Apply history** makes the reviewed ledger authoritative for the resulting
-holding. For multiple holdings, accept each displayed balance and choose
-**Apply reviewed holdings**. Each acceptance advances to the next unreviewed
-holding; reviewed holdings are marked in the selector. You can revisit them
-without accepting them again. Nothing is applied until every holding is reviewed
-and you choose the final apply action. There is no separate completeness declaration.
+holdings in a single save. Review the table before applying.
 Estimates stay labelled, and missing prices or amounts still limit their dependent
 metrics. Application replaces the managed balance; it does not add the same
 trades to the existing snapshot again.

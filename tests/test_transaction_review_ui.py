@@ -22,8 +22,10 @@ def button(app, label):
     return next(item for item in app.button if item.label == label)
 
 
-def balance_table(app):
-    return next(table.value for table in app.table if 'From history' in table.value.columns)
+def purchase_cells(app):
+    from xml.etree import ElementTree
+    html = next(item.proto.body for item in app.get('html') if 'Before import → After import' in item.proto.body)
+    return [cell.text for cell in ElementTree.fromstring(html).findall('.//tbody/tr/td')]
 
 
 def test_rejected_swaps_reserve_destination_and_reopen_without_placeholders(tmp_path):
@@ -142,8 +144,7 @@ def test_matching_holdings_preview_then_confirm_without_blanket_checkboxes(tmp_p
     assert not any(b.label.startswith('Apply') for b in app.button)
     button(app, 'Review against portfolio').click().run()
     assert not app.exception
-    assert balance_table(app)['From history'].tolist() == ['2', '100.00', '50.00']
-    assert any(item.value == 'Units and cost match' for item in app.caption)
+    assert [cell.split(' → ')[1] for cell in purchase_cells(app)] == ['2', '€100.00', '€50.00']
     assert not any(s.label.startswith('Holding ·') for s in app.selectbox)
     assert not button(app, 'Apply history').disabled
     assert (tmp_path/'holdings.csv').read_bytes() == original
@@ -223,62 +224,15 @@ def test_asset_filter_includes_received_leg_without_excluding_other_transactions
     assert app.dataframe[0].value.Transaction.tolist() == ['Exchange']
     button(app, 'Review against portfolio').click().run()
     assert not app.exception
-    assert button(app, 'Apply reviewed holdings').disabled
-    first = next(s for s in app.selectbox if s.label == 'Holding to review').value
-    button(app, 'Accept this holding').click().run()
-    assert not app.exception
-    assert button(app, 'Apply reviewed holdings').disabled
+    assert len(purchase_cells(app)) == 6
+    assert not any(s.label == 'Holding to review' for s in app.selectbox)
     assert not load_journal(tmp_path)[0].securities
-    assert next(s for s in app.selectbox if s.label == 'Holding to review').value != first
-    button(app, 'Accept this holding').click().run()
-    assert not app.exception
-    assert not any(b.label == 'Accept this holding' for b in app.button)
-    button(app, 'Apply reviewed holdings').click().run()
+    button(app, 'Apply history').click().run()
     assert not app.exception
     journal = load_journal(tmp_path)[0]
     assert all(b.reviews and not b.reviews[-1].complete_from for b in journal.securities)
     positions = replay_securities(load_journal(tmp_path)[0].securities).positions
     assert sorted(s.quantity for s in positions.values()) == [4,8]
-
-
-def test_acceptance_advances_forward_and_reviewed_holdings_cannot_be_accepted_again(tmp_path):
-    content = ('reference,date,type,asset,quantity,amount,currency\n'+''.join(
-        f'invented-{asset},2024-01-02,buy,{asset},1,10,EUR\n'
-        for asset in ('AUR', 'BRN', 'CEL', 'DUS'))).encode()
-    app = launch(tmp_path, content)
-    button(app, 'Review against portfolio').click().run()
-    holding = next(s for s in app.selectbox if s.label == 'Holding to review')
-    expected_next = holding.options[3]
-    holding.select_index(2).run()
-    before_button = button(app, 'Accept this holding').proto.id
-    before_selector = next(s for s in app.selectbox if s.label == 'Holding to review').proto.id
-    button(app, 'Accept this holding').click().run()
-    assert not app.exception
-    holding = next(s for s in app.selectbox if s.label == 'Holding to review')
-    assert holding.format_func(holding.value) == expected_next
-    assert holding.proto.id != before_selector
-    assert button(app, 'Accept this holding').proto.id != before_button
-    holding.select_index(2).run()
-    assert button(app, 'Accept this holding').disabled
-    assert button(app, 'Apply reviewed holdings').disabled
-    assert any(c.value == 'Reviewed 1 / 4' for c in app.caption)
-    assert next(s for s in app.selectbox if s.label == 'Holding to review').options[2].endswith(' · Reviewed')
-    assert not load_journal(tmp_path)[0].securities
-
-
-def test_acceptance_during_a_pending_holding_change_requires_the_new_balance_to_render(tmp_path):
-    app = launch(tmp_path, b'reference,date,type,asset,quantity,amount,currency\n'
-        b'a,2024-01-01,buy,AUR,1,10,EUR\nb,2024-01-01,buy,BRN,2,20,EUR\n')
-    button(app, 'Review against portfolio').click().run()
-    # The dropdown change and old button click arrive in the same rerun.
-    next(s for s in app.selectbox if s.label == 'Holding to review').select_index(1)
-    button(app, 'Accept this holding').click().run()
-    assert not app.exception
-    assert any(c.value == 'Reviewed 0 / 2' for c in app.caption)
-    assert button(app, 'Apply reviewed holdings').disabled
-    button(app, 'Accept this holding').click().run()
-    assert any(c.value == 'Reviewed 1 / 2' for c in app.caption)
-    assert not load_journal(tmp_path)[0].securities
 
 
 def test_similar_entries_are_one_group_and_exclusions_recompute_balances(tmp_path):
@@ -289,11 +243,11 @@ def test_similar_entries_are_one_group_and_exclusions_recompute_balances(tmp_pat
     assert not app.exception
     choices = [s for s in app.multiselect if s.label.startswith('Keep transactions')]
     assert len(choices) == 1 and len(choices[0].value) == 3
-    assert balance_table(app)['From history'].iloc[0] == '3'
+    assert purchase_cells(app)[0] == '— → 3'
     entries = read_csv(content)
     choices[0].set_value([entries[0].identity, entries[2].identity]).run()
     assert not app.exception
-    assert balance_table(app)['From history'].iloc[0] == '2'
+    assert purchase_cells(app)[0] == '— → 2'
     assert not button(app, 'Apply history').disabled
     button(app, 'Apply history').click().run()
     assert not app.exception
@@ -420,7 +374,8 @@ def test_partial_fills_use_same_review_for_every_source(tmp_path, source):
     ordinary = history_app(history_dir)
     button(ordinary, 'Review against portfolio').click().run()
     assert not ordinary.exception
-    assert balance_table(imported).equals(balance_table(ordinary))
+    history = next(table.value for table in ordinary.table if 'From history' in table.value.columns)
+    assert purchase_cells(imported)[0] == '0 → ' + history['From history'].iloc[0]
     for app in (imported, ordinary):
         assert not any(s.label.startswith('Resolve match') for s in app.selectbox)
         choices = [m for m in app.multiselect if m.label.startswith('Keep transactions')]
@@ -440,7 +395,7 @@ def test_new_holding_zero_is_not_reconciliation_evidence(tmp_path):
     app = launch(tmp_path, content)
     button(app, 'Review against portfolio').click().run()
     assert not app.exception
-    assert balance_table(app)['Current portfolio'].tolist() == ['—','—','—']
+    assert all(cell.startswith('— → ') for cell in purchase_cells(app))
     assert not any(c.value == 'All entries: units reconcile' for c in app.caption)
     assert any(c.value == 'No reference balance' for c in app.caption)
 
@@ -480,19 +435,17 @@ def test_invalid_reconstruction_can_return_to_import_without_writes(tmp_path):
     assert not load_journal(tmp_path)[0].transaction_imports
 
 
-def test_changing_reviewed_entries_requires_fresh_asset_decisions(tmp_path):
+def test_changing_reviewed_entries_updates_batch_and_invalidates_old_apply(tmp_path):
     app = launch(tmp_path, b'reference,date,type,asset,quantity,amount,currency\n'
         b'a,2024-01-01,buy,AUR,1,10,EUR\nb,2024-01-01,buy,AUR,1,10,EUR\nc,2024-01-01,buy,ORB,1,10,EUR\n')
     button(app, 'Review against portfolio').click().run()
-    button(app, 'Accept this holding').click().run()
-    button(app, 'Accept this holding').click().run()
-    assert not app.exception
-    assert not button(app, 'Apply reviewed holdings').disabled
+    original = purchase_cells(app)
+    original_apply = button(app, 'Apply history').proto.id
     choice = next(s for s in app.multiselect if s.label.startswith('Keep transactions'))
     choice.set_value(choice.value[:1]).run()
     assert not app.exception
-    assert button(app, 'Apply reviewed holdings').disabled
-    assert any(c.value == 'Reviewed 0 / 2' for c in app.caption)
+    assert purchase_cells(app) != original
+    assert button(app, 'Apply history').proto.id != original_apply
     assert not load_journal(tmp_path)[0].securities
 
 

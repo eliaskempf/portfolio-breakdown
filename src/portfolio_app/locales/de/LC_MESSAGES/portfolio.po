@@ -12551,3 +12551,21 @@ msgstr "Durchschnittlicher Kaufpreis je gekaufter Einheit"
 
 msgid "Purchase history is incomplete for some units."
 msgstr "Für einige Einheiten ist die Kaufhistorie unvollständig."
+
+msgid "Total cost"
+msgstr "Gesamtkosten"
+
+msgid "Avg. buy-in"
+msgstr "Ø Kaufpreis"
+
+msgid "Before import → After import"
+msgstr "Vor dem Import → Nach dem Import"
+
+msgid "All units held, including rewards."
+msgstr "Alle gehaltenen Einheiten einschließlich Prämien."
+
+msgid "Cost of purchased units still held, including units bought with another asset."
+msgstr "Kosten der noch gehaltenen gekauften Einheiten, einschließlich Käufen mit einem anderen Vermögenswert."
+
+msgid "Total cost divided by the purchased units still held."
+msgstr "Gesamtkosten geteilt durch die noch gehaltenen gekauften Einheiten."

@@ -401,7 +401,7 @@ def test_simple_upload_apply_edit_and_remove_in_normal_transactions(import_page)
     page.get_by_role('tab', name='Overview', exact=True).click(); settle(page)
     page.get_by_role('tab', name='Positions', exact=True).click(); settle(page)
     page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
-    apply_reviewed_batch(page)
+    page.get_by_role('button', name='Apply history', exact=True).click(); settle(page)
     open_transactions(page, 'Aur')
     table = page.get_by_role('table', name='Transactions', exact=True)
     playwright.expect(table).to_be_visible()
@@ -454,7 +454,7 @@ def test_multi_holding_review_explains_replacement_balance_blocker(import_page):
         writer.writerow(row('opening-'+asset, asset_id=asset, **estimate()).facts)
     upload(page, stream.getvalue().encode())
     page.get_by_role('button', name='Review against portfolio', exact=True).click()
-    accept = page.get_by_role('button', name='Accept this holding', exact=True)
+    accept = page.get_by_role('button', name='Apply history', exact=True)
     playwright.expect(accept).to_be_disabled()
     playwright.expect(page.get_by_text('Confirm replacement balances', exact=True)).to_be_visible()
     page.get_by_text('Accept the displayed replacement balances', exact=True).click()
@@ -670,12 +670,9 @@ def test_two_cost_metrics_for_new_and_existing_holdings(import_page):
     review = page.get_by_role('button', name='Review against portfolio', exact=True)
     apply = page.get_by_role('button', name='Apply history', exact=True)
     review.click(); settle(page)
-    def expect_amounts(label, before, after):
-        row = page.get_by_role('row').filter(has=page.get_by_text(label, exact=True))
-        playwright.expect(row.get_by_role('cell')).to_have_text([label, before, after])
-
-    expect_amounts('Total paid for units still held', '—', '€80.00')
-    expect_amounts('Average buy-in per purchased unit', '—', '€8.00')
+    table = page.get_by_role('table', name='Before import → After import')
+    cells = table.get_by_role('cell')
+    playwright.expect(cells).to_have_text(['— → 10', '— → €80.00', '— → €8.00'])
     apply.click(); settle(page)
 
     upload(page, header + b'b,2024-02-02,buy,AUR,3,33,EUR,2,no\n'
@@ -683,17 +680,7 @@ def test_two_cost_metrics_for_new_and_existing_holdings(import_page):
            b'f,2024-02-04,fee,AUR,.25,,,0,no\n'
            b's,2024-02-05,sell,AUR,2,40,EUR,0,no\n')
     review.click(); settle(page)
-    expect_amounts('Total paid for units still held', '€80.00', '€97.00')
-    expect_amounts('Average buy-in per purchased unit', '€8.00', '€9.02')
-    basis = page.get_by_text('Remaining cost basis (EUR)', exact=True)
-    playwright.expect(basis).not_to_be_visible()
-    page.get_by_text('Cost basis details', exact=True).click(); settle(page)
-    for label, values in [
-        ('Remaining cost basis (EUR)', ['80.00', '99.50', '19.50']),
-        ('Average cost basis per unit (EUR)', ['8.00', '8.47', '0.47']),
-    ]:
-        row = page.get_by_role('row').filter(has=page.get_by_text(label, exact=True))
-        playwright.expect(row.get_by_role('cell')).to_have_text([label, *values])
+    playwright.expect(cells).to_have_text(['10 → 11.75', '€80.00 → €97.00', '€8.00 → €9.02'])
     apply.click(); settle(page)
     journal, _ = load_journal(path.parent)
     assert len(journal.transaction_imports) == 5

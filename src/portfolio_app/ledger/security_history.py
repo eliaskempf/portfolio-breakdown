@@ -110,7 +110,7 @@ class SecurityLot:
 @dataclass(frozen=True)
 class TradeLot(SecurityLot):
     """Replay-only origin retained when FIFO partitions, transfers or splits a lot."""
-    cash_purchase: bool = False
+    purchased: bool = False
     estimated: bool = False
 
 
@@ -629,8 +629,14 @@ class _SecurityReplay:
                         incoming = e.lots
                     else:
                         costs = e.costs or (component(e.quantity, None, e.currency),)
-                        incoming = (SecurityLot(e.id, e.quantity, costs,
-                            any(p.get('quality') == 'estimated' for p in costs), e.date, e.sequence),)
+                        estimated = any(p.get('quality') == 'estimated' for p in costs)
+                        origin = costs[0].get('purchase_origin')
+                        if origin in ('exchange_receipt', 'unpaid_receipt'):
+                            purchased = origin == 'exchange_receipt'
+                            incoming = (TradeLot(e.id, e.quantity, costs, purchased or estimated,
+                                                 e.date, e.sequence, purchased=purchased, estimated=estimated),)
+                        else:
+                            incoming = (SecurityLot(e.id, e.quantity, costs, estimated, e.date, e.sequence),)
                     lots = tuple(sorted((*lots, *incoming), key=lambda lot: (lot.date, lot.sequence)))
                 elif e.kind == 'reward':
                     costs = (component(e.quantity, e.valuation_amount, e.valuation_currency, e.date),)
@@ -644,7 +650,7 @@ class _SecurityReplay:
                     if not e.charges_known:
                         costs.append(component(0, None, e.currency, e.date))
                     lots = (*lots, TradeLot(e.id, e.quantity, tuple(costs), True, e.date, e.sequence,
-                                           cash_purchase=True, estimated=e.estimated))
+                                           purchased=True, estimated=e.estimated))
                 elif e.kind == 'transfer' and e.other_position_id == book.position_id and book.custody_id.startswith('aggregate:'):
                     # Explicit aggregate scope: owned principal never leaves this
                     # asset's inventory. Asset/fiat charges still apply once.
@@ -660,7 +666,8 @@ class _SecurityReplay:
                         costs = (component(e.received_quantity, e.valuation_amount, e.valuation_currency, e.date),)
                         if e.valuation_quality == 'estimated':
                             costs[0].update(quality='estimated', source=e.valuation_source)
-                        received = TradeLot(e.id+':received', e.received_quantity, costs, True, e.date, e.sequence)
+                        received = TradeLot(e.id+':received', e.received_quantity, costs, True, e.date, e.sequence,
+                                            purchased=True, estimated=e.valuation_quality == 'estimated' or e.estimated)
                         states[destination.position_id] = replace(other, quantity=other.quantity+e.received_quantity,
                             lots=tuple(sorted((*other.lots, received), key=lambda lot: (lot.date, lot.sequence))))
                     if e.kind == 'transfer':
