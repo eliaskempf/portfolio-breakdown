@@ -226,8 +226,7 @@ notional is excluded from funded company ownership.
 In **Rebalance → Targets**, legacy EUR workspaces expose **Recorded liabilities
 & leveraged funds**. Add or select a liability by name, enter its account/lender
 and outstanding EUR balance, then save. Blank means unknown; zero means a known
-zero balance. Editing preserves its identity. Removal requires selecting
-**Remove this liability**. Debt adopted into the account journal is managed under
+zero balance. Editing preserves its identity. Choose **Remove liability** to review the named record before confirming removal. Debt adopted into the account journal is managed under
 **Futures → Cash & financing** instead.
 
 The same named ETF editor is used for fund factors throughout the app. Select

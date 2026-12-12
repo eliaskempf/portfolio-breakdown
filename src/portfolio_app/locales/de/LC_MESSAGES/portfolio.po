@@ -4845,6 +4845,9 @@ msgstr "Beim Speichern beibehalten · {keep_ids_count}"
 msgid "Keep percentages"
 msgstr "Prozentsätze beibehalten"
 
+msgid "Keep liability"
+msgstr "Verbindlichkeit behalten"
+
 msgid "Keep portfolio unchanged"
 msgstr "Portfolio beibehalten"
 
@@ -7235,6 +7238,10 @@ msgstr ""
 
 msgid "Remove from draft"
 msgstr "Aus dem Entwurf entfernen"
+
+#, python-brace-format
+msgid "Remove {name} from recorded liabilities?"
+msgstr "{name} aus den erfassten Verbindlichkeiten entfernen?"
 
 msgid "Remove liability"
 msgstr "Verbindlichkeit entfernen"
