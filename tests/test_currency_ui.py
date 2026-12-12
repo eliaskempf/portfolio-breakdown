@@ -38,7 +38,7 @@ def test_review_categories_preserves_currency_through_modal_unmount(tmp_path):
     add_category(app, 'Invented core', 100)
     app.run()
     assert any('Portfolio currency: GBP' in item.value for item in app.caption)
-    by_label(app.button, 'Continue to first position').click().run()
+    by_label(app.button, 'Save categories & continue').click().run()
     assert not app.exception
     assert load_settings(personal).reporting_currency == 'GBP'
     assert by_label(app.selectbox, 'Buy-in currency').value == 'GBP'

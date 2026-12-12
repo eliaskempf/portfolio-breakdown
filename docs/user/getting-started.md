@@ -131,8 +131,8 @@ Choose **Start my portfolio**. In **Set up your portfolio**, select **EUR**,
 **USD** or **GBP** as the reporting currency; EUR is the default. Add categories
 one row at a time with optional targets. Enter adds the row and focuses the next
 empty name. Complete targets totaling 100% open **All set?**; review the table
-and choose **Continue to first position**. Unfinished targets can instead be
-saved with **Save categories & continue** and completed later.
+and choose **Save categories & continue** to open the first position. You can
+also save categories with unfinished targets and complete them later.
 
 **Skip setup** saves the selected currency without creating categories and opens
 Overview after the optional tour prompt. Choose **Add position** on Overview for the first holding, or use **Positions → Import** for files.
