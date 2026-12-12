@@ -935,7 +935,7 @@ def test_transaction_review_defaults_to_first_purchase_and_applies_once(ux_page)
     assert current.acquisition_price == 81.125
     reveal_earlier_history(page)
     dialog.get_by_role('button', name='Review against portfolio', exact=True).click()
-    dialog.get_by_text('Review options', exact=True).click()
+    dialog.get_by_text(re.compile(r'^Transactions · \d+ of \d+ included$')).click()
     # Only the latest transaction belongs in the picker, not its retained audit
     # version or the internal zero-share boundary.
     playwright.expect(dialog.get_by_test_id('stMultiSelect').get_by_role('button', name=re.compile('^Remove '))).to_have_count(1)

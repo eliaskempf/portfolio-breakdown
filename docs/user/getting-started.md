@@ -152,7 +152,7 @@ choose **No match? Enter investment details** and enter its name. The ticker is 
 Enter the quantity you currently hold and its **Holding as of** date. Buy-in cost
 and allocation targets are optional. **Save position** writes to My portfolio; check the saved row and its
 valuation status. A blank price is unknown, not zero. For an asset without a
-quote, provide a dated manual price under **More details**. For a physical holding,
+quote, provide a dated manual price under **Manual pricing**. For a physical holding,
 choose **Physical asset**. Gold spot is preselected. Choose the metal you own
 and enter its fine weight, or choose **Manual price** for an appraisal. [Physical assets](positions.md#physical-assets)
 

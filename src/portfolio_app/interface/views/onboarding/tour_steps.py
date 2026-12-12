@@ -65,7 +65,7 @@ STEPS = (
         'Equities targets 70% World ETF and 30% Emerging Markets ETF. Choose Edit targets here or beside the allocation in Overview.',
         ('.st-key-tour_position_targets',), 'Targets', target_scope='equity'),
     TourStep('Rebalance', 'Plan how to invest new money',
-        'Choose a planning scope and contribution, then Calculate plan. Options control eligible positions and purchase rules. This demo uses a €500 contribution.',
+        'Choose a planning scope and contribution, then Calculate plan. Open Trade rules to set purchase limits and eligible positions. This demo uses a €500 contribution.',
         (':is(.st-key-rebalance_tabs, .st-key-rebalance_tabs_localized) [role="tablist"]', '.st-key-planning_destination', '.st-key-planning_amount', '.st-key-planning_calculate'), 'Plan'),
     TourStep('Rebalance', 'Review the proposed changes',
         'The plan shows suggested purchases and their allocation impact. It does not place trades or change your holdings.',

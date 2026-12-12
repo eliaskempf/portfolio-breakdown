@@ -81,7 +81,7 @@ def test_planner_navigation_progress_and_local_actions(ux_page):
 def test_options_keep_results_and_solve_once_on_close(ux_page):
     page, directory = ux_page
     page.get_by_role('tab', name='Rebalance', exact=True).click()
-    trigger = page.get_by_role('button', name='Options', exact=True)
+    trigger = page.get_by_role('button', name='Trade rules', exact=True)
     field = page.get_by_role('spinbutton', name='Minimum purchase (EUR)', exact=True)
     calls = directory / 'solve-calls'
     page.streamlit_reruns.click(page, trigger)
@@ -136,7 +136,7 @@ def test_minimum_purchase_reopens_in_a_fresh_browser_session(ux_page):
     page, directory = ux_page
     from portfolio_app.workspace.display_preferences import load_preferences
     page.get_by_role('tab', name='Rebalance', exact=True).click()
-    trigger = page.get_by_role('button', name='Options', exact=True)
+    trigger = page.get_by_role('button', name='Trade rules', exact=True)
     page.streamlit_reruns.click(page, trigger)
     field = page.get_by_role('spinbutton', name='Minimum purchase (EUR)', exact=True)
     assert float(field.input_value()) == 25.
@@ -149,7 +149,7 @@ def test_minimum_purchase_reopens_in_a_fresh_browser_session(ux_page):
     try:
         open_app(fresh, page.url)
         select_tab(fresh, 'Rebalance')
-        fresh.get_by_role('button', name='Options', exact=True).click()
+        fresh.get_by_role('button', name='Trade rules', exact=True).click()
         restored = fresh.get_by_role('spinbutton', name='Minimum purchase (EUR)', exact=True)
         playwright.expect(restored).to_have_value('75.50')
         fresh.get_by_text('Only buy existing positions', exact=True).click()
@@ -165,7 +165,7 @@ def test_closing_corrected_options_recovers_after_infeasible_purchase_rules(ux_p
     page.get_by_role('button', name='Calculate plan', exact=True).click()
     tree = page.get_by_role('table', name='Contribution breakdown')
     playwright.expect(tree).to_be_visible()
-    trigger = page.get_by_role('button', name='Options', exact=True)
+    trigger = page.get_by_role('button', name='Trade rules', exact=True)
     field = page.get_by_role('spinbutton', name='Minimum purchase (EUR)', exact=True)
     trigger.click()
     page.get_by_role('combobox', name='Selection intent').click()
@@ -189,7 +189,7 @@ def test_closing_corrected_options_recovers_after_infeasible_purchase_rules(ux_p
 def test_plan_controls_results_and_narrow_layout(ux_page):
     page, directory = ux_page
     page.get_by_role('tab', name='Rebalance', exact=True).click()
-    page.get_by_role('button', name='Options', exact=True).click()
+    page.get_by_role('button', name='Trade rules', exact=True).click()
     panel = page.get_by_test_id('stPopoverBody')
     playwright.expect(panel.get_by_text('Positions', exact=True)).to_be_visible()
     playwright.expect(panel.get_by_text('Purchase rules', exact=True)).to_be_visible()
@@ -372,7 +372,7 @@ def test_opening_mixed_category_shows_its_direct_purchases(ux_page):
         playwright.expect(button.locator('svg')).to_be_visible()
     playwright.expect(tree.locator('tr[data-position-id="position:fund-b"]')).to_be_visible()
     branch.get_by_role('button', name='Collapse Regional').click()
-    page.get_by_role('button', name='Options', exact=True).click()
+    page.get_by_role('button', name='Trade rules', exact=True).click()
     page.keyboard.press('Escape')
     playwright.expect(branch.get_by_role('button', name='Expand Regional')).to_be_visible()
 
@@ -523,7 +523,7 @@ def test_editing_options_during_source_refresh_keeps_a_plan(ux_page):
     page.get_by_role('button', name='Calculate plan', exact=True).click()
     tree = page.get_by_role('table', name='Contribution breakdown')
     playwright.expect(tree).to_be_visible()
-    page.streamlit_reruns.click(page, page.get_by_role('button', name='Options', exact=True))
+    page.streamlit_reruns.click(page, page.get_by_role('button', name='Trade rules', exact=True))
     config = directory / 'allocation.yaml'
     config.write_text(config.read_text().replace('ETF core', 'Revised core'))
     field = page.get_by_role('spinbutton', name='Minimum purchase (EUR)')
@@ -538,3 +538,33 @@ def test_editing_options_during_source_refresh_keeps_a_plan(ux_page):
     playwright.expect(page.get_by_text('Plan out of date', exact=True)).to_have_count(0)
     settle(page)
     assert not page.get_by_test_id('stException').count()
+
+
+def test_empty_category_explains_block_after_trade_rules_close(ux_page):
+    import yaml
+
+    page, directory = ux_page
+    path = directory / 'allocation.yaml'
+    allocation = yaml.safe_load(path.read_text())
+    allocation['buckets'].extend([
+        dict(id='trial', name='Planned category', target=0),
+        dict(id='trial-child', name='Planned investments', parent='trial', target=1),
+    ])
+    path.write_text(yaml.safe_dump(allocation))
+    with (directory / 'holdings.csv').open('a') as holdings:
+        holdings.write('planned,p,Invented planned purchase,,0,,EUR,First,trial-child,1\n')
+    reload_planner(page)
+    page.get_by_role('combobox', name='Invest in').click()
+    page.streamlit_reruns.click(page, page.get_by_role('option', name='Planned category', exact=True))
+    page.streamlit_reruns.click(page, page.get_by_text('Rebalance holdings', exact=True))
+    rules = page.get_by_role('button', name='Trade rules', exact=True)
+    rules.click()
+    exclude = page.get_by_test_id('stPopoverBody').get_by_text('Exclude empty positions and redistribute targets')
+    page.streamlit_reruns.click(page, exclude)
+    page.keyboard.press('Escape')
+    message = page.get_by_text('No eligible positions. Review targets, buy priorities and empty-position settings.')
+    playwright.expect(message).to_be_visible()
+    rules.click()
+    page.streamlit_reruns.click(page, exclude)
+    page.keyboard.press('Escape')
+    playwright.expect(page.get_by_role('button', name='Calculate plan')).to_be_visible()

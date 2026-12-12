@@ -67,17 +67,21 @@ def optional_number(value) -> float | None:
 
 def render_manual_price(prefix, row, *, physical=False, quantity_unit=None):
     with st.expander(tr('Current valuation') if physical else tr('Manual pricing'), expanded=physical):
-        manual_price = st.number_input(tr('Current unit price (optional)') if physical else tr('Manual unit price (optional)'),
-            min_value=0., value=optional_number(row.get('manual_price')), key=prefix + 'manual_price',
-            help=f'Price for one unit ({quantity_unit}). Leave blank for an unknown value.' if physical else tr('Overrides market quotes. Clear to return to provider pricing.'))
-        manual_currency = st.text_input(tr('Price currency') if physical else tr('Manual price currency'), help=tr('Currency of the manually entered current unit price.'),
-                                        value=row.get('manual_price_currency') or (reporting_currency() if physical else ''), key=prefix + 'manual_currency')
-        if physical:
-            from datetime import date
-            initial_date = date.fromisoformat(row['manual_price_date']) if row.get('manual_price_date') else date.today()
-            manual_date = st.date_input(tr('Price date'), value=initial_date, max_value=date.today(), key=prefix + 'manual_date').isoformat()
-        else:
-            manual_date = st.text_input(tr('Manual price date (YYYY-MM-DD)'), help=tr('Date the manual price was observed, in year-month-day format.'), value=row.get('manual_price_date', ''), key=prefix + 'manual_date')
+        return manual_price_fields(prefix, row, physical=physical, quantity_unit=quantity_unit)
+
+
+def manual_price_fields(prefix, row, *, physical=False, quantity_unit=None):
+    manual_price = st.number_input(tr('Current unit price (optional)') if physical else tr('Manual unit price (optional)'),
+        min_value=0., value=optional_number(row.get('manual_price')), key=prefix + 'manual_price',
+        help=f'Price for one unit ({quantity_unit}). Leave blank for an unknown value.' if physical else tr('Overrides market quotes. Clear to return to provider pricing.'))
+    manual_currency = st.text_input(tr('Price currency') if physical else tr('Manual price currency'), help=tr('Currency of the manually entered current unit price.'),
+                                    value=row.get('manual_price_currency') or (reporting_currency() if physical else ''), key=prefix + 'manual_currency')
+    if physical:
+        from datetime import date
+        initial_date = date.fromisoformat(row['manual_price_date']) if row.get('manual_price_date') else date.today()
+        manual_date = st.date_input(tr('Price date'), value=initial_date, max_value=date.today(), key=prefix + 'manual_date').isoformat()
+    else:
+        manual_date = st.text_input(tr('Manual price date (YYYY-MM-DD)'), help=tr('Date the manual price was observed, in year-month-day format.'), value=row.get('manual_price_date', ''), key=prefix + 'manual_date')
 
     return manual_price, manual_currency, manual_date
 

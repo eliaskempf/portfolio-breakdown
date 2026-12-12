@@ -48,7 +48,9 @@ def display_value(metric, key):
     return f'{value:,.2f}' + (f' {metric.unit}' if metric.unit not in {'ratio', ''} else '')
 
 
-BENCHMARK_REQUIRED = f'Enter a benchmark ticker in Options. Use {DEFAULT_BENCHMARK} for MSCI ACWI Net Return.'
+def benchmark_required():
+    return format_message('Enter a benchmark ticker in Risk settings. Use {ticker} for MSCI ACWI Net Return.',
+                          ticker=DEFAULT_BENCHMARK)
 
 
 def risk_settings(key):

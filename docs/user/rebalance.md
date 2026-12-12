@@ -57,9 +57,9 @@ previous split. **Edit purchase** opens the split with that position first.
 
 Choose **Edit split** on the branch to set category limits or enter one-time amounts. Applying a change distributes its new budgets through reachable
 children and preserves independent reviewed branches. Changing the contribution, funding or underlying valuation replaces the displayed suggestion, including one-time edits and skips. Once a contribution plan is displayed, it stays
-visible while you edit **Options**. Closing the panel with changed rules calculates
+visible while you edit **Trade rules**. Closing the panel with changed rules calculates
 a fresh suggestion and replaces one-time split edits. Closing it with the original settings keeps the current split.
-**Options → Compare complete plans** opens
+**Trade rules → Compare complete plans** opens
 the complete-tree calculation and trade-count comparison. Saved target and leverage
 policies are managed under **Rebalance → Targets**.
 
@@ -79,7 +79,7 @@ one plan for the whole scope. A category cap uses actual category capital after 
 In Overview, select **Capital allocation**, choose a category, and click
 **Invest in this category**. In **Rebalance → Plan**, the same destination is
 available under **Invest in**. Enter the **Contribution** and select **Calculate plan**. Purchases use the category’s saved capital targets. A flexible
-category has a shared target and uses its saved buy priorities. **Options** holds
+category has a shared target and uses its saved buy priorities. **Trade rules** holds
 purchase limits, eligible positions, tolerances and temporary caps.
 
 **Portfolio impact** shows projected portfolio capital and category weights. With

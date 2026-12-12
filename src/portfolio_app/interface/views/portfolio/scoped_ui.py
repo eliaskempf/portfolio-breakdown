@@ -157,8 +157,8 @@ def _render_contribution(valued, config, root, *, purchase_ids, accounts, direct
     funding_control = st.empty() if accounts or replace_funding else None
     complete_available = not root and not source and valued.position_id.isin(purchase_ids).all()
     original = valued
-    panel = options_col.popover(tr('Options'), key='planning_options_panel', on_change='rerun', width='stretch',
-                                help=tr('Changes apply when you close Options.'))
+    panel = options_col.popover(tr('Trade rules'), key='planning_options_panel', on_change='rerun', width='stretch',
+                                help=tr('Changes apply when you close Trade rules.'))
     with panel:
         valued, draft_options = _purchase_options(original, config, complete_available, purchase_ids, directory, scope_key)
     if funding_control is not None:

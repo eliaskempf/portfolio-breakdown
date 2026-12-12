@@ -12,7 +12,7 @@ import streamlit as st
 from portfolio_app.analytics.analytics import metric_value
 from portfolio_app.interface.views.analytics.risk_updates import view_risk
 from portfolio_app.interface.views.analytics.metric_updates import view_metrics
-from portfolio_app.interface.views.analytics.analytics_ui import (BENCHMARK_REQUIRED, benchmark_name, context_key, data_quality_caption, display_value,
+from portfolio_app.interface.views.analytics.analytics_ui import (benchmark_required, benchmark_name, context_key, data_quality_caption, display_value,
     fundamentals_refresh_reason, render_sources, risk_settings)
 from portfolio_app.analytics.fundamentals import DEFINITIONS, FundFee, Metric, fee_key, finite, load_fee_overrides, save_fee_override
 from portfolio_app.portfolio.holdings import DataError
@@ -32,7 +32,7 @@ LABELS = {name: definition.label + (' (%)' if definition.unit == 'fraction' else
 
 def position_metric_toolbar(holdings, data_dir, *, demo=False, account_valued=None):
     key = context_key(data_dir, demo) + '_positions'
-    toolbar, settings = st.columns([5, 1], vertical_alignment='center')
+    toolbar = st.container(horizontal=True, vertical_alignment='center')
     with toolbar:
         view = st.segmented_control(tr('Position view'), ['Holdings', 'History', *PRESETS], format_func={name: tr('Yield & fund fees' if name == 'Income & fees' else name) for name in ('Holdings', 'History', *PRESETS)}.__getitem__,
                                     help=tr('Switch the position list between holdings, history coverage, fundamentals and risk views.'),
@@ -40,7 +40,9 @@ def position_metric_toolbar(holdings, data_dir, *, demo=False, account_valued=No
                                     key=key + '_view', label_visibility='collapsed') or 'Holdings'
     if view in {'Holdings', 'History'}:
         return view, [], {}, None
-    with settings, st.popover(tr('Options'), help=tr('Choose visible columns and market-data options for this position view.'), icon=':material/tune:', width='stretch'):
+    panel_label = tr('Risk settings') if view == 'Risk' else tr('Columns')
+    panel_help = tr('Choose columns, benchmark and history window.') if view == 'Risk' else tr('Choose visible columns.')
+    with toolbar, st.popover(panel_label, help=panel_help, icon=':material/tune:', width='content'):
         choices = list(PRESETS[view])
         choices += (['price_book', 'price_sales', 'market_cap', 'fund_pb', 'revenue_growth',
                      'earnings_growth', 'profit_margin', 'return_equity'] if view == 'Valuation' else
@@ -62,6 +64,7 @@ def position_metric_toolbar(holdings, data_dir, *, demo=False, account_valued=No
         chosen = st.multiselect(tr('Visible metrics'), choices, help=tr('Metric columns saved for this view in this portfolio.'),
                                 format_func=LABELS.get, key=columns_key, on_change=remember_columns)
         benchmark, years = risk_settings(key) if view == 'Risk' else ('', 3)
+    with toolbar:
         if view == 'Risk':
             reason = '' if benchmark and 'current_value_reporting' in holdings else 'Choose a benchmark and include valued holdings.'
             if demo:
@@ -78,7 +81,7 @@ def position_metric_toolbar(holdings, data_dir, *, demo=False, account_valued=No
         if 'current_value_reporting' not in holdings:
             st.info(tr('Current valuations are needed to calculate risk.'))
         elif not benchmark:
-            st.caption(BENCHMARK_REQUIRED)
+            st.caption(benchmark_required())
         else:
             with st.spinner(tr('Calculating risk…')):
                 from portfolio_app.derivatives.investment_presentation import investment_risk_positions

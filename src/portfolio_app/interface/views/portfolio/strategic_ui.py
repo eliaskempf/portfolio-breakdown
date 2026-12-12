@@ -305,7 +305,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                         open_position=lambda pid: render_future_position(future, data_dir) if pid == 'future:overlay' else open_position(pid) if open_position else None)
             with table_column, st.container(key='overview_allocation_summary'):
                 title = tr('Market exposure' if market else 'Allocation')
-                with st.container(horizontal=True, wrap=False, vertical_alignment='center', key='overview_allocation_heading'):
+                with st.container(horizontal=True, vertical_alignment='center', key='overview_allocation_heading'):
                     st.markdown(f'**{title}**', width='stretch', help=(
                         tr('Market exposure includes signed futures notional and leveraged fund exposure.')
                         if market else tr('Capital allocated to each category, including futures investment equity. Uses capital allocation targets.')))
@@ -321,10 +321,9 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                     def remember_layout():
                         if data_dir:
                             save_allocation_view(data_dir, 'All investments' if st.session_state[preference_key] else 'By category')
-                    with st.container(width=36, key='allocation_table_options'):
-                        with st.popover(tr('Table options'), icon=':material/more_horiz:', type='tertiary', help=tr('Table options')):
-                            flat = st.checkbox(tr('Flatten groups'), value=flat_default, key=preference_key,
-                                on_change=remember_layout, help=tr('List and sort all investments in this scope together. The chart keeps its category hierarchy.'))
+                    flat = st.checkbox(tr('Flatten groups'), value=flat_default, key=preference_key,
+                        on_change=remember_layout, width='content',
+                        help=tr('List and sort all investments in this scope together. The chart keeps its category hierarchy.'))
                 from portfolio_app.interface.views.portfolio.target_dialog import request_target_edit
                 def edit_targets():
                     request_target_edit(data_dir, config, bucket, market=market,

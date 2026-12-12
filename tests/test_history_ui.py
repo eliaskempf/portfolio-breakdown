@@ -815,3 +815,56 @@ def test_transaction_list_summarizes_only_confirmed_zero_charges():
         'Fee 0.00 EUR · 2025-03-04 / Fee 0.25 asset units',
     ]
     assert _recorded_charges(dated) == 'Fee 0.00 EUR · 2025-03-04'
+
+
+def test_starting_balance_detour_restores_selection_and_does_not_apply(tmp_path):
+    from datetime import date
+    from portfolio_app.ledger.account_journal import Account, load_journal
+
+    (tmp_path/'holdings.csv').write_text('id,name,shares,acquisition_price,acquisition_currency\ninvented,Invented,2,10,EUR\n')
+    trades = tuple(E(key, 'buy', day, quantity=D(1), price=D(10), currency='EUR', charges_known=True)
+                   for key, day in [('a', '2024-01-02'), ('b', '2024-02-02')])
+    book = SecurityBook('position-0', 'invented', ('2','10','EUR'), records=trades)
+    save_journal(tmp_path, Journal(version=2, accounts=(Account('cash', 'Invented cash'),), securities=(book,)), None)
+    app = launch(tmp_path)
+    label(app.button, 'Review against portfolio').click().run()
+    label(app.multiselect, 'Included transactions').set_value(['a']).run()
+    label(app.selectbox, 'Linked cash account').set_value('cash').run()
+    label(app.button, 'Add starting balance').click().run()
+    label(app.button, 'Back to review').click().run()
+    assert label(app.multiselect, 'Included transactions').value == ['a']
+    assert label(app.selectbox, 'Linked cash account').value == 'cash'
+    assert len(load_journal(tmp_path)[0].securities[0].records) == 2
+    label(app.button, 'Add starting balance').click().run()
+    label(app.date_input, 'Balance date').set_value(date(2024, 1, 1)).run()
+    label(app.button, 'Save starting balance').click().run()
+    assert not app.exception
+    saved = load_journal(tmp_path)[0].securities[0]
+    opening, = (event for event in saved.records if event.kind == 'opening')
+    assert set(label(app.multiselect, 'Included transactions').value) == {'a', opening.id}
+    assert label(app.selectbox, 'Linked cash account').value == 'cash'
+    assert not saved.account_id and not saved.active
+
+
+def test_detour_rechecks_new_records_and_missing_cash_destination(tmp_path):
+    from portfolio_app.ledger.account_journal import Account, load_journal
+
+    (tmp_path/'holdings.csv').write_text('id,name,shares\ninvented,Invented,2\n')
+    trade = E('first', 'buy', '2024-01-02', quantity=D(1), price=D(10), currency='EUR', charges_known=True)
+    book = SecurityBook('position-0', 'invented', ('2','',''), records=(trade,))
+    save_journal(tmp_path, Journal(version=2, accounts=(Account('old', 'Invented cash'),), securities=(book,)), None)
+    app = launch(tmp_path)
+    label(app.button, 'Review against portfolio').click().run()
+    label(app.multiselect, 'Included transactions').set_value([]).run()
+    label(app.selectbox, 'Linked cash account').set_value('old').run()
+    label(app.button, 'Add starting balance').click().run()
+    journal, revision = load_journal(tmp_path)
+    later = replace(trade, id='new', date='2024-02-02')
+    save_journal(tmp_path, replace(journal, accounts=(), securities=(replace(book, records=(trade, later)),)), revision)
+    label(app.button, 'Back to review').click().run()
+    assert not app.exception
+    assert label(app.multiselect, 'Included transactions').value == ['new']
+    cash = label(app.selectbox, 'Linked cash account')
+    assert cash.value is None and not any(b.label == 'Apply history' for b in app.button)
+    cash.set_value('').run()
+    assert not label(app.button, 'Apply history').disabled

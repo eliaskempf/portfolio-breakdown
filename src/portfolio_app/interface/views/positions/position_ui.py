@@ -10,7 +10,7 @@ import streamlit as st
 from portfolio_app.interface.shared.render_sections import render_sections
 
 from portfolio_app.interface.views.positions.position_entry_ui import (holding_amounts, optional_number, physical_pricing,
-    purchase_rows, render_manual_price)
+    manual_price_fields, purchase_rows, render_manual_price)
 from portfolio_app.portfolio.purchases import save_purchase_batch, read_opening
 from portfolio_app.interface.shared.display_names import ambiguous_position_labels, display_name, instrument_name
 from portfolio_app.funds.etf import FundSnapshot, validate_fund_listings
@@ -643,7 +643,6 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         name = st.session_state.get(prefix + 'name', row.get('name', ''))
         ticker = st.session_state.get(prefix + 'ticker', row.get('ticker', ''))
         identity_ready = bool(name) or manual_entry or physical or editing or bool(identity)
-        account_slot = st.container() if identity and not editing and not physical else None
         if identity_ready:
             name_column, ticker_column = st.columns([3, 2]) if not physical else (st, st)
             name = name_column.text_input(tr('Instrument name'), value=row.get('name', ''),
@@ -653,7 +652,7 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                 ticker = ticker_column.text_input(tr('Ticker'), value=row.get('ticker', ''),
                     disabled=bool(identity) or not manual_entry, key=prefix + 'ticker',
                     help=(tr('Enter a ticker to look up online prices. For a manual value, enter the quantity unit, unit price, currency '
-                          'and date under More details.') if manual_entry else
+                          'and date under Manual pricing.') if manual_entry else
                           tr('Symbol used for online prices. Choose a search result to use its ticker. '
                           'For saved holdings, use Connect live prices to review a listing change.')))
         if physical:
@@ -661,6 +660,9 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
 
             price_source, quantity_unit = physical_pricing(prefix, row, unit_locked=editing or bool(identity))
 
+        account = st.text_input(tr('Storage location (optional)') if physical else tr('Account / broker'),
+            value=row.get('account', ''), key=prefix + 'account',
+            help=tr('Optional location or account label. Use separate positions for holdings in different accounts.'))
         amounts_slot = st.container()
         category_column, target_column = st.columns(2)
         bucket = ''
@@ -691,18 +693,16 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             snapshot_date = st.date_input(tr('Holding as of'), value=date.today(), max_value=date.today(), key=prefix+'snapshot_date',
                 help=tr('Date of this total holding; it is not a purchase date.'))
         from_purchases, purchases = False, []
-        with st.expander(tr('More details')):
+        if not physical:
+            show_price = optional_number(row.get('manual_price')) is not None or bool(manual_entry and name and not ticker)
+            with st.expander(tr('Manual pricing'), expanded=show_price):
+                quantity_unit = st.text_input(tr('Quantity unit'), help=tr('Required for a manual unit price, e.g. shares or units.'), value=row.get('quantity_unit', ''), key=prefix + 'quantity_unit')
+                manual_price, manual_currency, manual_date = manual_price_fields(prefix, row)
+        with st.expander(tr('Identifiers & classifications')):
             if not physical:
                 isin = st.text_input(tr('ISIN (optional)'), value=row.get('isin', ''),
                     disabled=bool(identity) or not manual_entry, key=prefix + 'isin',
                     help=tr('Optional security identifier retained from search. Prices use the ticker, so a missing ISIN does not prevent live pricing.'))
-            account_input = account_slot if account_slot is not None else st
-            account = account_input.text_input(tr('Storage location (optional)') if physical else tr('Account / broker'), value=row.get('account', ''), key=prefix + 'account',
-                help=tr('Optional location or account label. Use separate positions for holdings in different accounts.'))
-            if not physical:
-                manual_price, manual_currency, manual_date = render_manual_price(prefix, row)
-            if not editing and not purchase:
-                from_purchases, purchases = purchase_rows(prefix)
             short_name = st.text_input(tr('Short display name (optional)'), help=tr('Optional shorter label for charts and lists; the full instrument name is retained.'), value=row.get('short_name', ''), key=prefix + 'short_name')
             portfolio = st.text_input(tr('Portfolio / sleeve'), help=tr('Optional label for grouping holdings into separate portfolios or strategies.'), value=row.get('portfolio', ''), key=prefix + 'portfolio')
             if physical:
@@ -715,12 +715,13 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                                              index=exposure_kinds.index(row.get('exposure_kind')) if row.get('exposure_kind') in exposure_kinds else 0,
                                              format_func=lambda value: {'unknown': 'Unknown / mixed', 'equity': 'Equity', 'non_equity': 'Non-equity'}[value],
                                              key=prefix + 'exposure_kind')
-                quantity_unit = st.text_input(tr('Quantity unit'), help=tr('Required for a manual unit price, e.g. shares or units.'), value=row.get('quantity_unit', ''), key=prefix + 'quantity_unit')
             extras = {}
             for column in metadata_dimensions(holdings):
                 if column not in {'portfolio', 'account', 'bucket_id', 'instrument_type', 'exposure_kind'}:
                     extras[column] = st.text_input(column.replace('_', ' ').title(), help=tr('Optional saved classification or grouping label for this position.'), value=row.get(column, ''), key=prefix + 'extra_' + column)
         with amounts_slot:
+            if not editing and not purchase:
+                from_purchases, purchases = purchase_rows(prefix)
             if purchase:
                 from portfolio_app.interface.views.positions.trade_entry_ui import trade_inputs
                 trade_event, trade_error = trade_inputs(prefix, trade_journal)
