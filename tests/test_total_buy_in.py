@@ -149,6 +149,8 @@ def test_balance_editor_saves_total_cost_and_clears_missing_cost(monkeypatch, tm
         return frame
 
     monkeypatch.setattr('portfolio_app.interface.views.portfolio.allocation_ui.st.data_editor', edit)
+    by_label(app.button, 'Preview changes').click().run()
+    assert load_holdings(path).acquisition_price.iloc[0] != 600.
     by_label(app.button, 'Save replacement balances').click().run()
     assert not app.exception and not app.error
     stored = load_holdings(path)
@@ -171,7 +173,7 @@ def test_invalid_total_balance_update_is_atomic(monkeypatch, tmp_path):
         return frame
 
     monkeypatch.setattr('portfolio_app.interface.views.portfolio.allocation_ui.st.data_editor', edit)
-    by_label(app.button, 'Save replacement balances').click().run()
+    by_label(app.button, 'Preview changes').click().run()
     assert not app.exception
     assert any('Invented Beta' in error.value for error in app.error)
     assert path.read_bytes() == before

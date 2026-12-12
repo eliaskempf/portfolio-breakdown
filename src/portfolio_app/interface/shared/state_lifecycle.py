@@ -206,6 +206,7 @@ FEATURES = (
     FeatureState('position dialog host', Keys(names=('position_dialog_host_ready',))),
     FeatureState('positions', Keys(prefixes=('positions_',)), inputs=Keys(names=('positions_workflow', 'positions_history_only_issues')),
         mounted=tab('Positions'), tour=Keys(names=('positions_workflow',))),
+    FeatureState('balance review', Keys(names=('balance_pending_review',)), currency=Keys(names=('balance_pending_review',))),
     FeatureState('balances', Keys(prefixes=('balance_buy_in_mode_',)),
         inputs=Keys(prefixes=('balance_buy_in_mode_',)), mounted=tab('Positions'), workspace=False,
         tour=Keys(prefixes=('balance_buy_in_mode_',))),
