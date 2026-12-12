@@ -210,9 +210,14 @@ def _clear_browse_draft():
             del st.session_state[key]
 
 
+def _rule_edit_key(prefix, rule):
+    instance = st.session_state.get('monitoring_rule_edit_instance', '')
+    return f'{prefix}{rule.id}_{rule.revision}_{instance}_'
+
+
 def _browse(directory, holdings, *, demo=False, existing=None):
     from portfolio_app.monitoring.monitoring_catalog import BENCHMARKS, KNOWN_REFERENCES, portfolio_instruments
-    key = 'monitoring_edit_'+existing.id+'_'+str(existing.revision)+'_' if existing else browse_draft_key()
+    key = _rule_edit_key('monitoring_edit_', existing) if existing else browse_draft_key()
     if existing:
         symbol, name = existing.series.symbol, existing.series.name
         st.markdown(format_message('**Edit {name}**', name=existing.name))
@@ -317,14 +322,18 @@ def _browse(directory, holdings, *, demo=False, existing=None):
     if series and series.dates:
         spec = replace(spec, currency=series.currency) if not spec.currency else spec
         rule = replace(rule, series=spec)
+        _plot(rule, series, key=key+'chart_', show_condition=threshold is not None, tracked=False)
+    else:
+        st.info(series.note if series else tr('Loading indicator history…'))
     with st.container(key='tour_monitoring_save'):
-        name_slot, delivery_slot, save_slot = st.columns([3,2,1.3], vertical_alignment='bottom')
+        name_slot, delivery_slot = st.columns([3,2], vertical_alignment='bottom')
         name_key = key+'name_'+sha256((symbol+mode).encode()).hexdigest()[:10]
         _update_suggested_name(name_key, key+'suggested_name', default_name)
         name_input = name_slot.text_input(tr('Rule name'), key=name_key)
         with delivery_slot:
             delivery = _delivery(key, existing)
-        if save_slot.button(tr('Save changes') if existing else tr('Track rule'), key=key+'save', type='primary', width='stretch',
+        actions = st.container(horizontal=True)
+        if actions.button(tr('Save changes') if existing else tr('Track rule'), key=key+'save', type='primary',
                             disabled=threshold is None or not name_input.strip() or not series or not series.dates,
                             help=tr('Enter a trigger threshold and name, and load market history before saving.')):
             saved = replace(rule, name=name_input, delivery=delivery, revision=existing.revision+1 if existing else 1,
@@ -336,10 +345,13 @@ def _browse(directory, holdings, *, demo=False, existing=None):
             open_rule(saved.id)
             service.schedule(refresh=True)
             st.rerun()
-    if series and series.dates:
-        _plot(rule, series, key=key+'chart_', show_condition=threshold is not None, tracked=False)
-    else:
-        st.info(series.note if series else tr('Loading indicator history…'))
+        if existing:
+            _cancel_rule_edit(actions)
+
+
+def _cancel_rule_edit(actions):
+    actions.button(tr('Cancel editing'), key='monitoring_cancel_edit',
+                   on_click=st.session_state.pop, args=('monitoring_editing', None))
 
 
 def _account_editor(directory, holdings, journal, *, demo=False, existing=None):
@@ -351,8 +363,10 @@ def _account_editor(directory, holdings, journal, *, demo=False, existing=None):
         st.button(tr('Create account'), key='monitoring_create_first_account', on_click=st.session_state.update,
                   kwargs={'main_tabs': 'Positions', 'positions_workflow_request': 'Accounts & futures',
                           key+'view': 'Cash & financing', key+'cash_action': 'Create account'})
+        if existing:
+            _cancel_rule_edit(st)
         return
-    key = 'monitoring_account_'+existing.id+'_'+str(existing.revision)+'_' if existing else 'monitoring_account_'
+    key = _rule_edit_key('monitoring_account_', existing) if existing else 'monitoring_account_'
     names = {a.id:a.name for a in journal.accounts}
     seed = st.session_state.pop('monitoring_seed_account', '')
     if seed in names:
@@ -389,7 +403,11 @@ def _account_editor(directory, holdings, journal, *, demo=False, existing=None):
     missing = [label for value, label in fields if not value.strip()]
     if missing:
         st.caption('Required to save: ' + ', '.join(missing) + '.')
-    if st.button(tr('Save account rule'), type='primary', key=key+'save'):
+    actions = st.container(horizontal=True)
+    save = actions.button(tr('Save account rule'), type='primary', key=key+'save')
+    if existing:
+        _cancel_rule_edit(actions)
+    if save:
         if missing:
             st.error(tr('Complete the required fields above.'))
             return
@@ -466,20 +484,29 @@ def _tracked(directory, holdings, journal, doc, *, demo=False):
         st.dataframe(styled, hide_index=True, width='stretch')
     if st.session_state.get('monitoring_selected') not in rules:
         st.session_state['monitoring_selected'] = next(iter(rules))
-    identity = st.selectbox(tr('Rule details'), list(rules), format_func=lambda x:rules[x].name, key='monitoring_selected')
+    identity = st.selectbox(tr('Rule details'), list(rules), format_func=lambda x:rules[x].name, key='monitoring_selected',
+        disabled=st.session_state.get('monitoring_editing') == st.session_state['monitoring_selected'])
     rule = rules[identity]
     if st.session_state.get('monitoring_delete_requested') != identity:
         st.session_state.pop('monitoring_delete_requested', None)
     st.caption(describe(rule))
+    if st.session_state.get('monitoring_editing') == identity:
+        if rule.kind == 'sma':
+            _browse(directory, holdings, demo=demo, existing=rule)
+        else:
+            _account_editor(directory, holdings, journal, demo=demo, existing=rule)
+        return
     a,b,c = st.columns(3)
     if a.button(tr('Resume rule') if not rule.enabled else tr('Pause rule'), key='monitoring_pause'):
         st.session_state.pop('monitoring_delete_requested', None)
         save_rule(directory, replace(rule, revision=rule.revision+1, enabled=not rule.enabled, created_at=utc_now().isoformat()), expected_rule_revision=rule.revision)
         monitoring_for(directory,demo=demo).schedule(refresh=True)
         st.rerun()
-    if b.button(tr('Edit rule'), key='monitoring_edit'):
+    def edit_rule():
         st.session_state.pop('monitoring_delete_requested', None)
         st.session_state['monitoring_editing'] = identity
+        st.session_state['monitoring_rule_edit_instance'] = uuid4().hex
+    b.button(tr('Edit rule'), key='monitoring_edit', on_click=edit_rule)
     if c.button(tr('Delete rule'), key='monitoring_delete'):
         st.session_state.pop('monitoring_editing', None)
         st.session_state['monitoring_delete_requested'] = identity
@@ -493,15 +520,6 @@ def _tracked(directory, holdings, journal, doc, *, demo=False):
             delete_rule(directory, identity, rule.revision)
             st.session_state.pop('monitoring_delete_requested', None)
             st.rerun()
-    if st.session_state.get('monitoring_editing') == identity:
-        if st.button(tr('Cancel editing'), key='monitoring_cancel_edit'):
-            st.session_state.pop('monitoring_editing', None)
-            st.rerun()
-        if rule.kind == 'sma':
-            _browse(directory, holdings, demo=demo, existing=rule)
-        else:
-            _account_editor(directory, holdings, journal, demo=demo, existing=rule)
-        return
     state = doc['states'].get(identity, {})
     latest = state.get('latest', {})
     if latest.get('quality') != 'valid' and latest.get('note'):
