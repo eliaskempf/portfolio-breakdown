@@ -26,7 +26,7 @@ def row(identity, kind='checkpoint', **kw):
         fields['effective_date']='2024-03-31'
     else:
         fields['timestamp_utc']='2024-04-01T09:00:00Z'
-    if kind in ('inventory_in','inventory_out'):
+    if kind in ('inventory_in','inventory_out','exchange_receipt','unpaid_receipt'):
         fields['flow_classification']='unresolved'
     fields.update(kw)
     return normalize(fields)
@@ -282,3 +282,19 @@ def test_malformed_cost_provenance_is_rejected_as_data_error():
     from portfolio_app.performance.cost_basis import validate_components
     for parts in ([None],[dict(shares='1',amount='2',currency='EUR',quality='estimated',source=7)]):
         with pytest.raises(DataError):validate_components(parts)
+
+
+def test_classified_receipts_preserve_basis_and_record_whether_units_were_purchased():
+    records = [row('start', 'opening', quantity='0'),
+               row('exchange', 'exchange_receipt', quantity='4', **estimate()),
+               row('adjustment', 'unpaid_receipt', quantity='2', sequence='1', acquisition_cost='3',
+                   acquisition_currency='EUR', cost_quality='recorded', cost_source='Invented estimate')]
+    journal = journal_from_dict(journal_to_dict(activate(records).journal))
+    sale = row('sale', 'sell', quantity='1', gross_amount='25', currency='EUR',
+               timestamp_utc='2024-04-04T10:00:00Z')
+    review = activate([sale], journal=journal, include_activity=True)
+    item = review.comparisons[0]
+    assert (item['before_purchases'].paid, item['after_purchases'].paid) == (80, 60)
+    assert item['after_purchases'].units == 3 and item['after_purchases'].average == 20
+    assert item['after_purchases'].estimated and not item['after_purchases'].partial
+    assert D(str(item['after_cost'])) == 63

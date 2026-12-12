@@ -437,3 +437,95 @@ def test_repeated_reference_with_mixed_order_stays_ambiguous_on_reimport():
             prepare_import(journal, holdings(), rows, {})
     missing = read_csv((header + trade + '\n' + trade + '\n').replace('test-order,', ','))
     assert missing[0].identity != missing[1].identity
+
+
+def test_holding_review_retains_saved_purchases_and_excludes_reward_units():
+    from portfolio_app.ledger.review_activity import RemainingPurchases
+    first = scenario()[0]
+    active = activated([first]).journal
+    changed = normalize({**first.raw, 'fee_amount': '5'})
+    reward = row(8, 'reward', valuation_amount='6', valuation_currency='EUR')
+    result = prepare_import(active, holdings(), [changed, reward], MAPPING,
+                            selected_ids=[changed.identity, reward.identity], correction_ids=[changed.identity],
+                            include_activity=True)
+    assert result.comparisons[0]['before_purchases'] == RemainingPurchases(D(10), D(102))
+    assert result.comparisons[0]['after_purchases'] == RemainingPurchases(D(10), D(105))
+    result = prepare_import(active, holdings(), [first, reward], MAPPING,
+                            selected_ids=[first.identity, reward.identity], include_activity=True)
+    assert result.comparisons[0]['after_purchases'] == result.comparisons[0]['before_purchases']
+
+
+def test_review_fee_basis_belongs_to_payer_and_unknown_inputs_stay_unknown():
+    rows = scenario()[:2]
+    fee = normalize({**rows[1].raw, 'asset_id':'ORB', 'account_id':'Vault', 'fee_asset_id':'AUR',
+                     'fee_amount':'1', 'gross_amount':'30', 'currency':'USD'})
+    mapping = {**MAPPING, ('Vault','AUR'):'desk'}
+    purchase = normalize({**rows[0].raw, 'account_id':'Vault'})
+    reward = normalize({**fee.raw, 'event_id':'reward', 'event_type':'reward', 'gross_amount':'', 'currency':'',
+                        'fee_asset_id':'', 'fee_amount':'0', 'timestamp_utc':'2024-04-04T09:00:00Z'})
+    reviewed = prepare_import(Journal(), holdings(), [purchase, fee, reward], mapping,
+        starts_at_zero=True, allow_incomplete=True, selected_ids=[r.identity for r in (purchase, fee, reward)],
+        include_activity=True)
+    changes = {c['position_id']:c for c in reviewed.comparisons}
+    assert changes['desk']['after_purchases'].paid == D('91.8')
+    assert changes['desk']['after_purchases'].average == D('10.2')
+    assert D(changes['desk']['after_cost']) == D('91.8')
+    assert changes['orb']['after_purchases'].paid is None  # missing dated FX
+    assert changes['orb']['after_cost'] is None
+
+
+def test_buy_in_follows_transfers_and_counts_swaps_but_excludes_rewards():
+    # The transfer moves 12 bought units after a one-unit charge. The swap
+    # then consumes a second unit as a fee and four more as principal.
+    result = activated(scenario()[:6], include_activity=True)
+    by_position = {c['position_id']: c['after_purchases'] for c in result.comparisons}
+    assert (by_position['desk'].units, by_position['desk'].paid) == (2, 40)
+    assert (by_position['vault'].units, by_position['vault'].paid) == (7, D('100.8'))
+    assert by_position['orb'].paid == 72
+    assert by_position['orb'].average == 40
+    assert not by_position['orb'].partial
+
+
+def test_buy_in_unknown_opening_stays_partial_only_while_untraced_units_remain():
+    from portfolio_app.ledger.review_activity import RemainingPurchases
+    rows = read_csv('reference,date,type,asset,quantity,amount,currency\n'
+                    'o,2024-01-01,opening,AUR,2,30,EUR\n'
+                    'b,2024-01-02,buy,AUR,3,60,EUR\n'
+                    's,2024-01-03,sell,AUR,2,90,EUR\n'
+                    'r,2024-01-04,income,AUR,1,16,EUR\n'
+                    't,2024-01-05,split,AUR,2,,\n'
+                    'x,2024-01-06,sell,AUR,8,100,EUR\n')
+    journal = Journal()
+    expected = [RemainingPurchases(D(0), None, partial=True),
+                RemainingPurchases(D(3), D(60), partial=True),
+                RemainingPurchases(D(3), D(60)), RemainingPurchases(D(3), D(60)),
+                RemainingPurchases(D(6), D(60)), RemainingPurchases(D(0), D(0))]
+    for row, purchase in zip(rows, expected, strict=True):
+        review = prepare_import(journal, holdings(), [row], {('Portfolio','AUR'): 'desk'},
+                                selected_ids=[row.identity], include_activity=True)
+        assert review.comparisons[0]['after_purchases'] == purchase
+        journal = review.journal
+
+
+def test_holding_filter_uses_replaced_swap_legs_and_linked_source_groups():
+    from portfolio_app.ingestion.csv_transaction_imports import receipt_holdings
+    original = scenario()[:4]
+    active = activated(original).journal
+    sell = normalize({**original[-1].raw, 'event_type': 'sell', 'currency': 'EUR', 'gross_amount': '80',
+                      'received_asset_id': '', 'received_quantity': '', 'valuation_amount': '',
+                      'valuation_currency': '', 'group_id': 'invented-exchange'})
+    linked = normalize({**row(9).raw, 'currency': 'EUR', 'gross_amount': '11', 'group_id': 'invented-exchange'})
+    independent = normalize({**row(10).raw, 'currency': 'EUR', 'gross_amount': '17'})
+    rows = (sell, linked, independent)
+    all_ids = {r.identity for r in rows}
+    full = prepare_import(active, holdings(), rows, MAPPING, selected_ids=all_ids, correction_ids={sell.identity})
+    positions = receipt_holdings(rows, MAPPING, full.journal)
+    assert positions[sell.identity] == positions[linked.identity] == {'desk', 'vault', 'orb'}
+    assert positions[independent.identity] == {'desk'}
+    deferred = {i for i, required in positions.items() if 'orb' in required}
+    partial = prepare_import(active, holdings(), rows, MAPPING, selected_ids=all_ids-deferred, deferred_ids=deferred)
+    assert partial.added == partial.applied == 1
+    assert {c['position_id'] for c in partial.comparisons} == {'desk'}
+    later = prepare_import(partial.journal, holdings(), rows, MAPPING, selected_ids=all_ids, correction_ids={sell.identity})
+    assert later.applied == 2 and later.duplicates == 1
+    assert replay_securities(later.journal.securities).positions == replay_securities(full.journal.securities).positions

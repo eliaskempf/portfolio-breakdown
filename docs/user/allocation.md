@@ -83,8 +83,7 @@ stay unchanged. Sorting keeps members beneath their category. Click an investmen
 to open its details. Member rows are included in their parent totals, not additional
 allocation. Flexible members have blank targets; explicit member targets are
 expressed as percentages of the selected scope.
-For sorting across groups, open the **⋯ Table options** menu beside the table heading
-and enable **Flatten groups**. This lists all source positions in the selected scope,
+For sorting across groups, enable **Flatten groups** beside the table heading. This lists all source positions in the selected scope,
 including descendant categories. Only the table changes; the chart keeps its hierarchy.
 The option is remembered per workspace. Account rows remain distinct, and the selection,
 percentage denominator and allocation measure stay unchanged. This does not expand ETFs.

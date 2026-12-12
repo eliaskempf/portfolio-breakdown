@@ -63,6 +63,7 @@ def test_scoped_plans_balance_save_and_macro_overview(tmp_path, sample_data_dir)
     app = launch(tmp_path)
     assert not app.exception
     position_action(app, 'Update balances')
+    by_label(app.button, 'Preview changes').click().run()
     by_label(app.button, 'Save replacement balances').click().run()
     assert not app.exception
     activate(app, 'Rebalance', 'Plan')

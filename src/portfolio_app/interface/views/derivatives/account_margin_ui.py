@@ -59,17 +59,24 @@ def _review_rows(original, proposed, holding_names):
 
 
 def _review(directory, original, revision, candidate, holdings_revision, key, holding_names):
-    if st.button(tr('Review collateral changes'), key=key+'review'):
-        replay(candidate)
-        st.session_state[key+'pending'] = candidate, revision, holdings_revision
     pending = st.session_state.get(key+'pending')
+    if pending and pending[:3] != (candidate, revision, holdings_revision):
+        st.session_state.pop(key+'pending')
+        pending = None
+        st.caption(tr('Review expired'), help=tr('The inputs or journal changed. Review the current entries before saving.'))
     if pending is None:
+        if st.button(tr('Review collateral changes'), type='primary', key=key+'review'):
+            replay(candidate)
+            st.session_state[key+'pending'] = candidate, revision, holdings_revision, uuid4().hex
+            st.rerun()
         return
-    proposed, expected, expected_holdings = pending
+    proposed, expected, expected_holdings, review_id = pending
     st.markdown(tr('**Reviewed account changes**'))
     st.dataframe(pd.DataFrame(_review_rows(original, proposed, holding_names)).fillna(''), hide_index=True)
-    st.caption(tr('Save records the reviewed changes. Review again after changing inputs.'))
-    if st.button(tr('Save reviewed collateral changes'), type='primary', key=key+'save'):
+    with st.container(horizontal=True):
+        save = st.button(tr('Save reviewed collateral changes'), type='primary', key=key+'save_'+review_id)
+        st.button(tr('Cancel review'), key=key+'cancel', on_click=st.session_state.pop, args=(key+'pending', None))
+    if save:
         try:
             from portfolio_app.portfolio.actual_portfolio import freeze_position_keys, validate_links
             from portfolio_app.workspace.workspace_lock import workspace_lock
@@ -91,11 +98,14 @@ def render_account_margin(directory, journal, revision, holdings, valued, report
     """Display coverage without predicting broker margin calls or execution."""
     from portfolio_app.portfolio.positions import read_snapshot
     key = 'margin_'+sha256(str(directory.resolve()).encode()).hexdigest()[:10]+'_'
-    if st.session_state.get(key+'revision') != revision:
+    if key+'event_ids' not in st.session_state or st.session_state.get(key+'revision') != revision:
         for stored in list(st.session_state):
             if stored.startswith(key) and stored.endswith('pending'):
                 st.session_state.pop(stored, None)
+        # Keep candidate identities stable across input reruns until a journal write.
+        st.session_state[key+'event_ids'] = uuid4().hex, uuid4().hex
         st.session_state[key+'revision'] = revision
+    event_id, reservation_id = st.session_state[key+'event_ids']
     if not journal.has_broker_workspace:
         st.info(tr('Create an account in Cash & financing before recording collateral.'))
         return
@@ -155,6 +165,11 @@ def render_account_margin(directory, journal, revision, holdings, valued, report
         'Record margin requirement', 'Adopt existing liability'), format_func=option_labels(), key=key+'action')
     action_key = key+account+'_'+str(('Reserve collateral', 'Release reservation', 'Link holding to account',
         'Record margin requirement', 'Adopt existing liability').index(action))+'_'
+    if st.session_state.get(key+'current_action') != action_key:
+        previous = st.session_state.get(key+'current_action')
+        if previous:
+            st.session_state.pop(previous+'pending', None)
+        st.session_state[key+'current_action'] = action_key
     day = st.date_input(tr('Collateral / requirement date'), max_value=date.today(), key=action_key+'date')
     try:
         candidate = journal
@@ -167,7 +182,7 @@ def render_account_margin(directory, journal, revision, holdings, valued, report
                 return
             selected = st.selectbox(tr('Existing liability'), list(available), format_func=lambda x: available[x].name, key=action_key+'legacy')
             st.caption(tr('Adoption records its existing EUR debt without adding cash. The original settings remain preserved and are excluded from duplicate totals.'))
-            candidate = adopt_liability(journal, available[selected], account, day.isoformat(), uuid4().hex)
+            candidate = adopt_liability(journal, available[selected], account, day.isoformat(), event_id)
         elif action == 'Record margin requirement':
             unit = st.selectbox(tr('Requirement currency'), CURRENCIES, key=action_key+'unit')
             identity = f'account-total:{account}:{unit}'
@@ -190,7 +205,7 @@ def render_account_margin(directory, journal, revision, holdings, valued, report
                 labels[identity] = f'{index}. {name} · {amount} · {item.haircut:.0%} haircut'
             selected = st.selectbox(tr('Reservation to release'), list(reservations), format_func=labels.get,
                                     key=action_key+'release')
-            candidate = reserve_collateral(journal, Event(uuid4().hex, day.isoformat(), 'release',
+            candidate = reserve_collateral(journal, Event(event_id, day.isoformat(), 'release',
                 account_id=account, collateral_id=selected,
                 sequence=max((e.sequence for e in journal.events), default=0)+1), holdings)
         else:
@@ -217,9 +232,10 @@ def render_account_margin(directory, journal, revision, holdings, valued, report
                 haircut = _amount('Collateral haircut (%)', action_key+'haircut')/100
                 if amount <= 0:
                     raise DataError('Enter a positive collateral amount or quantity.')
-                candidate = reserve_collateral(candidate, Event(uuid4().hex, day.isoformat(), 'reserve',
+                candidate = reserve_collateral(candidate, Event(event_id, day.isoformat(), 'reserve',
                     account_id=account, currency=unit, amount=amount, holding_id=holding_id, haircut=haircut,
-                    collateral_id=uuid4().hex, sequence=max((e.sequence for e in journal.events), default=0)+1), holdings)
+                    collateral_id=reservation_id, sequence=max((e.sequence for e in journal.events), default=0)+1), holdings)
         _review(directory, journal, revision, candidate, snapshot.revision, action_key, holding_names)
     except (DataError, ValueError) as exc:
+        st.session_state.pop(action_key+'pending', None)
         st.info(str(exc))

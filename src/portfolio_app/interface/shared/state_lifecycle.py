@@ -137,7 +137,7 @@ MONITORING_INPUTS = Keys(names=('monitoring_view', 'monitoring_selected'),
 # value prevents Streamlit from mounting the button when the history reopens.
 _HISTORY_COMMANDS = {
     'buy', 'sell', 'import_pdf', 'add', 'earlier', 'review_list', 'starting', 'replace',
-    'back', 'review_start', 'keep', 'keep_pending', 'remove_pending', 'legacy_copy',
+    'back', 'back_review', 'advanced', 'review_start', 'keep', 'keep_pending', 'remove_pending', 'legacy_copy',
     'review', 'review_record_removal',
 }
 
@@ -206,6 +206,7 @@ FEATURES = (
     FeatureState('position dialog host', Keys(names=('position_dialog_host_ready',))),
     FeatureState('positions', Keys(prefixes=('positions_',)), inputs=Keys(names=('positions_workflow', 'positions_history_only_issues')),
         mounted=tab('Positions'), tour=Keys(names=('positions_workflow',))),
+    FeatureState('balance review', Keys(names=('balance_pending_review',)), currency=Keys(names=('balance_pending_review',))),
     FeatureState('balances', Keys(prefixes=('balance_buy_in_mode_',)),
         inputs=Keys(prefixes=('balance_buy_in_mode_',)), mounted=tab('Positions'), workspace=False,
         tour=Keys(prefixes=('balance_buy_in_mode_',))),

@@ -142,6 +142,37 @@ def test_bad_preferences_fail_closed_without_overwriting(tmp_path, content):
     assert path.read_text() == content
 
 
+def test_manual_check_publishes_new_release_after_a_windows_reader_closes(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    service = UpdateService(tmp_path, 'windows-x64', fetch=lambda _: Release('v0.2.1'))
+    completed(service)
+    service.store.enable(False)
+    release_fetched = Event()
+
+    def fetch(_):
+        release_fetched.set()
+        return Release('v0.2.2')
+
+    replace = Path.replace
+    busy = []
+
+    def replace_after_reader(source, target):
+        if target == service.store.path and release_fetched.is_set() and not busy:
+            busy.append(source)
+            error = PermissionError('Synthetic Windows reader has the preferences file open')
+            error.winerror = 32
+            raise error
+        return replace(source, target)
+
+    service.fetch = fetch
+    monkeypatch.setattr(Path, 'replace', replace_after_reader)
+    raw = completed(service, force=True)
+    assert busy and not raw['checks'][service.target]['pending']
+    assert service.available(raw, '0.2.0') == Release('v0.2.2')
+    assert raw['enabled'] is False
+
+
 def test_atomic_save_failure_preserves_optout(tmp_path, monkeypatch):
     from pathlib import Path
     store = UpdateStore(tmp_path)

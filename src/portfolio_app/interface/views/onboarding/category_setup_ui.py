@@ -153,7 +153,7 @@ def render_category_setup(directory, snapshot, first_position):
         st.caption(format_message('Portfolio currency: {currency}',
             currency=st.session_state.get('onboarding_currency_value', settings.reporting_currency)))
         st.caption(tr('Continuing saves these categories. Your first position is saved separately.'))
-        if st.button(tr('Continue to first position'), help=tr('Open the position form using the saved categories.'), type='primary', width='stretch'):
+        if st.button(tr('Save categories & continue'), help=tr('Open the position form using the saved categories.'), type='primary', width='stretch'):
             save()
         if st.button(tr('Keep editing'), help=tr('Return to the category draft without saving it yet.'), width='stretch'):
             st.session_state['onboarding_reviewed'] = _signature()

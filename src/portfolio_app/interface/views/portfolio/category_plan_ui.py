@@ -27,6 +27,7 @@ def render_category_plan(valued, config, scope):
     kind = 'fewest' if mode == MODES[0] else 'minimum'
     positions, options = _rebalance_options(positions, config, scope, kind, options_col)
     if positions.empty:
+        st.info(tr('No eligible positions. Review targets, buy priorities and empty-position settings.'))
         return
     fingerprint = sha256((repr((config, scope, options))+planning_inputs(positions)).encode()).hexdigest()
     if st.button(tr('Calculate plan'), type='primary', key='rebalance_category_calculate'):
@@ -57,10 +58,9 @@ def render_category_plan(valued, config, scope):
 
 
 def _rebalance_options(positions, config, scope, kind, options_col):
-    with options_col.popover(tr('Options'), width='stretch'):
+    with options_col.popover(tr('Trade rules'), width='stretch'):
         positions = planning_positions(positions, config)
         if positions.empty:
-            st.info(tr('No eligible positions. Review targets, buy priorities and empty-position settings.'))
             return positions, {}
         can_buy = ~fixed_cash(positions)
         labels = planning_position_labels(positions.loc[can_buy], config)

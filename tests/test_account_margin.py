@@ -182,6 +182,11 @@ render_account_margin(directory, journal, revision, holdings, valued, 'EUR', fx_
     assert not app.exception
     assert any(w.label == 'Save reviewed collateral changes' for w in app.button)
     assert not replay(load_journal(tmp_path)[0]).reservations
+    next(w for w in app.text_input if w.label == 'Shares / units to reserve').set_value('.2').run()
+    assert not any(w.label == 'Save reviewed collateral changes' for w in app.button)
+    next(w for w in app.button if w.label == 'Review collateral changes').click().run()
+    next(w for w in app.button if w.label == 'Cancel review').click().run()
+    assert not replay(load_journal(tmp_path)[0]).reservations
     next(w for w in app.selectbox if w.label == 'Collateral action').set_value('Record margin requirement').run()
     assert not app.exception
     next(w for w in app.text_input if w.label == 'Initial margin requirement').set_value('100').run()

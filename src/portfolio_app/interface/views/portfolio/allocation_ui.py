@@ -67,28 +67,31 @@ def render_balances(path, snapshot):
                                                'acquisition_currency': tr('Buy-in currency'),
                                                'holdings_confirmed_on': tr('Holdings confirmed (YYYY-MM-DD)')})
         confirm_today = st.checkbox(tr('Confirm all displayed balances as of today'), help=tr('Mark today as the date these quantities were checked against your records.'), key=key+'_confirm_today')
-        with st.container(horizontal=True):
-            preview = st.form_submit_button(tr('Preview changes'))
-            submit = st.form_submit_button(tr('Save replacement balances'))
-    if submit or preview:
+        preview = st.form_submit_button(tr('Preview changes'), type='primary')
+    review_key = key, tuple(rows.position_id)
+    if preview:
         try:
             changes = replacement_changes(edited, rows, total_buy_in=total_buy_in,
                                           confirmed_on=date.today().isoformat() if confirm_today else None)
-            if preview:
-                differences = preview_replacement(path, changes, expected_revision=snapshot.revision)
-                _balance_review(rows, differences, key, generation_key)
-                return
-            patch_holdings(path, changes, expected_revision=snapshot.revision, replacement=True)
+            differences = preview_replacement(path, changes, expected_revision=snapshot.revision)
+            st.session_state['balance_pending_review'] = review_key, changes, differences
         except (DataError, OSError) as exc:
+            _dismiss_balance_review()
             st.error(tr(str(exc)))
+    pending = st.session_state.get('balance_pending_review')
+    if pending:
+        if pending[0] == review_key:
+            _balance_review(path, snapshot.revision, rows, *pending[1:], key, generation_key)
         else:
-            st.session_state['portfolio_save_notice'] = 'Replacement balances saved.'
-            st.rerun()
+            _dismiss_balance_review()
 
 
+def _dismiss_balance_review():
+    st.session_state.pop('balance_pending_review', None)
 
-@localized_dialog('Preview balance changes', width='large')
-def _balance_review(rows, differences, key, generation_key):
+
+@localized_dialog('Preview balance changes', width='large', on_dismiss=_dismiss_balance_review)
+def _balance_review(path, reviewed_revision, rows, changes, differences, key, generation_key):
     changed_ids = {position_id for position_id, *_ in differences}
     unchanged = len(rows) - len(changed_ids)
     st.write(format_message('{changed_ids_count} changed · {unchanged} unchanged',
@@ -108,9 +111,22 @@ def _balance_review(rows, differences, key, generation_key):
     st.caption(tr('Saving records every displayed holding in the replacement snapshot, including unchanged rows. '
                'Adding purchase batches later requires a holdings-confirmation date and purchases dated after it.'))
     with st.container(horizontal=True):
+        if st.button(tr('Save replacement balances'), type='primary'):
+            try:
+                from portfolio_app.workspace.workspace_lock import workspace_lock
+                with workspace_lock(path.parent):
+                    patch_holdings(path, changes, expected_revision=reviewed_revision, replacement=True)
+            except (DataError, OSError) as exc:
+                st.error(tr(str(exc)))
+            else:
+                _dismiss_balance_review()
+                st.session_state['portfolio_save_notice'] = 'Replacement balances saved.'
+                st.rerun()
         if st.button(tr('Back to editing')):
+            _dismiss_balance_review()
             st.rerun()
-        if st.button(tr('Discard changes'), on_click=_discard_draft, args=(key,)):
+        if st.button(tr('Discard changes'), type='tertiary', on_click=_discard_draft, args=(key,)):
+            _dismiss_balance_review()
             # Give the mounted grid a fresh widget identity as well as clearing its server draft.
             st.session_state[generation_key] = st.session_state.get(generation_key, 0) + 1
             st.rerun()

@@ -129,7 +129,7 @@ def capture(url: str, output: Path):
             dialog.get_by_role('button', name='Cancel', exact=True).click()
             expect(dialog).to_have_count(0)
             page.get_by_role('tab', name='Plan', exact=True).click()
-            page.get_by_role('button', name='Options', exact=True).click()
+            page.get_by_role('button', name='Trade rules', exact=True).click()
             page.get_by_test_id('stPopoverBody').get_by_text('Compare complete plans', exact=True).click()
             page.keyboard.press('Escape')
             page.get_by_role('button', name='Calculate plan', exact=True).click()

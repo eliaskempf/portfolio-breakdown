@@ -154,6 +154,12 @@ def smoke(command, evidence=None):
                                 child.kill()
                             child.wait(timeout=10)
 
+        def open_overview(url):
+            page.goto(url)
+            page.locator('[data-portfolio-view-ready="true"]').first.wait_for(state='attached')
+            settle_app(page)
+            expect(page.get_by_role('tab', name='Overview', exact=True)).to_have_attribute('aria-selected', 'true')
+
         def inspect_views(page):
             page.get_by_role('tab', name='Overview', exact=True).click(); settle_app(page)
             page.get_by_role('radio', name='Performance', exact=True).click(); settle_app(page)
@@ -216,8 +222,7 @@ def smoke(command, evidence=None):
                 with browser_page(evidence, 'history', viewport={'width': 1440, 'height': 1100}) as page:
                     page.set_default_timeout(30000)
                     runs = StreamlitReruns(page, settle=settle_app, timeout_ms=30000)
-                    page.goto(url)
-                    page.get_by_role('tab', name='Overview', exact=True).wait_for()
+                    open_overview(url)
                     expect(page.get_by_role('radio', name='Allocation', exact=True)).to_be_checked()
                     inspect_views(page)
                     before = inventory(workspace)
@@ -246,8 +251,7 @@ def smoke(command, evidence=None):
                     stop()
                     child = subprocess.Popen(args, env=env, cwd=root, stdout=handle, stderr=handle,
                                              start_new_session=os.name != 'nt')
-                    page.goto(wait_for_instance(state, child))
-                    page.get_by_role('tab', name='Overview', exact=True).wait_for()
+                    open_overview(wait_for_instance(state, child))
                     inspect_views(page)
                     # The original launch path must reopen the remembered restored workspace.
                     from portfolio_app.runtime.launcher import request_instance

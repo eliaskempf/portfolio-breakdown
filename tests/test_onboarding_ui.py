@@ -302,7 +302,7 @@ def test_guided_confirmation_saves_only_after_continue(tmp_path):
     by_label(app.button, 'Start my portfolio').click().run()
     add_category(app, 'Invented core', 100.)
     assert not (personal / 'allocation.yaml').exists()
-    by_label(app.button, 'Continue to first position').click().run()
+    by_label(app.button, 'Save categories & continue').click().run()
     assert not app.exception
     assert load_allocation(personal / 'allocation.yaml').buckets[0].target == 1.
 

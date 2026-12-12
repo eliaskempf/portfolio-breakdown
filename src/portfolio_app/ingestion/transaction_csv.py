@@ -22,6 +22,7 @@ FIELDS_V2 = (*FIELDS, 'effective_date', 'acquisition_cost', 'acquisition_currenc
              'flow_classification', 'note')
 FIELDS_V3 = (*FIELDS_V2, 'estimated')
 KINDS = {'buy', 'sell', 'swap', 'transfer', 'stake', 'unstake', 'reward', 'fee'}
+CLASSIFIED_RECEIPTS = {'exchange_receipt', 'unpaid_receipt'}
 INVENTORY_KINDS = {'opening', 'checkpoint', 'inventory_in', 'inventory_out'}
 NUMBERS = ('quantity', 'received_quantity', 'gross_amount', 'fee_amount', 'valuation_amount')
 
@@ -60,7 +61,7 @@ class TransactionRow:
             reasons.append('Consideration unknown')
         if f['event_type'] in {'swap', 'reward'} and not f['valuation_amount']:
             reasons.append('Monetary valuation unknown')
-        if f['event_type'] in {'opening', 'checkpoint', 'inventory_in', 'transfer_in'} and f['quantity'] != '0' and not f.get('acquisition_cost'):
+        if f['event_type'] in CLASSIFIED_RECEIPTS | {'opening', 'checkpoint', 'inventory_in', 'transfer_in'} and f['quantity'] != '0' and not f.get('acquisition_cost'):
             reasons.append('Acquisition cost unknown')
         if f.get('cost_quantity'):
             try:
@@ -266,11 +267,11 @@ def normalize(raw, *, layout='generic', source_id='', asset_fees=(), row_number=
                     raise ValueError
             except (ValueError, InvalidOperation):
                 issues.append('cost_quantity must be positive, no greater than quantity, and have a supplied cost')
-        if facts['event_type'] not in {'opening', 'checkpoint', 'inventory_in', 'transfer_in'} and any(facts[k] for k in ('acquisition_cost','acquisition_currency','cost_quantity','cost_quality','cost_source')):
+        if facts['event_type'] not in CLASSIFIED_RECEIPTS | {'opening', 'checkpoint', 'inventory_in', 'transfer_in'} and any(facts[k] for k in ('acquisition_cost','acquisition_currency','cost_quantity','cost_quality','cost_source')):
             issues.append('Acquisition evidence belongs to an opening, checkpoint or inventory receipt')
         if facts['quantity'] == '0' and facts['acquisition_cost'] not in ('', '0'):
             issues.append('An empty balance cannot have positive acquisition cost')
-        if facts['event_type'] in {'inventory_in', 'inventory_out'}:
+        if facts['event_type'] in CLASSIFIED_RECEIPTS | {'inventory_in', 'inventory_out'}:
             if facts['flow_classification'] not in ('unresolved', 'external'):
                 issues.append('Inventory movements require unresolved or external flow_classification')
         elif facts['flow_classification']:
@@ -282,7 +283,7 @@ def normalize(raw, *, layout='generic', source_id='', asset_fees=(), row_number=
     elif facts['sequence']:
         facts['sequence'] = str(int(facts['sequence']))
     kind = facts['event_type']
-    if kind not in KINDS | (INVENTORY_KINDS if v2 else set()) | ({'distribution', 'cash_fee', 'tax', 'split', 'transfer_in', 'transfer_out'} if simple else set()):
+    if kind not in KINDS | (INVENTORY_KINDS | CLASSIFIED_RECEIPTS if v2 else set()) | ({'distribution', 'cash_fee', 'tax', 'split', 'transfer_in', 'transfer_out'} if simple else set()):
         issues.append('Unsupported event_type')
     for name in ('currency', 'fee_currency', 'valuation_currency'):
         if facts[name] and facts[name] not in CURRENCIES:
@@ -295,7 +296,7 @@ def normalize(raw, *, layout='generic', source_id='', asset_fees=(), row_number=
         issues.append('Trade consideration requires a fiat currency')
     if kind not in {'buy', 'sell', 'distribution', 'cash_fee', 'tax'} and (facts['gross_amount'] or facts['currency']):
         issues.append('Only fiat trades use gross_amount and currency')
-    if kind in {'swap', 'reward'} | ({'inventory_in', 'inventory_out', 'transfer_in', 'transfer_out'} if v2 else set()):
+    if kind in {'swap', 'reward'} | (CLASSIFIED_RECEIPTS | {'inventory_in', 'inventory_out', 'transfer_in', 'transfer_out'} if v2 else set()):
         if facts['valuation_amount'] and not facts['valuation_currency']:
             issues.append('Supplied valuation requires valuation_currency')
     elif facts['valuation_amount'] or facts['valuation_currency']:

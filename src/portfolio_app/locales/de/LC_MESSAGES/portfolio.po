@@ -1128,6 +1128,9 @@ msgstr "Zurück zur Übersicht"
 msgid "Back to position"
 msgstr "Zurück zur Position"
 
+msgid "Back to import"
+msgstr "Zurück zum Import"
+
 msgid "Back to positions"
 msgstr "Zurück zu den Positionen"
 
@@ -1436,6 +1439,9 @@ msgstr "Bearbeitung abbrechen"
 
 msgid "Cancel import"
 msgstr "Import abbrechen"
+
+msgid "Cancel review"
+msgstr "Prüfung abbrechen"
 
 msgid "Cancel restore"
 msgstr "Wiederherstellung abbrechen"
@@ -1831,11 +1837,11 @@ msgid "Choose a name"
 msgstr "Namen eingeben"
 
 msgid ""
-"Choose a planning scope and contribution, then Calculate plan. Options control eligible positions"
-" and purchase rules. This demo uses a €500 contribution."
+"Choose a planning scope and contribution, then Calculate plan. Open Trade rules to set purchase limits"
+" and eligible positions. This demo uses a €500 contribution."
 msgstr ""
 "Wählen Sie den Planungsbereich und den Einzahlungsbetrag. Berechnen Sie anschließend den Plan. In"
-" den Optionen legen Sie fest, welche Positionen infrage kommen und welche Kaufregeln gelten. In "
+" den Handelsregeln legen Sie fest, welche Positionen infrage kommen und welche Kaufregeln gelten. In "
 "diesem Beispiel beträgt die Einzahlung 500 €."
 
 msgid "Choose a price listing. Your quantity, costs and category stay in the form."
@@ -3298,10 +3304,10 @@ msgstr "Schwellenwert eingeben, um eine Regel zu erstellen"
 
 msgid ""
 "Enter a ticker to look up online prices. For a manual value, enter the quantity unit, unit price,"
-" currency and date under More details."
+" currency and date under Manual pricing."
 msgstr ""
 "Geben Sie einen Ticker ein, um Kurse online abzurufen. Für einen manuellen Wert geben Sie "
-"unter „Weitere Details“ Mengeneinheit, Stückpreis, Währung und Datum ein."
+"unter „Manuelle Bewertung“ Mengeneinheit, Stückpreis, Währung und Datum ein."
 
 msgid "Enter a total reserve, one baseline amount and at least one candidate target or loss buffer."
 msgstr ""
@@ -4839,6 +4845,9 @@ msgstr "Beim Speichern beibehalten · {keep_ids_count}"
 msgid "Keep percentages"
 msgstr "Prozentsätze beibehalten"
 
+msgid "Keep liability"
+msgstr "Verbindlichkeit behalten"
+
 msgid "Keep portfolio unchanged"
 msgstr "Portfolio beibehalten"
 
@@ -5525,6 +5534,9 @@ msgstr "Überwachungsansicht"
 
 msgid "More actions"
 msgstr "Weitere Aktionen"
+
+msgid "Identifiers & classifications"
+msgstr "Kennungen und Klassifizierungen"
 
 msgid "More details"
 msgstr "Weitere Details"
@@ -7015,6 +7027,9 @@ msgstr ""
 "Zielen in Prozentpunkten. „Nach Zielgewichtung verteilen“ teilt den Beitrag proportional auf."
 " „Rebalancing optimieren“ minimiert die Abweichung außerhalb der Toleranzbereiche."
 
+msgid "Trade rules"
+msgstr "Handelsregeln"
+
 msgid "Rebalancing mode"
 msgstr "Rebalancing-Modus"
 
@@ -7223,6 +7238,10 @@ msgstr ""
 
 msgid "Remove from draft"
 msgstr "Aus dem Entwurf entfernen"
+
+#, python-brace-format
+msgid "Remove {name} from recorded liabilities?"
+msgstr "{name} aus den erfassten Verbindlichkeiten entfernen?"
 
 msgid "Remove liability"
 msgstr "Verbindlichkeit entfernen"
@@ -7481,6 +7500,30 @@ msgstr "Verknüpfte Kontobewegungen prüfen."
 msgid "Review member targets"
 msgstr "Zielanteile der Positionen prüfen"
 
+msgid "Back to review"
+msgstr "Zurück zur Prüfung"
+
+msgid "Transactions · {count} of {total} included"
+msgstr "Transaktionen · {count} von {total} einbezogen"
+
+msgid "Linked cash account: {account}"
+msgstr "Verknüpftes Geldkonto: {account}"
+
+msgid "Saved starting balance excluded. Include it under Transactions to use it."
+msgstr "Der gespeicherte Anfangsbestand ist ausgeschlossen. Unter Transaktionen können Sie ihn einbeziehen."
+
+msgid "Select transactions to compare them with your portfolio."
+msgstr "Wählen Sie Transaktionen für den Vergleich mit Ihrem Portfolio aus."
+
+msgid "Starting balance saved for review."
+msgstr "Anfangsbestand für die Prüfung gespeichert."
+
+msgid "Do not change cash balances"
+msgstr "Geldkonten unverändert lassen"
+
+msgid "The selected cash account is unavailable. Review the cash destination before applying."
+msgstr "Das ausgewählte Geldkonto ist nicht verfügbar. Prüfen Sie vor dem Anwenden das Zielkonto."
+
 msgid "Review options"
 msgstr "Optionen prüfen"
 
@@ -7539,6 +7582,24 @@ msgstr ""
 
 msgid "Risk"
 msgstr "Risiko"
+
+msgid "Risk settings"
+msgstr "Risikoeinstellungen"
+
+msgid "No benchmark selected"
+msgstr "Keine Benchmark gewählt"
+
+msgid "{label} · {reporting_currency} · 1 year"
+msgstr "{label} · {reporting_currency} · 1 Jahr"
+
+msgid "Enter a benchmark ticker in Risk settings. Use {ticker} for MSCI ACWI Net Return."
+msgstr "Geben Sie unter Risikoeinstellungen ein Benchmark-Symbol ein. Für den MSCI ACWI Net Return verwenden Sie {ticker}."
+
+msgid "Choose columns, benchmark and history window."
+msgstr "Spalten, Benchmark und Zeitraum wählen."
+
+msgid "Choose visible columns."
+msgstr "Sichtbare Spalten wählen."
 
 msgid "Risk columns"
 msgstr "Risikokennzahlen"
@@ -11332,8 +11393,8 @@ msgstr "Kategorieanteile innerhalb der jeweiligen übergeordneten Kategorie"
 msgid "Category tolerance must be between 0 and 100 percentage points."
 msgstr "Die Kategorietoleranz muss zwischen 0 und 100 Prozentpunkten liegen."
 
-msgid "Changes apply when you close Options."
-msgstr "Änderungen werden übernommen, wenn Sie die Optionen schließen."
+msgid "Changes apply when you close Trade rules."
+msgstr "Änderungen werden übernommen, wenn Sie die Handelsregeln schließen."
 
 msgid "Changes saved; not applied"
 msgstr "Änderungen gespeichert; nicht angewendet"
@@ -12503,3 +12564,141 @@ msgstr "Gewinn/Verlust · {period} · Anklicken für die zeitgewichtete Rendite"
 
 msgid "Estimated TWR: uses supplied transaction estimates and the normal daily timing convention."
 msgstr "Geschätzte zeitgewichtete Rendite auf Basis der angegebenen Buchungsschätzwerte und der üblichen tagesbezogenen Zuordnung der Zahlungsströme."
+
+msgid "Remaining cost basis ({currency})"
+msgstr "Verbleibende Anschaffungskosten ({currency})"
+
+msgid "Average cost basis per unit ({currency})"
+msgstr "Durchschnittliche Anschaffungskosten je Einheit ({currency})"
+
+msgid "Measure"
+msgstr "Kennzahl"
+
+msgid "Current portfolio"
+msgstr "Aktuelles Portfolio"
+
+msgid "From history"
+msgstr "Aus der Historie"
+
+msgid "Change"
+msgstr "Änderung"
+
+msgid "{value:.2f}"
+msgstr "{value:.2f}"
+
+msgid "Units after import · {units}"
+msgstr "Einheiten nach dem Import · {units}"
+
+msgid "Cost basis details"
+msgstr "Details zu den Anschaffungskosten"
+
+msgid "{value} (partial)"
+msgstr "{value} (teilweise)"
+
+msgid "Purchase metrics"
+msgstr "Kaufkennzahlen"
+
+msgid "Before import"
+msgstr "Vor dem Import"
+
+msgid "After import"
+msgstr "Nach dem Import"
+
+msgid "Total paid for units still held"
+msgstr "Kaufkosten der noch gehaltenen Einheiten"
+
+msgid "Average buy-in per purchased unit"
+msgstr "Durchschnittlicher Kaufpreis je gekaufter Einheit"
+
+msgid "Purchase history is incomplete for some units."
+msgstr "Für einige Einheiten ist die Kaufhistorie unvollständig."
+
+msgid "Total cost"
+msgstr "Gesamtkosten"
+
+msgid "Avg. buy-in"
+msgstr "Ø Kaufpreis"
+
+msgid "Before import → After import"
+msgstr "Vor dem Import → Nach dem Import"
+
+msgid "All units held, including rewards."
+msgstr "Alle gehaltenen Einheiten einschließlich Prämien."
+
+msgid "Cost of purchased units still held, including units bought with another asset."
+msgstr "Kosten der noch gehaltenen gekauften Einheiten, einschließlich Käufen mit einem anderen Vermögenswert."
+
+msgid "Total cost divided by the purchased units still held."
+msgstr "Gesamtkosten geteilt durch die noch gehaltenen gekauften Einheiten."
+
+msgid "Before"
+msgstr "Vorher"
+
+msgid "Approve"
+msgstr "Bestätigen"
+
+msgid "Approve {name}"
+msgstr "{name} bestätigen"
+
+msgid "Estimated cost"
+msgstr "Kosten geschätzt"
+
+msgid "Both cost comparisons include an estimated purchase value."
+msgstr "Beide Kostenvergleiche enthalten einen geschätzten Anschaffungswert."
+
+msgid "The cost figures before import include an estimated purchase value."
+msgstr "Die Kosten vor dem Import enthalten einen geschätzten Anschaffungswert."
+
+msgid "The cost figures after import include an estimated purchase value."
+msgstr "Die Kosten nach dem Import enthalten einen geschätzten Anschaffungswert."
+
+msgid "Estimated transaction value on {date}."
+msgstr "Geschätzter Transaktionswert am {date}."
+
+msgid "Include {name}"
+msgstr "{name} einbeziehen"
+
+msgid "Apply import"
+msgstr "Import übernehmen"
+
+msgid "Transactions deferred because they also involve a skipped holding: {count}"
+msgstr "Zurückgestellte Transaktionen mit einer abgewählten Position: {count}"
+
+msgid "Transactions to import: {count}"
+msgstr "Zu importierende Transaktionen: {count}"
+
+msgid "Includes an estimated transaction value."
+msgstr "Enthält einen geschätzten Transaktionswert."
+
+msgid "Discard"
+msgstr "Verwerfen"
+
+msgid "Starting balance · {names}"
+msgstr "Anfangsbestand · {names}"
+
+msgid "Save upload for later"
+msgstr "Datei für später speichern"
+
+msgid "Save the entire upload. Holdings change only when you apply an import."
+msgstr "Speichert die gesamte Datei. Bestände ändern sich erst beim Übernehmen eines Imports."
+
+msgid "Choose transactions"
+msgstr "Transaktionen auswählen"
+
+msgid "CSV reference"
+msgstr "CSV-Referenz"
+
+msgid "{count} ready"
+msgstr "{count} bereit"
+
+msgid "Select a row for its CSV reference and exact amounts."
+msgstr "Zeile auswählen, um die CSV-Referenz und die genauen Beträge zu sehen."
+
+msgid "{value} · estimated"
+msgstr "{value} · geschätzt"
+
+msgid "Source value"
+msgstr "Quellwert"
+
+msgid "Superseded"
+msgstr "Ersetzt"

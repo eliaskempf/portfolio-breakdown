@@ -253,13 +253,13 @@ def test_changed_sources_show_fields_and_require_individual_decisions(import_pag
     page.locator('input[type=file]').set_input_files({'name': 'invented-invalid-correction.csv', 'mimeType': 'text/csv',
         'buffer': pending.encode()})
     settle(page)
-    playwright.expect(page.get_by_role('button', name='Save evidence only', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_role('button', name='Save upload for later', exact=True)).to_be_visible()
     assert not page.get_by_test_id('stException').count()
     for index in range(2):
         radio = open_correction(page, index)
         page.get_by_text('Use correction', exact=True).nth(index).click(); settle(page)
         playwright.expect(radio).to_be_checked()
-    page.get_by_role('button', name='Save evidence only', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Save upload for later', exact=True).click(); settle(page)
     assert len(load_journal(path.parent)[0].transaction_imports) == 4
     page.locator('input[type=file]').set_input_files({'name': 'invented-corrections.csv', 'mimeType': 'text/csv', 'buffer': incoming.encode()})
     settle(page)
@@ -288,7 +288,8 @@ def test_changed_sources_show_fields_and_require_individual_decisions(import_pag
     quantity = 5 if removal else 16
     assert replay_securities(load_journal(path.parent)[0].securities).positions['aur'].quantity == quantity
     assert not load_journal(path.parent)[0].kept_imports
-    page.get_by_role('button', name='Apply history', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Apply history', exact=True).click()
+    playwright.expect(page.get_by_text('Reviewed transactions applied.', exact=True)).to_be_visible()
     saved, _ = load_journal(path.parent)
     assert replay_securities(saved.securities).positions['aur'].quantity == quantity
     assert {r.facts['gross_amount'] for r in saved.kept_imports} == {'101'}
@@ -316,7 +317,7 @@ def test_keep_current_cancel_and_reimport(import_page):
     page.get_by_text('Keep current', exact=True).click(); settle(page)
     save = page.get_by_role('button', name='Save decisions', exact=True)
     playwright.expect(save).to_be_enabled()
-    page.get_by_role('button', name='Discard review', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Discard', exact=True).click(); settle(page)
     assert not load_journal(path.parent)[0].kept_imports and not path.exists()
     send('unknown')
     open_correction(page, 0)
@@ -368,7 +369,7 @@ def test_saved_keep_can_be_reconsidered_after_removal_without_reupload(import_pa
     playwright.expect(page.get_by_text('Use correction restores your removed transaction.', exact=True)).to_be_visible()
     page.get_by_text('Use correction', exact=True).click(); settle(page)
     playwright.expect(radio).to_be_checked()
-    playwright.expect(page.get_by_role('button', name='Save evidence only')).to_have_count(0)
+    playwright.expect(page.get_by_role('button', name='Save upload for later')).to_have_count(0)
     review = page.get_by_role('button', name='Review against portfolio', exact=True)
     review.click(); settle(page)
     page.get_by_role('button', name='Back to import', exact=True).click(); settle(page)
@@ -395,13 +396,13 @@ def test_simple_upload_apply_edit_and_remove_in_normal_transactions(import_page)
     asset_filter.click()
     page.get_by_role('option', name='ORB', exact=True).click(); settle(page)
     assert not path.exists()
-    page.get_by_role('button', name='Save evidence only', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Save upload for later', exact=True).click(); settle(page)
     assert len(load_journal(path.parent)[0].transaction_imports) == 2
     assert not path.exists()
     page.get_by_role('tab', name='Overview', exact=True).click(); settle(page)
     page.get_by_role('tab', name='Positions', exact=True).click(); settle(page)
     page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
-    apply_reviewed_batch(page)
+    page.get_by_role('button', name='Apply import', exact=True).click(); settle(page)
     open_transactions(page, 'Aur')
     table = page.get_by_role('table', name='Transactions', exact=True)
     playwright.expect(table).to_be_visible()
@@ -454,7 +455,7 @@ def test_multi_holding_review_explains_replacement_balance_blocker(import_page):
         writer.writerow(row('opening-'+asset, asset_id=asset, **estimate()).facts)
     upload(page, stream.getvalue().encode())
     page.get_by_role('button', name='Review against portfolio', exact=True).click()
-    accept = page.get_by_role('button', name='Accept this holding', exact=True)
+    accept = page.get_by_role('button', name='Apply import', exact=True)
     playwright.expect(accept).to_be_disabled()
     playwright.expect(page.get_by_text('Confirm replacement balances', exact=True)).to_be_visible()
     page.get_by_text('Accept the displayed replacement balances', exact=True).click()
@@ -623,15 +624,15 @@ def test_discard_exists_only_for_a_review_and_stays_in_import(import_page):
     page, path = import_page
     page.get_by_role('button', name='Import', exact=True).click(); settle(page)
     assert not page.get_by_role('button', name='Cancel transaction import', exact=True).count()
-    assert not page.get_by_role('button', name='Discard review', exact=True).count()
+    assert not page.get_by_role('button', name='Discard', exact=True).count()
     page.locator('input[type=file]').set_input_files({'name':'invented.csv', 'mimeType':'text/csv',
         'buffer': b'reference,date,type,asset,quantity,amount,currency\nb,2024-01-02,buy,BTC,1,100,EUR\n'})
     settle(page)
-    page.get_by_role('button', name='Discard review', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Discard', exact=True).click(); settle(page)
     playwright.expect(page.get_by_role('heading', name='Import', exact=True)).to_be_visible()
     playwright.expect(page.get_by_role('radio', name='Transaction CSV', exact=True)).to_be_checked()
     playwright.expect(page.get_by_role('button', name='Download CSV template', exact=True)).to_be_visible()
-    assert not page.get_by_role('button', name='Discard review', exact=True).count()
+    assert not page.get_by_role('button', name='Discard', exact=True).count()
     assert not path.exists()
 
 
@@ -661,3 +662,27 @@ def test_partial_fills_share_one_optional_group_and_apply_together(import_page):
     open_transactions(page, 'Aur')
     assert len(journal.transaction_imports) == 4
     assert next(iter(replay_securities(journal.securities).positions.values())).quantity == 0
+
+
+def test_two_cost_metrics_for_new_and_existing_holdings(import_page):
+    page, path = import_page
+    header = b'reference,date,type,asset,quantity,amount,currency,fee,estimated\n'
+    upload(page, header + b'start,2024-01-02,buy,AUR,10,80,EUR,0,no\n')
+    review = page.get_by_role('button', name='Review against portfolio', exact=True)
+    apply = page.get_by_role('button', name='Apply history', exact=True)
+    review.click(); settle(page)
+    table = page.get_by_role('table', name='Before import → After import')
+    cells = table.get_by_role('cell')
+    playwright.expect(cells).to_have_text(['—', '10', '—', '€80.00', '—', '€8.00'])
+    apply.click(); settle(page)
+
+    upload(page, header + b'b,2024-02-02,buy,AUR,3,33,EUR,2,no\n'
+           b'r,2024-02-03,income,AUR,1,2.50,EUR,0,yes\n'
+           b'f,2024-02-04,fee,AUR,.25,,,0,no\n'
+           b's,2024-02-05,sell,AUR,2,40,EUR,0,no\n')
+    review.click(); settle(page)
+    playwright.expect(cells).to_have_text(['10', '11.75', '€80.00', '€97.00', '€8.00', '€9.02'])
+    apply.click(); settle(page)
+    journal, _ = load_journal(path.parent)
+    assert len(journal.transaction_imports) == 5
+    assert not page.get_by_test_id('stException').count()

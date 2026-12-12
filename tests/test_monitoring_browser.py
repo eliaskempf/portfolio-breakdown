@@ -14,7 +14,7 @@ import pytest
 from test_monitoring_service import account_workspace
 from portfolio_app.monitoring.monitoring_service import MonitoringService
 from portfolio_app.monitoring.monitoring_store import load_monitoring
-from browser_support import open_app, select_tab, settle
+from browser_support import open_app, select_tab, settle, settle_layout
 
 playwright = pytest.importorskip('playwright.sync_api')
 
@@ -102,6 +102,15 @@ def test_trigger_dialog_acknowledgment_and_account_rule_navigation(monitoring_pa
     # the tracked-rules view. Click Edit only after that render has settled.
     settle(page)
     page.get_by_role('button',name='Edit rule',exact=True).click()
+    threshold = page.get_by_role('textbox', name='Maximum LTV (%)', exact=True)
+    threshold.fill('75'); threshold.press('Enter'); settle(page)
+    save = page.get_by_role('button', name='Save account rule', exact=True)
+    save.focus(); page.keyboard.press('Tab')
+    cancel = page.get_by_role('button', name='Cancel editing', exact=True)
+    playwright.expect(cancel).to_be_focused()
+    cancel.click(); settle(page)
+    page.get_by_role('button', name='Edit rule', exact=True).click()
+    playwright.expect(threshold).not_to_have_value('75')
     page.get_by_role('textbox',name='Maximum LTV (%)',exact=True).fill('70')
     page.get_by_role('button',name='Save account rule',exact=True).click()
     playwright.expect(page.get_by_role('button',name='Save account rule',exact=True)).to_have_count(0)
@@ -170,8 +179,23 @@ def test_indicator_browse_save_and_notification_destination(monitoring_page):
     playwright.expect(page.get_by_role('textbox', name='Provider ticker', exact=True)).to_have_value('INVENTED')
     playwright.expect(threshold).to_have_value('-2.00')
     playwright.expect(name).to_have_value('Invented threshold draft')
-    settle(page)
-    page.get_by_role('button',name='Track rule',exact=True).click()
+    track = page.get_by_role('button', name='Track rule', exact=True)
+    delivery = page.get_by_role('combobox', name='Alert presentation', exact=True)
+    original_viewport = page.viewport_size
+    for width, height in [(1366, 768), (390, 844)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        settle_layout(page)
+        action = track.bounding_box()
+        field = delivery.bounding_box()
+        assert action['y'] + action['height'] <= chart.bounding_box()['y']
+        if width == 390:
+            assert action['y'] >= field['y'] + field['height']
+        else:
+            assert action['x'] >= field['x'] + field['width']
+            assert field['y'] <= action['y'] + action['height'] / 2 <= field['y'] + field['height']
+    page.set_viewport_size(original_viewport)
+    settle_layout(page)
+    track.click()
     playwright.expect(page.get_by_role('combobox',name='Rule details',exact=True)).to_be_visible()
     expect_monitoring_write(root, lambda doc: any(rule['kind'] == 'sma' for rule in doc['rules']),
                             'the new SMA rule')

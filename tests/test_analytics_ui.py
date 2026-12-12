@@ -320,12 +320,12 @@ def test_cleared_risk_benchmark_shows_recovery_and_skips_calculation(sample_data
     assert by_label(app.button, 'Refresh risk').disabled
     assert not any(metric.label == 'Beta' for metric in app.metric)
     assert not app.exception and not calls
-    assert any('Enter a benchmark ticker in Options' in item.value and DEFAULT_BENCHMARK in item.value
+    assert any('Enter a benchmark ticker in Risk settings' in item.value and DEFAULT_BENCHMARK in item.value
                for item in app.caption)
     assert not any('Calculate to view risk' in item.value for item in app.caption)
     by_label(app.text_input, 'Benchmark ticker').set_value('synth-index').run()
     assert not app.exception and calls == ['SYNTH-INDEX']
-    assert not any('Enter a benchmark ticker in Options' in item.value for item in app.caption)
+    assert not any('Enter a benchmark ticker in Risk settings' in item.value for item in app.caption)
     by_label(app.text_input, 'Benchmark ticker').set_value(DEFAULT_BENCHMARK).run()
     assert calls == ['SYNTH-INDEX', DEFAULT_BENCHMARK] and not app.exception
     assert by_label(app.selectbox, 'History window').value == 1

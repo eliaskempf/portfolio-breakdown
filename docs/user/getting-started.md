@@ -131,8 +131,8 @@ Choose **Start my portfolio**. In **Set up your portfolio**, select **EUR**,
 **USD** or **GBP** as the reporting currency; EUR is the default. Add categories
 one row at a time with optional targets. Enter adds the row and focuses the next
 empty name. Complete targets totaling 100% open **All set?**; review the table
-and choose **Continue to first position**. Unfinished targets can instead be
-saved with **Save categories & continue** and completed later.
+and choose **Save categories & continue** to open the first position. You can
+also save categories with unfinished targets and complete them later.
 
 **Skip setup** saves the selected currency without creating categories and opens
 Overview after the optional tour prompt. Choose **Add position** on Overview for the first holding, or use **Positions → Import** for files.
@@ -152,7 +152,7 @@ choose **No match? Enter investment details** and enter its name. The ticker is 
 Enter the quantity you currently hold and its **Holding as of** date. Buy-in cost
 and allocation targets are optional. **Save position** writes to My portfolio; check the saved row and its
 valuation status. A blank price is unknown, not zero. For an asset without a
-quote, provide a dated manual price under **More details**. For a physical holding,
+quote, provide a dated manual price under **Manual pricing**. For a physical holding,
 choose **Physical asset**. Gold spot is preselected. Choose the metal you own
 and enter its fine weight, or choose **Manual price** for an appraisal. [Physical assets](positions.md#physical-assets)
 

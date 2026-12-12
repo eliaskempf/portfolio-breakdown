@@ -7,7 +7,7 @@ from streamlit.testing.v1 import AppTest
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.funds.leverage_settings import MarginLiability, LeverageSettings, FundFactor, load_leverage_settings, save_leverage_settings
 from portfolio_app.interface.views.studies.liabilities_ui import update_liability
-from test_ui import by_label
+from test_ui import by_label, open_popover
 
 
 def test_update_one_liability_preserves_factors_and_checks_revision(tmp_path):
@@ -43,9 +43,9 @@ render_liabilities(Path({str(tmp_path)!r}))
     by_label(app.button, 'Save liability').click().run()
     updated = load_leverage_settings(tmp_path)[0].liabilities[0]
     assert updated.id == original.id and updated.balance_eur == 0
-    assert by_label(app.button, 'Remove liability').disabled
+    open_popover(app, 'Remove liability')
+    assert by_label(app.button, 'Keep liability')
     assert load_leverage_settings(tmp_path)[0].liabilities
-    by_label(app.checkbox, 'Remove this liability').check().run()
     by_label(app.button, 'Remove liability').click().run()
     assert not app.exception and not app.error
     assert not load_leverage_settings(tmp_path)[0].liabilities

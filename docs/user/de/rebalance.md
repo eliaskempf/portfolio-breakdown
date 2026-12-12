@@ -18,7 +18,7 @@ Bei gleichen Toleranzen in Prozentpunkten und ohne weitere Beschränkungen erhä
 - **Kauf überspringen** verteilt den frei werdenden Betrag innerhalb derselben Kategorie. Fehlt ein zulässiger Kauf, bleibt der Betrag unter **Noch zuzuordnen**. **Letztes Überspringen rückgängig machen** stellt die vorherige Aufteilung wieder her. **Kauf bearbeiten** öffnet die Aufteilung mit der gewählten Position an erster Stelle.
 - Über **Aufteilung bearbeiten** legen Sie einmalige Beträge oder Grenzen fest. Die App verteilt geänderte Budgets auf die erreichbaren Unterkategorien. Bereits bearbeitete, unabhängige Zweige behalten ihre Aufteilung.
 
-Eine Änderung an Beitrag, Finanzierungsquelle oder zugrunde liegender Bewertung ersetzt den angezeigten Vorschlag einschließlich einmaliger Änderungen. Während Sie die **Optionen** bearbeiten, bleibt der Vorschlag sichtbar. Wenn Sie das Fenster mit geänderten Regeln schließen, wird er neu berechnet. Schließen Sie es mit den ursprünglichen Regeln, behalten Sie Ihre Aufteilung.
+Eine Änderung an Beitrag, Finanzierungsquelle oder zugrunde liegender Bewertung ersetzt den angezeigten Vorschlag einschließlich einmaliger Änderungen. Während Sie die **Handelsregeln** bearbeiten, bleibt der Vorschlag sichtbar. Wenn Sie das Fenster mit geänderten Regeln schließen, wird er neu berechnet. Schließen Sie es mit den ursprünglichen Regeln, behalten Sie Ihre Aufteilung.
 
 ## Kaufregeln und Grenzen {#constraints}
 
@@ -26,7 +26,7 @@ In der Planung für das Gesamtportfolio sind anfangs 500 Einheiten der Berichtsw
 
 Unter **Kategoriegrenzen** legen Sie die Höchstzahl der Unterkategorien mit einer Zuweisung und den Mindestbeitrag je berücksichtigter Unterkategorie fest. Individuelle Vorgaben haben Vorrang vor dem gemeinsamen Mindestbeitrag. Bei automatischer Aufteilung reserviert die App je neu berücksichtigter Kategorie genug für mindestens einen Kauf zum Mindestbetrag. Manuell können Sie einen kleineren Betrag zuweisen. Einzelne Käufe müssen den Mindestkaufbetrag erreichen. Sind bei einer erst teilweise verteilten Kategorie Käufe unterhalb des Mindestbetrags ausgewiesen, sind sie vorläufig.
 
-Ein Budget kann reserviert bleiben, obwohl es keinen zulässigen Kauf gibt. Bei einer gemeinsamen Transaktionsgrenze kann die stufenweise Verteilung weniger Geld investieren als ein vollständiger Plan für denselben Bereich. Eine Kategorieobergrenze bezieht sich auf das tatsächliche Kapital nach Käufen und Umbuchungen. Unter **Optionen → Vollständige Pläne vergleichen** sehen Sie einen über alle Ebenen berechneten Plan und können die Zahl der Transaktionen vergleichen.
+Ein Budget kann reserviert bleiben, obwohl es keinen zulässigen Kauf gibt. Bei einer gemeinsamen Transaktionsgrenze kann die stufenweise Verteilung weniger Geld investieren als ein vollständiger Plan für denselben Bereich. Eine Kategorieobergrenze bezieht sich auf das tatsächliche Kapital nach Käufen und Umbuchungen. Unter **Handelsregeln → Vollständige Pläne vergleichen** sehen Sie einen über alle Ebenen berechneten Plan und können die Zahl der Transaktionen vergleichen.
 
 ## Bankkonto und separat verwaltete Futures {#results}
 

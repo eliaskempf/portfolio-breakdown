@@ -99,6 +99,8 @@ def noncash_fields(event, snapshot, book, key):
             fields.update(amount=fields['valuation_amount'], currency=fields['valuation_currency'])
     if cost_value is not None:
         part = component(fields['quantity'], _decimal(cost_value, optional=True, field='Total acquisition cost'), cost_currency)
+        if 'purchase_origin' in cost:
+            part['purchase_origin'] = cost['purchase_origin']
         if cost.get('quality') == 'estimated' and cost_value:
             part.update(quality='estimated', source=cost.get('source') or 'Supplied transaction')
         fields['costs'] = (part,)

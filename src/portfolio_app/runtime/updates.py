@@ -11,7 +11,7 @@ import threading
 import time
 from urllib.request import Request, urlopen
 
-from portfolio_app.workspace.atomic_file import staged_text
+from portfolio_app.workspace.atomic_file import replace_when_readers_close, staged_text
 from portfolio_app.workspace.locking import write_lock
 from portfolio_app.settings import state_path
 
@@ -139,7 +139,7 @@ class UpdateStore:
             if edit(raw) is False:
                 return False
             with staged_text(self.path, lambda handle: json.dump(raw, handle), sync=True) as temporary:
-                temporary.replace(self.path)
+                replace_when_readers_close(temporary, self.path)
         return True
 
     def enable(self, enabled):

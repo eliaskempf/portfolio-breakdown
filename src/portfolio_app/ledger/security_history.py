@@ -108,6 +108,13 @@ class SecurityLot:
 
 
 @dataclass(frozen=True)
+class TradeLot(SecurityLot):
+    """Replay-only origin retained when FIFO partitions, transfers or splits a lot."""
+    purchased: bool = False
+    estimated: bool = False
+
+
+@dataclass(frozen=True)
 class SecurityEvent:
     id: str
     kind: str
@@ -622,21 +629,28 @@ class _SecurityReplay:
                         incoming = e.lots
                     else:
                         costs = e.costs or (component(e.quantity, None, e.currency),)
-                        incoming = (SecurityLot(e.id, e.quantity, costs,
-                            any(p.get('quality') == 'estimated' for p in costs), e.date, e.sequence),)
+                        estimated = any(p.get('quality') == 'estimated' for p in costs)
+                        origin = costs[0].get('purchase_origin')
+                        if origin in ('exchange_receipt', 'unpaid_receipt'):
+                            purchased = origin == 'exchange_receipt'
+                            incoming = (TradeLot(e.id, e.quantity, costs, purchased or estimated,
+                                                 e.date, e.sequence, purchased=purchased, estimated=estimated),)
+                        else:
+                            incoming = (SecurityLot(e.id, e.quantity, costs, estimated, e.date, e.sequence),)
                     lots = tuple(sorted((*lots, *incoming), key=lambda lot: (lot.date, lot.sequence)))
                 elif e.kind == 'reward':
                     costs = (component(e.quantity, e.valuation_amount, e.valuation_currency, e.date),)
                     if e.valuation_quality == 'estimated':
                         costs[0].update(quality='estimated', source=e.valuation_source)
-                    lots = (*lots, SecurityLot(e.id, e.quantity, costs, True, e.date, e.sequence))
+                    lots = (*lots, TradeLot(e.id, e.quantity, costs, True, e.date, e.sequence))
                 elif e.kind == 'buy':
                     costs = [component(e.quantity, e.gross, e.currency, e.date)]
                     # Cost components partition quantity. Additional charges carry zero units.
                     costs.extend(component(0, c.amount, c.currency, c.date or e.date) for c in e.charges if c.kind == 'fee')
                     if not e.charges_known:
                         costs.append(component(0, None, e.currency, e.date))
-                    lots = (*lots, SecurityLot(e.id, e.quantity, tuple(costs), True, e.date, e.sequence))
+                    lots = (*lots, TradeLot(e.id, e.quantity, tuple(costs), True, e.date, e.sequence,
+                                           purchased=True, estimated=e.estimated))
                 elif e.kind == 'transfer' and e.other_position_id == book.position_id and book.custody_id.startswith('aggregate:'):
                     # Explicit aggregate scope: owned principal never leaves this
                     # asset's inventory. Asset/fiat charges still apply once.
@@ -652,7 +666,8 @@ class _SecurityReplay:
                         costs = (component(e.received_quantity, e.valuation_amount, e.valuation_currency, e.date),)
                         if e.valuation_quality == 'estimated':
                             costs[0].update(quality='estimated', source=e.valuation_source)
-                        received = SecurityLot(e.id+':received', e.received_quantity, costs, True, e.date, e.sequence)
+                        received = TradeLot(e.id+':received', e.received_quantity, costs, True, e.date, e.sequence,
+                                            purchased=True, estimated=e.valuation_quality == 'estimated' or e.estimated)
                         states[destination.position_id] = replace(other, quantity=other.quantity+e.received_quantity,
                             lots=tuple(sorted((*other.lots, received), key=lambda lot: (lot.date, lot.sequence))))
                     if e.kind == 'transfer':
@@ -788,8 +803,11 @@ def reconcile_balances(row, current_state, state, *, target, historical):
     from portfolio_app.performance.cost_basis import resolve_cost
     original, costs = _recorded_balance(row, current_state)
     tolerance = min(Decimal('1e-9'), abs(original)*Decimal('1e-9'))
-    old_cost = resolve_cost(costs, target, historical).exact_amount if costs else (ZERO if not original else None)
-    new_cost = resolve_cost(state.costs, target, historical).exact_amount if state.costs else (ZERO if not state.quantity else None)
+    old = resolve_cost(costs, target, historical)
+    remaining = state.costs
+    new = resolve_cost(remaining, target, historical)
+    old_cost = old.exact_amount if costs or not original else None
+    new_cost = new.exact_amount if remaining or not state.quantity else None
     return Reconciliation(original, state.quantity, old_cost, new_cost, target,
         abs(state.quantity-original) <= tolerance,
         abs(old_cost-new_cost) <= Decimal('.01') if old_cost is not None and new_cost is not None else None)

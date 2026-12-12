@@ -79,7 +79,6 @@ def test_pencil_after_sort_and_filter_opens_exact_account_and_renames(position_p
     playwright.expect(rows).to_have_count(1)
     rows.get_by_role('button', name='Edit Invented <b>Token</b> · Second', exact=True).click()
     playwright.expect(page.get_by_role('dialog')).to_have_accessible_name('Edit position · Invented <b>Token</b> · Second')
-    page.get_by_text('More details', exact=True).click()
     account = page.get_by_role('textbox', name='Account / broker', exact=True)
     playwright.expect(account).to_have_value('Second')
     assert float(page.get_by_role('textbox', name='Quantity held (total)', exact=True).input_value()) == 2.
@@ -107,7 +106,6 @@ def test_keyboard_and_edit_button_open_rows_and_back_returns_to_list(position_pa
     editor.get_by_role('button', name='Edit position').click()
     name = editor.get_by_role('textbox', name='Instrument name', exact=True)
     playwright.expect(name).to_be_visible()
-    editor.get_by_text('More details', exact=True).click()
     account = editor.get_by_role('textbox', name='Account / broker', exact=True)
     playwright.expect(account).to_have_value('Second')
     editor.get_by_role('button', name='Cancel', exact=True).click()
@@ -117,7 +115,6 @@ def test_keyboard_and_edit_button_open_rows_and_back_returns_to_list(position_pa
     table.get_by_role('button', name='Edit Other invented token · Third', exact=True).click()
     playwright.expect(editor).to_have_accessible_name('Edit position')
     playwright.expect(name).to_have_value('Other invented token')
-    editor.get_by_text('More details', exact=True).click()
     playwright.expect(account).to_have_value('Third')
     assert not page.page_errors()
 

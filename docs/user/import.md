@@ -94,7 +94,7 @@ application. Create categories in **Rebalance → Targets** when needed.
 table by asset, including received exchange legs and asset fees. It does not
 exclude transactions from the import.
 
-Before upload, there is no review to cancel. After upload, **Discard review** clears
+Before upload, there is no review to cancel. After upload, **Discard** clears
 the file and unsaved choices and returns to the uploader. Changing tabs retains
 the draft. After **Apply history**, **Reviewed transactions applied** confirms
 the save. You can then open **Positions → Import** for the next file.
@@ -140,7 +140,10 @@ order**. Original timestamps remain retained; PDF statement times without a
 timezone are never treated as UTC. Already applied history keeps its accepted
 order until an explicit review changes it.
 
-Use **Save evidence only** to retain the upload without changing active balances.
+Below the asset mapping, choose **Review against portfolio** to preview the changes.
+**Save upload for later** keeps the entire upload as evidence without applying it.
+Filtering the transaction list only changes the rows shown. Select a row to see
+its original reference, exact amounts and valuation details.
 Mapped transactions appear in the usual Transactions view. Saved imports for new
 positions can be reopened from the import screen. **Review against portfolio**
 opens the same reconciliation screen used for manual and PDF transaction history.
@@ -149,11 +152,25 @@ the apply action saves the reviewed holdings and history together.
 For assets without a recorded starting balance, it previews zero holdings before
 the first movement and states that assumption beside the apply actions. Applying
 confirms that starting point. If the export begins after you already held assets,
-choose **Import options → Before the first transaction → Earlier holdings** and supply an opening balance in
+choose **Earlier holdings** under the named starting balance and supply an opening balance in
 the CSV or the holding's History before applying.
 The ending reference is only a comparison; it never supplies a balancing opening.
 
-The comparison shows whether units and acquisition costs match current holdings.
+The CSV review shows every affected holding in one table. **Quantity**, **Total cost**
+and **Avg. buy-in** compare the whole holding before and after the import.
+Total cost covers the remaining purchased units, including units bought with
+another asset. Avg. buy-in divides that cost by those units. Rewards increase
+quantity only. Disposals and fees paid in units remove units in FIFO order.
+A partial value covers documented purchases when the origin of other units is
+unknown. Unknown purchase amounts remain unknown.
+
+For versioned CSVs that record only the incoming side of an exchange, use
+`exchange_receipt` with the incoming lot's acquisition cost. If the exchange
+already appears as a two-sided swap, it already supplies the purchased lot.
+Use `unpaid_receipt` for inventory confirmed or explicitly assumed to have no
+payment. Its acquisition basis and external-flow valuation remain independent.
+Ordinary `inventory_in` leaves the purchase origin unknown.
+
 The final apply action accepts the displayed reconstruction; a matching balance
 does not itself prove completeness because missing movements can cancel out.
 Similar transactions are shown once as a group, with all entries retained by
@@ -167,13 +184,16 @@ When either entry has only a date, matching economic details still appear in the
 similar-transactions group.
 
 **Apply history** makes the reviewed ledger authoritative for the resulting
-holding. For multiple holdings, accept each displayed balance and choose
-**Apply reviewed holdings**. Each acceptance advances to the next unreviewed
-holding; reviewed holdings are marked in the selector. You can revisit them
-without accepting them again. Nothing is applied until every holding is reviewed
-and you choose the final apply action. There is no separate completeness declaration.
-Estimates stay labelled, and missing prices or amounts still limit their dependent
-metrics. Application replaces the managed balance; it does not add the same
+holdings in a single save. For a multi-holding CSV, every affected holding starts
+checked. Clear **Include** to defer its transactions, then choose **Apply import**.
+The After columns reflect that selection. A swap, transfer, asset fee or linked
+source group is deferred in full if any holding it affects is unchecked.
+Open **Choose transactions** to defer individual entries. Linked source rows share
+one checkbox. You can switch tabs or go back to the same mapping and return
+to the review with your selections intact. Reupload the original file to import
+deferred activity later.
+Select an underlined cost figure to see the date of an estimated transaction.
+Missing prices or amounts still limit their dependent metrics. Application replaces the managed balance; it does not add the same
 trades to the existing snapshot again.
 
 The **CSV reference** in the upload review and saved imports comes from your file.

@@ -113,3 +113,17 @@ def test_followup_purchase_after_v1_reconcile_preserves_original_units_and_freez
         read_details(json.dumps({**document, 'legacy_reconciliation': {'component_count': 1, 'confirmed_shares': '2.000000002'}}))
     with pytest.raises(DataError):
         read_details(json.dumps({k:v for k,v in document.items() if k != 'legacy_reconciliation'}))
+
+
+def test_snapshot_purchase_metrics_exclude_an_unexplained_opening():
+    from portfolio_app.ledger.review_activity import remaining_purchases
+    batch = v1_batch('add', opening('2', '10'), [purchase('3','15')], '5', '13')
+    row = parse_holdings(content([batch])).iloc[0]
+    summary = remaining_purchases(None, row, D(5), 'USD', None)
+    assert summary.partial and (summary.paid, summary.units, summary.average) == (45, 3, 15)
+    reconciled = v1_batch('reconcile', opening('2', '8'), [purchase('2', '10')], '2', '10')
+    row = parse_holdings(content([reconciled])).iloc[0]
+    summary = remaining_purchases(None, row, D(2), 'EUR', SyntheticFX())
+    assert not summary.partial and (summary.paid, summary.units, summary.average) == (16, 2, 8)
+    row = parse_holdings(content([reconciled], acquisition_price='25')).iloc[0]
+    assert remaining_purchases(None, row, D(2), 'USD', None).paid is None

@@ -278,11 +278,11 @@ def test_acknowledgement_replaces_busy_monitoring_file(tmp_path, pending_event_i
 
 @pytest.mark.skipif(sys.platform != 'win32', reason='requires Windows file sharing')
 def test_acknowledgement_waits_for_a_windows_reader(tmp_path, pending_event_id, monkeypatch):
-    from portfolio_app.monitoring import monitoring_store as store
+    from portfolio_app.workspace import atomic_file
 
     with (tmp_path / 'monitoring.json').open('rb') as reader:
         # Keep a real Windows handle open until the first replace is refused.
-        monkeypatch.setattr(store, 'sleep', lambda delay: reader.close())
+        monkeypatch.setattr(atomic_file, 'sleep', lambda delay: reader.close())
         mark_events(tmp_path, [pending_event_id], acknowledge=True)
     event, = load_monitoring(tmp_path)[0]['events']
     assert event['id'] == pending_event_id and event['acknowledged']
@@ -290,7 +290,7 @@ def test_acknowledgement_waits_for_a_windows_reader(tmp_path, pending_event_id, 
 
 def test_busy_monitoring_write_preserves_intervening_edit(tmp_path, pending_event_id, monkeypatch):
     from pathlib import Path
-    from portfolio_app.monitoring import monitoring_store as store
+    from portfolio_app.workspace import atomic_file
 
     document, _ = load_monitoring(tmp_path)
     document['notice_seen'].append('invented-notice')
@@ -300,7 +300,7 @@ def test_busy_monitoring_write_preserves_intervening_edit(tmp_path, pending_even
         error.winerror = 5
         raise error
     monkeypatch.setattr(Path, 'replace', busy)
-    monkeypatch.setattr(store, 'sleep', lambda delay: path.write_text(json.dumps(document)))
+    monkeypatch.setattr(atomic_file, 'sleep', lambda delay: path.write_text(json.dumps(document)))
     with pytest.raises(DataError, match='Monitoring changed'):
         mark_events(tmp_path, [pending_event_id], acknowledge=True)
     assert load_monitoring(tmp_path)[0] == document

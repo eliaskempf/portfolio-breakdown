@@ -1,5 +1,6 @@
 """Named legacy EUR liabilities, with one-record revision-checked saves."""
-from portfolio_app.interface.shared.language import tr
+from portfolio_app.interface.shared.language import format_message, tr
+from portfolio_app.interface.shared.removal_ui import confirm_removal
 from dataclasses import replace
 from uuid import uuid4
 
@@ -54,14 +55,11 @@ def render_liabilities(directory, *, future=None):
         balance = st.text_input(tr('Outstanding balance (EUR)'), value=str(existing.balance_eur) if existing and existing.balance_eur is not None else '',
             help=tr('Blank means unknown. Enter 0 for a known zero balance. Record debt once, separately from owned assets.'), key=form_key + '_balance')
         save = st.form_submit_button(tr('Save liability'), type='primary')
-    remove = False
-    if existing is not None:
-        confirm = st.checkbox(tr('Remove this liability'), key=form_key+'_confirm_removal')
-        remove = st.button(tr('Remove liability'), key=form_key+'_remove', disabled=not confirm)
+    remove = existing is not None and confirm_removal(
+        tr('Remove liability'), scope=(directory, 'liability', selected, revision), keep=tr('Keep liability'),
+        consequence=format_message('Remove {name} from recorded liabilities?', name=existing.name))
     if save or remove:
         try:
-            if remove and not confirm:
-                raise DataError('Select Remove this liability before removing it.')
             identity = selected or uuid4().hex
             liability = None if remove else MarginLiability(identity, name.strip(), float(balance) if balance.strip() else None, account.strip())
             update_liability(directory, identity, liability, revision, future=future)

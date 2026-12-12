@@ -1,83 +1,138 @@
-"""Review progression with synthetic holdings and delayed browser updates."""
-from time import monotonic
-
-from streamlit.proto.ForwardMsg_pb2 import ForwardMsg
-from portfolio_app.portfolio.positions import read_snapshot
+"""CSV balance review with synthetic holdings."""
+import re
+from browser_support import select_tab
 from portfolio_app.ledger.account_journal import load_journal
-from portfolio_app.ledger.security_history import effective_holdings
-
+from portfolio_app.ledger.security_history import replay_securities
 from test_import_browser import import_page
 from test_csv_transaction_import_browser import upload, settle, playwright
 
 
-def test_delayed_accept_click_cannot_accept_an_unseen_holding(import_page):
+def test_partial_import_leaves_other_holdings_available_on_reupload(import_page):
     page, path = import_page
-    held, pending, finished = [False], [], []
-    def route(ws):
-        server = ws.connect_to_server()
-        def receive(message):
-            if not held[0]:
-                ws.send(message)
-                return
-            pending.append((ws, message))
-            if isinstance(message, bytes):
-                frame = ForwardMsg()
-                frame.ParseFromString(message)
-                if frame.WhichOneof('type') == 'script_finished':
-                    finished.append(True)
-        server.on_message(receive)
-    page.route_web_socket('**/_stcore/stream', route)
-    page.reload()
-    page.get_by_role('button', name='Import', exact=True).wait_for()
-    quantities = dict(zip(('AUR', 'BRN', 'CEL', 'DUS', 'EKO', 'FLX'), range(1, 7)))
-    content = 'reference,date,type,asset,quantity,amount,currency\n'+''.join(
-        f'invented-{asset},2024-01-02,buy,{asset},{quantity},10,EUR\n'
-        for asset, quantity in quantities.items())
-    upload(page, content.encode())
-    page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
-    holding = page.get_by_role('combobox', name='Holding to review', exact=True)
-    quantities_by_label = {f'{asset} · Portfolio': amount for asset, amount in quantities.items()}
-    first = holding.input_value()
-    accept = page.get_by_role('button', name='Accept this holding', exact=True)
-    held[0] = True
-    accept.click()
-    deadline = monotonic()+10
-    while not finished and monotonic() < deadline:
-        page.wait_for_timeout(25)
-    assert finished, 'Server did not finish the first acceptance'
-    assert holding.input_value() == first
-    assert accept.is_enabled(), 'Old accept control should remain clickable during this delayed-render reproduction'
-    accept.click()
-    deadline = monotonic()+10
-    while len(finished) < 2 and monotonic() < deadline:
-        page.wait_for_timeout(25)
-    assert len(finished) >= 2
-    held[0] = False
-    for ws, message in pending:
-        ws.send(message)
-    settle(page)
-    playwright.expect(page.get_by_text('Reviewed 1 / 6', exact=True)).to_be_visible()
-    assert holding.input_value() != first, 'A stale dropdown value must not undo the automatic advance'
-    assert not path.exists(), 'Acceptance must not publish holdings'
-    reviewed = {first}
-    apply = page.get_by_role('button', name='Apply reviewed holdings', exact=True)
-    shares = page.get_by_role('row').filter(has=page.get_by_text('Shares', exact=True)).get_by_role('cell').nth(2)
-    for count in range(2, 7):
-        shown = holding.input_value()
-        assert shown not in reviewed, 'A single click should advance to an unreviewed holding'
-        playwright.expect(shares).to_have_text(str(quantities_by_label[shown]))
-        playwright.expect(apply).to_be_disabled()
-        accept.click(); settle(page)
-        reviewed.add(shown)
-        playwright.expect(page.get_by_text(f'Reviewed {count} / 6', exact=True)).to_be_visible()
-    assert reviewed == set(quantities_by_label)
-    playwright.expect(accept).to_have_count(0)
+    content = (b'reference,date,type,asset,quantity,amount,currency,estimated\n'
+               b'first,2024-01-02,buy,AUR,2,10,EUR,no\nsecond,2024-01-03,buy,BRN,1,16,EUR,yes\n')
+    upload(page, content)
+    page.get_by_role('button', name='Review against portfolio', exact=True).click()
+    table = page.get_by_role('table', name='Before import → After import')
+    playwright.expect(table.get_by_role('columnheader')).to_have_text(
+        ['Holding', 'Quantity', 'Total cost', 'Avg. buy-in', 'Include', *(['Before', 'After'] * 3)])
+    for asset, cells in [('AUR', ['—', '2', '—', '€10.00', '—', '€5.00']),
+                         ('BRN', ['—', '1', '—', '€16.00', '—', '€16.00'])]:
+        row = table.get_by_role('row').filter(has_text=asset)
+        playwright.expect(row.locator('td.number')).to_have_text(cells)
+    status = table.get_by_text('Estimated cost', exact=True)
+    playwright.expect(status).to_have_count(0)
+    note = table.get_by_role('row').filter(has_text='BRN').get_by_role('button').first
+    note.click()
+    playwright.expect(page.get_by_text('Estimated transaction value on 2024-01-03.', exact=True)).to_be_visible()
+    assert table.locator('td.number').first.evaluate("el => getComputedStyle(el).textAlign") == 'right'
+    playwright.expect(page.get_by_role('combobox', name='Holding to review')).to_have_count(0)
+    apply = page.get_by_role('button', name='Apply import', exact=True)
+    boxes = table.get_by_role('checkbox')
+    playwright.expect(table.locator('input:checked')).to_have_count(2)
+    aur = table.get_by_role('row').filter(has_text='AUR')
+    brn = table.get_by_role('row').filter(has_text='BRN')
+    brn.get_by_role('checkbox').uncheck(); settle(page)
+    select_tab(page, 'Overview')
+    select_tab(page, 'Positions')
+    playwright.expect(brn.get_by_role('checkbox')).not_to_be_checked()
+    playwright.expect(brn.locator('td.number')).to_have_text(['—'] * 6)
     playwright.expect(apply).to_be_enabled()
-    holding.click()
-    page.get_by_role('option', name=first+' · Reviewed', exact=True).click(); settle(page)
-    playwright.expect(shares).to_have_text(str(quantities_by_label[first]))
-    playwright.expect(accept).to_have_count(0)
-    apply.click()
-    playwright.expect(page.get_by_text('Reviewed transactions applied.', exact=True)).to_be_visible()
-    saved = effective_holdings(read_snapshot(path).holdings, load_journal(path.parent)[0].securities)
-    assert dict(zip(saved.name, saved.shares)) == quantities
+    aur.get_by_role('checkbox').uncheck(); settle(page)
+    playwright.expect(apply).to_be_disabled()
+    aur.get_by_role('checkbox').check(); settle(page)
+    playwright.expect(boxes).to_have_count(2)
+    assert not path.exists()
+    apply.click(); settle(page)
+    saved, _ = load_journal(path.parent)
+    assert [r.facts['asset_id'] for r in saved.transaction_imports] == ['AUR']
+    assert len(saved.securities) == 1
+    from portfolio_app.portfolio.positions import read_snapshot
+    assert len(read_snapshot(path).holdings) == 1
+    upload(page, content)
+    page.get_by_role('button', name='Review against portfolio', exact=True).click()
+    playwright.expect(table.locator('tbody tr')).to_have_count(1)
+    playwright.expect(table.locator('tbody th')).to_contain_text('BRN')
+    page.get_by_role('button', name='Apply history', exact=True).click(); settle(page)
+    states = replay_securities(load_journal(path.parent)[0].securities).positions
+    assert sorted(s.quantity for s in states.values()) == [1, 2]
+
+
+def test_transaction_exclusions_and_holding_selection_are_independent(import_page):
+    page, path = import_page
+    upload(page, b'reference,date,type,asset,quantity,amount,currency\n'
+           b'first,2024-01-02,buy,AUR,2,10,EUR\nrepeat,2024-01-02,buy,AUR,2,10,EUR\n'
+           b'second,2024-01-03,buy,BRN,1,16,EUR\n')
+    page.get_by_role('button', name='Review against portfolio', exact=True).click()
+    table = page.get_by_role('table', name='Before import → After import')
+    boxes = table.get_by_role('checkbox')
+    playwright.expect(boxes).to_have_count(2)
+    table.get_by_role('row').filter(has_text='BRN').get_by_role('checkbox').uncheck(); settle(page)
+    apply = page.get_by_role('button', name='Apply import', exact=True)
+    playwright.expect(apply).to_be_enabled()
+    group = page.get_by_text('2 similar transactions · AUR', exact=True)
+    group.click(); settle(page)
+    choices = page.get_by_role('combobox', name='Keep transactions · AUR', exact=True)
+    choices.press('Backspace'); settle(page)
+    playwright.expect(table.locator('input:checked')).to_have_count(1)
+    playwright.expect(table.get_by_role('row').filter(has_text='AUR').locator('td.number').nth(1)).to_have_text('2')
+    playwright.expect(apply).to_be_enabled()
+    assert not path.exists()
+
+
+def test_unchecking_the_fee_holding_defers_the_whole_exchange(import_page):
+    page, path = import_page
+    upload(page, b'reference,date,type,asset,quantity,amount,currency,received_asset,received_quantity,fee,fee_asset\n'
+           b'a,2024-01-02,buy,AUR,10,50,EUR,,,,\n'
+           b'b,2024-01-02,buy,BRN,5,20,EUR,,,,\n'
+           b'fee-inventory,2024-01-02,buy,ORB,4,8,EUR,,,,\n'
+           b'x,2024-01-03,exchange,AUR,2,6,EUR,BRN,3,1,ORB\n')
+    page.get_by_role('button', name='Review against portfolio', exact=True).click()
+    table = page.get_by_role('table', name='Before import → After import')
+    def amount(asset):
+        return table.get_by_role('row').filter(has_text=asset).locator('td.number').nth(1)
+    playwright.expect(amount('AUR')).to_have_text('8')
+    playwright.expect(amount('BRN')).to_have_text('8')
+    table.get_by_role('row').filter(has_text='ORB').get_by_role('checkbox').uncheck(); settle(page)
+    playwright.expect(amount('AUR')).to_have_text('10')
+    playwright.expect(amount('BRN')).to_have_text('5')
+    playwright.expect(amount('ORB')).to_have_text('—')
+    playwright.expect(page.get_by_text('Transactions deferred because they also involve a skipped holding: 1')).to_be_visible()
+    page.get_by_role('button', name='Apply import', exact=True).click(); settle(page)
+    journal, _ = load_journal(path.parent)
+    assert [r.raw['reference'] for r in journal.transaction_imports] == ['a', 'b']
+    assert sorted(s.quantity for s in replay_securities(journal.securities).positions.values()) == [5, 10]
+
+
+def test_choose_transactions_defers_linked_entries_and_allows_later_import(import_page):
+    page, path = import_page
+    content = (b'schema_version,source_id,event_id,timestamp_utc,event_type,account_id,asset_id,quantity,gross_amount,currency,fee_amount,group_id\n'
+               b'1,Sample,a,2024-01-02T10:00:00Z,buy,Desk,AUR,1,7,EUR,0,bundle\n'
+               b'1,Sample,b,2024-01-03T10:00:00Z,buy,Desk,AUR,2,9,EUR,0,bundle\n'
+               b'1,Sample,c,2024-01-04T10:00:00Z,buy,Desk,AUR,4,10,EUR,0,\n')
+    upload(page, content)
+    page.get_by_role('button', name='Review against portfolio', exact=True).click()
+    chooser = page.get_by_text('Choose transactions', exact=True)
+    chooser.click()
+    group = page.get_by_role('checkbox', name='2024-01-02', exact=False)
+    playwright.expect(group).to_have_accessible_name(re.compile('2024-01-02.*2024-01-03'))
+    page.get_by_test_id('stCheckbox').filter(has_text='2024-01-02').locator('label').click(); settle(page)
+    table = page.get_by_role('table', name='Before import → After import')
+    playwright.expect(table.locator('td.number').nth(1)).to_have_text('4')
+    page.get_by_role('button', name='Back to import', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
+    playwright.expect(table.locator('td.number').nth(1)).to_have_text('4')
+    chooser.click()
+    playwright.expect(group).not_to_be_checked()
+    chooser.click(); settle(page)
+    chooser.click()
+    playwright.expect(group).not_to_be_checked()
+    page.get_by_role('button', name='Apply history', exact=True).click(); settle(page)
+    assert [r.facts['event_id'] for r in load_journal(path.parent)[0].transaction_imports] == ['c']
+    upload(page, content)
+    page.get_by_role('button', name='Review against portfolio', exact=True).click()
+    playwright.expect(table.locator('td.number').nth(1)).to_have_text('7')
+    page.get_by_role('button', name='Apply history', exact=True).click(); settle(page)
+    saved = load_journal(path.parent)[0]
+    assert len(saved.transaction_imports) == 3
+    assert next(iter(replay_securities(saved.securities).positions.values())).quantity == 7

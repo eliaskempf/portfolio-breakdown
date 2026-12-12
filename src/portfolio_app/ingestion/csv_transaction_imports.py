@@ -9,7 +9,7 @@ from portfolio_app.ledger.security_history import (
     duplicate_candidates, effective_holdings, replay_securities, selected_events,
 )
 from portfolio_app.ledger.history_commands import book_for, reviewed_holding_source
-from portfolio_app.ingestion.transaction_csv import ImportReceipt, digest, repeated_upload_rows, retain_import_interpretations
+from portfolio_app.ingestion.transaction_csv import CLASSIFIED_RECEIPTS, ImportReceipt, digest, repeated_upload_rows, retain_import_interpretations
 
 
 @dataclass(frozen=True)
@@ -48,6 +48,8 @@ def event_for(row, mapping, *, replaces='', identity=None, order_domain=''):
     elif f['fee_currency'] and f['fee_amount'] != '0':
         charges = (Charge(Decimal(f['fee_amount']) if f['fee_amount'] else None, f['fee_currency']),)
     kind = {'stake': 'transfer', 'unstake': 'transfer', 'fee': 'asset_fee', 'cash_fee': 'fee'}.get(f['event_type'], f['event_type'])
+    if kind in CLASSIFIED_RECEIPTS:
+        kind = 'inventory_in'
     other = (position(f['counter_account_id'], f['asset_id']) if kind == 'transfer' else
              position(f['account_id'], f['received_asset_id']) if kind == 'swap' else '')
     costs = ()
@@ -63,6 +65,8 @@ def event_for(row, mapping, *, replaces='', identity=None, order_domain=''):
             with localcontext() as context:
                 context.prec = 60
                 costs += (component(Decimal(f['quantity'])-Decimal(cost_quantity), None, f['acquisition_currency']),)
+        if f['event_type'] in CLASSIFIED_RECEIPTS:
+            costs = tuple({**part, 'purchase_origin': f['event_type']} for part in costs)
     return SecurityEvent(identity or row.identity, kind, stamp.date().isoformat(), sequence,
         quantity=Decimal(f['quantity']), amount=Decimal(f['gross_amount']) if f['gross_amount'] else (Decimal(f['valuation_amount']) if kind in ('transfer_in', 'transfer_out') and f['valuation_amount'] else None),
         currency=f['currency'] or (f['valuation_currency'] if kind in ('transfer_in', 'transfer_out') else ''), charges=charges, charges_known=bool(f['fee_amount']),
@@ -92,9 +96,33 @@ def _previous_event(receipt, receipts, owners, primary):
     return owner.latest.get(owner.roots[previous], owner.records[previous]).id
 
 
+def receipt_holdings(rows, mapping, proposed):
+    """Holdings required by each source row, its correction lineage and its source group."""
+    events = {event.id: (book, event) for book in proposed.securities for event in book.records}
+    positions, groups = {}, {}
+    for row in rows:
+        identity = row.identity
+        # Accepted events are authoritative about the old and new economic legs.
+        # Evidence-only rows may have a mapping but no event in the journal yet.
+        touched = set() if identity in events else {mapping[pair] for pair in row.pairs if pair in mapping}
+        previous = identity
+        while previous in events:
+            book, event = events[previous]
+            touched.update(affected_positions(book, event))
+            previous = event.replaces
+        positions[identity] = touched
+        if group := row.facts['group_id']:
+            groups.setdefault((row.key[0], group), []).append(identity)
+    for members in groups.values():
+        together = set().union(*(positions[identity] for identity in members))
+        for identity in members:
+            positions[identity] = together
+    return positions
+
+
 def prepare_import(journal, holdings, rows, mapping, *, cash_accounts=None, selected_ids=(),
                    starts_at_zero=False, allow_incomplete=False, correction_ids=(), keep_ids=(), reconsider_ids=(), accept_duplicates=False,
-                   target='EUR', historical=None, aggregate_accounts=(), excluded_ids=(), order_overrides=None):
+                   target='EUR', historical=None, aggregate_accounts=(), excluded_ids=(), order_overrides=None, include_activity=False, deferred_ids=()):
     """Retain every row; only selected, explicitly interpretable rows become active.
 
     A correction replaces the whole economic event. Existing history outside the
@@ -113,7 +141,14 @@ def prepare_import(journal, holdings, rows, mapping, *, cash_accounts=None, sele
     excluded_ids = {aliases.get(identity, identity) for identity in excluded_ids}
     keep_ids = {aliases.get(identity, identity) for identity in keep_ids}
     kept = {item.id: item for item in journal.kept_imports}
+    # File order belongs to the whole upload, including rows deferred until a later import.
+    identities = {id(row): row.identity for row in interpreted}
+    batch_domain = 'file:'+digest(sorted(identities.values()))
+    deferred = {aliases.get(identity, identity) for identity in deferred_ids}
     inputs = set(aliases.values())
+    if deferred and (deferred - inputs or deferred & (selected_ids | correction_ids | keep_ids | reconsider_ids | excluded_ids)):
+        raise DataError('Deferred transactions must be separate from the current import decisions.')
+    inputs -= deferred
     remembered = kept.keys() - {item.id for item in journal.transaction_imports} if kept else set()
     reconsider_ids = {aliases.get(identity, identity) for identity in reconsider_ids}
     if not reconsider_ids <= remembered & correction_ids & selected_ids & inputs:
@@ -122,9 +157,7 @@ def prepare_import(journal, holdings, rows, mapping, *, cash_accounts=None, sele
     if keep_ids - inputs or skip_ids & (correction_ids | excluded_ids):
         raise DataError('Review the conflicting import decisions again.')
     selected_ids.difference_update(skip_ids)
-    rows = interpreted
-    identities = {id(row): row.identity for row in rows}
-    batch_domain = 'file:'+digest(sorted(identities.values()))
+    rows = tuple(row for row in interpreted if identities[id(row)] not in deferred) if deferred else interpreted
     def row_domain(row):
         return 'utc' if row.facts['timestamp_utc'] else 'reviewed' if row.raw.get('order') else batch_domain
     if excluded_ids & selected_ids or excluded_ids - {identities[id(r)] for r in rows}:
@@ -332,6 +365,20 @@ def prepare_import(journal, holdings, rows, mapping, *, cash_accounts=None, sele
         raise DataError('Map valid transactions before excluding them from history.')
     # Start boundaries for destination-only histories too. An explicit confirmation
     # is necessary even when the current summary happens to contain zero units.
+    # Zero was confirmed for the whole file. A partial import must leave room
+    # for earlier deferred movements, including the other side of a swap.
+    deferred_first, deferred_openings = {}, set()
+    if deferred and starts_at_zero:
+        for row in interpreted:
+            if identities[id(row)] not in deferred or row.issues:
+                continue
+            for pair in row.pairs:
+                pos = mapping.get(pair)
+                if pos in touched:
+                    if row.facts['event_type'] in ('opening', 'checkpoint'):
+                        deferred_openings.add(pos)
+                    else:
+                        deferred_first[pos] = min(row.date, deferred_first.get(pos, row.date))
     all_events = [(b, e) for b in books.values() for e in selected_events(b)]
     for pos in touched:
         book = books[pos]
@@ -343,6 +390,9 @@ def prepare_import(journal, holdings, rows, mapping, *, cash_accounts=None, sele
         if not openings:
             if not starts_at_zero:
                 raise DataError('Confirm zero holdings before the first transaction, or supply opening inventory in History.')
+            if pos in deferred_openings:
+                raise DataError('Include the starting balance for this holding before applying its transactions.')
+            earliest = min(earliest, deferred_first.get(pos, earliest))
             boundary = (datetime.fromisoformat(earliest).date()-timedelta(days=1)).isoformat()
             opening = SecurityEvent('import-zero:'+digest((pos, boundary)), 'opening', boundary,
                                     source='confirmed_zero_start')
@@ -387,7 +437,8 @@ def prepare_import(journal, holdings, rows, mapping, *, cash_accounts=None, sele
     from portfolio_app.ledger.history_commands import history_comparisons
     comparisons = [dict(c, before_cost=None if c['before_cost'] is None else str(c['before_cost']),
                         after_cost=None if c['after_cost'] is None else str(c['after_cost']))
-        for c in history_comparisons(journal, proposed, holdings, touched, target=target, historical=historical)]
+        for c in history_comparisons(journal, proposed, holdings, touched, target=target, historical=historical,
+                                     include_activity=include_activity)]
     before, after = replay(journal), replay(proposed)
     keys = set(before.cash) | set(after.cash) | set(before.unknown_cash) | set(after.unknown_cash)
     cash_changes = []

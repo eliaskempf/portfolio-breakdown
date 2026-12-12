@@ -3,6 +3,8 @@
 These are signed changes, never balances inferred from an unconfirmed zero.
 Undated movements may contribute a known quantity without acquiring a date.
 """
+from portfolio_app.ingestion.transaction_csv import CLASSIFIED_RECEIPTS
+
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation, localcontext
 
@@ -135,7 +137,7 @@ def movement_totals(rows):
                 continue
             seen.add(row.identity)
             f = row.facts
-            kind = f['event_type']
+            kind = 'inventory_in' if f['event_type'] in CLASSIFIED_RECEIPTS else f['event_type']
             if kind not in {'buy','sell','reward','swap','transfer','stake','unstake','fee','inventory_in','inventory_out'}:
                 continue
             try:
