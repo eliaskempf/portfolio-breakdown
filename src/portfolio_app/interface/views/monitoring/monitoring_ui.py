@@ -322,17 +322,14 @@ def _browse(directory, holdings, *, demo=False, existing=None):
     if series and series.dates:
         spec = replace(spec, currency=series.currency) if not spec.currency else spec
         rule = replace(rule, series=spec)
-        _plot(rule, series, key=key+'chart_', show_condition=threshold is not None, tracked=False)
-    else:
-        st.info(series.note if series else tr('Loading indicator history…'))
     with st.container(key='tour_monitoring_save'):
-        name_slot, delivery_slot = st.columns([3,2], vertical_alignment='bottom')
+        name_slot, delivery_slot, action_slot = st.columns([3, 2, 2], vertical_alignment='bottom')
         name_key = key+'name_'+sha256((symbol+mode).encode()).hexdigest()[:10]
         _update_suggested_name(name_key, key+'suggested_name', default_name)
         name_input = name_slot.text_input(tr('Rule name'), key=name_key)
         with delivery_slot:
             delivery = _delivery(key, existing)
-        actions = st.container(horizontal=True)
+        actions = action_slot.container(horizontal=True)
         if actions.button(tr('Save changes') if existing else tr('Track rule'), key=key+'save', type='primary',
                             disabled=threshold is None or not name_input.strip() or not series or not series.dates,
                             help=tr('Enter a trigger threshold and name, and load market history before saving.')):
@@ -347,6 +344,10 @@ def _browse(directory, holdings, *, demo=False, existing=None):
             st.rerun()
         if existing:
             _cancel_rule_edit(actions)
+    if series and series.dates:
+        _plot(rule, series, key=key+'chart_', show_condition=threshold is not None, tracked=False)
+    else:
+        st.info(series.note if series else tr('Loading indicator history…'))
 
 
 def _cancel_rule_edit(actions):
