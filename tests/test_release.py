@@ -437,7 +437,10 @@ def test_routine_workflow_triggers_and_permissions(name):
             assert set(events[event]['paths']) == {'pyproject.toml', 'uv.lock', '.github/workflows/maintenance.yml'}
         else:
             assert 'paths' not in events[event]  # Every PR receives CI and a docs impact review.
-    assert workflow['permissions'] == {'contents': 'read'}
+    permissions = {'contents': 'read'}
+    if name == 'ci.yml':
+        permissions['actions'] = 'read'  # Previous source receipts supply browser timings.
+    assert workflow['permissions'] == permissions
     assert workflow['concurrency']['cancel-in-progress'] == 'true'
     assert 'github.event.pull_request.number || github.ref' in workflow['concurrency']['group']
     for job in workflow['jobs'].values():
