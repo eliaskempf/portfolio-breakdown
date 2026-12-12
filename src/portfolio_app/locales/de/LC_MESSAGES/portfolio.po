@@ -1128,6 +1128,9 @@ msgstr "Zurück zur Übersicht"
 msgid "Back to position"
 msgstr "Zurück zur Position"
 
+msgid "Back to import"
+msgstr "Zurück zum Import"
+
 msgid "Back to positions"
 msgstr "Zurück zu den Positionen"
 

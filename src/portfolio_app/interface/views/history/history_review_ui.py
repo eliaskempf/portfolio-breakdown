@@ -87,7 +87,24 @@ def _balances(preview, key, *, review_step='', reviewed=()):
     from portfolio_app.ingestion.transaction_matching import holding_label
     items = {c['position_id']: c for c in preview.comparisons}
     position = next(iter(items))
+    def number(value):
+        if value is None:
+            return 'Unknown'
+        from portfolio_app.portfolio.position_entry import compact_decimal
+        return compact_decimal(value)
+    def money(value):
+        return _money(None if value is None or pd.isna(value) else Decimal(str(value)))
     if len(items) > 1:
+        st.markdown('**'+tr('All affected holdings')+'**')
+        table = pd.DataFrame(preview.comparisons).drop(columns=['before_purchases', 'after_purchases'], errors='ignore')
+        table['Comparison'] = [comparison_status(c) if c['position_id'] in preview.known_positions else 'New holding' for c in preview.comparisons]
+        table['before_quantity'] = [number(c['before_quantity']) if c['position_id'] in preview.known_positions else '—' for c in preview.comparisons]
+        table['before_cost'] = [money(c['before_cost']) if c['position_id'] in preview.known_positions else '—' for c in preview.comparisons]
+        table['after_quantity'] = table.after_quantity.map(number)
+        table['after_cost'] = table.after_cost.map(money)
+        st.dataframe(table.drop(columns=['position_id']).rename(columns={'name':'Position', 'account':'Account',
+            'before_quantity':'Current units', 'after_quantity':'From history', 'before_cost':'Current cost',
+            'after_cost':'From history cost', 'currency':'Currency'}), hide_index=True, width='stretch')
         selection_key = key+'holding'
         controls = st.session_state.setdefault('import_controls', {})
         selected = st.session_state.get(selection_key, controls.get(selection_key))
@@ -108,13 +125,6 @@ def _balances(preview, key, *, review_step='', reviewed=()):
     known = position in preview.known_positions
     if len(items) == 1:
         st.markdown('**'+holding_label(item)+'**')
-    def number(value):
-        if value is None:
-            return 'Unknown'
-        from portfolio_app.portfolio.position_entry import compact_decimal
-        return compact_decimal(value)
-    def money(value):
-        return _money(None if value is None or pd.isna(value) else Decimal(str(value)))
     old, new = Decimal(item['before_quantity']), Decimal(item['after_quantity'])
     before = None if item['before_cost'] is None else Decimal(str(item['before_cost']))
     after = None if item['after_cost'] is None else Decimal(str(item['after_cost']))
@@ -142,17 +152,6 @@ def _balances(preview, key, *, review_step='', reviewed=()):
         st.caption(status, help=tr('Applying replaces the current holding with the reconstructed balances.'))
     else:
         st.caption(status)
-    if len(items) > 1:
-        with st.expander(tr('All affected holdings')):
-            table = pd.DataFrame(preview.comparisons).drop(columns=['before_purchases', 'after_purchases'], errors='ignore')
-            table['Comparison'] = [comparison_status(c) if c['position_id'] in preview.known_positions else 'New holding' for c in preview.comparisons]
-            table['before_quantity'] = [number(c['before_quantity']) if c['position_id'] in preview.known_positions else '—' for c in preview.comparisons]
-            table['before_cost'] = [money(c['before_cost']) if c['position_id'] in preview.known_positions else '—' for c in preview.comparisons]
-            table['after_quantity'] = table.after_quantity.map(number)
-            table['after_cost'] = table.after_cost.map(money)
-            st.dataframe(table.drop(columns=['position_id']).rename(columns={'name':'Position', 'account':'Account',
-                'before_quantity':'Current units', 'after_quantity':'From history', 'before_cost':'Current cost',
-                'after_cost':'From history cost', 'currency':'Currency'}), hide_index=True, width='stretch')
     return position
 
 
@@ -167,11 +166,14 @@ def _cash_balances(preview):
 
 
 def render_history_review(build_preview, *, key, apply, keep, removal=False, keep_label='Keep portfolio unchanged',
-                          decisions_pending=False, skipped_holdings=None, deferred_transactions=()):
+                          decisions_pending=False, skipped_holdings=None, deferred_transactions=(), balances=None, footer=None):
     """Build from unchanged evidence, then recompute exclusions before final acceptance."""
+    if balances is None:
+        balances = st.container()
+    if footer is None:
+        footer = st
     try:
         preview = build_preview(set())
-        balances = st.container()
         excluded = _similar_transactions(preview, key)
         if excluded:
             preview = build_preview(excluded)
@@ -179,24 +181,25 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, kee
     except (DataError, ValueError) as exc:
         from portfolio_app.ledger.history_order import OrderReviewRequired
         if isinstance(exc, OrderReviewRequired):
-            _review_order(exc.groups, key)
-            st.button(keep_label, key=key+'keep', on_click=keep)
-            return None
-        st.warning(str(exc))
-        st.button(keep_label, key=key+'keep', on_click=keep)
+            with balances:
+                _review_order(exc.groups, key)
+        else:
+            balances.warning(str(exc))
+        footer.button(keep_label, key=key+'keep', on_click=keep)
         return None
     # A click from a previous selection must not submit a different reconstruction.
     selection = digest([sorted(excluded), st.session_state.get(key+'order', {}), sorted(skipped_holdings or ()), sorted(deferred_transactions)])[:16]
     if not preview.comparisons:
-        st.caption(tr('No new transactions selected'))
-        if preview.excluded:
-            if st.button(tr('Save exclusions'), key=key+'exclude_'+selection, type='primary'):
+        balances.caption(tr('No new transactions selected'))
+        with footer.container(horizontal=True, key=key+'actions'):
+            if preview.excluded:
+                if st.button(tr('Save exclusions'), key=key+'exclude_'+selection, type='primary'):
+                    apply(excluded)
+            elif (skipped_holdings or deferred_transactions) and not decisions_pending:
+                st.button(tr('Apply import'), key=key+'empty_'+selection, disabled=True)
+            elif decisions_pending and st.button(tr('Save decisions'), key=key+'decisions_'+selection, type='primary'):
                 apply(excluded)
-        elif (skipped_holdings or deferred_transactions) and not decisions_pending:
-            st.button(tr('Apply import'), key=key+'empty_'+selection, disabled=True)
-        elif decisions_pending and st.button(tr('Save decisions'), key=key+'decisions_'+selection, type='primary'):
-            apply(excluded)
-        st.button(keep_label, key=key+'keep', on_click=keep)
+            st.button(keep_label, key=key+'keep', on_click=keep)
         return preview
     purchase_review = skipped_holdings is not None
     multiple = len(preview.comparisons) > 1 and not removal and not purchase_review
@@ -254,14 +257,14 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, kee
             st.button(tr('Accept this holding'), key=key+'confirm_asset_'+review_step+'_'+digest(position)[:16],
                       disabled=blocked or position in choices,
                       on_click=decide, type='primary')
-        with st.container(horizontal=True, key=key+'actions'):
+        with footer.container(horizontal=True, key=key+'actions'):
             pressed = st.button(tr('Apply reviewed holdings'), key=key+'save_'+review_step,
                                 disabled=blocked or not complete, type='primary' if complete else 'secondary')
             if pressed and complete and not blocked:
                 apply(excluded)
             st.button(keep_label, key=key+'keep', on_click=keep)
         return preview
-    with st.container(horizontal=True, key=key+'actions'):
+    with footer.container(horizontal=True, key=key+'actions'):
         if removal:
             st.button(tr('Keep transactions'), key=key+'keep', on_click=keep)
             if st.button(tr('Remove transactions'), key=key+'save_'+selection, disabled=blocked):

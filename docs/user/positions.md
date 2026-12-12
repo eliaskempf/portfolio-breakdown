@@ -421,10 +421,10 @@ balance differs from the CSV. If the data changes while the review is open,
 review the updated comparison before applying.
 No separate acceptance checkbox is needed. Backfilled shares are not added to the
 current holding a second time. Resolve discrepancies by correcting records or
-explicitly accepting the reconstructed balance; **Keep portfolio unchanged**
+explicitly accepting the reconstructed balance; **Back to transactions**
 leaves saved transactions available for later review. **Replace balance** starts
 a new interval for an already active history. Advanced record, lot and fee
-editing is available under **Edit transactions, starting lots and fees**;
+editing opens from **Edit transactions, starting lots and fees** beside the transaction selection;
 earlier records and corrections remain in its **Retained evidence** view.
 
 Double-click a transaction to edit it directly, or use its **Edit** button.

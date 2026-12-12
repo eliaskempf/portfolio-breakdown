@@ -224,7 +224,7 @@ def test_review_can_leave_portfolio_unchanged(tmp_path):
     fixture(tmp_path)
     app=launch(tmp_path)
     label(app.button,'Review against portfolio').click().run()
-    label(app.button,'Keep portfolio unchanged').click().run()
+    label(app.button,'Back to transactions').click().run()
     assert not app.exception
     assert transaction_rows(tmp_path).Status.tolist()==['Applied']
 
@@ -830,6 +830,12 @@ def test_starting_balance_detour_restores_selection_and_does_not_apply(tmp_path)
     label(app.button, 'Review against portfolio').click().run()
     label(app.multiselect, 'Included transactions').set_value(['a']).run()
     label(app.selectbox, 'Linked cash account').set_value('cash').run()
+    label(app.button, 'Edit transactions, starting lots and fees').click().run()
+    assert not app.exception
+    assert not any(b.label == 'Apply history' for b in app.button)
+    label(app.button, 'Back to review').click().run()
+    assert label(app.multiselect, 'Included transactions').value == ['a']
+    assert label(app.selectbox, 'Linked cash account').value == 'cash'
     label(app.button, 'Add starting balance').click().run()
     label(app.button, 'Back to review').click().run()
     assert label(app.multiselect, 'Included transactions').value == ['a']

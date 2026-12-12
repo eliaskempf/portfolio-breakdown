@@ -254,7 +254,13 @@ def test_edit_and_reconfirm_replaces_review_with_transaction_list(transaction_pa
     open_review()
     playwright.expect(apply).to_have_attribute('data-testid', 'stBaseButton-primary')
     actions = [dialog.get_by_role('button', name=label, exact=True) for label in
-               ('Apply history', 'Keep portfolio unchanged')]
+               ('Apply history', 'Back to transactions')]
+    balance = dialog.get_by_role('table').first
+    choices = dialog.get_by_text(re.compile(r'^Transactions · \d+ of \d+ included$'))
+    assert balance.bounding_box()['y'] < choices.bounding_box()['y'] < apply.bounding_box()['y']
+    actions[0].focus()
+    page.keyboard.press('Tab')
+    playwright.expect(actions[1]).to_be_focused()
     boxes = [button.bounding_box() for button in actions]
     assert all(box['x'] >= 0 and box['x']+box['width'] <= width for box in boxes)
     if width == 1280:
@@ -263,7 +269,7 @@ def test_edit_and_reconfirm_replaces_review_with_transaction_list(transaction_pa
     journal, applied_revision = load_journal(root)
     assert not journal.securities[0].reviews[-1].complete_through
     open_review()
-    return_to_list(dialog.get_by_role('button', name='Keep portfolio unchanged', exact=True))
+    return_to_list(dialog.get_by_role('button', name='Back to transactions', exact=True))
     assert load_journal(root)[1] == applied_revision
     playwright.expect(table).to_have_count(1)
     playwright.expect(dialog.get_by_text(re.compile(r'^Transactions · \d+ of \d+ included$'))).to_have_count(0)

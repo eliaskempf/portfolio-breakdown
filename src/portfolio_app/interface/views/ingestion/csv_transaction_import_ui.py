@@ -334,6 +334,7 @@ def _review_import(directory, draft):
     review_key = 'import_tx_'+draft['token']+'review_'
     table_key = review_key + 'include_' + digest([draft['baseline'], draft['options']['selected_ids'], sorted(draft['mapping'].items())])[:16]
     table_container = st.container()
+    balances = st.container()
     available = draft.get('holding_comparisons', ())
     skipped = set(st.session_state.get(table_key, {}).get('skipped', ())) & {c['position_id'] for c in available}
     requirements = draft.get('receipt_holdings', {})
@@ -391,7 +392,7 @@ def _review_import(directory, draft):
         finally:
             completion.set_result(saved)
         st.rerun()
-    result = render_history_review(build, key=review_key, apply=apply, keep=_return_to_import, keep_label='Back to import',
+    result = render_history_review(build, key=review_key, apply=apply, keep=_return_to_import, keep_label=tr('Back to import'), balances=balances,
                           decisions_pending=bool(set(draft['options']['keep_ids']) - deferred), skipped_holdings=skipped, deferred_transactions=selected_out)
     available = draft.get('holding_comparisons', result.comparisons if result else ())
     if available:

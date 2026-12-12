@@ -64,7 +64,7 @@ def _statement_details(files, drafts, key):
             help=tr('For troubleshooting only. Names, identifiers, dates and amounts are masked. Originals stay local.'))
 
 
-def render_pdf_import(directory, row, book, journal, revision, snapshot, key):
+def render_pdf_import(directory, row, book, journal, revision, snapshot, key, *, footer=None):
     from portfolio_app.interface.views.history.history_ui import _history_action
     st.markdown(tr('**Import transactions from PDFs**'))
     st.caption(format_message('Consorsbank buys and sales → {name}', name=row['name']))
@@ -185,7 +185,7 @@ def render_pdf_import(directory, row, book, journal, revision, snapshot, key):
         st.session_state.pop(cache_key, None)
         st.session_state[key+'pdf_upload_revision'] = st.session_state.get(key+'pdf_upload_revision', 0)+1
         _history_action(key, 'review')
-    st.button(tr('Save transactions and review'), type='primary',
+    (footer if footer is not None else st).button(tr('Save transactions and review'), type='primary',
         disabled=not included or bool(pending) or (identity_needed and not identity_confirmed),
         key=key+'pdf_save', on_click=save)
 

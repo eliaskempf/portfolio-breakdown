@@ -150,11 +150,11 @@ def _history_action(key, action):
                 del st.session_state[field]
         st.session_state[key+'new_kind'] = action if action in ('buy', 'sell') else 'buy'
         action = 'trade' if action in ('buy', 'sell') else 'add'
-    if action != 'review_opening':
-        draft = st.session_state.pop(key+'opening_draft', None)
-        st.session_state.pop(key+'opening_return', None)
-        if action == 'review' and st.session_state.get(key+'screen') == 'review_opening' and draft is not None:
-            st.session_state[key+'opening_return'] = draft
+    if action not in ('review_opening', 'review_editor'):
+        draft = st.session_state.pop(key+'review_draft', None)
+        st.session_state.pop(key+'review_return', None)
+        if action == 'review' and st.session_state.get(key+'screen') in ('review_opening', 'review_editor') and draft is not None:
+            st.session_state[key+'review_return'] = draft
     st.session_state[key+'screen'] = action
 
 
@@ -302,16 +302,24 @@ def render_position_history(directory, row):
         # Inactive slots stay empty for this entire render, so their old blocks
         # are replaced rather than reused by a different screen.
         slots = {name: st.empty() for name in
-                 ('list', 'opening', 'review_opening', 'add', 'trade', 'import_pdf', 'edit', 'remove', 'replace', 'fix', 'review')}
+                 ('list', 'opening', 'review_opening', 'review_editor', 'add', 'trade', 'import_pdf', 'edit', 'remove', 'replace', 'fix', 'review')}
         with slots.get(screen, slots['list']).container(key=key+'screen_'+screen):
-            if screen == 'review_opening':
+            if screen in ('review_opening', 'review_editor'):
                 st.button(tr('Back to review'), icon=':material/arrow_back:', key=key+'back_review',
                           on_click=_history_action, args=(key, 'review'))
-            elif screen != 'list':
+            elif screen not in ('list', 'review', 'fix', 'import_pdf'):
                 st.button(tr('Back to transactions'), icon=':material/arrow_back:', key=key+'back',
                     on_click=_history_action, args=(key, 'list'))
             if screen in ('opening', 'review_opening'):
                 _opening_form(directory, journal, revision, snapshot, book, row, key, from_review=screen == 'review_opening')
+            elif screen == 'review_editor':
+                st.subheader(tr('Edit transactions, starting lots and fees'))
+                draft = st.session_state.get(key+'review_draft')
+                account = book.account_id if book.active or draft is None else draft[2]
+                if account is None or (account and account not in {a.id for a in journal.accounts}):
+                    st.warning(tr('The selected cash account is unavailable. Review the cash destination before applying.'))
+                else:
+                    _fix_history(directory, journal, revision, snapshot, book, row, key+'advanced_', account=account)
             elif screen == 'trade':
                 from portfolio_app.interface.views.positions.trade_entry_ui import render_trade
                 render_trade(directory, snapshot, journal, revision, book.position_id, key+'trade_',
@@ -321,7 +329,11 @@ def render_position_history(directory, row):
                 _add_transaction(directory, journal, revision, snapshot, book, key)
             elif screen == 'import_pdf':
                 from portfolio_app.interface.views.ingestion.transaction_import_ui import render_pdf_import
-                render_pdf_import(directory, row, book, journal, revision, snapshot, key)
+                body = st.container()
+                footer = st.container(horizontal=True)
+                with body:
+                    render_pdf_import(directory, row, book, journal, revision, snapshot, key, footer=footer)
+                footer.button(tr('Back to transactions'), key=key+'back', on_click=_history_action, args=(key, 'list'))
             elif screen == 'edit':
                 owner = next((b for b in journal.securities if b.position_id == st.session_state.get(key+'event_owner')), book)
                 _edit_transaction(directory, journal, revision, snapshot, owner, key)
@@ -395,44 +407,58 @@ def render_position_history(directory, row):
 
 
 def _review_history(directory, journal, revision, snapshot, book, row, key):
-    st.markdown(tr('**Review against portfolio**'))
+    st.subheader(tr('Review against portfolio'))
     records = _visible_records(book)
     by_id = {e.id:e for e in records}
     superseded = {e.replaces for e in records if e.replaces}
     selection_key = key+'included_'+str(revision)
     account_key = key+'review_account'
-    if st.session_state.pop(key+'opening_saved', False):
-        st.caption(tr('Starting balance saved for review.'))
     defaults = [identity for identity in by_id if identity not in superseded]
-    restored = st.session_state.pop(key+'opening_return', None)
+    restored = st.session_state.pop(key+'review_return', None)
     if restored is not None:
         previous_ids, selected, account = restored
         # Preserve choices for surviving evidence. New records get the usual review default.
-        st.session_state[selection_key] = [i for i in by_id if i in selected or (i not in previous_ids and i in defaults)]
+        # Corrections inherit inclusion from the evidence they replace.
+        included_ids = set(selected)
+        for event in book.records:
+            if event.id not in previous_ids and (not event.replaces or event.replaces in included_ids):
+                included_ids.add(event.id)
+        st.session_state[selection_key] = [i for i in by_id if i in included_ids and (i in selected or i in defaults)]
         if not book.active:
             st.session_state[account_key] = account
     included = st.session_state.get(selection_key, defaults)
     heading = format_message('Transactions · {count} of {total} included', count=len(included), total=len(records))
-    start = st.container()
-    chooser = st.expander(heading, key=key+'selection_panel') if included else st.container()
+    balances = st.container()
+    start, cash = st.columns(2) if journal.accounts or account_key in st.session_state else (st.container(), None)
+    if st.session_state.pop(key+'opening_saved', False):
+        start.caption(tr('Starting balance saved for review.'))
+    options, editor = st.columns([2, 1], vertical_alignment='center')
+    chooser = options.expander(heading, key=key+'selection_panel') if included else options.container()
     with chooser:
         labels = {identity: f'{number}. {_event_label(event)}' for number, (identity, event) in enumerate(by_id.items(), 1)}
         chosen = st.multiselect(tr('Included transactions'), list(by_id), default=defaults,
                                 format_func=labels.get, key=selection_key)
+    def open_editor(screen):
+        linked = st.session_state.get(account_key, book.account_id) if not book.active else book.account_id
+        st.session_state[key+'review_draft'] = (frozenset(by_id), tuple(st.session_state[selection_key]), linked)
+        _history_action(key, screen)
     account = book.account_id
-    if journal.accounts or account_key in st.session_state:
+    if cash is not None:
         names = {'': tr('Do not change cash balances'), **{a.id:a.name for a in journal.accounts}}
         if book.active:
-            st.caption(format_message('Linked cash account: {account}', account=names.get(account, tr('Unavailable'))))
+            cash.caption(format_message('Linked cash account: {account}', account=names.get(account, tr('Unavailable'))))
         else:
             if st.session_state.get(account_key, account) not in names:
                 st.session_state[account_key] = None
-            account = st.selectbox(tr('Linked cash account'), list(names), index=list(names).index(account) if account in names else 0,
+            account = cash.selectbox(tr('Linked cash account'), list(names), index=list(names).index(account) if account in names else 0,
                 format_func=names.get, key=account_key,
                 help=tr('Link only when these payments should update this account. Payments already covered by its starting balance are not posted again.'))
             if account is None:
-                st.warning(tr('The selected cash account is unavailable. Review the cash destination before applying.'))
+                balances.warning(tr('The selected cash account is unavailable. Review the cash destination before applying.'))
+                st.button(tr('Back to transactions'), key=key+'keep', on_click=_history_action, args=(key,'list'))
                 return
+    editor.button(tr('Edit transactions, starting lots and fees'), key=key+'advanced', type='tertiary',
+                   on_click=open_editor, args=('review_editor',))
     openings = [by_id[i] for i in chosen if by_id[i].kind in ('opening', 'checkpoint')]
     with start:
         if openings:
@@ -441,26 +467,19 @@ def _review_history(directory, journal, revision, snapshot, book, row, key):
             st.caption(tr('Saved starting balance excluded. Include it under Transactions to use it.'))
         else:
             st.caption(tr('Starts at zero'))
-        def add_start():
-            selected = st.session_state.get(selection_key, chosen)
-            linked = st.session_state.get(account_key, account) if not book.active else account
-            st.session_state[key+'opening_draft'] = (frozenset(by_id), tuple(selected), linked)
-            _history_action(key, 'review_opening')
-        st.button(tr('Add starting balance'), type='tertiary', key=key+'review_start', on_click=add_start,
+        st.button(tr('Add starting balance'), type='tertiary', key=key+'review_start',
+                  on_click=open_editor, args=('review_opening',),
                   help=tr('Use this if you already held shares before your first recorded transaction.'))
     if chosen:
         try:
             candidate = reconstruction_candidate(replace(book, account_id=account), chosen, starts_at_zero=not openings)
-            _activation(directory, journal, revision, snapshot, candidate, row, key+'fix_', resolution='accept', show_review=True)
+            _activation(directory, journal, revision, snapshot, candidate, row, key+'fix_', resolution='accept', show_review=True, balances=balances)
+            return
         except (DataError, ValueError) as exc:
-            st.warning(str(exc))
-            st.button(tr('Keep portfolio unchanged'), key=key+'keep', on_click=_history_action, args=(key,'list'))
+            balances.warning(str(exc))
     else:
-        st.caption(tr('Select transactions to compare them with your portfolio.'))
-    panel = st.expander(tr('Edit transactions, starting lots and fees'), key=key+'advanced', on_change='rerun')
-    if panel.open:
-        with panel:
-            _fix_history(directory, journal, revision, snapshot, book, row, key+'advanced_', account=account)
+        balances.caption(tr('Select transactions to compare them with your portfolio.'))
+    st.button(tr('Back to transactions'), key=key+'keep', on_click=_history_action, args=(key,'list'))
 
 
 _KIND_LABELS = {'opening':'Starting balance', 'buy':'Buy', 'sell':'Sell', 'distribution':'Distribution',
@@ -695,7 +714,7 @@ def _legacy_evidence(directory, journal, revision, snapshot, book, row, key):
         rerun_after_dialog_edit()
 
 
-def _activation(directory, journal, revision, snapshot, candidate, row, key, *, resolution, review_container=None, show_review=False, removal=False, other_changes=(), return_key=None):
+def _activation(directory, journal, revision, snapshot, candidate, row, key, *, resolution, review_container=None, show_review=False, removal=False, other_changes=(), return_key=None, balances=None):
     from portfolio_app.interface.shared.currency_display import reporting_currency
     from portfolio_app.performance.history_observations import ObservationFX
     observations, observation_revision = load_observations(directory)
@@ -757,21 +776,28 @@ def _activation(directory, journal, revision, snapshot, candidate, row, key, *, 
         st.session_state.pop(key+'reviewed', None)
         st.session_state[(return_key or _key(directory, candidate.position_id))+'screen'] = 'list'
         rerun_after_dialog_edit()
-    preview = render_history_review(build, key=key, apply=apply, keep=keep, removal=removal)
+    review = st.container()
+    repairs = st.container()
+    footer = st.container()
+    with review:
+        preview = render_history_review(build, key=key, apply=apply, keep=keep, removal=removal,
+            keep_label=tr('Back to transactions') if balances is not None else tr('Keep portfolio unchanged'),
+            balances=balances, footer=footer)
     if preview is None:
         return
-    candidate = next(b for b in preview.journal.securities if b.position_id == candidate.position_id)
-    _complete_fees(directory, journal, revision, snapshot, candidate, key)
-    comparison = next(c for c in preview.comparisons if c['position_id'] == candidate.position_id)
-    if comparison['after_cost'] is None:
-        from portfolio_app.ledger.security_history import replay_securities
-        from portfolio_app.performance.cost_basis import resolve_cost
-        state = replay_securities(preview.journal.securities).positions[candidate.position_id]
-        remaining_lots = {lot.id for lot in state.lots}
-        missing_fees = any(e.id in remaining_lots and e.kind == 'buy' and not e.charges_known for e in selected_events(candidate))
-        reason = ('Purchase fees unconfirmed' if missing_fees else resolve_cost(list(state.costs), comparison['currency'], historical).note)
-        st.caption(tr('Cost unavailable'), help=reason)
-        _complete_cost_fx(directory, state.costs, comparison['currency'], historical, key)
+    with repairs:
+        candidate = next(b for b in preview.journal.securities if b.position_id == candidate.position_id)
+        _complete_fees(directory, journal, revision, snapshot, candidate, key)
+        comparison = next(c for c in preview.comparisons if c['position_id'] == candidate.position_id)
+        if comparison['after_cost'] is None:
+            from portfolio_app.ledger.security_history import replay_securities
+            from portfolio_app.performance.cost_basis import resolve_cost
+            state = replay_securities(preview.journal.securities).positions[candidate.position_id]
+            remaining_lots = {lot.id for lot in state.lots}
+            missing_fees = any(e.id in remaining_lots and e.kind == 'buy' and not e.charges_known for e in selected_events(candidate))
+            reason = ('Purchase fees unconfirmed' if missing_fees else resolve_cost(list(state.costs), comparison['currency'], historical).note)
+            st.caption(tr('Cost unavailable'), help=reason)
+            _complete_cost_fx(directory, state.costs, comparison['currency'], historical, key)
 
 
 def _complete_fees(directory, journal, revision, snapshot, candidate, key):
@@ -870,7 +896,8 @@ def _add_transaction(directory, journal, revision, snapshot, book, key):
         key=key+'destination') if kind == 'transfer' else ''
     feedback = st.empty()
     save = transaction_actions('Save transaction', key, _key(directory, book.position_id), revision,
-                               snapshot.revision, save_key='evidence')
+                               snapshot.revision, save_key='evidence',
+                               help=tr('Saved transactions do not change your holding until you review and apply them.'))
     try:
         qty = _decimal(quantity, field='New units per old unit' if kind == 'split' else 'Quantity')
         value = _decimal(amount, optional=True, field=amount_mode)
@@ -1021,7 +1048,7 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
                 _history_action(_key(directory, book.position_id), 'list')
             rerun_after_dialog_edit()
         if not direct:
-            st.caption(tr('Full precision is preserved. Changes affect your holding only after Review against portfolio.'))
+            preview.caption(tr('Full precision is preserved. Changes affect your holding only after Review against portfolio.'))
     except (DataError, ValueError) as exc:
         (preview.error if save else preview.caption)(str(exc))
 
