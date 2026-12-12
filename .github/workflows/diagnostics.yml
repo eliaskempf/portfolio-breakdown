@@ -20,6 +20,10 @@ name: Focused release diagnostics
         - installer
         - installer-upgrade
         default: tests
+      live_failures:
+        type: boolean
+        default: false
+        description: Report each failing assertion immediately and finish the selected tests
       test_nodeids:
         type: string
         default: ''
@@ -80,9 +84,11 @@ jobs:
         ARTIFACT_RUN: ${{ inputs.artifact_run }}
         ARTIFACT_NAME: ${{ inputs.artifact_name }}
         GH_TOKEN: ${{ github.token }}
+        LIVE_FAILURES: ${{ inputs.live_failures }}
         BUILD_ARTIFACT: ${{ inputs.build_artifact }}
       run: |-
         args=()
+        if [ "$LIVE_FAILURES" = true ]; then args+=(--live-failures); fi
         if [ "$BUILD_ARTIFACT" = true ]; then args+=(--build-artifact); fi
         uv run python tools/run_diagnostics.py --suite "$DIAGNOSTIC_SUITE" --repeat "$REPEATS" --cpu-rate "$CPU_RATE" --artifact-run "$ARTIFACT_RUN" --artifact-name "$ARTIFACT_NAME" --output dist/diagnostic "${args[@]}"
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

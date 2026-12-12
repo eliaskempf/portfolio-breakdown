@@ -91,6 +91,12 @@ installed, pass that file to pytest from the checkout root.
 PORTFOLIO_REQUIRE_BROWSER=1 uv run --locked --group browser python -m pytest -v --tb=short @/path/to/selected-tests.txt
 ```
 
+For a hosted PR or release repair, select the affected tests in **Focused
+release diagnostics**, choose the tests suite and enable `live_failures`.
+Each failed assertion appears in the job log as it happens. The remaining
+selected tests run and the attempt retains its failure status and JUnit results.
+The local diagnostic command accepts the same option as `--live-failures`.
+
 For dialog or tab changes, also run the responsiveness group defined in
 `tools/run_candidate_tests.py` on its own. Concurrent tests can distort its
 latency measurements. On a threshold failure, inspect the trace to identify
@@ -182,8 +188,8 @@ uv run python tools/run_diagnostics.py --nodeid tests/test_etf_discovery_browser
 uv run python tools/run_diagnostics.py --suite native-startup --directory dist/local-candidate --output /tmp/native-diagnostic
 ```
 
-Use a new output directory per run. Repetitions are explicit (1–10) and stop on
-the first failure; they never turn a failure into passing acceptance. CPU rate 4
+Use a new output directory per run. Request 1–10 repetitions. A failed attempt
+ends the run after its selected checks finish according to the chosen mode. CPU rate 4
 is Chromium CPU throttling, not a simulation of Windows or disk/network load.
 Inspect `diagnostic.json`, per-attempt logs/JUnit, traces, screenshots and lifecycle
 events before changing synchronization. Native evidence includes process logs and
