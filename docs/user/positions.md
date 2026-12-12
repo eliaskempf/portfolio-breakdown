@@ -82,7 +82,7 @@ currency. **Other price sources** lets you pick a
 different listing. The same choice is available in **Bulk add purchases**.
 If your statement’s investment is missing from the results, choose **No match? Enter investment details**.
 Enter its name and, if known, its price ticker. You can save the holding without a ticker
-and enter a manual unit price, currency, date and quantity unit under **More details**.
+and enter a manual unit price, currency, date and quantity unit under **Manual pricing**.
 **Change investment** reopens
 search while retaining your quantity, cost and allocation draft. Select an existing
 instrument when recording it in another account so its identity is reused.
@@ -90,7 +90,7 @@ The name and price ticker appear together in one row. You can edit the name;
 a searched ticker is read-only. Use **Change investment** for another listing.
 Saved holdings use **Connect live prices** to review listing changes.
 Optional ISIN metadata is retained under
-**More details**; provider omissions do not prevent ticker-based pricing.
+**Identifiers & classifications**; provider omissions do not prevent ticker-based pricing.
 Names alone do not identify the same security.
 
 Select a row for details; use its pencil to edit. A rename applies to all account
@@ -99,8 +99,7 @@ account/portfolio distinctions when the same instrument is held more than once.
 Enter quantity explicitly; zero keeps a planned position. Decimal points or
 commas are accepted without thousands separators. Average and total buy-in are
 visible together, followed by category and its target side by side. **Account / broker**
-appears in the main form when adding another holding of an existing listed instrument.
-For other listed positions it is under **More details**, alongside manual pricing.
+appears beside the instrument identity. **Manual pricing** groups the quantity unit, price, currency and date.
 Physical assets using manual valuation keep their current price visible.
 
 **Holding as of** dates the current total, not its original purchases. Later
@@ -162,7 +161,7 @@ confirmation dates are distinct from purchase dates and market-price timestamps.
 
 ## Calculate a new holding from purchases
 
-In **Add position → Existing holding → More details**, enable **Calculate from
+In **Add position → Existing holding**, enable **Calculate from
 purchases**. Enter one row per purchase with quantity, unit price, optional date and optional fees.
 An optional FX rate records reporting-currency units per buy-in currency unit;
 otherwise dated purchases use historical conversion when available. Missing

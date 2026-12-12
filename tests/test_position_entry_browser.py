@@ -214,7 +214,6 @@ def test_purchase_table_paste_and_draft_resume(ux_page):
     page, directory = ux_page
     dialog = add_manually(page)
     enter(dialog, 'Instrument name', 'Invented purchase rows')
-    dialog.get_by_text('More details', exact=True).click()
     dialog.get_by_text('Calculate from purchases', exact=True).click()
     canvas = dialog.get_by_test_id('stDataFrame').locator('canvas').first
     canvas.scroll_into_view_if_needed()
@@ -305,7 +304,7 @@ def test_search_selection_and_settings_help(ux_page):
     page.get_by_role('button', name='Resume unsaved edit', exact=True).click()
     playwright.expect(name).to_have_value('Invented display name')
     playwright.expect(ticker).to_have_value('SMH.L')
-    dialog.get_by_text('More details', exact=True).click()
+    dialog.get_by_text('Identifiers & classifications', exact=True).click()
     isin = dialog.get_by_role('textbox', name='ISIN (optional)', exact=True)
     playwright.expect(isin).to_have_value('IE00BMC38736')
     playwright.expect(isin).to_be_disabled()

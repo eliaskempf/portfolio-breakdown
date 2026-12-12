@@ -3298,10 +3298,10 @@ msgstr "Schwellenwert eingeben, um eine Regel zu erstellen"
 
 msgid ""
 "Enter a ticker to look up online prices. For a manual value, enter the quantity unit, unit price,"
-" currency and date under More details."
+" currency and date under Manual pricing."
 msgstr ""
 "Geben Sie einen Ticker ein, um Kurse online abzurufen. Für einen manuellen Wert geben Sie "
-"unter „Weitere Details“ Mengeneinheit, Stückpreis, Währung und Datum ein."
+"unter „Manuelle Bewertung“ Mengeneinheit, Stückpreis, Währung und Datum ein."
 
 msgid "Enter a total reserve, one baseline amount and at least one candidate target or loss buffer."
 msgstr ""
@@ -5525,6 +5525,9 @@ msgstr "Überwachungsansicht"
 
 msgid "More actions"
 msgstr "Weitere Aktionen"
+
+msgid "Identifiers & classifications"
+msgstr "Kennungen und Klassifizierungen"
 
 msgid "More details"
 msgstr "Weitere Details"
