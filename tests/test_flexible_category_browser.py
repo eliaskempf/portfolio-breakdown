@@ -107,18 +107,12 @@ def choose(page, label, option):
 
 
 def flatten_checked(page):
-    page.get_by_role('button',name='Table options',exact=True).click()
-    checked = page.get_by_role('checkbox',name='Flatten groups',exact=True).is_checked()
-    page.keyboard.press('Escape')
-    return checked
+    return page.get_by_role('checkbox', name='Flatten groups', exact=True).is_checked()
 
 
 def flatten_groups(page, enabled=True):
-    page.get_by_role('button',name='Table options',exact=True).click()
-    checkbox = page.get_by_role('checkbox',name='Flatten groups',exact=True)
-    if checkbox.is_checked() != enabled:
-        page.streamlit_reruns.click(page,page.get_by_text('Flatten groups',exact=True))
-    page.keyboard.press('Escape')
+    if flatten_checked(page) != enabled:
+        page.streamlit_reruns.click(page, page.get_by_text('Flatten groups', exact=True))
     settle(page)
 
 
