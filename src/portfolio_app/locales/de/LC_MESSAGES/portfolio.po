@@ -7540,6 +7540,24 @@ msgstr ""
 msgid "Risk"
 msgstr "Risiko"
 
+msgid "Risk settings"
+msgstr "Risikoeinstellungen"
+
+msgid "No benchmark selected"
+msgstr "Keine Benchmark gewählt"
+
+msgid "{label} · {reporting_currency} · 1 year"
+msgstr "{label} · {reporting_currency} · 1 Jahr"
+
+msgid "Enter a benchmark ticker in Risk settings. Use {ticker} for MSCI ACWI Net Return."
+msgstr "Geben Sie unter Risikoeinstellungen ein Benchmark-Symbol ein. Für den MSCI ACWI Net Return verwenden Sie {ticker}."
+
+msgid "Choose columns, benchmark and history window."
+msgstr "Spalten, Benchmark und Zeitraum wählen."
+
+msgid "Choose visible columns."
+msgstr "Sichtbare Spalten wählen."
+
 msgid "Risk columns"
 msgstr "Risikokennzahlen"
 

@@ -14,7 +14,7 @@ from portfolio_app.interface.shared.detail_panels import render_detail_panel, re
 from portfolio_app.analytics.analytics import snapshot_analytics
 from portfolio_app.interface.views.analytics.risk_updates import mounted_risk_current, view_risk
 from portfolio_app.interface.views.analytics.metric_updates import view_metrics
-from portfolio_app.interface.views.analytics.analytics_ui import BENCHMARK_REQUIRED, benchmark_name, context_key, data_quality_caption, display_value, fundamentals_refresh_reason, render_sources, risk_settings
+from portfolio_app.interface.views.analytics.analytics_ui import benchmark_required, benchmark_name, context_key, data_quality_caption, display_value, fundamentals_refresh_reason, render_sources, risk_settings
 from portfolio_app.interface.shared.charts import correlation_chart
 from portfolio_app.exposure.company_analysis import load_company_analysis
 from portfolio_app.interface.shared.display_names import instrument_name
@@ -33,7 +33,7 @@ def render_portfolio_analytics(valued, data_dir, funds, *, demo=False, scope='Po
         with st.container(key='tour_risk_controls'):
             heading, action, options = st.columns([4, 1, 1], vertical_alignment='center')
             heading.markdown(tr('**Historical risk**'))
-            with options, st.popover(tr('Options'), help=tr('Choose the accounts, benchmark and time window for this analysis.'), icon=':material/tune:', width='stretch'):
+            with options, st.popover(tr('Risk settings'), help=tr('Choose the accounts, benchmark and time window for this analysis.'), icon=':material/tune:', width='stretch'):
                 accounts = sorted(valued.account.unique())
                 future_account = '__future_overlay__'
                 while future_account in accounts:
@@ -74,7 +74,7 @@ def render_portfolio_analytics(valued, data_dir, funds, *, demo=False, scope='Po
             render_risk_dashboard(risk, status, selected, future=risk_future, scoped=scope_active,
                 current_view=(lambda: current_view() and mounted_risk_current(risk)) if current_view else None)
         else:
-            st.caption(tr('Calculate to view risk and holdings correlations.') if benchmark else BENCHMARK_REQUIRED)
+            st.caption(tr('Calculate to view risk and holdings correlations.') if benchmark else benchmark_required())
         with benchmark_slot:
             render_benchmark(benchmark_symbol, years)
     if selected.empty:
@@ -160,8 +160,9 @@ def render_company_exposure(load_details, allocation):
 
 
 def render_benchmark(symbol, years):
-    label = benchmark_name(symbol) or 'Choose a benchmark in Options'
-    with st.popover(format_message('{label} · {reporting_currency} · {years} years',
+    label = benchmark_name(symbol) or tr('No benchmark selected')
+    period_title = '{label} · {reporting_currency} · 1 year' if years == 1 else '{label} · {reporting_currency} · {years} years'
+    with st.popover(format_message(period_title,
         label=label, reporting_currency=reporting_currency(), years=years), help=tr('Benchmark and return methodology')):
         st.markdown(f'**{label}**')
         if symbol.startswith('MSCI:892400:NETR'):

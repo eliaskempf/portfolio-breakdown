@@ -502,10 +502,10 @@ development requirements. These notes contain no working portfolio data.
 
 - Navigation follows the UI refactor: Overview, Exposure, Positions, Rebalance.
 - Overview → Analytics shares the existing category selection, including its
-  descendants. Accounts can be narrowed in Options. Exposure filters and position
+  descendants. Accounts can be narrowed in Risk settings. Exposure filters and position
   search do not change this scope.
 - Historical risk comes first. Calculate risk loads the estimates; subsequent
-  refreshes are explicit. Benchmark and history window are in Options.
+  refreshes are explicit. Benchmark and history window are in Risk settings.
 - Risk shows beta, annualized volatility, benchmark correlation, per-holding
   beta and volatility contributions, and data coverage. The expandable correlation
   matrix uses display names without appended identifiers, a purple–teal diverging
@@ -514,7 +514,7 @@ development requirements. These notes contain no working portfolio data.
   nonpositive ratios. Fund fees and cash distribution yields do include eligible
   ETFs. Concentration and underlying company exposure are separate views of risk.
 - Positions has Holdings, Valuation, Yield & fund fees, and Risk views. Optional
-  columns and settings live in Options. Selecting a row opens its existing
+  columns are under Columns or, in the Risk view, Risk settings. Selecting a row opens its existing
   details dialog; Key metrics contains fundamentals, definitions, provenance,
   and a private fund-fee editor. Holdings does not request analytics data.
 - Preserve the refactor's shared table interactions, short names, search, sort,

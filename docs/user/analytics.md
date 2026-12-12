@@ -3,7 +3,7 @@
 Overview Analytics follows the selected strategic category and optional account
 filter. Position search and Exposure filters do not change that scope. Positions
 also offers Valuation, Yield & fund fees and Risk views, with definitions and sources
-under Key metrics. Choose **Options → Visible metrics** to save each view’s columns
+under Key metrics. Choose **Visible metrics** under **Columns** (or **Risk settings** in Risk) to save each view’s columns
 for this portfolio. Blank metrics mean unavailable, not zero.
 For an individual trade's recorded charges, open the holding and choose **Transactions**.
 
@@ -13,7 +13,7 @@ Choose **Calculate risk**. The default is three years against **MSCI ACWI Net
 Return**, using direct index levels in the portfolio reporting currency. Net
 return reinvests dividends after index-assumed withholding tax, without ETF fees
 or personal taxes. Currency translation does not hedge currency risk.
-Options offers the benchmark and one-, three- or five-year windows.
+**Risk settings** offers the benchmark and one-, three- or five-year windows.
 
 Usable cached index history takes priority over switching sources. If direct
 index history is unavailable or has fewer than 52 weekly returns, the calculation
