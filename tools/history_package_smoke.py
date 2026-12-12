@@ -155,9 +155,8 @@ def smoke(command, evidence=None):
                             child.wait(timeout=10)
 
         def open_overview(url):
-            with page.expect_websocket(predicate=lambda socket: '/_stcore/stream' in socket.url):
-                page.goto(url)
-            runs.wait()
+            page.goto(url)
+            page.locator('[data-portfolio-view-ready="true"]').first.wait_for(state='attached')
             settle_app(page)
             expect(page.get_by_role('tab', name='Overview', exact=True)).to_have_attribute('aria-selected', 'true')
 
