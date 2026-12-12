@@ -1,5 +1,6 @@
 """CSV balance review with synthetic holdings."""
 import re
+from browser_support import select_tab
 from portfolio_app.ledger.account_journal import load_journal
 from portfolio_app.ledger.security_history import replay_securities
 from test_import_browser import import_page
@@ -32,6 +33,9 @@ def test_partial_import_leaves_other_holdings_available_on_reupload(import_page)
     aur = table.get_by_role('row').filter(has_text='AUR')
     brn = table.get_by_role('row').filter(has_text='BRN')
     brn.get_by_role('checkbox').uncheck(); settle(page)
+    select_tab(page, 'Overview')
+    select_tab(page, 'Positions')
+    playwright.expect(brn.get_by_role('checkbox')).not_to_be_checked()
     playwright.expect(brn.locator('td.number')).to_have_text(['—'] * 6)
     playwright.expect(apply).to_be_enabled()
     aur.get_by_role('checkbox').uncheck(); settle(page)
@@ -115,6 +119,11 @@ def test_choose_transactions_defers_linked_entries_and_allows_later_import(impor
     page.get_by_test_id('stCheckbox').filter(has_text='2024-01-02').locator('label').click(); settle(page)
     table = page.get_by_role('table', name='Before import → After import')
     playwright.expect(table.locator('td.number').nth(1)).to_have_text('4')
+    page.get_by_role('button', name='Back to import', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
+    playwright.expect(table.locator('td.number').nth(1)).to_have_text('4')
+    chooser.click()
+    playwright.expect(group).not_to_be_checked()
     chooser.click(); settle(page)
     chooser.click()
     playwright.expect(group).not_to_be_checked()

@@ -278,9 +278,13 @@ def render_transaction_import(directory, *, demo=False):
                 save_decisions()
         elif actions.button(tr('Review against portfolio'), type='primary',
                           disabled=bool(blockers), key='import_tx_review_start'):
-            st.session_state['import_tx_review'] = dict(rows=rows, mapping=mapping, additions=additions,
+            review = dict(rows=rows, mapping=mapping, additions=additions,
                 listing_changes=listing_changes, options=options, token=token, baseline=baseline,
                 needs_start=needs_start, zero=zero)
+            previous = st.session_state.pop('import_tx_parked_review', None)
+            if previous and all(previous[field] == value for field, value in review.items()):
+                review = previous
+            st.session_state['import_tx_review'] = review
             st.rerun()
         if not reconsider_ids and actions.button(tr('Save upload for later'),
                 help=tr('Save the entire upload. Holdings change only when you apply an import.'), disabled=bool(pending), key='import_tx_save_evidence'):
@@ -306,7 +310,8 @@ def render_transaction_import(directory, *, demo=False):
 
 
 def _return_to_import():
-    st.session_state.pop('import_tx_review', None)
+    if draft := st.session_state.pop('import_tx_review', None):
+        st.session_state['import_tx_parked_review'] = draft
 
 
 def _review_import(directory, draft):
@@ -323,7 +328,7 @@ def _review_import(directory, draft):
         st.warning(tr('Portfolio changed. Reload this review before applying.'))
         def reload():
             st.session_state.pop('import_tx_baseline_'+draft['token'], None)
-            _return_to_import()
+            st.session_state.pop('import_tx_review', None)
         st.button(tr('Reload transaction review'), on_click=reload)
         return
     st.subheader(tr('Review against portfolio'))
@@ -336,7 +341,7 @@ def _review_import(directory, draft):
     table_container = st.container()
     balances = st.container()
     available = draft.get('holding_comparisons', ())
-    skipped = set(st.session_state.get(table_key, {}).get('skipped', ())) & {c['position_id'] for c in available}
+    skipped = set(draft.get('skipped_holdings', ())) & {c['position_id'] for c in available}
     requirements = draft.get('receipt_holdings', {})
     holding_deferred = {identity for identity, positions in requirements.items() if not positions.isdisjoint(skipped)} if skipped else set()
     from portfolio_app.interface.views.ingestion.transaction_review_ui import choose_transactions
@@ -397,9 +402,12 @@ def _review_import(directory, draft):
     available = draft.get('holding_comparisons', result.comparisons if result else ())
     if available:
         from portfolio_app.interface.views.history.purchase_review_table import purchase_balances
+        def remember_holdings():
+            draft['skipped_holdings'] = st.session_state[table_key]['skipped']
+
         with table_container:
             purchase_balances(available, result, set(snapshot.holdings.position_id), skipped, table_key,
-                              selectable='holding_comparisons' in draft)
+                              selectable='holding_comparisons' in draft, on_change=remember_holdings)
             if deferred and result and result.applied:
                 st.caption(format_message('Transactions to import: {count}', count=result.applied))
             pending = set(draft['options']['selected_ids']) - active

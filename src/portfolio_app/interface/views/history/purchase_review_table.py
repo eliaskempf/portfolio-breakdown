@@ -70,7 +70,7 @@ def _quantities(item):
     return rounded
 
 
-def purchase_balances(available, preview, known_positions, skipped, key, *, selectable=True):
+def purchase_balances(available, preview, known_positions, skipped, key, *, selectable, on_change):
     from portfolio_app.ingestion.transaction_csv import digest
     multiple = selectable and len(available) > 1
     changes = {item['position_id']: item for item in preview.comparisons} if preview else {}
@@ -123,4 +123,4 @@ def purchase_balances(available, preview, known_positions, skipped, key, *, sele
              f'<tr>{subheads}</tr></thead><tbody>{"".join(rows)}</tbody></table><output class="note" aria-live="polite"></output></div>')
     component = st.components.v2.component('purchase_review_table', html='<div class="scroll"></div>', css=CSS, js=JS)
     component(key=key, data={'table': table, 'revision': digest([table, sorted(skipped)]), 'skipped': sorted(skipped)},
-              default={'skipped': []}, on_skipped_change=lambda: None)
+              default={'skipped': sorted(skipped)}, on_skipped_change=on_change)

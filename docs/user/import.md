@@ -189,7 +189,9 @@ checked. Clear **Include** to defer its transactions, then choose **Apply import
 The After columns reflect that selection. A swap, transfer, asset fee or linked
 source group is deferred in full if any holding it affects is unchecked.
 Open **Choose transactions** to defer individual entries. Linked source rows share
-one checkbox. Reupload the original file to import deferred activity later.
+one checkbox. You can switch tabs or go back to the same mapping and return
+to the review with your selections intact. Reupload the original file to import
+deferred activity later.
 Select an underlined cost figure to see the date of an estimated transaction.
 Missing prices or amounts still limit their dependent metrics. Application replaces the managed balance; it does not add the same
 trades to the existing snapshot again.
