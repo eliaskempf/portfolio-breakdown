@@ -592,7 +592,9 @@ def test_pdf_preview_shows_all_statements_before_save(transaction_page):
     dialog.get_by_text('Show ready statements (2)', exact=True).click(); settle(page)
     assert dialog.get_by_text('All selected statements are ready.', exact=True).count() == 1
     before = load_journal(root)[0]
-    save.click(); settle(page)
+    save.click()
+    settle(page)
+    expect(dialog.get_by_role('button', name='Apply history', exact=True)).to_be_visible()
     saved = load_journal(root)[0].securities[0]
     assert len(saved.records) == len(before.securities[0].records)+2
     assert all(e.charges_known for e in saved.records[-2:])

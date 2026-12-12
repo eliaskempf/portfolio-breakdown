@@ -4,6 +4,7 @@ name: Source validation
   workflow_dispatch: {}
 permissions:
   contents: read
+  actions: read
 jobs:
   validate:
     name: source-${{ matrix.platform }}
@@ -47,6 +48,21 @@ jobs:
         uv run python tools/package_smoke.py "$installed" --installation wheel --evidence "$RUNNER_TEMP/wheel-smoke"
     - name: Source application smoke before freezing
       run: uv run python tools/package_smoke.py --evidence "$RUNNER_TEMP/source-smoke"
+    - name: Read prior browser timings for this platform
+      continue-on-error: true
+      timeout-minutes: 1
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        PLATFORM: ${{ matrix.platform }}
+      run: |
+        prior=$(gh run list --workflow ci.yml --branch "$DEFAULT_BRANCH" --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+        if [[ "$prior" =~ ^[0-9]+$ ]]; then
+          history="$RUNNER_TEMP/previous-source"
+          gh run download "$prior" --name "source-evidence-$PLATFORM" --dir "$history"
+          echo "PORTFOLIO_BROWSER_HISTORY=$history" >> "$GITHUB_ENV"
+          echo "Using source run $prior for $PLATFORM browser timing estimates"
+        fi
     - name: Tests (including required browser suites)
       env:
         PORTFOLIO_REQUIRE_BROWSER: '1'

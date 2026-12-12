@@ -71,6 +71,48 @@ display prerequisites in [desktop development](desktop-experiment.md). Mac build
 require Python 3.13. Keep local packages private until their contents and builder
 metadata have been reviewed; do not substitute them for accepted hosted bytes.
 
+## Test a repair before pushing
+
+Choose cases by the user workflows a change affects. When localizing a control,
+exercise its action in the changed language and check the resulting state or
+export. When a setting has distinct entry points, exercise each route that
+updates the running app differently. For language selection, change it during
+Welcome and later through Preferences in an existing synthetic workspace.
+Verify that the regional-format selector reflects the change in both flows.
+For dialog or tab changes, cover dismissal and the next action on the
+parent page, such as opening an account or returning to planning. Run the
+selected cases through to completion so all related failures are visible before
+the next push.
+
+Save one pytest selector per line in a file outside the checkout. With Chromium
+installed, pass that file to pytest from the checkout root.
+
+```sh
+PORTFOLIO_REQUIRE_BROWSER=1 uv run --locked --group browser python -m pytest -v --tb=short @/path/to/selected-tests.txt
+```
+
+For a hosted PR or release repair, select the affected tests in **Focused
+release diagnostics**, choose the tests suite and enable `live_failures`.
+Each failed assertion appears in the job log as it happens. The remaining
+selected tests run and the attempt retains its failure status and JUnit results.
+The local diagnostic command accepts the same option as `--live-failures`.
+
+For dialog or tab changes, also run the responsiveness group defined in
+`tools/run_candidate_tests.py` on its own. Concurrent tests can distort its
+latency measurements. On a threshold failure, inspect the trace to identify
+which action consumed the time before changing a wait or its limit.
+
+If timing matters, exercise the same event order on the affected revision and
+the repair. Check the outcome of the action. For a save or export, inspect the
+stored value or downloaded bytes. After dismissing a dialog, try the next
+action on its parent page. Keep run-specific evidence in the external notes.
+
+Push the coherent repair for the normal full Linux and Windows PR checks. If
+the change affects packaging, launch or native behavior, exercise the relevant
+packaged check during repair. After integration, run the affected groups on the
+combined source. Use the complete source run at the frozen commit and the
+exact-artifact acceptance procedure below for release approval.
+
 ## Merge and freeze
 
 After local readiness review and merge approval, integrate the release branch
@@ -109,7 +151,12 @@ native lifecycle behavior with the window extra. Mac retains its full unit suite
 on Python 3.13 as well as native checks. Linux source validation has a 55-minute
 ceiling and Windows has a 60-minute ceiling. Each platform uses one runner.
 It runs two unit workers, then the responsiveness suite alone, then two workers
-for the remaining browser tests. Packaging and acceptance have separate bounded
+for the remaining browser tests. For this last phase, Linux and Windows each use
+file durations from their own JUnit results in the most recent successful default-branch
+CI push. New files use their collected case counts times the median case duration.
+When history is unavailable, the runner balances by collected case counts.
+The current collection and execution receipts still determine completeness.
+Packaging and acceptance have separate bounded
 jobs. These ceilings are not expected durations or a
 billing cap. Separate acceptance runners add setup/download overhead on a fully
 successful run, but a failed check no longer repeats source validation or packaging.
@@ -146,8 +193,8 @@ uv run python tools/run_diagnostics.py --nodeid tests/test_etf_discovery_browser
 uv run python tools/run_diagnostics.py --suite native-startup --directory dist/local-candidate --output /tmp/native-diagnostic
 ```
 
-Use a new output directory per run. Repetitions are explicit (1–10) and stop on
-the first failure; they never turn a failure into passing acceptance. CPU rate 4
+Use a new output directory per run. Request 1–10 repetitions. A failed attempt
+ends the run after its selected checks finish according to the chosen mode. CPU rate 4
 is Chromium CPU throttling, not a simulation of Windows or disk/network load.
 Inspect `diagnostic.json`, per-attempt logs/JUnit, traces, screenshots and lifecycle
 events before changing synchronization. Native evidence includes process logs and
