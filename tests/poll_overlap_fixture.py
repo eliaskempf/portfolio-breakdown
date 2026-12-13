@@ -106,7 +106,7 @@ def overlap_dialog_dismissal_with_tab(root, tab):
 
 
 def overlap_demo_choice_with_poll(root):
-    """Hold the welcome dialog's full rerun until a real timer snapshot is queued."""
+    """Keep a personal-workspace poll pending before and during the demo choice."""
     from threading import Event
 
     import streamlit as st
@@ -122,6 +122,10 @@ def overlap_demo_choice_with_poll(root):
     request = ScriptRequests.request_rerun
 
     def receive_with_poll(session, client_state):
+        if (client_state and client_state.is_auto_rerun and not entered.is_set()
+                and (root / 'hold-welcome-poll').exists()):
+            (root / 'held-welcome-poll').touch()
+            return
         result = receive(session, client_state)
         if entered.is_set() and client_state and client_state.is_auto_rerun:
             timer_received.set()

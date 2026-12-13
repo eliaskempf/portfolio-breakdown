@@ -1,5 +1,16 @@
 # Release and upgrade notes {#releases}
 
+## Review imports by holding in 0.4.1 {#version-041}
+
+- After mapping a transaction CSV, choose **Review against portfolio**. One table shows how each holding's quantity, remaining purchase cost and average buy-in would change. Rewards count toward the quantity. Average buy-in covers only purchased units. [Review a transaction CSV](import.md#transactions).
+- All affected holdings start selected. Clear a holding or open **Choose transactions** to defer individual entries. Linked transactions stay together, and the projected balances update before you choose **Apply import**. You can return to the mapping without losing your selection. To import deferred entries later, upload the original file again.
+- When reviewing a holding's transaction history, the comparison appears first. Adding a starting balance returns you to that comparison with your transaction selection intact. When replacing balances from a snapshot, choose **Save replacement balances** beside the differences you reviewed. [Transaction history](positions.md#transaction-history) · [Replacement balances](positions.md#balances).
+- In Allocation, **Flatten groups** sits beside the table, and the summary cards stay in place when you open a category or go back. When you edit a moving-average rule, **Save changes** appears with the final settings above the chart.
+
+### Upgrade from 0.4.0 {#upgrade-041}
+
+Save open edits and [back up your workspace](storage.md#backup). On a Windows Setup installation, choose **App menu → Help → Check for updates**. For portable, Ubuntu and macOS installations, follow the [platform update steps](install.md#update). Reopen your existing workspace after updating.
+
 ## German interface and regional formats in 0.4.0 {#version-040}
 
 Choose **Deutsch** in the welcome dialog or under **App menu → Preferences → Language**. English is the default. The [getting started guide](getting-started.md#language-and-regional-formats) explains how to keep your current number and date formats or switch to German formats. The app remembers both choices across restarts. Offline help opens in the selected language.
