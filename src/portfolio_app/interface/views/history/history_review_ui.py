@@ -21,7 +21,6 @@ class ReviewPreview:
     editable: frozenset = frozenset()
     known_positions: frozenset = frozenset()
     checkpoints: tuple = ()
-    warnings: tuple = ()
     starting_note: str = ''
     excluded: int = 0
     applied: int = 0
@@ -166,17 +165,20 @@ def _cash_balances(preview):
 
 
 def render_history_review(build_preview, *, key, apply, keep, removal=False, keep_label='Keep portfolio unchanged',
-                          decisions_pending=False, skipped_holdings=None, deferred_transactions=(), balances=None, footer=None):
+                          decisions_pending=False, csv_exclusions=None, deferred_transactions=(), balances=None, footer=None):
     """Build from unchanged evidence, then recompute exclusions before final acceptance."""
     if balances is None:
         balances = st.container()
     if footer is None:
         footer = st
     try:
-        preview = build_preview(set())
-        excluded = _similar_transactions(preview, key)
+        excluded = set(csv_exclusions or ())
+        preview = build_preview(excluded)
+        if csv_exclusions is None:
+            excluded = _similar_transactions(preview, key)
+            if excluded:
+                preview = build_preview(excluded)
         if excluded:
-            preview = build_preview(excluded)
             st.caption(format_message('{excluded_count} excluded', excluded_count=len(excluded)))
     except (DataError, ValueError) as exc:
         from portfolio_app.ledger.history_order import OrderReviewRequired
@@ -188,20 +190,20 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, kee
         footer.button(keep_label, key=key+'keep', on_click=keep)
         return None
     # A click from a previous selection must not submit a different reconstruction.
-    selection = digest([sorted(excluded), st.session_state.get(key+'order', {}), sorted(skipped_holdings or ()), sorted(deferred_transactions)])[:16]
+    selection = digest([sorted(excluded), st.session_state.get(key+'order', {}), sorted(deferred_transactions)])[:16]
     if not preview.comparisons:
         balances.caption(tr('No new transactions selected'))
         with footer.container(horizontal=True, key=key+'actions'):
             if preview.excluded:
                 if st.button(tr('Save exclusions'), key=key+'exclude_'+selection, type='primary'):
                     apply(excluded)
-            elif (skipped_holdings or deferred_transactions) and not decisions_pending:
+            elif deferred_transactions and not decisions_pending:
                 st.button(tr('Apply import'), key=key+'empty_'+selection, disabled=True)
             elif decisions_pending and st.button(tr('Save decisions'), key=key+'decisions_'+selection, type='primary'):
                 apply(excluded)
             st.button(keep_label, key=key+'keep', on_click=keep)
         return preview
-    purchase_review = skipped_holdings is not None
+    purchase_review = csv_exclusions is not None
     multiple = len(preview.comparisons) > 1 and not removal and not purchase_review
     review_step, choices = '', {}
     if multiple:
@@ -228,10 +230,6 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, kee
         table.insert(0, 'Position', table.position_id.map(names))
         st.dataframe(table.drop(columns=['position_id']), hide_index=True, width='stretch')
         checkpoints = review_control(st.checkbox, 'Accept the displayed replacement balances', key=key+'checkpoints'+(selection if purchase_review else ''))
-    if preview.warnings:
-        with st.expander(tr('Transaction details')):
-            for warning in preview.warnings:
-                st.caption(warning)
     blocked = not checkpoints or any(c['after'] is None for c in preview.cash)
     if blocked:
         st.caption(tr('Confirm replacement balances') if not checkpoints else tr('Cash amounts missing'))
@@ -270,7 +268,7 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, kee
             if st.button(tr('Remove transactions'), key=key+'save_'+selection, disabled=blocked):
                 apply(excluded)
         else:
-            apply_label = tr('Apply import') if purchase_review and (skipped_holdings or len(preview.comparisons) > 1) else tr('Apply history')
+            apply_label = tr('Apply import') if purchase_review and (deferred_transactions or len(preview.comparisons) > 1) else tr('Apply history')
             if st.button(apply_label, key=key+'save_'+selection, disabled=blocked, type='primary',
                          help=tr('Apply the displayed balances and retain selected similar entries.')) and not blocked:
                 apply(excluded)

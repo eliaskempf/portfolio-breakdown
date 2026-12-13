@@ -1,4 +1,4 @@
-"""CSV holding comparisons and selection of holdings to import."""
+"""Read-only projected holding balances for CSV import."""
 from decimal import Decimal
 from html import escape
 
@@ -17,27 +17,19 @@ th{position:static}
 tbody th{background:transparent;text-align:left}
 thead th,tbody th,td{padding:8px 14px}
 thead .group{text-align:center}
-.group,.before,.inclusion{border-left:1px solid color-mix(in srgb,currentColor 16%,transparent)}
+.group,.before{border-left:1px solid color-mix(in srgb,currentColor 16%,transparent)}
 thead .number{font-weight:500;font-size:.88em}
-.inclusion{text-align:center;width:1%}
-.inclusion label{display:inline-grid;place-items:center;min-height:28px;min-width:40px;cursor:pointer}
-.inclusion input{appearance:auto;width:17px;height:17px;margin:0;padding:0;accent-color:var(--st-primary-color)}
 tbody tr:last-child th{border-bottom:0}
 .cost-note{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:help;
   text-decoration:underline dotted;text-underline-offset:.2em}
 .note:not(:empty){display:block;padding:.4rem .8rem;font-size:.88em}
 """
 JS = """
-export default function({parentElement, data, setStateValue}) {
+export default function({parentElement, data}) {
   const root = parentElement.querySelector('.scroll');
   if (root.dataset.revision === data.revision) return;
-  const focused = root.getRootNode().activeElement?.value;
   root.dataset.revision = data.revision;
   root.innerHTML = data.table;
-  root.querySelectorAll('input').forEach(input => {
-    input.checked = !data.skipped.includes(input.value);
-    if (input.value === focused) input.focus({preventScroll:true});
-  });
   root.onclick = event => {
     const button = event.target.closest('.cost-note');
     if (button) {
@@ -45,10 +37,7 @@ export default function({parentElement, data, setStateValue}) {
       note.textContent = note.textContent === button.title ? '' : button.title;
     }
   };
-  root.onchange = () => {
-    const skipped = Array.from(root.querySelectorAll('input:not(:checked)'), input => input.value);
-    setStateValue('skipped', skipped);
-  };
+
 }
 """
 
@@ -70,9 +59,8 @@ def _quantities(item):
     return rounded
 
 
-def purchase_balances(available, preview, known_positions, skipped, key, *, selectable, on_change):
+def purchase_balances(available, preview, known_positions, key):
     from portfolio_app.ingestion.transaction_csv import digest
-    multiple = selectable and len(available) > 1
     changes = {item['position_id']: item for item in preview.comparisons} if preview else {}
     metrics = [
         (tr('Quantity'), tr('All units held, including rewards.')),
@@ -83,7 +71,6 @@ def purchase_balances(available, preview, known_positions, skipped, key, *, sele
                        for label, tip in metrics)
     subheads = (f'<th class="number before" scope="col">{escape(tr("Before"))}</th>'
                 f'<th class="number" scope="col">{escape(tr("After"))}</th>') * len(metrics)
-    inclusion = f'<th class="inclusion" scope="col" rowspan="2">{escape(tr("Include"))}</th>' if multiple else ''
     rows = []
     for baseline in available:
         position = baseline['position_id']
@@ -113,14 +100,9 @@ def purchase_balances(available, preview, known_positions, skipped, key, *, sele
                     content = f'<button type="button" class="cost-note" title="{escape(detail)}">{content}</button>'
                 cells.append(f'<td class="number {side}" title="{escape(exact) if shown else ""}">{content}</td>')
         name = holding_label(item)
-        if multiple:
-            label = format_message('Include {name}', name=name)
-            cells.append(f'<td class="inclusion"><label><input type="checkbox" aria-label="{escape(label)}" '
-                         f'value="{escape(item["position_id"])}" /></label></td>')
         rows.append(f'<tr><th scope="row">{escape(name)}</th>{"".join(cells)}</tr>')
     table = (f'<div><table aria-label="{escape(tr("Before import → After import"))}"><thead>'
-             f'<tr><th scope="col" rowspan="2">{escape(tr("Holding"))}</th>{headings}{inclusion}</tr>'
+             f'<tr><th scope="col" rowspan="2">{escape(tr("Holding"))}</th>{headings}</tr>'
              f'<tr>{subheads}</tr></thead><tbody>{"".join(rows)}</tbody></table><output class="note" aria-live="polite"></output></div>')
     component = st.components.v2.component('purchase_review_table', html='<div class="scroll"></div>', css=CSS, js=JS)
-    component(key=key, data={'table': table, 'revision': digest([table, sorted(skipped)]), 'skipped': sorted(skipped)},
-              default={'skipped': sorted(skipped)}, on_skipped_change=on_change)
+    component(key=key, data={'table': table, 'revision': digest(table)})

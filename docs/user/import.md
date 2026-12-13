@@ -90,9 +90,7 @@ categories and targets; new position targets remain undecided. Category choices
 survive **Back to import**. If categories or targets change during review, reload
 and review again; an unavailable category must be changed explicitly before
 application. Create categories in **Rebalance → Targets** when needed.
-**Show transactions for** filters the review
-table by asset, including received exchange legs and asset fees. It does not
-exclude transactions from the import.
+The upload table previews the source amounts. Make inclusion choices on **Review against portfolio**.
 
 Before upload, there is no review to cancel. After upload, **Discard** clears
 the file and unsaved choices and returns to the uploader. Changing tabs retains
@@ -173,30 +171,18 @@ Ordinary `inventory_in` leaves the purchase origin unknown.
 
 The final apply action accepts the displayed reconstruction; a matching balance
 does not itself prove completeness because missing movements can cancel out.
-Similar transactions are shown once as a group, with all entries retained by
-default. Open the group to exclude pending entries; balances recompute from that
-selection. The final apply action accepts the selection, without separate pairwise
-acknowledgments. Excluded source evidence remains saved. The group shows whether
-all entries reconcile to an existing holding; a new holding's zero placeholder is
-never presented as an independently recorded ending balance.
+The checklist identifies similar entries and includes them by default. Compare their CSV rows. When two entries represent the same trade, clear **Include** on the extra row, then choose **Remember as duplicate**. Applying records that decision for later uploads. For a temporary skip, clear **Include** instead.
 Different recorded execution times distinguish otherwise identical transactions.
 When either entry has only a date, matching economic details still appear in the
 similar-transactions group.
 
 **Apply history** makes the reviewed ledger authoritative for the resulting
-holdings in a single save. For a multi-holding CSV, every affected holding starts
-checked. Clear **Include** to defer its transactions, then choose **Apply import**.
-The After columns reflect that selection. A swap, transfer, asset fee or linked
-source group is deferred in full if any holding it affects is unchecked.
-Open **Choose transactions** to defer individual entries. Linked source rows share
-one checkbox. You can switch tabs or go back to the same mapping and return
-to the review with your selections intact. Reupload the original file to import
-deferred activity later.
+holdings in a single save. The **Transactions to import** checklist controls the After columns. Clear a transaction to defer it. Linked source rows share one checkbox. **Include by holding** changes those same checkboxes in bulk, including any exchange or fee involving the holding. A mixed checkbox means some rows are included. Selecting **CSV row** opens the exact source fields. Estimates appear beside the affected amount. Missing values and their effects are visible during review. You can return to mapping and resume the same selection. Upload the original file again to import deferred rows.
 Select an underlined cost figure to see the date of an estimated transaction.
 Missing prices or amounts still limit their dependent metrics. Application replaces the managed balance; it does not add the same
 trades to the existing snapshot again.
 
-The **CSV reference** in the upload review and saved imports comes from your file.
+The **CSV reference** in the final review and saved imports comes from your file.
 For versioned CSVs it shows the transaction’s supplied `event_id`.
 In **Saved imports**, the Import picker shows the date range and can identify
 a versioned source by its supplied name. Other sources use numbered labels.

@@ -12702,3 +12702,63 @@ msgstr "Quellwert"
 
 msgid "Superseded"
 msgstr "Ersetzt"
+
+msgid "Fee missing. The final gain may change."
+msgstr "Gebühr fehlt. Der endgültige Gewinn kann abweichen."
+
+msgid "Trade amount missing. The gain cannot be calculated in full."
+msgstr "Handelsbetrag fehlt. Der Gewinn lässt sich nur teilweise berechnen."
+
+msgid "Value missing. The gain cannot be calculated in full."
+msgstr "Bewertung fehlt. Der Gewinn lässt sich nur teilweise berechnen."
+
+msgid "Acquisition cost missing. The gain cannot be calculated in full."
+msgstr "Anschaffungskosten fehlen. Der Gewinn lässt sich nur teilweise berechnen."
+
+msgid "Acquisition cost is missing for some units."
+msgstr "Für einen Teil der Einheiten fehlen die Anschaffungskosten."
+
+msgid "Reason for movement unknown"
+msgstr "Grund der Bewegung unbekannt"
+
+msgid "Replaces the balance and remaining cost on this date."
+msgstr "Ersetzt den Bestand und die verbleibenden Anschaffungskosten an diesem Tag."
+
+msgid "The CSV gives a balance date only."
+msgstr "Die CSV nennt nur den Bestandsstichtag."
+
+msgid "{asset} · {period} · Units are counted. The CSV does not say why they moved, so returns spanning the movement may be unavailable."
+msgstr "{asset} · {period} · Die Einheiten zählen zum Bestand. Die CSV nennt keinen Grund für die Bewegung. Für Zeiträume, die sie enthalten, kann die Rendite fehlen."
+
+msgid "Undo duplicate decision"
+msgstr "Duplikatentscheidung zurücknehmen"
+
+msgid "Remember as duplicate"
+msgstr "Als Duplikat merken"
+
+msgid "CSV row {number}"
+msgstr "CSV-Zeile {number}"
+
+msgid "CSV row"
+msgstr "CSV-Zeile"
+
+msgid "Review note"
+msgstr "Hinweis"
+
+msgid "Include by holding"
+msgstr "Nach Position auswählen"
+
+msgid "Transactions to import"
+msgstr "Zu importierende Transaktionen"
+
+msgid "Possible duplicate. Compare CSV rows {rows}."
+msgstr "Mögliches Duplikat. CSV-Zeilen {rows} vergleichen."
+
+msgid "Matches the date and trade details of a saved transaction on {date} ({units} units)."
+msgstr "Datum und Handelsdaten stimmen mit einer gespeicherten Buchung vom {date} überein ({units} Einheiten)."
+
+msgid "Received without payment"
+msgstr "Unentgeltlicher Zugang"
+
+msgid "Received in exchange"
+msgstr "Durch Tausch erhalten"
