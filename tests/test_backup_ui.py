@@ -32,8 +32,8 @@ from portfolio_app.interface.ui import render_app
 render_app(Path({str(directory)!r}), demo=True)
 ''').run()
     assert not app.exception
-    assert not {'Create backup…', 'Restore backup…'} & {button.label for button in app.button}
-    next(b for b in app.button if b.label == 'Settings…').click().run()
+    assert not {'Create backup', 'Restore backup'} & {button.label for button in app.button}
+    next(b for b in app.button if b.label == 'Settings').click().run()
     assert any('Backups are available in My portfolio' in caption.value for caption in app.caption)
 
 
@@ -48,9 +48,9 @@ render_app(root, price_service=PriceService(StaticProvider(root / 'demo_prices.j
 """).run()
     assert not app.exception
     actions = {button.label: button for button in app.button}
-    assert not actions['Create backup…'].disabled
-    assert actions['Restore backup…'].disabled
-    assert 'Stop application…' not in actions
+    assert not actions['Create backup'].disabled
+    assert actions['Restore backup'].disabled
+    assert 'Stop application' not in actions
     assert any('desktop shortcut to restore' in caption.value for caption in app.caption)
 
 

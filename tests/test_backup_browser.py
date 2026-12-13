@@ -97,7 +97,7 @@ app.main()
 def settings(page, action):
     playwright.expect(page.get_by_test_id('stApp')).to_have_attribute('data-test-script-state', 'notRunning')
     open_app_menu(page)
-    page.get_by_role('menuitem', name=action + '…', exact=True).click()
+    page.get_by_role('menuitem', name=action, exact=True).click()
     return page.get_by_role('dialog', name=action, exact=True)
 
 
@@ -206,9 +206,15 @@ def test_app_menu_groups_actions_and_allows_safe_shutdown_cancel(backup_app, wid
         menu.focus()
         page.keyboard.press('Enter')
         body = page.get_by_role('menu', name='App menu', exact=True)
-        playwright.expect(body.get_by_role('menuitem', name='Settings…')).to_be_focused()
+        playwright.expect(body.get_by_role('menuitem', name='Settings')).to_be_focused()
+        label_edges = body.get_by_role('menuitem').evaluate_all("""items => items.map(item => {
+            const range = document.createRange();
+            range.selectNodeContents(item.querySelector('p') || item);
+            return range.getBoundingClientRect().left;
+        })""")
+        assert max(label_edges) - min(label_edges) <= 1
         page.keyboard.press('ArrowDown')
-        playwright.expect(body.get_by_role('menuitem', name='Print current view…')).to_be_focused()
+        playwright.expect(body.get_by_role('menuitem', name='Print current view')).to_be_focused()
         page.keyboard.press('End')
         if width == 390:
             close = body.get_by_role('menuitem', name='Close', exact=True)
@@ -216,7 +222,7 @@ def test_app_menu_groups_actions_and_allows_safe_shutdown_cancel(backup_app, wid
             bounds = body.bounding_box()
             assert abs(bounds['y'] + bounds['height'] - 844) < 2
             page.keyboard.press('ArrowUp')
-        stop = body.get_by_role('menuitem', name='Stop application…')
+        stop = body.get_by_role('menuitem', name='Stop application')
         playwright.expect(stop).to_be_focused()
         page.keyboard.press('Enter')
         dialog = page.get_by_role('dialog', name='Stop application', exact=True)
@@ -225,7 +231,7 @@ def test_app_menu_groups_actions_and_allows_safe_shutdown_cancel(backup_app, wid
         keep.click()
         playwright.expect(dialog).to_have_count(0)
         playwright.expect(menu).to_be_focused()
-        open_app_menu(page).get_by_role('menuitem', name='Stop application…').click()
+        open_app_menu(page).get_by_role('menuitem', name='Stop application').click()
         playwright.expect(keep).to_be_focused()
         page.keyboard.press('Escape')
         playwright.expect(dialog).to_have_count(0)
@@ -245,7 +251,7 @@ def test_confirm_stop_ends_the_managed_instance(backup_app):
         browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
         page = browser.new_page()
         open_app(page, url)
-        open_app_menu(page).get_by_role('menuitem', name='Stop application…').click()
+        open_app_menu(page).get_by_role('menuitem', name='Stop application').click()
         dialog = page.get_by_role('dialog', name='Stop application', exact=True)
         playwright.expect(dialog.get_by_role('button', name='Keep running')).to_be_focused()
         dialog.get_by_role('button', name='Confirm stop').click()

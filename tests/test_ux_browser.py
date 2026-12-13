@@ -1133,7 +1133,7 @@ def test_appearance_and_print_preserve_menu_focus_and_browser_session(ux_page):
     settle(page)
     reruns.clear()
     page.evaluate('() => { window.print = () => { window.printRequestedByViewer = true } }')
-    print_view = open_app_menu(page).get_by_role('menuitem', name='Print current view…')
+    print_view = open_app_menu(page).get_by_role('menuitem', name='Print current view')
     print_view.press('Enter')
     playwright.expect(print_view).to_have_count(0)
     assert page.evaluate('window.printRequestedByViewer') and not reruns

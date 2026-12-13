@@ -29,8 +29,8 @@ def backup_controls(*, demo, recovery, managed):
     if demo:
         return
 
-    st.button(tr('Create backup') + '…', on_click=start_backup, args=('create',), width='stretch')
-    st.button(tr('Restore backup') + '…', on_click=start_backup, args=('restore',),
+    st.button(tr('Create backup'), on_click=start_backup, args=('create',), width='stretch')
+    st.button(tr('Restore backup'), on_click=start_backup, args=('restore',),
               width='stretch', disabled=recovery or not managed)
     if recovery:
         st.caption(tr('Relaunch normally to restore a backup and switch workspaces.'))

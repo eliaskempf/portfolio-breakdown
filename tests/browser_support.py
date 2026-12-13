@@ -28,7 +28,7 @@ def open_app_menu(page, destination=None):
     expect(menu).to_be_visible()
     if destination is None:
         return menu
-    menu.get_by_role('menuitem', name=destination + '…', exact=True).click()
+    menu.get_by_role('menuitem', name=destination, exact=True).click()
     dialog = page.get_by_role('dialog', name=destination, exact=True)
     expect(dialog).to_be_visible()
     settle_layout(page)

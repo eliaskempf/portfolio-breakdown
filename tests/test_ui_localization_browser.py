@@ -27,7 +27,7 @@ def test_language_confirmation_and_bank_editor(intro_page):
     amount.press('Enter')
     settle(page)
     page.get_by_role('button', name='App-Menü', exact=True).click()
-    page.get_by_role('menuitem', name='Einstellungen…', exact=True).click()
+    page.get_by_role('menuitem', name='Einstellungen', exact=True).click()
     dialog.get_by_role('radio', name='English', exact=True).click()
     dialog.get_by_role('button', name='Keep current format', exact=True).click()
     settle(page)

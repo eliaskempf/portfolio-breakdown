@@ -39,7 +39,7 @@ def launch(data_dir, tab="Exposure", subtab=None):
 
 
 def display_setting(app, label, value=None):
-    by_label(app.button, 'Settings…').click().run()
+    by_label(app.button, 'Settings').click().run()
     elements = app.checkbox if label == 'Show sold positions' else app.get('button_group')
     field = by_label(elements, label)
     current = field.value

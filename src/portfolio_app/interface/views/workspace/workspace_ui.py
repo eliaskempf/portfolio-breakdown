@@ -89,8 +89,8 @@ def _commands(directory, *, demo, recovery, managed):
     from portfolio_app.interface.views.workspace.backup_ui import backup_controls
     from portfolio_app.interface.views.workspace.menu_interaction import menu_interaction
 
-    st.button(tr('Settings') + '…', on_click=open_menu_dialog, args=('settings',), width='stretch')
-    st.html(f'<button class="print-view" type="button">{escape(tr("Print current view"))}…</button>')
+    st.button(tr('Settings'), on_click=open_menu_dialog, args=('settings',), width='stretch')
+    st.html(f'<button class="print-view" type="button">{escape(tr("Print current view"))}</button>')
     st.divider()
 
     st.button(tr('Open portfolio folder'), on_click=open_directory, args=(directory,), width='stretch')
@@ -103,10 +103,10 @@ def _commands(directory, *, demo, recovery, managed):
         st.warning(tr('The guide bundled with this app is unavailable. Reinstall the complete app to restore version-matched help.'))
     st.button(tr('Take the tour'), on_click=request_tour, args=('demo' if demo else 'manual',),
               kwargs={'replay': True}, width='stretch')
-    st.button(tr('About & updates') + '…', on_click=open_menu_dialog, args=('about',), width='stretch')
+    st.button(tr('About & updates'), on_click=open_menu_dialog, args=('about',), width='stretch')
     if managed:
         st.divider()
-        st.button(tr('Stop application') + '…', on_click=open_menu_dialog, args=('stop',), width='stretch')
+        st.button(tr('Stop application'), on_click=open_menu_dialog, args=('stop',), width='stretch')
     menu_interaction()
 
 
@@ -116,7 +116,7 @@ def workspace_error(error, directory, *, can_restore):
     with st.container(horizontal=True):
         st.button(tr('Open portfolio folder'), key='recover_folder', on_click=open_directory, args=(directory,))
         if can_restore:
-            st.button(tr('Restore backup') + '…', key='recover_backup', on_click=start_backup, args=('restore',))
+            st.button(tr('Restore backup'), key='recover_backup', on_click=start_backup, args=('restore',))
 
 
 def render_app_dialog(persistent, *, demo, offline, managed):

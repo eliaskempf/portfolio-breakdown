@@ -19,6 +19,8 @@ _INTERACTION = r"""
 .st-key-app_commands :is(button,a) {width:100%; justify-content:flex-start; text-align:left;
   min-height:2.2rem; padding:.35rem .7rem; font-family:inherit; font-weight:normal;
   background:transparent; color:inherit; border:0; border-radius:.3rem; cursor:pointer}
+/* Streamlit centers its label inside a full-width flex wrapper. */
+.st-key-app_commands :is(button,a) > div {justify-content:flex-start}
 .st-key-app_commands :is(button,a):is(:hover,:focus-visible) {background:var(--st-secondary-background-color)}
 .st-key-app_commands :is(button,a):focus-visible {outline:2px solid var(--st-primary-color);outline-offset:-2px}
 .st-key-app_commands .menu-close {display:none}

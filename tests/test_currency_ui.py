@@ -20,7 +20,7 @@ def test_manual_setup_skip_persists_currency_and_default(tmp_path, currency):
     assert not app.exception
     assert load_settings(personal).reporting_currency == currency
     by_label(app.button, 'Not now').click().run()
-    by_label(app.button, 'Settings…').click().run()
+    by_label(app.button, 'Settings').click().run()
     assert any(item.value == f'Portfolio currency · {currency}' for item in app.text)
     by_label(app.button, 'Done').click().run()
     activate(app, 'Positions')
@@ -49,7 +49,7 @@ def test_review_categories_preserves_currency_through_modal_unmount(tmp_path):
 
 
 def change_review(app, target):
-    by_label(app.button, 'Settings…').click().run()
+    by_label(app.button, 'Settings').click().run()
     by_label(app.button, 'Change currency…').click().run()
     by_label(app.get('button_group'), 'Portfolio currency').set_value(target).run()
     assert not app.exception

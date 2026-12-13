@@ -197,7 +197,7 @@ def smoke(command, evidence=None):
             trigger = page.get_by_role('button', name='App menu', exact=True)
             if trigger.get_attribute('aria-expanded') != 'true':
                 trigger.click()
-            runs.click(page, page.get_by_role('menuitem', name=action + '…', exact=True))
+            runs.click(page, page.get_by_role('menuitem', name=action, exact=True))
             dialog = page.get_by_role('dialog', name=action, exact=True)
             expect(dialog).to_be_visible()
             return dialog
