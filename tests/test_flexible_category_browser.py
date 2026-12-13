@@ -41,11 +41,39 @@ def render_with_staggered_target_tabs(render_app, workspace):
         render_app(workspace, demo=True)
 
 
+def render_with_held_category(workspace):
+    """Pause the Overview render before Streamlit retires the preceding scope."""
+    from time import monotonic, sleep
+
+    import streamlit as st
+    from portfolio_app.interface import ui
+    from portfolio_app.interface.views.portfolio.strategic_ui import render_strategic_overview
+
+    def held_overview(*args, **kwargs):
+        render_strategic_overview(*args, **kwargs)
+        scope = 'Category' if st.session_state.get('strategic_category') else 'Portfolio'
+        gate = workspace / f'hold-{scope}'
+        if not gate.exists():
+            return
+        st.text(f'Holding {scope} render')
+        deadline = monotonic() + 15
+        while gate.exists():
+            if monotonic() >= deadline:
+                raise RuntimeError('Browser did not release the synthetic category render')
+            sleep(.01)
+
+    # A chart click can redraw the Overview fragment after the full page has returned.
+    ui.render_strategic_overview = held_overview
+    ui.render_app(workspace, demo=True)
+
+
 @pytest.fixture
 def category_app(request):
     if getattr(request, 'param', None) == 'stagger-target-tabs':
         return (inspect.getsource(render_with_staggered_target_tabs)
                 + '\nrender_with_staggered_target_tabs(render_app, Path(__file__).parent)\n')
+    if getattr(request, 'param', None) == 'hold-category-render':
+        return inspect.getsource(render_with_held_category) + '\nrender_with_held_category(Path(__file__).parent)\n'
     return 'render_app(Path(__file__).parent, demo=True)\n'
 
 
@@ -114,6 +142,33 @@ def flatten_groups(page, enabled=True):
     if flatten_checked(page) != enabled:
         page.streamlit_reruns.click(page, page.get_by_text('Flatten groups', exact=True))
     settle(page)
+
+
+@pytest.mark.parametrize(('category_page', 'category_app'), [('mixed-exposure', 'hold-category-render')], indirect=True)
+def test_scope_change_replaces_allocation_metrics_during_render(category_page):
+    from test_ux_browser import click_slice
+
+    page, workspace = category_page
+    metrics = page.get_by_test_id('stMetric')
+    share = metrics.filter(has=page.get_by_text('Portfolio share', exact=True))
+    for scope, outgoing, expected_share in [('Category', 'Portfolio', '40.0%'), ('Portfolio', 'Category', '100.0%')]:
+        gate = workspace / f'hold-{scope}'
+        gate.touch()
+        try:
+            if scope == 'Category':
+                click_slice(page, 'Example chips')
+            else:
+                page.get_by_role('button', name='Portfolio', exact=True).click()
+            page.get_by_text(f'Holding {scope} render', exact=True).wait_for()
+            playwright.expect(page.get_by_text(scope + ' leverage · net', exact=True)).to_be_visible()
+            playwright.expect(share.filter(has_text=expected_share)).to_be_visible()
+            assert share.filter(visible=True).count() == 1
+            assert not page.get_by_text(outgoing + ' leverage · net', exact=True).is_visible()
+        finally:
+            gate.unlink(missing_ok=True)
+        settle(page)
+        chart = page.locator('.js-plotly-plot')
+        assert chart.evaluate('plot => plot.data[0].labels[0]') == ('Example chips' if scope == 'Category' else 'Portfolio')
 
 
 def test_flat_category_navigation_and_planning(category_page):

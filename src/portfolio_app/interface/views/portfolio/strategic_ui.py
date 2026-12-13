@@ -78,6 +78,9 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                     st.caption('›')
                 st.button(names.get(node, 'Portfolio'), help=tr('Navigate to this category and show its holdings and allocation.'), key=f'strategic_crumb_{node}', type='tertiary',
                           disabled=node == bucket, on_click=lambda node=node: st.session_state.update({key: node}))
+    else:
+        # Reserve the breadcrumb row so scope changes replace the metrics at the same Streamlit paths.
+        st.empty()
     with st.container(key='tour_overview_scope'):
         navigation, back = st.columns([5, 1], vertical_alignment='bottom')
         bucket = navigation.selectbox(tr('Category'), options, help=tr('Choose the category to inspect; figures use that category’s current holdings.'), key=key,
