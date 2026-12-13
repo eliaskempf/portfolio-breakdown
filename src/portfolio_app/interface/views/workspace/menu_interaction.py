@@ -14,6 +14,8 @@ def menu_interaction():
 _INTERACTION = r"""
 <style>
 [data-testid=stPopoverBody]:has(.st-key-app_commands) {padding:.35rem; min-width:14rem}
+/* Streamlit subtracts a paragraph margin even when the markdown contains only a divider. */
+.st-key-app_commands [data-testid=stMarkdownContainer]:has(> hr) {margin-block-end:0}
 .st-key-app_commands hr {margin:.3rem .5rem}
 .st-key-app_commands :is(button,a,button p,a p) {font-size:.94rem}
 .st-key-app_commands :is(button,a) {width:100%; justify-content:flex-start; text-align:left;

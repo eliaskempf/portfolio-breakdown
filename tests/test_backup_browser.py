@@ -213,6 +213,21 @@ def test_app_menu_groups_actions_and_allows_safe_shutdown_cancel(backup_app, wid
             return range.getBoundingClientRect().left;
         })""")
         assert max(label_edges) - min(label_edges) <= 1
+        playwright.expect(body.get_by_role('menuitem', name='User guide')).to_be_visible()
+        divider_gaps = body.evaluate("""menu => {
+            const elements = [...menu.querySelectorAll('[role=menuitem], hr')];
+            return elements.flatMap((element, index) => {
+                if (element.tagName !== 'HR') return [];
+                const line = element.getBoundingClientRect();
+                const above = elements[index - 1].getBoundingClientRect();
+                const below = elements[index + 1].getBoundingClientRect();
+                return [[line.top - above.bottom, below.top - line.bottom]];
+            });
+        }""")
+        assert divider_gaps
+        for above, below in divider_gaps:
+            assert min(above, below) > 0
+            assert abs(above - below) <= 1
         page.keyboard.press('ArrowDown')
         playwright.expect(body.get_by_role('menuitem', name='Print current view')).to_be_focused()
         page.keyboard.press('End')
