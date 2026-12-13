@@ -36,7 +36,6 @@ def demo_plan_requested() -> bool:
 
 
 def request_tour(workspace: str, *, replay: bool = False) -> None:
-    st.session_state['app_menu'] = False
     st.session_state['tour_request'] = {'workspace': workspace, 'replay': replay}
 
 
@@ -146,7 +145,7 @@ def render_tour(*, empty: bool = False) -> None:
         @st.dialog(tr('Welcome to Breakdown!'), on_dismiss=_dismiss_welcome)
         def welcome():
             st.write(tr('Explore the app with a sample portfolio. Afterwards, we’ll bring you back to your portfolio.'))
-            st.caption(tr('About 2–3 minutes · Skip anytime · Replay from Help'))
+            st.caption(tr('About 2–3 minutes · Skip anytime · Replay from App menu'))
             start, later = st.columns(2)
             if start.button(tr('Take the tour'), key='tour_start', type='primary', on_click=_start, width='stretch'):
                 st.rerun()

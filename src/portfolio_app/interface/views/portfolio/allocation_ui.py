@@ -1,5 +1,5 @@
 """Strategic allocation setup and balance replacement controls."""
-from portfolio_app.interface.shared.language import column_labels, control_labels, localized_dialog, format_message, option_labels, tr
+from portfolio_app.interface.shared.language import guide_link, column_labels, control_labels, localized_dialog, format_message, option_labels, tr
 from datetime import date
 from uuid import uuid4
 from dataclasses import replace
@@ -274,7 +274,9 @@ def category_position_editor(positions, config, *, key, extra=(), filtered=False
 def render_allocation_editor(path: Path, snapshot, config):
     from portfolio_app.portfolio.target_edit import target_holdings
     snapshot = replace(snapshot, holdings=target_holdings(snapshot.holdings))
-    st.subheader(tr('Categories and targets'))
+    with st.container(horizontal=True, vertical_alignment='center'):
+        st.subheader(tr('Categories and targets'))
+        guide_link('User guide', 'allocation/')
     config_path = path.parent / 'allocation.yaml'
     stamp = revision(config_path)
     if config is None:

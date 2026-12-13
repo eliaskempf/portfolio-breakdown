@@ -509,9 +509,9 @@ def open_settings(page):
     playwright.expect(page.get_by_test_id('stApp')).to_have_attribute('data-test-script-state', 'notRunning')
     # A metric rerun can retain the already-open popover. Opening settings must
     # not toggle that visible panel closed before checking its controls.
-    panel = page.get_by_test_id('stPopoverBody')
+    panel = page.get_by_role('dialog', name='Settings')
     if not panel.is_visible():
-        open_app_menu(page, 'Preferences')
+        open_app_menu(page, 'Settings')
     playwright.expect(panel).to_be_visible()
 
 
@@ -1109,9 +1109,7 @@ def test_appearance_and_print_preserve_menu_focus_and_browser_session(ux_page):
     from streamlit.proto.BackMsg_pb2 import BackMsg
     page, _ = ux_page
     page.emulate_media(color_scheme='light')
-    preferences = open_app_menu(page, 'Preferences')
-    select = preferences.get_by_role('combobox', name='Appearance', exact=True)
-    print_view = preferences.get_by_role('button', name='Print view', exact=True)
+    preferences = open_app_menu(page, 'Settings')
     playwright.expect(page.get_by_role('button', name='Main menu')).to_have_count(0)
     settle(page)
     reruns = []
@@ -1120,17 +1118,23 @@ def test_appearance_and_print_preserve_menu_focus_and_browser_session(ux_page):
         if message.WhichOneof('type') == 'rerun_script' and not message.rerun_script.is_auto_rerun:
             reruns.append(message.rerun_script.fragment_id)
     page.streamlit_reruns.socket.on('framesent', observe)
-    select.focus()
-    select.press('End')
+    dark = preferences.get_by_role('radio', name='Dark', exact=True)
+    dark.check()
     playwright.expect(page.get_by_test_id('stApp')).to_have_css('background-color', 'rgb(17, 21, 28)')
-    playwright.expect(select).to_be_focused()
-    select.press('Home')
+    playwright.expect(dark).to_be_focused()
+    system = preferences.get_by_role('radio', name='System', exact=True)
+    system.check()
     playwright.expect(page.get_by_test_id('stApp')).to_have_css('background-color', 'rgb(255, 255, 255)')
     page.emulate_media(color_scheme='dark')
     playwright.expect(page.get_by_test_id('stApp')).to_have_css('background-color', 'rgb(17, 21, 28)')
-    playwright.expect(select).to_have_value('System')
+    assert not reruns
+    page.keyboard.press('Escape')
+    playwright.expect(preferences).to_have_count(0)
+    settle(page)
+    reruns.clear()
     page.evaluate('() => { window.print = () => { window.printRequestedByViewer = true } }')
-    print_view.focus()
+    print_view = open_app_menu(page).get_by_role('menuitem', name='Print current view…')
     print_view.press('Enter')
+    playwright.expect(print_view).to_have_count(0)
     assert page.evaluate('window.printRequestedByViewer') and not reruns
-    playwright.expect(print_view).to_be_focused()
+    playwright.expect(page.get_by_role('button', name='App menu', exact=True)).to_be_focused()

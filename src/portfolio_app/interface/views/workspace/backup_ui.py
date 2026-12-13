@@ -20,20 +20,18 @@ def clear_backup():
             del st.session_state[key]
 
 
+def start_backup(action):
+    clear_backup()
+    st.session_state['backup_action'] = action
+
+
 def backup_controls(*, demo, recovery, managed):
     if demo:
-        st.caption(tr('Backups are available in My portfolio.'))
         return
 
-    def open_action(action):
-        clear_backup()
-        st.session_state['backup_action'] = action
-        st.session_state['app_menu'] = False
-
-    with st.container(horizontal=True):
-        st.button(tr('Create backup'), on_click=open_action, args=('create',),
-                  help=tr('Close external editors before capturing a complete workspace archive.'))
-        st.button(tr('Restore backup'), on_click=open_action, args=('restore',), disabled=recovery or not managed)
+    st.button(tr('Create backup') + '…', on_click=start_backup, args=('create',), width='stretch')
+    st.button(tr('Restore backup') + '…', on_click=start_backup, args=('restore',),
+              width='stretch', disabled=recovery or not managed)
     if recovery:
         st.caption(tr('Relaunch normally to restore a backup and switch workspaces.'))
     elif not managed:

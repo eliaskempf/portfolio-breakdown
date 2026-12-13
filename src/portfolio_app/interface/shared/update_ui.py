@@ -91,8 +91,10 @@ def _release_actions(release, *, target, launcher_directory, surface, link_label
 
 
 def render_update_settings(*, offline, launcher_directory=None):
+    if st.session_state.pop('update_watch_changed', False):
+        st.rerun()
     installed = app_version()
-    st.markdown(format_message('**Portfolio Breakdown {installed}**', installed=installed))
+    st.markdown(format_message('Portfolio Breakdown {app_version} · GPL-3.0-only', app_version=installed))
     st.link_button(tr('GitHub releases'), RELEASES_URL)
     service = updates_for()
     raw = _read(service)
@@ -103,6 +105,7 @@ def render_update_settings(*, offline, launcher_directory=None):
     def enable():
         try:
             service.store.enable(st.session_state['updates_enabled'])
+            st.session_state['update_watch_changed'] = True
         except (OSError, UpdateStateError):
             st.session_state['updates_save_error'] = True
 
@@ -113,6 +116,7 @@ def render_update_settings(*, offline, launcher_directory=None):
         st.caption(tr('Could not save update preferences. Try again.'))
 
     def check_now():
+        st.session_state['update_watch_changed'] = True
         if not service.schedule(force=True):
             st.session_state['updates_deferred'] = True
 
@@ -132,9 +136,11 @@ def render_update_settings(*, offline, launcher_directory=None):
         if check.get('failed'):
             st.caption(tr('Could not check for updates. Try again later.'))
         if release := service.available(raw, installed):
+            if _unread(raw, release.tag):
+                _mark_read(service, release.tag)
             _release_actions(release, target=service.target, surface='help', launcher_directory=launcher_directory,
                              link_label=f'View release {release.version}',
-                             dismiss=lambda: st.session_state.update(app_menu=False))
+                             dismiss=lambda: st.session_state.pop('app_menu_dialog', None))
         elif version_number(installed) is None:
             st.caption(tr('This build cannot be compared with stable release versions.'))
         elif check.get('checked') and not check.get('failed'):

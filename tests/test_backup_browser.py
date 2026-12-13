@@ -70,8 +70,10 @@ app.main()
         raise AssertionError('Synthetic launcher did not become ready')
     def stop():
         from portfolio_app.runtime.launcher import stop_instance
-        assert stop_instance(workspace)
-        children[-1].wait(timeout=15)
+        # The UI can close the control endpoint before the supervisor exits.
+        if request_instance(workspace) is not None:
+            assert stop_instance(workspace)
+        assert children[-1].wait(timeout=15) == 0
     try:
         yield workspace, start, stop
     finally:
@@ -94,8 +96,8 @@ app.main()
 
 def settings(page, action):
     playwright.expect(page.get_by_test_id('stApp')).to_have_attribute('data-test-script-state', 'notRunning')
-    open_app_menu(page, 'Workspace')
-    page.get_by_role('button', name=action, exact=True).click()
+    open_app_menu(page)
+    page.get_by_role('menuitem', name=action + '…', exact=True).click()
     return page.get_by_role('dialog', name=action, exact=True)
 
 
@@ -112,9 +114,9 @@ def test_archive_review_cancel_switch_restart_and_tabs(backup_app, tmp_path):
         stale = browser.new_page()
         open_app(stale, url)
         stale.get_by_role('tab', name='Overview', exact=True).wait_for()
-        open_app_menu(stale, 'Preferences')
+        open_app_menu(stale, 'Settings')
+        stale.get_by_role('button', name='Change currency…').click()
         stale.get_by_role('radio', name='USD', exact=True).click()
-        stale.get_by_role('button', name='Review currency change').click()
         stale_dialog = stale.get_by_role('dialog', name='Change portfolio currency')
         playwright.expect(stale_dialog).to_be_visible()
         dialog = settings(page, 'Create backup')
@@ -165,8 +167,8 @@ def test_archive_review_cancel_switch_restart_and_tabs(backup_app, tmp_path):
         stop()
         page.goto(start())
         page.get_by_role('tab', name='Overview', exact=True).wait_for()
-        open_app_menu(page, 'Preferences')
-        playwright.expect(page.get_by_role('radio', name='GBP', exact=True)).to_be_checked()
+        open_app_menu(page, 'Settings')
+        playwright.expect(page.get_by_text('Portfolio currency · GBP', exact=True)).to_be_visible()
         assert request_instance(original)['workspace']['directory'] == str(target)
         assert inventory(original) == before
         browser.close()
@@ -203,39 +205,52 @@ def test_app_menu_groups_actions_and_allows_safe_shutdown_cancel(backup_app, wid
         menu = page.get_by_role('button', name='App menu', exact=True)
         menu.focus()
         page.keyboard.press('Enter')
-        body = page.get_by_test_id('stPopoverBody')
-        playwright.expect(body.locator('summary')).to_have_count(3)
-        for section in ('Preferences', 'Workspace', 'Help'):
-            playwright.expect(body.locator('summary').get_by_text(section, exact=True)).to_be_visible()
-        playwright.expect(page.get_by_role('button', name='Main menu', exact=True)).to_be_hidden()
-        opened = open_app_menu(page, 'Workspace')
-        playwright.expect(opened.get_by_role('button', name='Create backup')).to_be_visible()
-        opened.get_by_role('button', name='Stop application', exact=True).click()
-        keep = opened.get_by_role('button', name='Keep running', exact=True)
-        playwright.expect(keep).to_be_visible()
-        confirm = opened.get_by_role('button', name='Confirm stop')
-        assert keep.evaluate('(el, other) => Boolean(el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING)', confirm.element_handle())
+        body = page.get_by_role('menu', name='App menu', exact=True)
+        playwright.expect(body.get_by_role('menuitem', name='Settings…')).to_be_focused()
+        page.keyboard.press('ArrowDown')
+        playwright.expect(body.get_by_role('menuitem', name='Print current view…')).to_be_focused()
+        page.keyboard.press('End')
+        if width == 390:
+            close = body.get_by_role('menuitem', name='Close', exact=True)
+            playwright.expect(close).to_be_focused()
+            bounds = body.bounding_box()
+            assert abs(bounds['y'] + bounds['height'] - 844) < 2
+            page.keyboard.press('ArrowUp')
+        stop = body.get_by_role('menuitem', name='Stop application…')
+        playwright.expect(stop).to_be_focused()
+        page.keyboard.press('Enter')
+        dialog = page.get_by_role('dialog', name='Stop application', exact=True)
+        keep = dialog.get_by_role('button', name='Keep running')
+        playwright.expect(keep).to_be_focused()
         keep.click()
-        playwright.expect(confirm).to_be_hidden()
-        opened.get_by_role('button', name='Stop application', exact=True).click()
-        playwright.expect(confirm).to_be_visible()
-        help_section = open_app_menu(page, 'Help')
-        playwright.expect(help_section.get_by_role('link', name='User guide')).to_be_visible()
-        playwright.expect(confirm).to_be_hidden()
-        # Help first opens locally; its rerun closes Workspace on the server.
-        # Wait for both sections to settle before requesting Workspace again.
-        settle_layout(page)
-        open_app_menu(page, 'Workspace')
-        stop = opened.get_by_role('button', name='Stop application', exact=True)
-        playwright.expect(stop).to_be_visible()
-        stop.click()
-        playwright.expect(confirm).to_be_visible()
-        opened.get_by_role('button', name='Create backup').click()
-        page.get_by_role('dialog').get_by_role('button', name='Close backup').click()
-        open_app_menu(page, 'Workspace')
-        playwright.expect(stop).to_be_visible()
-        playwright.expect(confirm).to_be_hidden()
+        playwright.expect(dialog).to_have_count(0)
+        playwright.expect(menu).to_be_focused()
+        open_app_menu(page).get_by_role('menuitem', name='Stop application…').click()
+        playwright.expect(keep).to_be_focused()
+        page.keyboard.press('Escape')
+        playwright.expect(dialog).to_have_count(0)
+        settings(page, 'Create backup').get_by_role('button', name='Close backup').click()
+        guide = open_app_menu(page).get_by_role('menuitem', name='User guide')
+        playwright.expect(guide).to_be_visible()
         page.keyboard.press('Escape')
         playwright.expect(body).to_be_hidden()
         assert request_instance(workspace)['ready']
+        browser.close()
+
+
+def test_confirm_stop_ends_the_managed_instance(backup_app):
+    workspace, start, _ = backup_app
+    url = start()
+    with browser_session() as runner:
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
+        page = browser.new_page()
+        open_app(page, url)
+        open_app_menu(page).get_by_role('menuitem', name='Stop application…').click()
+        dialog = page.get_by_role('dialog', name='Stop application', exact=True)
+        playwright.expect(dialog.get_by_role('button', name='Keep running')).to_be_focused()
+        dialog.get_by_role('button', name='Confirm stop').click()
+        deadline = time.monotonic() + 15
+        while request_instance(workspace) and time.monotonic() < deadline:
+            time.sleep(.1)
+        assert request_instance(workspace) is None
         browser.close()

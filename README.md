@@ -42,7 +42,7 @@ may be missing or incomplete.
 Choose a package for your operating system from the [GitHub releases page](https://github.com/eliaskempf/portfolio-breakdown/releases/latest).
 Prebuilt packages include Python.
 
-- **Windows x64** — Run the installer ending in `windows-x64-setup.exe`, then open **Portfolio Breakdown** from the Start menu. Setup installations can download and verify updates through **App menu → Help**.
+- **Windows x64** — Run the installer ending in `windows-x64-setup.exe`, then open **Portfolio Breakdown** from the Start menu. Setup installations can download and verify updates through **App menu → About & updates**.
 - **Linux (Ubuntu 22.04/24.04, x64)** — Install the `.deb`, then open **Portfolio Breakdown Experimental** from the applications menu.
 - **macOS (experimental, Apple Silicon, macOS 15+)** — When the release includes a `.dmg`, open it and drag **Portfolio Breakdown Experimental** into **Applications**. The app lacks Developer ID signing and notarization, so Gatekeeper may block it.
 
@@ -72,7 +72,7 @@ for public market data or `uv run portfolio-app --demo --offline-demo` for synth
 
 Follow the [getting-started guide](docs/user/getting-started.md) or take the optional in-app tour.
 The [user guide](docs/user/index.md) covers imports, calculations, backups and troubleshooting.
-Installed packages include an offline copy under **App menu → Help → User guide**.
+Installed packages include an offline copy under **App menu → User guide**.
 
 ## Disclaimer
 

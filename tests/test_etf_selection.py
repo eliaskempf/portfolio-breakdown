@@ -6,7 +6,7 @@ import pytest
 import yaml
 from streamlit.testing.v1 import AppTest
 
-from test_ui import by_label, launch, theme_view
+from test_ui import display_setting, by_label, launch, theme_view
 from list_helpers import exposure_breakdown, list_frame
 from test_ui import activate
 
@@ -53,7 +53,7 @@ def test_master_expands_all_and_per_fund_switch_preserves_totals_and_choices(mul
     app.run()
     assert not app.exception
     assert not any('Unsupported Fund' in info.value for info in app.info)
-    by_label(app.checkbox, 'Show sold positions').check().run()
+    display_setting(app, 'Show sold positions', True)
     assert by_label(app.toggle, 'Break down ETFs').value
     by_label(app.toggle, 'Break down ETFs').set_value(True).run()
     assert not app.exception and not app.error
@@ -195,7 +195,7 @@ def test_proxy_status_and_newly_supported_funds_default_on(multi_fund_workspace)
     app = launch(multi_fund_workspace)
     app.session_state['exposure_individual_funds_open'] = True
     app.run()
-    by_label(app.checkbox, 'Show sold positions').check().run()
+    display_setting(app, 'Show sold positions', True)
     by_label(app.toggle, 'Break down ETFs').set_value(True).run()
     assert by_label(app.toggle, 'Synthetic World (proxy)').value
     assert any('Proxy:' in item.value for item in app.caption)

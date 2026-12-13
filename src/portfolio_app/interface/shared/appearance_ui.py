@@ -8,39 +8,29 @@ def appearance_controls() -> None:
     from portfolio_app.interface.shared.language import tr
     html = """
     <style>
-    .portfolio-appearance {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;color:inherit}
-    .portfolio-appearance label {display:flex;align-items:center;gap:.5rem}
-    .portfolio-appearance select,.portfolio-appearance button {font:inherit;color:inherit;
-        background:var(--st-secondary-background-color);border:1px solid var(--st-border-color);
-        border-radius:.25rem;padding:.25rem .5rem;min-height:2rem}
-    .portfolio-appearance :focus-visible {outline:2px solid var(--st-primary-color);outline-offset:2px}
-    @media print {[data-testid="stPopoverBody"] {display:none !important}}
+    .portfolio-appearance {border:0;padding:0;margin:0;color:inherit}
+    .portfolio-appearance legend {font-size:.875rem;margin-bottom:.3rem}
+    .portfolio-appearance label {display:inline-flex;align-items:center;margin-right:.85rem;gap:.3rem;cursor:pointer}
+    .portfolio-appearance input {accent-color:var(--st-primary-color)}
     </style>
-    <div class="portfolio-appearance" id="portfolio-appearance">
-      <label>APPEARANCE_LABEL <select>THEME_OPTIONS</select></label>
-      <button type="button">PRINT_LABEL</button><span role="status"></span>
-    </div>
+    <fieldset class="portfolio-appearance" id="portfolio-appearance">
+      <legend>APPEARANCE_LABEL</legend>THEME_OPTIONS <span role="status"></span>
+    </fieldset>
     <script>
     (() => {
       const controls = document.getElementById('portfolio-appearance');
-      const select = controls.querySelector('select');
+      const radios = [...controls.querySelectorAll('input')];
       const status = controls.querySelector('[role=status]');
       const storageKey = 'stActiveTheme-' + location.pathname + '-v2';
       let preference = 'System';
       try { preference = JSON.parse(localStorage.getItem(storageKey)) || preference; } catch {}
-      select.value = preference;
-      controls.querySelector('button').onclick = () => window.print();
-      select.onchange = async () => {
-        const desired = select.value;
-        const trigger = document.querySelector('[data-testid="stMainMenuButton"]');
-        // React delegates these native Streamlit controls. Keep only our synthetic
-        // clicks from reaching the document's outside-click handler for App menu.
-        const keepMenu = event => {
-          if (!event.isTrusted && event.target.closest('[data-testid="stMainMenu"],[data-testid="stMainMenuPopover"]'))
-            event.stopPropagation();
-        };
+      const sync = () => radios.forEach(radio => {radio.checked = radio.value === preference});
+      sync();
+      const trigger = document.querySelector('[data-testid="stMainMenuButton"]');
+      controls.onchange = async event => {
+        const radio = event.target;
+        const desired = radio.value;
         const frame = () => new Promise(requestAnimationFrame);
-        document.body.addEventListener('click', keepMenu);
         try {
           if (trigger?.getAttribute('aria-expanded') !== 'true') trigger?.click();
           await frame();
@@ -50,19 +40,19 @@ def appearance_controls() -> None:
           preference = desired;
           status.textContent = '';
         } catch {
-          select.value = preference;
+          sync();
           status.textContent = ERROR_LABEL;
         } finally {
-          await frame();
+          // Flush the theme selection and dismiss its native menu before the
+          // browser delivers another key (especially Escape) to Settings.
+          await Promise.resolve();
           if (trigger?.getAttribute('aria-expanded') === 'true') trigger.click();
-          document.body.removeEventListener('click', keepMenu);
-          select.focus({preventScroll:true});
+          radio.focus({preventScroll:true});
         }
       };
     })();
     </script>
     """
-    options = ''.join(f'<option value="{option}">{escape(tr(option))}</option>' for option in ('System', 'Light', 'Dark'))
+    options = ''.join(f'<label><input type="radio" name="portfolio-theme" value="{option}">{escape(tr(option))}</label>' for option in ('System', 'Light', 'Dark'))
     st.html(html.replace('APPEARANCE_LABEL', escape(tr('Appearance'))).replace('THEME_OPTIONS', options)
-            .replace('PRINT_LABEL', escape(tr('Print view')))
             .replace('ERROR_LABEL', json.dumps(tr('Appearance could not be changed.'))), unsafe_allow_javascript=True)

@@ -36,4 +36,4 @@ Der Plan ist eine Vorschau. Die [Anleitung zum Rebalancing](rebalance.md#plan-a-
 
 ## Erste Sicherung prüfen {#first-backup}
 
-Speichern Sie die erste Position, öffnen Sie sie erneut und prüfen Sie Stückzahl, Währung und Zuordnung. Öffnen Sie im App-Menü den Arbeitsbereich, erstellen Sie eine Sicherung und bewahren Sie das Archiv an einem geeigneten Ort auf. Für eine Probewiederherstellung wählen Sie einen neuen Ordner. Nach dem Wechsel können Sie den angezeigten aktiven Pfad und dieselben Angaben mit dem Original vergleichen.
+Speichern Sie die erste Position, öffnen Sie sie erneut und prüfen Sie Stückzahl, Währung und Zuordnung. Erstellen Sie über das App-Menü eine Sicherung und bewahren Sie das Archiv an einem geeigneten Ort auf. Für eine Probewiederherstellung wählen Sie einen neuen Ordner. Nach dem Wechsel können Sie den angezeigten aktiven Pfad und dieselben Angaben mit dem Original vergleichen.

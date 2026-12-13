@@ -2,7 +2,7 @@
 
 ## Arbeitsbereich finden {#location}
 
-Unter **App-Menü → Arbeitsbereich** sehen Sie den aktiven Portfolio-Ordner. Die App speichert das Portfolio getrennt von den Programmdateien. Die Demo nutzt einen eigenen Ordner.
+Unter **App-Menü → Einstellungen** sehen Sie den aktiven Portfolio-Ordner. Die App speichert das Portfolio getrennt von den Programmdateien. Die Demo nutzt einen eigenen Ordner.
 
 ## Sicherung erstellen und wiederherstellen {#backup}
 

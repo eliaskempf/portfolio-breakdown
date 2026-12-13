@@ -20,7 +20,7 @@ CSS = """
 [class*="st-key-position_dialog_dismissal_"] {display:none;}
 .block-container {max-width:1440px;padding:2rem 2.5rem 3rem;}
 [data-testid="stHeader"] {background:transparent;}
-/* App menu owns appearance and printing. Keep Streamlit's theme handlers mounted. */
+/* Settings uses Streamlit’s per-viewer theme handlers. Keep them mounted. */
 [data-testid="stMainMenu"], [data-testid="stMainMenuPopover"] {display:none !important;}
 /* Keep native, keyboard-accessible field help beside its label, not at the
    far edge of the input. Use semantic test IDs instead of generated classes. */

@@ -10,7 +10,7 @@ Laden Sie das Paket für Ihr Betriebssystem aus der gewünschten Veröffentlichu
 
 ## Starten und beenden {#launch-stop}
 
-Öffnen Sie die installierte Verknüpfung. Unter Windows wechselt **F11** zwischen maximiertem Fenster und Vollbild. Mit **Beenden** schließen Sie die App. Im Browsermodus wählen Sie **App-Menü → Arbeitsbereich → App beenden**. Wenn Sie nur den Browser-Tab schließen, läuft der lokale Server weiter.
+Öffnen Sie die installierte Verknüpfung. Unter Windows wechselt **F11** zwischen maximiertem Fenster und Vollbild. Mit **Beenden** schließen Sie die App. Im Browsermodus wählen Sie **App-Menü → App beenden**. Wenn Sie nur den Browser-Tab schließen, läuft der lokale Server weiter.
 
 ## Aktualisieren und entfernen {#update}
 

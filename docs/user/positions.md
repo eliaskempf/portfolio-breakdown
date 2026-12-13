@@ -240,7 +240,7 @@ a new draft clears its amounts. Saved holdings retain their unit when edited.
 
 ## Calendar layout
 
-Date pickers show Monday through Sunday by default. Choose **App menu → Preferences →
+Date pickers show Monday through Sunday by default. Choose **App menu → Settings →
 Week starts on** to switch between Monday and Sunday. This preference is saved
 with the portfolio and applies to its date pickers without changing recorded dates.
 

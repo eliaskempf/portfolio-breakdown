@@ -142,7 +142,7 @@ def test_upgrade_notification_and_manual_check_after_optout(update_page):
     playwright.expect(page.get_by_role('heading', name='Notifications', exact=True)).to_be_visible()
     playwright.expect(release).to_have_count(0)
     page.keyboard.press('Escape')
-    help_section = open_app_menu(page, 'Help')
+    help_section = open_app_menu(page, 'About & updates')
     playwright.expect(help_section.get_by_role('link', name='GitHub releases')).to_have_attribute(
         'href', 'https://github.com/eliaskempf/portfolio-breakdown/releases')
     help_section.get_by_text('Check automatically', exact=True).click()
@@ -150,11 +150,8 @@ def test_upgrade_notification_and_manual_check_after_optout(update_page):
     assert store.read()['enabled'] is False
     (root.parent / 'release-ready').write_text('v0.2.2')
     help_section.get_by_role('button', name='Check for updates').click()
-    playwright.expect(notes).to_have_attribute('href',
-        'https://github.com/eliaskempf/portfolio-breakdown/releases/tag/v0.2.2')
-    popup.get_by_role('button', name='Got it').click()
-    playwright.expect(popup).to_have_count(0)
-    open_app_menu(page, 'Help')
+    playwright.expect(help_section.get_by_role('link', name='View release 0.2.2')).to_have_attribute(
+        'href', 'https://github.com/eliaskempf/portfolio-breakdown/releases/tag/v0.2.2')
     playwright.expect(help_section.get_by_role('link', name='View release 0.2.2')).to_be_visible()
     page.keyboard.press('Escape')
     bell.click()
@@ -197,7 +194,7 @@ def test_windows_update_download_resume_cancel_and_handoff(update_page):
     playwright.expect(finish).not_to_be_visible()
     assert not (state / 'handoff').exists()
 
-    help_section = open_app_menu(page, 'Help')
+    help_section = open_app_menu(page, 'About & updates')
     install = help_section.get_by_role('button', name='Exit and update', exact=True)
     install.click()
     playwright.expect(help_section.get_by_text('Invented verification failure.')).to_be_visible()

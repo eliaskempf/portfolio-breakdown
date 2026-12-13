@@ -225,8 +225,7 @@ def test_window_splash_reveals_actual_input_error(intro_page):
     playwright.expect(frame.get_by_test_id('stAlert').first).to_be_visible(timeout=20000)
     playwright.expect(page.locator('main')).to_have_count(0)
     playwright.expect(frame.locator('[data-portfolio-view-ready="true"]')).to_have_count(1)
-    frame.get_by_role('button', name='Open workspace controls').click()
-    playwright.expect(frame.get_by_role('button', name='Restore backup')).to_be_visible()
+    playwright.expect(frame.get_by_role('button', name='Open portfolio folder', exact=True)).to_be_visible()
     assert (workspace / 'holdings.csv').read_text() == 'synthetic,invalid,columns\nexample,only,here\n'
 
 
@@ -270,11 +269,11 @@ def test_intro_welcome_navigation_and_help(intro_page):
     playwright.expect(dialog).to_have_count(0)
     playwright.expect(page.locator('.js-plotly-plot').first).to_be_visible()
     playwright.expect(frame).to_have_count(0)
-    open_app_menu(page, 'Help')
-    playwright.expect(page.get_by_role('link', name='User guide', exact=False)).to_be_visible()
-    playwright.expect(page.get_by_role('link', name='ETF breakdowns', exact=True)).to_have_attribute('href', re.compile(r'/exposure/$'))
+    open_app_menu(page)
+    playwright.expect(page.get_by_role('menuitem', name='User guide', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_role('menuitem', name='User guide')).to_have_attribute('href', re.compile(r'/$'))
     page.keyboard.press('Escape')
-    open_app_menu(page, 'Preferences')
+    open_app_menu(page, 'Settings')
     page.get_by_role('radio', name='%', exact=True).click()
     page.keyboard.press('Escape')
     select_workspace(page, 'My portfolio')

@@ -6,11 +6,11 @@ import threading
 
 import streamlit as st
 
-from portfolio_app.settings import app_version, icon_path
+from portfolio_app.settings import icon_path
 from portfolio_app.interface.shared.view_state import reset_workspace
 
 
-def app_header(data_dir: Path, demo_dir: Path | None, *, demo: bool, demo_seed: str | None = None, launcher_directory: Path | None = None):
+def app_header(data_dir: Path, demo_dir: Path | None, *, demo: bool, demo_seed: str | None = None, launcher_directory: Path | None = None, recovery=False):
     """Workspace selection and global actions; no persistent portfolio writes."""
     from portfolio_app.interface.views.onboarding.tour import active, demo_directory
     default_index = int(demo)
@@ -51,93 +51,99 @@ def app_header(data_dir: Path, demo_dir: Path | None, *, demo: bool, demo_seed: 
             refresh = not offline and st.button(tr('Refresh prices'), help=tr('Request updated quotes and exchange rates.'),
                 icon=':material/refresh:', type='tertiary')
             notifications = st.container(key='header_notifications', width=44)
-            preferences = workspace_panel = None
             if touring:
                 st.button(tr('App menu'), disabled=True, help=tr('Finish or leave the tour to use the app menu.'))
             else:
-                menu = st.popover(tr('App menu'), key='app_menu', on_change='rerun')
-                if not menu.open:
-                    st.session_state.pop('confirm_stop', None)
-                with menu:
-                    preferences = _menu_section('Preferences')
-                    workspace_panel = _menu_section('Workspace')
-                    help_section = _menu_section('Help')
-                    with help_section:
-                        _help(demo)
-    if not touring:
-        from portfolio_app.interface.shared.update_ui import watch_updates, render_update_settings
-        if not offline:
-            watch_updates()
-        if menu.open and help_section.open:
-            with help_section:
-                render_update_settings(offline=offline, launcher_directory=None if demo else launcher_directory)
-    return data_dir, demo, refresh, preferences, workspace_panel, notifications
+                menu = st.popover(tr('App menu'), key='app_menu')
+                with menu, st.container(key='app_commands', gap=None):
+                    _commands(data_dir, demo=demo, recovery=recovery, managed=launcher_directory is not None)
+    if not touring and not offline:
+        from portfolio_app.interface.shared.update_ui import watch_updates
+        watch_updates()
+    if error := st.session_state.pop('folder_open_error', None):
+        st.error(error)
+    return data_dir, demo, refresh, notifications
 
 
-def _section_changed(selected):
-    if st.session_state[selected]:
-        for key in ('menu_preferences', 'menu_workspace', 'menu_help'):
-            if key != selected:
-                st.session_state[key] = False
-    if not st.session_state.get('menu_workspace'):
-        st.session_state.pop('confirm_stop', None)
+def open_menu_dialog(destination):
+    st.session_state['app_menu_dialog'] = destination
 
 
-def _menu_section(label):
-    key = 'menu_' + label.lower()
-    return st.expander(tr(label), key=key, on_change=_section_changed, args=(key,))
+def close_menu_dialog():
+    st.session_state.pop('app_menu_dialog', None)
 
 
-def open_workspace_menu():
-    st.session_state.update(app_menu=True, menu_workspace=True, menu_preferences=False, menu_help=False)
+def open_directory(directory):
+    from portfolio_app.runtime.desktop import open_folder
+    try:
+        open_folder(directory)
+    except OSError as exc:
+        st.session_state['folder_open_error'] = format_message('Could not open the folder: {error}', error=exc)
 
 
-def workspace_error(error, workspace_panel):
-    st.error(str(error))
-    if workspace_panel is not None:
-        st.button(tr('Open workspace controls'), on_click=open_workspace_menu,
-                  help=tr('Find the data folder and available backup and restore actions.'))
-
-
-def _help(demo):
+def _commands(directory, *, demo, recovery, managed):
+    from html import escape
     from portfolio_app.runtime.documentation import guide_url
     from portfolio_app.interface.shared.language import preferences
     from portfolio_app.interface.views.onboarding.tour import request_tour
-    if guide_url() is None:
-        st.warning(tr('The guide bundled with this app is unavailable. Reinstall the complete app to restore version-matched help.'))
-    else:
-        for title, topic in [('User guide', ''), ('Getting started', 'getting-started/'),
-                             ('Categories and targets', 'allocation/'), ('ETF breakdowns', 'exposure/'),
-                             ('Monitoring and alerts', 'monitoring/')]:
-            st.link_button(tr(title), guide_url(topic, language=preferences().language))
-    st.button(tr('Take the tour'), on_click=request_tour, args=('demo' if demo else 'manual',),
-              kwargs={'replay': True})
-
-
-def workspace_info(active: Path, persistent: Path, *, demo: bool, managed: bool, recovery: bool) -> None:
     from portfolio_app.interface.views.workspace.backup_ui import backup_controls
-    st.caption(tr('Temporary demo folder') if demo else tr('Portfolio folder'))
-    st.code(str(active.resolve()), language=None)
-    if st.button(tr('Open data folder'), help=tr('Open this workspace in the file manager.')):
-        from portfolio_app.runtime.desktop import open_folder
-        try:
-            open_folder(active)
-        except OSError as exc:
-            st.error(format_message('Could not open the folder: {error}', error=exc))
+    from portfolio_app.interface.views.workspace.menu_interaction import menu_interaction
+
+    st.button(tr('Settings') + '…', on_click=open_menu_dialog, args=('settings',), width='stretch')
+    st.html(f'<button class="print-view" type="button">{escape(tr("Print current view"))}…</button>')
+    st.divider()
+
+    st.button(tr('Open portfolio folder'), on_click=open_directory, args=(directory,), width='stretch')
     backup_controls(demo=demo, recovery=recovery, managed=managed)
     st.divider()
-    st.caption(format_message('Portfolio Breakdown {app_version} · GPL-3.0-only', app_version=app_version()))
-    if not managed:
-        return
-    if st.session_state.get('confirm_stop'):
-        st.warning(tr('Stop the app for all open windows? Unsaved forms will close.'))
-        with st.container(horizontal=True):
-            st.button(tr('Keep running'), on_click=st.session_state.pop, args=('confirm_stop', None))
-            if st.button(tr('Confirm stop')):
-                from portfolio_app.runtime.launcher import stop_instance
-                st.info(tr('Stopping the local application. You can close this tab.'))
-                timer = threading.Timer(.5, stop_instance, args=(persistent,))
-                timer.daemon = True
-                timer.start()
+    url = guide_url(language=preferences().language)
+    if url:
+        st.link_button(tr('User guide'), url, width='stretch')
     else:
-        st.button(tr('Stop application'), on_click=st.session_state.update, kwargs={'confirm_stop': True})
+        st.warning(tr('The guide bundled with this app is unavailable. Reinstall the complete app to restore version-matched help.'))
+    st.button(tr('Take the tour'), on_click=request_tour, args=('demo' if demo else 'manual',),
+              kwargs={'replay': True}, width='stretch')
+    st.button(tr('About & updates') + '…', on_click=open_menu_dialog, args=('about',), width='stretch')
+    if managed:
+        st.divider()
+        st.button(tr('Stop application') + '…', on_click=open_menu_dialog, args=('stop',), width='stretch')
+    menu_interaction()
+
+
+def workspace_error(error, directory, *, can_restore):
+    from portfolio_app.interface.views.workspace.backup_ui import start_backup
+    st.error(str(error))
+    with st.container(horizontal=True):
+        st.button(tr('Open portfolio folder'), key='recover_folder', on_click=open_directory, args=(directory,))
+        if can_restore:
+            st.button(tr('Restore backup') + '…', key='recover_backup', on_click=start_backup, args=('restore',))
+
+
+def render_app_dialog(persistent, *, demo, offline, managed):
+    destination = st.session_state.get('app_menu_dialog')
+    if destination == 'about':
+        @st.dialog(tr('About & updates'), on_dismiss=close_menu_dialog)
+        def about():
+            from portfolio_app.interface.shared.update_ui import render_update_settings
+            render_update_settings(offline=offline, launcher_directory=persistent if managed and not demo else None)
+        about()
+    elif destination == 'stop' and managed:
+        @st.dialog(tr('Stop application'), on_dismiss=close_menu_dialog)
+        def stop():
+            st.warning(tr('Stop the app for all open windows? Unsaved forms will close.'))
+            with st.container(horizontal=True):
+                if st.button(tr('Keep running'), key='keep_app_running'):
+                    close_menu_dialog()
+                    st.rerun()
+                if st.button(tr('Confirm stop')):
+                    from portfolio_app.runtime.launcher import stop_instance
+                    st.info(tr('Stopping the local application. You can close this tab.'))
+                    timer = threading.Timer(.5, stop_instance, args=(persistent,))
+                    timer.daemon = True
+                    timer.start()
+            st.html("""<script>document.querySelector('.st-key-keep_app_running button')?.focus()</script>""",
+                    unsafe_allow_javascript=True)
+        stop()
+    else:
+        return False
+    return True

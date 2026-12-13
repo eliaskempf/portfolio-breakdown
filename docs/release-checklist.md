@@ -115,7 +115,7 @@ example, a change to shortcut creation warrants checking the installed shortcut.
       retained and concurrent edits are rejected.
 - [ ] EUR/USD/GBP selection survives guided setup, Skip setup, Finish later and
       restart. New buy-ins default to the reporting currency; existing originals stay intact.
-- [ ] App menu → Preferences currency review supports cancellation, exclusions and explicit
+- [ ] App menu → Settings currency review supports cancellation, exclusions and explicit
       per-position FX-estimate confirmation. The menu closes before the review dialog.
       Estimates remain labelled and fixed across refreshes; reverting currency restores
       original-currency costs. Missing purchase FX affects gains, not current-value totals.
@@ -128,7 +128,7 @@ example, a change to shortcut creation warrants checking the installed shortcut.
       available and existing manual holdings stay unchanged until explicitly switched.
       Unit changes clear draft amounts; editing preserves the stored unit.
 - [ ] The workspace selector and single App menu work at desktop and narrow widths.
-      Preferences, Workspace and Help can each be opened by keyboard. Invalid inputs retain the Workspace recovery actions.
+      The first command receives focus. Arrow keys move between commands and Escape returns to App menu. Invalid inputs retain the folder and available restore actions.
 - [ ] On changed screens, check actions with an empty selection, an eligible item and an open draft.
       Submit directly after typing the last required value. Cancel a consequential action,
       revisit its source and verify the saved object and available buttons.
@@ -180,7 +180,7 @@ example, a change to shortcut creation warrants checking the installed shortcut.
 - [ ] Spaces and non-ASCII paths work.
 - [ ] Offline/stale/missing data states are understandable.
 - [ ] Migration, backup and restoration preserve an invented complete workspace.
-- [ ] App menu → Workspace creates a `.portfolio-backup.zip` with currency settings,
+- [ ] Create backup in the App menu produces a `.portfolio-backup.zip` with currency settings,
       purchase-cost/FX metadata, categories/targets, classifications, ETF holdings
       and baskets, overrides, caches and document backups. Verify downloaded bytes.
 - [ ] In browser and Windows WebView2 modes, native upload/Save dialogs work and

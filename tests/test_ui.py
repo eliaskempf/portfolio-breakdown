@@ -38,6 +38,18 @@ def launch(data_dir, tab="Exposure", subtab=None):
     return app
 
 
+def display_setting(app, label, value=None):
+    by_label(app.button, 'Settings…').click().run()
+    elements = app.checkbox if label == 'Show sold positions' else app.get('button_group')
+    field = by_label(elements, label)
+    current = field.value
+    if value is not None:
+        field.set_value(value).run()
+    by_label(app.button, 'Done').click().run()
+    assert not app.exception
+    return current
+
+
 def position_action(app, action, position_id='position-0'):
     """Drive the new toolbar or simulate the stable-ID row event boundary."""
     if action == 'Add position':
@@ -441,7 +453,7 @@ def test_zero_positions_and_missing_classifications(tmp_path, sample_data_dir):
     app = launch(tmp_path)
     assert not app.exception
     assert any(item.value == "No open positions" for item in app.info)
-    by_label(app.checkbox, "Show sold positions").check().run()
+    display_setting(app, 'Show sold positions', True)
     assert selected_value(app) == "€0.00"
     assert len(app.tabs[1].get("plotly_chart")) == 0
 

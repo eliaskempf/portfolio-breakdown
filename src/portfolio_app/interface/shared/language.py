@@ -39,6 +39,12 @@ def tr(message, *, context=None):
     return translations.pgettext(context, message) if context else translations.gettext(message)
 
 
+def guide_link(title, topic):
+    from portfolio_app.runtime.documentation import guide_url
+    if url := guide_url(topic, language=preferences().language):
+        st.link_button(tr(title), url, type='tertiary', icon=':material/menu_book:')
+
+
 def control_labels(controls, user_labels):
     """Keep Streamlit's wire labels unique without changing user names or option IDs."""
     used = set(user_labels.values())
@@ -162,12 +168,19 @@ def language_controls(location):
     if selected.language == 'qps-ploc':
         return
     key = 'app_language_' + location
-    st.selectbox(tr('Language'), list(LANGUAGES), index=list(LANGUAGES).index(selected.language),
-                 format_func=lambda code: LANGUAGES[code].name, key=key, on_change=_select_language, args=(key,))
+    names = {code: language.name for code, language in LANGUAGES.items()}
     if location == 'menu':
+        st.segmented_control(tr('Language'), list(LANGUAGES), default=selected.language, required=True,
+                             format_func=names.__getitem__, key=key, on_change=_select_language, args=(key,))
         key = f'app_regional_format_{selected.language}_{selected.region}'
-        st.selectbox(tr('Regional format'), REGIONS, index=REGIONS.index(selected.region),
-                     format_func={code: _region_name(code) for code in REGIONS}.__getitem__, key=key, on_change=_select_region, args=(key, selected))
+        st.segmented_control(tr('Regional format'), REGIONS, default=selected.region, required=True,
+                             format_func={code: _region_name(code) for code in REGIONS}.__getitem__,
+                             key=key, on_change=_select_region, args=(key, selected))
+        from portfolio_app.interface.shared.money import display_money
+        st.caption(f'{display_money(1234.56, "EUR", region=selected.region)} · {display_date(date(2026, 12, 31))}')
+    else:
+        st.selectbox(tr('Language'), list(LANGUAGES), index=list(LANGUAGES).index(selected.language),
+                     format_func=names.__getitem__, key=key, on_change=_select_language, args=(key,))
     if st.session_state.pop('presentation_save_failed', False):
         st.error(tr('Could not save your preference. Try again.'))
 

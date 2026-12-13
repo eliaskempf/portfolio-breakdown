@@ -20,16 +20,6 @@ from portfolio_app.workspace.storage import revision
 from portfolio_app.application import historical_for, valuation_requests
 
 
-def render_currency_setting(directory, settings):
-    currency = st.segmented_control(tr('Portfolio currency'), REPORTING_CURRENCIES, required=True,
-        default=settings.reporting_currency, key='currency_setting_choice')
-    if currency != settings.reporting_currency:
-        def request_change():
-            st.session_state['currency_change_requested'] = currency
-            st.session_state['app_menu'] = False
-        st.button(tr('Review currency change'), on_click=request_change)
-
-
 def reset_currency_views():
     from portfolio_app.interface.shared.state_lifecycle import transition
     transition(st.session_state, 'currency')
@@ -37,8 +27,8 @@ def reset_currency_views():
 
 
 def render_currency_dialog(directory, snapshot, settings, prices, historical):
-    target = st.session_state.get('currency_change_requested')
-    if target is None:
+    requested = st.session_state.get('currency_change_requested')
+    if requested is None:
         return False
 
     def dismiss():
@@ -51,6 +41,14 @@ def render_currency_dialog(directory, snapshot, settings, prices, historical):
         from portfolio_app.portfolio.portfolio import prepare_portfolio
         from portfolio_app.portfolio.balances import patch_holdings
         from portfolio_app.portfolio.portfolio_settings import validate_currency_change
+        target = st.segmented_control(tr('Portfolio currency'), REPORTING_CURRENCIES,
+            default=requested if requested in REPORTING_CURRENCIES else settings.reporting_currency,
+            required=True, key='currency_setting_choice')
+        if target == settings.reporting_currency:
+            if st.button(tr('Cancel currency change')):
+                dismiss()
+                st.rerun()
+            return
         try:
             validate_currency_change(directory, target)
         except DataError as exc:

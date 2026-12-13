@@ -123,10 +123,10 @@ def test_demo_tour_every_view_and_menu_replay(intro_page):
     page.get_by_role('textbox', name='Search exposure', exact=True).fill('Nvidia')
     page.get_by_role('textbox', name='Search exposure', exact=True).press('Enter')
     settle(page)
-    open_app_menu(page, 'Help')
-    page.get_by_role('button', name='Take the tour', exact=True).click()
+    open_app_menu(page)
+    page.get_by_role('menuitem', name='Take the tour', exact=True).click()
     step(page, 0)
-    playwright.expect(page.get_by_role('button', name='Take the tour', exact=True)).to_be_hidden()
+    playwright.expect(page.get_by_role('menuitem', name='Take the tour', exact=True)).to_be_hidden()
     page.keyboard.press('Escape')
     playwright.expect(card).to_have_count(0)
     playwright.expect(page.locator('.portfolio-tour-overlay')).to_have_count(0)
@@ -161,8 +161,8 @@ def test_tour_theme_resize_scroll_and_keyboard_exit(intro_page, theme):
     page.get_by_role('button', name='Explore demo', exact=True).click()
     page.get_by_role('button', name='Not now', exact=True).click()
     choose_appearance(page, theme)
-    open_app_menu(page, 'Help')
-    page.get_by_role('button', name='Take the tour', exact=True).click()
+    open_app_menu(page)
+    page.get_by_role('menuitem', name='Take the tour', exact=True).click()
     card = step(page, 0)
     playwright.expect(card).to_have_attribute('data-tour-theme', theme.lower())
     playwright.expect(card).to_have_css('background-color', 'rgb(255, 255, 255)' if theme == 'Light' else 'rgb(26, 32, 43)')
@@ -194,7 +194,7 @@ def test_tour_theme_resize_scroll_and_keyboard_exit(intro_page, theme):
     playwright.expect(page.get_by_role('tab', name='Overview', exact=True)).to_have_attribute('aria-selected', 'true')
 
 
-def test_app_menu_chevron_keeps_sections_open(intro_page):
+def test_app_menu_chevron_opens_commands(intro_page):
     page, url, _ = intro_page
     page.emulate_media(reduced_motion='reduce')
     page.goto(url)
@@ -216,11 +216,9 @@ def test_app_menu_chevron_keeps_sections_open(intro_page):
     }""")
     trigger.click(position=position)
     playwright.expect(trigger).to_have_attribute('aria-expanded', 'true')
-    help_heading = page.get_by_test_id('stPopoverBody').get_by_text('Help', exact=True)
-    help_heading.click()
-    playwright.expect(page.get_by_role('button', name='Take the tour', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_role('menuitem', name='Take the tour', exact=True)).to_be_visible()
     page.keyboard.press('Escape')
-    playwright.expect(page.get_by_role('button', name='Take the tour', exact=True)).to_be_hidden()
+    playwright.expect(page.get_by_role('menuitem', name='Take the tour', exact=True)).to_be_hidden()
 
 
 def test_monitoring_tour_acknowledgment_is_interactive_and_restores_draft(intro_page):

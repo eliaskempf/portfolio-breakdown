@@ -1,5 +1,5 @@
 from list_helpers import list_frame
-from test_ui import position_action
+from test_ui import display_setting, position_action
 """UI checks use deliberately invented positions and static prices in temp files."""
 
 import shutil
@@ -81,13 +81,13 @@ def test_empty_positions_hidden_targets_redistributed_editor_retains_original(re
     activate(app, "Rebalance", "Plan")
     assert len(holdings) == 3  # Zero-unit rows are hidden by default.
     assert sorted(holdings.target_allocation) == [20, 30, 30]
-    by_label(app.checkbox, 'Show sold positions').check().run()
+    display_setting(app, 'Show sold positions', True)
     activate(app, 'Exposure')
     holdings = next(item.value for item in app.tabs[1].dataframe if "shares" in item.value)
     assert len(holdings) == 4  # Visibility does not change the planning universe.
     assert holdings.target_allocation.sum() == pytest.approx(100)
     assert sorted(holdings.target_allocation) == [20, 20, 30, 30]
-    by_label(app.checkbox, 'Show sold positions').uncheck().run()
+    display_setting(app, 'Show sold positions', False)
     activate(app, 'Exposure')
     holdings = next(item.value for item in app.tabs[1].dataframe if 'shares' in item.value)
     assert len(holdings) == 3

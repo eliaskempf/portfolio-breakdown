@@ -41,19 +41,24 @@ def configure_calendar(directory, settings_panel):
     except DataError as exc:
         if settings_panel is not None:
             with settings_panel: st.error(str(exc))
-        return
+        return exc
     if settings_panel is not None:
         with settings_panel:
-            key = 'calendar_week_start_'+str(directory.resolve())+'_'+str(preferences.revision)
-            def save():
-                try:
-                    save_preferences(directory, st.session_state[key], preferences.revision)
-                except DataError as exc:
-                    st.session_state['calendar_preference_error'] = str(exc)
-            st.segmented_control(tr('Week starts on'), WEEK_STARTS, format_func=option_labels(), default=preferences.week_start, required=True,
-                key=key, on_change=save, help=tr('First weekday in all date pickers. Saved for this portfolio.'))
-            if error := st.session_state.pop('calendar_preference_error', None):
-                st.error(error)
+            week_start_control(directory, preferences)
     bridge = st.components.v2.component('portfolio_calendar_locale', js=SCRIPT)
     bridge(key='portfolio_calendar_locale', data={'weekStart': 'mon' if preferences.week_start=='Monday' else 'sun'},
            default={'locale': None}, on_locale_change=lambda: None)
+    return preferences
+
+
+def week_start_control(directory, preferences):
+    key = 'calendar_week_start_'+str(directory.resolve())+'_'+str(preferences.revision)
+    def save():
+        try:
+            save_preferences(directory, st.session_state[key], preferences.revision)
+        except DataError as exc:
+            st.session_state['calendar_preference_error'] = str(exc)
+    st.segmented_control(tr('Week starts on'), WEEK_STARTS, format_func=option_labels(), default=preferences.week_start, required=True,
+        key=key, on_change=save, help=tr('First weekday in all date pickers. Saved for this portfolio.'))
+    if error := st.session_state.pop('calendar_preference_error', None):
+        st.error(error)

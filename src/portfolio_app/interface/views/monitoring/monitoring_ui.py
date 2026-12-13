@@ -1,5 +1,5 @@
 """Indicator exploration, saved rules and their recorded observations."""
-from portfolio_app.interface.shared.language import format_message, option_labels, tr
+from portfolio_app.interface.shared.language import guide_link, format_message, option_labels, tr
 from portfolio_app.interface.shared.number_format import signed_percent
 from portfolio_app.interface.shared.chart_hover import chart_hover
 from dataclasses import replace
@@ -574,6 +574,7 @@ def render_monitoring(directory, holdings, journal, *, demo=False):
     apply_monitoring_route()
     view = st.segmented_control(tr('Monitoring view'), ['Browse','Tracked rules','Account alerts','History'], format_func=option_labels(),
                                 default='Browse', required=True, key='monitoring_view') or 'Browse'
+    guide_link('Monitoring and alerts', 'monitoring/')
     if view != 'Tracked rules':
         st.session_state.pop('monitoring_delete_requested', None)
     try:

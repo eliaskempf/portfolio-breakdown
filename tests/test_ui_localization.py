@@ -53,9 +53,9 @@ def test_new_language_uses_registered_guide_and_preserves_format(tmp_path, monke
             "from portfolio_app.interface.shared.language import language_controls, format_prompt\n"
             "language_controls('menu')\nformat_prompt()"
         ).run()
-        app.selectbox(key='app_language_menu').set_value('fr').run()
+        next(field for field in app.get('button_group') if field.key == 'app_language_menu').set_value('fr').run()
         assert not app.exception
-        assert app.selectbox(key='app_language_menu').label == 'Langue'
+        assert next(field for field in app.get('button_group') if field.key == 'app_language_menu').label == 'Langue'
         assert load_presentation() == localization.PresentationPreferences('fr', 'de-DE')
         assert 'suggested_region' not in app.session_state
         assert guide_url('import/#transactions', language='fr') == 'http://localhost/manual/fr/import/#transactions'

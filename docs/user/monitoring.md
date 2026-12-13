@@ -21,7 +21,7 @@ workspace. After you track it, Browse opens a fresh preview.
 pause/resume and deletion. **Track** in position details starts a fresh preview for
 that asset. Account and collateral views offer **Create account alert**.
 
-For an offline introduction, choose **App menu → Help → Take the tour** and use the chapter
+For an offline introduction, choose **App menu → Take the tour** and use the chapter
 shortcuts to reach Monitoring. Its trend, saved rule, triggered alert and
 acknowledgment use a fresh temporary synthetic workspace. Your existing rules
 and acknowledgments are preserved.

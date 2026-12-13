@@ -10,7 +10,7 @@ from portfolio_app.performance.cost_basis import fingerprint
 from portfolio_app.performance.history_observations import CoverageReview, HistoryScope, ObservationStore, save_observations
 from portfolio_app.portfolio.positions import read_snapshot
 from portfolio_app.ledger.security_history import Charge, SecurityBook, SecurityEvent as E, history_fingerprint
-from test_ui import launch, by_label, activate
+from test_ui import display_setting, launch, by_label, activate
 
 
 def test_allocation_explains_full_history_twr_gap_even_when_recent_return_is_known(tmp_path):
@@ -31,9 +31,7 @@ def test_allocation_explains_full_history_twr_gap_even_when_recent_return_is_kno
     app = launch(tmp_path)
     activate(app, 'Overview')
     by_label(app.get('button_group'), 'Overview view').set_value('Allocation').run()
-    unit_key = next(k for k in app.session_state._state.filtered_state if k.startswith('performance_unit_'))
-    app.session_state[unit_key] = '%'
-    app.run()
+    display_setting(app, 'Performance display', '%')
     assert not app.exception
     metric = by_label(app.metric, 'Current value')
     assert metric.delta == 'Unavailable'

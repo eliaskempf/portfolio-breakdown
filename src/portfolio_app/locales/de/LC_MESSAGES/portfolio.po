@@ -431,8 +431,8 @@ msgstr ""
 msgid "About"
 msgstr "Über die App"
 
-msgid "About 2–3 minutes · Skip anytime · Replay from Help"
-msgstr "Etwa 2–3 Minuten · Jederzeit beendbar · Unter Hilfe erneut starten"
+msgid "About 2–3 minutes · Skip anytime · Replay from App menu"
+msgstr "Etwa 2–3 Minuten · Jederzeit beendbar · Über das App-Menü erneut starten"
 
 msgid "About exposure factors"
 msgstr "Informationen zu Exposure-Faktoren"
@@ -10329,10 +10329,10 @@ msgid "Yield & fund fees"
 msgstr "Ausschüttungen und Fondskosten"
 
 msgid ""
-"You can also explore an offline example with App menu → Help → Take the tour, or select My "
+"You can also explore an offline example with App menu → Take the tour, or select My "
 "portfolio in the header’s portfolio selector."
 msgstr ""
-"Sie können auch ein Offline-Beispiel über App-Menü → Hilfe → Einführung starten erkunden oder"
+"Sie können auch ein Offline-Beispiel über App-Menü → Einführung starten erkunden oder"
 " in der Portfolioauswahl in der Kopfzeile „Mein Portfolio“ auswählen."
 
 msgid ""
@@ -12702,3 +12702,21 @@ msgstr "Quellwert"
 
 msgid "Superseded"
 msgstr "Ersetzt"
+
+msgid "Print current view"
+msgstr "Aktuelle Ansicht drucken"
+
+msgid "Open portfolio folder"
+msgstr "Portfolio-Ordner öffnen"
+
+msgid "About & updates"
+msgstr "Info und Updates"
+
+msgid "Change currency"
+msgstr "Währung ändern"
+
+msgid "Portfolio display"
+msgstr "Portfolioanzeige"
+
+msgid "Done"
+msgstr "Fertig"

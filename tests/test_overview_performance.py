@@ -58,7 +58,7 @@ def test_duplicate_category_labels_and_reserved_names_are_unambiguous():
 
 
 def test_sold_positions_hidden_in_allocation_without_changing_gain(tmp_path):
-    from test_ui import launch, by_label, activate
+    from test_ui import display_setting, launch, by_label, activate
     from list_helpers import list_frame
     (tmp_path/'holdings.csv').write_text('id,name,ticker,shares,quantity_unit,manual_price,manual_price_currency,manual_price_date,acquisition_price,acquisition_currency\n'
         'open,Invented open,UNQUOTED,2,units,10,EUR,2026-01-01,5,EUR\n'
@@ -67,19 +67,19 @@ def test_sold_positions_hidden_in_allocation_without_changing_gain(tmp_path):
     assert not app.exception
     assert list_frame(app, 'Positions').name.tolist() == ['Invented open']
     before = [(m.label, m.value, m.delta) for m in app.metric]
-    by_label(app.checkbox, 'Show sold positions').check().run()
+    display_setting(app, 'Show sold positions', True)
     assert sorted(list_frame(app, 'Positions').name) == ['Invented closed', 'Invented open']
     assert [(m.label, m.value, m.delta) for m in app.metric] == before
     activate(app, 'Positions')
     assert len(list_frame(app, 'Positions')) == 2
-    by_label(app.checkbox, 'Show sold positions').uncheck().run()
+    display_setting(app, 'Show sold positions', False)
     assert list_frame(app, 'Positions').name.tolist() == ['Invented open']
     activate(app, 'Overview')
     assert list_frame(app, 'Positions').name.tolist() == ['Invented open']
 
 
 def test_allocation_members_hide_closed_positions_and_identify_accounts(tmp_path):
-    from test_ui import launch, by_label
+    from test_ui import display_setting, launch, by_label
     from list_helpers import list_data
     (tmp_path/'holdings.csv').write_text(
         'position_key,id,name,shares,bucket_id,within_bucket_target,account,quantity_unit,manual_price,manual_price_currency,manual_price_date\n'
@@ -95,7 +95,7 @@ def test_allocation_members_hide_closed_positions_and_identify_accounts(tmp_path
     assert [r['position_id'] for r in before if r['position_id']] == ['open']
     assert next(r for r in before if r['position_id'])['Account'] == 'Account: Invented account'
     totals = [(r['Value'], r['Target (%)']) for r in before if not r['position_id']]
-    by_label(app.checkbox, 'Show sold positions').check().run()
+    display_setting(app, 'Show sold positions', True)
     assert sorted(r['position_id'] for r in rows() if r['position_id']) == ['closed', 'open']
     assert [(r['Value'], r['Target (%)']) for r in rows() if not r['position_id']] == totals
     by_label(app.checkbox, 'Flatten groups').check().run()

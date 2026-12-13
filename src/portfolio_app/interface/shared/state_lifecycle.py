@@ -231,7 +231,7 @@ FEATURES = (
     FeatureState('fund setup', Keys(prefixes=('etf_setup_',))),
     FeatureState('editors', Keys(names=('view_editor_drafts', 'view_editor_bases')),
         tour_objects=Keys(names=('view_editor_drafts', 'view_editor_bases'))),
-    FeatureState('workspace', Keys(names=('main_tabs', 'main_tab_navigation', 'portfolio_save_notice', 'confirm_stop', 'empty_overview_add_requested', 'parsed_inputs', 'show_sold_positions', 'hide_empty_positions', 'view_unmounted_inputs')),
+    FeatureState('workspace', Keys(names=('main_tabs', 'main_tab_navigation', 'portfolio_save_notice', 'app_menu_dialog', 'empty_overview_add_requested', 'parsed_inputs', 'show_sold_positions', 'hide_empty_positions', 'view_unmounted_inputs')),
         inputs=Keys(names=('main_tabs',)), mounted=lambda key, state: True,
         tour_objects=Keys(names=('main_tabs', 'main_tab_navigation', 'show_sold_positions', 'hide_empty_positions'))),
     FeatureState('view preferences', Keys(prefixes=('depth_', 'geography_', 'etf_lookthrough_', 'etf_excluded_'),

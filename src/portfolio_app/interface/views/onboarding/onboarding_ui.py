@@ -1,5 +1,5 @@
 """First-use routing into existing workspace, position and import workflows."""
-from portfolio_app.interface.shared.language import tr
+from portfolio_app.interface.shared.language import guide_link, tr
 import streamlit as st
 
 
@@ -25,6 +25,7 @@ def render_welcome(*, demo_available: bool) -> bool:
         from portfolio_app.interface.shared.language import language_controls
         language_controls("welcome")
         st.write(tr('A clearer view of what you own. Choose where to begin.'))
+        guide_link('Getting started', 'getting-started/')
         columns = st.columns(2 if demo_available else 1)
         if demo_available:
             with columns[0], st.container(key='welcome_demo', border=True):

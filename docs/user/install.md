@@ -47,7 +47,7 @@ filename and SHA-256 checksum against the release you chose before running Setup
 ## Launch and stop {#launch-stop}
 
 Launch the installed app from its Start Menu entry or shortcut. To stop it,
-close the standalone window, or choose **App menu → Workspace →
+close the standalone window, or choose **App menu →
 Stop application** in browser mode. Closing a browser tab alone leaves the
 server running; relaunch the same shortcut to reopen it.
 
@@ -113,7 +113,7 @@ its command-line demo/live launch mode.
 
 Versions 0.2.0 and 0.2.1 require a manual visit to the
 [GitHub releases page](https://github.com/eliaskempf/portfolio-breakdown/releases).
-In builds with the update checker, **App menu → Help → Check for updates**
+In builds with the update checker, **App menu → About & updates → Check for updates**
 checks for a compatible stable release. **GitHub releases** opens the downloads
 even when the check fails.
 
@@ -121,12 +121,12 @@ Installed builds check daily while open. When a newer version is available, an
 **Update available** popup shows the new version. Close it to acknowledge that
 version. The update stays in **Notifications** until you install it
 or choose **Clear notification**. A later version gets its own popup and entry.
-**Check automatically** in Help controls background checks across workspaces.
+**Check automatically** in About & updates controls background checks across workspaces.
 Source checkouts default to manual checks. The offline demo and tour pause checks.
 
 In the Windows app installed by Setup, choose **Download update** to download
 the installer while you continue working. You can return to it from
-**Notifications** or **App menu → Help**. Once the installer size and SHA-256
+**Notifications** or **App menu → About & updates**. Once the installer size and SHA-256
 checksum match the GitHub release, choose **Keep working** to leave the
 installer ready for later. When you are ready, save pending edits, close any
 other Portfolio Breakdown windows, and choose **Exit and update**. The app

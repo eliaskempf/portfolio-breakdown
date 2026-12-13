@@ -19,32 +19,33 @@ _spec.loader.exec_module(_sync)
 StreamlitReruns = _sync.StreamlitReruns
 
 
-def open_app_menu(page, section):
+def open_app_menu(page, destination=None):
     settle(page)
     trigger = page.get_by_role('button', name='App menu', exact=True)
     if trigger.get_attribute('aria-expanded') != 'true':
         trigger.click()
-    heading = page.get_by_test_id('stPopoverBody').get_by_text(section, exact=True)
-    expect(heading).to_be_visible()
-    details = heading.locator('xpath=ancestor::details[1]')
-    if details.get_attribute('open') is None:
-        heading.click()
-        expect(details).to_have_attribute('open', '')
+    menu = page.get_by_role('menu', name='App menu', exact=True)
+    expect(menu).to_be_visible()
+    if destination is None:
+        return menu
+    menu.get_by_role('menuitem', name=destination + '…', exact=True).click()
+    dialog = page.get_by_role('dialog', name=destination, exact=True)
+    expect(dialog).to_be_visible()
     settle_layout(page)
-    return details
+    return dialog
 
 
 def choose_appearance(page, theme, *, standalone=False):
-    scope = page if standalone else open_app_menu(page, 'Preferences')
-    select = scope.get_by_role('combobox', name='Appearance', exact=True)
-    select.select_option(theme)
+    scope = page if standalone else open_app_menu(page, 'Settings')
+    scope.get_by_role('radio', name=theme, exact=True).check()
     page.wait_for_function(
         "theme => JSON.parse(localStorage.getItem('stActiveTheme-' + location.pathname + '-v2')) === theme",
         arg=theme,
     )
     if not standalone:
         page.keyboard.press('Escape')
-        expect(page.get_by_role('button', name='App menu', exact=True)).to_have_attribute('aria-expanded', 'false')
+        expect(scope).to_have_count(0)
+        expect(page.get_by_role('button', name='App menu', exact=True)).to_be_focused()
 
 
 def settle(page, *, timeout=None):

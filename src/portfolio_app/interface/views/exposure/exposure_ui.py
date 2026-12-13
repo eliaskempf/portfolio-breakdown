@@ -1,5 +1,5 @@
 """Streamlit controls and presentation; calculations live in pure modules."""
-from portfolio_app.interface.shared.language import control_labels, format_message, option_labels, tr
+from portfolio_app.interface.shared.language import guide_link, control_labels, format_message, option_labels, tr
 from portfolio_app.interface.shared.number_format import percentage, change_columns
 from portfolio_app.interface.shared.chart_hover import chart_hover
 
@@ -130,6 +130,7 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
             if companies_only:
                 company_filters = st.container()
     with settings_panel:
+        guide_link('ETF breakdowns', 'exposure/')
         if unified and companies_only:
             st.caption(tr('Analysis measure · Funded value'), help=tr('Company ownership includes direct shares and fund holdings. Futures notional is excluded.'))
         elif unified:

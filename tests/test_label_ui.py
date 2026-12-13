@@ -5,7 +5,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from portfolio_app.exposure.label_comparison import Label
-from test_ui import by_label, theme_view, missing_prices
+from test_ui import display_setting, by_label, theme_view, missing_prices
 
 
 @pytest.fixture
@@ -167,7 +167,7 @@ def test_derived_targets_zero_positions_filters_and_incomplete_targets(label_dat
     assert not app.exception
     table = app.tabs[1].dataframe[-1].value
     assert table["Known target portfolio %"].sum() == 20
-    by_label(app.checkbox, "Show sold positions").check().run()
+    display_setting(app, 'Show sold positions', True)
     table = app.tabs[1].dataframe[-1].value
     assert sorted(table["Known target portfolio %"].tolist()) == [0, 20, 30]
     assert table["Target portfolio %"].isna().sum() == 1

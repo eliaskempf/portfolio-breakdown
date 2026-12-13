@@ -90,7 +90,7 @@ investment. Its current value is zero without requiring a quote, and its target
 contributes to its labels immediately. Add classification labels for new assets
 in the private YAML file; otherwise they appear under Unclassified.
 
-Zero-unit positions are hidden by default. The header’s **App menu → Preferences → Show sold positions**
+Zero-unit positions are hidden by default. The header’s **App menu → Settings → Show sold positions**
 reveals them in Overview’s positions list, Positions and Exposure, including planned positions with no units.
 For a one-off lookup, use **Find a sold or empty position** above the Holdings or History
 list in Positions. Choose a position to open its transaction history. The lookup appears

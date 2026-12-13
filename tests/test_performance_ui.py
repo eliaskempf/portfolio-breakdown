@@ -1,7 +1,7 @@
 import json
 import shutil
 
-from test_ui import by_label, launch, theme_view, activate
+from test_ui import display_setting, by_label, launch, theme_view, activate
 
 def overview_metric(app):
     activate(app, "Overview")
@@ -41,13 +41,13 @@ def test_performance_summary_and_holdings_with_static_prices(tmp_path, sample_da
     app.run()
     table = next(item.value for item in app.tabs[1].dataframe if 'shares' in item.value)
     assert table.loc[table.id == 'c', 'Performance'].isna().all()  # Foreign costs aren't EUR returns.
-    by_label(app.get('button_group'), 'Performance display').set_value('%').run()
+    display_setting(app, 'Performance display', '%')
     assert overview_metric(app).delta == 'Unavailable'
     by_label(app.multiselect, 'Holdings').set_value(['a']).run()
     assert not app.exception
     assert overview_metric(app).delta == 'Unavailable'
     assert next(item.value for item in app.tabs[1].dataframe if 'shares' in item.value).Performance.tolist() == [100 / 3]
-    by_label(app.get('button_group'), 'Performance display').set_value('€').run()
+    display_setting(app, 'Performance display', '€')
     assert next(item.value for item in app.tabs[1].dataframe if 'shares' in item.value).Performance.tolist() == [20]
     by_label(app.toggle, 'Break down ETFs').set_value(True).run()
     assert not app.exception
@@ -86,7 +86,7 @@ def test_overview_performance_defaults_to_known_gain_and_withholds_unsupported_t
     by_label(app.get('button_group'), 'Chart measure').set_value('Gain').run()
     assert not app.exception
     assert len(app.tabs[0].get('plotly_chart')) == 1
-    by_label(app.get('button_group'), 'Performance display').set_value('%').run()
+    display_setting(app, 'Performance display', '%')
     assert by_label(app.get('button_group'), 'Chart measure').value == 'Gain'
 
 
@@ -97,16 +97,16 @@ def test_label_performance_toggle_and_detail_use_cost_weighted_return(tmp_path, 
     app = launch(tmp_path)
     theme_view(app, 'selected_labels')
     assert not app.exception
-    by_label(app.get('button_group'), 'Performance display').set_value('%').run()
+    display_setting(app, 'Performance display', '%')
     assert app.tabs[1].dataframe[-1].value.Performance.tolist() == [-25]  # Gain -40 / cost 160.
     assert app.tabs[1].dataframe[-1].value["Performance coverage"].tolist() == ["Complete"]
-    by_label(app.get("button_group"), "Performance display").set_value("€").run()
+    display_setting(app, 'Performance display', "€")
     assert app.tabs[1].dataframe[-1].value.Performance.tolist() == [-40]
     from portfolio_app.exposure.label_comparison import Label
     by_label(app.selectbox, "Detail view").set_value((Label("labels", ("Group A",)).key,)).run()
     assert not app.exception
     assert app.tabs[1].dataframe[-1].value.Performance.tolist() == [40, -80]
-    by_label(app.get("button_group"), "Performance display").set_value("%").run()
+    display_setting(app, 'Performance display', "%")
     assert app.tabs[1].dataframe[-1].value.Performance.tolist() == [100, -100*2/3]
     by_label(app.selectbox, "Group by").set_value("taxonomy:labels").run()
     assert not app.exception

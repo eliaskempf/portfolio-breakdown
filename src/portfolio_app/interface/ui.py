@@ -38,7 +38,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     st.session_state['position_dialog_host_ready'] = False
     st.session_state['exposure_asset_dialog_host_ready'] = False
     from portfolio_app.settings import icon_path
-    from portfolio_app.interface.views.workspace.workspace_ui import app_header, workspace_error, workspace_info
+    from portfolio_app.interface.views.workspace.workspace_ui import app_header, workspace_error, render_app_dialog
     persistent_data_dir = data_dir
     from portfolio_app.workspace.workspace_selection import selection, Selection
     from portfolio_app.workspace.workspace_lock import write_context, bind_workspace
@@ -70,9 +70,10 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         if not render_startup_intro():
             return
     preserve_view_inputs()
-    data_dir, demo, refresh, settings_panel, workspace_panel, notifications_slot = app_header(
-        data_dir, demo_dir, demo=demo, demo_seed=demo_seed, launcher_directory=persistent_data_dir if managed else None)
+    data_dir, demo, refresh, notifications_slot = app_header(
+        data_dir, demo_dir, demo=demo, demo_seed=demo_seed, launcher_directory=persistent_data_dir if managed else None, recovery=ignore_selection)
     launcher_directory = persistent_data_dir if managed and not demo else None
+    can_restore = managed and not demo and not ignore_selection
     from portfolio_app.interface.shared.overview_navigation import render_panel, ViewSources
     from portfolio_app.interface.views.onboarding.tour import active as tour_active
     view_sources = None
@@ -82,21 +83,14 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         except (DataError, OSError):
             pass  # Normal workspace loading owns recovery and validation messages.
     from portfolio_app.interface.shared.calendar_ui import configure_calendar
-    if settings_panel is not None:
-        with settings_panel:
-            from portfolio_app.interface.shared.appearance_ui import appearance_controls
-            appearance_controls()
-            from portfolio_app.interface.shared.language import language_controls
-            language_controls('menu')
     from portfolio_app.interface.shared.language import format_prompt
     prompting_format = format_prompt()
-    configure_calendar(data_dir, settings_panel)
+    calendar = configure_calendar(data_dir, None)
     from portfolio_app.interface.views.workspace.backup_ui import render_backup_dialog
     if not demo and not ignore_selection:
         bind_workspace(persistent_data_dir, chosen)
-    if workspace_panel is not None:
-        with workspace_panel:
-            workspace_info(data_dir, persistent_data_dir, demo=demo, managed=managed, recovery=ignore_selection)
+    offline_demo = demo and not (data_dir / '.live-demo').exists()
+    app_dialog = not prompting_format and render_app_dialog(persistent_data_dir, demo=demo, offline=offline_demo, managed=managed)
     if not prompting_format and not demo and render_backup_dialog(data_dir, persistent_data_dir, chosen.generation):
         mark_view_ready()
         return
@@ -105,12 +99,15 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         # Always value the isolated tour with its own synthetic quotes.
         price_service = PriceService(StaticProvider(data_dir / 'demo_prices.json'))
     from portfolio_app.portfolio.portfolio_settings import load_settings
-    from portfolio_app.interface.views.workspace.currency_ui import render_currency_setting, render_currency_dialog
-    from portfolio_app.interface.shared.currency_display import currency_symbol
+    from portfolio_app.interface.views.workspace.currency_ui import render_currency_dialog
+    context_key = sha256(str(data_dir.resolve()).encode()).hexdigest()[:12]
     try:
         currency_settings = load_settings(data_dir)
     except DataError as exc:
-        workspace_error(exc, workspace_panel)
+        if not prompting_format and st.session_state.get('app_menu_dialog') == 'settings':
+            from portfolio_app.interface.views.workspace.settings_ui import render_settings
+            render_settings(data_dir, demo=demo, calendar=calendar, currency=None, context=context_key)
+        workspace_error(exc, data_dir, can_restore=can_restore)
         mark_view_ready()
         return
     currency_context = (str(data_dir.resolve()), currency_settings.revision)
@@ -125,6 +122,17 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     st.session_state['currency_context'] = currency_context
     reporting_currency = currency_settings.reporting_currency
     st.session_state['reporting_currency'] = reporting_currency
+    def showing_percent():
+        return st.session_state.get('performance_preferences', {}).get(context_key) == '%'
+
+    def toggle_unit():
+        st.session_state.setdefault('performance_preferences', {})[context_key] = 'money' if showing_percent() else '%'
+
+    percent, hide_empty = showing_percent(), not st.session_state.get('show_sold_positions', False)
+    if not prompting_format and st.session_state.get('app_menu_dialog') == 'settings':
+        from portfolio_app.interface.views.workspace.settings_ui import render_settings
+        render_settings(data_dir, demo=demo, calendar=calendar, currency=reporting_currency, context=context_key)
+        app_dialog = True
     historical = historical_for(data_dir, demo=demo and not (data_dir / '.live-demo').exists())
     observation_snapshot = None
     if (data_dir / 'history-observations.json').exists():
@@ -134,15 +142,9 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
             observation_snapshot = load_historical_observations(data_dir)
             historical = ObservationFX(observation_snapshot[0], historical)
         except DataError as exc:
-            workspace_error(exc, workspace_panel)
+            workspace_error(exc, data_dir, can_restore=can_restore)
             mark_view_ready()
             return
-    display_settings = None
-    if settings_panel is not None:
-        with settings_panel:
-            render_currency_setting(data_dir, currency_settings)
-            display_settings = st.container()
-    offline_demo = demo and not (data_dir / '.live-demo').exists()
     demo_pending = demo and live_demo_pending(data_dir)
     from portfolio_app.interface.views.ingestion.import_ui import finish_import, apply_import_destination, render_import_next_steps
     finish_import()
@@ -165,7 +167,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         journal = leverage_context.journal
         account_state = current_account_state(data_dir, journal, leverage_context.journal_revision) if journal and journal.accounts else None
     except DataError as exc:
-        workspace_error(exc, workspace_panel)
+        workspace_error(exc, data_dir, can_restore=can_restore)
         mark_view_ready()
         return
     sandbox, leverage = leverage_context.sandbox, leverage_context.settings
@@ -196,35 +198,17 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         holdings = snapshot.holdings
         validate_fund_listings(holdings, funds)
     except DataError as exc:
-        workspace_error(exc, workspace_panel)
+        workspace_error(exc, data_dir, can_restore=can_restore)
         mark_view_ready()
         return
     coordinator.schedule(data_dir, holdings, funds, demo=offline_demo)
-    context_key = sha256(str(data_dir.resolve()).encode()).hexdigest()[:12]
-    unit_key = f'performance_unit_{context_key}_{reporting_currency}'
-    def remember_unit():
-        preferences = dict(st.session_state.get('performance_preferences', {}))
-        preferences[context_key] = '%' if st.session_state[unit_key] == '%' else 'money'
-        st.session_state['performance_preferences'] = preferences
-    def toggle_unit():
-        st.session_state[unit_key] = currency_symbol() if st.session_state.get(unit_key) == '%' else '%'
-        remember_unit()
-    percent, hide_empty = False, not st.session_state.get('show_sold_positions', False)
-    if display_settings is not None:
-        with display_settings:
-            st.markdown(tr('**Display**'))
-            percent = st.segmented_control(tr('Performance display'), [currency_symbol(), '%'], help=tr('Show unrealized performance as a currency amount or a percentage of known cost.'),
-                required=True, default='%' if st.session_state.get('performance_preferences', {}).get(context_key) == '%' else currency_symbol(),
-                key=unit_key, on_change=remember_unit) == '%'
-            hide_empty = not st.checkbox(tr('Show sold positions'), key='show_sold_positions',
-                help=tr('Include zero-unit positions in Overview groups, Positions and Exposure. History, targets and planning weights are retained.'))
     if not prompting_format and holdings.empty and st.session_state.get('currency_change_requested'):
         if render_currency_dialog(data_dir, snapshot, currency_settings, price_service or prices_for(data_dir), historical):
             mark_view_ready()
             return
     if holdings.empty and not demo and not feature_active and not security_active:
         from portfolio_app.interface.views.onboarding.onboarding_ui import render_welcome, render_guided_setup
-        if prompting_format and not st.session_state.get("onboarding_started"):
+        if (app_dialog or prompting_format) and not st.session_state.get("onboarding_started"):
             mark_view_ready()
             return
         if render_welcome(demo_available=demo_dir is not None):
@@ -264,7 +248,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                 valued = journal_positions(valued, journal, price_service, reporting_currency=reporting_currency,
                     valuations=valuations, fx_rates=manual_fx, state=account_state)
             except DataError as exc:
-                workspace_error(exc, workspace_panel)
+                workspace_error(exc, data_dir, can_restore=can_restore)
                 mark_view_ready()
                 return
     if notice := st.session_state.pop('currency_notice', None):
@@ -286,7 +270,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
             else:
                 st.warning(tr('Some prices could not be loaded. Choose Refresh prices to try again.'))
                 st.dataframe(valued.loc[valued.current_value_reporting.isna(), ['name', 'valuation_note']], hide_index=True)
-                st.caption(tr('You can also explore an offline example with App menu → Help → Take the tour, or select My portfolio in the header’s portfolio selector.'))
+                st.caption(tr('You can also explore an offline example with App menu → Take the tour, or select My portfolio in the header’s portfolio selector.'))
                 mark_view_ready()
         return
     exposure_signature = exposure_result = None
@@ -356,7 +340,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     def current_view(tab):
         try:
             return (st.session_state.get('main_tabs', 'Overview') == tab
-                    and (st.session_state.get(unit_key) == '%') == percent
+                    and showing_percent() == percent
                     and refresh_allowed() and (ignore_selection or selection(persistent_data_dir) == chosen)
                     and current_market_prices() and current_etf_notices() and view_sources.current())
         except (DataError, OSError):
@@ -543,7 +527,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                         st.error(plan_message(exc))
     if background_prices or market_coordinator.channel_state(market_workspace, 'valuation') != (market_revision, False):
         render_market_status(market_workspace, market_revision, reader=background_reader, show_caption=False)
-    if prompting_format:
+    if prompting_format or app_dialog:
         finish_view_inputs()
         mark_view_ready()
         return

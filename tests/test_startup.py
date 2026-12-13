@@ -1,4 +1,4 @@
-from test_ui import position_action
+from test_ui import display_setting, position_action
 from pathlib import Path
 import sys
 
@@ -180,13 +180,13 @@ def test_switching_workspaces_discards_unsubmitted_form_and_filters(tmp_path):
 def test_performance_unit_is_remembered_per_workspace(tmp_path):
     demo = create_demo_data(tmp_path / 'demo')
     app = launch_workspaces(tmp_path / 'personal', demo, start_demo=True)
-    by_label(app.get('button_group'), 'Performance display').set_value('%').run()
+    display_setting(app, 'Performance display', '%')
     by_label(app.selectbox, 'Portfolio workspace').set_value('My portfolio').run()
     by_label(app.button, 'Start my portfolio').click().run()
     by_label(app.button, 'Skip setup').click().run()
     assert app.session_state['main_tabs'] == 'Overview'
     activate(app, 'Positions')
     by_label(app.button, 'Add position').click().run()
-    assert by_label(app.get('button_group'), 'Performance display').value == '€'
+    assert display_setting(app, 'Performance display') == '€'
     by_label(app.selectbox, 'Portfolio workspace').set_value('Demo portfolio').run()
-    assert by_label(app.get('button_group'), 'Performance display').value == '%'
+    assert display_setting(app, 'Performance display') == '%'

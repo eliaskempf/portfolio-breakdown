@@ -15,7 +15,7 @@ Use this guide when adding a screen, moving an action, or presenting a familiar 
 
 ## Menus and button placement
 
-The header exposes the active portfolio, live price refresh where available, notifications and one **App menu**. The menu has three destinations. **Preferences** holds appearance, printing, reporting currency and display conventions. **Workspace** holds folder, backup, restore and shutdown. **Help** holds the guide and tour. An error can open the relevant destination directly. Keep actions on individual holdings, filters, rules and targets with the objects they affect.
+The header exposes the active portfolio, live price refresh where available, notifications and one **App menu**. Use a flat list of global commands. Settings, About & updates, backup, restore and shutdown confirmation open separate dialogs. Printing, opening the active folder, help and tour entry act directly. Group related commands with separators. On a narrow screen, present the same list as a bottom sheet with a Close action. Opening moves focus to the first command. Up and Down move between commands and Escape returns to the trigger. An error can open the relevant destination directly. Keep actions on individual holdings, filters, rules and targets with the objects they affect.
 
 | Scope or state | Placement and availability |
 | --- | --- |

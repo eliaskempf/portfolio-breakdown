@@ -77,7 +77,7 @@ Choose cases by the user workflows a change affects. When localizing a control,
 exercise its action in the changed language and check the resulting state or
 export. When a setting has distinct entry points, exercise each route that
 updates the running app differently. For language selection, change it during
-Welcome and later through Preferences in an existing synthetic workspace.
+Welcome and later through Settings in an existing synthetic workspace.
 Verify that the regional-format selector reflects the change in both flows.
 For dialog or tab changes, cover dismissal and the next action on the
 parent page, such as opening an account or returning to planning. Run the

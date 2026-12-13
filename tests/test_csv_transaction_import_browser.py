@@ -92,9 +92,9 @@ def test_closed_new_holding_category_survives_browser_review(import_page):
         playwright.expect(lookup).to_be_visible()
     page.get_by_role('radio', name='Holdings', exact=True).click(); settle(page)
     playwright.expect(page.get_by_role('table', name='Positions').get_by_text('Aur', exact=True)).to_have_count(0)
-    open_app_menu(page, 'Preferences')
+    open_app_menu(page, 'Settings')
     page.get_by_text('Show sold positions', exact=True).click(); settle(page)
-    page.get_by_role('button', name='App menu', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Done', exact=True).click(); settle(page)
     open_transactions(page, 'Aur')
     playwright.expect(page.get_by_role('table', name='Transactions', exact=True)).to_be_visible()
 
@@ -656,9 +656,9 @@ def test_partial_fills_share_one_optional_group_and_apply_together(import_page):
     assert not page.get_by_role('dialog').count()
     journal, _ = load_journal(path.parent)
     assert not page.get_by_role('table', name='Positions', exact=True).get_by_text('Aur', exact=True).count()
-    open_app_menu(page, 'Preferences')
+    open_app_menu(page, 'Settings')
     page.get_by_text('Show sold positions', exact=True).click(); settle(page)
-    page.get_by_role('button', name='App menu', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Done', exact=True).click(); settle(page)
     open_transactions(page, 'Aur')
     assert len(journal.transaction_imports) == 4
     assert next(iter(replay_securities(journal.securities).positions.values())).quantity == 0

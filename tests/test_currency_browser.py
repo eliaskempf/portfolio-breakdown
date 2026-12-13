@@ -14,19 +14,15 @@ def test_currency_review_estimates_and_all_main_tabs(ux_page):
     quotes['fx'] = {c: dict(price=r, currency='EUR', observed_at='2026-09-01T12:00:00+00:00') for c,r in [('USD', .8), ('GBP', 1.2)]}
     (directory / 'demo_prices.json').write_text(json.dumps(quotes))
     original = (directory / 'holdings.csv').read_bytes()
-    open_app_menu(page, 'Preferences')
-    settings = page.get_by_test_id('stPopoverBody')
-    settings.get_by_role('radio', name='USD', exact=True).click()
-    settings.get_by_role('button', name='Review currency change', exact=True).click()
+    open_app_menu(page, 'Settings').get_by_role('button', name='Change currency…').click()
     dialog = page.get_by_role('dialog', name='Change portfolio currency')
+    dialog.get_by_role('radio', name='USD', exact=True).click()
     playwright.expect(dialog).to_contain_text('3 positions have incomplete costs')
     dialog.get_by_role('button', name='Cancel currency change').click()
     playwright.expect(page.get_by_test_id('stMetric').filter(has=page.get_by_text('Current value', exact=True))).to_contain_text('€330.00')
     assert (directory / 'holdings.csv').read_bytes() == original
-    if not settings.is_visible():
-        open_app_menu(page, 'Preferences')
-    settings.get_by_role('radio', name='USD', exact=True).click()
-    settings.get_by_role('button', name='Review currency change', exact=True).click()
+    open_app_menu(page, 'Settings').get_by_role('button', name='Change currency…').click()
+    dialog.get_by_role('radio', name='USD', exact=True).click()
     dialog.get_by_role('button', name='Apply currency change').click()
     playwright.expect(page.get_by_test_id('stMetric').filter(has=page.get_by_text('Current value', exact=True))).to_contain_text('$412.50')
 
@@ -58,11 +54,12 @@ def test_currency_review_restores_view_filters_and_warns_before_discarding_draft
     holdings = (directory / 'holdings.csv').read_bytes()
 
     def open_review():
-        settings = open_app_menu(page, 'Preferences')
-        settings.get_by_role('radio', name='USD', exact=True).click()
-        settings.get_by_role('button', name='Review currency change', exact=True).click()
+        settings = open_app_menu(page, 'Settings')
+        settings.get_by_role('button', name='Change currency…', exact=True).click()
+        page.get_by_role('radio', name='USD', exact=True).click()
         review = page.get_by_role('dialog', name='Change portfolio currency', exact=True)
-        playwright.expect(review).to_be_visible()
+        playwright.expect(review.get_by_role('button', name='Apply currency change')).to_be_visible()
+        settle(page)
         return review
 
     select_tab(page, 'Rebalance')
@@ -145,8 +142,8 @@ def test_tour_returns_to_reporting_currency_and_plan(ux_page, currency, symbol):
     amount.press('Enter')
     page.get_by_role('button', name='Calculate plan', exact=True).click()
     playwright.expect(page.get_by_role('table', name='Contribution breakdown', exact=True)).to_be_visible()
-    open_app_menu(page, 'Help')
-    page.get_by_role('button', name='Take the tour', exact=True).click()
+    open_app_menu(page)
+    page.get_by_role('menuitem', name='Take the tour', exact=True).click()
     playwright.expect(page.locator('.portfolio-tour-overlay')).to_have_attribute('data-ready', 'true')
     demo_value = page.get_by_test_id('stMetric').filter(has=page.get_by_text('Portfolio value', exact=True))
     playwright.expect(demo_value).to_contain_text('€93,184.35')
