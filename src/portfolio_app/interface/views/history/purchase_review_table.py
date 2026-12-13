@@ -20,9 +20,6 @@ thead .group{text-align:center}
 .group,.before{border-left:1px solid color-mix(in srgb,currentColor 16%,transparent)}
 thead .number{font-weight:500;font-size:.88em}
 tbody tr:last-child th{border-bottom:0}
-.cost-note{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:help;
-  text-decoration:underline dotted;text-underline-offset:.2em}
-.note:not(:empty){display:block;padding:.4rem .8rem;font-size:.88em}
 """
 JS = """
 export default function({parentElement, data}) {
@@ -30,13 +27,6 @@ export default function({parentElement, data}) {
   if (root.dataset.revision === data.revision) return;
   root.dataset.revision = data.revision;
   root.innerHTML = data.table;
-  root.onclick = event => {
-    const button = event.target.closest('.cost-note');
-    if (button) {
-      const note = root.querySelector('.note');
-      note.textContent = note.textContent === button.title ? '' : button.title;
-    }
-  };
 
 }
 """
@@ -59,9 +49,8 @@ def _quantities(item):
     return rounded
 
 
-def purchase_balances(available, preview, known_positions, key):
+def purchase_balances(comparisons, known_positions, key):
     from portfolio_app.ingestion.transaction_csv import digest
-    changes = {item['position_id']: item for item in preview.comparisons} if preview else {}
     metrics = [
         (tr('Quantity'), tr('All units held, including rewards.')),
         (tr('Total cost'), tr('Cost of purchased units still held, including units bought with another asset.')),
@@ -72,37 +61,36 @@ def purchase_balances(available, preview, known_positions, key):
     subheads = (f'<th class="number before" scope="col">{escape(tr("Before"))}</th>'
                 f'<th class="number" scope="col">{escape(tr("After"))}</th>') * len(metrics)
     rows = []
-    for baseline in available:
-        position = baseline['position_id']
-        known = position in known_positions
-        item = changes.get(position)
-        if item is None:
-            item = {**baseline, 'after_quantity': baseline['before_quantity'],
-                    'after_purchases': baseline['before_purchases']}
-
+    estimate_notes = []
+    for item in comparisons:
+        known = item['position_id'] in known_positions
         previous, following = item['before_purchases'], item['after_purchases']
         currency = item['currency']
         columns = [_quantities(item),
                    [_money(previous, previous.paid, currency), _money(following, following.paid, currency)],
                    [_money(previous, previous.average, currency), _money(following, following.average, currency)]]
-        if item['position_id'] not in changes and (not known or preview is None):
-            columns = [(before, '—') for before, _ in columns]
         cells = []
         for index, (before, after) in enumerate(columns):
             for side, value, purchases in [('before', before, previous), ('after', after, following)]:
                 exact = item[side+'_quantity'] if index == 0 else ''
                 shown = known if side == 'before' else value != '—'
                 content = escape(value) if shown else '—'
-                if shown and index and purchases.estimated:
-                    dates = ', '.join(sorted(purchases.estimate_dates))
-                    detail = (format_message('Estimated transaction value on {date}.', date=dates)
-                              if dates else tr('Includes an estimated transaction value.'))
-                    content = f'<button type="button" class="cost-note" title="{escape(detail)}">{content}</button>'
+                if shown and index and purchases.estimated and purchases.paid is not None:
+                    content = '≈' + content
                 cells.append(f'<td class="number {side}" title="{escape(exact) if shown else ""}">{content}</td>')
         name = holding_label(item)
+        estimated = [summary for summary, shown in ((previous, known), (following, True))
+                     if shown and summary.estimated]
+        if estimated:
+            dates = sorted({day for summary in estimated for day in summary.estimate_dates})
+            period = ' – '.join(dates) if len(dates) <= 2 else f'{dates[0]} – {dates[-1]}'
+            note = format_message('{name} · Purchase cost includes an estimated price.', name=name)
+            estimate_notes.append(' · '.join(filter(None, (note, period))))
         rows.append(f'<tr><th scope="row">{escape(name)}</th>{"".join(cells)}</tr>')
     table = (f'<div><table aria-label="{escape(tr("Before import → After import"))}"><thead>'
              f'<tr><th scope="col" rowspan="2">{escape(tr("Holding"))}</th>{headings}</tr>'
-             f'<tr>{subheads}</tr></thead><tbody>{"".join(rows)}</tbody></table><output class="note" aria-live="polite"></output></div>')
+             f'<tr>{subheads}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>')
     component = st.components.v2.component('purchase_review_table', html='<div class="scroll"></div>', css=CSS, js=JS)
     component(key=key, data={'table': table, 'revision': digest(table)})
+    for note in estimate_notes:
+        st.caption(note)

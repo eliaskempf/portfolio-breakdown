@@ -268,7 +268,7 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, kee
             if st.button(tr('Remove transactions'), key=key+'save_'+selection, disabled=blocked):
                 apply(excluded)
         else:
-            apply_label = tr('Apply import') if purchase_review and (deferred_transactions or len(preview.comparisons) > 1) else tr('Apply history')
+            apply_label = tr('Apply import') if purchase_review else tr('Apply history')
             if st.button(apply_label, key=key+'save_'+selection, disabled=blocked, type='primary',
                          help=tr('Apply the displayed balances and retain selected similar entries.')) and not blocked:
                 apply(excluded)

@@ -7,41 +7,56 @@ from test_import_browser import import_page
 from test_csv_transaction_import_browser import upload, settle, playwright
 
 
+def review(page):
+    page.get_by_role('button', name='Review against portfolio', exact=True).click()
+    settle(page)
+    playwright.expect(page.get_by_role('table', name='Transactions to import')).to_have_count(0)
+
+
+def edit(page):
+    page.get_by_role('button', name='Edit selection', exact=True).click()
+    settle(page)
+    playwright.expect(page.get_by_role('table', name='Before import → After import')).to_have_count(0)
+
+
 def test_partial_import_leaves_other_holdings_available_on_reupload(import_page):
     page, path = import_page
     content = (b'reference,date,type,asset,quantity,amount,currency,estimated\n'
                b'first,2024-01-02,buy,AUR,2,10,EUR,no\nsecond,2024-01-03,buy,BRN,1,16,EUR,yes\n')
     upload(page, content)
-    page.get_by_role('button', name='Review against portfolio', exact=True).click()
+    review(page)
     table = page.get_by_role('table', name='Before import → After import')
     playwright.expect(table.get_by_role('columnheader')).to_have_text(
         ['Holding', 'Quantity', 'Total cost', 'Avg. buy-in', *(['Before', 'After'] * 3)])
     for asset, cells in [('AUR', ['—', '2', '—', '€10.00', '—', '€5.00']),
-                         ('BRN', ['—', '1', '—', '€16.00', '—', '€16.00'])]:
+                         ('BRN', ['—', '1', '—', '≈€16.00', '—', '≈€16.00'])]:
         row = table.get_by_role('row').filter(has_text=asset)
         playwright.expect(row.locator('td.number')).to_have_text(cells)
-    status = table.get_by_text('Estimated cost', exact=True)
-    playwright.expect(status).to_have_count(0)
-    note = table.get_by_role('row').filter(has_text='BRN').get_by_role('button').first
-    note.click()
-    playwright.expect(page.get_by_text('Estimated transaction value on 2024-01-03.', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_text(re.compile(r'BRN.*Purchase cost includes an estimated price.*2024-01-03'))).to_be_visible()
     assert table.locator('td.number').first.evaluate("el => getComputedStyle(el).textAlign") == 'right'
     playwright.expect(page.get_by_role('combobox', name='Holding to review')).to_have_count(0)
     apply = page.get_by_role('button', name='Apply import', exact=True)
     boxes = page.get_by_role('checkbox', name=re.compile('^Include '))
+    playwright.expect(boxes).to_have_count(0)
+    edit(page)
     playwright.expect(boxes).to_have_count(2)
     brn = table.get_by_role('row').filter(has_text='BRN')
     page.get_by_role('checkbox', name=re.compile('^Include BRN')).uncheck(); settle(page)
     select_tab(page, 'Overview')
     select_tab(page, 'Positions')
     playwright.expect(page.get_by_role('checkbox', name=re.compile('^Include BRN'))).not_to_be_checked()
-    playwright.expect(brn.locator('td.number')).to_have_text(['—'] * 6)
+    review(page)
+    playwright.expect(brn).to_have_count(0)
     playwright.expect(apply).to_be_enabled()
+    edit(page)
     page.get_by_role('checkbox', name=re.compile('^Include AUR')).uncheck(); settle(page)
+    review(page)
     playwright.expect(apply).to_be_disabled()
+    edit(page)
     page.get_by_role('checkbox', name=re.compile('^Include AUR')).check(); settle(page)
     playwright.expect(boxes).to_have_count(2)
     assert not path.exists()
+    review(page)
     apply.click(); settle(page)
     saved, _ = load_journal(path.parent)
     assert [r.facts['asset_id'] for r in saved.transaction_imports] == ['AUR']
@@ -49,10 +64,10 @@ def test_partial_import_leaves_other_holdings_available_on_reupload(import_page)
     from portfolio_app.portfolio.positions import read_snapshot
     assert len(read_snapshot(path).holdings) == 1
     upload(page, content)
-    page.get_by_role('button', name='Review against portfolio', exact=True).click()
+    review(page)
     playwright.expect(table.locator('tbody tr')).to_have_count(1)
     playwright.expect(table.locator('tbody th')).to_contain_text('BRN')
-    page.get_by_role('button', name='Apply history', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Apply import', exact=True).click(); settle(page)
     states = replay_securities(load_journal(path.parent)[0].securities).positions
     assert sorted(s.quantity for s in states.values()) == [1, 2]
 
@@ -62,17 +77,16 @@ def test_transaction_exclusions_and_holding_selection_are_independent(import_pag
     upload(page, b'reference,date,type,asset,quantity,amount,currency\n'
            b'first,2024-01-02,buy,AUR,2,10,EUR\nrepeat,2024-01-02,buy,AUR,2,10,EUR\n'
            b'second,2024-01-03,buy,BRN,1,16,EUR\n')
-    page.get_by_role('button', name='Review against portfolio', exact=True).click()
     table = page.get_by_role('table', name='Before import → After import')
     boxes = page.get_by_role('checkbox', name=re.compile('^Include '))
     playwright.expect(boxes).to_have_count(2)
     page.get_by_role('checkbox', name=re.compile('^Include BRN')).uncheck(); settle(page)
     apply = page.get_by_role('button', name='Apply import', exact=True)
-    playwright.expect(apply).to_be_enabled()
     row = page.get_by_role('table', name='Transactions to import').get_by_role('row').nth(2)
     row.get_by_role('checkbox').uncheck(); settle(page)
     row.get_by_role('button', name='Remember as duplicate').click(); settle(page)
     playwright.expect(page.get_by_role('checkbox', name='Include AUR')).to_have_js_property('indeterminate', True)
+    review(page)
     playwright.expect(table.get_by_role('row').filter(has_text='AUR').locator('td.number').nth(1)).to_have_text('2')
     playwright.expect(apply).to_be_enabled()
     assert not path.exists()
@@ -85,16 +99,18 @@ def test_unchecking_the_fee_holding_defers_the_whole_exchange(import_page):
            b'b,2024-01-02,buy,BRN,5,20,EUR,,,,\n'
            b'fee-inventory,2024-01-02,buy,ORB,4,8,EUR,,,,\n'
            b'x,2024-01-03,exchange,AUR,2,6,EUR,BRN,3,1,ORB\n')
-    page.get_by_role('button', name='Review against portfolio', exact=True).click()
+    review(page)
     table = page.get_by_role('table', name='Before import → After import')
     def amount(asset):
         return table.get_by_role('row').filter(has_text=asset).locator('td.number').nth(1)
     playwright.expect(amount('AUR')).to_have_text('8')
     playwright.expect(amount('BRN')).to_have_text('8')
+    edit(page)
     page.get_by_role('checkbox', name=re.compile('^Include ORB')).uncheck(); settle(page)
+    review(page)
     playwright.expect(amount('AUR')).to_have_text('10')
     playwright.expect(amount('BRN')).to_have_text('5')
-    playwright.expect(amount('ORB')).to_have_text('—')
+    playwright.expect(amount('ORB')).to_have_count(0)
     playwright.expect(page.get_by_text('Transactions to import: 2', exact=True)).to_be_visible()
     page.get_by_role('button', name='Apply import', exact=True).click(); settle(page)
     journal, _ = load_journal(path.parent)
@@ -109,23 +125,24 @@ def test_choose_transactions_defers_linked_entries_and_allows_later_import(impor
                b'1,Sample,b,2024-01-03T10:00:00Z,buy,Desk,AUR,2,9,EUR,0,bundle\n'
                b'1,Sample,c,2024-01-04T10:00:00Z,buy,Desk,AUR,4,10,EUR,0,\n')
     upload(page, content)
-    page.get_by_role('button', name='Review against portfolio', exact=True).click()
     playwright.expect(page.get_by_text('Choose transactions', exact=True)).to_have_count(0)
     group = page.get_by_role('checkbox', name='2024-01-02', exact=False)
     playwright.expect(group).to_have_accessible_name(re.compile('2024-01-02.*2024-01-03'))
     group.uncheck(); settle(page)
+    review(page)
     table = page.get_by_role('table', name='Before import → After import')
     playwright.expect(table.locator('td.number').nth(1)).to_have_text('4')
-    page.get_by_role('button', name='Back to import', exact=True).click(); settle(page)
-    page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
-    playwright.expect(table.locator('td.number').nth(1)).to_have_text('4')
+    edit(page)
     playwright.expect(group).not_to_be_checked()
+    review(page)
+    playwright.expect(table.locator('td.number').nth(1)).to_have_text('4')
+    playwright.expect(group).to_have_count(0)
     page.get_by_role('button', name='Apply import', exact=True).click(); settle(page)
     assert [r.facts['event_id'] for r in load_journal(path.parent)[0].transaction_imports] == ['c']
     upload(page, content)
-    page.get_by_role('button', name='Review against portfolio', exact=True).click()
+    review(page)
     playwright.expect(table.locator('td.number').nth(1)).to_have_text('7')
-    page.get_by_role('button', name='Apply history', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Apply import', exact=True).click(); settle(page)
     saved = load_journal(path.parent)[0]
     assert len(saved.transaction_imports) == 3
     assert next(iter(replay_securities(saved.securities).positions.values())).quantity == 7
@@ -148,10 +165,11 @@ def test_receipt_warning_is_visible_and_follows_the_selection(import_page):
     writer.writeheader()
     writer.writerows([receipt.facts, reward.facts])
     upload(page, stream.getvalue().encode())
-    page.get_by_role('button', name='Review against portfolio', exact=True).click()
     table = page.get_by_role('table', name='Transactions to import', exact=True)
     warning = page.get_by_text(re.compile(r'^AUR · 2024-04-01 · Units are counted'))
+    review(page)
     playwright.expect(warning).to_be_visible()
+    edit(page)
     playwright.expect(page.get_by_text('Transaction details', exact=True)).to_have_count(0)
     dust = table.get_by_role('row').filter(has_text='Received without payment')
     playwright.expect(dust).to_contain_text('< €0.01')
@@ -163,9 +181,11 @@ def test_receipt_warning_is_visible_and_follows_the_selection(import_page):
     playwright.expect(dust.get_by_role('checkbox')).to_be_checked()
     dust.get_by_role('checkbox').focus()
     page.keyboard.press('Space'); settle(page)
+    review(page)
     playwright.expect(warning).to_have_count(0)
     apply = page.get_by_role('button', name='Apply import', exact=True)
     playwright.expect(apply).to_be_enabled()
+    edit(page)
     # Both clicks can reach Streamlit before either projected balance is redrawn.
     table.get_by_role('checkbox').first.evaluate('''box => {
         const [receipt, reward] = box.closest('table').querySelectorAll('input');
@@ -175,7 +195,8 @@ def test_receipt_warning_is_visible_and_follows_the_selection(import_page):
     boxes = table.get_by_role('checkbox')
     playwright.expect(boxes.first).to_be_checked()
     playwright.expect(boxes.last).not_to_be_checked()
+    review(page)
     playwright.expect(warning).to_be_visible()
     balances = page.get_by_role('table', name='Before import → After import')
-    playwright.expect(balances.get_by_role('row').filter(has_text='BRN').locator('td.number').nth(1)).to_have_text('—')
+    playwright.expect(balances.get_by_role('row').filter(has_text='BRN').locator('td.number').nth(1)).to_have_count(0)
     assert not path.exists()

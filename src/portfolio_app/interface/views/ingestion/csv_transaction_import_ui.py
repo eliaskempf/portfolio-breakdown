@@ -268,6 +268,29 @@ def render_transaction_import(directory, *, demo=False):
             blockers.append('Record the earlier starting balance in the position’s Transactions view, or include it in the CSV.')
         if blockers:
             st.caption(' '.join(blockers))
+        eligible = set(selected) - active - _superseded(journal)
+        fields = dict(rows=rows, mapping=mapping, additions=additions, listing_changes=listing_changes,
+                      options=options, token=token, baseline=baseline, needs_start=needs_start, zero=zero)
+        review = st.session_state.get('import_tx_parked_review')
+        if review is None or any(review[k] != value for k, value in fields.items()):
+            if review and review['token'] == token and review['baseline'] == baseline:
+                # A mapping edit can invalidate a duplicate decision. Keep the row
+                # unchecked until the user can compare it against the new holding.
+                fields['skipped_transactions'] = eligible.intersection(
+                    review.get('skipped_transactions', set()) | review.get('excluded_duplicates', set()))
+            review = st.session_state['import_tx_parked_review'] = fields
+        if eligible:
+            from portfolio_app.interface.views.ingestion.transaction_checklist import transaction_checklist
+            _prepare_checklist(review, journal, proposed_holdings, eligible, observations, target, not blockers)
+            recorded = len(set(selected) - eligible)
+            if recorded:
+                st.caption(format_message('Already recorded · {count}', count=recorded))
+            transaction_checklist(review, eligible, 'import_tx_'+token+'selection')
+        elif valid:
+            render_transactions(valid, active, {r.id for r in journal.transaction_imports}, _superseded(journal), token)
+        if errors:
+            st.markdown(tr('**Transactions needing attention**'))
+            st.dataframe(pd.DataFrame(errors), hide_index=True, width='stretch')
         main, end = st.columns([4, 1])
         actions = main.container(horizontal=True)
         with end.container(horizontal=True, horizontal_alignment='right'):
@@ -278,12 +301,6 @@ def render_transaction_import(directory, *, demo=False):
                 save_decisions()
         elif actions.button(tr('Review against portfolio'), type='primary',
                           disabled=bool(blockers), key='import_tx_review_start'):
-            review = dict(rows=rows, mapping=mapping, additions=additions,
-                listing_changes=listing_changes, options=options, token=token, baseline=baseline,
-                needs_start=needs_start, zero=zero)
-            previous = st.session_state.pop('import_tx_parked_review', None)
-            if previous and all(previous[field] == value for field, value in review.items()):
-                review = previous
             st.session_state['import_tx_review'] = review
             st.rerun()
         if not reconsider_ids and actions.button(tr('Save upload for later'),
@@ -297,16 +314,37 @@ def render_transaction_import(directory, *, demo=False):
             st.rerun()
         if notice := st.session_state.get('import_tx_notice'):
             st.caption(notice)
-        if errors:
-            st.markdown(tr('**Transactions needing attention**'))
-            st.dataframe(pd.DataFrame(errors), hide_index=True, width='stretch')
-        if valid:
-            render_transactions(valid, active, {r.id for r in journal.transaction_imports}, _superseded(journal), token)
     except (DataError, ValueError, UnicodeError, OSError) as exc:
         st.warning(str(exc))
         if not discard_shown and not st.session_state.get('import_tx_review') and (
                 st.session_state.get('import_tx_content') or st.session_state.get('import_tx_input') == 'Saved imports'):
             _discard()
+
+
+def _prepare_checklist(draft, journal, holdings, eligible, observations, target, can_review):
+    from portfolio_app.ingestion.csv_transaction_imports import receipt_holdings
+    from portfolio_app.interface.views.ingestion.transaction_checklist import similar_rows
+    from portfolio_app.performance.history_observations import ObservationFX
+
+    order = st.session_state.get('import_tx_'+draft['token']+'review_order', {})
+    if draft.get('checklist_context') == (can_review, order):
+        return
+    draft['checklist_context'] = can_review, order
+    preview = None
+    if can_review:
+        try:
+            preview = prepare_import(journal, holdings, draft['rows'], draft['mapping'],
+                historical=ObservationFX(observations), target=target, include_activity=True,
+                accept_duplicates=True, order_overrides=order, **draft['options'])
+        except (DataError, ValueError):
+            # A subset may still be valid. Review reports the error for the actual selection.
+            pass
+    draft['full_preview'] = preview
+    draft['receipt_holdings'] = receipt_holdings(draft['rows'], draft['mapping'],
+                                               preview.journal if preview else journal)
+    draft['holding_labels'] = holdings[['position_id', 'name', 'account']].to_dict('records')
+    if preview:
+        draft['similar_rows'] = similar_rows(preview, draft['rows'], eligible, order)
 
 
 def _return_to_import():
@@ -340,8 +378,7 @@ def _review_import(directory, draft):
     table_key = review_key + 'include_' + digest([draft['baseline'], draft['options']['selected_ids'], sorted(draft['mapping'].items())])[:16]
     table_container = st.container()
     balances = st.container()
-    available = draft.get('holding_comparisons', ())
-    checklist = st.container()
+    warnings = st.container()
     eligible = set(draft['options']['selected_ids']) - active - _superseded(journal)
     deferred = set(draft.get('skipped_transactions', ())) & eligible
     duplicates = set(draft.get('excluded_duplicates', ())) & eligible
@@ -356,22 +393,24 @@ def _review_import(directory, draft):
                 'excluded_ids': excluded - stay_kept, 'accept_duplicates':True,
                 'order_overrides': st.session_state.get(review_key+'order', {})}
     def build(excluded):
-        preview = prepare_import(journal, holdings, draft['rows'], draft['mapping'], target=target,
-            historical=ObservationFX(observations), include_activity=True, **options(excluded))
+        order = st.session_state.get(review_key+'order', {})
+        preview = None
+        if not deferred and not excluded and draft.get('checklist_context') == (True, order):
+            preview = draft.get('full_preview')
+        if preview is None:
+            preview = prepare_import(journal, holdings, draft['rows'], draft['mapping'], target=target,
+                historical=ObservationFX(observations), include_activity=True, **options(excluded))
         note = ''
-        if preview.applied and not available and not deferred and not excluded:
-            from portfolio_app.ingestion.csv_transaction_imports import receipt_holdings
-            draft['holding_comparisons'] = preview.comparisons
-            if len(preview.comparisons) > 1:
-                draft['receipt_holdings'] = receipt_holdings(draft['rows'], draft['mapping'], preview.journal)
         touched = {c['position_id'] for c in preview.comparisons}
         if draft['zero'] and touched.intersection(draft['needs_start']):
             names = holdings.set_index('position_id')['name']
             note = 'Starts at zero · '+', '.join(names.loc[[p for p in draft['needs_start'] if p in touched]])
         if preview.matches:
             from portfolio_app.interface.views.ingestion.transaction_checklist import similar_rows
-            draft.setdefault('similar_rows', {}).update(similar_rows(preview, draft['rows'], eligible,
-                st.session_state.get(review_key+'order', {})))
+            matches = similar_rows(preview, draft['rows'], eligible, order)
+            draft.setdefault('similar_rows', {}).update(matches)
+            for message in dict.fromkeys(matches.values()):
+                warnings.caption(message)
         return ReviewPreview(preview.journal, preview.comparisons if preview.applied else (),
             cash=preview.cash_changes, known_positions=frozenset(snapshot.holdings.position_id),
             checkpoints=preview.checkpoints, starting_note=note, excluded=preview.excluded, applied=preview.applied)
@@ -393,15 +432,16 @@ def _review_import(directory, draft):
         finally:
             completion.set_result(saved)
         st.rerun()
-    result = render_history_review(build, key=review_key, apply=apply, keep=_return_to_import, keep_label=tr('Back to import'), balances=balances,
+    result = render_history_review(build, key=review_key, apply=apply, keep=_return_to_import, keep_label=tr('Edit selection'), balances=balances,
                           decisions_pending=bool(set(draft['options']['keep_ids']) - deferred), csv_exclusions=duplicates, deferred_transactions=deferred)
-    available = draft.get('holding_comparisons', result.comparisons if result else ())
-    if available:
+    if result and result.comparisons:
         from portfolio_app.interface.views.history.purchase_review_table import purchase_balances
         with table_container:
-            purchase_balances(available, result, set(snapshot.holdings.position_id), table_key)
-            if (deferred or duplicates) and result and result.applied:
+            purchase_balances(result.comparisons, result.known_positions, table_key)
+            if deferred or duplicates:
                 st.caption(format_message('Transactions to import: {count}', count=result.applied))
-    from portfolio_app.interface.views.ingestion.transaction_checklist import transaction_checklist
-    with checklist:
-        transaction_checklist(draft, eligible, table_key+'rows')
+    if result and result.applied:
+        from portfolio_app.interface.views.ingestion.transaction_checklist import selected_notes
+        included = eligible - deferred - duplicates
+        with warnings:
+            selected_notes(row for row in draft['rows'] if row.identity in included)

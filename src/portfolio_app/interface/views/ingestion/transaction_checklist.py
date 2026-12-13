@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from html import escape
+from decimal import Decimal
 
 import streamlit as st
 
@@ -121,11 +122,10 @@ def transaction_checklist(draft, eligible, key):
     similar = draft.get("similar_rows", {})
     holdings = defaultdict(set)
     requirements = draft.get("receipt_holdings", {})
-    labels = {c["position_id"]: holding_label(c) for c in draft.get("holding_comparisons", ())}
+    labels = {c["position_id"]: holding_label(c) for c in draft["holding_labels"]}
     items = list(rows)
     indices = {identity: i for i, identity in enumerate(items)}
     table_rows = []
-    unknown_flow_dates = defaultdict(set)
     header = ["Include", "Date", "Asset", "Type", "Quantity", "Value", "Fee"]
     has_notes = False
     for group_index, group in enumerate(groups):
@@ -144,8 +144,6 @@ def transaction_checklist(draft, eligible, key):
             entry = _entry(row, event_for(row, draft["mapping"]))
             cells = "".join(f"<td>{escape(entry[field])}</td>" for field in header[1:])
             note = _note(row)
-            if identity in included and row.facts.get("flow_classification") == "unresolved":
-                unknown_flow_dates[row.facts["asset_id"]].add(row.date)
             if identity in similar:
                 note = " ".join(filter(None, (similar[identity], note)))
             has_notes |= bool(note)
@@ -228,16 +226,6 @@ def transaction_checklist(draft, eligible, key):
     component = st.components.v2.component(
         "csv_transaction_checklist", html="<section></section>", css=CSS, js=JS
     )
-    for asset, dates in unknown_flow_dates.items():
-        first, last = min(dates), max(dates)
-        period = first if first == last else f"{first} – {last}"
-        st.caption(
-            format_message(
-                "{asset} · {period} · Units are counted. The CSV does not say why they moved, so returns spanning the movement may be unavailable.",
-                asset=asset,
-                period=period,
-            )
-        )
     st.markdown("**" + tr("Transactions to import") + "**")
     revision = digest([items, positions, groups])
     component(
@@ -256,6 +244,29 @@ def transaction_checklist(draft, eligible, key):
     if identity := draft.get("source_detail"):
         if identity in rows:
             _source_detail(rows[identity])
+
+
+def selected_notes(rows):
+    from portfolio_app.interface.shared.money import format_money
+
+    notes = defaultdict(set)
+    rewards = defaultdict(Decimal)
+    for row in rows:
+        f = row.facts
+        for reason in row.incomplete:
+            notes[f['asset_id'], tr(_MISSING[reason])].add(row.date)
+        if f.get('flow_classification') == 'unresolved':
+            notes[f['asset_id'], tr('Units are counted. The CSV does not say why they moved, so returns spanning the movement may be unavailable.')].add(row.date)
+        if f['event_type'] == 'reward' and f.get('valuation_quality') == 'estimated' and f.get('valuation_amount'):
+            rewards[f['asset_id'], f['valuation_currency']] += Decimal(f['valuation_amount'])
+    for (asset, message), dates in notes.items():
+        first, last = min(dates), max(dates)
+        period = first if first == last else f'{first} – {last}'
+        st.caption(f'{asset} · {period} · {message}')
+    for (asset, currency), total in rewards.items():
+        if abs(total) >= Decimal('.01'):
+            st.caption(format_message('{asset} rewards · Estimated value {value}',
+                                      asset=asset, value=format_money(total, currency)))
 
 
 def similar_rows(preview, rows, eligible, order):

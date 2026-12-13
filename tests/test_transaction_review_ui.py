@@ -39,18 +39,19 @@ def checklist_html(app):
 
 
 def exclude_duplicates(app, indices):
-    draft = app.session_state['import_tx_review']
+    button(app, 'Edit selection').click().run()
+    draft = app.session_state['import_tx_parked_review']
     identities = {draft['rows'][i].identity for i in indices}
     assert identities <= draft['similar_rows'].keys()
     draft['excluded_duplicates'] = identities
-    app.run()
+    button(app, 'Review against portfolio').click().run()
 
 
 def test_rejected_swaps_reserve_destination_and_reopen_without_placeholders(tmp_path):
     first = b'reference,date,type,asset,quantity,amount,currency\na,2024-01-02,buy,BTC,10,100,EUR\n'
     app = launch(tmp_path,first)
     button(app,'Review against portfolio').click().run()
-    button(app,'Apply history').click().run()
+    button(app,'Apply import').click().run()
     original = (tmp_path/'holdings.csv').read_bytes()
     content = (b'reference,date,type,asset,quantity,amount,currency,received_asset,received_quantity\n'
         b'x,2024-01-03,exchange,BTC,1,10,EUR,ETH,2\ny,2024-01-03,exchange,BTC,1,10,EUR,ETH,2\n')
@@ -86,7 +87,7 @@ def test_new_source_after_rejected_correction_shows_surviving_manual_edit(tmp_pa
     original = header+'a,2024-01-02,buy,BTC,10,100,EUR\n'
     app = launch(tmp_path,original.encode())
     button(app,'Review against portfolio').click().run()
-    button(app,'Apply history').click().run()
+    button(app,'Apply import').click().run()
     journal,revision = load_journal(tmp_path)
     source = journal.transaction_imports[0]
     candidate = correct_transaction(journal.securities[0],source.id,quantity=Decimal(11))
@@ -113,14 +114,14 @@ def test_full_export_with_only_kept_and_already_applied_rows_finishes_review(tmp
     original = header + 'a,2024-01-02,buy,BTC,1,10,EUR\nb,2024-01-03,buy,BTC,2,20,EUR\n'
     app = launch(tmp_path, original.encode())
     button(app, 'Review against portfolio').click().run()
-    button(app, 'Apply history').click().run()
+    button(app, 'Apply import').click().run()
     before, revision = load_journal(tmp_path)
     app = launch(tmp_path, original.replace(',10,', ',11,').encode())
     next(w for w in app.radio if w.label == 'Source decision').set_value('Keep current').run()
     button(app, 'Review against portfolio').click().run()
     assert not app.exception
     assert button(app, 'Save decisions')
-    button(app, 'Back to import').click().run()
+    button(app, 'Edit selection').click().run()
     assert (before, revision) == load_journal(tmp_path)
     button(app, 'Review against portfolio').click().run()
     button(app, 'Save decisions').click().run()
@@ -164,10 +165,10 @@ def test_matching_holdings_preview_then_confirm_without_blanket_checkboxes(tmp_p
     assert not app.exception
     assert [cell.split(' → ')[1] for cell in purchase_cells(app)] == ['2', '€100.00', '€50.00']
     assert not any(s.label.startswith('Holding ·') for s in app.selectbox)
-    assert not button(app, 'Apply history').disabled
+    assert not button(app, 'Apply import').disabled
     assert (tmp_path/'holdings.csv').read_bytes() == original
     assert not load_journal(tmp_path)[0].securities
-    button(app, 'Apply history').click().run()
+    button(app, 'Apply import').click().run()
     assert not app.exception
     journal = load_journal(tmp_path)[0]
     assert sum(s.quantity for s in replay_securities(journal.securities).positions.values()) == 2
@@ -192,13 +193,12 @@ def test_similar_rows_default_to_keep_and_can_be_excluded(tmp_path, decision, qu
     assert not app.exception
     button(app, 'Review against portfolio').click().run()
     assert not app.exception
-    assert not button(app, 'Apply history').disabled
-    assert checklist_html(app).count('Possible duplicate.') == 2
+    assert not button(app, 'Apply import').disabled
     if decision == 'exclude':
         exclude_duplicates(app, [1])
     assert not app.exception
-    assert not button(app, 'Apply history').disabled
-    button(app, 'Apply history').click().run()
+    assert not button(app, 'Apply import').disabled
+    button(app, 'Apply import').click().run()
     assert not app.exception
     journal = load_journal(tmp_path)[0]
     assert len(journal.transaction_imports) == 2
@@ -232,12 +232,12 @@ def test_all_excluded_new_asset_retains_decision_without_creating_a_holding(tmp_
     assert load_journal(tmp_path)[1] == revision
 
 
-def test_upload_previews_both_exchange_legs_without_selection(tmp_path):
+def test_upload_checklist_displays_both_exchange_legs(tmp_path):
     app = launch(tmp_path, b'reference,date,type,asset,quantity,amount,currency,received_asset,received_quantity\n'
         b'b,2024-01-01,buy,AUR,10,100,EUR,,\nx,2024-01-02,exchange,AUR,2,25,EUR,ORB,4\n')
     assert not any(s.label == 'Show transactions for' for s in app.selectbox)
     assert not app.exception
-    assert app.dataframe[0].value.Asset.tolist() == ['AUR', 'AUR → ORB']
+    assert '<td>AUR</td>' in checklist_html(app) and '<td>AUR → ORB</td>' in checklist_html(app)
     button(app, 'Review against portfolio').click().run()
     assert not app.exception
     assert len(purchase_cells(app)) == 6
@@ -252,13 +252,13 @@ def test_similar_entries_are_one_group_and_exclusions_recompute_balances(tmp_pat
     app = launch(tmp_path, content)
     button(app, 'Review against portfolio').click().run()
     assert not app.exception
-    assert checklist_html(app).count('Possible duplicate.') == 3
+    assert any('Possible duplicate.' in c.value for c in app.caption)
     assert purchase_cells(app)[0] == '— → 3'
     exclude_duplicates(app, [1])
     assert not app.exception
     assert purchase_cells(app)[0] == '— → 2'
-    assert not button(app, 'Apply history').disabled
-    button(app, 'Apply history').click().run()
+    assert not button(app, 'Apply import').disabled
+    button(app, 'Apply import').click().run()
     assert not app.exception
     positions = replay_securities(load_journal(tmp_path)[0].securities).positions
     assert sum(s.quantity for s in positions.values()) == 2
@@ -279,6 +279,7 @@ def test_internal_references_never_appear_in_review_tables_or_choices(tmp_path):
     for field in [*app.selectbox, *app.multiselect]:
         visible.extend(field.options)
     assert not any(first in text or second in text for text in visible)
+    button(app, 'Edit selection').click().run()
     html = checklist_html(app)
     assert first not in html and second not in html and 'Possible duplicate.' in html
 
@@ -390,11 +391,11 @@ def test_partial_fills_use_same_review_for_every_source(tmp_path, source):
         assert not any(s.label.startswith('Resolve match') for s in app.selectbox)
         choices = [m for m in app.multiselect if m.label.startswith('Keep transactions')]
         if app is imported:
-            assert not choices and checklist_html(app).count('Possible duplicate.') == 3
+            assert not choices and any('Possible duplicate.' in c.value for c in app.caption)
         else:
             assert len(choices) == 1 and len(choices[0].value) == 3
             assert any(c.value == 'All entries: units reconcile' for c in app.caption)
-        assert not button(app, 'Apply history').disabled
+        assert not button(app, 'Apply import' if app is imported else 'Apply history').disabled
         assert not app.radio
     button(ordinary, 'Apply history').click().run()
     assert not ordinary.exception
@@ -410,14 +411,14 @@ def test_new_holding_zero_is_not_reconciliation_evidence(tmp_path):
     assert not app.exception
     assert all(cell.startswith('— → ') for cell in purchase_cells(app))
     assert not any(c.value == 'All entries: units reconcile' for c in app.caption)
-    assert 'Possible duplicate' in checklist_html(app)
+    assert any('Possible duplicate' in c.value for c in app.caption)
 
 
 def test_back_from_review_retains_mapping_and_does_not_save(tmp_path):
     app = launch(tmp_path, b'reference,date,type,asset,quantity,amount,currency\nb,2024-01-02,buy,BTC,2,100,EUR\n')
     next(t for t in app.text_input if t.label == 'Name · BTC').set_value('Invented name').run()
     button(app, 'Review against portfolio').click().run()
-    button(app, 'Back to import').click().run()
+    button(app, 'Edit selection').click().run()
     assert not app.exception
     assert next(t for t in app.text_input if t.label == 'Name · BTC').value == 'Invented name'
     assert not (tmp_path/'holdings.csv').exists()
@@ -441,7 +442,7 @@ def test_invalid_reconstruction_can_return_to_import_without_writes(tmp_path):
     assert not app.exception
     assert app.warning
     assert not any(b.label.startswith('Apply') for b in app.button)
-    button(app, 'Back to import').click().run()
+    button(app, 'Edit selection').click().run()
     assert not app.exception
     assert any(s.label == 'Holding · BTC' for s in app.selectbox)
     assert not (tmp_path/'holdings.csv').exists()
@@ -487,8 +488,8 @@ def test_versioned_csv_review_displays_the_supplied_event_reference(tmp_path):
                b'1,Sample depot,TICKET-8,2024-01-03T10:00:00Z,buy,Demo,TEST,4,50,GBP,0\n')
     app = launch(tmp_path, content)
     assert not app.exception
-    assert list(app.dataframe[0].value.columns) == ['Date', 'Asset', 'Type', 'Quantity', 'Value', 'Fee']
-    assert 'TICKET-8' not in app.dataframe[0].value.to_string()
+    assert '<th scope="col">Source</th>' in checklist_html(app)
+    assert 'TICKET-8' not in checklist_html(app)
     def details(content):
         from portfolio_app.ingestion.transaction_csv import read_csv
         from portfolio_app.interface.views.ingestion.transaction_review_ui import _source_detail
@@ -504,6 +505,7 @@ def test_upload_table_distinguishes_small_unknown_and_zero_fees(tmp_path):
                b'c,2024-01-04,buy,AUR,1,9,EUR,0,EUR\n')
     app = launch(tmp_path, content)
     assert not app.exception
-    values = app.dataframe[0].value
-    assert values.Fee.tolist() == ['< €0.01', 'Unknown', '€0.00']
-    assert values.Value.tolist() == ['€7.12', '€8.00', '€9.00']
+    html = checklist_html(app)
+    for cells in ('<td>€7.12</td><td>&lt; €0.01</td>', '<td>€8.00</td><td>Unknown</td>',
+                  '<td>€9.00</td><td>€0.00</td>'):
+        assert cells in html

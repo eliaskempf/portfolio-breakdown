@@ -138,14 +138,14 @@ order**. Original timestamps remain retained; PDF statement times without a
 timezone are never treated as UTC. Already applied history keeps its accepted
 order until an explicit review changes it.
 
-Below the asset mapping, choose **Review against portfolio** to preview the changes.
+Below the asset mapping, select the transactions to include, then choose **Review against portfolio**.
 **Save upload for later** keeps the entire upload as evidence without applying it.
-Filtering the transaction list only changes the rows shown. Select a row to see
+Choose **CSV row** to see
 its original reference, exact amounts and valuation details.
 Mapped transactions appear in the usual Transactions view. Saved imports for new
 positions can be reopened from the import screen. **Review against portfolio**
 opens the same reconciliation screen used for manual and PDF transaction history.
-**Back to import** retains the mapping and name edits. Reviewing writes nothing;
+**Edit selection** returns to the checklist with your choices, mapping and name edits. Reviewing writes nothing;
 the apply action saves the reviewed holdings and history together.
 For assets without a recorded starting balance, it previews zero holdings before
 the first movement and states that assumption beside the apply actions. Applying
@@ -176,13 +176,13 @@ Different recorded execution times distinguish otherwise identical transactions.
 When either entry has only a date, matching economic details still appear in the
 similar-transactions group.
 
-**Apply history** makes the reviewed ledger authoritative for the resulting
+**Apply import** makes the reviewed ledger authoritative for the resulting
 holdings in a single save. The **Transactions to import** checklist controls the After columns. Clear a transaction to defer it. Linked source rows share one checkbox. **Include by holding** changes those same checkboxes in bulk, including any exchange or fee involving the holding. A mixed checkbox means some rows are included. Selecting **CSV row** opens the exact source fields. Estimates appear beside the affected amount. Missing values and their effects are visible during review. You can return to mapping and resume the same selection. Upload the original file again to import deferred rows.
-Select an underlined cost figure to see the date of an estimated transaction.
+Estimated purchase costs carry an ≈ sign. The date appears below the comparison.
 Missing prices or amounts still limit their dependent metrics. Application replaces the managed balance; it does not add the same
 trades to the existing snapshot again.
 
-The **CSV reference** in the final review and saved imports comes from your file.
+The **CSV reference** on the selection screen and saved imports comes from your file.
 For versioned CSVs it shows the transaction’s supplied `event_id`.
 In **Saved imports**, the Import picker shows the date range and can identify
 a versioned source by its supplied name. Other sources use numbered labels.

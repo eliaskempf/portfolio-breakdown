@@ -12762,3 +12762,18 @@ msgstr "Unentgeltlicher Zugang"
 
 msgid "Received in exchange"
 msgstr "Durch Tausch erhalten"
+
+msgid "Edit selection"
+msgstr "Auswahl bearbeiten"
+
+msgid "Units are counted. The CSV does not say why they moved, so returns spanning the movement may be unavailable."
+msgstr "Die Einheiten zählen zum Bestand. Die CSV nennt keinen Grund für die Bewegung. Für Zeiträume, die sie enthalten, kann die Rendite fehlen."
+
+msgid "{asset} rewards · Estimated value {value}"
+msgstr "{asset}-Rewards · Geschätzter Wert {value}"
+
+msgid "Already recorded · {count}"
+msgstr "Bereits erfasst · {count}"
+
+msgid "{name} · Purchase cost includes an estimated price."
+msgstr "{name} · Die Kaufkosten enthalten einen geschätzten Preis."
