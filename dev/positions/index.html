@@ -1515,7 +1515,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.4.0 · source <code>c0c095e179669f889872eb6ab0d1c3994814efdd</code></p>
+<p><strong>Development documentation</strong> · app 0.4.1 · source <code>18551a0cad2e1bc48759fe907e6befc07b7f32d5</code></p>
 </blockquote>
 <h1 id="positions">Positions and buy-ins</h1>
 <p>Positions opens on the holdings list. <strong>Add position</strong> and <strong>Import</strong> sit beside it.
@@ -1587,7 +1587,7 @@ currency. <strong>Other price sources</strong> lets you pick a
 different listing. The same choice is available in <strong>Bulk add purchases</strong>.
 If your statement’s investment is missing from the results, choose <strong>No match? Enter investment details</strong>.
 Enter its name and, if known, its price ticker. You can save the holding without a ticker
-and enter a manual unit price, currency, date and quantity unit under <strong>More details</strong>.
+and enter a manual unit price, currency, date and quantity unit under <strong>Manual pricing</strong>.
 <strong>Change investment</strong> reopens
 search while retaining your quantity, cost and allocation draft. Select an existing
 instrument when recording it in another account so its identity is reused.
@@ -1595,7 +1595,7 @@ The name and price ticker appear together in one row. You can edit the name;
 a searched ticker is read-only. Use <strong>Change investment</strong> for another listing.
 Saved holdings use <strong>Connect live prices</strong> to review listing changes.
 Optional ISIN metadata is retained under
-<strong>More details</strong>; provider omissions do not prevent ticker-based pricing.
+<strong>Identifiers &amp; classifications</strong>; provider omissions do not prevent ticker-based pricing.
 Names alone do not identify the same security.</p>
 <p>Select a row for details; use its pencil to edit. A rename applies to all account
 rows for that instrument. Quantities can be fractional and nonnegative. Keep
@@ -1603,8 +1603,7 @@ account/portfolio distinctions when the same instrument is held more than once.
 Enter quantity explicitly; zero keeps a planned position. Decimal points or
 commas are accepted without thousands separators. Average and total buy-in are
 visible together, followed by category and its target side by side. <strong>Account / broker</strong>
-appears in the main form when adding another holding of an existing listed instrument.
-For other listed positions it is under <strong>More details</strong>, alongside manual pricing.
+appears beside the instrument identity. <strong>Manual pricing</strong> groups the quantity unit, price, currency and date.
 Physical assets using manual valuation keep their current price visible.</p>
 <p><strong>Holding as of</strong> dates the current total, not its original purchases. Later
 buys and sells can be recorded directly after that date, without reconstructing
@@ -1648,11 +1647,11 @@ FIFO carrying costs and realized gains; it is not a tax-lot reporting service.</
 <h2 id="balances">Replace balances</h2>
 <p>In <strong>Update balances</strong>, <strong>Manage history and linked balances</strong> opens the transaction history or cash account that owns a managed balance.</p>
 <p>Use <strong>Positions → More actions → Update balances</strong> for several current summaries at once.
-Enter quantities and optional average or total buy-ins. <strong>Preview changes</strong> compares the proposed fields with the saved balances. Return to editing, discard the draft, or save from the editor. Repeating a balance snapshot replaces quantities;
+Enter quantities and optional average or total buy-ins. <strong>Preview changes</strong> compares the proposed fields with the saved balances. Choose <strong>Save replacement balances</strong> in the preview, return to editing, or discard the draft. Repeating a balance snapshot replaces quantities;
 it does not add purchases. Targets and classifications stay saved. Quantity
 confirmation dates are distinct from purchase dates and market-price timestamps. Changed quantities or buy-ins replace active cost components and invalidate incompatible conversions; they do not infer sales or splits. Metadata-only edits preserve conversions.</p>
 <h2 id="calculate-a-new-holding-from-purchases">Calculate a new holding from purchases</h2>
-<p>In <strong>Add position → Existing holding → More details</strong>, enable <strong>Calculate from
+<p>In <strong>Add position → Existing holding</strong>, enable <strong>Calculate from
 purchases</strong>. Enter one row per purchase with quantity, unit price, optional date and optional fees.
 An optional FX rate records reporting-currency units per buy-in currency unit;
 otherwise dated purchases use historical conversion when available. Missing
@@ -1852,14 +1851,17 @@ stays in place while you review the linked account’s activity.</p>
 full saved precision. Complex starting lots remain available in the advanced editor.</p>
 <p>When ready, choose <strong>Review against portfolio</strong>. By default, the selected records
 start with your first purchase and zero shares beforehand. This assumption is
-shown in the review; use <strong>Review options → Add starting balance</strong> if you already
+shown in the review; use <strong>Add starting balance</strong> beside it if you already
 owned shares before the earliest recorded transaction. Applying history records
 the zero boundary at the end of the day before the earliest transaction or fee;
 merely opening the review saves nothing and does not invent a purchase. The
 internal zero boundary is not a transaction and is omitted from the transaction
 list and the <strong>Included transactions</strong> picker.
-<strong>Review options</strong> also lets you change which records are included and optionally
-link a cash account.</p>
+Open the transaction count below the comparison to change the selection. The
+cash destination appears before Apply. The advanced editor opens with the same
+transactions selected. Adding a starting balance from this review
+saves evidence and returns here with your selection preserved. Back to review
+leaves the opening unsaved. Apply history commits the reviewed balances.</p>
 <p>Alternatively, <strong>Add starting balance</strong> records a dated, known quantity and optional
 total acquisition cost when earlier transactions are unavailable. It is optional,
 and saving it also leaves the current holding unchanged. A starting balance is
@@ -1876,10 +1878,10 @@ balance differs from the CSV. If the data changes while the review is open,
 review the updated comparison before applying.
 No separate acceptance checkbox is needed. Backfilled shares are not added to the
 current holding a second time. Resolve discrepancies by correcting records or
-explicitly accepting the reconstructed balance; <strong>Keep portfolio unchanged</strong>
+explicitly accepting the reconstructed balance; <strong>Back to transactions</strong>
 leaves saved transactions available for later review. <strong>Replace balance</strong> starts
 a new interval for an already active history. Advanced record, lot and fee
-editing is available under <strong>Edit transactions, starting lots and fees</strong>;
+editing opens from <strong>Edit transactions, starting lots and fees</strong> beside the transaction selection;
 earlier records and corrections remain in its <strong>Retained evidence</strong> view.</p>
 <p>Double-click a transaction to edit it directly, or use its <strong>Edit</strong> button.
 The list opens newest first; click <strong>Date</strong> to reverse the order.</p>

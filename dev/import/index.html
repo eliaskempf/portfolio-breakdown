@@ -1339,7 +1339,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.4.0 · source <code>c0c095e179669f889872eb6ab0d1c3994814efdd</code></p>
+<p><strong>Development documentation</strong> · app 0.4.1 · source <code>18551a0cad2e1bc48759fe907e6befc07b7f32d5</code></p>
 </blockquote>
 <h1 id="import">Import holdings and transactions</h1>
 <p>Open <strong>Positions → Import</strong> and choose the file you have. <strong>Transaction CSV</strong> reviews dated transactions. <strong>Statement PDFs</strong> asks for the existing holding and opens its Consorsbank buy/sale statement review. <strong>Holdings snapshot</strong> initializes an empty portfolio from a current holdings report. The same PDF review is available in the holding's <strong>Transactions</strong> view.</p>
@@ -1423,7 +1423,7 @@ application. Create categories in <strong>Rebalance → Targets</strong> when ne
 <strong>Show transactions for</strong> filters the review
 table by asset, including received exchange legs and asset fees. It does not
 exclude transactions from the import.</p>
-<p>Before upload, there is no review to cancel. After upload, <strong>Discard review</strong> clears
+<p>Before upload, there is no review to cancel. After upload, <strong>Discard</strong> clears
 the file and unsaved choices and returns to the uploader. Changing tabs retains
 the draft. After <strong>Apply history</strong>, <strong>Reviewed transactions applied</strong> confirms
 the save. You can then open <strong>Positions → Import</strong> for the next file.
@@ -1492,7 +1492,10 @@ review. Enter distinct order numbers, earlier first, and choose <strong>Use revi
 order</strong>. Original timestamps remain retained; PDF statement times without a
 timezone are never treated as UTC. Already applied history keeps its accepted
 order until an explicit review changes it.</p>
-<p>Use <strong>Save evidence only</strong> to retain the upload without changing active balances.
+<p>Below the asset mapping, choose <strong>Review against portfolio</strong> to preview the changes.
+<strong>Save upload for later</strong> keeps the entire upload as evidence without applying it.
+Filtering the transaction list only changes the rows shown. Select a row to see
+its original reference, exact amounts and valuation details.
 Mapped transactions appear in the usual Transactions view. Saved imports for new
 positions can be reopened from the import screen. <strong>Review against portfolio</strong>
 opens the same reconciliation screen used for manual and PDF transaction history.
@@ -1501,11 +1504,23 @@ the apply action saves the reviewed holdings and history together.
 For assets without a recorded starting balance, it previews zero holdings before
 the first movement and states that assumption beside the apply actions. Applying
 confirms that starting point. If the export begins after you already held assets,
-choose <strong>Import options → Before the first transaction → Earlier holdings</strong> and supply an opening balance in
+choose <strong>Earlier holdings</strong> under the named starting balance and supply an opening balance in
 the CSV or the holding's History before applying.
 The ending reference is only a comparison; it never supplies a balancing opening.</p>
-<p>The comparison shows whether units and acquisition costs match current holdings.
-The final apply action accepts the displayed reconstruction; a matching balance
+<p>The CSV review shows every affected holding in one table. <strong>Quantity</strong>, <strong>Total cost</strong>
+and <strong>Avg. buy-in</strong> compare the whole holding before and after the import.
+Total cost covers the remaining purchased units, including units bought with
+another asset. Avg. buy-in divides that cost by those units. Rewards increase
+quantity only. Disposals and fees paid in units remove units in FIFO order.
+A partial value covers documented purchases when the origin of other units is
+unknown. Unknown purchase amounts remain unknown.</p>
+<p>For versioned CSVs that record only the incoming side of an exchange, use
+<code>exchange_receipt</code> with the incoming lot's acquisition cost. If the exchange
+already appears as a two-sided swap, it already supplies the purchased lot.
+Use <code>unpaid_receipt</code> for inventory confirmed or explicitly assumed to have no
+payment. Its acquisition basis and external-flow valuation remain independent.
+Ordinary <code>inventory_in</code> leaves the purchase origin unknown.</p>
+<p>The final apply action accepts the displayed reconstruction; a matching balance
 does not itself prove completeness because missing movements can cancel out.
 Similar transactions are shown once as a group, with all entries retained by
 default. Open the group to exclude pending entries; balances recompute from that
@@ -1517,13 +1532,16 @@ Different recorded execution times distinguish otherwise identical transactions.
 When either entry has only a date, matching economic details still appear in the
 similar-transactions group.</p>
 <p><strong>Apply history</strong> makes the reviewed ledger authoritative for the resulting
-holding. For multiple holdings, accept each displayed balance and choose
-<strong>Apply reviewed holdings</strong>. Each acceptance advances to the next unreviewed
-holding; reviewed holdings are marked in the selector. You can revisit them
-without accepting them again. Nothing is applied until every holding is reviewed
-and you choose the final apply action. There is no separate completeness declaration.
-Estimates stay labelled, and missing prices or amounts still limit their dependent
-metrics. Application replaces the managed balance; it does not add the same
+holdings in a single save. For a multi-holding CSV, every affected holding starts
+checked. Clear <strong>Include</strong> to defer its transactions, then choose <strong>Apply import</strong>.
+The After columns reflect that selection. A swap, transfer, asset fee or linked
+source group is deferred in full if any holding it affects is unchecked.
+Open <strong>Choose transactions</strong> to defer individual entries. Linked source rows share
+one checkbox. You can switch tabs or go back to the same mapping and return
+to the review with your selections intact. Reupload the original file to import
+deferred activity later.
+Select an underlined cost figure to see the date of an estimated transaction.
+Missing prices or amounts still limit their dependent metrics. Application replaces the managed balance; it does not add the same
 trades to the existing snapshot again.</p>
 <p>The <strong>CSV reference</strong> in the upload review and saved imports comes from your file.
 For versioned CSVs it shows the transaction’s supplied <code>event_id</code>.

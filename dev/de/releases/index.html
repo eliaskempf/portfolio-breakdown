@@ -720,6 +720,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#version-041" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CSV-Import je Position prüfen in Version 0.4.1
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="CSV-Import je Position prüfen in Version 0.4.1">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-041" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Von Version 0.4.0 aktualisieren
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#version-040" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -843,6 +871,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#version-041" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CSV-Import je Position prüfen in Version 0.4.1
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="CSV-Import je Position prüfen in Version 0.4.1">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-041" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Von Version 0.4.0 aktualisieren
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#version-040" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -949,9 +1005,18 @@
 
 
 <blockquote>
-<p><strong>Entwicklungsversion</strong> · App 0.4.0 · Quellstand <code>c0c095e179669f889872eb6ab0d1c3994814efdd</code></p>
+<p><strong>Entwicklungsversion</strong> · App 0.4.1 · Quellstand <code>18551a0cad2e1bc48759fe907e6befc07b7f32d5</code></p>
 </blockquote>
 <h1 id="releases">Versionen und Aktualisierung</h1>
+<h2 id="version-041">CSV-Import je Position prüfen in Version 0.4.1</h2>
+<ul>
+<li>Wählen Sie nach der Zuordnung der Anlagen in einer Transaktions-CSV <strong>Mit dem Portfolio abgleichen</strong>. Eine Tabelle zeigt für jede Position, wie sich Stückzahl, Kaufkosten der noch gehaltenen Einheiten und durchschnittlicher Kaufpreis ändern würden. Rewards zählen zur Stückzahl. Der Durchschnittspreis bezieht sich nur auf gekaufte Einheiten. <a href="../import/#transactions">Transaktions-CSV prüfen</a>.</li>
+<li>Zunächst sind alle betroffenen Positionen ausgewählt. Entfernen Sie das Häkchen einer Position oder öffnen Sie <strong>Transaktionen auswählen</strong>, um einzelne Buchungen zurückzustellen. Verknüpfte Buchungen bleiben zusammen. Die Vorschau zeigt die neuen Bestände, bevor Sie <strong>Import übernehmen</strong> wählen. Ihre Auswahl bleibt beim Wechsel zurück zur Zuordnung erhalten. Um zurückgestellte Buchungen später zu importieren, laden Sie die ursprüngliche Datei erneut hoch.</li>
+<li>Beim Prüfen früherer Transaktionen einer Position sehen Sie zuerst den Bestandsvergleich. Nach dem Erfassen eines Anfangsbestands kehren Sie mit derselben Transaktionsauswahl zum Vergleich zurück. Wenn Sie Bestände ersetzen, finden Sie <strong>Neue Bestände speichern</strong> direkt bei den geprüften Änderungen. <a href="../positions/#transaction-history">Frühere Transaktionen</a> · <a href="../positions/#balances">Bestände aktualisieren</a>.</li>
+<li>In der Allokation steht <strong>Gruppierung aufheben</strong> direkt an der Tabelle. Beim Öffnen und Verlassen einer Kategorie bleiben die Kennzahlen an ihrem Platz. Regeln für gleitende Durchschnitte speichern Sie bei den letzten Einstellungen oberhalb des Diagramms.</li>
+</ul>
+<h3 id="upgrade-041">Von Version 0.4.0 aktualisieren</h3>
+<p>Speichern Sie offene Änderungen und <a href="../storage/#backup">sichern Sie Ihren Arbeitsbereich</a>. Bei einer Windows-Setup-Installation wählen Sie <strong>App-Menü → Hilfe → Nach Updates suchen</strong>. Für die portable Version, Ubuntu und macOS folgen Sie der <a href="../install/#update">Anleitung für Ihre Plattform</a>. Öffnen Sie nach der Aktualisierung Ihren bisherigen Arbeitsbereich.</p>
 <h2 id="version-040">Deutsche Oberfläche und regionale Formate in Version 0.4.0</h2>
 <p>Wählen Sie im Willkommensfenster oder unter <strong>App menu → Preferences → Language</strong> die Option <strong>Deutsch</strong>. Beim ersten Start ist Englisch eingestellt. Unter <a href="../getting-started/#sprache-und-regionale-formate">Erste Schritte</a> erfahren Sie, wie Sie das bisherige Zahlen- und Datumsformat beibehalten oder das deutsche Format wählen. Die App merkt sich beide Einstellungen und öffnet die Offline-Hilfe in der gewählten Sprache.</p>
 <p>Sie können dasselbe Portfolio in beiden Sprachen öffnen. Beim Sprachwechsel bleiben Ihre Bestände, Buchungen und Kategorienamen sowie die Importregeln und Exportformate erhalten.</p>
