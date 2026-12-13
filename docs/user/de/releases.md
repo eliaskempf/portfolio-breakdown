@@ -1,5 +1,16 @@
 # Versionen und Aktualisierung {#releases}
 
+## CSV-Import je Position prüfen in Version 0.4.1 {#version-041}
+
+- Wählen Sie nach der Zuordnung der Anlagen in einer Transaktions-CSV **Mit dem Portfolio abgleichen**. Eine Tabelle zeigt für jede Position, wie sich Stückzahl, Kaufkosten der noch gehaltenen Einheiten und durchschnittlicher Kaufpreis ändern würden. Rewards zählen zur Stückzahl. Der Durchschnittspreis bezieht sich nur auf gekaufte Einheiten. [Transaktions-CSV prüfen](import.md#transactions).
+- Zunächst sind alle betroffenen Positionen ausgewählt. Entfernen Sie das Häkchen einer Position oder öffnen Sie **Transaktionen auswählen**, um einzelne Buchungen zurückzustellen. Verknüpfte Buchungen bleiben zusammen. Die Vorschau zeigt die neuen Bestände, bevor Sie **Import übernehmen** wählen. Ihre Auswahl bleibt beim Wechsel zurück zur Zuordnung erhalten. Um zurückgestellte Buchungen später zu importieren, laden Sie die ursprüngliche Datei erneut hoch.
+- Beim Prüfen früherer Transaktionen einer Position sehen Sie zuerst den Bestandsvergleich. Nach dem Erfassen eines Anfangsbestands kehren Sie mit derselben Transaktionsauswahl zum Vergleich zurück. Wenn Sie Bestände ersetzen, finden Sie **Neue Bestände speichern** direkt bei den geprüften Änderungen. [Frühere Transaktionen](positions.md#transaction-history) · [Bestände aktualisieren](positions.md#balances).
+- In der Allokation steht **Gruppierung aufheben** direkt an der Tabelle. Beim Öffnen und Verlassen einer Kategorie bleiben die Kennzahlen an ihrem Platz. Regeln für gleitende Durchschnitte speichern Sie bei den letzten Einstellungen oberhalb des Diagramms.
+
+### Von Version 0.4.0 aktualisieren {#upgrade-041}
+
+Speichern Sie offene Änderungen und [sichern Sie Ihren Arbeitsbereich](storage.md#backup). Bei einer Windows-Setup-Installation wählen Sie **App-Menü → Hilfe → Nach Updates suchen**. Für die portable Version, Ubuntu und macOS folgen Sie der [Anleitung für Ihre Plattform](install.md#update). Öffnen Sie nach der Aktualisierung Ihren bisherigen Arbeitsbereich.
+
 ## Deutsche Oberfläche und regionale Formate in Version 0.4.0 {#version-040}
 
 Wählen Sie im Willkommensfenster oder unter **App menu → Preferences → Language** die Option **Deutsch**. Beim ersten Start ist Englisch eingestellt. Unter [Erste Schritte](getting-started.md#sprache-und-regionale-formate) erfahren Sie, wie Sie das bisherige Zahlen- und Datumsformat beibehalten oder das deutsche Format wählen. Die App merkt sich beide Einstellungen und öffnet die Offline-Hilfe in der gewählten Sprache.
