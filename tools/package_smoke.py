@@ -98,6 +98,14 @@ def exercise_welcome_language(page):
     settle_app(page)
 
 
+def enter_demo_from_welcome(page):
+    # A pending update check belongs to the personal workspace. The workspace
+    # selector and tour prompt acknowledge the actual result of choosing the demo.
+    page.get_by_role('dialog').get_by_role('button', name='Explore demo', exact=True).click()
+    expect(page.get_by_role('combobox', name='Portfolio workspace')).to_have_value('Demo portfolio', timeout=20000)
+    expect(page.get_by_role('button', name='Not now', exact=True)).to_be_visible()
+
+
 @contextmanager
 def browser_page(evidence, stage, *, viewport=None):
     """Capture this invented scenario while its browser and event loop are alive."""
@@ -445,7 +453,7 @@ def _smoke(command, evidence, installation):
                     runs.wait()
                     finish_startup_intro(page, runs)
                     exercise_welcome_language(page)
-                    runs.click(page, page.get_by_role('button', name='Explore demo', exact=True))
+                    enter_demo_from_welcome(page)
                     runs.click(page, page.get_by_role('button', name='Not now', exact=True))
                     page.locator('.js-plotly-plot').first.wait_for()
                     expect_demo_allocation(page)
