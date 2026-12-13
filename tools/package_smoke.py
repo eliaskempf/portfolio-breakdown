@@ -77,6 +77,9 @@ def finish_startup_intro(page, runs):
     assert remaining > 0, 'Startup intro did not finish within the action budget'
     runs.wait(timeout=remaining)
     expect(page.get_by_role('heading', name='Welcome to Portfolio Breakdown', exact=True)).to_be_visible()
+    # The first Welcome tree can still be replaced after the script finishes.
+    # Let that render settle before opening a menu in the dialog.
+    settle_app(page, timeout=(deadline - time.monotonic()) * 1000)
 
 
 def exercise_welcome_language(page):

@@ -336,7 +336,7 @@ def test_intro_automatically_continues_when_animation_resource_fails(intro_page)
 @pytest.mark.parametrize(('block_animation', 'intro_server'), [(False, 'welcome-poll'), (True, None)], indirect=['intro_server'])
 def test_package_smoke_waits_for_intro_completion(intro_page, monkeypatch, block_animation):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / 'tools'))
-    from package_smoke import StreamlitReruns, finish_startup_intro, settle_app
+    from package_smoke import StreamlitReruns, exercise_welcome_language, finish_startup_intro, settle_app
     page, url, directory = intro_page
     if block_animation:
         # The supported eight-second fallback exceeds a normal DOM assertion's
@@ -349,6 +349,8 @@ def test_package_smoke_waits_for_intro_completion(intro_page, monkeypatch, block
     finish_startup_intro(page, runs)
     playwright.expect(page.get_by_role('button', name='Explore demo', exact=True)).to_be_visible()
     if not block_animation:
+        exercise_welcome_language(page)
+        playwright.expect(page.get_by_role('combobox', name='Language', exact=True)).to_have_value('English')
         runs.click(page, page.get_by_role('button', name='Explore demo', exact=True))
         assert (directory/'overlapped-demo-choice').exists()
         playwright.expect(page.get_by_role('combobox', name='Portfolio workspace')).to_have_value('Demo portfolio')
