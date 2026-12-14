@@ -1,5 +1,5 @@
 """CSV extraction and mapping feeding the ordinary transaction history."""
-from portfolio_app.interface.shared.language import format_message, tr
+from portfolio_app.interface.shared.language import format_message, localized_dialog, tr
 from concurrent.futures import Future
 from datetime import date
 from pathlib import Path
@@ -168,11 +168,14 @@ def _discard():
 
 def render_transaction_import(directory, *, demo=False):
     directory = Path(directory)
+    _select_transactions(directory, demo=demo)
+    if st.session_state.get('import_tx_review'):
+        _review_dialog(directory)
+
+
+def _select_transactions(directory, *, demo):
     discard_shown = False
     try:
-        if draft := st.session_state.get('import_tx_review'):
-            _review_import(directory, draft)
-            return
         st.subheader(tr('Import transactions'))
         journal, revision = load_journal(directory)
         snapshot = read_snapshot(directory/'holdings.csv')
@@ -193,6 +196,8 @@ def render_transaction_import(directory, *, demo=False):
         baseline = revision, snapshot.revision, observation_revision, target, file_revision(directory/'allocation.yaml')
         baseline_key = 'import_tx_baseline_'+token
         if st.session_state.setdefault(baseline_key, baseline) != baseline:
+            if st.session_state.get('import_tx_review'):
+                return  # The open dialog owns the reload action.
             st.warning(tr('Portfolio changed. Reload this review before applying.'))
             if st.button(tr('Reload transaction review')):
                 st.session_state.pop(baseline_key, None)
@@ -302,7 +307,6 @@ def render_transaction_import(directory, *, demo=False):
         elif actions.button(tr('Review against portfolio'), type='primary',
                           disabled=bool(blockers), key='import_tx_review_start'):
             st.session_state['import_tx_review'] = review
-            st.rerun()
         if not reconsider_ids and actions.button(tr('Save upload for later'),
                 help=tr('Save the entire upload. Holdings change only when you apply an import.'), disabled=bool(pending), key='import_tx_save_evidence'):
             existing_mapping = {pair: p for pair, p in mapping.items() if p in set(snapshot.holdings.position_id)}
@@ -352,6 +356,17 @@ def _return_to_import():
         st.session_state['import_tx_parked_review'] = draft
 
 
+@localized_dialog('Review against portfolio', width='large', on_dismiss=_return_to_import)
+def _review_dialog(directory):
+    draft = st.session_state.get('import_tx_review')
+    if not draft:
+        st.rerun()
+    try:
+        _review_import(directory, draft)
+    except (DataError, ValueError, UnicodeError, OSError) as exc:
+        st.warning(str(exc))
+
+
 def _review_import(directory, draft):
     from portfolio_app.performance.history_observations import load_observations, ObservationFX
     from portfolio_app.portfolio.portfolio_settings import load_settings
@@ -369,7 +384,6 @@ def _review_import(directory, draft):
             st.session_state.pop('import_tx_review', None)
         st.button(tr('Reload transaction review'), on_click=reload)
         return
-    st.subheader(tr('Review against portfolio'))
     content = positions_content((directory/'holdings.csv').read_text(encoding='utf-8-sig')
         if (directory/'holdings.csv').exists() else '', snapshot, draft['additions'], listing_changes=draft['listing_changes'])
     holdings = parse_holdings(content)

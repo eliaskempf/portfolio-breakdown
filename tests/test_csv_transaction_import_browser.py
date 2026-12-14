@@ -185,13 +185,13 @@ def test_second_same_day_file_has_order_review_before_apply(import_page):
     upload(page,header+b'a,2024-01-02,buy,BTC,2,20,EUR\n')
     page.get_by_role('button',name='Review against portfolio',exact=True).click(); settle(page)
     page.get_by_role('button',name='Apply import',exact=True).click()
-    # Navigate after the journal is written, before the saving script resumes.
+    # Dismiss the dialog after the journal is written, before the saving script resumes.
     saved = path.parent.parent / 'transaction-saved'
     deadline = time.monotonic() + 10
     while not saved.exists():
         assert time.monotonic() < deadline, 'First transaction was not saved'
         page.wait_for_timeout(20)
-    page.get_by_role('tab',name='Positions',exact=True).click()
+    page.keyboard.press('Escape')
     playwright.expect(page.get_by_text('Reviewed transactions applied.', exact=True)).to_be_visible()
     page.streamlit_reruns.click(page, page.get_by_role('button',name='Import',exact=True))
     page.locator('input[type=file]').set_input_files({'name':'invented-second.csv','mimeType':'text/csv',
@@ -646,9 +646,10 @@ def test_partial_fills_share_one_optional_group_and_apply_together(import_page):
     duplicate = page.get_by_text('Possible duplicate.', exact=False)
     playwright.expect(duplicate).to_have_count(3)
     page.streamlit_reruns.click(page, page.get_by_role('button', name='Review against portfolio', exact=True))
-    playwright.expect(duplicate).to_have_count(1)
-    playwright.expect(page.get_by_role('combobox', name='Resolve match', exact=False)).to_have_count(0)
-    playwright.expect(page.get_by_role('combobox', name='Holding · AUR', exact=True)).to_have_count(0)
+    dialog = page.get_by_role('dialog', name='Review against portfolio')
+    playwright.expect(dialog.get_by_text('Possible duplicate.', exact=False)).to_have_count(1)
+    playwright.expect(dialog.get_by_role('combobox', name='Resolve match', exact=False)).to_have_count(0)
+    playwright.expect(dialog.get_by_role('combobox', name='Holding · AUR', exact=True)).to_have_count(0)
     playwright.expect(apply).to_be_enabled()
     page.screenshot(path=str(path.parent.parent / 'synthetic-partial-fills-review.png'))
     assert not path.exists()

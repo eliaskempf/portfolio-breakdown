@@ -144,8 +144,7 @@ Choose **CSV row** to see
 its original reference, exact amounts and valuation details.
 Mapped transactions appear in the usual Transactions view. Saved imports for new
 positions can be reopened from the import screen. **Review against portfolio**
-opens the same reconciliation screen used for manual and PDF transaction history.
-**Edit selection** returns to the checklist with your choices, mapping and name edits. Reviewing writes nothing;
+opens a dialog showing the effect on your holdings. **Edit selection**, Escape or the close button returns to the checklist with your choices, mapping and name edits. Reviewing writes nothing;
 the apply action saves the reviewed holdings and history together.
 For assets without a recorded starting balance, it previews zero holdings before
 the first movement and states that assumption beside the apply actions. Applying

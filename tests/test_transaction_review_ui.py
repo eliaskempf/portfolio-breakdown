@@ -164,7 +164,7 @@ def test_matching_holdings_preview_then_confirm_without_blanket_checkboxes(tmp_p
     button(app, 'Review against portfolio').click().run()
     assert not app.exception
     assert [cell.split(' → ')[1] for cell in purchase_cells(app)] == ['2', '€100.00', '€50.00']
-    assert not any(s.label.startswith('Holding ·') for s in app.selectbox)
+    assert not any(s.label.startswith('Holding ·') for s in app.get('dialog')[0].selectbox)
     assert not button(app, 'Apply import').disabled
     assert (tmp_path/'holdings.csv').read_bytes() == original
     assert not load_journal(tmp_path)[0].securities
@@ -394,7 +394,8 @@ def test_partial_fills_use_same_review_for_every_source(tmp_path, source):
         else:
             assert not choices and any('3 similar transactions' in c.value for c in app.caption)
         assert not button(app, 'Apply import' if app is imported else 'Apply history').disabled
-        assert not app.radio
+        review = app.get('dialog')[0] if app is imported else app
+        assert not review.radio
     button(ordinary, 'Apply history').click().run()
     assert not ordinary.exception
     assert next(iter(replay_securities(load_journal(history_dir)[0].securities).positions.values())).quantity == 0

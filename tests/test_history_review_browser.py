@@ -10,7 +10,9 @@ from test_csv_transaction_import_browser import upload, settle, playwright
 def review(page):
     page.get_by_role('button', name='Review against portfolio', exact=True).click()
     settle(page)
-    playwright.expect(page.get_by_role('table', name='Transactions to import')).to_have_count(0)
+    dialog = page.get_by_role('dialog', name='Review against portfolio')
+    playwright.expect(dialog).to_be_visible()
+    playwright.expect(dialog.get_by_role('table', name='Transactions to import')).to_have_count(0)
 
 
 def edit(page):
@@ -24,6 +26,15 @@ def test_partial_import_leaves_other_holdings_available_on_reupload(import_page)
     content = (b'reference,date,type,asset,quantity,amount,currency,estimated\n'
                b'first,2024-01-02,buy,AUR,2,10,EUR,no\nsecond,2024-01-03,buy,BRN,1,16,EUR,yes\n')
     upload(page, content)
+    pdf = page.get_by_role('radio', name='Statement PDFs', exact=True)
+    playwright.expect(pdf).to_have_count(0)
+    review(page)
+    dialog = page.get_by_role('dialog', name='Review against portfolio')
+    playwright.expect(dialog).to_be_visible()
+    playwright.expect(dialog.get_by_role('button', name='Apply import')).to_be_enabled()
+    page.keyboard.press('Escape')
+    playwright.expect(dialog).to_have_count(0)
+    playwright.expect(page.get_by_role('checkbox', name='Include BRN')).to_be_checked()
     review(page)
     table = page.get_by_role('table', name='Before import → After import')
     playwright.expect(table.get_by_role('columnheader')).to_have_text(
@@ -37,7 +48,7 @@ def test_partial_import_leaves_other_holdings_available_on_reupload(import_page)
     playwright.expect(page.get_by_role('combobox', name='Holding to review')).to_have_count(0)
     apply = page.get_by_role('button', name='Apply import', exact=True)
     boxes = page.get_by_role('checkbox', name=re.compile('^Include '))
-    playwright.expect(boxes).to_have_count(0)
+    playwright.expect(dialog.get_by_role('checkbox', name=re.compile('^Include '))).to_have_count(0)
     edit(page)
     playwright.expect(boxes).to_have_count(2)
     brn = table.get_by_role('row').filter(has_text='BRN')
@@ -136,7 +147,7 @@ def test_choose_transactions_defers_linked_entries_and_allows_later_import(impor
     playwright.expect(group).not_to_be_checked()
     review(page)
     playwright.expect(table.locator('td.number').nth(1)).to_have_text('4')
-    playwright.expect(group).to_have_count(0)
+    playwright.expect(page.get_by_role('dialog').get_by_role('checkbox')).to_have_count(0)
     page.get_by_role('button', name='Apply import', exact=True).click(); settle(page)
     assert [r.facts['event_id'] for r in load_journal(path.parent)[0].transaction_imports] == ['c']
     upload(page, content)
