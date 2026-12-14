@@ -40,7 +40,7 @@ def test_partial_import_leaves_other_holdings_available_on_reupload(import_page)
     playwright.expect(table.get_by_role('columnheader')).to_have_text(
         ['Holding', 'Quantity', 'Total cost', 'Avg. buy-in', *(['Before', 'After'] * 3)])
     for asset, cells in [('AUR', ['—', '2', '—', '€10.00', '—', '€5.00']),
-                         ('BRN', ['—', '1', '—', '≈€16.00', '—', '≈€16.00'])]:
+                         ('BRN', ['—', '1', '—', '€16.00', '—', '€16.00'])]:
         row = table.get_by_role('row').filter(has_text=asset)
         playwright.expect(row.locator('td.number')).to_have_text(cells)
     playwright.expect(page.get_by_text(re.compile(r'BRN.*Purchase cost includes an estimated price.*2024-01-03'))).to_be_visible()

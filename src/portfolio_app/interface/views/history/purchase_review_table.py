@@ -73,12 +73,7 @@ def holding_balances(comparisons, known_positions, key, *, purchase_costs):
         if purchase_costs:
             purchases = [item['before_purchases'], item['after_purchases']]
             for field in ('paid', 'average'):
-                values = []
-                for summary in purchases:
-                    value = getattr(summary, field)
-                    text = _money(summary, value, currency)
-                    values.append('≈' + text if summary.estimated and value is not None else text)
-                columns.append(values)
+                columns.append([_money(summary, getattr(summary, field), currency) for summary in purchases])
             estimated = [summary for summary, shown in zip(purchases, (known, True)) if shown and summary.estimated]
             if estimated:
                 dates = sorted({day for summary in estimated for day in summary.estimate_dates})

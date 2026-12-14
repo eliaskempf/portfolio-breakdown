@@ -178,7 +178,7 @@ similar-transactions group.
 
 **Apply import** makes the reviewed ledger authoritative for the resulting
 holdings in a single save. The **Transactions to import** checklist controls the After columns. Clear a transaction to defer it. Linked source rows share one checkbox. **Include by holding** changes those same checkboxes in bulk, including any exchange or fee involving the holding. A mixed checkbox means some rows are included. Selecting **CSV row** opens the exact source fields. Estimates appear beside the affected amount. Missing values and their effects are visible during review. You can return to mapping and resume the same selection. Upload the original file again to import deferred rows.
-Estimated purchase costs carry an ≈ sign. The date appears below the comparison.
+A note below the comparison names each holding whose purchase cost includes an estimated price and lists the relevant date or date range when available.
 Missing prices or amounts still limit their dependent metrics. Application replaces the managed balance; it does not add the same
 trades to the existing snapshot again.
 
