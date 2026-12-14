@@ -385,16 +385,14 @@ def test_partial_fills_use_same_review_for_every_source(tmp_path, source):
     ordinary = history_app(history_dir)
     button(ordinary, 'Review against portfolio').click().run()
     assert not ordinary.exception
-    history = next(table.value for table in ordinary.table if 'From history' in table.value.columns)
-    assert purchase_cells(imported)[0] == '0 → ' + history['From history'].iloc[0]
+    assert purchase_cells(imported)[0] == purchase_cells(ordinary)[0]
     for app in (imported, ordinary):
         assert not any(s.label.startswith('Resolve match') for s in app.selectbox)
         choices = [m for m in app.multiselect if m.label.startswith('Keep transactions')]
         if app is imported:
             assert not choices and any('Possible duplicate.' in c.value for c in app.caption)
         else:
-            assert len(choices) == 1 and len(choices[0].value) == 3
-            assert any(c.value == 'All entries: units reconcile' for c in app.caption)
+            assert not choices and any('3 similar transactions' in c.value for c in app.caption)
         assert not button(app, 'Apply import' if app is imported else 'Apply history').disabled
         assert not app.radio
     button(ordinary, 'Apply history').click().run()

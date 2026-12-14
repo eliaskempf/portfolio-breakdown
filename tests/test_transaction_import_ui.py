@@ -48,12 +48,12 @@ def test_rejected_apply_keeps_the_review_available_for_retry(tmp_path, monkeypat
     next(b for b in app.button if b.label == 'Review against portfolio').click().run()
     with monkeypatch.context() as patch:
         patch.setattr(csv_transaction_import_ui, 'save_transaction_import', reject_save)
-        next(b for b in app.button if b.label == 'Apply history').click().run()
+        next(b for b in app.button if b.label == 'Apply import').click().run()
     assert not app.exception and any(w.value == 'Invented write failure' for w in app.warning)
     app.run()
     assert not load_journal(tmp_path)[0].transaction_imports
     assert 'portfolio_save_notice' not in app.session_state
-    next(b for b in app.button if b.label == 'Apply history').click().run()
+    next(b for b in app.button if b.label == 'Apply import').click().run()
     assert not app.exception and len(load_journal(tmp_path)[0].transaction_imports) == 2
     assert app.session_state['portfolio_save_notice'] == 'Reviewed transactions applied.'
 
@@ -69,10 +69,10 @@ def test_new_import_category_is_optional_persistent_and_independent_of_type(tmp_
     next(s for s in app.selectbox if s.label == 'Type · AUR').set_value('etf').run()
     assert next(s for s in app.selectbox if s.label == 'Category · AUR').value == 'leaf'
     next(b for b in app.button if b.label == 'Review against portfolio').click().run()
-    next(b for b in app.button if b.label == 'Back to import').click().run()
+    next(b for b in app.button if b.label == 'Edit selection').click().run()
     assert next(s for s in app.selectbox if s.label == 'Category · AUR').value == 'leaf'
     next(b for b in app.button if b.label == 'Review against portfolio').click().run()
-    next(b for b in app.button if b.label == 'Apply history').click().run()
+    next(b for b in app.button if b.label == 'Apply import').click().run()
     assert not app.exception
     saved = read_snapshot(tmp_path/'holdings.csv').holdings.iloc[0]
     assert saved.bucket_id == 'leaf' and saved.instrument_type == 'etf'

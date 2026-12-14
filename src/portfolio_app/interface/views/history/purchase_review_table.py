@@ -1,4 +1,4 @@
-"""Read-only projected holding balances for CSV import."""
+"""Read-only holding changes for transaction import and history review."""
 from decimal import Decimal
 from html import escape
 
@@ -49,13 +49,16 @@ def _quantities(item):
     return rounded
 
 
-def purchase_balances(comparisons, known_positions, key):
+def holding_balances(comparisons, known_positions, key, *, purchase_costs):
     from portfolio_app.ingestion.transaction_csv import digest
     metrics = [
         (tr('Quantity'), tr('All units held, including rewards.')),
         (tr('Total cost'), tr('Cost of purchased units still held, including units bought with another asset.')),
         (tr('Avg. buy-in'), tr('Total cost divided by the purchased units still held.')),
     ]
+    if not purchase_costs:
+        metrics[1:] = [(tr('Remaining cost basis'), tr('Acquisition cost of all remaining units.')),
+                       (tr('Average cost per unit'), tr('Remaining cost basis divided by all units held.'))]
     headings = ''.join(f'<th class="group" scope="colgroup" colspan="2" title="{escape(tip)}">{escape(label)}</th>'
                        for label, tip in metrics)
     subheads = (f'<th class="number before" scope="col">{escape(tr("Before"))}</th>'
@@ -64,28 +67,39 @@ def purchase_balances(comparisons, known_positions, key):
     estimate_notes = []
     for item in comparisons:
         known = item['position_id'] in known_positions
-        previous, following = item['before_purchases'], item['after_purchases']
+        name = holding_label(item)
+        columns = [_quantities(item)]
         currency = item['currency']
-        columns = [_quantities(item),
-                   [_money(previous, previous.paid, currency), _money(following, following.paid, currency)],
-                   [_money(previous, previous.average, currency), _money(following, following.average, currency)]]
+        if purchase_costs:
+            purchases = [item['before_purchases'], item['after_purchases']]
+            for field in ('paid', 'average'):
+                values = []
+                for summary in purchases:
+                    value = getattr(summary, field)
+                    text = _money(summary, value, currency)
+                    values.append('≈' + text if summary.estimated and value is not None else text)
+                columns.append(values)
+            estimated = [summary for summary, shown in zip(purchases, (known, True)) if shown and summary.estimated]
+            if estimated:
+                dates = sorted({day for summary in estimated for day in summary.estimate_dates})
+                period = ' – '.join(dates) if len(dates) <= 2 else f'{dates[0]} – {dates[-1]}'
+                note = format_message('{name} · Purchase cost includes an estimated price.', name=name)
+                estimate_notes.append(' · '.join(filter(None, (note, period))))
+        else:
+            costs = [item[side+'_cost'] for side in ('before', 'after')]
+            units = [Decimal(item[side+'_quantity']) for side in ('before', 'after')]
+            averages = [Decimal(str(cost))/qty if cost is not None and qty else None
+                        for cost, qty in zip(costs, units)]
+            for pair in (costs, averages):
+                columns.append([format_money(value, currency) if value is not None else tr('Unknown')
+                                for value in pair])
         cells = []
         for index, (before, after) in enumerate(columns):
-            for side, value, purchases in [('before', before, previous), ('after', after, following)]:
+            for side, value in [('before', before), ('after', after)]:
                 exact = item[side+'_quantity'] if index == 0 else ''
                 shown = known if side == 'before' else value != '—'
                 content = escape(value) if shown else '—'
-                if shown and index and purchases.estimated and purchases.paid is not None:
-                    content = '≈' + content
                 cells.append(f'<td class="number {side}" title="{escape(exact) if shown else ""}">{content}</td>')
-        name = holding_label(item)
-        estimated = [summary for summary, shown in ((previous, known), (following, True))
-                     if shown and summary.estimated]
-        if estimated:
-            dates = sorted({day for summary in estimated for day in summary.estimate_dates})
-            period = ' – '.join(dates) if len(dates) <= 2 else f'{dates[0]} – {dates[-1]}'
-            note = format_message('{name} · Purchase cost includes an estimated price.', name=name)
-            estimate_notes.append(' · '.join(filter(None, (note, period))))
         rows.append(f'<tr><th scope="row">{escape(name)}</th>{"".join(cells)}</tr>')
     table = (f'<div><table aria-label="{escape(tr("Before import → After import"))}"><thead>'
              f'<tr><th scope="col" rowspan="2">{escape(tr("Holding"))}</th>{headings}</tr>'

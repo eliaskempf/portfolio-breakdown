@@ -87,6 +87,7 @@ def confirm_identity(page, dialog):
 
 
 def test_bulk_pdf_save_review_and_apply_keep_position_dialog(transaction_page):
+    from playwright.sync_api import expect
     page, root = transaction_page
     dialog = page.get_by_role('dialog')
     dialog.get_by_role('radio', name='Transactions', exact=True).click(); settle(page)
@@ -111,6 +112,15 @@ def test_bulk_pdf_save_review_and_apply_keep_position_dialog(transaction_page):
     assert effective_holdings(read_snapshot(root/'holdings.csv').holdings,current.securities).iloc[0].shares==2
     assert page.evaluate('window.missingDialogFrames')==0
     assert dialog.evaluate('e=>e===window.originalDialog')
+    comparison = dialog.get_by_role('table', name='Before import → After import')
+    expect(comparison.locator('tbody tr')).to_have_count(1)
+    expect(dialog.get_by_role('combobox')).to_have_count(0)
+    dialog.get_by_role('button', name='Edit selection').click(); settle(page)
+    expect(comparison).to_have_count(0)
+    expect(dialog.get_by_test_id('stDataFrame')).to_be_visible()
+    expect(dialog.get_by_role('button', name='Apply history')).to_have_count(0)
+    dialog.get_by_role('button', name='Review against portfolio').click(); settle(page)
+    expect(comparison).to_be_visible()
     dialog.get_by_role('button',name='Apply history',exact=True).click(); settle(page)
     applied,_=load_journal(root)
     assert applied.securities[0].active

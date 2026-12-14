@@ -12777,3 +12777,24 @@ msgstr "Bereits erfasst · {count}"
 
 msgid "{name} · Purchase cost includes an estimated price."
 msgstr "{name} · Die Kaufkosten enthalten einen geschätzten Preis."
+
+msgid "Remaining cost basis"
+msgstr "Verbleibende Anschaffungskosten"
+
+msgid "Acquisition cost of all remaining units."
+msgstr "Anschaffungskosten aller verbleibenden Einheiten."
+
+msgid "Average cost per unit"
+msgstr "Durchschnittskosten je Einheit"
+
+msgid "Remaining cost basis divided by all units held."
+msgstr "Verbleibende Anschaffungskosten geteilt durch alle gehaltenen Einheiten."
+
+msgid "Possible duplicate"
+msgstr "Mögliches Duplikat"
+
+msgid "Remember entry {number} as a duplicate · {entry}"
+msgstr "Buchung {number} als Duplikat merken · {entry}"
+
+msgid "Cost unavailable · {reason}"
+msgstr "Anschaffungskosten nicht verfügbar · {reason}"

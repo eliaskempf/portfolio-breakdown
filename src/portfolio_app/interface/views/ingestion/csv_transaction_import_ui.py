@@ -375,8 +375,6 @@ def _review_import(directory, draft):
     holdings = parse_holdings(content)
     active = {i for b in journal.securities for i in b.active_ids}
     review_key = 'import_tx_'+draft['token']+'review_'
-    table_key = review_key + 'include_' + digest([draft['baseline'], draft['options']['selected_ids'], sorted(draft['mapping'].items())])[:16]
-    table_container = st.container()
     balances = st.container()
     warnings = st.container()
     eligible = set(draft['options']['selected_ids']) - active - _superseded(journal)
@@ -434,12 +432,8 @@ def _review_import(directory, draft):
         st.rerun()
     result = render_history_review(build, key=review_key, apply=apply, keep=_return_to_import, keep_label=tr('Edit selection'), balances=balances,
                           decisions_pending=bool(set(draft['options']['keep_ids']) - deferred), csv_exclusions=duplicates, deferred_transactions=deferred)
-    if result and result.comparisons:
-        from portfolio_app.interface.views.history.purchase_review_table import purchase_balances
-        with table_container:
-            purchase_balances(result.comparisons, result.known_positions, table_key)
-            if deferred or duplicates:
-                st.caption(format_message('Transactions to import: {count}', count=result.applied))
+    if result and result.applied and (deferred or duplicates):
+        balances.caption(format_message('Transactions to import: {count}', count=result.applied))
     if result and result.applied:
         from portfolio_app.interface.views.ingestion.transaction_checklist import selected_notes
         included = eligible - deferred - duplicates

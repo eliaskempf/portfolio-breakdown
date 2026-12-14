@@ -24,6 +24,27 @@ def fixture(tmp_path):
     save_observations(tmp_path,store,None)
 
 
+def balance_table(app):
+    import json
+    from xml.etree import ElementTree
+    widget = next(item for item in app.get('bidi_component') if item.proto.component_name == 'purchase_review_table')
+    return ElementTree.fromstring(json.loads(widget.proto.json)['table'])
+
+
+def balance_values(app, side):
+    return [cell.text for cell in balance_table(app).findall(f'.//tbody/tr/td[@class="number {side}"]')]
+
+
+def edit_selection(app, omitted=()):
+    label(app.button, 'Edit selection').click().run()
+    if omitted:
+        grid = next(item for item in app.dataframe if 'Include' in item.value)
+        key = grid.proto.id.split('-', 2)[2]
+        app.session_state[key] = {'edited_rows': {i: {'Include': False} for i in omitted},
+                                  'added_rows': [], 'deleted_rows': []}
+        app.run()
+
+
 def test_managed_balance_reaches_its_transactions(tmp_path):
     from test_ui import launch as open_app, by_label, position_action
     fixture(tmp_path)
@@ -130,7 +151,7 @@ def test_opening_form_saves_evidence_without_changing_balances(tmp_path):
     book=load_journal(tmp_path)[0].securities[0]
     assert not book.active and book.records[0].quantity == 10
     label(app.button,'Review against portfolio').click().run()
-    app.multiselect[0].set_value([book.records[0].id]).run()
+    assert balance_values(app, 'after')[0] == '10'
     label(app.button,'Apply history').click().run()
     assert not app.exception
     assert load_journal(tmp_path)[0].securities[0].active
@@ -165,9 +186,8 @@ def test_buys_and_sells_save_before_starting_balance_and_review_from_zero(tmp_pa
     assert any(e.label=='Apply history' for e in app.button)
     assert load_journal(tmp_path)[1] == revision  # Merely reviewing writes nothing.
     assert not app.exception
-    comparison=app.table[0].value
-    assert comparison['Current portfolio'].tolist() == ['10','155.00','15.50']
-    assert comparison['From history'].tolist() == ['10','155.00','15.50']
+    assert balance_values(app, 'before') == ['10','€155.00','€15.50']
+    assert balance_values(app, 'after') == ['10','€155.00','€15.50']
     assert load_journal(tmp_path)[1] == revision
     label(app.button,'Apply history').click().run()
     assert not app.exception
@@ -239,9 +259,9 @@ def test_fee_confirmation_repairs_old_draft_without_changing_holding(tmp_path):
     app=launch(tmp_path)
     label(app.button,'Review against portfolio').click().run()
     assert not app.exception
-    assert app.table[0].value['From history'].tolist()==['10','Unknown','Unknown']
+    assert balance_values(app, 'after')==['10','Unknown','Unknown']
     assert not label(app.button,'Apply history').disabled
-    assert any(e.value == 'Cost unavailable' for e in app.caption)
+    assert any(e.value.startswith('Cost unavailable · ') for e in app.caption)
     assert label(app.text_input,'Fees (EUR)').value=='5'
     label(app.button,'Save fees').click().run()
     assert not app.exception
@@ -249,7 +269,7 @@ def test_fee_confirmation_repairs_old_draft_without_changing_holding(tmp_path):
     assert not saved.securities[0].active
     assert saved.securities[0].records[0]==event
     assert saved.securities[0].records[-1].replaces==event.id
-    assert app.table[0].value['From history'].tolist()==['10','105.00','10.50']
+    assert balance_values(app, 'after')==['10','€105.00','€10.50']
     label(app.button,'Apply history').click().run()
     saved,_=load_journal(tmp_path)
     assert effective_holdings(read_snapshot(tmp_path/'holdings.csv').holdings,saved.securities).iloc[0].acquisition_price==10.5
@@ -268,9 +288,8 @@ def test_review_cash_names_and_one_explicit_apply_action(tmp_path):
     app=launch(tmp_path)
     label(app.button,'Review against portfolio').click().run()
     assert not app.exception and not app.checkbox
-    comparison=app.table[0].value
-    assert comparison['From history'].tolist()==['5','60.00','12.00']
-    cash=app.table[1].value
+    assert balance_values(app, 'after')==['5','€60.00','€12.00']
+    cash=app.table[0].value
     assert cash.Account.tolist()==['Invented brokerage']
     assert cash['After applying'].tolist()==['940.00']
     label(app.button,'Apply history').click().run()
@@ -296,7 +315,7 @@ def test_unknown_fees_stay_unknown_until_explicit_zero(tmp_path):
     label(app.text_input,'Fees (EUR)').set_value('0').run()
     label(app.button,'Save fees').click().run()
     assert not app.exception
-    assert app.table[0].value['From history'].tolist()==['1','10.00','10.00']
+    assert balance_values(app, 'after')==['1','€10.00','€10.00']
     assert not label(app.button,'Apply history').disabled
 
 
@@ -330,11 +349,11 @@ def test_review_can_supply_missing_historical_fx_before_activation(tmp_path):
     app=launch(tmp_path)
     label(app.button,'Review against portfolio').click().run()
     assert not label(app.button,'Apply history').disabled
-    assert app.table[0].value['From history'].tolist()==['10','Unknown','Unknown']
+    assert balance_values(app, 'after')==['10','Unknown','Unknown']
     label(app.text_input,'2024-01-02 · EUR per 1 USD').set_value('0.9').run()
     label(app.button,'Save exchange rate').click().run()
     assert not app.exception
-    assert app.table[0].value['From history'].tolist()==['10','90.00','9.00']
+    assert balance_values(app, 'after')==['10','€90.00','€9.00']
     assert not load_journal(tmp_path)[0].securities[0].active
     assert not label(app.button,'Apply history').disabled
 
@@ -351,8 +370,9 @@ def test_internal_boundary_is_not_a_selectable_transaction(tmp_path):
     app=launch(tmp_path)
     assert len(transaction_rows(tmp_path))==2
     label(app.button,'Review against portfolio').click().run()
-    assert label(app.multiselect,'Included transactions').value==['a','b']
-    assert len(label(app.multiselect,'Included transactions').options)==2
+    edit_selection(app)
+    assert app.dataframe[0].value.Include.tolist() == [True, True]
+    label(app.button, 'Review against portfolio').click().run()
     label(app.button,'Apply history').click().run()
     assert not app.exception
     assert len(load_journal(tmp_path)[0].securities[0].records)==3
@@ -413,7 +433,7 @@ def test_trade_editor_names_account_and_reviews_only_the_saved_record(tmp_path):
     assert not app.exception
     reviewed = next(item.value for item in app.dataframe if 'Transaction' in item.value)
     assert reviewed[['Holding', 'Shares']].values.tolist() == [['Invented share · Account A', '1']]
-    assert any('Invented share · Account A' in item.value for item in app.markdown)
+    assert balance_table(app).find('.//tbody/tr/th').text == 'Invented share · Account A'
     label(app.button, 'Keep transactions').click().run()
     assert load_journal(tmp_path)[1] == revision
 
@@ -641,7 +661,7 @@ def test_apply_uses_the_comparison_visible_before_the_click(tmp_path):
     label(app.button, 'Save starting balance').click().run()
     draft, revision = load_journal(tmp_path)
     label(app.button, 'Review against portfolio').click().run()
-    app.multiselect[0].set_value([draft.securities[0].records[0].id]).run()
+    assert balance_values(app, 'after')[0] == '10'
 
     # A second writer changes the source after the user has seen the comparison.
     path.write_text(path.read_text().replace('Invented,10,', 'Invented,15,'))
@@ -669,8 +689,7 @@ def test_history_review_displays_distinct_small_quantities(tmp_path, before, aft
     app = launch(tmp_path)
     label(app.button, 'Review against portfolio').click().run()
     assert not app.exception
-    amounts = app.table[0].value.iloc[0]
-    assert amounts['Current portfolio'] == before and amounts['From history'] == after
+    assert balance_values(app, 'before')[0] == before and balance_values(app, 'after')[0] == after
 
 
 def test_apply_waits_for_the_selected_similar_transactions_to_be_displayed(tmp_path):
@@ -683,14 +702,62 @@ def test_apply_waits_for_the_selected_similar_transactions_to_be_displayed(tmp_p
     save_journal(tmp_path, Journal(version=5, securities=(book,)), None)
     app = launch(tmp_path)
     label(app.button, 'Review against portfolio').click().run()
-    # Delayed browser updates can deliver a changed selection with the old button.
-    label(app.multiselect, 'Keep transactions · Invented').set_value(['one'])
-    label(app.button, 'Apply history').click().run()
-    assert not app.exception
+    old_apply = label(app.button, 'Apply history').proto.id
+    edit_selection(app, omitted=(1,))
+    next(item for item in app.checkbox if item.label.startswith('Remember entry 2')).check().run()
+    assert not any(b.label == 'Apply history' for b in app.button)
+    label(app.button, 'Review against portfolio').click().run()
+    assert balance_values(app, 'after')[0] == '1'
+    assert label(app.button, 'Apply history').proto.id != old_apply
     assert not load_journal(tmp_path)[0].securities[0].active
     label(app.button, 'Apply history').click().run()
     saved = load_journal(tmp_path)[0].securities[0]
     assert 'one' in saved.active_ids and 'two' not in saved.active_ids
+
+
+def test_deferring_opening_correction_keeps_accepted_balance_and_prior_removal(tmp_path):
+    from portfolio_app.ledger.account_journal import load_journal
+
+    fixture(tmp_path)
+    journal, revision = load_journal(tmp_path)
+    book, = journal.securities
+    opening, = book.records
+    corrected = replace(opening, id='revised', quantity=D(20), amount=D(200), replaces=opening.id)
+    purchase = E('purchase', 'buy', '2024-06-01', quantity=D(1), price=D(10), currency='EUR', charges_known=True)
+    removed = replace(purchase, id='removed-purchase')
+    void = E('removal', 'void', removed.date, replaces=removed.id)
+    revised = replace(book, records=(*book.records, corrected, purchase, removed, void),
+                      active_ids=(opening.id, void.id))
+    save_journal(tmp_path, replace(journal, version=5, securities=(revised,)), revision)
+    app = launch(tmp_path)
+    label(app.button, 'Review against portfolio').click().run()
+    edit_selection(app, omitted=(0,))
+    label(app.button, 'Review against portfolio').click().run()
+    assert balance_values(app, 'after')[0] == '11'
+    assert any('Starting balance:' in item.value and '10 units' in item.value for item in app.caption)
+    label(app.button, 'Apply history').click().run()
+    saved, = load_journal(tmp_path)[0].securities
+    assert set(saved.active_ids) == {opening.id, purchase.id, void.id}
+
+
+def test_save_only_duplicate_decisions_preserves_existing_balance(tmp_path):
+    from portfolio_app.ledger.account_journal import load_journal
+    from portfolio_app.ledger.security_history import current_records
+
+    holdings = tmp_path/'holdings.csv'
+    holdings.write_text('position_key,id,name,shares,instrument_type\nposition-0,invented,Invented,2,equity\n')
+    before = holdings.read_bytes()
+    first = E('one', 'buy', '2024-01-05', quantity=D(1), price=D(10), currency='EUR', charges_known=True)
+    book = SecurityBook('position-0', 'invented', ('2', '', ''), records=(first, replace(first, id='two', sequence=1)))
+    save_journal(tmp_path, Journal(version=5, securities=(book,)), None)
+    app = launch(tmp_path)
+    label(app.button, 'Review against portfolio').click().run()
+    edit_selection(app, omitted=(0, 1))
+    next(item for item in app.checkbox if item.label.startswith('Remember entry 2')).check().run()
+    label(app.button, 'Save exclusions').click().run()
+    saved, = load_journal(tmp_path)[0].securities
+    assert not app.exception and not saved.active and holdings.read_bytes() == before
+    assert [event.id for event in current_records(saved)] == ['one']
 
 
 @pytest.mark.parametrize('kind,value_label', [('buy', 'Unit price'), ('reward', 'Monetary value')])
@@ -828,17 +895,19 @@ def test_starting_balance_detour_restores_selection_and_does_not_apply(tmp_path)
     save_journal(tmp_path, Journal(version=2, accounts=(Account('cash', 'Invented cash'),), securities=(book,)), None)
     app = launch(tmp_path)
     label(app.button, 'Review against portfolio').click().run()
-    label(app.multiselect, 'Included transactions').set_value(['a']).run()
+    edit_selection(app, omitted=(1,))
     label(app.selectbox, 'Linked cash account').set_value('cash').run()
     label(app.button, 'Edit transactions, starting lots and fees').click().run()
     assert not app.exception
     assert not any(b.label == 'Apply history' for b in app.button)
     label(app.button, 'Back to review').click().run()
-    assert label(app.multiselect, 'Included transactions').value == ['a']
+    assert app.dataframe[0].value.Date.tolist() == ['2024-01-02', '2024-02-02']
+    assert app.dataframe[0].value.Include.tolist() == [True, False]
     assert label(app.selectbox, 'Linked cash account').value == 'cash'
     label(app.button, 'Add starting balance').click().run()
     label(app.button, 'Back to review').click().run()
-    assert label(app.multiselect, 'Included transactions').value == ['a']
+    assert app.dataframe[0].value.Date.tolist() == ['2024-01-02', '2024-02-02']
+    assert app.dataframe[0].value.Include.tolist() == [True, False]
     assert label(app.selectbox, 'Linked cash account').value == 'cash'
     assert len(load_journal(tmp_path)[0].securities[0].records) == 2
     label(app.button, 'Add starting balance').click().run()
@@ -847,7 +916,7 @@ def test_starting_balance_detour_restores_selection_and_does_not_apply(tmp_path)
     assert not app.exception
     saved = load_journal(tmp_path)[0].securities[0]
     opening, = (event for event in saved.records if event.kind == 'opening')
-    assert set(label(app.multiselect, 'Included transactions').value) == {'a', opening.id}
+    assert app.dataframe[0].value.Include.tolist() == [True, False, True]
     assert label(app.selectbox, 'Linked cash account').value == 'cash'
     assert not saved.account_id and not saved.active
 
@@ -861,7 +930,7 @@ def test_detour_rechecks_new_records_and_missing_cash_destination(tmp_path):
     save_journal(tmp_path, Journal(version=2, accounts=(Account('old', 'Invented cash'),), securities=(book,)), None)
     app = launch(tmp_path)
     label(app.button, 'Review against portfolio').click().run()
-    label(app.multiselect, 'Included transactions').set_value([]).run()
+    edit_selection(app, omitted=(0,))
     label(app.selectbox, 'Linked cash account').set_value('old').run()
     label(app.button, 'Add starting balance').click().run()
     journal, revision = load_journal(tmp_path)
@@ -869,10 +938,11 @@ def test_detour_rechecks_new_records_and_missing_cash_destination(tmp_path):
     save_journal(tmp_path, replace(journal, accounts=(), securities=(replace(book, records=(trade, later)),)), revision)
     label(app.button, 'Back to review').click().run()
     assert not app.exception
-    assert label(app.multiselect, 'Included transactions').value == ['new']
+    assert app.dataframe[0].value.Include.tolist() == [False, True]
     cash = label(app.selectbox, 'Linked cash account')
     assert cash.value is None and not any(b.label == 'Apply history' for b in app.button)
     cash.set_value('').run()
+    label(app.button, 'Review against portfolio').click().run()
     assert not label(app.button, 'Apply history').disabled
 
 
@@ -887,7 +957,7 @@ def test_advanced_review_applies_the_selection_carried_from_the_holding(tmp_path
     save_journal(tmp_path, replace(journal, securities=(replace(book, records=(*book.records, pending)),)), revision)
     app = launch(tmp_path)
     label(app.button, 'Review against portfolio').click().run()
-    label(app.multiselect, 'Included transactions').set_value([pending.id]).run()
+    edit_selection(app, omitted=(0,))
     label(app.button, 'Edit transactions, starting lots and fees').click().run()
     grid = app.dataframe[0].value
     assert grid.loc[grid.Use, 'record'].tolist() == [pending.id]

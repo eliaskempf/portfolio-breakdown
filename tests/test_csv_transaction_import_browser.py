@@ -105,9 +105,11 @@ def listing_field(page, asset):
 
 
 def apply_reviewed_batch(page):
-    for _ in range(2):
-        page.get_by_role('button', name='Accept this holding', exact=True).click(); settle(page)
-    page.get_by_role('button', name='Apply reviewed holdings', exact=True).click(); settle(page)
+    table = page.get_by_role('table', name='Before import → After import')
+    playwright.expect(table.locator('tbody tr')).to_have_count(2)
+    playwright.expect(page.get_by_role('combobox', name='Holding to review')).to_have_count(0)
+    page.get_by_role('button', name='Apply history', exact=True).click(); settle(page)
+
 
 
 def open_transactions(page, name):
