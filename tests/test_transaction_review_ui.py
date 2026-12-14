@@ -355,6 +355,46 @@ def test_checkpoint_review_hides_internal_position_keys(tmp_path):
         assert 'csv-position-' not in frame.value.to_string()
 
 
+def test_reload_preserves_deferred_rows_and_resets_balance_acceptance(tmp_path):
+    import csv
+    from io import StringIO
+    from test_inventory_imports import row, estimate
+    from portfolio_app.ingestion.transaction_csv import FIELDS_V2
+
+    from portfolio_app.portfolio.positions import read_snapshot
+
+    holdings = tmp_path/'holdings.csv'
+    holdings.write_text('id,name,shares\nother,Invented holding,0\n')
+    stream = StringIO()
+    writer = csv.DictWriter(stream, fieldnames=FIELDS_V2)
+    writer.writeheader()
+    writer.writerows([row('balance', **estimate()).facts, row('later', asset_id='BRN', **estimate()).facts])
+    app = launch(tmp_path, stream.getvalue().encode())
+    draft = app.session_state['import_tx_parked_review']
+    deferred = {draft['rows'][1].identity}
+    draft['skipped_transactions'] = deferred
+    button(app, 'Review against portfolio').click().run()
+    confirm = next(c for c in app.checkbox if c.label == 'Accept the displayed replacement balances')
+    confirm.check().run()
+    assert not button(app, 'Apply import').disabled
+    (tmp_path/'allocation.yaml').write_text('version: 2\nbuckets: []\n')
+    app.run()
+    button(app, 'Reload transaction review').click().run()
+    button(app, 'Review against portfolio').click().run()
+    assert not app.exception
+    assert app.session_state['import_tx_review']['skipped_transactions'] == deferred
+    assert button(app, 'Apply import').disabled
+    next(c for c in app.checkbox if c.label == 'Accept the displayed replacement balances').check().run()
+    button(app, 'Edit selection').click().run()
+    asset = draft['rows'][0].facts['asset_id']
+    next(s for s in app.selectbox if s.label == f'Holding · {asset}').set_value(
+        read_snapshot(holdings).holdings.position_id.iloc[0]).run()
+    button(app, 'Review against portfolio').click().run()
+    assert not app.exception
+    assert app.session_state['import_tx_review']['skipped_transactions'] == deferred
+    assert button(app, 'Apply import').disabled
+
+
 @pytest.mark.parametrize('source', ['manual', 'consors_pdf:invented', 'transaction_csv_v3'])
 def test_partial_fills_use_same_review_for_every_source(tmp_path, source):
     from dataclasses import replace

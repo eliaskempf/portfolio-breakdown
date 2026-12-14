@@ -444,7 +444,9 @@ def _review_history(directory, journal, revision, snapshot, book, row, key):
     accounts = {'': tr('Do not change cash balances'), **{a.id:a.name for a in journal.accounts}}
     if account not in accounts:
         account = None
-    editing = st.session_state.get(editing_key, False) or account is None or not selected
+    if account is None or not selected:
+        st.session_state[editing_key] = True
+    editing = st.session_state.get(editing_key, False)
     st.subheader(tr('Edit selection') if editing else tr('Review against portfolio'))
     if st.session_state.pop(key+'opening_saved', False):
         st.caption(tr('Starting balance saved for review.'))

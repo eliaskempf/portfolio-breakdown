@@ -3,6 +3,7 @@ from portfolio_app.interface.shared.language import format_message, localized_di
 from concurrent.futures import Future
 from datetime import date
 from pathlib import Path
+from uuid import uuid4
 import re
 
 import pandas as pd
@@ -280,11 +281,16 @@ def _select_transactions(directory, *, demo):
                       options=options, token=token, baseline=baseline, needs_start=needs_start, zero=zero)
         review = st.session_state.get('import_tx_parked_review')
         if review is None or any(review[k] != value for k, value in fields.items()):
-            if review and review['token'] == token and review['baseline'] == baseline:
-                # A mapping edit can invalidate a duplicate decision. Keep the row
-                # unchecked until the user can compare it against the new holding.
-                fields['skipped_transactions'] = eligible.intersection(
-                    review.get('skipped_transactions', set()) | review.get('excluded_duplicates', set()))
+            fields['review_revision'] = uuid4().hex
+            if review and review['token'] == token:
+                marked = eligible.intersection(review.get('excluded_duplicates', ()))
+                skipped = eligible.intersection(review.get('skipped_transactions', ()))
+                if review['baseline'] == baseline and review['mapping'] == mapping:
+                    fields['excluded_duplicates'] = marked
+                else:
+                    # Recheck duplicate matches against the new holdings, keeping the rows unchecked.
+                    skipped.update(marked)
+                fields['skipped_transactions'] = skipped
             review = st.session_state['import_tx_parked_review'] = fields
         if eligible:
             from portfolio_app.interface.views.ingestion.transaction_checklist import transaction_checklist
@@ -335,7 +341,7 @@ def _prepare_checklist(draft, journal, holdings, eligible, observations, target,
     order = st.session_state.get('import_tx_'+draft['token']+'review_order', {})
     if draft.get('checklist_context') == (can_review, order):
         return
-    draft['checklist_context'] = can_review, order
+    draft['checklist_context'] = can_review, dict(order)
     preview = None
     if can_review:
         try:
@@ -447,7 +453,7 @@ def _review_import(directory, draft):
             completion.set_result(saved)
         st.rerun()
     result = render_history_review(build, key=review_key, apply=apply, keep=_return_to_import, keep_label=tr('Edit selection'), balances=balances,
-                          decisions_pending=bool(set(draft['options']['keep_ids']) - deferred), csv_exclusions=duplicates, deferred_transactions=deferred)
+                          selection_revision=draft['review_revision'], decisions_pending=bool(set(draft['options']['keep_ids']) - deferred), csv_exclusions=duplicates, deferred_transactions=deferred)
     if result and result.applied and (deferred or duplicates):
         balances.caption(format_message('Transactions to import: {count}', count=result.applied))
     if result and result.applied:

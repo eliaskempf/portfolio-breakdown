@@ -96,11 +96,37 @@ def test_transaction_exclusions_and_holding_selection_are_independent(import_pag
     row = page.get_by_role('table', name='Transactions to import').get_by_role('row').nth(2)
     row.get_by_role('checkbox').uncheck(); settle(page)
     row.get_by_role('button', name='Remember as duplicate').click(); settle(page)
-    playwright.expect(page.get_by_role('checkbox', name='Include AUR')).to_have_js_property('indeterminate', True)
+    holding = page.get_by_role('checkbox', name='Include AUR')
+    holding.uncheck(); settle(page)
+    holding.check(); settle(page)
+    playwright.expect(row.get_by_role('checkbox')).to_be_disabled()
+    playwright.expect(row.get_by_role('button', name='Undo duplicate decision')).to_be_visible()
     review(page)
     playwright.expect(table.get_by_role('row').filter(has_text='AUR').locator('td.number').nth(1)).to_have_text('2')
     playwright.expect(apply).to_be_enabled()
     assert not path.exists()
+
+
+def test_duplicate_decision_applies_to_the_linked_group(import_page):
+    page, path = import_page
+    upload(page, b'schema_version,source_id,event_id,timestamp_utc,event_type,account_id,asset_id,quantity,gross_amount,currency,fee_amount,group_id,sequence\n'
+           b'1,Sample,a,2024-01-02T10:00:00Z,buy,Desk,AUR,1,7,EUR,0,first,1\n'
+           b'1,Sample,b,2024-01-03T10:00:00Z,buy,Desk,AUR,2,12,EUR,0,first,1\n'
+           b'1,Sample,c,2024-01-02T10:00:00Z,buy,Desk,AUR,1,7,EUR,0,second,2\n'
+           b'1,Sample,d,2024-01-03T10:00:00Z,buy,Desk,AUR,2,12,EUR,0,second,2\n')
+    table = page.get_by_role('table', name='Transactions to import', exact=True)
+    linked = table.get_by_role('checkbox').nth(1)
+    linked.uncheck(); settle(page)
+    table.get_by_role('button', name='Remember as duplicate').click(); settle(page)
+    playwright.expect(linked).to_be_disabled()
+    table.get_by_role('button', name='Undo duplicate decision').click(); settle(page)
+    playwright.expect(linked).not_to_be_checked()
+    table.get_by_role('button', name='Remember as duplicate').click(); settle(page)
+    review(page)
+    page.get_by_role('button', name='Apply import', exact=True).click(); settle(page)
+    journal, _ = load_journal(path.parent)
+    assert len(journal.transaction_imports) == 4
+    assert next(iter(replay_securities(journal.securities).positions.values())).quantity == 3
 
 
 def test_unchecking_the_fee_holding_defers_the_whole_exchange(import_page):

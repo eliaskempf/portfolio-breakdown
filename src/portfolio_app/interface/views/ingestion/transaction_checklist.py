@@ -41,10 +41,10 @@ export default function({parentElement, data, setTriggerValue}) {
   root.onchange = event => {
     const box = event.target;
     for (const i of data[box.dataset.kind][Number(box.value)]) {
+      if (duplicates.has(i)) continue;
       if (box.checked) {
         skipped.delete(i);
-        duplicates.delete(i);
-      } else if (!duplicates.has(i)) {
+      } else {
         skipped.add(i);
       }
     }
@@ -57,12 +57,14 @@ export default function({parentElement, data, setTriggerValue}) {
     if (button.dataset.kind === 'source') {
       submit(i);
     } else {
-      if (button.dataset.kind === 'duplicate') {
-        skipped.delete(i);
-        duplicates.add(i);
-      } else {
-        duplicates.delete(i);
-        skipped.add(i);
+      for (const member of data.group[i]) {
+        if (button.dataset.kind === 'duplicate') {
+          skipped.delete(member);
+          duplicates.add(member);
+        } else {
+          duplicates.delete(member);
+          skipped.add(member);
+        }
       }
       submit();
     }
@@ -92,10 +94,11 @@ def _note(row):
     return " ".join(messages)
 
 
-def _checkbox(kind, index, label, included, mixed=False):
+def _checkbox(kind, index, label, included, mixed=False, *, disabled=False):
     return (
         f'<input type="checkbox" id="{kind}-{index}" data-kind="{kind}" value="{index}" '
         f'aria-label="{escape(label)}" '
+        + ("disabled " if disabled else "")
         + ("checked " if included else "")
         + ('data-mixed="true" ' if mixed else "")
         + ">"
@@ -125,6 +128,7 @@ def transaction_checklist(draft, eligible, key):
     labels = {c["position_id"]: holding_label(c) for c in draft["holding_labels"]}
     items = list(rows)
     indices = {identity: i for i, identity in enumerate(items)}
+    duplicate_groups = []
     table_rows = []
     header = ["Include", "Date", "Asset", "Type", "Quantity", "Value", "Fee"]
     has_notes = False
@@ -132,12 +136,21 @@ def transaction_checklist(draft, eligible, key):
         positions = {p for identity in group for p in requirements.get(identity, ())}
         for position in positions & labels.keys():
             holdings[position].update(group)
+        # If eligibility changes across a reload, a linked group must still have one decision.
+        remembered = duplicates.issuperset(group)
+        if not remembered and (skipped.intersection(group) or duplicates.intersection(group)):
+            skipped.update(group)
+            duplicates.difference_update(group)
         included = set(group) - skipped - duplicates
         name = " / ".join(
             f"{rows[i].date} · {rows[i].facts['asset_id']} · {rows[i].facts['event_type']}" for i in group
         )
+        can_mark = remembered or all(i in similar for i in group)
+        if can_mark:
+            duplicate_groups.append(group)
         checkbox = _checkbox(
-            "group", group_index, name, len(included) == len(group), 0 < len(included) < len(group)
+            "group", group_index, name, len(included) == len(group), 0 < len(included) < len(group),
+            disabled=remembered,
         )
         for order, identity in enumerate(group):
             row = rows[identity]
@@ -149,14 +162,14 @@ def transaction_checklist(draft, eligible, key):
             has_notes |= bool(note)
             actions = []
             index = indices[identity]
-            if identity in similar and identity not in included:
+            if order == 0 and not included and can_mark:
                 kind, label = (
                     ("restore", tr("Undo duplicate decision"))
                     if identity in duplicates
                     else ("duplicate", tr("Remember as duplicate"))
                 )
                 actions.append(
-                    f'<button id="dup-{index}" type="button" data-kind="{kind}" value="{index}">{escape(label)}</button>'
+                    f'<button id="dup-{index}" type="button" data-kind="{kind}" value="{group_index}">{escape(label)}</button>'
                 )
             source = (
                 format_message("CSV row {number}", number=row.row_number) if row.row_number else tr("CSV row")
@@ -179,15 +192,16 @@ def transaction_checklist(draft, eligible, key):
     positions = sorted(holdings)
     if len(positions) > 1:
         for index, position in enumerate(positions):
-            group = holdings[position]
-            selected = group - skipped - duplicates
+            group = holdings[position] - duplicates
+            selected = group - skipped
             label = labels[position]
             control = _checkbox(
                 "holding",
                 index,
                 format_message("Include {name}", name=label),
-                selected == group,
+                bool(group) and selected == group,
                 0 < len(selected) < len(group),
+                disabled=not group,
             )
             bulk.append(f"<label>{control}{escape(label)}</label>")
     toolbar = (
@@ -214,8 +228,9 @@ def transaction_checklist(draft, eligible, key):
         def identities(field):
             return {items[i] for i in action.get(field, ()) if type(i) is int and 0 <= i < len(items)}
 
-        marked = identities("duplicates") & similar.keys()
-        unchecked = identities("skipped") - marked
+        requested = identities("duplicates")
+        marked = {i for group in duplicate_groups if requested.issuperset(group) for i in group}
+        unchecked = (identities("skipped") | requested) - marked
         draft["excluded_duplicates"] = marked
         draft["skipped_transactions"] = unchecked
         source = action.get("source")
@@ -227,12 +242,12 @@ def transaction_checklist(draft, eligible, key):
         "csv_transaction_checklist", html="<section></section>", css=CSS, js=JS
     )
     st.markdown("**" + tr("Transactions to import") + "**")
-    revision = digest([items, positions, groups])
+    revision = digest([draft["review_revision"], items, positions, groups])
     component(
         key=key,
         data={
             "html": html,
-            "version": digest(html),
+            "version": digest([revision, html]),
             "revision": revision,
             "group": [[indices[i] for i in group] for group in groups],
             "holding": [[indices[i] for i in holdings[position]] for position in positions],
