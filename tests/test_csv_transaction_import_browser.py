@@ -522,10 +522,9 @@ def test_listing_popup_search_selection_dismissal_and_navigation(import_page, wi
     playwright.expect(page.get_by_role('textbox', name='Name · BTC', exact=True)).to_have_value('Invented Bitcoin holding')
     page.screenshot(path=str(path.parent.parent / 'synthetic-import-mapping.png'))
     page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
-    # The mapping run hands off to review through st.rerun(). Its intermediate
-    # idle DOM is not the destination; wait for the completed review itself.
-    playwright.expect(holding).to_have_count(0)
-    apply = page.get_by_role('button', name='Apply import', exact=True)
+    dialog = page.get_by_role('dialog', name='Review against portfolio')
+    playwright.expect(dialog.get_by_role('combobox', name='Holding · BTC', exact=True)).to_have_count(0)
+    apply = dialog.get_by_role('button', name='Apply import', exact=True)
     playwright.expect(apply).to_be_visible()
     page.screenshot(path=str(path.parent.parent / 'synthetic-shared-review.png'))
     page.streamlit_reruns.click(page, apply)
@@ -608,16 +607,18 @@ def test_existing_portfolio_opens_transaction_import_directly(import_page):
     page.get_by_role('option', name='Bitcoin · Invented wallet', exact=True).click(); settle(page)
     assert path.read_bytes() == before
 
-    page.get_by_role('radio', name='Holdings snapshot', exact=True).click(); settle(page)
-    playwright.expect(page.get_by_text('Holdings snapshots initialize an empty portfolio.', exact=False)).to_be_visible()
-    page.get_by_role('radio', name='Transaction CSV', exact=True).click(); settle(page)
-    playwright.expect(page.get_by_role('combobox', name='Holding · BTC', exact=True)).to_have_value('Bitcoin · Invented wallet')
+    playwright.expect(page.get_by_role('radio', name='Holdings snapshot', exact=True)).to_have_count(0)
     holding = page.get_by_role('combobox', name='Holding · BTC', exact=True)
     playwright.expect(holding).to_have_attribute('inputmode', 'none')
     holding.focus(); holding.press('Backspace'); holding.press_sequentially('Not an editable name')
     playwright.expect(holding).to_have_value('Bitcoin · Invented wallet')
     holding.press('Escape')
     assert path.read_bytes() == before
+    page.get_by_role('button', name='Discard', exact=True).click(); settle(page)
+    page.get_by_role('radio', name='Holdings snapshot', exact=True).click(); settle(page)
+    playwright.expect(page.get_by_text('Holdings snapshots initialize an empty portfolio.', exact=False)).to_be_visible()
+    page.get_by_role('radio', name='Transaction CSV', exact=True).click(); settle(page)
+    playwright.expect(page.get_by_role('button', name='Download CSV template', exact=True)).to_be_visible()
 
 
 def test_discard_exists_only_for_a_review_and_stays_in_import(import_page):

@@ -68,9 +68,11 @@ def _rows(journal):
         replaced = {r.replaces for r in journal.transaction_imports if r.replaces}
         return tuple(TransactionRow(r.raw, r.facts, r.issues) for r in journal.transaction_imports
                      if r.facts['source_id'] == source and r.id not in replaced), None
-    upload = st.file_uploader(tr('Transaction CSV'), type=['csv'], key='import_tx_upload')
-    if upload:
-        st.session_state['import_tx_content'] = (upload.name, upload.getvalue())
+    upload_key = f"import_tx_upload_{st.session_state.get('import_upload_generation', 0)}"
+    def remember_upload():
+        if upload := st.session_state.get(upload_key):
+            st.session_state['import_tx_content'] = (upload.name, upload.getvalue())
+    st.file_uploader(tr('Transaction CSV'), type=['csv'], key=upload_key, on_change=remember_upload)
     content = st.session_state.get('import_tx_content')
     if content:
         st.caption(content[0])

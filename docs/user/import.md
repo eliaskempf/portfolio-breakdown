@@ -87,14 +87,14 @@ can be reviewed under **Asset types & categories**. Each new holding has a separ
 This also assigns fully sold holdings and their retained history. Type and price
 listing never choose a category automatically. Existing holdings keep their
 categories and targets; new position targets remain undecided. Category choices
-survive **Back to import**. If categories or targets change during review, reload
+survive **Edit selection**. If categories or targets change during review, reload
 and review again; an unavailable category must be changed explicitly before
 application. Create categories in **Rebalance → Targets** when needed.
-The upload table previews the source amounts. Make inclusion choices on **Review against portfolio**.
+Choose which transactions to include in the upload table. **Review against portfolio** compares your selection with your current holdings.
 
 Before upload, there is no review to cancel. After upload, **Discard** clears
-the file and unsaved choices and returns to the uploader. Changing tabs retains
-the draft. After **Apply history**, **Reviewed transactions applied** confirms
+the file and unsaved choices and returns to the import type picker. Changing tabs retains
+the draft. After **Apply import**, **Reviewed transactions applied** confirms
 the save. You can then open **Positions → Import** for the next file.
 Discarding a review leaves previously saved transactions intact.
 
@@ -144,8 +144,9 @@ Choose **CSV row** to see
 its original reference, exact amounts and valuation details.
 Mapped transactions appear in the usual Transactions view. Saved imports for new
 positions can be reopened from the import screen. **Review against portfolio**
-opens a dialog showing the effect on your holdings. **Edit selection**, Escape or the close button returns to the checklist with your choices, mapping and name edits. Reviewing writes nothing;
-the apply action saves the reviewed holdings and history together.
+opens a dialog showing the effect on your holdings. Choose **Edit selection**, press Escape
+or close the dialog to return to the checklist with your choices, mapping and name edits.
+**Apply import** saves the reviewed holdings and history together.
 For assets without a recorded starting balance, it previews zero holdings before
 the first movement and states that assumption beside the apply actions. Applying
 confirms that starting point. If the export begins after you already held assets,
