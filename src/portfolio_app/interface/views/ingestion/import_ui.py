@@ -92,10 +92,14 @@ def _statement_position(directory, snapshot):
 
 
 def render_import(path, snapshot, funds, *, demo=False):
-    kinds = {'Transactions': 'Transaction CSV', 'Statement PDFs': 'Statement PDFs',
-             'Holdings snapshot': 'Holdings snapshot'}
-    kind = review_control(st.segmented_control, tr('Import type'), list(kinds),
-        format_func={key: tr(label) for key, label in kinds.items()}.__getitem__, required=True, default='Transactions', key='import_kind')
+    kind = 'Transactions'
+    csv_in_progress = (st.session_state.get('import_tx_content') or st.session_state.get('import_tx_parked_review')
+                       or st.session_state.get('import_tx_input') == 'Saved imports')
+    if not csv_in_progress:
+        kinds = {'Transactions': 'Transaction CSV', 'Statement PDFs': 'Statement PDFs',
+                 'Holdings snapshot': 'Holdings snapshot'}
+        kind = review_control(st.segmented_control, tr('Import type'), list(kinds),
+            format_func={key: tr(label) for key, label in kinds.items()}.__getitem__, required=True, default='Transactions', key='import_kind')
     if kind == 'Statement PDFs':
         _statement_position(path.parent, snapshot)
         return

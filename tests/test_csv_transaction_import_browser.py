@@ -70,11 +70,11 @@ def test_closed_new_holding_category_survives_browser_review(import_page):
     category.press('Enter'); settle(page)
     playwright.expect(category).to_have_value('Invented category')
     page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
-    page.get_by_role('button', name='Back to import', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Edit selection', exact=True).click(); settle(page)
     page.get_by_text('Asset types & categories', exact=True).click(); settle(page)
     playwright.expect(category).to_have_value('Invented category')
     page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
-    page.get_by_role('button', name='Apply history', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Apply import', exact=True).click(); settle(page)
     saved = read_snapshot(path).holdings.iloc[0]
     assert saved.bucket_id == 'invented-category'
     assert next(iter(replay_securities(load_journal(path.parent)[0].securities).positions.values())).quantity == 0
@@ -105,9 +105,11 @@ def listing_field(page, asset):
 
 
 def apply_reviewed_batch(page):
-    for _ in range(2):
-        page.get_by_role('button', name='Accept this holding', exact=True).click(); settle(page)
-    page.get_by_role('button', name='Apply reviewed holdings', exact=True).click(); settle(page)
+    table = page.get_by_role('table', name='Before import → After import')
+    playwright.expect(table.locator('tbody tr')).to_have_count(2)
+    playwright.expect(page.get_by_role('combobox', name='Holding to review')).to_have_count(0)
+    page.get_by_role('button', name='Apply history', exact=True).click(); settle(page)
+
 
 
 def open_transactions(page, name):
@@ -182,14 +184,14 @@ def test_second_same_day_file_has_order_review_before_apply(import_page):
     header = b'reference,date,type,asset,quantity,amount,currency\n'
     upload(page,header+b'a,2024-01-02,buy,BTC,2,20,EUR\n')
     page.get_by_role('button',name='Review against portfolio',exact=True).click(); settle(page)
-    page.get_by_role('button',name='Apply history',exact=True).click()
-    # Navigate after the journal is written, before the saving script resumes.
+    page.get_by_role('button',name='Apply import',exact=True).click()
+    # Dismiss the dialog after the journal is written, before the saving script resumes.
     saved = path.parent.parent / 'transaction-saved'
     deadline = time.monotonic() + 10
     while not saved.exists():
         assert time.monotonic() < deadline, 'First transaction was not saved'
         page.wait_for_timeout(20)
-    page.get_by_role('tab',name='Positions',exact=True).click()
+    page.keyboard.press('Escape')
     playwright.expect(page.get_by_text('Reviewed transactions applied.', exact=True)).to_be_visible()
     page.streamlit_reruns.click(page, page.get_by_role('button',name='Import',exact=True))
     page.locator('input[type=file]').set_input_files({'name':'invented-second.csv','mimeType':'text/csv',
@@ -198,9 +200,9 @@ def test_second_same_day_file_has_order_review_before_apply(import_page):
     page.get_by_role('button',name='Review against portfolio',exact=True).click(); settle(page)
     playwright.expect(page.get_by_text('Review same-day order',exact=True)).to_be_visible()
     playwright.expect(page.get_by_role('spinbutton')).to_have_count(2)
-    assert not page.get_by_role('button',name='Apply history',exact=True).count()
+    assert not page.get_by_role('button',name='Apply import',exact=True).count()
     page.get_by_role('button',name='Use reviewed order',exact=True).click(); settle(page)
-    page.get_by_role('button',name='Apply history',exact=True).click(); settle(page)
+    page.get_by_role('button',name='Apply import',exact=True).click(); settle(page)
     assert not page.get_by_test_id('stException').count()
     assert next(iter(replay_securities(load_journal(path.parent)[0].securities).positions.values())).quantity == 1
 
@@ -210,11 +212,12 @@ def test_excluding_all_rows_has_explicit_save_and_reopens(import_page):
     content = (b'reference,date,type,asset,quantity,amount,currency\n'
         b'a,2024-01-02,buy,BTC,1,10,EUR\nb,2024-01-02,buy,BTC,1,10,EUR\n')
     upload(page,content)
+    rows = page.get_by_role('table', name='Transactions to import').get_by_role('row')
+    for index in (1, 2):
+        row = rows.nth(index)
+        row.get_by_role('checkbox').uncheck(); settle(page)
+        row.get_by_role('button', name='Remember as duplicate').click(); settle(page)
     page.get_by_role('button',name='Review against portfolio',exact=True).click(); settle(page)
-    page.get_by_text(re.compile('^2 similar transactions')).click()
-    choice = page.get_by_test_id('stMultiSelect').filter(has=page.get_by_text(re.compile('^Keep transactions')))
-    choice.get_by_role('button',name=re.compile('^Remove ')).first.click(); settle(page)
-    choice.get_by_role('button',name=re.compile('^Remove ')).first.click(); settle(page)
     page.get_by_role('button',name='Save exclusions',exact=True).click(); settle(page)
     assert not path.exists() and not load_journal(path.parent)[0].securities[0].active
     assert not page.get_by_test_id('stException').count()
@@ -284,11 +287,11 @@ def test_changed_sources_show_fields_and_require_individual_decisions(import_pag
     playwright.expect(checks.nth(1)).to_be_checked()
     playwright.expect(review).to_be_enabled()
     review.click(); settle(page)
-    playwright.expect(page.get_by_role('button', name='Apply history', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_role('button', name='Apply import', exact=True)).to_be_visible()
     quantity = 5 if removal else 16
     assert replay_securities(load_journal(path.parent)[0].securities).positions['aur'].quantity == quantity
     assert not load_journal(path.parent)[0].kept_imports
-    page.get_by_role('button', name='Apply history', exact=True).click()
+    page.get_by_role('button', name='Apply import', exact=True).click()
     playwright.expect(page.get_by_text('Reviewed transactions applied.', exact=True)).to_be_visible()
     saved, _ = load_journal(path.parent)
     assert replay_securities(saved.securities).positions['aur'].quantity == quantity
@@ -372,10 +375,10 @@ def test_saved_keep_can_be_reconsidered_after_removal_without_reupload(import_pa
     playwright.expect(page.get_by_role('button', name='Save upload for later')).to_have_count(0)
     review = page.get_by_role('button', name='Review against portfolio', exact=True)
     review.click(); settle(page)
-    page.get_by_role('button', name='Back to import', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Edit selection', exact=True).click(); settle(page)
     assert load_journal(path.parent) == (before, stamp)
     review.click(); settle(page)
-    page.get_by_role('button', name='Apply history', exact=True).click(); settle(page)
+    page.get_by_role('button', name='Apply import', exact=True).click(); settle(page)
     after, _ = load_journal(path.parent)
     assert after.kept_imports == before.kept_imports and after.transaction_imports[-1].id == updated.identity
     assert replay_securities(after.securities).positions['aur'].quantity == 3
@@ -391,10 +394,7 @@ def test_simple_upload_apply_edit_and_remove_in_normal_transactions(import_page)
                b'b,2024-01-02,buy,AUR,10,100,EUR,,\n'
                b'x,2024-01-03,exchange,AUR,2,25,EUR,ORB,4\n')
     upload(page, content)
-    asset_filter = page.get_by_role('combobox', name='Show transactions for', exact=True)
-    asset_filter.evaluate("el => el.scrollIntoView({block:'center'})")
-    asset_filter.click()
-    page.get_by_role('option', name='ORB', exact=True).click(); settle(page)
+    playwright.expect(page.get_by_role('combobox', name='Show transactions for')).to_have_count(0)
     assert not path.exists()
     page.get_by_role('button', name='Save upload for later', exact=True).click(); settle(page)
     assert len(load_journal(path.parent)[0].transaction_imports) == 2
@@ -432,7 +432,7 @@ def test_estimated_checkpoint_requires_explicit_reconciliation(import_page):
     stream=StringIO(); writer=csv.DictWriter(stream,fieldnames=FIELDS_V2); writer.writeheader(); writer.writerow(row('balance',**estimate()).facts)
     upload(page, stream.getvalue().encode())
     page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
-    apply=page.get_by_role('button', name='Apply history', exact=True)
+    apply=page.get_by_role('button', name='Apply import', exact=True)
     playwright.expect(apply).to_be_disabled()
     page.get_by_text('Accept the displayed replacement balances', exact=True).click(); settle(page)
     playwright.expect(apply).to_be_enabled()
@@ -522,10 +522,9 @@ def test_listing_popup_search_selection_dismissal_and_navigation(import_page, wi
     playwright.expect(page.get_by_role('textbox', name='Name · BTC', exact=True)).to_have_value('Invented Bitcoin holding')
     page.screenshot(path=str(path.parent.parent / 'synthetic-import-mapping.png'))
     page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
-    # The mapping run hands off to review through st.rerun(). Its intermediate
-    # idle DOM is not the destination; wait for the completed review itself.
-    playwright.expect(holding).to_have_count(0)
-    apply = page.get_by_role('button', name='Apply history', exact=True)
+    dialog = page.get_by_role('dialog', name='Review against portfolio')
+    playwright.expect(dialog.get_by_role('combobox', name='Holding · BTC', exact=True)).to_have_count(0)
+    apply = dialog.get_by_role('button', name='Apply import', exact=True)
     playwright.expect(apply).to_be_visible()
     page.screenshot(path=str(path.parent.parent / 'synthetic-shared-review.png'))
     page.streamlit_reruns.click(page, apply)
@@ -608,16 +607,18 @@ def test_existing_portfolio_opens_transaction_import_directly(import_page):
     page.get_by_role('option', name='Bitcoin · Invented wallet', exact=True).click(); settle(page)
     assert path.read_bytes() == before
 
-    page.get_by_role('radio', name='Holdings snapshot', exact=True).click(); settle(page)
-    playwright.expect(page.get_by_text('Holdings snapshots initialize an empty portfolio.', exact=False)).to_be_visible()
-    page.get_by_role('radio', name='Transaction CSV', exact=True).click(); settle(page)
-    playwright.expect(page.get_by_role('combobox', name='Holding · BTC', exact=True)).to_have_value('Bitcoin · Invented wallet')
+    playwright.expect(page.get_by_role('radio', name='Holdings snapshot', exact=True)).to_have_count(0)
     holding = page.get_by_role('combobox', name='Holding · BTC', exact=True)
     playwright.expect(holding).to_have_attribute('inputmode', 'none')
     holding.focus(); holding.press('Backspace'); holding.press_sequentially('Not an editable name')
     playwright.expect(holding).to_have_value('Bitcoin · Invented wallet')
     holding.press('Escape')
     assert path.read_bytes() == before
+    page.get_by_role('button', name='Discard', exact=True).click(); settle(page)
+    page.get_by_role('radio', name='Holdings snapshot', exact=True).click(); settle(page)
+    playwright.expect(page.get_by_text('Holdings snapshots initialize an empty portfolio.', exact=False)).to_be_visible()
+    page.get_by_role('radio', name='Transaction CSV', exact=True).click(); settle(page)
+    playwright.expect(page.get_by_role('button', name='Download CSV template', exact=True)).to_be_visible()
 
 
 def test_discard_exists_only_for_a_review_and_stays_in_import(import_page):
@@ -641,15 +642,16 @@ def test_partial_fills_share_one_optional_group_and_apply_together(import_page):
     upload(page, b'reference,date,type,asset,quantity,amount,currency\n'
         b'b,2024-01-01,buy,AUR,6,60,EUR\n'
         b's1,2024-01-02,sell,AUR,2,30,EUR\ns2,2024-01-02,sell,AUR,2,30,EUR\ns3,2024-01-02,sell,AUR,2,30,EUR\n')
-    apply = page.get_by_role('button', name='Apply history', exact=True)
+    apply = page.get_by_role('button', name='Apply import', exact=True)
     playwright.expect(apply).to_have_count(0)
+    duplicate = page.get_by_text('Possible duplicate.', exact=False)
+    playwright.expect(duplicate).to_have_count(3)
     page.streamlit_reruns.click(page, page.get_by_role('button', name='Review against portfolio', exact=True))
-    group = page.get_by_text('3 similar transactions · AUR', exact=True)
-    playwright.expect(group).to_be_visible()
-    playwright.expect(page.get_by_role('combobox', name='Resolve match', exact=False)).to_have_count(0)
-    playwright.expect(page.get_by_role('combobox', name='Holding · AUR', exact=True)).to_have_count(0)
+    dialog = page.get_by_role('dialog', name='Review against portfolio')
+    playwright.expect(dialog.get_by_text('Possible duplicate.', exact=False)).to_have_count(1)
+    playwright.expect(dialog.get_by_role('combobox', name='Resolve match', exact=False)).to_have_count(0)
+    playwright.expect(dialog.get_by_role('combobox', name='Holding · AUR', exact=True)).to_have_count(0)
     playwright.expect(apply).to_be_enabled()
-    group.click(); settle(page)
     page.screenshot(path=str(path.parent.parent / 'synthetic-partial-fills-review.png'))
     assert not path.exists()
     page.streamlit_reruns.click(page, apply)
@@ -669,7 +671,7 @@ def test_two_cost_metrics_for_new_and_existing_holdings(import_page):
     header = b'reference,date,type,asset,quantity,amount,currency,fee,estimated\n'
     upload(page, header + b'start,2024-01-02,buy,AUR,10,80,EUR,0,no\n')
     review = page.get_by_role('button', name='Review against portfolio', exact=True)
-    apply = page.get_by_role('button', name='Apply history', exact=True)
+    apply = page.get_by_role('button', name='Apply import', exact=True)
     review.click(); settle(page)
     table = page.get_by_role('table', name='Before import → After import')
     cells = table.get_by_role('cell')

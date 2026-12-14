@@ -105,7 +105,7 @@ def test_order_review_controls_recover_from_duplicate_ranks(tmp_path):
     first = b'reference,date,type,asset,quantity,amount,currency\na,2024-01-02,buy,BTC,2,20,EUR\n'
     app = launch(tmp_path,first)
     button(app,'Review against portfolio').click().run()
-    button(app,'Apply history').click().run()
+    button(app,'Apply import').click().run()
     second = b'reference,date,type,asset,quantity,amount,currency\nb,2024-01-02,sell,BTC,1,30,EUR\n'
     app = launch(tmp_path,second)
     button(app,'Review against portfolio').click().run()
@@ -116,7 +116,7 @@ def test_order_review_controls_recover_from_duplicate_ranks(tmp_path):
     app.number_input[1].set_value(2).run()
     button(app,'Use reviewed order').click().run()
     assert not app.exception
-    button(app,'Apply history').click().run()
+    button(app,'Apply import').click().run()
     from portfolio_app.ledger.account_journal import load_journal
     journal = load_journal(tmp_path)[0]
     assert next(iter(replay_securities(journal.securities).positions.values())).quantity == 1

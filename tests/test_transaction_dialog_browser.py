@@ -256,7 +256,7 @@ def test_edit_and_reconfirm_replaces_review_with_transaction_list(transaction_pa
     actions = [dialog.get_by_role('button', name=label, exact=True) for label in
                ('Apply history', 'Back to transactions')]
     balance = dialog.get_by_role('table').first
-    choices = dialog.get_by_text(re.compile(r'^Transactions · \d+ of \d+ included$'))
+    choices = dialog.get_by_role('button', name='Edit selection')
     assert balance.bounding_box()['y'] < choices.bounding_box()['y'] < apply.bounding_box()['y']
     actions[0].focus()
     page.keyboard.press('Tab')

@@ -189,9 +189,10 @@ by a new trade. Keep revision checks, duplicate acknowledgment, ordering checks,
 linked-cash validation and recoverable position/journal publication on this path.
 The normal buy/sell form must not require a separate history activation step.
 
-For historical reconstruction of a single holding, use **Apply history** after
-reconciliation. The CSV import compares all affected holdings in one table with per-holding inclusion before the atomic save. For multiple holdings in the manual history review, review each with **Accept this holding**, then **Apply reviewed holdings**
-in one atomic save. Changes to reviewed facts reset these balance-review decisions.
+CSV, PDF and manual history reviews show all affected holdings in one before-and-after
+table. Put inclusion choices on the selection screen. Show possible duplicates and linked
+cash changes during review. Use one **Apply import** or **Apply history** action for
+the displayed balances. Revalidate the comparison before saving.
 Applying makes the selected ledger authoritative for the resulting holdings,
 including when it replaces a different current balance. There is no separate
 history-completeness confirmation, expiry date, or incomplete-apply mode.

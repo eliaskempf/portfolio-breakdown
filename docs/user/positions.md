@@ -393,14 +393,14 @@ full saved precision. Complex starting lots remain available in the advanced edi
 
 When ready, choose **Review against portfolio**. By default, the selected records
 start with your first purchase and zero shares beforehand. This assumption is
-shown in the review; use **Add starting balance** beside it if you already
+shown in the review. Choose **Edit selection → Add starting balance** if you already
 owned shares before the earliest recorded transaction. Applying history records
 the zero boundary at the end of the day before the earliest transaction or fee;
 merely opening the review saves nothing and does not invent a purchase. The
 internal zero boundary is not a transaction and is omitted from the transaction
-list and the **Included transactions** picker.
-Open the transaction count below the comparison to change the selection. The
-cash destination appears before Apply. The advanced editor opens with the same
+list and the selection table.
+Choose **Edit selection** to change the included rows or the linked cash account.
+Choose **Review against portfolio** to see the revised balances. The advanced editor opens with the same
 transactions selected. Adding a starting balance from this review
 saves evidence and returns here with your selection preserved. Back to review
 leaves the opening unsaved. Apply history commits the reviewed balances.
@@ -456,9 +456,8 @@ share units; split-normalized asset-chart prices cannot be reused blindly.
 Offline synthetic demos do not start automatic market requests.
 
 In **Transactions → Review against portfolio**, compare the reconstructed units
-and costs, then choose **Apply history**. For multiple holdings, use **Accept this
-holding** for each reviewed balance and **Apply reviewed holdings** to save the
-batch. Applying makes that history authoritative for the resulting position:
+and costs for all affected holdings in one table. **Apply history** saves the displayed
+holding and cash changes together. Applying makes that history authoritative for the resulting position:
 a one-share history replaces a two-share balance with one share. Reapplying does
 not add those shares again.
 

@@ -10,6 +10,8 @@ import streamlit as st
 
 def clear_transaction_draft():
     """Discard only the transaction review, leaving navigation and saved history intact."""
+    # Remount the browser uploader so a late widget update cannot restore the discarded file.
+    st.session_state['import_upload_generation'] = st.session_state.get('import_upload_generation', 0) + 1
     for key in list(st.session_state):
         if key.startswith('import_tx_'):
             del st.session_state[key]

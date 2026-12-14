@@ -1,5 +1,5 @@
 """CSV extraction and mapping feeding the ordinary transaction history."""
-from portfolio_app.interface.shared.language import format_message, tr
+from portfolio_app.interface.shared.language import format_message, localized_dialog, tr
 from concurrent.futures import Future
 from datetime import date
 from pathlib import Path
@@ -68,9 +68,11 @@ def _rows(journal):
         replaced = {r.replaces for r in journal.transaction_imports if r.replaces}
         return tuple(TransactionRow(r.raw, r.facts, r.issues) for r in journal.transaction_imports
                      if r.facts['source_id'] == source and r.id not in replaced), None
-    upload = st.file_uploader(tr('Transaction CSV'), type=['csv'], key='import_tx_upload')
-    if upload:
-        st.session_state['import_tx_content'] = (upload.name, upload.getvalue())
+    upload_key = f"import_tx_upload_{st.session_state.get('import_upload_generation', 0)}"
+    def remember_upload():
+        if upload := st.session_state.get(upload_key):
+            st.session_state['import_tx_content'] = (upload.name, upload.getvalue())
+    st.file_uploader(tr('Transaction CSV'), type=['csv'], key=upload_key, on_change=remember_upload)
     content = st.session_state.get('import_tx_content')
     if content:
         st.caption(content[0])
@@ -168,11 +170,14 @@ def _discard():
 
 def render_transaction_import(directory, *, demo=False):
     directory = Path(directory)
+    _select_transactions(directory, demo=demo)
+    if st.session_state.get('import_tx_review'):
+        _review_dialog(directory)
+
+
+def _select_transactions(directory, *, demo):
     discard_shown = False
     try:
-        if draft := st.session_state.get('import_tx_review'):
-            _review_import(directory, draft)
-            return
         st.subheader(tr('Import transactions'))
         journal, revision = load_journal(directory)
         snapshot = read_snapshot(directory/'holdings.csv')
@@ -193,6 +198,8 @@ def render_transaction_import(directory, *, demo=False):
         baseline = revision, snapshot.revision, observation_revision, target, file_revision(directory/'allocation.yaml')
         baseline_key = 'import_tx_baseline_'+token
         if st.session_state.setdefault(baseline_key, baseline) != baseline:
+            if st.session_state.get('import_tx_review'):
+                return  # The open dialog owns the reload action.
             st.warning(tr('Portfolio changed. Reload this review before applying.'))
             if st.button(tr('Reload transaction review')):
                 st.session_state.pop(baseline_key, None)
@@ -268,6 +275,29 @@ def render_transaction_import(directory, *, demo=False):
             blockers.append('Record the earlier starting balance in the position’s Transactions view, or include it in the CSV.')
         if blockers:
             st.caption(' '.join(blockers))
+        eligible = set(selected) - active - _superseded(journal)
+        fields = dict(rows=rows, mapping=mapping, additions=additions, listing_changes=listing_changes,
+                      options=options, token=token, baseline=baseline, needs_start=needs_start, zero=zero)
+        review = st.session_state.get('import_tx_parked_review')
+        if review is None or any(review[k] != value for k, value in fields.items()):
+            if review and review['token'] == token and review['baseline'] == baseline:
+                # A mapping edit can invalidate a duplicate decision. Keep the row
+                # unchecked until the user can compare it against the new holding.
+                fields['skipped_transactions'] = eligible.intersection(
+                    review.get('skipped_transactions', set()) | review.get('excluded_duplicates', set()))
+            review = st.session_state['import_tx_parked_review'] = fields
+        if eligible:
+            from portfolio_app.interface.views.ingestion.transaction_checklist import transaction_checklist
+            _prepare_checklist(review, journal, proposed_holdings, eligible, observations, target, not blockers)
+            recorded = len(set(selected) - eligible)
+            if recorded:
+                st.caption(format_message('Already recorded · {count}', count=recorded))
+            transaction_checklist(review, eligible, 'import_tx_'+token+'selection')
+        elif valid:
+            render_transactions(valid, active, {r.id for r in journal.transaction_imports}, _superseded(journal), token)
+        if errors:
+            st.markdown(tr('**Transactions needing attention**'))
+            st.dataframe(pd.DataFrame(errors), hide_index=True, width='stretch')
         main, end = st.columns([4, 1])
         actions = main.container(horizontal=True)
         with end.container(horizontal=True, horizontal_alignment='right'):
@@ -278,14 +308,7 @@ def render_transaction_import(directory, *, demo=False):
                 save_decisions()
         elif actions.button(tr('Review against portfolio'), type='primary',
                           disabled=bool(blockers), key='import_tx_review_start'):
-            review = dict(rows=rows, mapping=mapping, additions=additions,
-                listing_changes=listing_changes, options=options, token=token, baseline=baseline,
-                needs_start=needs_start, zero=zero)
-            previous = st.session_state.pop('import_tx_parked_review', None)
-            if previous and all(previous[field] == value for field, value in review.items()):
-                review = previous
             st.session_state['import_tx_review'] = review
-            st.rerun()
         if not reconsider_ids and actions.button(tr('Save upload for later'),
                 help=tr('Save the entire upload. Holdings change only when you apply an import.'), disabled=bool(pending), key='import_tx_save_evidence'):
             existing_mapping = {pair: p for pair, p in mapping.items() if p in set(snapshot.holdings.position_id)}
@@ -297,11 +320,6 @@ def render_transaction_import(directory, *, demo=False):
             st.rerun()
         if notice := st.session_state.get('import_tx_notice'):
             st.caption(notice)
-        if errors:
-            st.markdown(tr('**Transactions needing attention**'))
-            st.dataframe(pd.DataFrame(errors), hide_index=True, width='stretch')
-        if valid:
-            render_transactions(valid, active, {r.id for r in journal.transaction_imports}, _superseded(journal), token)
     except (DataError, ValueError, UnicodeError, OSError) as exc:
         st.warning(str(exc))
         if not discard_shown and not st.session_state.get('import_tx_review') and (
@@ -309,9 +327,46 @@ def render_transaction_import(directory, *, demo=False):
             _discard()
 
 
+def _prepare_checklist(draft, journal, holdings, eligible, observations, target, can_review):
+    from portfolio_app.ingestion.csv_transaction_imports import receipt_holdings
+    from portfolio_app.interface.views.ingestion.transaction_checklist import similar_rows
+    from portfolio_app.performance.history_observations import ObservationFX
+
+    order = st.session_state.get('import_tx_'+draft['token']+'review_order', {})
+    if draft.get('checklist_context') == (can_review, order):
+        return
+    draft['checklist_context'] = can_review, order
+    preview = None
+    if can_review:
+        try:
+            preview = prepare_import(journal, holdings, draft['rows'], draft['mapping'],
+                historical=ObservationFX(observations), target=target, include_activity=True,
+                accept_duplicates=True, order_overrides=order, **draft['options'])
+        except (DataError, ValueError):
+            # A subset may still be valid. Review reports the error for the actual selection.
+            pass
+    draft['full_preview'] = preview
+    draft['receipt_holdings'] = receipt_holdings(draft['rows'], draft['mapping'],
+                                               preview.journal if preview else journal)
+    draft['holding_labels'] = holdings[['position_id', 'name', 'account']].to_dict('records')
+    if preview:
+        draft['similar_rows'] = similar_rows(preview, draft['rows'], eligible, order)
+
+
 def _return_to_import():
     if draft := st.session_state.pop('import_tx_review', None):
         st.session_state['import_tx_parked_review'] = draft
+
+
+@localized_dialog('Review against portfolio', width='large', on_dismiss=_return_to_import)
+def _review_dialog(directory):
+    draft = st.session_state.get('import_tx_review')
+    if not draft:
+        st.rerun()
+    try:
+        _review_import(directory, draft)
+    except (DataError, ValueError, UnicodeError, OSError) as exc:
+        st.warning(str(exc))
 
 
 def _review_import(directory, draft):
@@ -331,24 +386,17 @@ def _review_import(directory, draft):
             st.session_state.pop('import_tx_review', None)
         st.button(tr('Reload transaction review'), on_click=reload)
         return
-    st.subheader(tr('Review against portfolio'))
     content = positions_content((directory/'holdings.csv').read_text(encoding='utf-8-sig')
         if (directory/'holdings.csv').exists() else '', snapshot, draft['additions'], listing_changes=draft['listing_changes'])
     holdings = parse_holdings(content)
     active = {i for b in journal.securities for i in b.active_ids}
     review_key = 'import_tx_'+draft['token']+'review_'
-    table_key = review_key + 'include_' + digest([draft['baseline'], draft['options']['selected_ids'], sorted(draft['mapping'].items())])[:16]
-    table_container = st.container()
     balances = st.container()
-    available = draft.get('holding_comparisons', ())
-    skipped = set(draft.get('skipped_holdings', ())) & {c['position_id'] for c in available}
-    requirements = draft.get('receipt_holdings', {})
-    holding_deferred = {identity for identity, positions in requirements.items() if not positions.isdisjoint(skipped)} if skipped else set()
-    from portfolio_app.interface.views.ingestion.transaction_review_ui import choose_transactions
+    warnings = st.container()
     eligible = set(draft['options']['selected_ids']) - active - _superseded(journal)
-    selected_out = choose_transactions(draft['rows'], eligible, holding_deferred, table_key, draft) if eligible else set()
-    deferred = holding_deferred | selected_out
-    from portfolio_app.ledger.history_order import original_order_ids, editable_order_ids
+    deferred = set(draft.get('skipped_transactions', ())) & eligible
+    duplicates = set(draft.get('excluded_duplicates', ())) & eligible
+    from portfolio_app.ledger.history_order import original_order_ids
     def options(excluded):
         excluded = original_order_ids(excluded, st.session_state.get(review_key+'order', {}))
         previously_kept = set(draft['options'].get('reconsider_ids', ())) - deferred
@@ -359,26 +407,27 @@ def _review_import(directory, draft):
                 'excluded_ids': excluded - stay_kept, 'accept_duplicates':True,
                 'order_overrides': st.session_state.get(review_key+'order', {})}
     def build(excluded):
-        preview = prepare_import(journal, holdings, draft['rows'], draft['mapping'], target=target,
-            historical=ObservationFX(observations), include_activity=True, **options(excluded))
+        order = st.session_state.get(review_key+'order', {})
+        preview = None
+        if not deferred and not excluded and draft.get('checklist_context') == (True, order):
+            preview = draft.get('full_preview')
+        if preview is None:
+            preview = prepare_import(journal, holdings, draft['rows'], draft['mapping'], target=target,
+                historical=ObservationFX(observations), include_activity=True, **options(excluded))
         note = ''
-        if preview.applied and not available and not deferred and not excluded:
-            from portfolio_app.ingestion.csv_transaction_imports import receipt_holdings
-            draft['holding_comparisons'] = preview.comparisons
-            if len(preview.comparisons) > 1:
-                draft['receipt_holdings'] = receipt_holdings(draft['rows'], draft['mapping'], preview.journal)
         touched = {c['position_id'] for c in preview.comparisons}
-        if skipped & touched:
-            raise DataError('This selection also changes a skipped holding. Include both holdings to continue.')
         if draft['zero'] and touched.intersection(draft['needs_start']):
             names = holdings.set_index('position_id')['name']
             note = 'Starts at zero · '+', '.join(names.loc[[p for p in draft['needs_start'] if p in touched]])
+        if preview.matches:
+            from portfolio_app.interface.views.ingestion.transaction_checklist import similar_rows
+            matches = similar_rows(preview, draft['rows'], eligible, order)
+            draft.setdefault('similar_rows', {}).update(matches)
+            for message in dict.fromkeys(matches.values()):
+                warnings.caption(message)
         return ReviewPreview(preview.journal, preview.comparisons if preview.applied else (),
-            cash=preview.cash_changes, matches=preview.matches,
-            editable=editable_order_ids(preview.journal.securities, set(draft['options']['selected_ids'])-active-deferred,
-                st.session_state.get(review_key+'order', {})),
-            known_positions=frozenset(snapshot.holdings.position_id),
-            checkpoints=preview.checkpoints, warnings=preview.warnings, starting_note=note, excluded=preview.excluded, applied=preview.applied)
+            cash=preview.cash_changes, known_positions=frozenset(snapshot.holdings.position_id),
+            checkpoints=preview.checkpoints, starting_note=note, excluded=preview.excluded, applied=preview.applied)
     def apply(excluded):
         reviewed_options = options(excluded)
         # A tab click can replace this script while the journal is being written.
@@ -397,20 +446,12 @@ def _review_import(directory, draft):
         finally:
             completion.set_result(saved)
         st.rerun()
-    result = render_history_review(build, key=review_key, apply=apply, keep=_return_to_import, keep_label=tr('Back to import'), balances=balances,
-                          decisions_pending=bool(set(draft['options']['keep_ids']) - deferred), skipped_holdings=skipped, deferred_transactions=selected_out)
-    available = draft.get('holding_comparisons', result.comparisons if result else ())
-    if available:
-        from portfolio_app.interface.views.history.purchase_review_table import purchase_balances
-        def remember_holdings():
-            draft['skipped_holdings'] = st.session_state[table_key]['skipped']
-
-        with table_container:
-            purchase_balances(available, result, set(snapshot.holdings.position_id), skipped, table_key,
-                              selectable='holding_comparisons' in draft, on_change=remember_holdings)
-            if deferred and result and result.applied:
-                st.caption(format_message('Transactions to import: {count}', count=result.applied))
-            pending = set(draft['options']['selected_ids']) - active
-            linked = sum(bool(requirements[i] - skipped) for i in holding_deferred & pending)
-            if linked:
-                st.caption(format_message('Transactions deferred because they also involve a skipped holding: {count}', count=linked))
+    result = render_history_review(build, key=review_key, apply=apply, keep=_return_to_import, keep_label=tr('Edit selection'), balances=balances,
+                          decisions_pending=bool(set(draft['options']['keep_ids']) - deferred), csv_exclusions=duplicates, deferred_transactions=deferred)
+    if result and result.applied and (deferred or duplicates):
+        balances.caption(format_message('Transactions to import: {count}', count=result.applied))
+    if result and result.applied:
+        from portfolio_app.interface.views.ingestion.transaction_checklist import selected_notes
+        included = eligible - deferred - duplicates
+        with warnings:
+            selected_notes(row for row in draft['rows'] if row.identity in included)
