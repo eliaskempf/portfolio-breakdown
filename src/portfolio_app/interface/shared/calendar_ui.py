@@ -54,8 +54,12 @@ def configure_calendar(directory, settings_panel):
 def week_start_control(directory, preferences):
     key = 'calendar_week_start_'+str(directory.resolve())+'_'+str(preferences.revision)
     def save():
+        # A Settings rerun can replay the displayed selection without an edit.
+        selected = st.session_state[key]
+        if selected == preferences.week_start:
+            return
         try:
-            save_preferences(directory, st.session_state[key], preferences.revision)
+            save_preferences(directory, selected, preferences.revision)
         except DataError as exc:
             st.session_state['calendar_preference_error'] = str(exc)
     st.segmented_control(tr('Week starts on'), WEEK_STARTS, format_func=option_labels(), default=preferences.week_start, required=True,

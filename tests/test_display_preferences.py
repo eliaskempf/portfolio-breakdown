@@ -42,6 +42,26 @@ configure_calendar(Path({str(tmp_path)!r}),st.container())
     assert by_label(reopened.get('button_group'),'Week starts on').value=='Sunday'
 
 
+@pytest.mark.parametrize('saved', [False, True])
+def test_replayed_week_start_does_not_write_preferences(tmp_path, monkeypatch, saved):
+    from portfolio_app.interface.shared import calendar_ui
+
+    if saved:
+        save_preferences(tmp_path, 'Sunday', None)
+    preferences = load_preferences(tmp_path)
+    state = {}
+    monkeypatch.setattr(calendar_ui.st, 'session_state', state)
+
+    def replay_selection(*args, key, default, on_change, **kwargs):
+        state[key] = default
+        on_change()
+
+    monkeypatch.setattr(calendar_ui.st, 'segmented_control', replay_selection)
+    calendar_ui.week_start_control(tmp_path, preferences)
+    assert load_preferences(tmp_path) == preferences
+    assert not (tmp_path / '.backups').exists()
+
+
 def test_invalid_preferences_are_not_overwritten(tmp_path):
     (tmp_path/FILE).write_text('broken')
     with pytest.raises(DataError,match='display preferences'):
