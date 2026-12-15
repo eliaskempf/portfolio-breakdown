@@ -1339,7 +1339,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.4.1 · source <code>18551a0cad2e1bc48759fe907e6befc07b7f32d5</code></p>
+<p><strong>Development documentation</strong> · app 0.4.2 · source <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
 </blockquote>
 <h1 id="import">Import holdings and transactions</h1>
 <p>Open <strong>Positions → Import</strong> and choose the file you have. <strong>Transaction CSV</strong> reviews dated transactions. <strong>Statement PDFs</strong> asks for the existing holding and opens its Consorsbank buy/sale statement review. <strong>Holdings snapshot</strong> initializes an empty portfolio from a current holdings report. The same PDF review is available in the holding's <strong>Transactions</strong> view.</p>
@@ -1417,15 +1417,13 @@ can be reviewed under <strong>Asset types &amp; categories</strong>. Each new ho
 This also assigns fully sold holdings and their retained history. Type and price
 listing never choose a category automatically. Existing holdings keep their
 categories and targets; new position targets remain undecided. Category choices
-survive <strong>Back to import</strong>. If categories or targets change during review, reload
+survive <strong>Edit selection</strong>. If categories or targets change during review, reload
 and review again; an unavailable category must be changed explicitly before
 application. Create categories in <strong>Rebalance → Targets</strong> when needed.
-<strong>Show transactions for</strong> filters the review
-table by asset, including received exchange legs and asset fees. It does not
-exclude transactions from the import.</p>
+Choose which transactions to include in the upload table. <strong>Review against portfolio</strong> compares your selection with your current holdings.</p>
 <p>Before upload, there is no review to cancel. After upload, <strong>Discard</strong> clears
-the file and unsaved choices and returns to the uploader. Changing tabs retains
-the draft. After <strong>Apply history</strong>, <strong>Reviewed transactions applied</strong> confirms
+the file and unsaved choices and returns to the import type picker. Changing tabs retains
+the draft. After <strong>Apply import</strong>, <strong>Reviewed transactions applied</strong> confirms
 the save. You can then open <strong>Positions → Import</strong> for the next file.
 Discarding a review leaves previously saved transactions intact.</p>
 <p>The template has seven columns:</p>
@@ -1492,15 +1490,15 @@ review. Enter distinct order numbers, earlier first, and choose <strong>Use revi
 order</strong>. Original timestamps remain retained; PDF statement times without a
 timezone are never treated as UTC. Already applied history keeps its accepted
 order until an explicit review changes it.</p>
-<p>Below the asset mapping, choose <strong>Review against portfolio</strong> to preview the changes.
+<p>Below the asset mapping, select the transactions to include, then choose <strong>Review against portfolio</strong>.
 <strong>Save upload for later</strong> keeps the entire upload as evidence without applying it.
-Filtering the transaction list only changes the rows shown. Select a row to see
+Choose <strong>CSV row</strong> to see
 its original reference, exact amounts and valuation details.
 Mapped transactions appear in the usual Transactions view. Saved imports for new
 positions can be reopened from the import screen. <strong>Review against portfolio</strong>
-opens the same reconciliation screen used for manual and PDF transaction history.
-<strong>Back to import</strong> retains the mapping and name edits. Reviewing writes nothing;
-the apply action saves the reviewed holdings and history together.
+opens a dialog showing the effect on your holdings. Choose <strong>Edit selection</strong>, press Escape
+or close the dialog to return to the checklist with your choices, mapping and name edits.
+<strong>Apply import</strong> saves the reviewed holdings and history together.
 For assets without a recorded starting balance, it previews zero holdings before
 the first movement and states that assumption beside the apply actions. Applying
 confirms that starting point. If the export begins after you already held assets,
@@ -1522,28 +1520,16 @@ payment. Its acquisition basis and external-flow valuation remain independent.
 Ordinary <code>inventory_in</code> leaves the purchase origin unknown.</p>
 <p>The final apply action accepts the displayed reconstruction; a matching balance
 does not itself prove completeness because missing movements can cancel out.
-Similar transactions are shown once as a group, with all entries retained by
-default. Open the group to exclude pending entries; balances recompute from that
-selection. The final apply action accepts the selection, without separate pairwise
-acknowledgments. Excluded source evidence remains saved. The group shows whether
-all entries reconcile to an existing holding; a new holding's zero placeholder is
-never presented as an independently recorded ending balance.
+The checklist identifies similar entries and includes them by default. Compare their CSV rows. When two entries represent the same trade, clear <strong>Include</strong> on the extra row, then choose <strong>Remember as duplicate</strong>. Applying records that decision for later uploads. For a temporary skip, clear <strong>Include</strong> instead.
 Different recorded execution times distinguish otherwise identical transactions.
 When either entry has only a date, matching economic details still appear in the
 similar-transactions group.</p>
-<p><strong>Apply history</strong> makes the reviewed ledger authoritative for the resulting
-holdings in a single save. For a multi-holding CSV, every affected holding starts
-checked. Clear <strong>Include</strong> to defer its transactions, then choose <strong>Apply import</strong>.
-The After columns reflect that selection. A swap, transfer, asset fee or linked
-source group is deferred in full if any holding it affects is unchecked.
-Open <strong>Choose transactions</strong> to defer individual entries. Linked source rows share
-one checkbox. You can switch tabs or go back to the same mapping and return
-to the review with your selections intact. Reupload the original file to import
-deferred activity later.
-Select an underlined cost figure to see the date of an estimated transaction.
+<p><strong>Apply import</strong> makes the reviewed ledger authoritative for the resulting
+holdings in a single save. The <strong>Transactions to import</strong> checklist controls the After columns. Clear a transaction to defer it. Linked source rows share one checkbox. <strong>Include by holding</strong> changes those same checkboxes in bulk, including any exchange or fee involving the holding. A mixed checkbox means some selectable rows are included. Bulk selection skips remembered duplicates. Use <strong>Undo duplicate decision</strong> to make those rows selectable again. Selecting <strong>CSV row</strong> opens the exact source fields. Estimates appear beside the affected amount. Missing values and their effects are visible during review. You can return to mapping and resume the same selection. Upload the original file again to import deferred rows.
+A note below the comparison names each holding whose purchase cost includes an estimated price and lists the relevant date or date range when available.
 Missing prices or amounts still limit their dependent metrics. Application replaces the managed balance; it does not add the same
 trades to the existing snapshot again.</p>
-<p>The <strong>CSV reference</strong> in the upload review and saved imports comes from your file.
+<p>The <strong>CSV reference</strong> on the selection screen and saved imports comes from your file.
 For versioned CSVs it shows the transaction’s supplied <code>event_id</code>.
 In <strong>Saved imports</strong>, the Import picker shows the date range and can identify
 a versioned source by its supplied name. Other sources use numbered labels.

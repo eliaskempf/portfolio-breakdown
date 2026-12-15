@@ -720,6 +720,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#version-042" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transaktionen vor dem Abgleich auswählen in Version 0.4.2
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Transaktionen vor dem Abgleich auswählen in Version 0.4.2">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-042" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Von Version 0.4.1 aktualisieren
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#version-041" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -871,6 +899,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#version-042" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transaktionen vor dem Abgleich auswählen in Version 0.4.2
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Transaktionen vor dem Abgleich auswählen in Version 0.4.2">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-042" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Von Version 0.4.1 aktualisieren
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#version-041" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1005,9 +1061,19 @@
 
 
 <blockquote>
-<p><strong>Entwicklungsversion</strong> · App 0.4.1 · Quellstand <code>18551a0cad2e1bc48759fe907e6befc07b7f32d5</code></p>
+<p><strong>Entwicklungsversion</strong> · App 0.4.2 · Quellstand <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
 </blockquote>
 <h1 id="releases">Versionen und Aktualisierung</h1>
+<h2 id="version-042">Transaktionen vor dem Abgleich auswählen in Version 0.4.2</h2>
+<ul>
+<li>Das <strong>App-Menü</strong> zeigt die Befehle direkt an. Öffnen Sie es mit der Eingabetaste, wechseln Sie mit den Pfeiltasten zwischen den Befehlen und kehren Sie mit Escape zur Menüschaltfläche zurück.</li>
+<li>Wählen Sie nach der Zuordnung in einer <a href="../import/#transactions">Transaktions-CSV</a> einzelne Buchungen aus oder nutzen Sie <strong>Nach Position auswählen</strong>. Verknüpfte Zeilen haben ein gemeinsames Kontrollkästchen. <strong>Mit dem Portfolio abgleichen</strong> öffnet ein separates Dialogfenster. Mit <strong>Auswahl bearbeiten</strong> kehren Sie zu Ihren markierten Buchungen zurück. Öffnen Sie den Abgleich erneut und wählen Sie zum Speichern <strong>Import übernehmen</strong>.</li>
+<li>Entfernen Sie das Häkchen einer ähnlichen Buchung, um sie bei diesem Import zu überspringen. Ist es derselbe Vorgang, wählen Sie vor der Übernahme <strong>Als Duplikat merken</strong>. Die Auswahl nach Position überspringt gemerkte Duplikate, bis Sie <strong>Duplikatentscheidung zurücknehmen</strong> wählen.</li>
+<li>Bei <a href="../positions/#transaction-history">Buchungen aus PDFs und manuellen Eingaben</a> sehen Sie denselben Vorher-Nachher-Vergleich wie beim CSV-Import im bereits geöffneten Positionsfenster. Vergleichen Sie Stückzahl, Kaufkosten der noch gehaltenen Einheiten und durchschnittlichen Kaufpreis. Ein Hinweis unter der Tabelle nennt Positionen mit geschätzten Kaufpreisen und, sofern bekannt, die zugehörigen Daten.</li>
+<li>Wenn Sie eine Buchung einer anderen Position zuordnen, prüfen und bestätigen Sie die zu ersetzenden Bestände erneut.</li>
+</ul>
+<h3 id="upgrade-042">Von Version 0.4.1 aktualisieren</h3>
+<p>Speichern Sie offene Änderungen und <a href="../storage/#backup">sichern Sie Ihren Arbeitsbereich</a>. Bei einer Windows-Setup-Installation von 0.4.1 wählen Sie <strong>App-Menü → Hilfe → Nach Updates suchen</strong>. In 0.4.2 finden Sie die Updatesuche unter <strong>App-Menü → Info und Updates</strong>. Für die portable Version, Ubuntu und macOS folgen Sie der <a href="../install/#update">Anleitung für Ihre Plattform</a>. Öffnen Sie nach der Aktualisierung Ihren bisherigen Arbeitsbereich.</p>
 <h2 id="version-041">CSV-Import je Position prüfen in Version 0.4.1</h2>
 <ul>
 <li>Wählen Sie nach der Zuordnung der Anlagen in einer Transaktions-CSV <strong>Mit dem Portfolio abgleichen</strong>. Eine Tabelle zeigt für jede Position, wie sich Stückzahl, Kaufkosten der noch gehaltenen Einheiten und durchschnittlicher Kaufpreis ändern würden. Rewards zählen zur Stückzahl. Der Durchschnittspreis bezieht sich nur auf gekaufte Einheiten. <a href="../import/#transactions">Transaktions-CSV prüfen</a>.</li>

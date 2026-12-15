@@ -1739,7 +1739,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.4.1 · source <code>18551a0cad2e1bc48759fe907e6befc07b7f32d5</code></p>
+<p><strong>Development documentation</strong> · app 0.4.2 · source <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
 </blockquote>
 <h1 id="source-development">Source development</h1>
 <p>This page is for contributors working in a source checkout. Installed-app users
@@ -1914,9 +1914,10 @@ historical reconstruction workflow. Pending evidence is never implicitly applied
 by a new trade. Keep revision checks, duplicate acknowledgment, ordering checks,
 linked-cash validation and recoverable position/journal publication on this path.
 The normal buy/sell form must not require a separate history activation step.</p>
-<p>For historical reconstruction of a single holding, use <strong>Apply history</strong> after
-reconciliation. The CSV import compares all affected holdings in one table with per-holding inclusion before the atomic save. For multiple holdings in the manual history review, review each with <strong>Accept this holding</strong>, then <strong>Apply reviewed holdings</strong>
-in one atomic save. Changes to reviewed facts reset these balance-review decisions.
+<p>CSV, PDF and manual history reviews show all affected holdings in one before-and-after
+table. Put inclusion choices on the selection screen. Show possible duplicates and linked
+cash changes during review. Use one <strong>Apply import</strong> or <strong>Apply history</strong> action for
+the displayed balances. Revalidate the comparison before saving.
 Applying makes the selected ledger authoritative for the resulting holdings,
 including when it replaces a different current balance. There is no separate
 history-completeness confirmation, expiry date, or incomplete-apply mode.

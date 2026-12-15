@@ -1371,7 +1371,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.4.1 · source <code>18551a0cad2e1bc48759fe907e6befc07b7f32d5</code></p>
+<p><strong>Development documentation</strong> · app 0.4.2 · source <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
 </blockquote>
 <h1 id="designing-portfolio-workflows">Designing portfolio workflows</h1>
 <p>Use this guide when adding a screen, moving an action, or presenting a familiar figure in a new place. Design for the investor who understands their holdings and has never seen this menu, then try the same task as someone doing it for the twentieth time. The <a href="../development/#interface-design">interface design contract</a> defines the app's chart, dialog, rendering and financial presentation details.</p>
@@ -1418,7 +1418,7 @@
 </tbody>
 </table>
 <h2 id="menus-and-button-placement">Menus and button placement</h2>
-<p>The header exposes the active portfolio, live price refresh where available, notifications and one <strong>App menu</strong>. The menu has three destinations. <strong>Preferences</strong> holds appearance, printing, reporting currency and display conventions. <strong>Workspace</strong> holds folder, backup, restore and shutdown. <strong>Help</strong> holds the guide and tour. An error can open the relevant destination directly. Keep actions on individual holdings, filters, rules and targets with the objects they affect.</p>
+<p>The header exposes the active portfolio, live price refresh where available, notifications and one <strong>App menu</strong>. Use a flat list of global commands. Settings, About &amp; updates, backup, restore and shutdown confirmation open separate dialogs. Printing, opening the active folder, help and tour entry act directly. Group related commands with separators. On a narrow screen, present the same list as a bottom sheet with a Close action. Opening moves focus to the first command. Up and Down move between commands and Escape returns to the trigger. An error can open the relevant destination directly. Keep actions on individual holdings, filters, rules and targets with the objects they affect.</p>
 <table>
 <thead>
 <tr>

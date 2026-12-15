@@ -1515,7 +1515,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.4.1 · source <code>18551a0cad2e1bc48759fe907e6befc07b7f32d5</code></p>
+<p><strong>Development documentation</strong> · app 0.4.2 · source <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
 </blockquote>
 <h1 id="positions">Positions and buy-ins</h1>
 <p>Positions opens on the holdings list. <strong>Add position</strong> and <strong>Import</strong> sit beside it.
@@ -1712,7 +1712,7 @@ opens its purchase and sale history.</p>
 <p>The saved unit also applies to purchases and buy-in amounts. Changing units on
 a new draft clears its amounts. Saved holdings retain their unit when edited.</p>
 <h2 id="calendar-layout">Calendar layout</h2>
-<p>Date pickers show Monday through Sunday by default. Choose <strong>App menu → Preferences →
+<p>Date pickers show Monday through Sunday by default. Choose <strong>App menu → Settings →
 Week starts on</strong> to switch between Monday and Sunday. This preference is saved
 with the portfolio and applies to its date pickers without changing recorded dates.</p>
 <h2 id="transaction-history">Reconstruct earlier history</h2>
@@ -1851,14 +1851,14 @@ stays in place while you review the linked account’s activity.</p>
 full saved precision. Complex starting lots remain available in the advanced editor.</p>
 <p>When ready, choose <strong>Review against portfolio</strong>. By default, the selected records
 start with your first purchase and zero shares beforehand. This assumption is
-shown in the review; use <strong>Add starting balance</strong> beside it if you already
+shown in the review. Choose <strong>Edit selection → Add starting balance</strong> if you already
 owned shares before the earliest recorded transaction. Applying history records
 the zero boundary at the end of the day before the earliest transaction or fee;
 merely opening the review saves nothing and does not invent a purchase. The
 internal zero boundary is not a transaction and is omitted from the transaction
-list and the <strong>Included transactions</strong> picker.
-Open the transaction count below the comparison to change the selection. The
-cash destination appears before Apply. The advanced editor opens with the same
+list and the selection table.
+Choose <strong>Edit selection</strong> to change the included rows or the linked cash account.
+Choose <strong>Review against portfolio</strong> to see the revised balances. The advanced editor opens with the same
 transactions selected. Adding a starting balance from this review
 saves evidence and returns here with your selection preserved. Back to review
 leaves the opening unsaved. Apply history commits the reviewed balances.</p>
@@ -1908,9 +1908,8 @@ Personal value uses the shares held on each date and prices in that date's trade
 share units; split-normalized asset-chart prices cannot be reused blindly.
 Offline synthetic demos do not start automatic market requests.</p>
 <p>In <strong>Transactions → Review against portfolio</strong>, compare the reconstructed units
-and costs, then choose <strong>Apply history</strong>. For multiple holdings, use <strong>Accept this
-holding</strong> for each reviewed balance and <strong>Apply reviewed holdings</strong> to save the
-batch. Applying makes that history authoritative for the resulting position:
+and costs for all affected holdings in one table. <strong>Apply history</strong> saves the displayed
+holding and cash changes together. Applying makes that history authoritative for the resulting position:
 a one-share history replaces a two-share balance with one share. Reapplying does
 not add those shares again.</p>
 <p>There is no separate history confirmation. New valuation dates and changes in

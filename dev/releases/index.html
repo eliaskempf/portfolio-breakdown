@@ -399,6 +399,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#version-042" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Select transactions before review in 0.4.2
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Select transactions before review in 0.4.2">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-042" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade from 0.4.1
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#version-041" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1495,6 +1523,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#version-042" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Select transactions before review in 0.4.2
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Select transactions before review in 0.4.2">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-042" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade from 0.4.1
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#version-041" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1785,9 +1841,19 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.4.1 · source <code>18551a0cad2e1bc48759fe907e6befc07b7f32d5</code></p>
+<p><strong>Development documentation</strong> · app 0.4.2 · source <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
 </blockquote>
 <h1 id="releases">Release and upgrade notes</h1>
+<h2 id="version-042">Select transactions before review in 0.4.2</h2>
+<ul>
+<li><strong>App menu</strong> now lists commands directly. Open it with Enter, move between commands with the arrow keys and press Escape to return to the menu button.</li>
+<li>After mapping a <a href="../import/#transactions">transaction CSV</a>, select individual transactions or use <strong>Include by holding</strong>. Linked rows share a checkbox. <strong>Review against portfolio</strong> opens a separate pop-up. Choose <strong>Edit selection</strong> to return to your checked rows, then reopen the review and choose <strong>Apply import</strong> to save.</li>
+<li>Clear a similar transaction to skip it for this import. If it repeats the same trade, choose <strong>Remember as duplicate</strong> before applying. Bulk selection skips remembered duplicates until you choose <strong>Undo duplicate decision</strong>.</li>
+<li><a href="../positions/#transaction-history">PDF and manually entered histories</a> use the same before-and-after comparison as CSV imports, inside the existing holding window. Compare quantity, remaining purchase cost and average buy-in. A note below the table names holdings with estimated purchase prices and gives the dates when known.</li>
+<li>If you change which holding a transaction maps to, review and confirm any replacement balances again.</li>
+</ul>
+<h3 id="upgrade-042">Upgrade from 0.4.1</h3>
+<p>Save open edits and <a href="../storage/#backup">back up your workspace</a>. In a Windows Setup installation of 0.4.1, choose <strong>App menu → Help → Check for updates</strong>. In 0.4.2, the update check moves to <strong>App menu → About &amp; updates</strong>. For portable, Ubuntu and macOS installations, follow the <a href="../install/#update">platform update steps</a>. Reopen your existing workspace after updating.</p>
 <h2 id="version-041">Review imports by holding in 0.4.1</h2>
 <ul>
 <li>After mapping a transaction CSV, choose <strong>Review against portfolio</strong>. One table shows how each holding's quantity, remaining purchase cost and average buy-in would change. Rewards count toward the quantity. Average buy-in covers only purchased units. <a href="../import/#transactions">Review a transaction CSV</a>.</li>
