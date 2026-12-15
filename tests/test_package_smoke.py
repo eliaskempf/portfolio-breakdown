@@ -17,13 +17,14 @@ def smoke_driver(monkeypatch):
     return importlib.import_module('package_smoke')
 
 
+@pytest.mark.parametrize('destination', ['tab', 'settings'])
 @pytest.mark.parametrize('interruption', ['dismissal', 'departing-view-poll'])
-def test_position_dismissal_reaches_its_next_full_render(smoke_driver, interruption):
+def test_position_dismissal_reaches_its_next_full_render(smoke_driver, interruption, destination):
     from contextlib import contextmanager
     from types import SimpleNamespace
     from streamlit.proto.BackMsg_pb2 import BackMsg
     from streamlit.proto.ForwardMsg_pb2 import ForwardMsg
-    from history_package_smoke import dismiss_position_and_navigate
+    from history_package_smoke import click_menu_command, dismiss_position_and_navigate
 
     events = []
     page = SimpleNamespace(on=lambda *args: None)
@@ -83,8 +84,21 @@ def test_position_dismissal_reaches_its_next_full_render(smoke_driver, interrupt
     dialog = SimpleNamespace(
         get_by_role=lambda *args, **kwargs: SimpleNamespace(first=SimpleNamespace(click=close)),
         wait_for=lambda *, state: events.append(state))
-    dismiss_position_and_navigate(page, dialog, runs, SimpleNamespace(click=navigate))
-    assert events == ['close', 'hidden', 'navigate']
+    if destination == 'settings':
+        def locate(role, *, name, exact):
+            assert exact
+            if (role, name) == ('button', 'App menu'):
+                return SimpleNamespace(get_attribute=lambda _: 'false', click=lambda: events.append('menu'))
+            assert (role, name) == ('menuitem', 'Settings')
+            return SimpleNamespace(click=navigate)
+        page.get_by_role = locate
+        close()
+        dialog.wait_for(state='hidden')
+        click_menu_command(page, runs, 'Settings')
+        assert events == ['close', 'hidden', 'menu', 'navigate']
+    else:
+        dismiss_position_and_navigate(page, dialog, runs, SimpleNamespace(click=navigate))
+        assert events == ['close', 'hidden', 'navigate']
     assert runs.idle
 
 

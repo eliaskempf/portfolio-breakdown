@@ -100,6 +100,15 @@ def dismiss_position_and_navigate(page, dialog, runs, destination):
     runs.click_full_rerun(page, destination)
 
 
+def click_menu_command(page, runs, action):
+    trigger = page.get_by_role('button', name='App menu', exact=True)
+    if trigger.get_attribute('aria-expanded') != 'true':
+        trigger.click()
+    # Closing Transactions may leave a poll without a finish. The menu command
+    # sends a full request, so require that request and its own completed render.
+    runs.click_full_rerun(page, page.get_by_role('menuitem', name=action, exact=True))
+
+
 def smoke(command, evidence=None):
     from playwright.sync_api import expect
     from browser_sync import StreamlitReruns
@@ -194,10 +203,7 @@ def smoke(command, evidence=None):
             runs.click(page, page.get_by_role('tab', name='Overview', exact=True))
 
         def settings(page, action):
-            trigger = page.get_by_role('button', name='App menu', exact=True)
-            if trigger.get_attribute('aria-expanded') != 'true':
-                trigger.click()
-            runs.click(page, page.get_by_role('menuitem', name=action, exact=True))
+            click_menu_command(page, runs, action)
             dialog = page.get_by_role('dialog', name=action, exact=True)
             expect(dialog).to_be_visible()
             return dialog
