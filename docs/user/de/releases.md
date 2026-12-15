@@ -1,5 +1,17 @@
 # Versionen und Aktualisierung {#releases}
 
+## Transaktionen vor dem Abgleich auswählen in Version 0.4.2 {#version-042}
+
+- Das **App-Menü** zeigt die Befehle direkt an. Öffnen Sie es mit der Eingabetaste, wechseln Sie mit den Pfeiltasten zwischen den Befehlen und kehren Sie mit Escape zur Menüschaltfläche zurück.
+- Wählen Sie nach der Zuordnung in einer [Transaktions-CSV](import.md#transactions) einzelne Buchungen aus oder nutzen Sie **Nach Position auswählen**. Verknüpfte Zeilen haben ein gemeinsames Kontrollkästchen. **Mit dem Portfolio abgleichen** öffnet ein separates Dialogfenster. Mit **Auswahl bearbeiten** kehren Sie zu Ihren markierten Buchungen zurück. Öffnen Sie den Abgleich erneut und wählen Sie zum Speichern **Import übernehmen**.
+- Entfernen Sie das Häkchen einer ähnlichen Buchung, um sie bei diesem Import zu überspringen. Ist es derselbe Vorgang, wählen Sie vor der Übernahme **Als Duplikat merken**. Die Auswahl nach Position überspringt gemerkte Duplikate, bis Sie **Duplikatentscheidung zurücknehmen** wählen.
+- Bei [Buchungen aus PDFs und manuellen Eingaben](positions.md#transaction-history) sehen Sie denselben Vorher-Nachher-Vergleich wie beim CSV-Import im bereits geöffneten Positionsfenster. Vergleichen Sie Stückzahl, Kaufkosten der noch gehaltenen Einheiten und durchschnittlichen Kaufpreis. Ein Hinweis unter der Tabelle nennt Positionen mit geschätzten Kaufpreisen und, sofern bekannt, die zugehörigen Daten.
+- Wenn Sie eine Buchung einer anderen Position zuordnen, prüfen und bestätigen Sie die zu ersetzenden Bestände erneut.
+
+### Von Version 0.4.1 aktualisieren {#upgrade-042}
+
+Speichern Sie offene Änderungen und [sichern Sie Ihren Arbeitsbereich](storage.md#backup). Bei einer Windows-Setup-Installation von 0.4.1 wählen Sie **App-Menü → Hilfe → Nach Updates suchen**. In 0.4.2 finden Sie die Updatesuche unter **App-Menü → Info und Updates**. Für die portable Version, Ubuntu und macOS folgen Sie der [Anleitung für Ihre Plattform](install.md#update). Öffnen Sie nach der Aktualisierung Ihren bisherigen Arbeitsbereich.
+
 ## CSV-Import je Position prüfen in Version 0.4.1 {#version-041}
 
 - Wählen Sie nach der Zuordnung der Anlagen in einer Transaktions-CSV **Mit dem Portfolio abgleichen**. Eine Tabelle zeigt für jede Position, wie sich Stückzahl, Kaufkosten der noch gehaltenen Einheiten und durchschnittlicher Kaufpreis ändern würden. Rewards zählen zur Stückzahl. Der Durchschnittspreis bezieht sich nur auf gekaufte Einheiten. [Transaktions-CSV prüfen](import.md#transactions).

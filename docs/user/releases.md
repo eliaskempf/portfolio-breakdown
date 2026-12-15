@@ -1,5 +1,17 @@
 # Release and upgrade notes {#releases}
 
+## Select transactions before review in 0.4.2 {#version-042}
+
+- **App menu** now lists commands directly. Open it with Enter, move between commands with the arrow keys and press Escape to return to the menu button.
+- After mapping a [transaction CSV](import.md#transactions), select individual transactions or use **Include by holding**. Linked rows share a checkbox. **Review against portfolio** opens a separate pop-up. Choose **Edit selection** to return to your checked rows, then reopen the review and choose **Apply import** to save.
+- Clear a similar transaction to skip it for this import. If it repeats the same trade, choose **Remember as duplicate** before applying. Bulk selection skips remembered duplicates until you choose **Undo duplicate decision**.
+- [PDF and manually entered histories](positions.md#transaction-history) use the same before-and-after comparison as CSV imports, inside the existing holding window. Compare quantity, remaining purchase cost and average buy-in. A note below the table names holdings with estimated purchase prices and gives the dates when known.
+- If you change which holding a transaction maps to, review and confirm any replacement balances again.
+
+### Upgrade from 0.4.1 {#upgrade-042}
+
+Save open edits and [back up your workspace](storage.md#backup). In a Windows Setup installation of 0.4.1, choose **App menu → Help → Check for updates**. In 0.4.2, the update check moves to **App menu → About & updates**. For portable, Ubuntu and macOS installations, follow the [platform update steps](install.md#update). Reopen your existing workspace after updating.
+
 ## Review imports by holding in 0.4.1 {#version-041}
 
 - After mapping a transaction CSV, choose **Review against portfolio**. One table shows how each holding's quantity, remaining purchase cost and average buy-in would change. Rewards count toward the quantity. Average buy-in covers only purchased units. [Review a transaction CSV](import.md#transactions).
