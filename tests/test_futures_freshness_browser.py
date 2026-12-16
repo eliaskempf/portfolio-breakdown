@@ -267,3 +267,29 @@ def test_previous_settlement_keeps_gain_color_and_exposes_business_date(futures_
     info = row.get_by_label('Valuation details', exact=True)
     playwright.expect(info).to_have_attribute('title', 'Settlement · 06 Jan · Not current')
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_provisional_mark_disclosed_until_official_settlement_arrives(futures_page):
+    page, root, journal, contract = futures_page
+    now = datetime.fromisoformat('2026-01-07T21:15:00+00:00')
+    (root/'clock.next').write_text(now.isoformat())
+    (root/'clock.next').replace(root/'clock.txt')
+    mark = PriceObservation(contract.id, '2026-01-07', 1010, kind='provisional_settlement',
+        source='Invented delayed feed', quote_at='2026-01-07T17:45:00+00:00', delay_minutes=15)
+    record_result(root, contract, mark, '', attempted_at=now, now=now)
+    row = page.locator('tr[data-position-id="investment:synthetic"]')
+    playwright.expect(row.locator('summary')).to_contain_text('Provisional settlement · Market closed', timeout=15000)
+    value = page.locator('.st-key-overview_value')
+    playwright.expect(value).to_contain_text('1 estimated futures valuation')
+    assert_gain_color(value.get_by_test_id('stMetricDelta'), positive=True)
+    row.locator('summary').press('Enter')
+    playwright.expect(row).to_contain_text('Official confirmation pending')
+    playwright.expect(row).to_contain_text('Valuation only')
+    before = value.get_by_test_id('stMetricValue').inner_text()
+    SettlementArchive(root).record(contract, PriceObservation(contract.id, mark.date, mark.price))
+    playwright.expect(row.get_by_label('Valuation details', exact=True)).to_have_attribute(
+        'title', 'Settlement · 07 Jan · Market closed', timeout=15000)
+    playwright.expect(value).not_to_contain_text('estimated futures valuation')
+    playwright.expect(value.get_by_test_id('stMetricValue')).to_have_text(before)
+    assert ledger.load_journal(root)[0] == journal
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)

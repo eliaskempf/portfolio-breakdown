@@ -11,10 +11,9 @@ from portfolio_app.portfolio.actual_portfolio import journal_positions
 from portfolio_app.derivatives.automatic_settlements import apply_archived_settlements
 from portfolio_app.derivatives.derivative_market import make_contract
 from portfolio_app.derivatives.derivative_types import PriceObservation
-from portfolio_app.derivatives.eurex_quotes import NoVerifiedTrade
 from portfolio_app.derivatives.futures_clock import business_date
-from portfolio_app.derivatives.futures_quotes import QuoteCollector, latest_quotes, quote_due, read_quotes, record_result
-from portfolio_app.derivatives.futures_valuation import select_valuations, freshness
+from portfolio_app.derivatives.futures_quotes import QuoteCollector, quote_due, read_quote_snapshot, read_quotes, record_result
+from portfolio_app.derivatives.futures_valuation import select_valuations, freshness, load_valuations
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.derivatives.settlement_archive import SettlementArchive
 from portfolio_app.portfolio.valuation import value_holdings
@@ -69,6 +68,75 @@ def test_market_fall_changes_value_exposure_not_cash_then_settlement_once(tmp_pa
     assert select_valuations(posted, automatic={contract.id:quote(contract)}, now=NOW)['p'].observation.price == 990
 
 
+@pytest.mark.parametrize('kind', ['indicative', 'provisional_settlement'])
+@pytest.mark.parametrize('official', [1010, 1012])
+def test_estimates_value_only_then_official_settlement_posts_once(tmp_path, kind, official):
+    service, journal, contract = setup(tmp_path)
+    before = ledger.replay(journal)
+    archive = SettlementArchive(tmp_path)
+    mark = replace(quote(contract, price=1010, stamp='2026-01-06T18:00:00+00:00'), kind=kind)
+    record_result(tmp_path, contract, mark, '', attempted_at=NOW, now=NOW)
+    with pytest.raises(DataError):
+        archive.record(contract, mark)
+    assert archive.entries(contract) == {}
+    assert apply_archived_settlements(tmp_path, today=NOW.date()) == 0
+    assert ledger.load_journal(tmp_path)[0] == journal
+    prices, _ = load_valuations(tmp_path, journal, now=NOW)
+    assert prices['p'].observation == mark and prices['p'].qualified
+    assert 'Stale' in prices['p'].label and 'Valuation only' in prices['p'].detail
+    holdings = value_holdings(read_snapshot(tmp_path/'holdings.csv').holdings, service)
+    position = journal_positions(holdings, journal, service, valuations=prices).set_index('position_id').loc['p']
+    assert position.current_value_native == 2 * 10 * contract.multiplier
+    assert position.signed_notional_reporting == 2 * 1010 * contract.multiplier
+    assert ledger.replay(journal) == before
+
+    confirmed = PriceObservation(contract.id, mark.date, official, source='Invented settlement')
+    archive.record(contract, confirmed)
+    selected = load_valuations(tmp_path, journal, now=NOW)[0]['p']
+    assert selected.status == 'settlement' and selected.observation.price == official
+    assert apply_archived_settlements(tmp_path, today=NOW.date()) == 1
+    assert apply_archived_settlements(tmp_path, today=NOW.date()) == 0
+    updated = ledger.load_journal(tmp_path)[0]
+    after = ledger.replay(updated)
+    selected = load_valuations(tmp_path, updated, now=NOW)[0]['p']
+    assert selected.status == 'settlement' and selected.observation.price == official
+    assert after.positions['p'].unsettled_pnl(official) == 0
+    assert after.cash['a', 'EUR'] - before.cash['a', 'EUR'] == 2 * (official - 1000) * contract.multiplier
+
+
+def test_late_publication_and_indicative_updates_preserve_post_reference_trade(tmp_path):
+    _, journal, contract = setup(tmp_path)
+    trade = quote(contract, stamp='2026-01-06T17:00:00+00:00')
+    provisional = replace(quote(contract, price=1005, stamp='2026-01-06T18:00:00+00:00'),
+                          kind='provisional_settlement')
+    for observation in (trade, replace(provisional, kind='indicative'), provisional):
+        record_result(tmp_path, contract, observation, '', attempted_at=NOW, now=NOW)
+    assert load_valuations(tmp_path, journal, now=NOW)[0]['p'].observation == trade
+    indicative = replace(provisional, kind='indicative', quote_at='2026-01-06T18:30:00+00:00')
+    record_result(tmp_path, contract, indicative, '', attempted_at=NOW, now=NOW)
+    assert load_valuations(tmp_path, journal, now=NOW)[0]['p'].observation == indicative
+    SettlementArchive(tmp_path).record(contract, PriceObservation(contract.id, trade.date, 1002))
+    assert load_valuations(tmp_path, journal, now=NOW)[0]['p'].observation == trade
+    assert apply_archived_settlements(tmp_path, today=NOW.date()) == 1
+    updated = ledger.load_journal(tmp_path)[0]
+    assert load_valuations(tmp_path, updated, now=NOW)[0]['p'].observation == trade
+
+
+def test_estimate_labels_conflict_recovery_and_same_day_manual_override(tmp_path):
+    _, journal, contract = setup(tmp_path)
+    estimate = replace(quote(contract), kind='indicative')
+    assert freshness(estimate, now=NOW, contract=contract).label == 'Indicative · 15m'
+    for price in (990, 980):
+        record_result(tmp_path, contract, replace(estimate, price=price), '', attempted_at=NOW, now=NOW)
+    revised = load_valuations(tmp_path, journal, now=NOW)[0]['p']
+    assert revised.status == 'revised' and revised.observation == estimate
+    manual = bind_mark(journal, 'p', PriceObservation(contract.id, estimate.date, 995, kind='manual'))
+    assert select_valuations(journal, {'p': manual}, {contract.id: estimate}, now=NOW)['p'].observation == manual
+    trade = quote(contract, stamp='2026-01-07T11:50:00+00:00')
+    record_result(tmp_path, contract, trade, '', attempted_at=NOW, now=NOW)
+    assert load_valuations(tmp_path, journal, now=NOW)[0]['p'].status == 'delayed'
+
+
 def test_settlement_reference_order_and_manual_same_day_precedence(tmp_path):
     _, journal, contract = setup(tmp_path)
     settlement = PriceObservation(contract.id,'2026-01-06',1010,source='Invented settlement')
@@ -92,9 +160,10 @@ def test_retrieval_cannot_freshen_old_quote_and_failures_retain_age(tmp_path):
     later = NOW+timedelta(hours=2)
     record_result(tmp_path,contract,replace(old,observed_at=later.isoformat()),'',attempted_at=later,now=later)
     record_result(tmp_path,contract,None,'Invented outage',attempted_at=later,now=later)
-    raw = read_quotes(tmp_path)
+    snapshot = read_quote_snapshot(tmp_path)
+    raw = snapshot.raw
     assert len(raw['contracts'][contract.id]['observations']) == 1
-    saved = latest_quotes(raw)[contract.id]
+    saved = snapshot.latest[contract.id]['mark']
     result = freshness(saved,now=later,error=raw['contracts'][contract.id]['error'])
     assert result.status == 'stale' and result.qualified and '2d' in result.label
     assert 'Invented outage' in result.detail and saved.observed_at == NOW.isoformat()
@@ -112,8 +181,9 @@ def test_concurrent_old_response_and_equal_time_revision_do_not_replace_new_pric
     with ThreadPoolExecutor(max_workers=2) as pool:
         list(pool.map(lambda q:record_result(tmp_path,contract,q,'Old request',attempted_at=NOW-timedelta(hours=1),now=NOW),
                       [old,replace(fresh,price=980)]))
-    raw = read_quotes(tmp_path)
-    assert latest_quotes(raw)[contract.id] == fresh
+    snapshot = read_quote_snapshot(tmp_path)
+    raw = snapshot.raw
+    assert snapshot.latest[contract.id]['mark'] == fresh
     assert len(raw['contracts'][contract.id]['observations']) == 3
     assert raw['contracts'][contract.id]['error'] == ''
     selected, _ = load_valuations(tmp_path,journal,now=NOW)
@@ -144,40 +214,45 @@ def test_quote_worker_single_flight_backoff_and_manual_records_untouched(tmp_pat
     worker.fetch = lambda _: (_ for _ in ()).throw(DataError('Invented outage'))
     assert worker.schedule(tmp_path,journal)
     worker._workers[str(tmp_path.resolve())].join(10)
-    assert latest_quotes(read_quotes(tmp_path))[contract.id].price == 990
+    assert read_quote_snapshot(tmp_path).latest[contract.id]['mark'].price == 990
     assert manual_file.read_bytes() == original and ledger.load_journal(tmp_path)[0] == journal
     assert len(calls) == 1
 
 
-def test_empty_polls_keep_normal_schedule_and_do_not_replace_or_freshen_a_trade(tmp_path):
+def test_estimates_keep_normal_schedule_and_do_not_replace_or_freshen_a_trade(tmp_path):
     _, journal, contract = setup(tmp_path)
     saved = quote(contract)
     now = NOW
     record_result(tmp_path, contract, saved, '', attempted_at=now, now=now)
 
     def fetch(_):
-        raise outcome
+        if isinstance(outcome, DataError):
+            raise outcome
+        return outcome
 
     worker = QuoteCollector(fetch=fetch, now=lambda: now)
     outage = DataError('Invented outage')
-    empty = NoVerifiedTrade('No trade')
+    estimate = replace(saved, kind='indicative', price=995, quote_at=NOW.isoformat())
     now += timedelta(minutes=5)
     for outcome, failures, minutes in [
         (outage, 1, 5), (outage, 2, 15), (outage, 3, 60),
-        (empty, 0, 5), (empty, 0, 5), (empty, 0, 5), (outage, 1, 5),
+        (estimate, 0, 5), (estimate, 0, 5), (estimate, 0, 5), (outage, 1, 5),
     ]:
         worker._run(tmp_path, force=False)
         assert not worker.error(tmp_path)
-        raw = read_quotes(tmp_path)
-        item = raw['contracts'][contract.id]
+        snapshot = read_quote_snapshot(tmp_path)
+        item = snapshot.raw['contracts'][contract.id]
         assert item['failures'] == failures
         assert item['error'] == (str(outcome) if failures else '')
-        assert latest_quotes(raw)[contract.id] == saved
+        assert snapshot.latest[contract.id]['mark'] == saved
+        if not failures:
+            assert snapshot.latest[contract.id]['indicative'] == estimate
+            assert len(item['estimates']) == len(item['observations']) == 1
         now += timedelta(minutes=minutes)
         assert item['next_attempt_at'] == now.isoformat()
         assert not quote_due(item, now - timedelta(seconds=1))
         assert quote_due(item, now)
-    outcome = empty
+    outcome = estimate
     now = NOW.replace(hour=22)
     worker._run(tmp_path, force=False)
     item = read_quotes(tmp_path)['contracts'][contract.id]
@@ -232,6 +307,8 @@ def test_missing_corrupt_quotes_and_voided_settlements_keep_honest_fallback(tmp_
         ledger.Event('settled','2026-01-06','settlement',position_id='p',price=1050),
         ledger.Event('void','2026-01-06','void',replaces='settled')])
     SettlementArchive(tmp_path).record(contract, PriceObservation(contract.id,'2026-01-06',1050))
+    mark = replace(quote(contract, stamp='2026-01-06T17:00:00+00:00'), kind='provisional_settlement')
+    record_result(tmp_path, contract, mark, '', attempted_at=NOW, now=NOW)
     values, _ = load_valuations(tmp_path,journal,now=NOW)
     assert values['p'].status == 'basis' and values['p'].observation.date == '2026-01-02'
     (tmp_path/'futures-quotes.json').write_text('{invented invalid data')

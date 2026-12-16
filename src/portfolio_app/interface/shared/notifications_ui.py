@@ -44,6 +44,9 @@ def notification_bell(slot, directory, funds, valued, status, *, etf_revision=No
                       launcher_directory=None):
     navigated = False
     displayed_issues = None
+    contexts = valued.attrs.get('futures_freshness')
+    open_contracts = ({ctx.contract.id for ctx in contexts.values() if ctx.contract and not ctx.closed}
+                      if contexts is not None else None)
 
     def follow_notice(destination):
         nonlocal navigated
@@ -61,7 +64,7 @@ def notification_bell(slot, directory, funds, valued, status, *, etf_revision=No
                 width='stretch', disabled=disabled)
             refresh_messages, refresh_issues = refresh_notices(directory, funds, demo=demo, revision=revision)
             from portfolio_app.interface.views.derivatives.settlement_archive_ui import settlement_notices
-            settlement_messages, settlement_issues = settlement_notices(directory, journal)
+            settlement_messages, settlement_issues = settlement_notices(directory, journal, open_contracts=open_contracts)
             current = notification_fingerprints(valued, status,
                 refresh_issues=(*refresh_issues, *settlement_issues),
                 cache_warning=cache_warning, exposure_issues=exposure_issues)

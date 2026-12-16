@@ -14,15 +14,11 @@ from websockets.sync.client import connect
 from websockets.exceptions import WebSocketException
 
 from portfolio_app.derivatives.derivative_market import _known_product, _rows, _url, download, statistics_request
-from portfolio_app.derivatives.derivative_types import PriceObservation
+from portfolio_app.derivatives.derivative_types import PriceObservation, decimal
 from portfolio_app.derivatives.futures_clock import business_date, instant, utc_now
 from portfolio_app.portfolio.holdings import DataError
 
 HOST = 'eurex-api.factsetdigitalsolutions.com'
-
-
-class NoVerifiedTrade(DataError):
-    """The response matches this contract but does not confirm a trade."""
 
 
 class WebsiteSession:
@@ -97,6 +93,21 @@ def monthly_notation(listing, contract):
     return str(candidates[0]['idNotation'])
 
 
+def _quote_kind(raw, settlement, stamp):
+    volumes = (raw['latest'].get('tradingVolume'), raw['accumulated'].get('tradingVolume'))
+    if any(v is not None and (type(v) not in (int, float) or not 0 <= v < float('inf')) for v in volumes):
+        raise ValueError('Invalid trading volume')
+    if all(volumes):
+        return 'mark'
+    # The widget can report a settlement as its last price. The contract
+    # listing also carries an undated settlement price, which can be older.
+    if (settlement.get('time') and settlement.get('price') is not None
+            and instant(settlement['time']) == stamp
+            and decimal(settlement['price']) == decimal(raw['latest']['price'])):
+        return 'provisional_settlement'
+    return 'indicative'
+
+
 def parse_quote(contract, notation, metadata, raw, *, now=None):
     now = now or utc_now()
     product = _known_product(contract)
@@ -123,19 +134,12 @@ def parse_quote(contract, notation, metadata, raw, *, now=None):
         stamp = instant(raw['latest']['time'])
         if stamp > now + timedelta(seconds=5):
             raise ValueError('Quote time is in the future')
-        observation = PriceObservation(contract.id, business_date(stamp).isoformat(), raw['latest']['price'],
-            kind='mark', source=product.source, observed_at=now.isoformat(),
+        kind = _quote_kind(raw, metadata['settlement'], stamp)
+        return PriceObservation(contract.id, business_date(stamp).isoformat(), raw['latest']['price'],
+            kind=kind, source=product.source, observed_at=now.isoformat(),
             quote_at=stamp.isoformat(), delay_minutes=15)
-        volumes = (raw['latest'].get('tradingVolume'), raw['accumulated'].get('tradingVolume'))
-        if any(v is not None and (type(v) not in (int, float) or not 0 <= v < float('inf')) for v in volumes):
-            raise ValueError('Invalid trading volume')
     except (KeyError, TypeError, ValueError, AttributeError, ArithmeticError) as exc:
-        raise DataError(f'Cannot verify exact-contract trade: {exc}') from exc
-    # A settlement can appear as the last price even with numberTrades=1.
-    # Only an otherwise valid response can count as a successful empty poll.
-    if not all(volumes):
-        raise NoVerifiedTrade('No verified trade volume for this contract.')
-    return observation
+        raise DataError(f'Cannot verify exact-contract quote: {exc}') from exc
 
 
 def fetch_quote(contract, *, fetch=download, session=WebsiteSession, now=None):

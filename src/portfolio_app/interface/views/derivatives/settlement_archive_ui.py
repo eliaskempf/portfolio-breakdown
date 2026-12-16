@@ -12,7 +12,7 @@ from portfolio_app.derivatives.settlement_archive import SettlementArchive, reco
 from portfolio_app.derivatives.settlement_collection import collector, read_status, scan_dates, weekdays
 
 
-def settlement_notices(directory, journal):
+def settlement_notices(directory, journal, *, open_contracts=None):
     if not journal or not journal.positions:
         return [], ()
     try:
@@ -29,7 +29,7 @@ def settlement_notices(directory, journal):
         if error:identities += (('collection-error',error),)
         from portfolio_app.derivatives.futures_quotes import read_quotes, collector as quotes
         failures = tuple(sorted((cid, item['error']) for cid, item in read_quotes(directory)['contracts'].items()
-                                if item.get('error')))
+                                if item.get('error') and (open_contracts is None or cid in open_contracts)))
         if failures or quotes.error(directory):
             messages.append('Futures quote refresh unavailable · Saved observations retain their original times. Use Refresh prices to retry.')
             identities += tuple(('quote-error', *failure) for failure in failures)

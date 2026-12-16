@@ -23,6 +23,9 @@ def set_clock(root, now):
 
 def test_idle_minutes_retrievals_and_failure_preserve_table_and_focus(futures_page):
     page, root, journal, contract = futures_page
+    # A previous maturity's saved failure must not mask a successful open-contract update.
+    record_result(root, replace(contract, expiry='2025-12-19', last_trade_date='2025-12-19'), None, 'Invented past failure',
+                  attempted_at=NOW, now=NOW)
     # A selected tab can still contain the prior view's inert table until its
     # navigation rerun completes. Establish focus on the acknowledged view.
     page.reruns.click(page, page.get_by_role('tab', name='Positions', exact=True))
@@ -183,7 +186,7 @@ def test_overview_metrics_and_category_qualification_update_without_replacing_ch
     chart.evaluate('el => window.comparisonChart=el')
     values = chart.evaluate('el => JSON.stringify(el.data[0].x)')
     count = renders(root)
-    warning = page.get_by_text('1 category result with dated futures valuations', exact=True)
+    warning = page.get_by_text('1 category result with dated or estimated futures valuations', exact=True)
     bar = chart.locator('.barlayer .point path').first
     playwright.expect(warning).to_be_visible()
     set_clock(root, NOW)

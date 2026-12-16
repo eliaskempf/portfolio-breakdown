@@ -288,14 +288,14 @@ any of those wealth totals.
 While the normal app is open, held curated contracts refresh from the free,
 15-minute-delayed quote service behind Eurex's public product pages. Refreshes
 run every five minutes during the weekday trading window and hourly outside it.
-If the feed responds without a verified trade, the app keeps the previous price
-and its timestamp and checks again on the same schedule. Connection failures
-and invalid responses trigger retries after 5, 15 and then 60 minutes.
+The same schedule applies when the feed supplies a price without trade volume.
+Connection failures and invalid responses trigger retries after 5, 15 and then
+60 minutes. Quote failure notifications cover open contracts only.
 **Refresh prices** retries now.
 Collection does not run while the app is closed.
 
-A timestamped exact-contract trade changes unsettled P&L, investment capital
-value and signed exposure. It never posts cash or changes the clearing basis.
+A timestamped exact-contract price changes unsettled P&L, investment capital
+value and signed exposure. A valuation update never posts cash or changes the clearing basis.
 When the corresponding daily settlement posts, settled and unsettled amounts
 change location without creating a second gain. A newer market quote remains
 selected when an earlier settlement arrives late.
@@ -307,11 +307,21 @@ different date from the statistics listing; the adapter verifies their unique
 monthly series without altering the recorded contract expiry. It never substitutes
 an index, ETF, daily contract or nearby maturity.
 
-Availability depends on actual trading in that maturity. The website sometimes
-returns settlement-like last prices without trade volume; those do not qualify
-as intraday quotes. Deferred maturities and thinly traded products can therefore
-remain at a dated settlement or recorded price. This public website is not a
-guaranteed API or a promise of real-time data.
+The app treats a delayed price as a trade only when both the latest trade and
+the session have positive volume. Otherwise it can use a validated price as an
+estimate for that exact maturity.
+
+- **Provisional settlement** means both price and timestamp match the contract
+  feed’s settlement fields. A trade after the settlement reference time takes
+  precedence even if the feed published the provisional price later.
+- **Indicative** means the feed supplied a timestamped price without verified
+  volume or a matching settlement. A newer trade supersedes it.
+
+The official daily settlement replaces estimates for that business date, even
+when the confirmed price differs. A verified trade after the reference time
+still determines current value. Only confirmed settlements enter the automatic
+settlement archive and posting process. Existing transactions stay intact.
+The feed can lag or be unavailable. The app retains the original timestamps.
 
 Routine delayed quotes show no age label; their source time and delay remain in
 the value/P&L help. Settlement and market-closed details use a small **ⓘ** beside

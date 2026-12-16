@@ -90,6 +90,9 @@ class ContractSpec:
         return f'{self.exchange}:{self.product}:{self.expiry}'
 
 
+ESTIMATE_KINDS = frozenset({'provisional_settlement', 'indicative'})
+
+
 @dataclass(frozen=True)
 class PriceObservation:
     contract_id: str
@@ -109,7 +112,10 @@ class PriceObservation:
         if value <= 0:
             raise DataError('Index futures prices must be positive.')
         object.__setattr__(self, 'price', value)
-        if self.kind not in ('daily_settlement', 'final_settlement', 'mark', 'manual'):
+        if self.kind in ESTIMATE_KINDS:
+            if not self.quote_at:
+                raise DataError('An estimated futures price needs a source timestamp.')
+        elif self.kind not in ('daily_settlement', 'final_settlement', 'mark', 'manual'):
             raise DataError('Unknown observation kind.')
         identifier(self.source, 'Price source')
         if self.delay_minutes is not None and (type(self.delay_minutes) is not int or self.delay_minutes < 0):

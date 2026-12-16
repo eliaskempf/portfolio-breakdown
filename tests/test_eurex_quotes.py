@@ -4,7 +4,7 @@ import json
 
 import pytest
 from portfolio_app.derivatives.derivative_market import CATALOG, make_contract
-from portfolio_app.derivatives.eurex_quotes import fetch_quote, monthly_notation, parse_quote, HOST, NoVerifiedTrade
+from portfolio_app.derivatives.eurex_quotes import fetch_quote, monthly_notation, parse_quote, HOST
 from portfolio_app.portfolio.holdings import DataError
 
 NOW = datetime(2026, 10, 15, 12, tzinfo=timezone.utc)
@@ -51,28 +51,44 @@ def test_exact_contract_currency_time_and_delay(code):
     ('raw', ('latest','tradingVolume'), float('nan')),
     ('raw', ('quality',), 'UNKNOWN'),
 ])
-def test_rejects_unverified_identity_time_or_settlement_like_price(where, path, value):
+def test_rejects_unverified_identity_time_price_or_volume(where, path, value):
     contract, meta, raw = invented_response()
     target = meta if where == 'meta' else raw
     for part in path[:-1]:
         target = target[part]
     target[path[-1]] = value
-    with pytest.raises(DataError) as failure:
+    with pytest.raises(DataError):
         parse_quote(contract, 'invented-notation', meta, raw, now=NOW)
-    assert not isinstance(failure.value, NoVerifiedTrade)
 
 
 @pytest.mark.parametrize('section', ['latest', 'accumulated'])
 @pytest.mark.parametrize('volume', [None, 0])
-def test_empty_volume_is_distinct_from_a_broken_feed(section, volume):
+def test_missing_volume_allows_only_a_valid_indicative_price(section, volume):
     contract, meta, raw = invented_response()
     raw[section]['tradingVolume'] = volume
-    with pytest.raises(NoVerifiedTrade):
-        parse_quote(contract, 'invented-notation', meta, raw, now=NOW)
+    mark = parse_quote(contract, 'invented-notation', meta, raw, now=NOW)
+    assert mark.kind == 'indicative' and mark.price == 1000
+    assert mark.quote_at == '2026-10-15T11:45:00+00:00'
     raw['latest']['price'] = 0
-    with pytest.raises(DataError) as failure:
+    with pytest.raises(DataError):
         parse_quote(contract, 'invented-notation', meta, raw, now=NOW)
-    assert not isinstance(failure.value, NoVerifiedTrade)
+
+
+def test_provisional_settlement_needs_both_matching_price_and_instant():
+    contract, meta, raw = invented_response()
+    meta['settlement'].update(price='1000.00', time='2026-10-15T13:45:00.000+02:00')
+    def kind():
+        return parse_quote(contract, 'invented-notation', meta, raw, now=NOW).kind
+    assert kind() == 'mark'
+    raw['latest']['tradingVolume'] = None
+    assert kind() == 'provisional_settlement'
+    meta['settlement']['price'] = 1001
+    assert kind() == 'indicative'
+    meta['settlement'].update(price=1000, time='2026-10-14T11:45:00Z')
+    assert kind() == 'indicative'
+    raw['idNotation'] = 'another maturity'
+    with pytest.raises(DataError):
+        kind()
 
 
 def test_maturity_bridge_is_unique_monthly_series_not_nearby_or_daily():
@@ -107,8 +123,7 @@ def test_fetch_verifies_canonical_expiry_and_uses_only_exact_notation():
     assert fetch_quote(contract, fetch=download, session=Session, now=NOW).price == 1000
     assert len(calls) == 3
     quote['latest'].pop('tradingVolume')
-    with pytest.raises(NoVerifiedTrade):
-        fetch_quote(contract, fetch=download, session=Session, now=NOW)
+    assert fetch_quote(contract, fetch=download, session=Session, now=NOW).kind == 'indicative'
     calls.clear()
     statistics['dataRows'][0]['date'] = '20261217'
     with pytest.raises(DataError):

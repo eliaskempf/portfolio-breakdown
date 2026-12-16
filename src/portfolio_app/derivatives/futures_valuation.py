@@ -4,8 +4,12 @@ from datetime import date, datetime, time, timedelta
 
 from portfolio_app.ledger.account_journal import effective_events, replay
 from portfolio_app.ledger.account_observations import BASIS_KINDS, current_marks
-from portfolio_app.derivatives.derivative_types import ContractSpec, PriceObservation
+from portfolio_app.derivatives.derivative_types import ESTIMATE_KINDS, ContractSpec, PriceObservation
 from portfolio_app.derivatives.futures_clock import EXCHANGE_ZONE, business_date, instant, settlement_reference, utc_now
+
+# Only used when effective times coincide. Date-only execution fallbacks
+# rank below independent observations for that day.
+_TIE_PRIORITY = {'daily_settlement': 3, 'mark': 2, 'provisional_settlement': 1}
 
 
 @dataclass(frozen=True)
@@ -34,6 +38,9 @@ class FreshnessContext:
 
 
 def price_time(observation):
+    if observation.kind == 'provisional_settlement':
+        # Publication can lag the settlement reference. Preserve later trades.
+        return min(instant(observation.quote_at), settlement_reference(date.fromisoformat(observation.date)))
     if observation.quote_at:
         return instant(observation.quote_at)
     day = date.fromisoformat(observation.date)
@@ -66,8 +73,20 @@ def _freshness(observation, *, now=None, fallback=False, error='', closed=False,
         status = 'delayed' if current else 'stale'
         label = '' if status == 'delayed' else f'Stale · {age}'
         detail += f' Quote time {observation.quote_at}; declared delay {observation.delay_minutes or 0} minutes.'
-        if (session is not None and not session.is_open and not error
-                and session.opening <= stamp <= session.closing):
+        closed_session = (session is not None and not session.is_open and not error
+                          and session.opening <= stamp <= session.closing)
+        if observation.kind in ESTIMATE_KINDS:
+            provisional = observation.kind == 'provisional_settlement'
+            name = 'Provisional settlement' if provisional else 'Indicative'
+            status = observation.kind if current or closed_session else 'stale'
+            suffix = 'Market closed' if closed_session else (age if current else f'Stale · {age}')
+            label = f'{name} · {suffix}'
+            if provisional:
+                detail += ' The price and source time match the feed’s settlement fields. Official confirmation pending.'
+            else:
+                detail += ' The feed supplied an indicative price without verified trade volume.'
+            detail += ' Valuation only. Cash and clearing basis are unchanged.'
+        elif closed_session:
             status, label = 'market_closed', 'Market closed'
             detail += ' Latest available trade from the latest completed session; market closed. This is not an official closing or settlement price.'
         if disputed:
@@ -96,7 +115,8 @@ def select_valuations(journal, manual=None, automatic=None, settlements=None, *,
     settlements cannot override recorded corrections/voids on that date.
     """
     now = now or utc_now()
-    manual = current_marks(journal, manual or {}, today=business_date(now))
+    today = business_date(now)
+    manual = current_marks(journal, manual or {}, today=today)
     automatic, settlements, errors = automatic or {}, settlements or {}, errors or {}
     events = effective_events(journal)
     result = {}
@@ -109,25 +129,33 @@ def select_valuations(journal, manual=None, automatic=None, settlements=None, *,
             recorded = PriceObservation(balance.contract.id, last.date, last.price,
                 kind='daily_settlement' if last.kind == 'settlement' else 'manual', source=last.source)
         candidates = [recorded] if recorded else []
-        quote = automatic.get(balance.contract.id)
-        if (quote and quote.contract_id == balance.contract.id and quote.quote_at
-                and instant(quote.quote_at) <= now + timedelta(seconds=5)
-                and (last is None or quote.date >= last.date)):
-            # Trade/snapshot times are date-only. The explicitly dated market
-            # quote is useful even on that day; it is not a claim about fill time.
-            if last is None or last.kind not in {'settlement', 'final_settlement'} or price_time(quote) > price_time(recorded):
-                candidates.append(quote)
         touched = {e.date for e in journal.events if e.position_id == pid and e.kind in {'settlement', 'final_settlement'}}
         for settlement in settlements.get(balance.contract.id, ()):
-            if (settlement.date not in touched and settlement.date <= business_date(now).isoformat()
+            if (settlement.date not in touched and settlement.date <= today.isoformat()
                     and (last is None or settlement.date >= last.date)):
                 candidates.append(settlement)
+                touched.add(settlement.date)
+        quotes = automatic.get(balance.contract.id, ())
+        if isinstance(quotes, PriceObservation):
+            quotes = (quotes,)
+        for quote in quotes:
+            if (quote.contract_id != balance.contract.id or not quote.quote_at
+                    or instant(quote.quote_at) > now + timedelta(seconds=5)
+                    or (last and quote.date < last.date)):
+                continue
+            # A confirmed, corrected or voided settlement supersedes estimates
+            # for its business day. Only an actual later trade can outrank it.
+            if quote.kind in ESTIMATE_KINDS and quote.date in touched:
+                continue
+            if last is None or last.kind not in {'settlement', 'final_settlement'} or price_time(quote) > price_time(recorded):
+                candidates.append(quote)
         chosen = None
         if candidates:
             # A date-only execution fallback is weaker than independently dated
             # market observations from that date, unlike an actual settlement.
             chosen = max(candidates, key=lambda q: (q.date,
-                0 if q is recorded and last.kind in {'trade', 'snapshot'} else 1, price_time(q)))
+                0 if q is recorded and last.kind in {'trade', 'snapshot'} else 1,
+                price_time(q), _TIE_PRIORITY.get(q.kind, 0)))
         mark = manual.get(pid)
         if mark and (chosen is None or mark.date > chosen.date or (
                 mark.date == chosen.date and (not mark.quote_at or price_time(mark) >= price_time(chosen)))):
@@ -135,21 +163,22 @@ def select_valuations(journal, manual=None, automatic=None, settlements=None, *,
         result[pid] = freshness(chosen, now=now, contract=balance.contract,
             fallback=chosen is recorded and last is not None and last.kind != 'settlement',
             error=errors.get(balance.contract.id, ''), closed=not balance.quantity,
-            disputed=chosen is quote and balance.contract.id in (disputed or ()))
+            disputed=chosen in (disputed or ()))
     return result
 
 
 def load_valuations(directory, journal, *, now=None, state=None):
     from portfolio_app.ledger.account_observations import load_observations
-    from portfolio_app.derivatives.futures_quotes import read_quotes, latest_quotes, disputed_quotes, collector
+    from portfolio_app.derivatives.futures_quotes import read_quote_snapshot, collector
     from portfolio_app.derivatives.settlement_archive import SettlementArchive
     from portfolio_app.portfolio.holdings import DataError
+    now = now or utc_now()
     manual, rates, _ = load_observations(directory)
     try:
-        raw = read_quotes(directory)
-        automatic = latest_quotes(raw)
-        disputed = disputed_quotes(raw)
-        errors = {cid: item.get('error', '') for cid, item in raw['contracts'].items()}
+        snapshot = read_quote_snapshot(directory, now=now)
+        automatic = dict(snapshot.candidates())
+        disputed = snapshot.disputed
+        errors = {cid: item.get('error', '') for cid, item in snapshot.raw['contracts'].items()}
     except DataError as exc:
         automatic, disputed, errors = {}, set(), {c.id: str(exc) for c in journal.contracts}
     if collector.error(directory):
@@ -179,6 +208,10 @@ def summarize_freshness(rows):
     affected = relevant.loc[relevant.valuation_qualified.eq(True)]
     if relevant.empty:
         return '', '', False
-    label = f'{len(affected)} dated futures valuation' + ('s' if len(affected) != 1 else '') if len(affected) else ''
+    label = ''
+    if len(affected):
+        estimated = affected.valuation_status.isin(ESTIMATE_KINDS)
+        qualifier = 'estimated' if estimated.all() else 'dated or estimated' if estimated.any() else 'dated'
+        label = f'{len(affected)} {qualifier} futures valuation' + ('s' if len(affected) != 1 else '')
     details = '\n'.join(f'{r.name}: {r.valuation_label}. {r.valuation_detail}' for r in relevant.itertuples())
     return label, details, not affected.empty

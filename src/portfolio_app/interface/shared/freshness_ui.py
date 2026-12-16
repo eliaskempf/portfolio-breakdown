@@ -28,6 +28,6 @@ def render_comparison_freshness(rows, members, categories):
                 details.append(f'{category}: {label}\n{detail}')
         if details:
             count = len(details)
-            st.caption(f'{count} category result' + ('s' if count != 1 else '') + ' with dated futures valuations',
+            st.caption(f'{count} category result' + ('s' if count != 1 else '') + ' with dated or estimated futures valuations',
                        help='\n\n'.join(details))
     render_freshness(rows, render)

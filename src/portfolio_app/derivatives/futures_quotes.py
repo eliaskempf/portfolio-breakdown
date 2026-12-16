@@ -1,6 +1,6 @@
 """Durable automatic marks and bounded refresh, separate from manual/account facts."""
 from contextvars import copy_context
-from dataclasses import asdict
+from dataclasses import asdict, dataclass, field
 from datetime import timedelta
 import json
 from pathlib import Path
@@ -9,62 +9,92 @@ from threading import Lock, Thread
 from portfolio_app.ledger import account_journal as ledger
 from portfolio_app.workspace.atomic_file import staged_text
 from portfolio_app.derivatives.derivative_market import _known_product
-from portfolio_app.derivatives.derivative_types import PriceObservation
-from portfolio_app.derivatives.eurex_quotes import NoVerifiedTrade, fetch_quote
+from portfolio_app.derivatives.derivative_types import ESTIMATE_KINDS, PriceObservation
+from portfolio_app.derivatives.eurex_quotes import fetch_quote
 from portfolio_app.derivatives.futures_clock import EXCHANGE_ZONE, business_date, instant, utc_now
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.locking import write_lock
 from portfolio_app.workspace.workspace_lock import workspace_lock
 
 FILE = 'futures-quotes.json'
+QUOTE_KINDS = ESTIMATE_KINDS | {'mark'}
+
+
+@dataclass
+class QuoteSnapshot:
+    """Keep the last trade available even when a later estimate is superseded."""
+    raw: dict
+    latest: dict[str, dict[str, PriceObservation]] = field(default_factory=dict)
+    disputed: set[PriceObservation] = field(default_factory=set)
+
+    def observe(self, quote, stamp):
+        by_kind = self.latest.setdefault(quote.contract_id, {})
+        previous = by_kind.get(quote.kind)
+        if previous is not None:
+            previous_time = instant(previous.quote_at)
+            if stamp == previous_time and previous.price != quote.price:
+                self.disputed.add(previous)
+            if stamp <= previous_time:
+                return
+            self.disputed.discard(previous)
+        by_kind[quote.kind] = quote
+
+    def candidates(self):
+        """A feed update can add settlement metadata to the same indicative price."""
+        for cid, by_kind in self.latest.items():
+            provisional = by_kind.get('provisional_settlement')
+            indicative = by_kind.get('indicative')
+            if (provisional and indicative and provisional.price == indicative.price
+                    and instant(provisional.quote_at) == instant(indicative.quote_at)):
+                yield cid, tuple(q for q in by_kind.values() if q is not indicative)
+            else:
+                yield cid, tuple(by_kind.values())
+
+
+def read_quote_snapshot(directory, *, now=None):
+    return _read(directory, index=True, now=now)
 
 
 def read_quotes(directory):
+    """Validate the cache without building a valuation index for polling or writes."""
+    return _read(directory, index=False).raw
+
+
+def _read(directory, *, index, now=None):
     path = Path(directory) / FILE
     if not path.exists():
-        return {'version': 1, 'contracts': {}}
+        return QuoteSnapshot({'version': 1, 'contracts': {}})
     try:
         raw = json.loads(path.read_text())
         if raw['version'] != 1 or not isinstance(raw['contracts'], dict):
             raise ValueError('Unsupported quotes format')
+        snapshot = QuoteSnapshot(raw)
+        cutoff = now + timedelta(seconds=5) if now else None
         for cid, item in raw['contracts'].items():
-            for value in item['observations']:
-                quote = PriceObservation(**value)
-                if quote.contract_id != cid or quote.kind != 'mark' or not quote.quote_at:
-                    raise ValueError('Invalid quote identity or time')
-                if business_date(instant(quote.quote_at)).isoformat() != quote.date:
-                    raise ValueError('Quote business date differs')
+            # Older versions only read observations. Keep that list trade-only.
+            for entries, kinds in ((item['observations'], ('mark',)), (item.get('estimates', []), ESTIMATE_KINDS)):
+                if not isinstance(entries, list):
+                    raise ValueError('Invalid quote history')
+                for value in entries:
+                    quote = PriceObservation(**value)
+                    if quote.contract_id != cid or quote.kind not in kinds or not quote.quote_at:
+                        raise ValueError('Invalid quote identity or time')
+                    stamp = instant(quote.quote_at)
+                    if business_date(stamp).isoformat() != quote.date:
+                        raise ValueError('Quote business date differs')
+                    if index and (cutoff is None or stamp <= cutoff):
+                        snapshot.observe(quote, stamp)
             if item.get('attempted_at'):
                 instant(item['attempted_at'])
             if item.get('next_attempt_at'):
                 instant(item['next_attempt_at'])
-        return raw
+        return snapshot
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         raise DataError('Cannot read saved futures quotes; records are retained.') from exc
 
 
-def latest_quotes(raw):
-    result = {}
-    for cid, item in raw['contracts'].items():
-        observations = [PriceObservation(**value) for value in item['observations']]
-        if observations:
-            # A same-time conflicting price is retained in history, but cannot
-            # silently replace the first accepted observation at that instant.
-            result[cid] = max(observations, key=lambda quote: instant(quote.quote_at))
-    return result
-
-
-def disputed_quotes(raw):
-    """Only a conflict at the latest market instant affects current freshness."""
-    latest = latest_quotes(raw)
-    return {cid for cid, quote in latest.items() if any(
-        instant(value['quote_at']) == instant(quote.quote_at)
-        and PriceObservation(**value).price != quote.price
-        for value in raw['contracts'][cid]['observations'])}
-
-
 def record_result(directory, contract, quote, error, *, attempted_at, now):
-    if quote is not None and (quote.contract_id != contract.id or quote.kind != 'mark'
+    if quote is not None and (quote.contract_id != contract.id or quote.kind not in QUOTE_KINDS
             or not quote.quote_at or instant(quote.quote_at) > now + timedelta(seconds=5)
             or business_date(instant(quote.quote_at)).isoformat() != quote.date):
         raise DataError('Refresh returned an invalid exact-contract quote.')
@@ -73,9 +103,10 @@ def record_result(directory, contract, quote, error, *, attempted_at, now):
         raw = read_quotes(directory)
         item = raw['contracts'].setdefault(contract.id, {'observations': [], 'failures': 0})
         if quote is not None:
-            identity = (quote.quote_at, str(quote.price), quote.source)
-            if not any((v['quote_at'], str(v['price']), v['source']) == identity for v in item['observations']):
-                item['observations'].append(asdict(quote))
+            entries = item['observations'] if quote.kind == 'mark' else item.setdefault('estimates', [])
+            identity = (quote.kind, quote.quote_at, str(quote.price), quote.source)
+            if not any((v['kind'], v['quote_at'], str(v['price']), v['source']) == identity for v in entries):
+                entries.append(asdict(quote))
         if not item.get('attempted_at') or instant(item['attempted_at']) <= attempted_at:
             failures = item.get('failures', 0) + 1 if error else 0
             local = now.astimezone(EXCHANGE_ZONE)
@@ -162,9 +193,6 @@ class QuoteCollector:
                     quote, error = None, ''
                     try:
                         quote = self.fetch(contract)
-                    except NoVerifiedTrade:
-                        # Keep the last observation and resume the normal polling cadence.
-                        pass
                     except (DataError, OSError, ValueError) as exc:
                         error = str(exc)
                     record_result(directory, contract, quote, error, attempted_at=attempted, now=self.now())
