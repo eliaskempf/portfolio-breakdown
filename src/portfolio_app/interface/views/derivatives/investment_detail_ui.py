@@ -183,7 +183,7 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
                     capital.caption(row.valuation_label, help=row.get('valuation_detail', ''))
                 with gain:
                     performance_metric('Net P&L', format_money(row.unrealized_gain_reporting,currency,signed=True),
-                        row.unrealized_gain_reporting,key=key+'gain', qualified=row.get('valuation_qualified', False),
+                        row.unrealized_gain_reporting,key=key+'gain',
                         help=row.get('valuation_detail', ''))
                     st.caption(format_message('Unrealized {unrealized} · Realized {realized}',
                         unrealized=format_money(unrealized, currency, signed=True), realized=format_money(realized, currency, signed=True)))

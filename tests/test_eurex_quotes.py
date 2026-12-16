@@ -4,7 +4,7 @@ import json
 
 import pytest
 from portfolio_app.derivatives.derivative_market import CATALOG, make_contract
-from portfolio_app.derivatives.eurex_quotes import fetch_quote, monthly_notation, parse_quote, HOST
+from portfolio_app.derivatives.eurex_quotes import fetch_quote, monthly_notation, parse_quote, HOST, NoVerifiedTrade
 from portfolio_app.portfolio.holdings import DataError
 
 NOW = datetime(2026, 10, 15, 12, tzinfo=timezone.utc)
@@ -47,7 +47,8 @@ def test_exact_contract_currency_time_and_delay(code):
     ('raw', ('latest','time'), ''), ('raw', ('latest','time'), '2026-10-15T13:00:00Z'),
     ('raw', ('latest','time'), '2026-10-15T11:45:00'),
     ('raw', ('latest','price'), 0), ('raw', ('latest','price'), 'NaN'),
-    ('raw', ('latest','tradingVolume'), None), ('raw', ('accumulated','tradingVolume'), 0),
+    ('raw', ('latest','tradingVolume'), -1), ('raw', ('accumulated','tradingVolume'), 'bad'),
+    ('raw', ('latest','tradingVolume'), float('nan')),
     ('raw', ('quality',), 'UNKNOWN'),
 ])
 def test_rejects_unverified_identity_time_or_settlement_like_price(where, path, value):
@@ -56,8 +57,22 @@ def test_rejects_unverified_identity_time_or_settlement_like_price(where, path, 
     for part in path[:-1]:
         target = target[part]
     target[path[-1]] = value
-    with pytest.raises(DataError):
+    with pytest.raises(DataError) as failure:
         parse_quote(contract, 'invented-notation', meta, raw, now=NOW)
+    assert not isinstance(failure.value, NoVerifiedTrade)
+
+
+@pytest.mark.parametrize('section', ['latest', 'accumulated'])
+@pytest.mark.parametrize('volume', [None, 0])
+def test_empty_volume_is_distinct_from_a_broken_feed(section, volume):
+    contract, meta, raw = invented_response()
+    raw[section]['tradingVolume'] = volume
+    with pytest.raises(NoVerifiedTrade):
+        parse_quote(contract, 'invented-notation', meta, raw, now=NOW)
+    raw['latest']['price'] = 0
+    with pytest.raises(DataError) as failure:
+        parse_quote(contract, 'invented-notation', meta, raw, now=NOW)
+    assert not isinstance(failure.value, NoVerifiedTrade)
 
 
 def test_maturity_bridge_is_unique_monthly_series_not_nearby_or_daily():
@@ -91,7 +106,11 @@ def test_fetch_verifies_canonical_expiry_and_uses_only_exact_notation():
     def download(url): return html if url == product.source else json.dumps(statistics)
     assert fetch_quote(contract, fetch=download, session=Session, now=NOW).price == 1000
     assert len(calls) == 3
+    quote['latest'].pop('tradingVolume')
+    with pytest.raises(NoVerifiedTrade):
+        fetch_quote(contract, fetch=download, session=Session, now=NOW)
+    calls.clear()
     statistics['dataRows'][0]['date'] = '20261217'
     with pytest.raises(DataError):
         fetch_quote(contract, fetch=download, session=Session, now=NOW)
-    assert len(calls) == 3
+    assert not calls

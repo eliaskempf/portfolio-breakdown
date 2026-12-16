@@ -41,13 +41,12 @@ def position_rows(holdings, allocation=None, *, percent=False):
             gain=gain, gainReporting=gain_reporting, returnPct=return_pct,
             exposure=number(getattr(row, 'signed_notional_reporting', None)), note=getattr(row, 'performance_note', ''),
             valuationLabel=getattr(row, 'valuation_label', '') if isinstance(getattr(row, 'valuation_label', ''), str) else '',
-            valuationDetail=getattr(row, 'valuation_detail', '') if isinstance(getattr(row, 'valuation_detail', ''), str) else '',
-            valuationQualified=getattr(row, 'valuation_qualified', False) == True))
+            valuationDetail=getattr(row, 'valuation_detail', '') if isinstance(getattr(row, 'valuation_detail', ''), str) else ''))
         compact = getattr(row, 'valuation_status', '') in {'settlement', 'market_closed'}
         rows[-1]['valuationCompact'] = compact
         if compact:
             if getattr(row, 'valuation_status', '') == 'settlement':
-                status = tr('Not current') if rows[-1]['valuationQualified'] else tr('Market closed')
+                status = tr('Not current') if getattr(row, 'valuation_qualified', False) else tr('Market closed')
                 rows[-1]['valuationDetail'] = rows[-1]['valuationLabel'] + ' · ' + status
             else:
                 rows[-1]['valuationDetail'] = tr('Market closed · Latest available quote')
@@ -160,7 +159,6 @@ def _render_table(rows, columns, *, context, revision, on_open, interactive=True
     column_specs = [ListColumn(field, money_label(tr(label)) if field in {'value', 'gainReporting', 'exposure'} or (field == 'gain' and label == 'Gain') else tr(label), numeric=field in numeric or field.startswith('metric_'), decimals=10 if field == 'quantity' else 2,
                               signed=field in {'gainReporting', 'metric_revenue_growth', 'metric_earnings_growth'} or (field == 'gain' and label == 'Gain'),
                               directional=field == 'returnPct' or (field == 'gain' and label == 'Return (%)'),
-                              neutral_when='valuationQualified',
                               secondary='valuationLabel' if field == 'name' else '',
                               secondary_help='valuationDetail' if field == 'name' else '',
                               secondary_compact='valuationCompact' if field == 'name' else '',
@@ -197,7 +195,7 @@ def _render_table(rows, columns, *, context, revision, on_open, interactive=True
         updated_rows = rows
         if current is not None:
             dynamic = {row['id']: row for row in position_rows(current)}
-            fields = ('valuationLabel', 'valuationDetail', 'valuationQualified', 'valuationCompact', 'note')
+            fields = ('valuationLabel', 'valuationDetail', 'valuationCompact', 'note')
             updated_rows = [dict(row, **{field: dynamic[row['id']][field] for field in fields})
                             if row['id'] in dynamic else row for row in rows]
         render_list(updated_rows, column_specs, key=f'position_list_{context}', context=context, title=tr('Positions'),

@@ -157,11 +157,9 @@ def allocation_total(label: str, value: float) -> None:
     st.html(f'<div class="allocation-total"><span>{escape(label)}</span><span>{money(value)} · 100%</span></div>')
 
 
-def performance_metric(label: str, value: str, amount, *, key: str, qualified=False, help=None) -> None:
+def performance_metric(label: str, value: str, amount, *, key: str, help=None) -> None:
     """Keep signed performance readable even without colour or a known cost."""
     tone = 'positive' if amount is not None and amount > 0 else 'negative' if amount is not None and amount < 0 else 'neutral'
-    if qualified:
-        tone = 'neutral'
     with st.container(key=f'gain_{tone}_{key}'):
         st.metric(label, value, help=help)
 
@@ -193,7 +191,7 @@ def value_metric(value, performance, *, missing=0, percent=False, key, on_toggle
         current_freshness = summarize_freshness(rows) if rows is not None else freshness
         with st.container(key=key):
             st.metric(label or tr('Priced value' if missing else 'Current value'), money(value),
-                      delta=gain_text, delta_color=('inverse' if percent and gain < 0 else 'normal') if gain and not (current_freshness and current_freshness[2]) else 'off', delta_arrow='off',
+                      delta=gain_text, delta_color=('inverse' if percent and gain < 0 else 'normal') if gain else 'off', delta_arrow='off',
                       help=(known_help if known is not None else
                            (tr('Assets minus debt. Gain includes holdings performance and net futures P&L. ') if strategy_gain else
                             tr('Current holdings value and gain on recorded costs. ')) +

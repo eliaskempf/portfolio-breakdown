@@ -10,7 +10,7 @@ from portfolio_app.ledger import account_journal as ledger
 from portfolio_app.workspace.atomic_file import staged_text
 from portfolio_app.derivatives.derivative_market import _known_product
 from portfolio_app.derivatives.derivative_types import PriceObservation
-from portfolio_app.derivatives.eurex_quotes import fetch_quote
+from portfolio_app.derivatives.eurex_quotes import NoVerifiedTrade, fetch_quote
 from portfolio_app.derivatives.futures_clock import EXCHANGE_ZONE, business_date, instant, utc_now
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.locking import write_lock
@@ -162,6 +162,9 @@ class QuoteCollector:
                     quote, error = None, ''
                     try:
                         quote = self.fetch(contract)
+                    except NoVerifiedTrade:
+                        # Keep the last observation and resume the normal polling cadence.
+                        pass
                     except (DataError, OSError, ValueError) as exc:
                         error = str(exc)
                     record_result(directory, contract, quote, error, attempted_at=attempted, now=self.now())

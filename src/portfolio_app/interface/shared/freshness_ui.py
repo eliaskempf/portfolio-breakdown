@@ -16,23 +16,18 @@ def render_freshness(rows, render):
     result()
 
 
-def render_comparison_freshness(rows, members, categories, *, chart_key):
-    """Qualify existing bars without sending a new Plotly spec (which remounts it)."""
+def render_comparison_freshness(rows, members, categories):
+    """Show dated valuations below the chart without changing its gain colors."""
     from portfolio_app.derivatives.futures_valuation import summarize_freshness
     def render(current):
-        rules, labels, details = [], [], []
-        for index, category in enumerate(categories, 1):
+        details = []
+        for category in categories:
             label, detail, qualified = summarize_freshness(
                 current.loc[current.position_id.isin(members.get(category, ()))])
             if qualified:
-                # One horizontal bar trace in the same order as `categories`.
-                rules.append(f'.st-key-{chart_key} .barlayer .trace.bars .point:nth-child({index}) path'
-                             + '{fill:#808890!important;}')
-                labels.append(f'{category}: {label}')
-                details.append(detail)
-        st.html('<style>' + ''.join(rules) + '</style>')
-        if labels:
-            count = len(labels)
+                details.append(f'{category}: {label}\n{detail}')
+        if details:
+            count = len(details)
             st.caption(f'{count} category result' + ('s' if count != 1 else '') + ' with dated futures valuations',
-                       help='\n\n'.join(f'{label}\n{detail}' for label, detail in zip(labels, details)))
+                       help='\n\n'.join(details))
     render_freshness(rows, render)

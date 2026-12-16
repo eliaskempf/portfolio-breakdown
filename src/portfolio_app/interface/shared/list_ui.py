@@ -31,7 +31,6 @@ class ListColumn:
     secondary: str = ''
     width: int | None = None
     color_signed: bool = True
-    neutral_when: str = ''
     secondary_help: str = ''
     secondary_compact: str = ''
     share_bar: str = ''
@@ -268,7 +267,7 @@ export default function({parentElement:root,data,setTriggerValue,setStateValue})
         if(column.tooltip)td.title=String(row[column.tooltip]||'');
         if(column.signed || column.directional){
           td.title=String(row.note||column.help||'');
-          const colored=column.color_signed!==false && !(column.neutral_when && row[column.neutral_when]);
+          const colored=column.color_signed!==false;
           if(row[field]>0 && colored)td.classList.add('positive');
           else if(row[field]<0 && colored)td.classList.add('negative');
           if(column.directional && row[field]!=null){
@@ -366,7 +365,7 @@ export default function({parentElement:root,data,setTriggerValue,setStateValue})
     if(more){const note=element('p',message(captions.more,{count:more}));note.className='preview-more';panel.appendChild(note);}
     td.appendChild(panel);outer.appendChild(td);return outer;
   };
-  const freshnessKeys=new Set(['valuationLabel','valuationDetail','valuationQualified','valuationCompact','note']);
+  const freshnessKeys=new Set(['valuationLabel','valuationDetail','valuationCompact','note']);
   // Exposure supplies a content revision covering its rows and source facts.
   // Other lists can patch quote ages without replacing the mounted rows.
   const structure=data.previewColumn
@@ -385,10 +384,6 @@ export default function({parentElement:root,data,setTriggerValue,setStateValue})
         columns.forEach((column,index)=>{
           const td=tr.children[index];
           if(column.signed || column.directional){
-            const colored=column.color_signed!==false && !(column.neutral_when && row[column.neutral_when]);
-            for(const [tone,enabled] of [['positive',colored&&row[column.key]>0],['negative',colored&&row[column.key]<0]]){
-              if(td.classList.contains(tone)!==enabled)td.classList.toggle(tone,enabled);
-            }
             const title=String(row.note||column.help||'');if(td.title!==title)td.title=title;
           }
           if(column.secondary){

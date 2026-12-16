@@ -288,7 +288,10 @@ any of those wealth totals.
 While the normal app is open, held curated contracts refresh from the free,
 15-minute-delayed quote service behind Eurex's public product pages. Refreshes
 run every five minutes during the weekday trading window and hourly outside it.
-Failures back off for 5, 15 and then 60 minutes. **Refresh prices** retries now.
+If the feed responds without a verified trade, the app keeps the previous price
+and its timestamp and checks again on the same schedule. Connection failures
+and invalid responses trigger retries after 5, 15 and then 60 minutes.
+**Refresh prices** retries now.
 Collection does not run while the app is closed.
 
 A timestamped exact-contract trade changes unsettled P&L, investment capital
@@ -315,7 +318,7 @@ the value/P&L help. Settlement and market-closed details use a small **ⓘ** bes
 the position name; click it or use the keyboard to see the date and market status.
 Technical source details remain in the position view. Other affected
 values retain **Stale**, **Manual**, **Recorded**, **Revised**, or **No price** labels. Conflicting prices at the
-same quote time retain the first observation with neutral styling until a newer
+same quote time retain the first observation and show **Revised** until a newer
 quote or manual mark resolves valuation. Quotes become stale after 30 minutes
 of scheduled trading time: closed overnight hours, weekends and published exchange
 holidays do not age a recent closing quote. While the market is closed, the latest
@@ -324,21 +327,22 @@ details instead of a stale warning, even if the last trade preceded the close by
 more than 30 minutes. Its timestamp remains available; it is not presented as an
 official closing price. Quotes from an earlier session, conflicting prices and
 failed refreshes retain their qualifications. The trading-age rule resumes at reopening.
-The latest session's official settlement also retains normal gain coloring while
-the market is closed; it is qualified again when trading reopens. Manual marks
-and execution-price fallbacks remain qualified.
+The latest session's official settlement shows **Market closed** in its details
+until trading reopens. Manual marks and execution-price fallbacks keep their labels.
 
 The exemption uses the curated Eurex product schedules and published 2026–2030
 common holidays (FTSE 100-specific closures are verified for 2026 only). Currency
 payment holidays are not exchange closures. Unknown schedules and expiry days
 fall back to the strict wall-clock rule. See the
 [Eurex calendar](https://www.eurex.com/ex-en/trade/trading-calendar/holiday-regulations).
-Date-only marks and recorded prices always disclose their business date. Stale/fallback-dependent P&L retains its value and sign with neutral styling.
-Portfolio and category summaries indicate affected futures; closed contract legs
+Date-only marks and recorded prices always disclose their business date.
+Gains stay green and losses stay red even when a futures price is dated.
+Check the valuation label for price freshness. Portfolio and category summaries
+indicate affected futures. Closed contract legs
 do not make an open investment stale. Expand a row's freshness label, or open its
 help, for source time, retrieval time, declared delay and any refresh failure.
 Downloading the same observation again never makes its price time newer.
-Freshness labels and gain coloring update in place as time passes. Background
+Freshness labels update in place as time passes. Background
 checks leave the selected view and open position dialog intact. New prices and
 settlements update portfolio amounts after the dialog closes; its displayed
 observation continues to age while it is open. Source failures and recovery

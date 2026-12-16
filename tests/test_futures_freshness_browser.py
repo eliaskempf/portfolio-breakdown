@@ -18,6 +18,7 @@ from portfolio_app.derivatives.futures_clock import business_date
 from portfolio_app.derivatives.futures_quotes import record_result
 from portfolio_app.derivatives.settlement_archive import SettlementArchive
 from test_futures_investments import grouped
+from test_ux_browser import assert_gain_color
 from browser_support import StreamlitReruns, settle
 
 NOW = datetime(2026, 1, 7, 12, tzinfo=timezone.utc)
@@ -153,7 +154,7 @@ def test_stale_fresh_failure_settlement_and_popup_navigation(futures_page):
     row=page.locator('tr[data-position-id="investment:synthetic"]')
     row.wait_for();settle(page)
     playwright.expect(row.locator('summary')).to_contain_text('Stale')
-    assert row.locator('td.positive,td.negative').count()==0
+    playwright.expect(row.locator('td.positive')).to_have_count(2)
     row.locator('summary').focus();page.keyboard.press('Enter')
     playwright.expect(row.locator('details')).to_have_attribute('open','')
     playwright.expect(row).to_contain_text('Invented temporary outage')
@@ -165,7 +166,8 @@ def test_stale_fresh_failure_settlement_and_popup_navigation(futures_page):
     dialog=page.get_by_role('dialog');dialog.wait_for();settle(page)
     playwright.expect(dialog.locator('.js-plotly-plot')).to_have_count(1)
     playwright.expect(dialog.get_by_text('Net P&L',exact=True)).to_be_visible()
-    assert dialog.locator('[class*="st-key-gain_positive_"]').count()==0
+    playwright.expect(dialog.locator('[class*="st-key-gain_positive_"]')).to_have_count(1)
+    playwright.expect(dialog.get_by_text('Stale · 2d', exact=True)).to_be_visible()
     for view in ['Settlements','Contract history','Chart']:
         dialog.get_by_text(view,exact=True).first.click();settle(page)
         if view == 'Settlements':
@@ -176,14 +178,13 @@ def test_stale_fresh_failure_settlement_and_popup_navigation(futures_page):
             playwright.expect(dialog.locator('.js-plotly-plot')).to_have_count(1)
     dialog.get_by_role('button',name='Close',exact=True).filter(has_text='Close').click();settle(page)
     playwright.expect(dialog).to_have_count(0)
-    # This synthetic workspace without a quote still displays a dated
-    # execution fallback, never an unqualified positive current valuation.
+    # The execution fallback still shows the recorded fee as a loss.
     saved_quotes = root/'invented-saved-quotes.json'
     (root/'futures-quotes.json').rename(saved_quotes)
     page.reruns.click_full_rerun(page,page.get_by_role('button',name='Refresh prices'))
     row=page.locator('tr[data-position-id="investment:synthetic"]')
     playwright.expect(row.locator('summary')).to_contain_text('Recorded')
-    assert row.locator('td.positive,td.negative').count()==0
+    playwright.expect(row.locator('td.negative')).to_have_count(1)
     saved_quotes.rename(root/'futures-quotes.json')
     now=NOW;stamp=now-timedelta(minutes=15)
     fresh=PriceObservation(contract.id,business_date(stamp).isoformat(),990,kind='mark',
@@ -250,4 +251,19 @@ def test_closed_market_latest_session_has_compact_accessible_details(futures_pag
     page.reruns.click(page, page.get_by_role('tab', name='Positions', exact=True))
     row = page.locator('tr[data-position-id="investment:synthetic"]')
     playwright.expect(row.get_by_label('Valuation details', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_previous_settlement_keeps_gain_color_and_exposes_business_date(futures_page):
+    page, root, _, contract = futures_page
+    SettlementArchive(root).record(contract, PriceObservation(
+        contract.id, '2026-01-06', 1010, source='Invented settlement'))
+    page.reruns.click_full_rerun(page, page.get_by_role('button', name='Refresh prices'))
+    value = page.locator('.st-key-overview_value')
+    playwright.expect(value).to_contain_text('1 dated futures valuation')
+    assert_gain_color(value.get_by_test_id('stMetricDelta'), positive=True)
+    row = page.locator('tr[data-position-id="investment:synthetic"]')
+    playwright.expect(row.locator('td.positive')).to_have_count(2)
+    info = row.get_by_label('Valuation details', exact=True)
+    playwright.expect(info).to_have_attribute('title', 'Settlement · 06 Jan · Not current')
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)

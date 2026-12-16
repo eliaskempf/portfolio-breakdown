@@ -92,7 +92,7 @@ def test_freshness_boundary_updates_locally_and_new_price_waits_for_dialog_close
     row.evaluate('el => window.retainedRow=el')
     set_clock(root, now+timedelta(minutes=2))
     playwright.expect(row.locator('summary')).to_contain_text('Stale', timeout=10000)
-    playwright.expect(row.locator('td.negative')).to_have_count(0)
+    playwright.expect(row.locator('td.negative')).to_have_count(1)
     assert renders(root) == count
     assert page.evaluate('window.retainedRow.isConnected')
     row.locator('td').first.click()
@@ -139,7 +139,7 @@ def test_session_transitions_and_unsaved_editor_survive_ticks(futures_page):
     playwright.expect(row.locator('summary')).to_have_count(0, timeout=10000)
     set_clock(root, datetime.fromisoformat('2026-01-12T00:26:00+00:00'))
     playwright.expect(row.locator('summary')).to_contain_text('Stale', timeout=10000)
-    playwright.expect(row.locator('td.negative')).to_have_count(0)
+    playwright.expect(row.locator('td.negative')).to_have_count(2)
     assert renders(root) == count
     row.locator('td').first.click(); settle(page)
     dialog = page.get_by_role('dialog')
@@ -167,11 +167,14 @@ def test_overview_metrics_and_category_qualification_update_without_replacing_ch
     page.reruns.click(page, page.get_by_role('button', name='Refresh prices'))
     playwright.expect(page.get_by_role('tab', name='Overview', exact=True)).to_have_attribute('aria-selected', 'true')
     value = page.locator('.st-key-overview_value')
+    delta = value.get_by_test_id('stMetricDelta')
+    original_color = delta.evaluate('el => getComputedStyle(el).color')
     chart = page.locator('.js-plotly-plot').first
     chart.evaluate('el => window.allocationChart=el')
     count = renders(root)
     set_clock(root, NOW+timedelta(minutes=2))
     playwright.expect(value).to_contain_text('1 dated futures valuation', timeout=10000)
+    playwright.expect(delta).to_have_css('color', original_color)
     assert renders(root) == count
     assert page.evaluate('window.allocationChart.isConnected')
     page.get_by_role('radio', name='Performance', exact=True).click(); settle(page)
@@ -180,10 +183,15 @@ def test_overview_metrics_and_category_qualification_update_without_replacing_ch
     chart.evaluate('el => window.comparisonChart=el')
     values = chart.evaluate('el => JSON.stringify(el.data[0].x)')
     count = renders(root)
+    warning = page.get_by_text('1 category result with dated futures valuations', exact=True)
+    bar = chart.locator('.barlayer .point path').first
+    playwright.expect(warning).to_be_visible()
     set_clock(root, NOW)
-    page.wait_for_function("getComputedStyle(window.comparisonChart.querySelector('.barlayer .point path')).fill !== 'rgb(128, 136, 144)'")
+    playwright.expect(warning).to_have_count(0, timeout=10000)
+    fill = bar.evaluate('el => getComputedStyle(el).fill')
     set_clock(root, NOW+timedelta(minutes=2))
-    page.wait_for_function("getComputedStyle(window.comparisonChart.querySelector('.barlayer .point path')).fill === 'rgb(128, 136, 144)'")
+    playwright.expect(warning).to_be_visible(timeout=10000)
+    playwright.expect(bar).to_have_css('fill', fill)
     assert renders(root) == count
     assert page.evaluate('window.comparisonChart.isConnected')
     assert chart.evaluate('el => JSON.stringify(el.data[0].x)') == values

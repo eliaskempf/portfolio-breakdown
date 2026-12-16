@@ -11,8 +11,9 @@ from portfolio_app.portfolio.actual_portfolio import journal_positions
 from portfolio_app.derivatives.automatic_settlements import apply_archived_settlements
 from portfolio_app.derivatives.derivative_market import make_contract
 from portfolio_app.derivatives.derivative_types import PriceObservation
+from portfolio_app.derivatives.eurex_quotes import NoVerifiedTrade
 from portfolio_app.derivatives.futures_clock import business_date
-from portfolio_app.derivatives.futures_quotes import QuoteCollector, latest_quotes, read_quotes, record_result
+from portfolio_app.derivatives.futures_quotes import QuoteCollector, latest_quotes, quote_due, read_quotes, record_result
 from portfolio_app.derivatives.futures_valuation import select_valuations, freshness
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.derivatives.settlement_archive import SettlementArchive
@@ -146,6 +147,42 @@ def test_quote_worker_single_flight_backoff_and_manual_records_untouched(tmp_pat
     assert latest_quotes(read_quotes(tmp_path))[contract.id].price == 990
     assert manual_file.read_bytes() == original and ledger.load_journal(tmp_path)[0] == journal
     assert len(calls) == 1
+
+
+def test_empty_polls_keep_normal_schedule_and_do_not_replace_or_freshen_a_trade(tmp_path):
+    _, journal, contract = setup(tmp_path)
+    saved = quote(contract)
+    now = NOW
+    record_result(tmp_path, contract, saved, '', attempted_at=now, now=now)
+
+    def fetch(_):
+        raise outcome
+
+    worker = QuoteCollector(fetch=fetch, now=lambda: now)
+    outage = DataError('Invented outage')
+    empty = NoVerifiedTrade('No trade')
+    now += timedelta(minutes=5)
+    for outcome, failures, minutes in [
+        (outage, 1, 5), (outage, 2, 15), (outage, 3, 60),
+        (empty, 0, 5), (empty, 0, 5), (empty, 0, 5), (outage, 1, 5),
+    ]:
+        worker._run(tmp_path, force=False)
+        assert not worker.error(tmp_path)
+        raw = read_quotes(tmp_path)
+        item = raw['contracts'][contract.id]
+        assert item['failures'] == failures
+        assert item['error'] == (str(outcome) if failures else '')
+        assert latest_quotes(raw)[contract.id] == saved
+        now += timedelta(minutes=minutes)
+        assert item['next_attempt_at'] == now.isoformat()
+        assert not quote_due(item, now - timedelta(seconds=1))
+        assert quote_due(item, now)
+    outcome = empty
+    now = NOW.replace(hour=22)
+    worker._run(tmp_path, force=False)
+    item = read_quotes(tmp_path)['contracts'][contract.id]
+    assert item['next_attempt_at'] == (now + timedelta(hours=1)).isoformat()
+    assert ledger.load_journal(tmp_path)[0] == journal
 
 
 def test_valuation_reads_archive_once_and_honors_reviewed_prices(tmp_path, monkeypatch):

@@ -219,7 +219,7 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                 st.plotly_chart(chart_hover(figure), width='stretch', config=chart_config(fullscreen=True), key='category_performance_chart')
                 from portfolio_app.interface.shared.freshness_ui import render_comparison_freshness
                 render_comparison_freshness(valued, table.attrs.get('valuation_members', {}),
-                    available.Category.tolist(), chart_key='category_performance_chart')
+                    available.Category.tolist())
             elif chart_percent and table['Gain'].notna().any():
                 st.caption(tr('TWR unavailable') if history is not None else tr('Return unavailable'), help=tr('Choose Gain to see supported monetary results.'))
             elif performance.cash_only:

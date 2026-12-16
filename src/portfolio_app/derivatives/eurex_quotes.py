@@ -21,6 +21,10 @@ from portfolio_app.portfolio.holdings import DataError
 HOST = 'eurex-api.factsetdigitalsolutions.com'
 
 
+class NoVerifiedTrade(DataError):
+    """The response matches this contract but does not confirm a trade."""
+
+
 class WebsiteSession:
     """Bounded, non-streaming reads using the public widget's own protocol."""
     def __init__(self, token):
@@ -119,17 +123,19 @@ def parse_quote(contract, notation, metadata, raw, *, now=None):
         stamp = instant(raw['latest']['time'])
         if stamp > now + timedelta(seconds=5):
             raise ValueError('Quote time is in the future')
-        # The feed can call a settlement a last price (even numberTrades=1).
-        # A positive actual trade volume distinguishes the observed trade path.
-        if not raw['latest'].get('tradingVolume') or raw['latest']['tradingVolume'] <= 0:
-            raise ValueError('No timestamped trade; retain dated settlement/manual valuation')
-        if not raw['accumulated'].get('tradingVolume') or raw['accumulated']['tradingVolume'] <= 0:
-            raise ValueError('No verified trading activity')
-        return PriceObservation(contract.id, business_date(stamp).isoformat(), raw['latest']['price'],
+        observation = PriceObservation(contract.id, business_date(stamp).isoformat(), raw['latest']['price'],
             kind='mark', source=product.source, observed_at=now.isoformat(),
             quote_at=stamp.isoformat(), delay_minutes=15)
-    except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
+        volumes = (raw['latest'].get('tradingVolume'), raw['accumulated'].get('tradingVolume'))
+        if any(v is not None and (type(v) not in (int, float) or not 0 <= v < float('inf')) for v in volumes):
+            raise ValueError('Invalid trading volume')
+    except (KeyError, TypeError, ValueError, AttributeError, ArithmeticError) as exc:
         raise DataError(f'Cannot verify exact-contract trade: {exc}') from exc
+    # A settlement can appear as the last price even with numberTrades=1.
+    # Only an otherwise valid response can count as a successful empty poll.
+    if not all(volumes):
+        raise NoVerifiedTrade('No verified trade volume for this contract.')
+    return observation
 
 
 def fetch_quote(contract, *, fetch=download, session=WebsiteSession, now=None):
