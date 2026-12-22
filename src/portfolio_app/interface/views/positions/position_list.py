@@ -36,12 +36,25 @@ def position_rows(holdings, allocation=None, *, percent=False):
             ticker=getattr(row, 'ticker', ''), isin=getattr(row, 'isin', ''),
             account=getattr(row, 'account', ''), portfolio=getattr(row, 'portfolio', ''),
             bucket=buckets.get(getattr(row, 'bucket_id', ''), unassigned),
-            quantity=getattr(row, 'contracts', row.shares) if getattr(row, 'instrument_type', '') == 'future' else row.shares,
+            quantity=number(getattr(row, 'contracts', row.shares)) if getattr(row, 'instrument_type', '') == 'future' else row.shares,
             value=value, allocation=100 * value / total if complete and total > 0 and value is not None else None,
             gain=gain, gainReporting=gain_reporting, returnPct=return_pct,
             exposure=number(getattr(row, 'signed_notional_reporting', None)), note=getattr(row, 'performance_note', ''),
             valuationLabel=getattr(row, 'valuation_label', '') if isinstance(getattr(row, 'valuation_label', ''), str) else '',
             valuationDetail=getattr(row, 'valuation_detail', '') if isinstance(getattr(row, 'valuation_detail', ''), str) else ''))
+        products = holdings.attrs.get('strategy_products', {}).get(row.position_id, ())
+        if products:
+            rows[-1]['openOnSelect'] = True
+            rows[-1]['products'] = [dict(
+                id=item['position_id'], name=item['name'], fullName=item['name'], account=row.account,
+                bucket=buckets.get(item['bucket_id'], unassigned), portfolio=row.name,
+                quantity=item['contracts'], value=None, allocation=None, returnPct=None,
+                exposure=number(item['signed_notional_reporting']),
+                gain=None if percent else number(item['unrealized_gain_reporting']),
+                gainReporting=number(item['unrealized_gain_reporting']),
+                valuationLabel=tr('Shared capital'), valuationDetail=item['valuation_detail'],
+                title=row.name, note=tr('Recorded product P&L across all maturities.'),
+                editLabel=format_message('Edit {name}', name=item['name'])) for item in products]
         compact = getattr(row, 'valuation_status', '') in {'settlement', 'market_closed'}
         rows[-1]['valuationCompact'] = compact
         if compact:
@@ -145,6 +158,12 @@ def render_overview_positions(valued, config, *, context, scope, open_position=N
 
 
 def _render_table(rows, columns, *, context, revision, on_open, interactive=True, editable=True, details_column=None, freshness_rows=None):
+    products = {row['id']: row.pop('products') for row in rows if 'products' in row}
+    if products and any(field in ('gain', 'gainReporting') for field, _ in columns):
+        columns = [*columns, ('exposure', 'Exposure')]
+        revision = sha256(repr((revision, products)).encode()).hexdigest()
+    else:
+        products = None
     qualified = ambiguous_position_labels((row['id'], row['name'], row['fullName'], row['account']) for row in rows)
     for row in rows:
         if row['id'] in qualified:
@@ -199,7 +218,7 @@ def _render_table(rows, columns, *, context, revision, on_open, interactive=True
             updated_rows = [dict(row, **{field: dynamic[row['id']][field] for field in fields})
                             if row['id'] in dynamic else row for row in rows]
         render_list(updated_rows, column_specs, key=f'position_list_{context}', context=context, title=tr('Positions'),
-                    revision=revision, on_open=open_row if interactive else None, editable=editable, select_row=True,
+                    revision=revision, children=products, on_open=open_row if interactive else None, editable=editable, select_row=True,
                     search_label=tr('Filter positions'), search_hint=tr('Find by name, ticker, ISIN, account or category…'),
                     search_fields=['name', 'fullName', 'ticker', 'isin', 'account', 'portfolio', 'bucket'],
                     default_sort='value' if any(field == 'value' for field, _ in columns) else 'allocation', details_column=details_column)

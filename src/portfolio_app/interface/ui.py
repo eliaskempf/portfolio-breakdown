@@ -365,10 +365,10 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         if actual_active and (bank_position := bank_detail_position(journal, position_id)):
             request_position(bank_position, editing=editing)
             return
-        if actual_active and position_id in {p.id for p in journal.positions} | {investment.id for investment in journal.investments}:
+        if actual_active and position_id in journal.future_ids:
             request_position(position_id, editing=editing)
             return
-        if actual_active and (position_id in {p.id for p in journal.positions} | {investment.id for investment in journal.investments} | {link.position_id for link in journal.cash_links} or str(position_id).startswith('account-')):
+        if actual_active and (position_id in {link.position_id for link in journal.cash_links} or str(position_id).startswith('account-')):
             st.session_state.update(main_tabs='Futures', accounts_return_tab='Overview', accounts_requested_position=position_id)
             return
         if read_snapshot(data_dir / 'holdings.csv').revision != snapshot.revision:

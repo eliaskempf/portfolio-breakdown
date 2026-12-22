@@ -78,8 +78,17 @@ def _edit_investment(directory, journal, revision, investment, key, *, show_togg
     edit_key = key + 'edit_' + investment.id + '_'
     if show_toggle and not st.toggle(tr('Edit investment allocation'), key=edit_key+'open'):
         return
+    shared = any(investment.id in s.members for s in journal.active_strategies)
     name = st.text_input(tr('Investment name'), value=investment.name, key=edit_key+'name')
     from datetime import date
+    if shared:
+        if not name.strip():
+            st.info(tr('Enter an investment name.'))
+            return
+        _save_review(directory, journal, revision, replace(journal, investments=tuple(
+            replace(i, name=name.strip()) if i.id == investment.id else i for i in journal.investments
+        )), edit_key, review_label='Review investment changes', save_label='Save investment changes')
+        return
     allocation_date = st.date_input(tr('Allocation effective date'), max_value=date.today(), key=edit_key+'date')
     capital = _money_input(f'Allocated principal ({investment.currency})', edit_key+'capital', str(investment.allocated_capital))
     st.caption(tr('Enter total contributed principal, excluding investment gains or losses. Changing this attribution moves capital between the investment and unallocated account cash; it does not post a deposit or withdrawal. Initial capital remains fixed.'))
@@ -132,7 +141,7 @@ def _create_investment(directory, journal, revision, key):
         st.info(str(exc))
 
 
-def render_investments(directory, journal, revision, valued, *, key):
+def render_investments(directory, journal, revision, valued, *, key, allocation=None, state=None):
     """Show attributed capital and lifetime recorded performance, then exact history."""
     from portfolio_app.interface.shared.currency_display import reporting_currency
     from portfolio_app.derivatives.futures_investments import investment_positions
@@ -145,8 +154,20 @@ def render_investments(directory, journal, revision, valued, *, key):
                 st.session_state[key+'transaction_position'] = position
             st.session_state[key+'previous_investment'] = identity
         investment = next(item for item in journal.investments if item.id == identity)
-        if valued is not None:
-            projected = investment_positions(valued, journal)
+        from portfolio_app.interface.views.derivatives.strategy_ui import (
+            compare_products, create_strategy, edit_strategy, strategy_summary,
+        )
+        pool = next((s for s in journal.active_strategies if identity in s.members), None)
+        if pool:
+            pool_key = key + pool.id + '_'
+            st.subheader(pool.name)
+            if valued is not None:
+                strategy_summary(investment_positions(valued, journal, state=state), pool, pool_key)
+                compare_products(directory, journal, revision, pool, pool_key)
+            if st.toggle(tr('Edit strategy'), key=pool_key+'edit'):
+                edit_strategy(directory, journal, revision, pool, allocation, pool_key+str(revision))
+        elif valued is not None:
+            projected = investment_positions(valued, journal, state=state)
             rows = projected.loc[projected.position_id.eq(identity)]
             if not rows.empty:
                 row = rows.iloc[0]
@@ -163,5 +184,12 @@ def render_investments(directory, journal, revision, valued, *, key):
                 if reporting != investment.currency:
                     st.caption(tr('Native capital and recorded P&L are translated at current FX. Historical funding FX performance is not reconstructed.'))
         _investment_history(journal, investment)
-        _edit_investment(directory, journal, revision, investment, key)
+        if not pool:
+            _edit_investment(directory, journal, revision, investment, key)
+            create_strategy(directory, journal, revision, investment, allocation, key)
+        previous = {s.id: s for s in journal.strategies if s.end and identity in s.members}
+        if previous and st.toggle(tr('Previous strategies'), key=key+'previous_strategies'):
+            selected = st.selectbox(tr('Strategy'), list(previous), key=key+'previous_pool',
+                                    format_func=lambda i: f'{previous[i].name} · {previous[i].start} – {previous[i].end}')
+            compare_products(directory, journal, revision, previous[selected], key+selected+'_archive_')
     _create_investment(directory, journal, revision, key)

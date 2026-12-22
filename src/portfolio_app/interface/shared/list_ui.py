@@ -412,7 +412,8 @@ export default function({parentElement:root,data,setTriggerValue,setStateValue})
       return;
     }
     const query=state.query.trim().toLocaleLowerCase();
-    let rows=data.rows.filter(row=>(!data.searchLabel||data.searchFields.some(field=>String(row[field]??'').toLocaleLowerCase().includes(query))));
+    const matches=row=>data.searchFields.some(field=>String(row[field]??'').toLocaleLowerCase().includes(query));
+    let rows=data.rows.filter(row=>!data.searchLabel || matches(row) || (row.openOnSelect && groupRows(row).some(matches)));
     const {key,direction}=state;
     const compare=(a,b)=>{
       if(a[key]==null)return b[key]==null?0:1;if(b[key]==null)return -1;
@@ -472,7 +473,7 @@ export default function({parentElement:root,data,setTriggerValue,setStateValue})
       const tr=document.createElement('tr');tr.tabIndex=(data.interactive && !data.openLabel && !data.previewColumn && !data.rowActions)||group?0:-1;tr.dataset.positionId=row.id;
       tr.dataset.group=String(group);
       const act=()=>{
-        if(group)toggleGroup(row);
+        if(group && !row.openOnSelect)toggleGroup(row);
         else if(data.previewColumn)preview(row);
         else if(!data.rowActions)open(row);
       };

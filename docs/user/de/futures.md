@@ -26,6 +26,16 @@ Das anfangs zugewiesene Kapital ordnet bereits vorhandenes Kontoguthaben der Fut
 
 Öffnen Sie die Kontoansicht für Buchungen und ausstehende Zahlungen in ihrer jeweiligen Währung. Eine Abrechnung kann einen zuvor offenen Gewinn in Guthaben überführen, ohne denselben Gewinn ein zweites Mal zu erzeugen. Beachten Sie im Portfolio die Grenze zwischen Geldbewegungen innerhalb des erfassten Bereichs und Zahlungen von außen.
 
+## Gemeinsames Kapital für mehrere Produkte
+
+Wählen Sie unter **Futures** eine Anlage und **Anlagen zusammenfassen**. Sie können weitere Anlagen desselben Kontos mit derselben Abrechnungswährung auswählen. Legen Sie den Strategienamen, den Starttag und gegebenenfalls die Kapitalkategorie fest. Prüfen Sie die Beträge und speichern Sie die Strategie. Wenn das Geld für ein neues Produkt bereits einer anderen Anlage zugeordnet ist, erfassen Sie das neue Produkt vor der Zusammenfassung mit einem Anfangskapital von null.
+
+In der Positionsliste steht das Kapital einmal bei der Strategie. Der Pfeil zeigt einzelne Produkte und deren Ergebnisse. Im Marktexposure behalten die Produkte ihre Kategorien. Über **Strategie bearbeiten** können Sie vorhandenes Guthaben zuordnen oder freigeben. Tatsächliche Ein- und Auszahlungen erfassen Sie getrennt. Über **Positionen trennen** verteilen Sie das verbleibende Kapital auf die Produkte. Dafür muss das zugeordnete Kapital mindestens null betragen. Frühere Vergleiche bleiben unter **Frühere Strategien** verfügbar.
+
+**Renditen vergleichen** verwendet die Schlusswerte vom Strategiestart bis zum gewählten Stichtag in Abrechnungswährung. Der Gesamtgewinn der Produkte kann auch Zeiträume vor dem Strategiestart umfassen. Die zeitgewichtete Rendite berücksichtigt spätere Zuflüsse am Tagesanfang und Abflüsse am Tagesende. Der annualisierte XIRR berücksichtigt deren Zeitpunkt und Höhe. Die Beiträge in Prozentpunkten ergeben zusammen die kumulierte Strategierendite.
+
+**GuV / Zielbetrag** vergleicht den Gewinn im Zeitraum mit dem mittleren täglichen Höchstbetrag der rechnerischen Sicherheit an aktiven Tagen. Maßgeblich sind der Bruttonominalwert zum Eröffnungswert und die Ausführungskurse neuer Einheiten. Ein Wechsel der Laufzeit ersetzt die alte Position. Der Vergleichssatz ändert keine Buchungen. Fehlende Kurse können einzelne Kennzahlen einschränken.
+
 ## Kurse, Abrechnungen und Sicherheiten
 
 Die gespeicherten täglichen Abrechnungskurse gehören zur konkreten Kontraktfälligkeit. In den Verlaufsdetails können Sie Beobachtungen vergleichen und fehlende Abrechnungstage abrufen. Eine spätere Fälligkeit oder der Kurs eines fortlaufenden Referenzkontrakts ersetzt keinen fehlenden Abrechnungskurs. Ein Geldsaldo darf nicht aus einer bloßen Kursschätzung rekonstruiert werden. Bei einer Korrektur bleiben frühere Beobachtungen nachvollziehbar.

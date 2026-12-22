@@ -112,6 +112,10 @@ def render_roll(directory, journal, revision, members, *, key):
 
 def render_investment_detail(directory, journal, revision, valued, identity, *, allocation=None, editing=False):
     """Rendered inside the same large Position details dialog as ordinary holdings."""
+    pool = next((s for s in journal.active_strategies if s.id == identity), None)
+    if pool:
+        from portfolio_app.interface.views.derivatives.strategy_ui import strategy_detail
+        return strategy_detail(directory, journal, revision, valued, pool, allocation, editing)
     state = ledger.replay(journal)
     investment = next((item for item in journal.investments if item.id == identity), None)
     if investment is None and identity in state.positions:
@@ -124,6 +128,7 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
         st.warning(tr('This futures position no longer exists.'))
         return
     identity = investment.id if investment else identity
+    shared = next((s for s in journal.active_strategies if identity in s.members), None)
     key = _key(directory)+'detail_'+identity+'_'
     balances = [state.positions[p] for p in members]
     account = next(a.name for a in journal.accounts if a.id == balances[0].spec.account_id)
@@ -168,7 +173,14 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
     row = None
     currency = reporting_currency()
     if valued is not None:
-        display = investment_positions(valued,journal) if investment else valued
+        display = investment_positions(valued, journal, state=state) if investment else valued
+        if shared:
+            products = display.attrs['strategy_products'][shared.id]
+            product = next(item for item in products if item['position_id'] == identity)
+            pnl, exposure = st.columns(2)
+            pnl.metric(tr('Net P&L'), format_money(product['unrealized_gain_reporting'], currency, signed=True))
+            exposure.metric(tr('Market exposure'), format_money(product['signed_notional_reporting'], currency))
+            st.caption(format_message('Shared capital · {name}', name=shared.name))
         matches = display.loc[display.position_id.eq(identity)]
         if not matches.empty:
             row = matches.iloc[0]

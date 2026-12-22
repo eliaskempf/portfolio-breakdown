@@ -32,6 +32,9 @@ def test_normal_entry_allocates_existing_cash_to_named_investment(tmp_path):
     assert investment.name == 'Invented index investment'
     assert investment.reference_capital == investment.allocated_capital == Decimal('20000')
     assert journal.positions[0].investment_id == investment.id
+    initial, = journal.capital_history
+    assert (initial.investment_id, initial.amount) == (investment.id, investment.allocated_capital)
+    assert initial.date == next(e.date for e in journal.events if e.kind == 'trade')
     assert replay(journal).cash[investment.account_id, 'EUR'] == Decimal('20000')
     app = launch_actual(tmp_path)
     activate(app, 'Futures')

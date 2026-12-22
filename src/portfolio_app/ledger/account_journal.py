@@ -25,6 +25,7 @@ from portfolio_app.derivatives.derivative_types import (
 )
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import save_document
+from portfolio_app.ledger.futures_strategy import FundingChange, FuturesStrategy, validate_strategies
 from portfolio_app.ledger.security_history import SecurityBook, CapitalAllocation, validate_books
 from portfolio_app.ingestion.transaction_csv import ImportReceipt
 
@@ -223,13 +224,23 @@ class Journal:
     # Source variants explicitly declined at review, with their comparison receipt.
     kept_imports: tuple[ImportReceipt, ...] = ()
 
+    strategies: tuple[FuturesStrategy, ...] = ()
+
+    @property
+    def active_strategies(self):
+        return tuple(s for s in self.strategies if not s.end)
+
+    @property
+    def future_ids(self):
+        return {p.id for p in (*self.positions, *self.investments, *self.active_strategies)}
+
     @property
     def has_broker_workspace(self):
         # Legacy accounts retain their existing financing and futures workflow.
         return any(not account.cash_type for account in self.accounts)
 
     def __post_init__(self):
-        if type(self.version) is not int or self.version not in (1, 2, 3, 4, 5, 6, 7):
+        if type(self.version) is not int or self.version not in (1, 2, 3, 4, 5, 6, 7, 8):
             raise DataError('Unsupported account journal version.')
         object.__setattr__(self, 'transaction_imports', tuple(self.transaction_imports))
         if self.transaction_imports and self.version < 3:
@@ -332,6 +343,11 @@ class Journal:
             if item.account_id not in accounts or item.contract_id not in contracts:
                 raise DataError('Position refers to an unknown account or contract.')
         investments = {item.id: item for item in self.investments}
+        object.__setattr__(self, 'strategies', tuple(self.strategies))
+        if self.strategies:
+            if self.version < 8:
+                raise DataError('Futures strategies require journal version 8.')
+            validate_strategies(self.strategies, investments, positions)
         if set(investments).intersection(positions):
             raise DataError('Investment and contract position IDs must be distinct.')
         for item in self.investments:
@@ -811,6 +827,8 @@ def journal_to_dict(journal):
         if not account['cash_type']:
             for field in ('cash_type', 'denomination', 'bucket_id', 'maturity'):
                 account.pop(field)
+    if journal.version < 8:
+        result.pop('strategies')
     if journal.version < 6:
         result.pop('kept_imports')
     for book in result['securities']:
@@ -867,6 +885,9 @@ def journal_from_dict(raw):
             receipts.append(ImportReceipt(**item))
         fields[name] = tuple(receipts)
     fields['capital_history'] = tuple(CapitalAllocation(**item) for item in fields.get('capital_history', ()))
+    fields['strategies'] = tuple(FuturesStrategy(**{
+        **item, 'funding': tuple(FundingChange(**entry) for entry in item.get('funding', ()))
+    }) for item in fields.get('strategies', ()))
     result = Journal(**fields)
     replay(result)
     return result

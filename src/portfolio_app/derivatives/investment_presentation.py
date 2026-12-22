@@ -23,6 +23,7 @@ def investment_exposure(result, displayed):
     # Legacy explicit debt may be part of the result without a corresponding holding.
     capital = pd.concat([capital, external], ignore_index=True)
     exposures = result.exposures.copy()
+    mapping = displayed.attrs.get('exposure_owners', mapping)
     exposures['source_position_id'] = exposures.source_position_id.map(lambda identity: mapping.get(identity, identity))
     # Keep constituent and contract rows separate: netting here would understate gross exposure.
     for identity in displayed.attrs.get('investment_members', {}):

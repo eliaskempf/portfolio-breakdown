@@ -58,9 +58,9 @@ def _consume_position_event(path, snapshot, journal=None):
         if journal is None:
             journal, _ = load_journal(path.parent)
         identity = event.get('id', '')
-        actual = identity in {p.id for p in journal.positions} | {investment.id for investment in journal.investments} | {link.position_id for link in journal.cash_links} or (journal.accounts and str(identity).startswith('account-'))
+        actual = identity in {link.position_id for link in journal.cash_links} or (journal.accounts and str(identity).startswith('account-'))
         current = event.get('context') == list_context(path) and event.get('revision') == snapshot.revision
-        future_position = identity in {p.id for p in journal.positions} | {investment.id for investment in journal.investments}
+        future_position = identity in journal.future_ids
         if current and event.get('history_target') == 'accounts' and not journal.accounts:
             st.session_state['positions_workflow_request'] = 'Accounts & futures'
             st.session_state['position_edit_dialog'] = False
@@ -376,7 +376,7 @@ def _render_position_dialog(path, snapshot, funds, *, demo, journal, values):
         return
 
     from portfolio_app.ledger.account_journal import load_journal
-    future_ids = {p.id for p in journal.positions} | {item.id for item in journal.investments}
+    future_ids = journal.future_ids
     selected_id = st.session_state.get('position_edit_selected')
     actual_future = selected_id in future_ids
     bank = bank_position_ids(journal).get(selected_id)

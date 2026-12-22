@@ -12816,3 +12816,156 @@ msgstr "Buchung {number} als Duplikat merken · {entry}"
 
 msgid "Cost unavailable · {reason}"
 msgstr "Anschaffungskosten nicht verfügbar · {reason}"
+
+msgid "**Products · recorded history**"
+msgstr "**Produkte · erfasster Verlauf**"
+
+msgid "A constant comparison rate for this period. It does not change funding."
+msgstr "Ein einheitlicher Vergleichssatz für diesen Zeitraum. Die Kapitalzuordnung bleibt unverändert."
+
+msgid "Active days"
+msgstr "Aktive Tage"
+
+msgid "Allocate principal back to the products. Trades and broker cash stay unchanged."
+msgstr "Das Kapital wieder den einzelnen Produkten zuordnen. Transaktionen und Kontostand bleiben unverändert."
+
+msgid "Allocated principal"
+msgstr "Zugeordnetes Kapital"
+
+msgid "Allocated principal · {amount}"
+msgstr "Zugeordnetes Kapital · {amount}"
+
+msgid "Annualized XIRR"
+msgstr "XIRR pro Jahr"
+
+msgid "Avg. target"
+msgstr "Ø Zielbetrag"
+
+msgid "Back to {name}"
+msgstr "Zurück zu {name}"
+
+msgid "Calculate performance"
+msgstr "Rendite berechnen"
+
+msgid "Capital category"
+msgstr "Kapitalkategorie"
+
+msgid "Cash posting"
+msgstr "Geldbuchung"
+
+msgid "Closing date"
+msgstr "Stichtag"
+
+msgid "Combine investments"
+msgstr "Anlagen zusammenfassen"
+
+msgid "Combine with"
+msgstr "Zusammenfassen mit"
+
+msgid "Compare at (% of notional)"
+msgstr "Vergleichssatz (% des Nominalwerts)"
+
+msgid "Compare performance"
+msgstr "Renditen vergleichen"
+
+msgid "Contracts"
+msgstr "Kontrakte"
+
+msgid "Contribution (pp)"
+msgstr "Beitrag (Pp.)"
+
+msgid "Contribution to cumulative strategy return, in percentage points."
+msgstr "Beitrag zur kumulierten Strategierendite in Prozentpunkten."
+
+msgid "Cumulative TWR"
+msgstr "Kumulierte TWR"
+
+msgid "Edit strategy"
+msgstr "Strategie bearbeiten"
+
+msgid "Effective date"
+msgstr "Wirksam ab"
+
+msgid "Enter an investment name."
+msgstr "Gib einen Namen für die Anlage ein."
+
+msgid "From close {start} · settlement currency"
+msgstr "Ab Schlusskurs vom {start} · Abrechnungswährung"
+
+msgid "Funding change ({currency})"
+msgstr "Kapitaländerung ({currency})"
+
+msgid "Includes recorded product gains before grouping. Funding changes are excluded."
+msgstr "Beinhaltet Produktgewinne vor der Zusammenfassung. Kapitaländerungen sind ausgeschlossen."
+
+msgid "Mean daily peak target on active days, using opening marks and execution prices for added units."
+msgstr "Mittlerer täglicher Höchstbetrag an aktiven Tagen. Für bestehende Einheiten gilt der Eröffnungswert, für neue der Ausführungspreis."
+
+msgid "Missing daily marks · average collateral unavailable"
+msgstr "Fehlende Tageskurse · durchschnittliche Sicherheit nicht verfügbar"
+
+msgid "None"
+msgstr "Keine"
+
+msgid "P&L / target (%)"
+msgstr "GuV / Zielbetrag (%)"
+
+msgid "Performance needs a closing date after the strategy start."
+msgstr "Für die Rendite ist ein Stichtag nach dem Strategiestart erforderlich."
+
+msgid "Period gain"
+msgstr "Gewinn im Zeitraum"
+
+msgid "Period profit or loss divided by average target collateral. This is a funding scenario."
+msgstr "Gewinn oder Verlust im Zeitraum geteilt durch die durchschnittliche Zielsicherheit. Dies ist ein Vergleichsszenario."
+
+msgid "Product comparison"
+msgstr "Produktvergleich"
+
+msgid "Products"
+msgstr "Produkte"
+
+msgid "Recorded product P&L"
+msgstr "Erfasste Produkt-GuV"
+
+msgid "Recorded product P&L across all maturities."
+msgstr "Erfasste Produkt-GuV über alle Laufzeiten."
+
+msgid "Review strategy"
+msgstr "Strategie prüfen"
+
+msgid "Save strategy"
+msgstr "Strategie speichern"
+
+msgid "Separate positions"
+msgstr "Positionen trennen"
+
+msgid "Share capital with other investments in this account and currency."
+msgstr "Kapital mit weiteren Anlagen auf diesem Konto in derselben Währung teilen."
+
+msgid "Shared capital"
+msgstr "Gemeinsames Kapital"
+
+msgid "Shared capital · {name}"
+msgstr "Gemeinsames Kapital · {name}"
+
+msgid "Strategy"
+msgstr "Strategie"
+
+msgid "Strategy name"
+msgstr "Strategiename"
+
+msgid "Strategy start"
+msgstr "Strategiestart"
+
+msgid "Strategy value"
+msgstr "Strategiewert"
+
+msgid "Use a positive amount to allocate existing cash or a negative amount to return it to the account."
+msgstr "Ein positiver Betrag ordnet vorhandenes Guthaben zu. Ein negativer Betrag gibt Guthaben an das Konto zurück."
+
+msgid "Use the closing date when the selected allocations first shared capital."
+msgstr "Wähle den Stichtag, an dem die ausgewählten Anlagen erstmals gemeinsames Kapital hatten."
+
+msgid "Previous strategies"
+msgstr "Frühere Strategien"

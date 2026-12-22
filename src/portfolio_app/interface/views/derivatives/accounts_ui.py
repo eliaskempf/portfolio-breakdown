@@ -77,6 +77,10 @@ def _save_review(directory, journal, revision, candidate, key, *, holdings_revis
             Amount=str(e.amount) if e.kind in AMOUNT_KINDS else '', Quantity=e.quantity if e.kind in {'snapshot', 'trade'} else '',
             Price=str(e.price or ''), Note=e.note) for e in events]), hide_index=True)
     from portfolio_app.interface.views.derivatives.investment_ui import investment_review_rows
+    from portfolio_app.interface.views.derivatives.strategy_ui import strategy_review_rows
+    pool_changes = strategy_review_rows(journal, proposed)
+    if pool_changes:
+        st.dataframe(pd.DataFrame(pool_changes), hide_index=True)
     investment_changes = investment_review_rows(journal, proposed)
     if investment_changes:
         st.dataframe(pd.DataFrame(investment_changes), hide_index=True)
@@ -230,6 +234,10 @@ def render_future_entry(directory, snapshot, *, valued=None, allocation=None):
         investment_id = st.session_state.setdefault(key+'investment_id', 'investment:' + uuid4().hex)
         candidate = assign_investment(candidate, ledger.InvestmentSpec(
             investment_id, investment_name.strip(), account, contract.currency, capital, capital), [identity])
+        from portfolio_app.ledger.security_history import CapitalAllocation
+        candidate = replace(candidate, version=max(2, candidate.version),
+                            capital_history=(*candidate.capital_history, CapitalAllocation(
+                                'allocation:'+investment_id, investment_id, day.isoformat(), capital)))
         if mode != 'New opening trade':
             st.caption(tr('Opening cash already includes previous settlements. Performance begins at this snapshot; earlier gains stay unknown.'))
         _save_review(directory, journal, revision, candidate, key, holdings_revision=snapshot.revision)
@@ -321,7 +329,7 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
         render_account_margin(directory, journal, revision, snapshot.holdings, valued, reporting_currency(), load_observations(directory)[1])
         return
     from portfolio_app.interface.views.derivatives.investment_ui import render_investments
-    render_investments(directory, journal, revision, valued, key=key)
+    render_investments(directory, journal, revision, valued, key=key, allocation=allocation, state=state)
     if not journal.investments:
         render_actual_positions(directory, journal, valued=valued)
     if state.positions:

@@ -80,8 +80,7 @@ Overview **Market exposure** view. Switching between market exposure and capital
 allocation changes the chart and category summary; the positions list always
 keeps actual investment values and capital percentages. A roll retains the investment's name,
 initial capital and cumulative performance. Separate investments can use the same
-account; each has its own capital attribution. Shared capital pools across
-investments are not currently modeled.
+account. Each keeps its own capital allocation until you combine investments.
 
 Under **Futures → Positions & transactions**, **Edit investment allocation**
 changes total allocated principal, excluding gains and losses. Its difference
@@ -98,6 +97,55 @@ rolls join the same investment. For an already-open snapshot, its opening cash
 already includes earlier settlements; performance before the snapshot stays
 unknown. EUR, USD and GBP amounts are converted at current reporting FX. These
 investment gains do not reconstruct historical FX gains on allocated capital.
+
+## Share capital across products
+
+Under **Futures → Positions & transactions**, select a futures investment and
+choose **Combine investments**. Choose other investments in the same broker
+account and settlement currency, a strategy name, its start and a capital
+category if available. Use a start at or after the last member allocation.
+Review the combined principal and save. This groups existing allocations without
+posting cash. If a new product uses cash already assigned to another investment,
+enter zero additional initial capital for it before grouping.
+
+In **Overview → Positions** and the **Positions** list, the strategy holds the
+combined capital value. Use the arrow to see product quantities, gains and
+exposures. Open the strategy name for its comparison or open a product for its
+contracts, transactions and rolls. **Market exposure** retains the products'
+own categories. Independent investments at the same broker can stay separate.
+
+**Edit strategy** changes the shared allocation. A positive funding change uses
+unallocated account cash. A negative change returns attributed cash to the
+account. Record a real deposit or withdrawal separately. This does not change
+the broker's margin requirements or release any reserved collateral.
+
+**Separate positions** lets you distribute remaining principal back to the
+members. Their individual recorded gains stay with them. Allocations must be
+nonnegative and total the strategy principal. If you have withdrawn more than
+the original principal from settled profits, restore nonnegative principal
+before separating. Find earlier comparisons under **Previous strategies**.
+
+### Compare products
+
+The strategy's headline gain combines the recorded product histories, including
+earlier trading before grouping. For returns since grouping, choose **Compare
+performance**, a closing date and **Calculate performance**. The comparison
+runs from the close on the strategy start date through the selected close in
+settlement currency. Funding on the start date is included in opening capital.
+Later inflows enter at the start of the day and withdrawals leave at the end.
+Cumulative TWR links periods between funding changes. Annualized XIRR reflects
+the timing of the amounts invested. Each product's contribution in percentage
+points includes the growth accumulated before each period.
+
+**P&L / target** divides each product's period gain by its average hypothetical
+target collateral on active calendar days. The scenario rate applies to gross
+held notional. The calculation uses each day's peak concurrent amount at opening
+marks plus execution prices for added units. A linked roll replaces its earlier
+leg. Changing the comparison rate leaves balances and actual returns unchanged.
+Missing marks can prevent a daily average or TWR even when the period gain is
+known. Cross-currency costs or a snapshot introduced after the opening can
+limit the comparison. Use recorded closing prices or settlements for the
+affected expiries. Today's indicative quote cannot establish a past close.
 
 ## Account history
 

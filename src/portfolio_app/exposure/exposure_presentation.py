@@ -15,6 +15,20 @@ def exposure_positions(valued, result, future=None, *, known_only=False):
         from portfolio_app.portfolio.holdings import DataError
         raise DataError('Exposure presentation requires consistent reporting currency.')
     projected = valued.copy()
+    # Capital belongs to a pool. Its market sources retain their own categories.
+    products = valued.attrs.get('strategy_products', {})
+    if products:
+        categories = result.exposures.groupby('source_position_id').bucket_id.first().to_dict()
+        records = []
+        for row in projected.to_dict('records'):
+            members = products.get(row['position_id'])
+            if not members:
+                records.append(row)
+                continue
+            for member in members:
+                records.append({**row, **member, 'investment_id': member['position_id'],
+                                'bucket_id': categories.get(member['position_id'], row['bucket_id'])})
+        projected = pd.DataFrame(records, columns=projected.columns)
     if future and 'future:overlay' not in set(projected.position_id):
         source = result.exposures.loc[result.exposures.source_position_id.eq('future:overlay')]
         if not source.empty:

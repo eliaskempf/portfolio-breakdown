@@ -31,12 +31,54 @@ def roll_position_ids(journal, identity):
         result = expanded
 
 
-def _posted(state, members):
-    amounts = defaultdict(lambda: ZERO)
+def _contract_cash(state):
+    """Index movements and pending claims once for all products and pools."""
+    posted = defaultdict(lambda: defaultdict(lambda: ZERO))
+    pending = defaultdict(list)
     for movement in state.cash_movements:
-        if movement.position_id in members and movement.kind in ATTRIBUTED_KINDS:
-            amounts[movement.currency] += movement.amount
-    return amounts
+        if movement.position_id and movement.kind in ATTRIBUTED_KINDS:
+            posted[movement.position_id][movement.currency] += movement.amount
+    for claim in state.pending.values():
+        if claim.position_id and claim.kind in ATTRIBUTED_KINDS:
+            pending[claim.position_id].append(claim)
+    return posted, pending
+
+
+def attributed_cash(journal, state, account_id, currency, *, as_of=None):
+    """Native cash already owned by each standalone investment or shared pool."""
+    pools = journal.active_strategies if as_of is None else tuple(
+        s for s in journal.strategies if s.start <= as_of and (not s.end or s.end > as_of))
+    owners = {i: s.id for s in pools for i in s.members}
+    balances = defaultdict(lambda: ZERO)
+    items = {i.id: i for i in journal.investments}
+    for strategy in pools:
+        first = items[strategy.members[0]]
+        if (first.account_id, first.currency) != (account_id, currency):
+            continue
+        principal = strategy.original_principal if strategy.end else sum(
+            (items[i].allocated_capital for i in strategy.members), ZERO)
+        balances[strategy.id] = sum((change.amount for change in strategy.funding
+                                     if as_of is None or change.date <= as_of), principal)
+    for investment in items.values():
+        if investment.id in owners or (investment.account_id, investment.currency) != (account_id, currency):
+            continue
+        principal = investment.allocated_capital
+        if as_of is not None:
+            from portfolio_app.ledger.security_history import allocated_capital_at
+            dated = allocated_capital_at(journal, investment.id, as_of)
+            if dated is not None:
+                principal = dated
+            elif any(i.investment_id == investment.id and i.date > as_of for i in journal.capital_history):
+                raise DataError('The selected date lacks an opening allocation for another investment.')
+        balances[investment.id] = principal
+    for movement in state.cash_movements:
+        if movement.currency != currency or movement.kind not in ATTRIBUTED_KINDS:
+            continue
+        position = state.positions.get(movement.position_id)
+        if position and position.spec.account_id == account_id and position.spec.investment_id:
+            member = position.spec.investment_id
+            balances[owners.get(member, member)] += movement.amount
+    return balances
 
 
 def assign_investment(journal, investment: InvestmentSpec, position_ids):
@@ -52,6 +94,9 @@ def assign_investment(journal, investment: InvestmentSpec, position_ids):
     if any(known[p].investment_id not in ('', investment.id) for p in members):
         raise DataError('A contract position already belongs to another investment.')
     existing = next((i for i in journal.investments if i.id == investment.id), None)
+    if existing and investment.allocated_capital != existing.allocated_capital and any(
+            investment.id in pool.members for pool in journal.active_strategies):
+        raise DataError('Edit funding on the shared futures strategy.')
     if existing and (existing.account_id, existing.currency, existing.reference_capital) != (
             investment.account_id, investment.currency, investment.reference_capital):
         raise DataError('Keep the original account, currency and initial reference capital.')
@@ -67,14 +112,7 @@ def assign_investment(journal, investment: InvestmentSpec, position_ids):
     # can leave an allocation shortfall; naming an investment must still work.
     if existing is None or investment.allocated_capital > existing.allocated_capital:
         key = investment.account_id, investment.currency
-        attributed = ZERO
-        for item in candidate.investments:
-            if item.account_id != investment.account_id:
-                continue
-            owned = {p.id for p in candidate.positions if p.investment_id == item.id}
-            attributed += _posted(state, owned)[investment.currency]
-            if item.currency == investment.currency:
-                attributed += item.allocated_capital
+        attributed = sum(attributed_cash(candidate, state, *key).values(), ZERO)
         if attributed > state.cash.get(key, ZERO):
             raise DataError('Allocated capital exceeds unallocated account cash after recorded investment cash flows. Record funding or reduce the allocation.')
     return candidate
@@ -103,16 +141,39 @@ def investment_positions(valued, journal, *, state=None):
         rate = rates.get(currency)
         return float(amount) * float(rate) if rate is not None else float('nan')
 
-    for investment in journal.investments:
-        members = tuple(p.id for p in journal.positions if p.investment_id == investment.id)
+    grouped = {i for pool in journal.active_strategies for i in pool.members}
+    by_investment = defaultdict(list)
+    for position in journal.positions:
+        by_investment[position.investment_id].append(position.id)
+    investments = {i.id: i for i in journal.investments}
+    products, product_rows = {}, {}
+    exposure_owners = {}
+    posted, pending = _contract_cash(state)
+    for investment in (*journal.investments, *journal.active_strategies):
+        pool = not isinstance(investment, InvestmentSpec)
+        if pool:
+            children = [investments[i] for i in investment.members]
+            members = tuple(p for i in investment.members for p in by_investment[i])
+            products[investment.id] = tuple(product_rows[i] for i in investment.members)
+            allocated = sum((i.allocated_capital for i in children), investment.net_funding)
+            account, denomination = children[0].account_id, children[0].currency
+            initial = ZERO
+        else:
+            members = tuple(by_investment[investment.id])
+            exposure_owners.update(dict.fromkeys(members, investment.id))
+            allocated, initial = investment.allocated_capital, investment.reference_capital
+            account, denomination = investment.account_id, investment.currency
         if not members:
             continue
         membership[investment.id] = members
-        cash = _posted(state, set(members))
+        cash = defaultdict(lambda: ZERO)
+        for member in members:
+            for unit, amount in posted[member].items():
+                cash[unit] += amount
         paid = dict(cash)
-        cash[investment.currency] += investment.allocated_capital
-        claims = [p for p in state.pending.values() if p.position_id in members and p.kind in ATTRIBUTED_KINDS]
-        extra_pending = [f'account-pending:{p.id}' for p in claims if p.currency != investment.currency]
+        cash[denomination] += allocated
+        extra_pending = [f'account-pending:{p.id}' for member in members for p in pending[member]
+                         if p.currency != denomination]
         source_ids = (*members, *extra_pending)
         removed.update(source_ids)
         source_map.update({identity: investment.id for identity in source_ids})
@@ -120,20 +181,21 @@ def investment_positions(valued, journal, *, state=None):
         for currency, amount in cash.items():
             if not amount:
                 continue
-            identity = links.get((investment.account_id, currency), f'account-cash:{investment.account_id}:{currency}')
+            identity = links.get((account, currency), f'account-cash:{account}:{currency}')
             if identity not in indexed.index:
                 raise DataError('An investment cash attribution has no recorded account balance.')
-            cash_changes[identity] += amount
+            if investment.id not in grouped:
+                cash_changes[identity] += amount
             cash_map[investment.id][identity] = {'native': float(amount), 'reporting': conversion(amount, currency)}
         # Contract rows already contain native pending claims once. Cross-currency
         # claims are independent raw rows and join the investment here.
         claim_value = sum(float(indexed.loc[identity, 'current_value_reporting']) for identity in source_ids)
         posted_gain = sum(conversion(amount, currency) for currency, amount in paid.items())
         gain = claim_value + posted_gain
-        principal = conversion(investment.allocated_capital, investment.currency)
-        reference = conversion(investment.reference_capital, investment.currency)
+        principal = conversion(allocated, denomination)
+        reference = conversion(initial, denomination)
         value = principal + gain
-        rate = rates.get(investment.currency)
+        rate = rates.get(denomination)
         template = indexed.loc[members[-1]].to_dict()
         from portfolio_app.derivatives.futures_valuation import summarize_freshness
         active_ids = [pid for pid in members if state.positions[pid].quantity]
@@ -153,7 +215,7 @@ def investment_positions(valued, journal, *, state=None):
                 'Amounts use current FX; historical FX gains on capital are not included.')
         if not complete:
             note += ' Since recorded snapshot only; earlier performance is unknown.'
-        if not investment.reference_capital:
+        if not initial:
             note += ' Percentage return is unavailable without initial reference capital.'
         notional = sum(float(indexed.loc[p, 'signed_notional_reporting']) for p in members)
         template.update(position_id=investment.id, id=investment.id, name=investment.name,
@@ -162,18 +224,32 @@ def investment_positions(valued, journal, *, state=None):
             current_value_reporting=value,
             current_value_native=value / rate if rate else float('nan'),
             current_price=value / rate if rate else float('nan'),
-            cost_basis=float(investment.reference_capital), cost_basis_reporting=reference,
+            cost_basis=float(initial), cost_basis_reporting=reference,
             unrealized_gain=gain / rate if rate else float('nan'), unrealized_gain_reporting=gain,
             return_pct=100 * gain / reference if reference > 0 else float('nan'),
             native_return_pct=100 * gain / reference if reference > 0 else float('nan'),
             signed_notional_reporting=notional, history_complete=complete,
-            reference_capital_native=float(investment.reference_capital),
-            allocated_capital_native=float(investment.allocated_capital),
-            net_funding_native=float(investment.allocated_capital-investment.reference_capital),
+            reference_capital_native=float(initial),
+            allocated_capital_native=float(allocated),
+            net_funding_native=float(allocated-initial),
             investment_gain_native=gain / rate if rate else float('nan'),
             investment_cash_reporting=sum(v['reporting'] for v in cash_map[investment.id].values()),
             performance_note=note, valuation_note='Allocated capital plus recorded net futures P&L; attributed account cash is counted once.',
             contract_id='', mark_price=float('nan'), unit_exposure_reporting=float('nan'))
+        if investment.id in grouped:
+            # Child rows carry quantities, P&L and market sources, never a second
+            # capital value, cost basis or return on the former allocation.
+            product_rows[investment.id] = {field: template.get(field, '') for field in (
+                'position_id', 'id', 'name', 'bucket_id', 'contracts', 'signed_notional_reporting',
+                'unrealized_gain_reporting', 'history_complete', 'valuation_label', 'valuation_detail')}
+            del cash_map[investment.id]
+            continue
+        if pool:
+            template.update(bucket_id=investment.bucket_id, product='', proxy_position_id='', contracts=float('nan'),
+                            cost_basis=float('nan'), cost_basis_reporting=float('nan'),
+                            reference_capital_native=float('nan'),
+                            net_funding_native=float('nan'),
+                            performance_note='Combined recorded product P&L, including history before grouping.')
         rows.append(template)
     for identity, amount in cash_changes.items():
         mask = display.position_id.eq(identity)
@@ -194,4 +270,6 @@ def investment_positions(valued, journal, *, state=None):
         display = pd.concat([display, pd.DataFrame(rows)], ignore_index=True)
     display.attrs = dict(valued.attrs, investment_members=membership,
         investment_source_map=source_map, investment_cash=cash_map)
+    if products:
+        display.attrs.update(strategy_products=products, exposure_owners=exposure_owners)
     return display
