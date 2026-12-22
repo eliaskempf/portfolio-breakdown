@@ -1,0 +1,287 @@
+"""Invented joint cash, sizing and saved-policy examples."""
+from dataclasses import replace
+from itertools import product
+
+import pandas as pd
+import pytest
+
+from portfolio_app.derivatives.strategy_cash import Account, Leg, Pool, coverage, releases, snapshot
+from portfolio_app.derivatives.strategy_planning import Planner, next_change
+from portfolio_app.derivatives.strategy_policy import Band, Policy, Product, Reserve, Rule, load_policy, save_policy, validate
+from portfolio_app.exposure.portfolio_exposure import calculate_portfolio_exposure
+from portfolio_app.ledger.account_journal import replay
+from portfolio_app.ledger.futures_strategy import combine_investments
+from portfolio_app.portfolio.allocation import Allocation, Bucket
+from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.portfolio.reserve_planning import Ordinary, route_cash
+from test_futures_strategies import FIRST, POOL, pair
+
+BAND = Band('2026-01-01', .2, .25, .3)
+KEY = ('synthetic', 'EUR')
+PRODUCT = Product('world', margin=2000, eligible=True)
+RESERVE = Reserve('fund', (BAND,), (PRODUCT,), release='upper')
+POLICY = Policy((RESERVE,), priority='target', sizing='dynamic', multiple=1.5, lower=1.45, upper=1.55)
+FUND = Pool(RESERVE, BAND, 'Example', KEY, (Leg(PRODUCT, 'World', 'a', 2, 4000000),), 1400000, 1400000)
+
+
+def test_dated_policy_and_stale_review(tmp_path):
+    assert load_policy(tmp_path) == (Policy(), None)
+    later = replace(BAND, effective='2026-02-01', target=.28)
+    reserve = RESERVE.with_band(later).with_band(replace(BAND, target=.23))
+    assert reserve.band('2025-12-30') is None
+    assert reserve.band('2026-01-31').target == .23
+    assert reserve.band('2026-02-01') == later
+    policy = replace(POLICY, reserves=(reserve,), rules=(Rule(('world',), 1, '>', 50000),))
+    save_policy(tmp_path, policy, None)
+    prior, rev = load_policy(tmp_path)
+    assert prior == policy
+    save_policy(tmp_path, prior.accept({'world': 3}), rev)
+    with pytest.raises(DataError):
+        save_policy(tmp_path, prior, rev)
+    assert not (tmp_path/'account-journal.json').exists()
+    with pytest.raises(DataError):
+        validate(replace(policy, rules=(Rule(('world',), 6),)))
+    with pytest.raises(DataError):
+        validate(replace(policy, reserves=(replace(reserve, bands=(replace(BAND, upper=.1),)),)))
+
+
+def test_native_snapshot_includes_unsettled_losses_and_excludes_unposted_gains(tmp_path):
+    raw, journal = pair(tmp_path)
+    journal = combine_investments(journal, POOL)
+    policy = Policy((Reserve(POOL.id, (BAND,), (Product(FIRST, margin=100), Product('second', margin=100))),))
+    pools, accounts = snapshot(journal, replay(journal), raw, policy, '2026-01-03')
+    pool, = pools
+    assert pool.equity == 1589200
+    assert pool.cash == 1489200
+    assert accounts[pool.account].cash == 1989200
+    assert coverage(pool, {}).gross == 2910000
+
+
+def test_joint_release_and_pending_claims():
+    level = coverage(FUND, {})
+    assert (level.to_minimum, level.to_target) == (200000, 600000)
+    first = replace(FUND, cash=2600000)
+    second = replace(first, reserve=replace(RESERVE, id='other'))
+    pools = first, second
+    levels = {p.reserve.id: coverage(p, {}) for p in pools}
+    assert levels['fund'].excess == 200000
+    accounts = {KEY: Account(5200000, 4500000, 0, False)}
+    assert releases(pools, accounts, levels) == {'fund': 600000, 'other': 100000}
+    assert not any(releases(pools, {KEY: replace(accounts[KEY], pending=True)}, levels).values())
+    levels['fund'] = coverage(first, {'world': -2})
+    assert not any(releases(pools, accounts, levels).values())
+    assert releases(pools, accounts, levels, conditional=True)['fund'] == 600000
+    assert coverage(first, {'world': 0}).gross == 0
+
+
+@pytest.mark.parametrize('priority,partial', list(product(
+    ('off', 'release', 'target', 'minimum', 'proportional'), ('allow', 'minimum', 'target'))))
+def test_shared_routing_gates(priority, partial):
+    pools = tuple(replace(FUND, reserve=replace(RESERVE, id=i, partial=partial)) for i in ('a', 'b'))
+    levels = {p.reserve.id: coverage(p, {}) for p in pools}
+    added, rejected = route_cash(pools, levels, priority, 300000, 400000)
+    assert sum(added.values()) <= 300000
+    if priority in ('off', 'release') or partial == 'target':
+        assert not sum(added.values())
+    elif partial == 'allow':
+        assert added['a'] == added['b'] == (112500 if priority == 'proportional' else 150000)
+    elif priority != 'proportional':
+        assert added['a'] >= 200000 and not added['b'] and rejected == ('b',)
+
+
+def planner(policy=POLICY, amount=1000000, pool=FUND, capital=76000, source=''):
+    config = Allocation((Bucket('a', 'Equities', target=.7), Bucket('b', 'Other', target=.3)))
+    rows = pd.DataFrame([dict(name=k, id=k, position_id=k, bucket_id=k, shares=1., account='Example',
+                             instrument_type='equity', exposure_kind='equity', fixed_cash=False,
+                             within_bucket_target=1., current_value_reporting=capital*f)
+                         for k, f in [('a', .7), ('b', .3)]])
+    if source:
+        rows.loc[1, ['position_id','instrument_type','fixed_cash']] = [source, 'cash', True]
+    rows.attrs['reporting_currency'] = 'EUR'
+    result = calculate_portfolio_exposure(rows, allocation=config)
+    result = replace(result, net_equity=capital + pool.equity/100)
+    ordinary = Ordinary(rows, config, dict(eligible_ids=('a',) if source else ('a', 'b')),
+                        source=source, amount=amount)
+    return Planner(policy, (pool,), {KEY: Account(pool.cash, 0, 0, False)}, result, ordinary, amount)
+
+
+def test_saved_residual_budget_and_dynamic_reference():
+    engine = planner()
+    result = engine.compare()
+    plan = result.saved
+    assert plan.reserve == 2000000
+    assert plan.additions == {'fund': 600000}
+    assert plan.purchases.amounts == {'a': 280000, 'b': 120000}
+    assert plan.equity == 10000000 and plan.exposure == 16000000
+    candidates = [engine.evaluate({'world': i}) for i in range(6)]
+    assert result.recommendation == min((p for p in candidates if not p.issues), key=lambda p:p.score)
+    for p in candidates:
+        assert sum(p.additions.values()) + sum(p.purchases.amounts.values()) + p.remainder == 1000000 + sum(p.released.values())
+    assert not engine.compare(limit=3).complete
+    internal = planner(source='bank').compare().saved
+    assert internal.equity == 9000000
+    assert internal.additions == plan.additions
+
+
+def test_advisory_trigger_equality_and_unfunded_ideal():
+    for op, minimum in [('>', 0), ('>=', 1)]:
+        policy = replace(POLICY, sizing='advisory', rules=(Rule(('world',), 1, op, 64000),))
+        engine = planner(policy)
+        result = engine.compare()
+        assert result.trigger == 6400000
+        assert engine._rules({'world': 0}) == (minimum == 0)
+    high = replace(POLICY, multiple=3., lower=2.95, upper=3.05)
+    result = planner(high).compare()
+    assert result.ideal.quantities['world'] > result.recommendation.quantities['world']
+    assert result.ideal.issues
+    assert result.saved.quantities['world'] == 2
+    assert result.recommendation.quantities['world'] <= 3
+
+
+def test_threshold_checks_intermediate_reversals():
+    result = planner().compare()
+    current = result.recommendation.quantities
+    def calculate(amount):
+        if amount == 200:
+            return replace(result, recommendation=replace(result.recommendation, quantities={'world': 0}))
+        return result
+    assert next_change(calculate, current, 0, 100, 4)[0] == 200
+
+
+def test_period_uses_dated_actual_quantities_and_fx(tmp_path):
+    from portfolio_app.performance.history_observations import Observation, ObservationStore
+    from portfolio_app.performance.strategy_performance import strategy_performance
+    from test_futures_strategies import observations
+    _, journal = pair(tmp_path)
+    journal = combine_investments(journal, POOL)
+    store = observations([('2026-01-03', 1000, 800), ('2026-01-04', 1050, 800), ('2026-01-05', 1100, 810)])
+    reserve = replace(RESERVE, id=POOL.id, bands=(BAND, replace(BAND, effective='2026-01-05', target=.2)))
+    result = strategy_performance(journal, POOL, store, '2026-01-05', reserve=reserve)
+    assert result.products[0].average_target == (5000 + 4200)/2
+    assert sum(c.gain for c in result.contracts) == result.gain
+    partial = strategy_performance(journal, POOL, store, '2026-01-05', opening_date='2026-01-04')
+    assert partial.products[0].average_target is None
+    assert partial.gain == 900
+    assert partial.xirr == result.xirr
+    fx = tuple(Observation('fx'+d, 'fx', 'EUR', d, rate, 'EUR', 'USD') for d, rate in (
+        ('2026-01-03', 1), ('2026-01-04', 1.1), ('2026-01-05', 1.2)))
+    store = ObservationStore((*store.observations, *fx))
+    converted = strategy_performance(journal, POOL, store, '2026-01-05', reserve=reserve, reporting='USD')
+    assert converted.gain == sum(p.gain for p in converted.products) + converted.fx_gain
+    assert float(converted.gain) == pytest.approx(16892*1.2 - 14992)
+
+
+def test_manual_review_is_frozen_and_rechecks_caps():
+    engine = planner()
+    prior = engine.compare().saved
+    manual = engine.evaluate(prior.quantities, manual={'a': 250000, 'b': 100000})
+    assert manual.remainder == 50000
+    assert manual.quantities == prior.quantities
+    assert manual.exposure == prior.exposure - 50000
+    with pytest.raises(DataError):
+        engine.evaluate(prior.quantities, manual={'a': 500000})
+    engine.ordinary.options.update(max_allocations={'a': .54})
+    with pytest.raises(DataError):
+        engine.evaluate(prior.quantities, manual={'a': 100000})
+
+
+def test_pausing_a_strategy_keeps_its_dated_rates(tmp_path):
+    old = Policy().preserve_history(POLICY)
+    save_policy(tmp_path, old, None)
+    stored, _ = load_policy(tmp_path)
+    assert stored.history('fund').bands == (BAND,)
+    assert not stored.reserves
+
+
+def test_planning_only_short_and_fees():
+    extra = Product('planned', margin=100, fee=8, eligible=True, lower=-2, upper=0,
+                    product='Invented', expiry='2027-01-02', multiplier=10, mark=1000, bucket='b')
+    reserve = replace(RESERVE, products=(PRODUCT, extra))
+    pool = replace(FUND, reserve=reserve, legs=(*FUND.legs, Leg(extra, extra.product, 'b', 0, 1000000)))
+    policy = replace(POLICY, reserves=(reserve,), rules=(Rule(('planned',), 1, direction='short'),))
+    result = planner(policy, pool=pool).compare()
+    plan = result.recommendation
+    assert plan.quantities['planned'] < 0
+    assert plan.equity == 10000000 - plan.fees
+    assert plan.levels['fund'].gross > 0
+    assert plan.fees == 800 * abs(plan.quantities['planned'])
+
+
+def test_correct_funding_keeps_lineage_and_restores_workspace(tmp_path):
+    from portfolio_app.ledger.futures_strategy import update_strategy
+    from portfolio_app.ledger.account_journal import save_journal, load_journal
+    from portfolio_app.workspace.workspace import copy_workspace
+    source = tmp_path/'synthetic'
+    source.mkdir()
+    raw, journal = pair(source)
+    journal = combine_investments(journal, POOL)
+    def fund(journal, amount, date, correction=0):
+        return update_strategy(journal, POOL.id, name=POOL.name, bucket_id='one',
+                               amount=amount, day=date, correction=correction)
+    journal = fund(journal, 125, '2026-01-04')
+    journal = fund(journal, 350, '2026-01-05')
+    corrected = fund(journal, 105, '2026-01-04', 1)
+    pool = corrected.active_strategies[0]
+    assert pool.net_funding == 455
+    assert len(pool.funding) == 3 and pool.funding[0].amount == 125
+    with pytest.raises(DataError):
+        fund(corrected, 25, '2026-01-04', 1)
+    save_journal(source, corrected, None)
+    policy = Policy((Reserve(POOL.id, (BAND,), (Product(FIRST, 1), Product('second'))),))
+    save_policy(source, policy, None)
+    backup = copy_workspace(source, tmp_path/'backup')
+    restored = copy_workspace(backup, tmp_path/'restored')
+    assert load_journal(restored)[0] == corrected
+    assert load_policy(restored)[0] == policy
+
+
+def test_stricter_broker_floor_is_funded_once_and_no_overshoot():
+    spec = replace(PRODUCT, margin=11000)
+    engine = planner(pool=replace(FUND, legs=(replace(FUND.legs[0], spec=spec),)))
+    result = engine.compare()
+    assert result.saved.additions['fund'] == 800000
+    assert result.saved.reserve == 2200000
+    assert not result.saved.issues
+    hard = planner(replace(POLICY, ceiling=True)).compare()
+    assert hard.recommendation.multiple <= POLICY.multiple
+
+
+def test_dynamic_uses_residual_investment_and_cache():
+    engine = planner()
+    comparison = engine.compare()
+    assert engine.evaluate({'world': 2}).exposure < comparison.baseline + 2 * FUND.legs[0].unit
+    count = len(engine.ordinary.cache)
+    assert count < 7
+    assert engine.compare() == comparison
+    assert len(engine.ordinary.cache) == count
+
+
+def test_paired_transfer_keeps_posted_cash_and_funding_constant(tmp_path):
+    from portfolio_app.ledger.futures_strategy import transfer_funding, add_new_member
+    from portfolio_app.ledger.account_journal import InvestmentSpec, PositionSpec
+    from portfolio_app.derivatives.futures_investments import assign_investment, attributed_cash
+    _, journal = pair(tmp_path)
+    for i, (parent, identity) in enumerate(((FIRST, 'left'), ('second', 'right'))):
+        position = PositionSpec(identity, 'a', journal.contracts[i].id)
+        journal = replace(journal, positions=(*journal.positions, position))
+        item = InvestmentSpec('item-'+identity, 'Invented '+identity, 'a', 'EUR', 0, 0)
+        journal = assign_investment(journal, item, [identity])
+        journal = add_new_member(journal, parent, item.id, '2026-01-03', 'pool-'+identity, identity)
+    before = replay(journal)
+    changed = transfer_funding(journal, 'pool-left', 'pool-right', 150, '2026-01-04')
+    assert before.cash == replay(changed).cash
+    assert [s.net_funding for s in changed.active_strategies] == [-150, 150]
+    assert attributed_cash(changed, before, 'a', 'EUR')['pool-right'] == 5150
+
+
+def test_category_with_whole_broker_includes_account_once(tmp_path):
+    from portfolio_app.performance.history_scope import category_history_scope
+    from portfolio_app.derivatives.futures_investments import investment_positions
+    raw, journal = pair(tmp_path)
+    journal = combine_investments(journal, POOL)
+    display = investment_positions(raw, journal)
+    config = Allocation((Bucket('all', 'All'), Bucket('one', 'First', parent='all'), Bucket('two', 'Second', parent='all')))
+    holdings = pd.DataFrame([dict(position_id='position-0', bucket_id='one')])
+    scope = category_history_scope(journal, holdings, config, 'all', displayed=display)
+    assert scope.accounts == ('a',) and not scope.positions and not scope.unresolved
+    assert category_history_scope(journal, holdings, config, 'one', displayed=display).unresolved

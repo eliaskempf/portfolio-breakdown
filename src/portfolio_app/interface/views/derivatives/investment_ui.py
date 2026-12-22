@@ -28,9 +28,9 @@ def investment_review_rows(before, after):
     return records
 
 
-def _preferred_position(journal, investment_id):
+def _preferred_position(journal, investment_id, state=None):
     from portfolio_app.ledger.account_journal import replay
-    state = replay(journal)
+    state = replay(journal) if state is None else state
     positions = [p.id for p in journal.positions if p.investment_id == investment_id]
     return next((identity for identity in reversed(positions) if state.positions[identity].quantity),
                 positions[-1] if positions else None)
@@ -56,9 +56,7 @@ def sync_contract_investment(journal, key):
         st.session_state[key+'previous_investment'] = position.investment_id
 
 
-def _investment_history(journal, investment):
-    from portfolio_app.ledger.account_journal import replay
-    state = replay(journal)
+def _investment_history(journal, investment, state):
     rows = []
     for position in journal.positions:
         if position.investment_id != investment.id:
@@ -146,10 +144,13 @@ def render_investments(directory, journal, revision, valued, *, key, allocation=
     from portfolio_app.interface.shared.currency_display import reporting_currency
     from portfolio_app.derivatives.futures_investments import investment_positions
     if journal.investments:
+        if state is None:
+            from portfolio_app.ledger.account_journal import replay
+            state = replay(journal)
         names = {item.id: item.name for item in journal.investments}
         identity = st.selectbox(tr('Futures investment'), list(names), format_func=names.get, key=key+'investment')
         if st.session_state.get(key+'previous_investment') != identity:
-            position = _preferred_position(journal, identity)
+            position = _preferred_position(journal, identity, state)
             if position:
                 st.session_state[key+'transaction_position'] = position
             st.session_state[key+'previous_investment'] = identity
@@ -183,7 +184,7 @@ def render_investments(directory, journal, revision, valued, *, key, allocation=
                     st.caption(tr('History begins with a position snapshot. Earlier gains, losses and costs remain unknown.'))
                 if reporting != investment.currency:
                     st.caption(tr('Native capital and recorded P&L are translated at current FX. Historical funding FX performance is not reconstructed.'))
-        _investment_history(journal, investment)
+        _investment_history(journal, investment, state)
         if not pool:
             _edit_investment(directory, journal, revision, investment, key)
             create_strategy(directory, journal, revision, investment, allocation, key)

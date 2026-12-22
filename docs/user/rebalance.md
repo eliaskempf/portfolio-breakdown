@@ -20,6 +20,33 @@ without categories show the mode selector directly. Source instrument/account ro
 Overview/Exposure filters and ETF display groups do not alter this scope.
 A calculated exposure plan stays visible across reruns while its prices, policy and planning inputs still match.
 
+## Plan a contribution with futures
+
+1. Open **Targets → Futures targets**. Choose the strategies that share this plan. Give each product a signed target quantity or leave it blank to follow the current holding. Enter the initial margin and trading fee in the settlement currency.
+2. Enter the dated minimum, target and optional upper collateral percentages. Choose **Review futures targets**, check the quantities and save. These settings live in the workspace's private `futures-policy.json`. Changing them leaves the account journal untouched.
+3. Choose **Plan → Whole portfolio** and **Include futures targets**. Enter an outside contribution or draw from a tracked cash account in the same currency. An internal draw reduces that balance and leaves equity unchanged before fees. A category-specific contribution stays in that category.
+4. Calculate the plan. Positive cash amounts supply funds. Negative amounts reserve cash or fund purchases. Fees come out of the strategy balance and reduce equity. **To assign** shows unused funds. Complete any proposed transfers and check settlement and margin before trading.
+
+### Cash priorities
+
+| Priority | Allocation |
+|---|---|
+| Off | Keep the ordinary planner by default. A futures preview makes no additions or releases. |
+| Minimum first | Cover minimums, then share remaining money across strategy and ordinary purchase gaps. |
+| Target first | Cover minimums across strategies, then targets, then ordinary purchases. |
+| Proportional | Share the available cash by positive monetary gaps from the first cent. |
+| Releases only | Allow eligible excess to fund purchases without adding cash to strategies. |
+
+**Require minimum** and **Require target** reject a partial share below that threshold. The planner tries the split again without the rejected destination. A lower **Funding order** takes priority when competing thresholds cannot both be met. Equal ranks use the selection order. The initial margin can raise the required reserve above the policy target. Trade rules, eligible positions and purchase limits still apply. Use **Edit purchases** to change amounts with the contract quantities fixed.
+
+### Choose the contract quantities
+
+- **Manual** uses the saved quantities. **Advisory** ranks whole contracts using an estimate of ordinary exposure before reserving cash. The main budget continues to use the saved target.
+- **Dynamic** recalculates the ordinary purchases and resulting leverage for each combination. The selected quantities apply only to this preview. **Compare plans** shows the alternative and the ideal before funding where available. **Keep target** dismisses a recommendation. **Save as target** updates adjustable quantities and recalculates the budget, replacing temporary purchase edits.
+- **Allow sizing** makes a product adjustable. Use signed limits to allow shorts or require a minimum holding. **Minimum size if held** allows zero. A rule can require one or more long, short or absolute contracts across a group. Its condition compares the positive long exposure gap before rounding, after the estimated ordinary purchases and fixed futures. At equality only ≥ triggers. Unopened products need their own price, multiplier, expiry, category and margin. Once recorded, replace the planning entry with the recorded investment.
+- Sizing uses the saved exposure universe and multiple when present. Otherwise it uses signed market exposure and the preferred leverage. The denominator is portfolio equity after external contributions and fees. A feasible saved combination within the band has priority. Otherwise the planner considers distance to the preferred multiple, exposure composition, remaining capital gaps, trading activity and product preference. The ceiling can prohibit overshooting the preferred multiple.
+- Search covers up to 20,000 combinations with a time limit. Incomplete searches keep the saved plan and withhold the recommendation. **Next contract threshold** scans every requested step at fixed prices. It reports the first changed recommendation on that grid. Smaller changes between steps may be missed.
+
 ## Plan a contribution by level
 
 Under **Rebalance → Plan**, enter the contribution and select **Calculate plan**.

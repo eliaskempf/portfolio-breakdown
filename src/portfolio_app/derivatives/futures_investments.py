@@ -57,7 +57,7 @@ def attributed_cash(journal, state, account_id, currency, *, as_of=None):
             continue
         principal = strategy.original_principal if strategy.end else sum(
             (items[i].allocated_capital for i in strategy.members), ZERO)
-        balances[strategy.id] = sum((change.amount for change in strategy.funding
+        balances[strategy.id] = sum((change.amount for change in strategy.effective_funding
                                      if as_of is None or change.date <= as_of), principal)
     for investment in items.values():
         if investment.id in owners or (investment.account_id, investment.currency) != (account_id, currency):

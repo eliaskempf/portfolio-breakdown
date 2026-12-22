@@ -215,7 +215,14 @@ def render_future_entry(directory, snapshot, *, valued=None, allocation=None):
         candidate, account = _account_choice(directory, journal, snapshot, valued, key=key, day=day,
                                             allow_funding=mode == 'New opening trade')
         investment_name = st.text_input(tr('Investment name'), value=f'{contract.product} futures', key=key+'investment_name', help=field_help('Investment name'))
-        capital = _money_input(f'Initial allocated capital ({contract.currency})', key+'investment_capital', help=field_help('Initial allocated capital'))
+        from portfolio_app.derivatives.strategy_cash import strategy_members
+        available = {i.id for i in journal.investments if i.account_id == account and i.currency == contract.currency}
+        groups = {i: name for i, (name, members) in strategy_members(journal).items() if members[0] in available}
+        parent = st.selectbox(tr('Share capital with'), ['', *groups], format_func=lambda i: groups.get(i, tr('Separate strategy')),
+                              key=key+'parent') if groups else ''
+        principal = next((s for s in journal.active_strategies if s.id == parent), None)
+        strategy_name = st.text_input(tr('Strategy name'), value=groups[parent], key=key+'pool_name') if parent and not principal else ''
+        capital = Decimal(0) if parent else _money_input(f'Initial allocated capital ({contract.currency})', key+'investment_capital', help=field_help('Initial allocated capital'))
         categories = allocation.descendants() if allocation else set()
         labels = {b.id: b.name for b in allocation.buckets} if allocation else {}
         bucket = st.selectbox(tr('Category'), ['', *sorted(categories)], format_func=lambda x: labels.get(x, 'Unassigned'), key=key+'bucket', help=field_help('Category'))
@@ -238,6 +245,10 @@ def render_future_entry(directory, snapshot, *, valued=None, allocation=None):
         candidate = replace(candidate, version=max(2, candidate.version),
                             capital_history=(*candidate.capital_history, CapitalAllocation(
                                 'allocation:'+investment_id, investment_id, day.isoformat(), capital)))
+        if parent:
+            from portfolio_app.ledger.futures_strategy import add_new_member
+            pool_id = st.session_state.setdefault(key+'pool_id', 'strategy:'+uuid4().hex)
+            candidate = add_new_member(candidate, parent, investment_id, day.isoformat(), pool_id, strategy_name.strip())
         if mode != 'New opening trade':
             st.caption(tr('Opening cash already includes previous settlements. Performance begins at this snapshot; earlier gains stay unknown.'))
         _save_review(directory, journal, revision, candidate, key, holdings_revision=snapshot.revision)
@@ -326,6 +337,8 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
         from portfolio_app.interface.views.derivatives.account_margin_ui import render_account_margin
         from portfolio_app.ledger.account_observations import load_observations
         from portfolio_app.interface.shared.currency_display import reporting_currency
+        from portfolio_app.interface.views.derivatives.strategy_policy_ui import render_coverage
+        render_coverage(directory, journal, state, valued, key)
         render_account_margin(directory, journal, revision, snapshot.holdings, valued, reporting_currency(), load_observations(directory)[1])
         return
     from portfolio_app.interface.views.derivatives.investment_ui import render_investments

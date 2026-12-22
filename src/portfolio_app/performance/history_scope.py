@@ -64,15 +64,26 @@ class CategoryHistoryScopes:
         configured = {b.id for b in self.config.buckets}
         for position in self.journal.positions:
             components[position.account_id].add(position.bucket_id if position.bucket_id in configured else '')
+        # A category containing the whole broker history can use account
+        # equity directly. Include prior capital assignments as well as today's
+        # product categories so no partial history inherits a whole account.
+        investors = {i.id: i.account_id for i in self.journal.investments}
+        for pool in self.journal.strategies:
+            components[investors[pool.members[0]]].add(pool.bucket_id if pool.bucket_id in configured else '')
         return components
 
     @cached_property
     def _investment_categories(self):
         if self.displayed is None:
-            return set()
-        investments = set(self.displayed.attrs.get('investment_members', {})) | {'future:overlay'}
-        return {category for identity, category in zip(self.displayed.position_id, self.displayed.bucket_id)
-                if identity in investments}
+            return {}
+        positions = {p.id: p.account_id for p in self.journal.positions}
+        investments = self.displayed.attrs.get('investment_members', {})
+        categories = defaultdict(set)
+        for identity, category in zip(self.displayed.position_id, self.displayed.bucket_id):
+            if identity == 'future:overlay' or identity in investments:
+                owners = {positions.get(p) for p in investments.get(identity, ())}
+                categories[category].update(owners or {None})
+        return categories
 
     def scope(self, bucket=''):
         if not bucket:
@@ -89,7 +100,7 @@ class CategoryHistoryScopes:
                     accounts.append(account.id)
                 else:
                     unresolved.append(f'{account.name}: cash, debt or futures span categories; a dated category allocation is needed')
-        if self._investment_categories.intersection(included):
+        if any(self._investment_categories.get(category, set()).difference(accounts) for category in included):
             unresolved.append('This category includes allocated futures capital; dated category capital history is not yet supported')
         return HistoryScope(tuple(positions), tuple(accounts), tuple(unresolved))
 

@@ -478,11 +478,17 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                         st.session_state['exposure_target_mode'] = 'Category targets'
                     target_mode = 'Category targets'
                     if (leverage.enabled or broker_workspace) and leverage_supported:
-                        target_mode = st.segmented_control(tr('Targets to edit'), ['Category targets', 'Exposure targets'],
-                            format_func={'Category targets': tr(policies['capital']), 'Exposure targets': tr(policies['exposure'])}.__getitem__, required=True,
+                        choices = ['Category targets', 'Exposure targets']
+                        if broker_workspace and journal.investments:
+                            choices.append('Futures targets')
+                        target_mode = st.segmented_control(tr('Targets to edit'), choices,
+                            format_func={'Category targets': tr(policies['capital']), 'Exposure targets': tr(policies['exposure']), 'Futures targets': tr('Futures targets')}.__getitem__, required=True,
                             default='Exposure targets' if leverage.active_basis == 'exposure' else 'Category targets',
                             key='exposure_target_mode', help=tr('Choose which saved targets to view and edit. Change planning policy selects which targets the plan uses.'))
-                    if target_mode == 'Exposure targets':
+                    if target_mode == 'Futures targets':
+                        from portfolio_app.interface.views.derivatives.strategy_policy_ui import render_editor
+                        render_editor(data_dir, journal, account_state, allocation, leverage_context.journal_revision)
+                    elif target_mode == 'Exposure targets':
                         render_exposure_targets(data_dir, allocation, exposure_result, active_basis=leverage.active_basis)
                     else:
                         render_allocation_editor(data_dir / 'holdings.csv', snapshot, allocation)
@@ -498,15 +504,20 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                         if has_categories:
                             from portfolio_app.interface.views.portfolio.scoped_ui import contribution_destination
                             destination = contribution_destination(allocation, exposure_policy=exposure_policy)
-                        if exposure_policy and not destination:
+                        combined = False
+                        if broker_workspace and journal.investments and not destination:
+                            from portfolio_app.interface.views.derivatives.strategy_plan_ui import render_strategy_plan
+                            combined = render_strategy_plan(data_dir, journal, account_state, allocation, valued,
+                                                            exposure_result, exposure_signature, leverage_context.journal_revision)
+                        if not combined and exposure_policy and not destination:
                             from portfolio_app.interface.views.exposure.exposure_plan_ui import render_exposure_plan
                             if broker_workspace:
-                                from portfolio_app.derivatives.account_planning import render_account_plan
+                                from portfolio_app.interface.views.derivatives.account_plan_ui import render_account_plan
                                 render_account_plan(data_dir, exposure_result, allocation, valued, journal,
-                                    exposure_signature=(exposure_signature, leverage_context.journal_revision))
+                                    exposure_signature=(exposure_signature, leverage_context.journal_revision), state=account_state)
                             else:
                                 render_exposure_plan(data_dir, exposure_result, allocation, valued, future=actual_future, exposure_signature=exposure_signature)
-                        elif has_categories:
+                        elif not combined and has_categories:
                             from portfolio_app.ledger.bank_accounts import bank_position_ids
                             from portfolio_app.studies.futures import funded_strategy_positions
                             purchases = capital_plan_positions(valued) if actual_active else valued
@@ -520,7 +531,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                             render_scoped_rebalancing(capital, allocation, destination, purchases=purchases, directory=data_dir,
                                                       current_view=current_plan if view_sources and not supplied_prices else None,
                                                       accounts=bank_position_ids(journal) if journal else {})
-                        else:
+                        elif not combined:
                             render_rebalancing(capital_plan_positions(valued) if actual_active else valued, target_scope='', directory=data_dir)
                     except RebalanceError as exc:
                         from portfolio_app.interface.shared.planning_ui import plan_message

@@ -1838,11 +1838,11 @@ msgstr "Namen eingeben"
 
 msgid ""
 "Choose a planning scope and contribution, then Calculate plan. Open Trade rules to set purchase limits"
-" and eligible positions. This demo uses a €500 contribution."
+" and eligible positions. This demo uses a €500 contribution. For funded futures, set collateral and contract quantities under Targets."
 msgstr ""
 "Wählen Sie den Planungsbereich und den Einzahlungsbetrag. Berechnen Sie anschließend den Plan. In"
 " den Handelsregeln legen Sie fest, welche Positionen infrage kommen und welche Kaufregeln gelten. In "
-"diesem Beispiel beträgt die Einzahlung 500 €."
+"diesem Beispiel beträgt die Einzahlung 500 €. Für finanzierte Futures legen Sie Sicherheiten und Kontraktzahlen unter Ziele fest."
 
 msgid "Choose a price listing. Your quantity, costs and category stay in the form."
 msgstr ""
@@ -12969,3 +12969,519 @@ msgstr "Wähle den Stichtag, an dem die ausgewählten Anlagen erstmals gemeinsam
 
 msgid "Previous strategies"
 msgstr "Frühere Strategien"
+
+msgid "A new date keeps earlier rates. The same date replaces that version."
+msgstr "Ein neues Datum erhält frühere Sätze. Dasselbe Datum ersetzt die bisherige Version."
+
+msgid "Above upper"
+msgstr "Über Obergrenze"
+
+msgid "Above upper, restore target"
+msgstr "Über Obergrenze auf Ziel zurückführen"
+
+msgid "Absolute"
+msgstr "Absolut"
+
+msgid "Additional planning products"
+msgstr "Zusätzliche Planungsprodukte"
+
+msgid "Adjustable expiry"
+msgstr "Anpassbare Fälligkeit"
+
+msgid "Advisory"
+msgstr "Mit Empfehlung"
+
+msgid "After trades"
+msgstr "Nach den Trades"
+
+msgid "Allow"
+msgstr "Zulassen"
+
+msgid "Allow sizing"
+msgstr "Kontraktzahl optimieren"
+
+msgid "Always"
+msgstr "Immer"
+
+msgid "Apply a group minimum to the positive long exposure gap before rounding."
+msgstr "Das Gruppenminimum gilt für die positive Long-Exposure-Lücke vor der Rundung."
+
+msgid "Cash (%)"
+msgstr "Guthaben (%)"
+
+msgid "Cash plan"
+msgstr "Zahlungsplan"
+
+msgid "Cash routing is off. Coverage remains available under Futures."
+msgstr "Die automatische Verteilung ist aus. Die Deckung bleibt unter Futures sichtbar."
+
+msgid "Category targets apply to capital after the target reserve. Plan transfers only after settlement."
+msgstr "Kategorieziele gelten für das Kapital nach Abzug der Zielreserve. Planen Sie Umbuchungen erst nach der Abrechnung."
+
+msgid "Check range"
+msgstr "Bereich prüfen"
+
+msgid "Checks each increment at fixed prices. Smaller changes between steps may be missed."
+msgstr "Prüft jeden Schritt bei festen Kursen. Änderungen zwischen den Schritten können unentdeckt bleiben."
+
+msgid "Closest alternative"
+msgstr "Nächste Alternative"
+
+msgid "Combined planning needs matching settlement and reporting currencies."
+msgstr "Für die gemeinsame Planung müssen Abrechnungs- und Berichtswährung übereinstimmen."
+
+msgid "Compare expiries"
+msgstr "Fälligkeiten vergleichen"
+
+msgid "Compare plans"
+msgstr "Pläne vergleichen"
+
+msgid "Contribution priority"
+msgstr "Priorität der Einzahlung"
+
+msgid "Count"
+msgstr "Zählweise"
+
+msgid "Currency per index point"
+msgstr "Währungseinheiten je Indexpunkt"
+
+msgid "Desired futures notional"
+msgstr "Gewünschter Futures-Nominalwert"
+
+msgid "Dynamic"
+msgstr "Dynamisch"
+
+msgid "Dynamic preview"
+msgstr "Dynamische Vorschau"
+
+msgid "Edit futures targets"
+msgstr "Futures-Ziele bearbeiten"
+
+msgid "Edit purchases"
+msgstr "Käufe bearbeiten"
+
+msgid "Excess cash"
+msgstr "Überschüssiges Guthaben"
+
+msgid "Expiry"
+msgstr "Fälligkeit"
+
+msgid "FX on shared principal"
+msgstr "Währungseffekt auf gemeinsames Kapital"
+
+msgid "Fee per contract"
+msgstr "Gebühr je Kontrakt"
+
+msgid "Fees from pool"
+msgstr "Gebühren aus der Reserve"
+
+msgid "Final leverage"
+msgstr "Hebel nach dem Plan"
+
+msgid "Funding estimate only. Resolve the constraints before trading."
+msgstr "Nur eine Finanzierungsschätzung. Prüfen Sie die Einschränkungen vor dem Handel."
+
+msgid "Funding order"
+msgstr "Reihenfolge der Finanzierung"
+
+msgid "Futures targets"
+msgstr "Futures-Ziele"
+
+msgid "Gross notional"
+msgstr "Bruttonominalwert"
+
+msgid "Held"
+msgstr "Bestand"
+
+msgid "Highest quantity"
+msgstr "Höchste Kontraktzahl"
+
+msgid "Ideal before funding"
+msgstr "Ideal vor Finanzierung"
+
+msgid "Include futures targets"
+msgstr "Futures-Ziele einbeziehen"
+
+msgid "Internal funding"
+msgstr "Interne Finanzierung"
+
+msgid "Keep"
+msgstr "Behalten"
+
+msgid "Keep target"
+msgstr "Ziel beibehalten"
+
+msgid "Leverage"
+msgstr "Hebel"
+
+msgid "Long"
+msgstr "Long"
+
+msgid "Lower leverage"
+msgstr "Unterer Hebel"
+
+msgid "Lower numbers take priority when only one threshold can be met."
+msgstr "Wenn nur eine Schwelle erreichbar ist, haben kleinere Zahlen Vorrang."
+
+msgid "Lower ranks win ties after turnover."
+msgstr "Bei gleichem Handelsvolumen haben niedrigere Ränge Vorrang."
+
+msgid "Lowest quantity"
+msgstr "Niedrigste Kontraktzahl"
+
+msgid "Managed strategies"
+msgstr "Verwaltete Strategien"
+
+msgid "Manual"
+msgstr "Manuell"
+
+msgid "Margin per contract"
+msgstr "Margin je Kontrakt"
+
+msgid "Minimum (%)"
+msgstr "Minimum (%)"
+
+msgid "Minimum first"
+msgstr "Zuerst Minimum"
+
+msgid "Minimum size if held"
+msgstr "Mindestgröße bei Bestand"
+
+msgid "Missing prices, FX or dated rates prevent a collateral comparison."
+msgstr "Fehlende Kurse, Wechselkurse oder datierte Sätze verhindern den Sicherheitenvergleich."
+
+msgid "Negative limits permit shorts. A positive lower bound requires a long position."
+msgstr "Negative Grenzen erlauben Short-Positionen. Eine positive Untergrenze erfordert eine Long-Position."
+
+msgid "Never exceed preferred leverage"
+msgstr "Bevorzugten Hebel nie überschreiten"
+
+msgid "Next contract threshold"
+msgstr "Nächste Kontraktschwelle"
+
+msgid "No change at the tested amounts."
+msgstr "Keine Änderung bei den geprüften Beträgen."
+
+msgid "No fundable combination meets the current constraints."
+msgstr "Keine finanzierbare Kombination erfüllt die aktuellen Bedingungen."
+
+msgid "No limit"
+msgstr "Keine Grenze"
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "Opening close"
+msgstr "Schlusskurs zu Beginn"
+
+msgid "Ordinary baseline"
+msgstr "Ausgangsexposure ohne variable Futures"
+
+msgid "Partial funding"
+msgstr "Teilfinanzierung"
+
+msgid "Partial funding threshold unmet"
+msgstr "Schwelle für Teilfinanzierung nicht erreicht"
+
+msgid "Pending payments prevent releases."
+msgstr "Ausstehende Zahlungen verhindern Freigaben."
+
+msgid "Planning price"
+msgstr "Planungskurs"
+
+msgid "Position sizing"
+msgstr "Positionsgröße"
+
+msgid "Preference rank"
+msgstr "Prioritätsrang"
+
+msgid "Preferred leverage"
+msgstr "Bevorzugter Hebel"
+
+msgid "Product"
+msgstr "Produkt"
+
+msgid "Proportional"
+msgstr "Proportional"
+
+msgid "Purchase amounts"
+msgstr "Kaufbeträge"
+
+msgid "Purchases"
+msgstr "Käufe"
+
+msgid "Quantities stay fixed during editing. Saving a target resets these purchase edits."
+msgstr "Während der Bearbeitung bleiben die Kontraktzahlen fest. Beim Speichern eines Ziels werden diese Kaufänderungen zurückgesetzt."
+
+msgid "Quantity rules"
+msgstr "Regeln für Kontraktzahlen"
+
+msgid "Recommended"
+msgstr "Empfohlen"
+
+msgid "Releasable"
+msgstr "Verfügbar zur Freigabe"
+
+msgid "Release above target"
+msgstr "Über Ziel freigeben"
+
+msgid "Releases only"
+msgstr "Nur Freigaben"
+
+msgid "Remaining trades"
+msgstr "Ausstehende Trades"
+
+msgid "Reopen recommendation"
+msgstr "Empfehlung erneut öffnen"
+
+msgid "Require minimum"
+msgstr "Minimum erforderlich"
+
+msgid "Require target"
+msgstr "Ziel erforderlich"
+
+msgid "Required contracts"
+msgstr "Erforderliche Kontrakte"
+
+msgid "Review futures targets"
+msgstr "Futures-Ziele prüfen"
+
+msgid "Rules use the positive exposure gap before rounding. Within the band a feasible saved target wins. Otherwise distance to preferred leverage, composition, capital gaps and turnover decide."
+msgstr "Die Regeln verwenden die positive Exposure-Lücke vor der Rundung. Innerhalb der Bandbreite hat ein finanzierbares gespeichertes Ziel Vorrang. Sonst entscheiden der Abstand zum bevorzugten Hebel, die Zusammensetzung, Kapitallücken und Handelsvolumen."
+
+msgid "Save as target"
+msgstr "Als Ziel speichern"
+
+msgid "Save category targets to include ordinary purchases."
+msgstr "Speichern Sie Kategorieziele, um weitere Käufe einzubeziehen."
+
+msgid "Save futures targets"
+msgstr "Futures-Ziele speichern"
+
+msgid "Saved target"
+msgstr "Gespeichertes Ziel"
+
+msgid "Saving changes planning settings only. Existing trades and allocations stay unchanged."
+msgstr "Nur die Planungseinstellungen ändern sich. Bestehende Trades und Zuweisungen bleiben unverändert."
+
+msgid "Search incomplete. Reduce the range or narrow the contract limits."
+msgstr "Suche unvollständig. Verkleinern Sie den Bereich oder schränken Sie die Kontraktzahlen ein."
+
+msgid "Separate strategy"
+msgstr "Separate Strategie"
+
+msgid "Share capital with"
+msgstr "Kapital teilen mit"
+
+msgid "Short"
+msgstr "Short"
+
+msgid "Show settlement currency"
+msgstr "Abrechnungswährung anzeigen"
+
+msgid "Signed whole contracts. Leave blank to use the current quantity."
+msgstr "Ganze Kontrakte mit Vorzeichen. Leer lassen, um den aktuellen Bestand zu verwenden."
+
+msgid "Steps"
+msgstr "Schritte"
+
+msgid "Strategy collateral"
+msgstr "Sicherheiten der Strategie"
+
+msgid "Target contracts"
+msgstr "Zielkontrakte"
+
+msgid "Target first"
+msgstr "Zuerst Ziel"
+
+msgid "Target reserve"
+msgstr "Zielreserve"
+
+msgid "To minimum"
+msgstr "Bis zum Minimum"
+
+msgid "To target"
+msgstr "Bis zum Ziel"
+
+msgid "Unopened contracts use manual prices. No trades are recorded."
+msgstr "Noch nicht eröffnete Kontrakte verwenden manuelle Kurse. Es werden keine Trades erfasst."
+
+msgid "Upper (%)"
+msgstr "Obergrenze (%)"
+
+msgid "Upper leverage"
+msgstr "Oberer Hebel"
+
+msgid "Usable cash"
+msgstr "Nutzbares Guthaben"
+
+msgid "Use dated target rates"
+msgstr "Datierte Zielsätze verwenden"
+
+msgid "Use held"
+msgstr "Bestand verwenden"
+
+msgid "Uses saved exposure targets"
+msgstr "Verwendet gespeicherte Exposure-Ziele"
+
+msgid "Uses the full strategy history through the selected close."
+msgstr "Verwendet die gesamte Strategiehistorie bis zum gewählten Schlusskurs."
+
+msgid "Using current positions"
+msgstr "Aktueller Bestand wird verwendet"
+
+msgid "Without an upper limit this release rule stays inactive."
+msgstr "Ohne Obergrenze bleibt diese Freigaberegel inaktiv."
+
+msgid "Permitted actual futures"
+msgstr "Zulässige Futures im Bestand"
+
+msgid "Permit short positions"
+msgstr "Short-Positionen zulassen"
+
+msgid "Save categories and an exposure target before planning futures trades."
+msgstr "Speichern Sie vor der Futures-Planung Kategorien und ein Exposure-Ziel."
+
+msgid "Save an exposure target first."
+msgstr "Speichern Sie zuerst ein Exposure-Ziel."
+
+msgid "Calculate actual futures plan"
+msgstr "Futures-Plan für das Konto berechnen"
+
+msgid "Targets reached within 0.01 reporting-currency units."
+msgstr "Ziele bis auf 0,01 Einheiten der Berichtswährung erreicht."
+
+msgid "Whole contracts and funding limits leave target gaps."
+msgstr "Ganze Kontrakte und Finanzierungsgrenzen lassen Ziellücken offen."
+
+msgid "Uses posted account cash after pending debits, open losses and margin. Each currency stays separate."
+msgstr "Verwendet das gebuchte Guthaben nach Abzug ausstehender Belastungen, offener Verluste und der Margin. Jede Währung bleibt getrennt."
+
+msgid "Planned equity"
+msgstr "Geplantes Eigenkapital"
+
+msgid "Gap"
+msgstr "Abstand"
+
+msgid "Gaps indicate missing closing values."
+msgstr "Lücken kennzeichnen fehlende Schlusswerte."
+
+msgid "Correct funding"
+msgstr "Finanzierung korrigieren"
+
+msgid "Funding entry"
+msgstr "Finanzierungseintrag"
+
+msgid "Corrected amount"
+msgstr "Korrigierter Betrag"
+
+msgid "Funding"
+msgstr "Finanzierung"
+
+msgid "Related cash entry"
+msgstr "Zugehörige Geldbuchung"
+
+msgid "Initial capital"
+msgstr "Anfangskapital"
+
+msgid "Minimum collateral or initial margin remains unfunded."
+msgstr "Die Mindestsicherheit oder die Initial Margin ist noch nicht gedeckt."
+
+msgid "The account balance cannot cover margin, reservations and charges."
+msgstr "Das Guthaben reicht für Margin, Reservierungen und Gebühren nicht aus."
+
+msgid "The contract quantities do not meet the active rules."
+msgstr "Die Kontraktzahlen erfüllen die aktiven Regeln nicht."
+
+msgid "Wait for pending payments before changing contracts."
+msgstr "Warten Sie vor einer Änderung der Kontraktzahl auf ausstehende Zahlungen."
+
+msgid "The exposure target is outside your leverage range. Review futures targets."
+msgstr "Das Exposure-Ziel liegt außerhalb der Hebelspanne. Prüfen Sie die Futures-Ziele."
+
+msgid "Use complete valuations and the same currency for planning, reporting and settlement."
+msgstr "Verwenden Sie vollständige Bewertungen und dieselbe Währung für Planung, Berichte und Abrechnung."
+
+msgid "Enter initial margin per contract before changing or releasing collateral."
+msgstr "Geben Sie vor Änderungen oder Freigaben die Initial Margin je Kontrakt ein."
+
+msgid "Review the expiry and settlement status."
+msgstr "Prüfen Sie Fälligkeit und Abrechnungsstatus."
+
+msgid "Every open contract needs a current mark."
+msgstr "Jeder offene Kontrakt benötigt einen aktuellen Kurs."
+
+msgid "Record margin for other open positions in the account."
+msgstr "Erfassen Sie die Margin für die weiteren offenen Positionen des Kontos."
+
+msgid "Verify posted cash and strategy allocations."
+msgstr "Prüfen Sie das gebuchte Guthaben und die Zuweisungen an Strategien."
+
+msgid "The group minimum exceeds the permitted quantities."
+msgstr "Das Gruppenminimum überschreitet die zulässigen Mengen."
+
+msgid "Use distinct dates and ordered collateral percentages."
+msgstr "Verwenden Sie verschiedene Stichtage und aufsteigende Prozentsätze für die Sicherheiten."
+
+msgid "Review the planning mode and leverage range."
+msgstr "Prüfen Sie Planungsmodus und Hebelspanne."
+
+msgid "Review quantities, fees, margins and signed contract limits."
+msgstr "Prüfen Sie Mengen, Gebühren, Margin und Kontraktgrenzen mit Vorzeichen."
+
+msgid "Review the products, direction and minimum in each rule."
+msgstr "Prüfen Sie Produkte, Richtung und Mindestmenge jeder Regel."
+
+msgid "A current price is missing for a planned contract."
+msgstr "Für einen geplanten Kontrakt fehlt ein aktueller Kurs."
+
+msgid "This plan exceeds the leverage ceiling."
+msgstr "Dieser Plan überschreitet die Hebelgrenze."
+
+msgid "A quantity is outside the product limits."
+msgstr "Eine Kontraktzahl liegt außerhalb der Produktgrenzen."
+
+msgid "Account records changed. Reopen this review."
+msgstr "Die Kontodaten haben sich geändert. Öffnen Sie die Prüfung erneut."
+
+msgid "Missing opening prices or FX"
+msgstr "Fehlende Eröffnungskurse oder Wechselkurse"
+
+msgid "Missing closing prices or FX"
+msgstr "Fehlende Schlusskurse oder Wechselkurse"
+
+msgid "Missing funding FX"
+msgstr "Fehlende Wechselkurse für die Finanzierung"
+
+msgid "Review the effective date and strategy membership."
+msgstr "Prüfen Sie den Stichtag und die Strategiezuordnung."
+
+msgid "A planned product now exists in the account. Review the futures targets."
+msgstr "Ein geplantes Produkt ist jetzt im Konto vorhanden. Prüfen Sie die Futures-Ziele."
+
+msgid "Strategy membership changed. Review the futures targets."
+msgstr "Die Strategiezuordnung hat sich geändert. Prüfen Sie die Futures-Ziele."
+
+msgid "Enter the new product code."
+msgstr "Geben Sie das neue Produktkürzel ein."
+
+msgid "Save categories before adding a planning product."
+msgstr "Speichern Sie vor dem Hinzufügen eines Planungsprodukts die Kategorien."
+
+msgid "New products need an expiry, category, price, multiplier and initial margin."
+msgstr "Neue Produkte benötigen Fälligkeit, Kategorie, Kurs, Multiplikator und Initial Margin."
+
+msgid "A protected category prevents this sale."
+msgstr "Eine geschützte Kategorie verhindert diesen Verkauf."
+
+msgid "Move capital between strategies"
+msgstr "Kapital zwischen Strategien verschieben"
+
+msgid "Reverse a transfer with a transfer in the opposite direction."
+msgstr "Machen Sie eine Umbuchung durch eine Gegenbuchung rückgängig."
+
+msgid "Choose two different active strategies and a positive amount."
+msgstr "Wählen Sie zwei verschiedene aktive Strategien und einen positiven Betrag."
+
+msgid "Select each planned expiry only once."
+msgstr "Wählen Sie jede geplante Fälligkeit nur einmal."

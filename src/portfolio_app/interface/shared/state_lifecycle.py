@@ -25,6 +25,8 @@ def scalar(value):
 
 
 def trigger(key):
+    if key.startswith('planning_futures_') and key.endswith(('_calculate', '_accept', '_keep', '_reopen', '_check', '_preview', '_dismissal')):
+        return True
     if key.startswith(('planning_level_', 'planning_invest_level_')) and key.endswith((
             '_apply', '_calculate', '_review', '_clear', '_skip_cash', '_skip_move', '_undo_skip', '_preview', '_details', '_edit')):
         return True
@@ -185,7 +187,7 @@ FEATURES = (
         currency=Keys(names=('planning_amount', 'planning_minimum', 'planning_minimum_error', 'planning_replace_funding', 'rebalance_cash', 'rebalance_minimum_purchase',
                             'planning_invest_amount', 'planning_invest_request', 'rebalance_category_minimum',
                             'rebalance_result', 'portfolio_contribution_result', 'planning_actual_preview', 'planning_exposure_preview'),
-                      prefixes=('planning_applied_options_', 'planning_options_need_funding_')),
+                      prefixes=('planning_applied_options_', 'planning_options_need_funding_', 'planning_futures_')),
         tour=Keys(prefixes=('rebalance_', 'planning_'), names=('ignore_empty_positions',)),
         tour_objects=Keys(names=('portfolio_contribution_result', 'planning_actual_preview', 'planning_exposure_preview'),
                          predicate=lambda key: key.startswith(('planning_level_', 'planning_invest_level_'))

@@ -32,9 +32,19 @@ Wählen Sie unter **Futures** eine Anlage und **Anlagen zusammenfassen**. Sie k�
 
 In der Positionsliste steht das Kapital einmal bei der Strategie. Der Pfeil zeigt einzelne Produkte und deren Ergebnisse. Im Marktexposure behalten die Produkte ihre Kategorien. Über **Strategie bearbeiten** können Sie vorhandenes Guthaben zuordnen oder freigeben. Tatsächliche Ein- und Auszahlungen erfassen Sie getrennt. Über **Positionen trennen** verteilen Sie das verbleibende Kapital auf die Produkte. Dafür muss das zugeordnete Kapital mindestens null betragen. Frühere Vergleiche bleiben unter **Frühere Strategien** verfügbar.
 
-**Renditen vergleichen** verwendet die Schlusswerte vom Strategiestart bis zum gewählten Stichtag in Abrechnungswährung. Der Gesamtgewinn der Produkte kann auch Zeiträume vor dem Strategiestart umfassen. Die zeitgewichtete Rendite berücksichtigt spätere Zuflüsse am Tagesanfang und Abflüsse am Tagesende. Der annualisierte XIRR berücksichtigt deren Zeitpunkt und Höhe. Die Beiträge in Prozentpunkten ergeben zusammen die kumulierte Strategierendite.
+**Renditen vergleichen** verwendet die gewählten Schlusswerte und historische Wechselkurse in Berichtswährung. Der Währungseffekt auf gemeinsames Kapital steht separat. Sie können zur Abrechnungswährung wechseln und einzelne Fälligkeiten vergleichen. Der Gesamtgewinn der Produkte kann auch Zeiträume vor dem Strategiestart umfassen. Die zeitgewichtete Rendite berücksichtigt spätere Zuflüsse am Tagesanfang und Abflüsse am Tagesende. Der annualisierte XIRR berücksichtigt deren Zeitpunkt und Höhe. Die Beiträge in Prozentpunkten ergeben zusammen die kumulierte Strategierendite.
 
 **GuV / Zielbetrag** vergleicht den Gewinn im Zeitraum mit dem mittleren täglichen Höchstbetrag der rechnerischen Sicherheit an aktiven Tagen. Maßgeblich sind der Bruttonominalwert zum Eröffnungswert und die Ausführungskurse neuer Einheiten. Ein Wechsel der Laufzeit ersetzt die alte Position. Der Vergleichssatz ändert keine Buchungen. Fehlende Kurse können einzelne Kennzahlen einschränken.
+
+Mit **Finanzierung korrigieren** ersetzen Sie einen datierten Betrag. Null hebt den Eintrag auf. Der ursprüngliche Betrag bleibt im Journal. **Kapital zwischen Strategien verschieben** erfasst beide Seiten der Umbuchung innerhalb desselben Kontos und derselben Währung. Eine Gegenbuchung macht die Umbuchung rückgängig.
+
+## Sicherheiten der Strategie {#strategy-collateral}
+
+Unter **Futures → Sicherheiten** gelten Minimum, Ziel und Obergrenze für die Summe der absoluten Nominalwerte. Offene Verluste und ausstehende Belastungen reduzieren das nutzbare Guthaben. Ungebuchte Gewinne und erwartete Eingänge stehen noch nicht zur Verfügung. Reservierungen und Kontogrenzen beschränken die Freigabe. Bei unbekannter Margin kann die Lücke sichtbar bleiben, obwohl keine Empfehlung möglich ist.
+
+Bei 20 %, 25 % und 30 % von 80.000 € fehlen mit 14.000 € noch 2.000 € zum Minimum und 6.000 € zum Ziel. Mit 26.000 € liegt das Guthaben 2.000 € über der Obergrenze. Vor weiteren Einschränkungen wären bis zum Ziel 6.000 € freigebbar. Automatische Freigaben erfordern übereinstimmende Kontraktzahlen und abgeschlossene Zahlungen. Bei der Obergrenze zählt nur eine Überschreitung. Nach Trades ausgewiesene Freigaben bleiben bedingt. Prüfen Sie vollständig geschlossene Strategien manuell.
+
+Die [Futures-Ziele](rebalance.md#plan-a-contribution-with-futures) regeln die Verteilung. Für die gemeinsame Planung müssen Berichts- und Abrechnungswährung übereinstimmen. Der historische Vergleich verwendet die am jeweiligen Tag gültigen Zielsätze oder ein ausdrücklich gewähltes Szenario.
 
 ## Kurse, Abrechnungen und Sicherheiten
 

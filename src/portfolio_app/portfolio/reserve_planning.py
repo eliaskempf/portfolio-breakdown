@@ -1,0 +1,176 @@
+"""Cent-exact cash routing and the ordinary part of a combined contribution."""
+from collections import defaultdict
+from dataclasses import dataclass
+from math import isfinite
+
+from portfolio_app.derivatives.strategy_cash import cents
+from portfolio_app.portfolio.level_planning import LevelPlanner, LevelRules
+from portfolio_app.portfolio.rebalancing import RebalanceError
+
+
+def shares(amount, gaps):
+    """Largest remainders with stable input order at exact ties."""
+    total = sum(gaps.values())
+    if amount >= total:
+        return gaps.copy()
+    result = {k: amount * v // total for k, v in gaps.items()}
+    ranked = sorted(gaps, key=lambda k: -(amount * gaps[k] % total))
+    for k in ranked[:amount - sum(result.values())]:
+        result[k] += 1
+    return result
+
+
+def route_cash(pools, levels, priority, budget, ordinary_gap):
+    """Reject underfunded gates and repeat the split without those destinations."""
+    blocked = []
+    ids = [p.reserve.id for p in pools]
+    gates = {p.reserve.id: p.reserve.partial for p in pools}
+    if priority in ('off', 'release'):
+        return dict.fromkeys(ids, 0), ()
+    while True:
+        available = budget
+        added = dict.fromkeys(ids, 0)
+        active = [k for k in ids if k not in blocked]
+        if priority in ('minimum', 'target'):
+            tier = shares(available, {k: levels[k].to_minimum for k in active})
+            added.update(tier)
+            available -= sum(tier.values())
+        gaps = {k: levels[k].to_target - added[k] for k in active}
+        if priority != 'target':
+            gaps[None] = ordinary_gap
+        for k, value in shares(available, gaps).items():
+            if k is not None:
+                added[k] += value
+        rejected = [k for k in active if gates[k] != 'allow' and added[k] <
+                    (levels[k].to_minimum if gates[k] == 'minimum' else levels[k].to_target)]
+        if not rejected:
+            return added, tuple(blocked)
+        blocked.append(rejected[-1])
+
+
+@dataclass(frozen=True)
+class Purchases:
+    amounts: dict
+    issues: tuple = ()
+
+
+class Ordinary:
+    """Value tracked funding once, then use the same validated tree for every candidate."""
+    def __init__(self, rows, allocation, options, *, source='', amount=0):
+        self.rows = rows.copy()
+        self.allocation = allocation
+        self.options = options
+        self.cache = {}
+        self.source = source
+        if source:
+            mask = self.rows.position_id.eq(source)
+            if mask.sum() != 1 or not self.rows.loc[mask, 'fixed_cash'].all():
+                raise RebalanceError('Choose a posted cash account for internal funding.')
+            balance = cents(self.rows.loc[mask, 'current_value_reporting'].item())
+            if balance < amount:
+                raise RebalanceError('The selected account cannot cover this amount.')
+            self.rows.loc[mask, 'current_value_reporting'] = (balance - amount) / 100
+        self.total = cents(self.rows.current_value_reporting.sum(skipna=False))
+        self.base = {}
+        self.weights = {}
+        self.flexible = defaultdict(list)
+        self.fixed = defaultdict(int)
+        eligible = set(options['eligible_ids'])
+        for row in self.rows.itertuples():
+            key = row.bucket_id
+            value = cents(row.current_value_reporting)
+            target = row.within_bucket_target
+            if row.position_id in eligible and key not in self.weights:
+                fraction = allocation.global_target(key) if key else 1.
+                if not isfinite(fraction):
+                    raise RebalanceError('Set category targets before combining ordinary purchases and collateral.')
+                self.weights[key] = fraction
+            if row.position_id not in eligible or (options.get('no_new_positions') and not row.shares):
+                self.fixed[key] += value
+            elif target is None or allocation.flexible(key) or not isfinite(float(target)):
+                self.flexible[key].append((row.position_id, value))
+            else:
+                self.base[row.position_id] = (key, target, value)
+
+    def deficits(self, capital, purchases=None):
+        buys = purchases or {}
+        result = {}
+        remaining = defaultdict(int)
+        for key in self.flexible:
+            remaining[key] = round(capital * self.weights[key]) - self.fixed[key]
+        for pid, (key, target, value) in self.base.items():
+            desired = round(capital * self.weights[key] * target)
+            remaining[key] -= desired
+            result[pid] = max(0, desired - value - buys.get(pid, 0))
+        for key, group in self.flexible.items():
+            gap = max(0, remaining[key] - sum(v + buys.get(pid, 0) for pid, v in group))
+            for i, (pid, _) in enumerate(group):
+                result[pid] = gap // len(group) + int(i < gap % len(group))
+        return result
+
+    def buy(self, budget, capital, proportional, equity):
+        if not budget or not self.options['eligible_ids']:
+            return Purchases({})
+        key = budget, capital if proportional else None, equity if self.options.get('max_allocations') else None
+        if key in self.cache:
+            return self.cache[key]
+        try:
+            planner = LevelPlanner(self.rows, self.allocation, '', budget / 100,
+                                   purchase_ids=tuple(self.rows.position_id), **self.options)
+            planner.portfolio_final = equity / 100
+            draft = planner.empty
+            if proportional:
+                gaps = self.deficits(capital)
+                amounts = shares(budget, gaps)
+                if sum(amounts.values()) == budget:
+                    try:
+                        draft = self._split(planner, draft, '', amounts)
+                    except RebalanceError:
+                        draft = planner.empty
+            draft, issues = planner.distribute_ready(draft)
+            result = Purchases(draft.purchases(), tuple(str(v) for v in issues.values()))
+        except RebalanceError as error:
+            result = Purchases({}, (str(error),))
+        self.cache[key] = result
+        return result
+
+    def manual(self, budget, amounts, equity):
+        """Pass edits through the same trade limits, eligibility and category caps."""
+        if set(amounts) - set(self.options['eligible_ids']) or any(
+                type(v) is not int or v < 0 for v in amounts.values()) or sum(amounts.values()) > budget:
+            raise RebalanceError('The split exceeds its budget or contains an unknown destination.')
+        if not budget:
+            return Purchases({})
+        planner = LevelPlanner(self.rows, self.allocation, '', budget / 100,
+                               purchase_ids=tuple(self.rows.position_id), **self.options)
+        planner.portfolio_final = equity / 100
+        draft = self._split(planner, planner.empty, '', amounts)
+        if planner.required - draft.purchases().keys():
+            raise RebalanceError('The contribution or trade limit cannot cover every required purchase.')
+        if planner.cap_scope == 'bucket':
+            values = dict(planner.values)
+            for pid, value in draft.purchases().items():
+                for owner in values:
+                    if planner.owner[pid] in self.allocation.descendants(owner):
+                        values[owner] += value / 100
+            for pid, value in draft.purchases().items():
+                total = self.rows.loc[self.rows.position_id.eq(pid), 'current_value_reporting'].item() + value/100
+                if pid in planner.caps and total > planner.caps[pid] * values[planner.owner[pid]] + 1e-8:
+                    raise RebalanceError('This split exceeds the final category cap.')
+        return Purchases(draft.purchases())
+
+    def _split(self, planner, draft, parent, amounts):
+        split = {}
+        for pid, amount in amounts.items():
+            if planner.owner[pid] == parent:
+                split['position', pid] = amount
+        children = {}
+        for child in self.allocation.children(parent):
+            owners = self.allocation.descendants(child.id)
+            children[child.id] = {i: v for i, v in amounts.items() if planner.owner[i] in owners and v}
+            split['category', child.id] = sum(children[child.id].values())
+        draft = planner.distribute(draft, parent, LevelRules(), manual=split)
+        for key, buys in children.items():
+            if buys:
+                draft = self._split(planner, draft, key, buys)
+        return draft

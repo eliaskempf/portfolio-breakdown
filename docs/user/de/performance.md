@@ -27,3 +27,7 @@ Bei der persönlichen Wertentwicklung kommt es darauf an, was innerhalb des gew�
 Für die geldgewichtete Rendite braucht die App datierte Zahlungen und eine geeignete Endbewertung. Für die zeitgewichtete Rendite kommen Bewertungen an den erforderlichen Zeitgrenzen hinzu. Die tägliche Berechnung und die Berechnung anhand einzelner Zahlungszeitpunkte können aufgrund unterschiedlicher Datenabdeckung voneinander abweichen. Ein fehlender Wert an einer solchen Grenze bedeutet keine Rendite von null. Bei einem kurzen Beobachtungszeitraum ist eine hochgerechnete Jahresrendite entsprechend gekennzeichnet.
 
 Öffnen Sie die Datenprüfung, um fehlende historische Kurse oder Wechselkurse für den gewählten Bereich zu ermitteln. Eine manuelle Beobachtung enthält Datum, Einheit und Quelle. Die Änderung eines alten Kurses kann mehrere spätere Ergebnisse beeinflussen. Die ursprüngliche Beobachtung bleibt im Korrekturverlauf erhalten.
+
+## Futures-Strategien {#futures-strategies}
+
+Eine Entnahme verändert die Basis späterer Renditen. Steigen 10.000 € auf 11.000 € und fließen 9.000 € zu, ergeben weitere 10 % Gewinn ein Guthaben von 22.000 €. Nach einer Entnahme von 2.000 € zum Tagesende bleiben 20.000 €, ein Gewinn von 3.000 € und eine kumulierte zeitgewichtete Rendite von 21 %. Die Produkt-GuV im Verhältnis zur mittleren Zielsicherheit ist ein eigener Vergleich.

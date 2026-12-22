@@ -204,8 +204,9 @@ Removed closed positions with no current assignment remain in **Unassigned** and
 the portfolio total, including the category comparison.
 Accounts include cash, debt, pending claims and actual futures. An account whose
 components span categories needs dated allocations before category history can
-be shown; it is never silently counted in full or omitted. Allocated futures
-strategy capital is also unavailable at category level without that support.
+be shown; it is never silently counted in full or omitted. A category that includes every cash, debt and futures component of a broker,
+including prior strategy assignments, can count that account once. Partial
+account histories remain unavailable without dated category allocations.
 Unadopted legacy liabilities and simulations cannot silently disappear from a
 whole-portfolio result.
 
@@ -418,3 +419,7 @@ transfers and swaps cancel before valuing whole-portfolio flows. A selected subs
 may still need a transfer-date price or swap valuation. Thus portfolio gain can
 be supported while a particular lot cost, gain component or subset return remains
 unknown. See [transaction import](import.md#transactions) for evidence and review.
+
+## Futures strategies
+
+A strategy withdrawal changes the base for subsequent returns. For example, €10,000 grows to €11,000, then a €9,000 contribution brings the balance to €20,000. A further 10% gain produces €22,000. A €2,000 withdrawal at the close leaves €20,000, €3,000 of gain and a cumulative TWR of 21%. Product P&L divided by average target collateral is a separate comparison.

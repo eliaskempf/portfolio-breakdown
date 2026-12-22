@@ -19,3 +19,7 @@ Unterkategorien und direkt zugeordnete Positionen können nebeneinander liegen. 
 ## Die Übersicht lesen {#overview}
 
 Die Aufteilung in Diagramm und Tabelle bezieht sich auf dieselbe Auswahl. Wählen Sie eine Kategorie, um ihre Unterkategorien und Positionen zu sehen. Die Mitte des Diagramms führt eine Ebene zurück. Ist- und Zielgewicht müssen sich auf dieselbe Ebene beziehen. Beim Vergleich von Marktexposure und Kapitalaufteilung kann die Bezugsgröße wechseln. Beachten Sie daher insbesondere bei Futures die gewählte Messgröße.
+
+## Futures-Strategien {#futures-strategies}
+
+Eine gemeinsame Futures-Strategie hat eine Kapitalkategorie. Die Produkte behalten ihre Exposure-Kategorien. Bei aktiven [Futures-Zielen](rebalance.md#plan-a-contribution-with-futures) ergibt eine Aufteilung von 70/30 bei 100.000 € Eigenkapital und 20.000 € Reserve Zielbeträge von 56.000 € und 24.000 €.

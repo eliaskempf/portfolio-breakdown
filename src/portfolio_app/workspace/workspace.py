@@ -51,6 +51,8 @@ def validate_workspace(directory: Path, *, allow_empty: bool = False) -> None:
     sandbox = load_sandbox(directory)
     load_leverage_settings(directory, future=sandbox[0] if sandbox else None)
     load_exposure_targets(directory, allocation)
+    from portfolio_app.derivatives.strategy_policy import load_policy
+    load_policy(directory)
     if sandbox:
         load_comparison(directory)
         load_historical(directory)

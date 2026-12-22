@@ -1,9 +1,9 @@
-"""Settlement-currency results for a shared futures pool and its products.
+"""Dated results for a shared futures pool and its products.
 
 Trading gains include settled and open claims. Funding is external to this
 scope only. The optional target capital is a comparison scenario, never cash.
 """
-from collections import defaultdict
+from collections import defaultdict, deque
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -11,7 +11,7 @@ from decimal import Decimal
 from portfolio_app.derivatives.derivative_types import ZERO, decimal, money
 from portfolio_app.ledger.account_journal import effective_events
 from portfolio_app.performance.history_irr import solve_xirr
-from portfolio_app.performance.history_valuation import price_at
+from portfolio_app.performance.history_valuation import price_at, valuation_fx_quotes
 from portfolio_app.performance.personal_performance import ExternalFlow, HistoryCalculation
 from portfolio_app.portfolio.holdings import DataError
 
@@ -40,6 +40,10 @@ class StrategyResult:
     xirr: float | None
     issue: str
     xirr_issue: str
+    fx_gain: Decimal | None = None
+    fx_pp: Decimal | None = None
+    contracts: tuple[ProductResult, ...] = ()
+    history: tuple[tuple[str, Decimal | None, Decimal | None], ...] = ()
 
 
 def _peak_notional(positions, marks, trades):
@@ -88,7 +92,7 @@ def _product_events(journal, pool, currency, end):
         if event.kind in ('fee', 'tax', 'interest'):
             if event.currency and event.currency != currency:
                 unsupported.add(member)
-            expenses[member, max(pool.start, event.date)] += money(
+            expenses[event.position_id, max(pool.start, event.date)] += money(
                 event.amount if event.kind == 'interest' else -event.amount)
         elif event.kind == 'settlement':
             settlements[event.position_id, event.date] = event.price
@@ -109,113 +113,159 @@ def _closing_mark(observations, contract, position, stamp, settlement):
     return None
 
 
-def strategy_performance(journal, pool, observations, end, rate):
-    """From the close on the grouping date through the selected close.
+def strategy_performance(journal, pool, observations, end, rate=None, *, opening_date=None, reserve=None, reporting=None):
+    """Reuse one chronological account timeline for the period and lifetime XIRR.
 
-    The initial attributed principal is fixed while grouped. New cash is dated
-    independently. Reuse one ascending account timeline across all products.
+    Translate cumulative attributed gains at each boundary. FX on original
+    principal and subsequent funding belongs to the pool. Flows use dated
+    closing FX. Cash inflows enter the daily base and withdrawals leave at close.
     """
-    start = date.fromisoformat(pool.start)
+    opening_date = opening_date or pool.start
+    start = date.fromisoformat(opening_date)
     finish = date.fromisoformat(end)
-    rate = decimal(rate)
-    if pool not in journal.strategies or finish > date.today() or finish <= start or rate <= 0 or (pool.end and end > pool.end):
+    rate = decimal(rate) if rate is not None else None
+    if (pool not in journal.strategies or finish > date.today() or finish <= start or opening_date < pool.start
+            or rate is not None and rate <= 0 or pool.end and end > pool.end):
         raise DataError('Choose a closing date within the strategy history and a positive comparison rate.')
     items = {i.id: i for i in journal.investments}
     currency = items[pool.members[0]].currency
+    reporting = reporting or currency
     principal = pool.original_principal if pool.end else sum(
         (items[i].allocated_capital for i in pool.members), ZERO)
     members, trades, settlements, expenses, unsupported = _product_events(journal, pool, currency, end)
+    calculation = HistoryCalculation(journal, observations)
+
+    def fx(stamp):
+        if currency == reporting:
+            return Decimal(1)
+        return valuation_fx_quotes(calculation.observations, currency, reporting, stamp)[0]
+
     flows = []
     incoming, outgoing = defaultdict(lambda: ZERO), defaultdict(lambda: ZERO)
-    for index, change in enumerate(pool.funding):
+    for index, change in enumerate(pool.effective_funding):
         if change.date == pool.start:
             principal += change.amount
         elif change.date <= end:
-            flows.append(ExternalFlow(pool.id, change.date, index, change.amount))
+            conversion = fx(change.date)
+            amount = change.amount * conversion if conversion else None
+            flows.append(ExternalFlow(pool.id, change.date, index, amount))
             if change.amount > 0:
                 incoming[change.date] += change.amount
             else:
                 outgoing[change.date] -= change.amount
 
-    calculation = HistoryCalculation(journal, observations)
     costs = defaultdict(lambda: ZERO)
     totals, days = defaultdict(lambda: ZERO), defaultdict(int)
     missing = set()
-    contribution = dict.fromkeys(pool.members, ZERO)
+    contribution = defaultdict(lambda: ZERO)
     factor = Decimal(1)
     issue = ''
     negative = False
+    history = []
     previous = None
     previous_marks = {}
     day = start
+    lifetime = None
+    # Only the initial boundary and funding days need valuation before the selection.
+    stamps = sorted({pool.start, *(c.date for c in pool.effective_funding if c.date < opening_date)})
+    stamps = deque(s for s in stamps if s < opening_date)
+    expenses_by_day = deque(sorted((day, p, cost) for (p, day), cost in expenses.items()))
     while day <= finish:
-        stamp = day.isoformat()
+        stamp = stamps.popleft() if stamps else day.isoformat()
+        while expenses_by_day and expenses_by_day[0][0] <= stamp:
+            _, position, cost = expenses_by_day.popleft()
+            costs[position] += cost
         state = calculation.accounts(stamp)
+        multiplier = fx(stamp)
+        band = reserve.band(stamp) if reserve else None
+        daily = rate if rate is not None else decimal(band.target) if band else None
         marks, gains = {}, {}
+
+        def measure(key, positions, events):
+            active, peak = _peak_notional(positions, previous_marks, events)
+            if active:
+                days[key] += 1
+                if peak is None or not daily or multiplier is None:
+                    missing.add(key)
+                else:
+                    totals[key] += daily * peak * multiplier
+
         for member in pool.members:
             ids = members[member]
+            events = trades.get((member, stamp), ())
             if previous is not None:
-                active, peak = _peak_notional({p: previous.positions[p] for p in ids},
-                                              previous_marks, trades.get((member, stamp), ()))
-                if active:
-                    days[member] += 1
-                    if peak is None:
-                        missing.add(member)
-                    else:
-                        totals[member] += rate * peak
-            costs[member] += expenses.get((member, stamp), ZERO)
-            gain = costs[member]
+                measure(member, {p: previous.positions[p] for p in ids}, events)
             for p in ids:
+                if previous is not None:
+                    measure(p, {p: previous.positions[p]}, [e for e in events if e.position_id == p])
                 balance = state.positions[p]
-                gain += balance.realized_pnl
+                gain = costs[p] + balance.realized_pnl
                 if balance.quantity:
                     mark = _closing_mark(calculation.observations, balance.contract, p, stamp,
                                          settlements.get((p, stamp)))
                     marks[p] = mark
                     if mark is not None:
                         gain += balance.unsettled_pnl(mark)
-            gaps = any(marks.get(p) is None for p in ids if state.positions[p].quantity)
-            gains[member] = None if gaps or member in unsupported else gain
+                gaps = balance.quantity and marks.get(p) is None
+                gains[p] = None if gaps or member in unsupported or multiplier is None else gain * multiplier
+            gains[member] = None if any(gains[p] is None for p in ids) else sum((gains[p] for p in ids), ZERO)
 
-        deposit = incoming.get(stamp, ZERO)
-        withdrawal = outgoing.get(stamp, ZERO)
+        deposit, withdrawal = incoming.get(stamp, ZERO), outgoing.get(stamp, ZERO)
         principal += deposit - withdrawal
-        equity = None if None in gains.values() else principal + sum(gains.values(), ZERO)
+        equity = None if None in gains.values() or multiplier is None else (
+            principal * multiplier + sum(gains[k] for k in pool.members))
+        negative |= equity is not None and equity < 0
+        if stamp == pool.start:
+            lifetime = equity
+        if stamp < opening_date:
+            continue
+        history.append((stamp, equity, principal * multiplier if multiplier else None))
         if previous is None:
             opening, initial = equity, gains
             boundary, base = gains, opening
-        negative |= equity is not None and equity < 0
+            fx_component = ZERO
         if not issue:
-            if negative:
+            if equity is not None and equity < 0:
                 issue = 'Negative strategy equity'
             elif unsupported:
                 issue = 'Cross-currency costs or an incomplete opening snapshot'
             elif previous is None and opening is None:
-                issue = f'{stamp} · Missing opening prices'
+                issue = 'Missing opening prices or FX'
             elif previous is not None:
-                # The previous close was already linked if today has an inflow.
-                base += deposit
                 next_day = (day + timedelta(days=1)).isoformat()
-                if withdrawal or incoming.get(next_day) or day == finish:
+                if multiplier is None and (deposit or withdrawal):
+                    issue = 'Missing funding FX'
+                elif withdrawal or incoming.get(next_day) or day == finish:
                     if equity is None:
-                        issue = f'{stamp} · Missing closing prices'
-                    elif base <= 0:
-                        issue = 'No positive strategy equity'
+                        issue = 'Missing closing prices or FX'
                     else:
-                        for member in pool.members:
-                            contribution[member] += factor * (gains[member] - boundary[member]) / base
-                        factor *= (equity + withdrawal) / base
-                        boundary, base = gains, equity
+                        base += deposit * multiplier
+                        if base <= 0:
+                            issue = 'No positive strategy equity'
+                        else:
+                            for key in gains:
+                                contribution[key] += factor * (gains[key] - boundary[key]) / base
+                            factor *= (equity + withdrawal * multiplier) / base
+                            boundary, base = gains, equity
+                elif deposit:
+                    base += deposit * multiplier
         previous, previous_marks = state, marks
         day += timedelta(days=1)
 
-    products = tuple(ProductResult(
-        member, gains[member] - initial[member] if None not in (gains[member], initial[member]) else None,
-        days[member], totals[member] / days[member] if days[member] and member not in missing else None,
-        None if issue else 100 * contribution[member],
-    ) for member in pool.members)
-    total = sum((p.gain for p in products), ZERO) if all(p.gain is not None for p in products) else None
-    annual = solve_xirr(opening, equity, flows, pool.start, end) if (
-        opening is not None and equity is not None and not negative) else None
-    return StrategyResult(currency, products, total, None if issue else float(factor - 1),
-                          annual.value if annual else None, issue, annual.reason if annual else issue)
+    def record(key):
+        return ProductResult(
+            key, gains[key] - initial[key] if None not in (gains[key], initial[key]) else None,
+            days[key], totals[key] / days[key] if days[key] and key not in missing else None,
+            None if issue else 100 * contribution[key])
+    products = tuple(record(member) for member in pool.members)
+    contracts = tuple(record(p) for ids in members.values() for p in ids if days[p] or initial[p] != gains[p])
+    selected = [flow.amount for flow in flows if flow.date > opening_date]
+    total = equity - opening - sum(selected, ZERO) if None not in (equity, opening, *selected) else None
+    if total is not None:
+        fx_component = total - sum(p.gain for p in products)
+    annual = solve_xirr(lifetime, equity, flows, pool.start, end) if (
+        lifetime is not None and equity is not None and not negative and all(f.amount is not None for f in flows)) else None
+    return StrategyResult(reporting, products, total, None if issue else float(factor - 1),
+                          annual.value if annual else None, issue, annual.reason if annual else issue or 'Incomplete history',
+                          fx_component if total is not None else None,
+                          None if issue else 100 * (factor - 1) - sum(p.contribution_pp for p in products), contracts, tuple(history))

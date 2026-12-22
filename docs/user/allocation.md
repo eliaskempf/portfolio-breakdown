@@ -184,3 +184,7 @@ targets in `target_allocation`. **Edit targets** opens that whole-portfolio spli
 from Overview or Rebalance. Editing it keeps the workspace in its legacy format.
 Filtered legacy targets retain their original portfolio basis. Review migration in Targets before relying on category-relative
 planning. See [Exposure](exposure.md#filters) for analytical filtering.
+
+## Futures strategies
+
+A shared futures strategy has one capital category. Products retain their own exposure categories. With [futures targets](rebalance.md#plan-a-contribution-with-futures) enabled, a 70/30 split on €100,000 equity after a €20,000 reserve targets €56,000 and €24,000.

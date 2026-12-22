@@ -518,3 +518,7 @@ Legacy purchase batches remain unchanged. **Copy batch to evidence** makes a
 reviewable candidate with a stable reference to its original row. Cost
 recalculations may overlap purchases; inspect the selected rows and acknowledge
 any genuinely distinct matching transactions before activation.
+
+## Futures strategies
+
+For a new future, choose **Share capital with** to use an existing strategy in the same account and currency. Choose **Separate strategy** for independent capital and returns. Open the parent for history, key metrics, transactions and details. The arrow shows the individual products.

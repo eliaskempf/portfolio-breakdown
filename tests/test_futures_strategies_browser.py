@@ -36,3 +36,24 @@ def test_strategy_expansion_is_separate_from_opening_details(futures_page, tmp_p
         dialog.wait_for(state='hidden')
         settle(page)
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_combined_plan_roundtrip_and_return(futures_page):
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy, load_policy
+    page, root, journal, _ = futures_page
+    page.streamlit_reruns = page.reruns
+    before = load_journal(root)[1]
+    contract = Product(journal.investments[0].id, 1, 1500, 2, True)
+    reserve = Reserve(contract.id, (Band('2026-01-03', .2, .25, .3),), (contract,))
+    save_policy(root, Policy((reserve,), priority='target', sizing='dynamic'), None)
+    select_tab(page, 'Rebalance')
+    page.reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
+    playwright.expect(page.get_by_text('Final leverage', exact=True)).to_be_visible()
+    page.reruns.click(page, page.get_by_text('Compare plans', exact=True))
+    page.reruns.click(page, page.get_by_role('button', name='Save as target', exact=True))
+    assert load_policy(root)[0].reserves[0].products[0].target != 1
+    assert load_journal(root)[1] == before
+    select_tab(page, 'Overview')
+    select_tab(page, 'Rebalance')
+    playwright.expect(page.get_by_text('Final leverage', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)

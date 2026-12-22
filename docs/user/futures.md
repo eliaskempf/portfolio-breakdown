@@ -106,7 +106,8 @@ account and settlement currency, a strategy name, its start and a capital
 category if available. Use a start at or after the last member allocation.
 Review the combined principal and save. This groups existing allocations without
 posting cash. If a new product uses cash already assigned to another investment,
-enter zero additional initial capital for it before grouping.
+choose **Share capital with** on the opening form or enter zero additional
+initial capital before grouping.
 
 In **Overview → Positions** and the **Positions** list, the strategy holds the
 combined capital value. Use the arrow to see product quantities, gains and
@@ -119,6 +120,11 @@ unallocated account cash. A negative change returns attributed cash to the
 account. Record a real deposit or withdrawal separately. This does not change
 the broker's margin requirements or release any reserved collateral.
 
+Use **Correct funding** to replace a dated amount, including zero to cancel
+an entry. The original amount remains in the journal. **Move capital between
+strategies** records paired funding changes within the same account and currency.
+Reverse a transfer with a transfer in the opposite direction.
+
 **Separate positions** lets you distribute remaining principal back to the
 members. Their individual recorded gains stay with them. Allocations must be
 nonnegative and total the strategy principal. If you have withdrawn more than
@@ -129,23 +135,45 @@ before separating. Find earlier comparisons under **Previous strategies**.
 
 The strategy's headline gain combines the recorded product histories, including
 earlier trading before grouping. For returns since grouping, choose **Compare
-performance**, a closing date and **Calculate performance**. The comparison
-runs from the close on the strategy start date through the selected close in
-settlement currency. Funding on the start date is included in opening capital.
+performance**, an opening close, a closing date and **Calculate performance**.
+The comparison uses dated closing FX in the reporting currency. Switch to
+settlement currency to see native figures. FX on shared principal is separate.
+**Compare expiries** includes closed contracts active in the period. Funding on the start date is included in opening capital.
 Later inflows enter at the start of the day and withdrawals leave at the end.
 Cumulative TWR links periods between funding changes. Annualized XIRR reflects
-the timing of the amounts invested. Each product's contribution in percentage
+the timing of all amounts invested since grouping through the selected close. Each product's contribution in percentage
 points includes the growth accumulated before each period.
 
 **P&L / target** divides each product's period gain by its average hypothetical
-target collateral on active calendar days. The scenario rate applies to gross
-held notional. The calculation uses each day's peak concurrent amount at opening
+target collateral on active calendar days. Use the target rate effective on each day or an explicit constant
+scenario rate. Both use gross held notional. Gaps before the first dated rate
+remain unknown in the historical comparison. The calculation uses each day's peak concurrent amount at opening
 marks plus execution prices for added units. A linked roll replaces its earlier
 leg. Changing the comparison rate leaves balances and actual returns unchanged.
 Missing marks can prevent a daily average or TWR even when the period gain is
 known. Cross-currency costs or a snapshot introduced after the opening can
 limit the comparison. Use recorded closing prices or settlements for the
 affected expiries. Today's indicative quote cannot establish a past close.
+
+## Strategy collateral
+
+**Futures → Collateral** shows strategy cash separately from broker coverage.
+The minimum, target and upper threshold use absolute contract quantities times
+price and multiplier, summed across expiries. Opposite directions add. Settled
+cash covers the strategy after pending debits and open losses. Pending receipts
+and unposted gains remain unavailable. A pledge can count toward coverage
+while restricting release. Missing margins can block a recommendation even
+when the policy gaps are known.
+
+For example, at 20%, 25% and 30% of €80,000, €14,000 needs €2,000 to reach
+minimum and €6,000 to reach target. With €26,000 the excess over the upper
+limit is €2,000 and restoring target would release €6,000 before restrictions.
+Automatic release requires matching quantities, settled payments and room above
+the account floors. The upper trigger is strict. A release shown **After trades**
+is conditional. A fully closed strategy requires manual review. Keep cash by
+default or enable a release rule under [Futures targets](rebalance.md#plan-a-contribution-with-futures).
+Combined contributions require matching reporting and settlement currency.
+Changing a funding allocation leaves bank cash and pledges unchanged.
 
 ## Account history
 
@@ -522,7 +550,8 @@ legacy liabilities before switching their workspace to non-EUR reporting.
 
 ## Exposure, risk and planning
 
-Capital targets retain their existing meaning. Exposure targets specify their
+The ordinary planner uses saved capital targets. The combined futures preview
+applies these weights after deducting the desired reserve. Exposure targets specify their
 basis, category composition and overall multiple. Futures contribute signed
 notional; gross exposure is calculated before long/short netting. An explicitly
 linked ETF can approximate underlying index holdings, with unresolved weights
@@ -545,7 +574,7 @@ whole-portfolio net-equity denominator. Exclusions are shown beside the estimate
 another index is never silently substituted. Missing positions can increase or
 decrease actual risk, so this is not a complete portfolio-risk estimate.
 
-Actual-futures plans require permitted positions, integer limits, categories,
+The account-only exposure planner requires permitted positions, integer limits, categories,
 initial-margin assumptions and fees. Funding is checked separately by account and
 currency. Unsettled losses and pending debits reserve cash; unposted gains and
 pending receipts are unavailable. Recorded account totals remain a fixed

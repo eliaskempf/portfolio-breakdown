@@ -11,11 +11,16 @@ from portfolio_app.portfolio.holdings import DataError
 class FundingChange:
     date: str
     amount: Decimal
+    # Stable one-based index within the append-only pool history.
+    replaces: int = 0
+    reference: str = ''
 
     def __post_init__(self):
         iso_date(self.date)
         object.__setattr__(self, 'amount', money(self.amount))
-        if not self.amount:
+        if type(self.replaces) is not int or self.replaces < 0 or not isinstance(self.reference, str):
+            raise DataError('Invalid strategy funding reference.')
+        if not self.amount and not self.replaces:
             raise DataError('Enter a nonzero funding change.')
 
 
@@ -51,14 +56,27 @@ class FuturesStrategy:
             raise DataError('Strategy ends before its start.')
         object.__setattr__(self, 'funding', tuple(self.funding))
         previous = self.start
-        for change in self.funding:
+        replaced = set()
+        for index, change in enumerate(self.funding, 1):
+            if isinstance(change, FundingChange) and change.replaces:
+                ref = change.replaces
+                if ref >= index or ref in replaced or self.funding[ref-1].date != change.date:
+                    raise DataError('Correct the current funding entry on its original date.')
+                replaced.add(ref)
+                continue
             if not isinstance(change, FundingChange) or change.date < previous or (self.end and change.date > self.end):
                 raise DataError('Funding must be dated in order within the strategy.')
             previous = change.date
 
     @property
+    def effective_funding(self):
+        replaced = {item.replaces for item in self.funding}
+        return tuple(sorted((item for i, item in enumerate(self.funding, 1)
+                             if i not in replaced and item.amount), key=lambda x: x.date))
+
+    @property
     def net_funding(self):
-        return sum((item.amount for item in self.funding), ZERO)
+        return sum((item.amount for item in self.effective_funding), ZERO)
 
 
 def validate_strategies(strategies, investments, positions):
@@ -92,23 +110,27 @@ def combine_investments(journal, strategy):
                    strategies=(*journal.strategies, strategy))
 
 
-def update_strategy(journal, identity, *, name, bucket_id, amount=ZERO, day=None):
+def update_strategy(journal, identity, *, name, bucket_id, amount=ZERO, day=None, correction=0, reference=''):
     """Change analytical funding only. A deposit or withdrawal is a separate account event."""
     current = next((s for s in journal.active_strategies if s.id == identity), None)
     if current is None:
         raise DataError('Select an active futures strategy.')
     updated = replace(current, name=name, bucket_id=bucket_id)
     amount = money(amount)
-    if amount:
+    if amount or correction:
         from portfolio_app.derivatives.futures_investments import attributed_cash
         from portfolio_app.ledger.account_journal import replay
         if not day or day > date.today().isoformat():
             raise DataError('Enter a funding date on or before today.')
-        updated = replace(updated, funding=(*current.funding, FundingChange(day, amount)))
+        updated = replace(updated, funding=(*current.funding, FundingChange(day, amount, correction, reference)))
+        if correction and current.funding[correction-1].reference.startswith('transfer:'):
+            raise DataError('Reverse a transfer with a transfer in the opposite direction.')
+        amount = updated.net_funding - current.net_funding
         investments = {i.id: i for i in journal.investments}
         first = investments[current.members[0]]
         key = first.account_id, first.currency
-        for stamp in ([day, None] if day < date.today().isoformat() else [None]):
+        checkpoints = {day, *(c.date for c in current.effective_funding if c.date > day)}
+        for stamp in [*sorted(t for t in checkpoints if t < date.today().isoformat()), None]:
             state = replay(journal, as_of=stamp)
             if key in state.unknown_cash:
                 raise DataError('Reconcile incomplete account cash before changing funding.')
@@ -144,3 +166,37 @@ def split_strategy(journal, identity, day, allocations):
         investments.append(item)
     return replace(journal, investments=tuple(investments), capital_history=tuple(history),
                    strategies=tuple(closed if s.id == identity else s for s in journal.strategies))
+
+
+def add_new_member(journal, parent, member, day, pool_id, name):
+    """Attach a brand new, zero-principal history or form a pool with one standalone."""
+    from portfolio_app.ledger.account_journal import effective_events
+    positions = {p.id for p in journal.positions if p.investment_id == member}
+    item = next(i for i in journal.investments if i.id == member)
+    current = next((s for s in journal.active_strategies if s.id == parent), None)
+    if (item.allocated_capital or any(e.date < day and e.position_id in positions for e in effective_events(journal))
+            or current and day < current.start):
+        raise DataError('Only a new product opened during this strategy can join without a capital transfer.')
+    if current:
+        updated = replace(current, members=(*current.members, member))
+        return replace(journal, strategies=tuple(updated if s.id == parent else s for s in journal.strategies))
+    bucket = next(p.bucket_id for p in journal.positions if p.investment_id == parent)
+    return combine_investments(journal, FuturesStrategy(pool_id, name, (parent, member), day, bucket))
+
+
+def transfer_funding(journal, source, destination, amount, day):
+    """One reviewed reallocation. Identical broker balances before and after."""
+    amount = money(amount)
+    pools = {p.id: p for p in journal.active_strategies}
+    if source == destination or amount <= 0 or {source, destination} - pools.keys():
+        raise DataError('Choose two different active strategies and a positive amount.')
+    items = {i.id: i for i in journal.investments}
+    if len({(items[pools[i].members[0]].account_id, items[pools[i].members[0]].currency)
+            for i in (source, destination)}) != 1:
+        raise DataError('Choose investments with the same account and settlement currency.')
+    link = f'transfer:{source}:{len(pools[source].funding)+1}'
+    for i, value in ((source, -amount), (destination, amount)):
+        pool = pools[i]
+        journal = update_strategy(journal, i, name=pool.name, bucket_id=pool.bucket_id,
+                                  amount=value, day=day, reference=link)
+    return journal

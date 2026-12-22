@@ -2,6 +2,26 @@
 
 Unter **Rebalancing → Ziele** sehen Sie, welche Zielgewichtungen für die Planung gelten. Kategorieziele verteilen das Kapital innerhalb der gewählten Hierarchie. Exposure-Ziele beziehen sich auf das konfigurierte Anlageuniversum. Über **Planungsregel ändern** wählen Sie die Grundlage für den Plan. Die Zieltabelle zeigt die höchsten Gewichte zuerst. Leere Ziele stehen unter ausdrücklich erfassten Nullwerten. Bei gleichem Gewicht bleibt die ursprüngliche Reihenfolge erhalten.
 
+## Einen Beitrag mit Futures planen {#plan-a-contribution-with-futures}
+
+Wählen Sie unter **Ziele → Futures-Ziele** die Strategien. Legen Sie je Produkt die Kontraktzahl mit Vorzeichen, die Initial Margin und die Gebühr fest. Ein leeres Ziel folgt dem Bestand. Geben Sie die datierten Prozentsätze für Minimum, Ziel und gegebenenfalls Obergrenze ein. Prüfen und speichern Sie die Ziele. Die private Datei `futures-policy.json` enthält die Einstellungen. Das Journal bleibt unverändert.
+
+Unter **Planung → Gesamtes Portfolio** können Sie die Futures-Ziele einbeziehen. Ein externer Beitrag erhöht das Eigenkapital. Bei interner Finanzierung sinkt das Guthaben auf dem gewählten Konto. Positive Beträge stellen Geld bereit, negative Beträge finanzieren Sicherheiten und Käufe. Gebühren mindern Strategie und Eigenkapital. Beiträge für eine einzelne Kategorie bleiben dort. Prüfen Sie vor dem Handel die Abrechnung und die Margin.
+
+### Verteilung {#cash-priorities}
+
+**Aus** belässt die bisherige Planung und deaktiviert Zuweisungen und Freigaben. **Zuerst Minimum** deckt zuerst die Mindestbeträge und verteilt dann proportional zu den offenen Beträgen. **Zuerst Ziel** deckt nach den Mindestbeträgen die Zielbeträge vor weiteren Käufen. **Proportional** verteilt ab dem ersten Cent. **Nur Freigaben** ermöglicht Käufe aus Überschüssen ohne weitere Zuweisungen an Strategien.
+
+Bei **Minimum erforderlich** oder **Ziel erforderlich** entfällt ein unzureichender Anteil. Der Plan verteilt das Geld neu. Wenn nur eine Schwelle erreichbar ist, gilt die kleinere Reihenfolgenummer, bei Gleichstand die Auswahlreihenfolge. Die Initial Margin kann den erforderlichen Betrag erhöhen. **Käufe bearbeiten** lässt die Kontraktzahlen unverändert und prüft die Handelsregeln.
+
+### Kontraktzahlen wählen {#choose-the-contract-quantities}
+
+**Manuell** verwendet das gespeicherte Ziel. **Mit Empfehlung** bewertet Kombinationen anhand geschätzter weiterer Käufe vor der Reservierung. **Dynamisch** berechnet die Käufe und den Hebel für jede Kombination neu. **Pläne vergleichen** zeigt die Alternativen. **Ziel beibehalten** blendet den Vorschlag aus. **Als Ziel speichern** aktualisiert die anpassbaren Kontraktzahlen und berechnet das Budget ohne vorübergehende Kaufänderungen neu.
+
+Über **Kontraktzahl optimieren** lassen sich Grenzen mit Vorzeichen, Mindestgrößen und Gruppenregeln festlegen. Bedingungen vergleichen die positive Long-Exposure-Lücke nach geschätzten Käufen und festen Futures vor der Rundung. Bei Gleichheit gilt nur ≥. Für ungeöffnete Produkte benötigen Sie Kurs, Multiplikator, Fälligkeit, Kategorie und Margin. Ersetzen Sie nach der Eröffnung den Planungseintrag durch die erfasste Anlage.
+
+Der Hebel bezieht sich auf das gespeicherte Exposure-Universum oder das Marktexposure mit Vorzeichen, geteilt durch das Eigenkapital nach externen Beiträgen und Gebühren. Ein finanzierbares Ziel in der Bandbreite hat Vorrang. Danach entscheiden Zielabstand, Zusammensetzung, Kapitallücken, Handelsaufwand und Produktpräferenz. Eine feste Grenze kann Überschreitungen ausschließen. Die Suche prüft höchstens 20.000 Kombinationen innerhalb eines Zeitlimits. Bei unvollständiger Suche bleibt das gespeicherte Ziel verfügbar. **Nächste Kontraktschwelle** prüft jeden gewählten Schritt bei festen Kursen. Zwischenwerte können abweichen.
+
 ## Einen Beitrag auf Kategorien und Positionen verteilen {#plan-a-contribution-by-level}
 
 1. Öffnen Sie **Rebalancing → Planung**. Wählen Sie unter **Investieren in** **Gesamtes Portfolio** oder eine gespeicherte Kategorie. Aus der **Übersicht → Kapitalaufteilung** gelangen Sie über **In diese Kategorie investieren** mit vorausgewählter Kategorie zur selben Planung.
