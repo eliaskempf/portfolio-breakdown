@@ -61,6 +61,7 @@ class Ordinary:
         self.allocation = allocation
         self.options = options
         self.cache = {}
+        self._planner = None
         self.source = source
         if source:
             mask = self.rows.position_id.eq(source)
@@ -115,9 +116,10 @@ class Ordinary:
         if key in self.cache:
             return self.cache[key]
         try:
-            planner = LevelPlanner(self.rows, self.allocation, '', budget / 100,
-                                   purchase_ids=tuple(self.rows.position_id), **self.options)
-            planner.portfolio_final = equity / 100
+            if self._planner is None:
+                self._planner = LevelPlanner(self.rows, self.allocation, '', budget / 100,
+                                             purchase_ids=tuple(self.rows.position_id), **self.options)
+            planner = self._planner.with_budget(budget / 100, portfolio_final=equity / 100)
             draft = planner.empty
             if proportional:
                 gaps = self.deficits(capital)

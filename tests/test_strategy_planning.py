@@ -353,3 +353,26 @@ def test_advisory_rechecks_funding_and_honors_deadline(monkeypatch):
     assert not timed_out.complete
     assert timed_out.saved == result.saved
     assert timed_out.recommendation is timed_out.alternative is None
+
+
+def test_dynamic_reuses_tree_but_rechecks_budgets_and_caps(monkeypatch):
+    from portfolio_app.portfolio.level_planning import LevelPlanner
+    builds = []
+    init = LevelPlanner.__init__
+
+    def count(self, *args, **kwargs):
+        builds.append(self)
+        init(self, *args, **kwargs)
+
+    monkeypatch.setattr(LevelPlanner, '__init__', count)
+    engine = planner()
+    ordinary = engine.ordinary
+    ordinary.options.update(buy_all=True, minimum_purchase=25., max_allocations={'a': .55})
+    cases = [(400000, 10000000), (4999, 10000000), (400000, 9600000), (600000, 11000000)]
+    results = [ordinary.buy(budget, equity, False, equity) for budget, equity in cases]
+    assert len(builds) == 1
+    assert results[0].amounts and results[1].issues and not results[1].amounts
+    assert results[0] != results[2]
+    for (budget, equity), result in zip(cases, results):
+        fresh = Ordinary(ordinary.rows, ordinary.allocation, ordinary.options)
+        assert fresh.buy(budget, equity, False, equity) == result

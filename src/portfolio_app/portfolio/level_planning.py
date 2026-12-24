@@ -1,6 +1,7 @@
 """Session-local, parent-first contribution drafts with fixed sibling budgets."""
 from dataclasses import dataclass, field, replace
 from collections import deque
+from copy import copy
 import math
 from time import monotonic
 
@@ -128,8 +129,7 @@ class LevelPlanner:
             raise RebalanceError('Maximum trades must be a positive whole number.')
         self.minimum = _positive_cents(minimum_purchase, 'minimum purchase')
         self.required = self.eligible if buy_all else set()
-        if len(self.required) > max_trades or len(self.required)*self.minimum > self.empty.cents:
-            raise RebalanceError('The contribution or trade limit cannot cover every required purchase.')
+        self._check_required_budget()
         self.caps = max_allocations or {}
         self.cap_scope = cap_scope
         if cap_scope not in {'portfolio', 'bucket'} or any(
@@ -147,8 +147,7 @@ class LevelPlanner:
             if self.posted < 0:
                 raise RebalanceError('The selected funding account has a negative balance.')
         self.portfolio_final = self.portfolio.current_value_reporting.sum(skipna=False) + (amount if funding is None else 0)
-        if self.caps and cap_scope == 'portfolio' and not math.isfinite(self.portfolio_final):
-            raise RebalanceError('Whole-portfolio caps need complete portfolio valuations.')
+        self._check_cap_basis()
         self.macro_margin = macro_tolerance / 100
         self.member_margin = position_tolerance / 100
         self.owner = self.rows.set_index('position_id').bucket_id.to_dict()
@@ -178,6 +177,23 @@ class LevelPlanner:
             self.values[parent], self.required_count[parent] = value, count
             self.buyable_count[parent] = buyable
         rollup(root)
+
+    def _check_required_budget(self):
+        if len(self.required) > self.trade_limit or len(self.required)*self.minimum > self.empty.cents:
+            raise RebalanceError('The contribution or trade limit cannot cover every required purchase.')
+
+    def with_budget(self, amount, *, portfolio_final):
+        """Share the validated portfolio tree across drafts of the same search."""
+        candidate = copy(self)
+        candidate.empty = LevelDraft(self.empty.root, _positive_cents(amount, 'contribution'))
+        candidate._check_required_budget()
+        candidate.portfolio_final = portfolio_final
+        candidate._check_cap_basis()
+        return candidate
+
+    def _check_cap_basis(self):
+        if self.caps and self.cap_scope == 'portfolio' and not math.isfinite(self.portfolio_final):
+            raise RebalanceError('Whole-portfolio caps need complete portfolio valuations.')
 
     def _expected_debit(self, owners):
         if self.funding is None or self.owner.get(self.funding) not in owners:
