@@ -213,6 +213,10 @@ def test_empty_account_setup_and_scoped_actions(tmp_path):
     mark = by_label(app.selectbox, 'Position to value')
     assert mark.options == ['SYNTH 2027-03-19 · Invented account']
     by_label(app.get('button_group'), 'Account workspace').set_value('Collateral').run()
+    assert by_label(app.get('button_group'), 'Collateral view').value == 'Account margin'
+    by_label(app.get('button_group'), 'Collateral view').set_value('Contract margins').run()
+    assert not app.exception
+    by_label(app.get('button_group'), 'Collateral view').set_value('Account margin').run()
     by_label(app.selectbox, 'Collateral account').set_value('second').run()
     assert len([b for b in app.button if b.label == 'Create account alert']) == 1
     by_label(app.button, 'Create account alert').click().run()

@@ -342,9 +342,9 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
         from portfolio_app.interface.shared.currency_display import reporting_currency
         from portfolio_app.interface.views.derivatives.strategy_policy_ui import render_coverage
         if journal.positions:
-            options = ['Contract margins', 'Account margin']
+            options = ['Account margin', 'Contract margins']
             if journal.investments:
-                options.insert(0, 'Strategy coverage')
+                options = ['Strategy coverage', 'Contract margins', 'Account margin']
             panel = st.segmented_control(tr('Collateral view'), options,
                                          default=options[0], required=True, format_func=option_labels(),
                                          key=key+'coverage_view', label_visibility='collapsed')
