@@ -110,3 +110,19 @@ def test_portfolio_leverage_and_funding_are_separate_from_contracts(tmp_path):
     assert (policy.multiple, policy.maximum, policy.priority) == (1.5, 1.55, 'release')
     assert policy.reserves[0].products == reserve.products
     assert load_journal(tmp_path)[0] == journal
+
+
+def test_contract_limits_show_allowed_quantities():
+    from dataclasses import replace
+    from portfolio_app.derivatives.strategy_policy import Product
+    from portfolio_app.interface.views.derivatives.strategy_policy_ui import _quantity_limits
+
+    product = Product('synthetic', eligible=True, upper=3)
+    assert _quantity_limits(product) == 'Up to 3'
+    assert _quantity_limits(replace(product, lower=1)) == '1 to 3'
+    assert _quantity_limits(replace(product, lower=3)) == '3'
+    assert _quantity_limits(replace(product, lower=-2)) == '-2 to 3'
+    assert _quantity_limits(replace(product, eligible=False)) == '—'
+    assert _quantity_limits(replace(product, minimum_size=2)) == '0 or 2 to 3'
+    assert _quantity_limits(replace(product, lower=-3, upper=0, minimum_size=3)) == '-3 or 0'
+    assert _quantity_limits(replace(product, minimum_size=4)) == '0'

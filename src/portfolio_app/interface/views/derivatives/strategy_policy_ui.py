@@ -9,7 +9,7 @@ from portfolio_app.derivatives.strategy_cash import coverage, releases, snapshot
 from portfolio_app.derivatives.strategy_policy import Band, Policy, Product, Reserve, Rule, load_policy, save_policy, validate
 from portfolio_app.exposure.exposure_targets import load_exposure_targets
 from portfolio_app.interface.shared.currency_display import reporting_currency
-from portfolio_app.interface.shared.language import tr
+from portfolio_app.interface.shared.language import format_message, tr
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.portfolio.holdings import DataError
@@ -132,6 +132,31 @@ def _funding(current, key):
     return replace(current, partial=partial, release=release, order=order)
 
 
+def _quantity_limits(product: Product) -> str:
+    if not product.eligible:
+        return '—'
+
+    def span(low, high):
+        if low == high:
+            return str(low)
+        if low == 0:
+            return format_message('Up to {count}', count=high)
+        return format_message('{low} to {high}', low=low, high=high)
+
+    low, high, minimum = product.lower, product.upper, product.minimum_size
+    if minimum == 1:
+        return span(low, high)
+    # A minimum size excludes small positions but can still allow zero.
+    choices = []
+    if low <= -minimum:
+        choices.append(span(low, min(high, -minimum)))
+    if low <= 0 <= high:
+        choices.append('0')
+    if high >= minimum:
+        choices.append(span(max(low, minimum), high))
+    return (' ' + tr('or') + ' ').join(choices)
+
+
 def _contracts(reserve, names, state, allocation, currency, key):
     held = {p.id: [i for i, v in state.positions.items() if v.spec.investment_id == p.id and v.quantity]
             for p in reserve.products}
@@ -139,7 +164,7 @@ def _contracts(reserve, names, state, allocation, currency, key):
     rows = [dict(id=p.id, name=labels[p.id], held=sum(state.positions[i].quantity for i in held[p.id]),
                  target=tr('Use held') if p.target is None else str(p.target),
                  mode=tr('Optimizer managed' if p.eligible else 'Fixed quantity'),
-                 limits=f'{p.lower} … {p.upper}' if p.eligible else '—') for p in reserve.products]
+                 limits=_quantity_limits(p)) for p in reserve.products]
     columns = [ListColumn('name', tr('Product')), ListColumn('held', tr('Held'), numeric=True, decimals=0),
                ListColumn('target', tr('Target')), ListColumn('mode', tr('Management')), ListColumn('limits', tr('Limits'))]
     select = key+'selection'

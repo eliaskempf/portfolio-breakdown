@@ -13878,3 +13878,12 @@ msgstr "Die Kontomargin ist aktuell."
 
 msgid "— No matching overnight rate for the open contract."
 msgstr "— Keine passende Overnight-Margin für den offenen Kontrakt."
+
+msgid "Up to {count}"
+msgstr "Bis zu {count}"
+
+msgid "{low} to {high}"
+msgstr "{low} bis {high}"
+
+msgid "or"
+msgstr "oder"
