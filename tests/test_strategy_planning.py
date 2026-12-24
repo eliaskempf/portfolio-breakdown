@@ -285,3 +285,71 @@ def test_category_with_whole_broker_includes_account_once(tmp_path):
     scope = category_history_scope(journal, holdings, config, 'all', displayed=display)
     assert scope.accounts == ('a',) and not scope.positions and not scope.unresolved
     assert category_history_scope(journal, holdings, config, 'one', displayed=display).unresolved
+
+
+def test_advisory_only_funds_finalists_and_unfunded_ideal(monkeypatch):
+    # Low-to-high enumeration keeps improving on earlier candidates. None of
+    # those provisional leaders needs a purchase plan after two better fits.
+    spec = replace(PRODUCT, upper=35, fee=2)
+    reserve = replace(RESERVE, products=(spec,))
+    pool = replace(FUND, reserve=reserve, legs=(replace(FUND.legs[0], spec=spec, unit=240000),), cash=200000)
+    policy = replace(POLICY, reserves=(reserve,), sizing='advisory', multiple=1.6,
+                     lower=1.58, upper=1.62, priority='minimum')
+    engine = planner(policy, amount=1700000, pool=pool)
+    funded = []
+    evaluate = engine.evaluate
+
+    def track(quantities, *, fixed=None):
+        if fixed is None:
+            funded.append(quantities['world'])
+        return evaluate(quantities, fixed=fixed)
+
+    monkeypatch.setattr(engine, 'evaluate', track)
+    result = engine.compare()
+    assert result.complete
+    assert funded == [2, 33, 9, 8]
+    assert result.ideal.issues
+    assert result.recommendation == evaluate({'world': 9})
+    assert result.alternative == evaluate({'world': 8})
+
+
+@pytest.mark.parametrize('ceiling', [False, True])
+@pytest.mark.parametrize('amount', [0, 1000000, 3000000])
+def test_advisory_matches_exhaustive_funding(ceiling, amount):
+    engine = planner(replace(POLICY, sizing='advisory', ceiling=ceiling), amount=amount)
+    fixed = engine.ordinary.buy(amount, engine.equity, False, engine.equity)
+    estimates = [engine.evaluate({'world': q}, fixed=fixed) for q in range(6)]
+    ranked = sorted((p for p in estimates if not ceiling or p.multiple <= engine.preferred),
+                    key=lambda p: p.score)
+    funded = [engine.evaluate(p.quantities) for p in ranked if not p.issues]
+    feasible = [p for p in funded if not p.issues]
+    result = engine.compare()
+    assert result.complete
+    assert result.ideal == engine.evaluate(ranked[0].quantities)
+    assert [result.recommendation, result.alternative] == (feasible + [None, None])[:2]
+
+
+def test_advisory_rechecks_funding_and_honors_deadline(monkeypatch):
+    engine = planner(replace(POLICY, sizing='advisory'))
+    original = engine.evaluate
+    now = 0
+
+    def reject_best(quantities, *, fixed=None):
+        nonlocal now
+        plan = original(quantities, fixed=fixed)
+        if fixed is None and quantities['world'] == 2:
+            return replace(plan, issues=('Funding blocked',))
+        if fixed is None:
+            now += 1
+        return plan
+
+    monkeypatch.setattr(engine, 'evaluate', reject_best)
+    monkeypatch.setattr('portfolio_app.derivatives.strategy_planning.monotonic', lambda: now)
+    result = engine.compare()
+    assert result.ideal == result.saved
+    assert result.recommendation.quantities == {'world': 1}
+    assert result.alternative.quantities == {'world': 3}
+    timed_out = engine.compare(seconds=1.5)
+    assert not timed_out.complete
+    assert timed_out.saved == result.saved
+    assert timed_out.recommendation is timed_out.alternative is None

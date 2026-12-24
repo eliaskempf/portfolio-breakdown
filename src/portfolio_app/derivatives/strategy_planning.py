@@ -220,6 +220,7 @@ class Planner:
             return result(False)
         deadline = monotonic() + seconds
         best = []
+        ranked = []
         ideal = None
         fixed = ordinary if self.policy.sizing == 'advisory' else None
         if any(pid not in self.factors for pid in ordinary.amounts):
@@ -241,20 +242,35 @@ class Planner:
                 ideal = plan
             if plan.issues:
                 continue
-            if fixed is not None and (len(best) < 2 or plan.score < best[-1][0]):
-                actual = self.evaluate(quantities)
-                if actual.issues:
-                    continue
-            elif fixed is not None:
-                continue
+            if fixed is not None:
+                ranked.append((plan.score, values))
             else:
-                actual = plan
-            best = sorted([*best, (plan.score, actual)], key=lambda x: x[0])[:2]
+                best = sorted([*best, plan], key=lambda p: p.score)[:2]
+
+        if fixed is not None and ideal is not None:
+            # Advisory ranks by the frozen purchase estimate. Funding can veto a
+            # candidate but cannot improve its rank. Dynamic scores depend on buys.
+            if monotonic() > deadline:
+                return result(False)
+            ideal = saved if ideal.quantities == self.saved else self.evaluate(ideal.quantities)
+            ranked.sort(key=lambda item: item[0])
+            for _, values in ranked:
+                if monotonic() > deadline:
+                    return result(False)
+                quantities = dict(zip(ranges, values))
+                if quantities == self.saved:
+                    actual = saved
+                elif quantities == ideal.quantities:
+                    actual = ideal
+                else:
+                    actual = self.evaluate(quantities)
+                if not actual.issues:
+                    best.append(actual)
+                    if len(best) == 2:
+                        break
         if monotonic() > deadline:
             return result(False)
-        if ideal and fixed is not None:
-            ideal = self.evaluate(ideal.quantities)
-        return result(True, ideal, *(p for _, p in best))
+        return result(True, ideal, *best)
 
 
 def next_change(calculate, current, start, step, count, *, seconds=12):
