@@ -29,6 +29,9 @@ def test_review_targets_and_preview_does_not_post(tmp_path):
     activate(app, 'Futures')
     by_label(app.get('button_group'), 'Account workspace').set_value('Collateral').run()
     assert not app.exception
+    assert [m.label for m in app.metric] == ['Strategy value', 'Cash collateral', 'Maintenance buffer']
+    assert by_label(app.metric, 'Maintenance buffer').value == 'Unavailable'
+    assert any('Minimum / target / upper' in c.value for c in app.caption)
     by_label(app.button, 'Edit futures targets').click().run()
     assert not app.exception
     activate(app, 'Rebalance', 'Plan')

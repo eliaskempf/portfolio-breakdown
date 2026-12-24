@@ -208,3 +208,15 @@ def test_stress_requires_both_sides_and_excludes_pending_receipts(tmp_path):
         def lookup(self, contract, quantity):
             return Margins(2000, 1500 if quantity > 0 else 800)
     assert result.maintenance(Book()) == 3800
+
+
+def test_partial_maintenance_is_unavailable():
+    from types import SimpleNamespace
+    from portfolio_app.derivatives.contract_margin import maintenance_total
+
+    book = parse_overnight(synthetic_reference_html()[1], observed=STAMP)
+    covered = SimpleNamespace(contract=CONTRACT, quantity=2)
+    missing = SimpleNamespace(contract=make_contract('FXXP', '2027-03-19'), quantity=-1)
+    assert maintenance_total([covered, missing], book) is None
+    missing.quantity = 0
+    assert maintenance_total([covered, missing], book) == 3000

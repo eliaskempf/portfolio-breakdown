@@ -13312,8 +13312,17 @@ msgstr "Obergrenze (%)"
 msgid "Upper leverage"
 msgstr "Oberer Hebel"
 
-msgid "Usable cash"
-msgstr "Nutzbares Guthaben"
+msgid "Cash collateral"
+msgstr "Barsicherheiten"
+
+msgid "Maintenance buffer"
+msgstr "Puffer zur Maintenance Margin"
+
+msgid "Allocated cash after pending debits and open losses. Excludes pending receipts and open gains."
+msgstr "Zugeordnetes Guthaben nach Abzug ausstehender Belastungen und offener Verluste. Ausstehende Eingänge und offene Gewinne bleiben unberücksichtigt."
+
+msgid "Cash collateral minus estimated overnight maintenance on current holdings. Excludes account offsets."
+msgstr "Barsicherheiten abzüglich der geschätzten Maintenance Margin über Nacht für den aktuellen Bestand. Ohne Verrechnung im Konto."
 
 msgid "Use dated target rates"
 msgstr "Datierte Zielsätze verwenden"

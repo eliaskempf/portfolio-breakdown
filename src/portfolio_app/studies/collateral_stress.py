@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from portfolio_app.ledger.account_journal import PositionBalance
+from portfolio_app.derivatives.contract_margin import maintenance_total
 from portfolio_app.derivatives.derivative_types import ZERO, decimal, money
 from portfolio_app.derivatives.futures_investments import attributed_cash
 from portfolio_app.derivatives.strategy_cash import strategy_members
@@ -24,15 +25,7 @@ class Shock:
         return sum((pnl for _, _, pnl in self.legs), ZERO)
 
     def maintenance(self, book):
-        if not book:
-            return None
-        total = ZERO
-        for position, _, _ in self.legs:
-            pair = book.lookup(position.contract, position.quantity)
-            if pair is None:
-                return None
-            total += abs(position.quantity)*pair.maintenance
-        return total
+        return maintenance_total((position for position, _, _ in self.legs), book)
 
 
 def stress(journal, state, identity, marks, move, *, band=None, added=0):

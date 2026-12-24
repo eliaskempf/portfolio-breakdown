@@ -158,10 +158,15 @@ affected expiries. Today's indicative quote cannot establish a past close.
 ## Strategy collateral
 
 **Futures → Collateral → Strategy coverage** compares available cash for held and target quantities.
+**Cash collateral** is the allocated cash after pending debits and open losses.
+**Maintenance buffer** subtracts estimated overnight maintenance for the contracts
+currently held. Negative values show a shortfall. A missing rate for any open
+contract makes the estimate unavailable. The buffer excludes account offsets.
+Use **Releasable** to check how much can be moved out of the strategy.
+
 **Account margin** shows pledges and requirements across the account.
 The minimum, target and upper threshold use absolute contract quantities times
-price and multiplier, summed across expiries. Opposite directions add. Settled
-cash covers the strategy after pending debits and open losses. Pending receipts
+price and multiplier, summed across expiries. Opposite directions add. Pending receipts
 and unposted gains remain unavailable. A pledge can count toward coverage
 while restricting release. Missing margins can block a recommendation even
 when the policy gaps are known.

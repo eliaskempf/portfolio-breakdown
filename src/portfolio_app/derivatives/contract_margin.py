@@ -62,6 +62,19 @@ class Overnight:
         return self.rates.get((product.product, 1 if quantity > 0 else -1))
 
 
+def maintenance_total(positions, book) -> Decimal | None:
+    """Standalone overnight requirements in one settlement currency, without offsets."""
+    total = Decimal(0)
+    for position in positions:
+        if not position.quantity:
+            continue
+        pair = book.lookup(position.contract, position.quantity) if book else None
+        if pair is None:
+            return None
+        total += abs(position.quantity) * pair.maintenance
+    return total
+
+
 def _amount(value):
     if not re.fullmatch(r'(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?', value):
         raise ValueError

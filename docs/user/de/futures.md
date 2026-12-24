@@ -40,7 +40,7 @@ Mit **Finanzierung korrigieren** ersetzen Sie einen datierten Betrag. Null hebt 
 
 ## Sicherheiten der Strategie {#strategy-collateral}
 
-Unter **Futures → Sicherheiten → Strategiedeckung** gelten Minimum, Ziel und Obergrenze für die Summe der absoluten Nominalwerte. Offene Verluste und ausstehende Belastungen reduzieren das nutzbare Guthaben. Ungebuchte Gewinne und erwartete Eingänge stehen noch nicht zur Verfügung. Reservierungen und Kontogrenzen beschränken die Freigabe. Bei unbekannter Margin kann die Lücke sichtbar bleiben, obwohl keine Empfehlung möglich ist.
+Unter **Futures → Sicherheiten → Strategiedeckung** gelten Minimum, Ziel und Obergrenze für die Summe der absoluten Nominalwerte. Offene Verluste und ausstehende Belastungen reduzieren die **Barsicherheiten**. Der **Puffer zur Maintenance Margin** zieht davon die geschätzte Maintenance Margin über Nacht für die aktuell gehaltenen Kontrakte ab. Negative Werte zeigen eine Unterdeckung. Fehlt für einen offenen Kontrakt ein Wert, ist der Puffer nicht verfügbar. Ungebuchte Gewinne und erwartete Eingänge stehen noch nicht zur Verfügung. Reservierungen und Kontogrenzen beschränken die Freigabe. Bei unbekannter Margin kann die Lücke sichtbar bleiben, obwohl keine Empfehlung möglich ist.
 
 Bei 20 %, 25 % und 30 % von 80.000 € fehlen mit 14.000 € noch 2.000 € zum Minimum und 6.000 € zum Ziel. Mit 26.000 € liegt das Guthaben 2.000 € über der Obergrenze. Vor weiteren Einschränkungen wären bis zum Ziel 6.000 € freigebbar. Automatische Freigaben erfordern übereinstimmende Kontraktzahlen und abgeschlossene Zahlungen. Bei der Obergrenze zählt nur eine Überschreitung. Nach Trades ausgewiesene Freigaben bleiben bedingt. Prüfen Sie vollständig geschlossene Strategien manuell.
 

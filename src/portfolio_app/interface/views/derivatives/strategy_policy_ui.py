@@ -356,6 +356,7 @@ def render_editor(directory, journal, state, allocation, journal_revision, *, se
 
 
 def render_coverage(directory, journal, state, valued, key):
+    from portfolio_app.interface.views.derivatives.margin_ui import render_buffer
     if not journal.investments:
         return
     try:
@@ -373,10 +374,13 @@ def render_coverage(directory, journal, state, valued, key):
                 st.markdown(p.name + ' · ' + next(a.name for a in journal.accounts if a.id == p.account[0]))
                 band = p.band
                 high = '—' if band.upper is None else f'{band.upper:.2%}'
-                capital, usable, limits = st.columns([1, 1, 2])
+                capital, cash, buffer = st.columns(3)
                 capital.metric(tr('Strategy value'), format_money(p.equity/100, unit))
-                usable.metric(tr('Usable cash'), format_money(p.cash/100, unit))
-                limits.metric(tr('Minimum / target / upper'), f'{band.minimum:.2%} / {band.target:.2%} / {high}')
+                cash.metric(tr('Cash collateral'), format_money(p.cash/100, unit),
+                            help=tr('Allocated cash after pending debits and open losses. Excludes pending receipts and open gains.'))
+                with buffer:
+                    render_buffer(p, state)
+                st.caption(tr('Minimum / target / upper')+f' · {band.minimum:.2%} / {band.target:.2%} / {high}')
                 rows = []
                 for label, level, release in [(tr('Held'), coverage(p, {}), now[i]), (tr('After trades'), targets[i], later[i])]:
                     if rows and level.matches:

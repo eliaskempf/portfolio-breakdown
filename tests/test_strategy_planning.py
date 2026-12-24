@@ -421,3 +421,29 @@ def test_combined_impact_routes_released_collateral_once():
     after, extra = projected_capital(frame, plan, 0, '')
     assert after.current_value_reporting.iloc[0] == 20000.
     assert after.current_value_reporting.sum()+extra == frame.current_value_reporting.sum()
+
+
+def test_maintenance_buffer_uses_held_sides_and_cash_once(tmp_path):
+    from portfolio_app.derivatives.contract_margin import Margins
+    from portfolio_app.derivatives.strategy_cash import maintenance_buffer
+
+    raw, journal = pair(tmp_path)
+    journal = combine_investments(journal, POOL)
+    state = replay(journal)
+    products = (Product(FIRST, target=0, margin=900), Product('second', target=3, margin=600))
+    policy = Policy((Reserve(POOL.id, (BAND,), products),))
+    pools, _ = snapshot(journal, state, raw, policy, '2026-01-03')
+    pool, = pools
+
+    class Book:
+        def lookup(self, contract, quantity):
+            return {('SYNTH', 2): Margins(2000, 1500), ('OTHER', -1): Margins(1100, 800)}.get(
+                (contract.product, quantity))
+
+    # Cash excludes the unsettled gain, and both sides use actual quantities.
+    assert maintenance_buffer(pool, state, Book()) == 14892-3800
+    assert maintenance_buffer(replace(pool, cash=380000), state, Book()) == 0
+    assert maintenance_buffer(replace(pool, cash=100000), state, Book()) == -2800
+    assert maintenance_buffer(pool, state, None) is None
+    assert maintenance_buffer(replace(pool, legs=()), state, None) == 14892
+    assert maintenance_buffer(replace(pool, legs=(replace(pool.legs[0], expired=True),)), state, Book()) is None

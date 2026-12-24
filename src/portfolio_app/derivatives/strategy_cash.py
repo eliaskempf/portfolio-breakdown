@@ -1,8 +1,10 @@
 """One account snapshot per preview. All money in integer settlement cents."""
 from collections import defaultdict
 from dataclasses import dataclass
+from decimal import Decimal
 from math import isfinite
 
+from portfolio_app.derivatives.contract_margin import maintenance_total
 from portfolio_app.derivatives.derivative_types import decimal, money
 from portfolio_app.derivatives.futures_investments import attributed_cash
 from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve
@@ -72,6 +74,15 @@ class Coverage:
     @property
     def excess(self):
         return max(0, self.usable - self.upper) if self.upper is not None else 0
+
+
+def maintenance_buffer(pool, state, book) -> Decimal | None:
+    """Cash above estimated maintenance for the held contracts, in settlement currency."""
+    if pool.account in state.unknown_cash or any(leg.expired and leg.quantity for leg in pool.legs):
+        return None
+    held = (state.positions[leg.position] for leg in pool.legs if leg.quantity)
+    required = maintenance_total(held, book)
+    return None if required is None else Decimal(pool.cash) / 100 - required
 
 
 def coverage(pool, quantities):

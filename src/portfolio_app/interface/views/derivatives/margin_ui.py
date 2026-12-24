@@ -22,26 +22,63 @@ def _verified(contract):
         return False
 
 
+def _overnight(poll, refresh=False):
+    if st.session_state.get('live_margin_data', False):
+        book, pending, failed = public_margins.read(refresh=refresh)
+    else:
+        book, pending, failed = st.session_state.get('offline_margin_table'), False, False
+    if pending:
+        poll(.6)
+    stale = failed or bool(book and datetime.now(timezone.utc)-book.observed > timedelta(hours=24))
+    return book, pending, stale
+
+
+def render_buffer(pool, state):
+    from portfolio_app.derivatives.strategy_cash import maintenance_buffer
+
+    @status_fragment()
+    def metric(poll):
+        held = [leg for leg in pool.legs if leg.quantity]
+        book, pending, stale = None, False, False
+        reason = None
+        if pool.account in state.unknown_cash:
+            reason = tr('Verify posted cash and strategy allocations.')
+        elif any(leg.expired for leg in held):
+            reason = tr('Review the expiry and settlement status.')
+        elif held and all(_verified(state.positions[leg.position].contract) for leg in held):
+            book, pending, stale = _overnight(poll)
+        amount = maintenance_buffer(pool, state, book)
+        help_text = tr('Cash collateral minus estimated overnight maintenance on current holdings. Excludes account offsets.')
+        if book:
+            help_text += ' IBKR · '+tr('Retrieved')+' '+book.observed.strftime('%d %b %Y %H:%M UTC')
+        if amount is None:
+            text = '…' if pending else tr('Unavailable')
+            if not pending:
+                help_text += ' '+(reason or tr('Maintenance estimate needs rates for every open contract.'))
+        else:
+            text = ('≈ ' if held else '') + format_money(amount, pool.account[1])
+        st.metric(tr('Maintenance buffer'), text, help=help_text)
+        if stale and amount is not None:
+            st.caption(tr('Stale estimates'))
+    metric()
+
+
 def overnight_view(key, render):
     """Poll only the mounted public table. No account data enters the price worker."""
     live = st.session_state.get('live_margin_data', False)
 
     @status_fragment()
     def panel(poll):
-        book, pending, failed = st.session_state.get('offline_margin_table'), False, False
         with st.container(horizontal=True, vertical_alignment='center'):
             st.markdown('**'+tr('Overnight estimates')+'**', help=tr(
                 'IBKR publishes rates per contract and direction. Position estimates exclude account offsets and broker adjustments.'))
-            if live:
-                refresh = st.button(tr('Refresh margins'), icon=':material/refresh:', key=key+'refresh')
-                book, pending, failed = public_margins.read(refresh=refresh)
+            refresh = live and st.button(tr('Refresh margins'), icon=':material/refresh:', key=key+'refresh')
+            book, pending, stale = _overnight(poll, refresh)
             if pending:
-                poll(.6)
                 st.caption(tr('Updating margins…'))
             if book:
                 stamp = book.observed.strftime('%d %b %Y %H:%M UTC')
                 st.caption(f'[IBKR]({IBKR_URL}) · '+tr('Retrieved')+' '+stamp)
-        stale = failed or bool(book and datetime.now(timezone.utc)-book.observed > timedelta(hours=24))
         if stale:
             st.caption(tr('Stale estimates') if book else tr('Margin estimates unavailable'))
         elif not book and not pending:
