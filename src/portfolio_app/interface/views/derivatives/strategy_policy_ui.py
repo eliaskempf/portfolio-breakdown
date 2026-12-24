@@ -22,6 +22,7 @@ def _select(label, options, value, key):
 
 def _product(p, key, held, state, allocation, currency, *, adding=False):
     selected = p.position
+    contract = None
     if adding or p.product:
         from portfolio_app.derivatives.derivative_market import CATALOG
         from portfolio_app.interface.views.derivatives.contract_maturity_ui import maturity_input
@@ -32,7 +33,8 @@ def _product(p, key, held, state, allocation, currency, *, adding=False):
             if not code:
                 return None
             key += code
-            if code == 'Manual contract':
+            manual = code == 'Manual contract'
+            if manual:
                 code = st.text_input(tr('Product code'), key=key+'manual_code').strip()
                 if not code:
                     return None
@@ -45,8 +47,16 @@ def _product(p, key, held, state, allocation, currency, *, adding=False):
             if not expiry:
                 return None
             key += expiry.isoformat()
-            p = replace(p, product=code, expiry=expiry.isoformat(), multiplier=multiplier)
+            if not manual:
+                from portfolio_app.derivatives.derivative_market import make_contract
+                contract = make_contract(code, expiry)
+            p = replace(p, product=code, expiry=expiry.isoformat(), multiplier=multiplier, listed=not manual)
         else:
+            if p.listed and p.product in CATALOG:
+                from portfolio_app.derivatives.derivative_market import make_contract
+                spec = CATALOG[p.product]
+                if spec.currency == currency and float(spec.multiplier) == p.multiplier:
+                    contract = make_contract(p.product, p.expiry)
             st.caption(f'{p.product} · {p.expiry} · {currency} {p.multiplier:g} / '+tr('point'))
         categories = {b.id: b.name for b in allocation.buckets} if allocation else {}
         if not categories:
@@ -61,7 +71,7 @@ def _product(p, key, held, state, allocation, currency, *, adding=False):
     target = left.number_input(tr('Target contracts'), value=p.target, min_value=-10000, max_value=10000,
                                placeholder=tr('Use held'), step=1, key=key+'target',
                                help=tr('Signed whole contracts. Leave blank to use the current quantity.'))
-    margin = middle.number_input(tr('Margin per contract'), value=float(p.margin), min_value=0., key=key+'margin')
+    margin = middle.number_input(tr('Initial margin per contract'), value=float(p.margin), min_value=0., key=key+'margin')
     fee = right.number_input(tr('Fee per contract'), value=float(p.fee), min_value=0., key=key+'fee')
     management = st.radio(tr('Quantity management'), ['Fixed quantity', 'Optimizer managed'],
                           index=int(p.eligible), format_func=tr, horizontal=True, key=key+'adjust',
@@ -76,6 +86,15 @@ def _product(p, key, held, state, allocation, currency, *, adding=False):
         preference = b.number_input(tr('Preference rank'), value=p.preference, key=key+'rank',
                                     help=tr('Lower ranks win ties after turnover.'))
         p = replace(p, lower=lower, upper=upper, minimum_size=minimum, preference=preference)
+    if held:
+        contract = state.positions[selected if selected in held else held[0]].contract
+    if contract:
+        from portfolio_app.interface.views.derivatives.margin_ui import planning_estimate
+        quantities = [state.positions[i].quantity for i in held] + [target or 0]
+        if eligible:
+            quantities.extend([p.lower, p.upper])
+        sides = [sign for sign in (1, -1) if any(q*sign > 0 for q in quantities)]
+        planning_estimate(contract, sides or [1, -1], key)
     return replace(p, target=target, margin=margin, fee=fee, position=selected, eligible=eligible)
 
 

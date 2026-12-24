@@ -533,6 +533,48 @@ retrieval of earlier missing settlements. Older untyped cash adjustments retain
 their original records and are conservatively treated as reconciliations when
 checking settlement eligibility.
 
+### Contract estimates
+
+Open **Futures → Collateral → Contract margins** for all open positions, or
+**Contract history** inside one product. The table shows initial and maintenance
+estimates per contract and for the absolute number held, in settlement currency.
+The app matches the [IBKR overnight table](https://www.interactivebrokers.ie/en/trading/margin-futures-fops.php?ex=eu&hm=eu&pm=0&rgt=0&rsk=1&rst=040404040404040104)
+by exchange, trading class, currency and direction after checking the product
+specification. The public rates apply to a product across its maturities.
+A dash means no verified estimate. The totals ignore offsets across positions.
+
+The first live view requests the public table in the background without sending
+holdings. Views share a snapshot for an hour. **Refresh margins** requests a new
+one. The timestamp shows retrieval time. A failed refresh or a snapshot older
+than 24 hours marks the display stale and disables copying into the planner.
+An offline workspace can show a supplied snapshot.
+
+In **Rebalance → Targets → Futures targets**, open a contract and choose
+**Use initial margin**. Where both directions are relevant, **Use higher initial margin**
+takes the larger estimate. You can edit the amount before saving. Later refreshes
+leave the saved planning assumption alone. Maintenance is a separate comparison.
+
+For a separate clearing estimate, configure an [Eurex Cloud PME](https://www.eurex.com/ex-en/trade/margin-calculators/eurexotc-clear-prisma-margin-calculator/cloud-prisma-margin-estimator)
+subscription and set the environment variable `EUREX_CPME_API_KEY` before launch.
+Under **Contract margins → Eurex initial margin**, choose an expiry and side.
+**Simulate one contract** sends a one-contract example with the product, expiry,
+direction and currency. The response is a dated initial margin estimate.
+The request excludes actual quantities, prices and account details.
+
+### Recorded account requirements
+
+To read whole-account figures from IBKR, sign in to the local
+[Client Portal Gateway](https://www.interactivebrokers.com/docs/web-api/v1/endpoints/introduction)
+on HTTPS port 5000. Use a certificate trusted for localhost. If needed, set
+`IBKR_GATEWAY_CA` to a PEM file for your issuing authority before launching the app.
+Under **Collateral → Account margin**, choose the destination account, then
+**Collateral action → Import IBKR margin → Load IBKR accounts**. Select the source
+account, fetch the summary and check the timestamp and currency. Review and save
+to replace a single compatible account total. Resolve conflicting requirements
+before importing. Only the amounts, currency, date and source timestamp are saved
+with the local account. The app never asks for broker credentials or submits orders.
+You can also use **Record margin requirement** to enter totals manually.
+
 Under **Collateral → Account margin**, link an existing security holding to its owning account,
 reserve shares/units or native cash, and enter a haircut. Security reservations
 retain fractional quantities and cannot exceed the units owned. Their eligibility
@@ -588,8 +630,22 @@ continue to use the capital planner.
 
 ## Studies in the normal workspace
 
-Open **Futures → Studies** and select a recorded position or a manual scenario
-contract. This copies inputs into a hypothetical experiment. Enter scenario bank
+With an open investment, **Futures → Studies** starts on **Collateral stress test**.
+Choose an investment or shared strategy and change **Market move**. Try a 10% drop,
+then adjust **Extra cash** to see how much it takes to close a projected shortfall.
+Each open maturity moves by the same percentage. A short position gains when
+the price falls. Both cash figures assume a single settlement, using current
+marks for the baseline and shocked marks for the scenario. Pending debits reduce
+cash. Pending receipts stay excluded. Only the scenario includes extra cash.
+
+The minimum and target use the saved percentages and shocked gross notional.
+Estimated maintenance holds today's overnight rates constant and needs a rate
+for every open maturity. A negative buffer is a scenario shortfall. Account
+offsets, collateral haircuts and forced liquidation are outside this calculation.
+
+For a simulated path, historical replay or comparison of funding policies, choose
+**Advanced studies**. This opens directly if there is no open investment.
+Select a recorded position or a manual scenario contract. This copies inputs into a hypothetical experiment. Enter scenario bank
 and broker cash by EUR/USD/GBP, opening FX, optional dedicated noncash collateral,
 margin, credit/debit interest, execution costs and manually scheduled payments.
 Do not include the same scenario asset in both cash and noncash collateral.

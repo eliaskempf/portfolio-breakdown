@@ -123,6 +123,8 @@ def render_account_margin(directory, journal, revision, holdings, valued, report
         _, fx_rates, _ = load_observations(directory)
     names = {account.id: account.name for account in journal.accounts if not account.cash_type}
     holding_names = dict(zip(holdings.position_id, holdings.name))
+    contracts = {c.id: f'{c.product} · {c.expiry}' for c in journal.contracts}
+    holding_names.update({p.id: contracts[p.contract_id] for p in journal.positions})
     from portfolio_app.interface.views.monitoring.monitoring_ui import request_monitoring
     left, middle, right = st.columns([3, 2, 2], vertical_alignment='bottom')
     account = left.selectbox(tr('Collateral account'), list(names), format_func=names.get, key=key+'account')
@@ -142,6 +144,9 @@ def render_account_margin(directory, journal, revision, holdings, valued, report
                           help=tr('Pending cash is excluded. Loans remain separate liabilities.'))
         if coverage.initial_requirement is None:
             st.caption(tr('Headroom needs complete FX and a recorded margin requirement.'))
+        else:
+            columns[1].caption(tr('Initial requirement')+' · '+format_money(coverage.initial_requirement, denomination))
+            columns[2].caption(tr('Maintenance requirement')+' · '+format_money(coverage.maintenance_requirement, denomination))
         liquidity = pd.DataFrame([{'Currency': denomination,
             'Settled cash': str(coverage.settled_cash) if coverage.settled_cash is not None else 'Unavailable',
             'Cash less reservations': str(coverage.unreserved_cash) if coverage.unreserved_cash is not None else 'Unavailable',
@@ -162,6 +167,8 @@ def render_account_margin(directory, journal, revision, holdings, valued, report
         st.dataframe(pd.DataFrame([_requirement_row(item, holding_names) for item in requirements]), hide_index=True)
     actions = ('Reserve collateral', 'Release reservation', 'Link holding to account',
                'Record margin requirement', 'Adopt existing liability')
+    if st.session_state.get('live_margin_data', False):
+        actions += ('Import IBKR margin',)
     action = st.selectbox(tr('Collateral action'), actions, index=None, format_func=option_labels(),
                           key=key+'action')
     action_key = key+account+'_'+str(actions.index(action))+'_' if action else None
@@ -169,11 +176,25 @@ def render_account_margin(directory, journal, revision, holdings, valued, report
         previous = st.session_state.get(key+'current_action')
         if previous:
             st.session_state.pop(previous+'pending', None)
+            for name in list(st.session_state):
+                if name.startswith(previous) and name.endswith(('_accounts', '_snapshot')):
+                    st.session_state.pop(name, None)
         st.session_state[key+'current_action'] = action_key
     if action is None:
         return
-    day = st.date_input(tr('Collateral / requirement date'), max_value=date.today(), key=action_key+'date')
     try:
+        if action == 'Import IBKR margin':
+            from portfolio_app.interface.views.derivatives.margin_ui import import_account
+            candidate = import_account(journal, account, action_key+str(revision)+'_')
+            if candidate == journal:
+                st.caption(tr('Account margin is up to date.'))
+                return
+            if candidate is None:
+                st.session_state.pop(action_key+'pending', None)
+                return
+            _review(directory, journal, revision, candidate, snapshot.revision, action_key, holding_names)
+            return
+        day = st.date_input(tr('Collateral / requirement date'), max_value=date.today(), key=action_key+'date')
         candidate = journal
         if action == 'Adopt existing liability':
             from portfolio_app.funds.leverage_settings import load_leverage_settings
@@ -240,4 +261,4 @@ def render_account_margin(directory, journal, revision, holdings, valued, report
         _review(directory, journal, revision, candidate, snapshot.revision, action_key, holding_names)
     except (DataError, ValueError) as exc:
         st.session_state.pop(action_key+'pending', None)
-        st.info(str(exc))
+        st.info(tr(str(exc)))

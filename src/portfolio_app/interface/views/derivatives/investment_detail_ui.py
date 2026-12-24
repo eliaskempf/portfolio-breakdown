@@ -231,6 +231,9 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
         if 'Valuation price' in history:
             columns.append('Valuation price')
         st.dataframe(history[columns],hide_index=True,width='stretch')
+        if active:
+            from portfolio_app.interface.views.derivatives.margin_ui import contract_estimates
+            contract_estimates(active, key+'rates_')
         with st.expander(tr('Contract accounting and price sources')):
             st.dataframe(history.drop(columns=['Contracts', 'Status']),hide_index=True,width='stretch')
     with st.expander(tr('Position details')):

@@ -19,7 +19,7 @@ def test_review_targets_and_preview_does_not_post(tmp_path):
     key = 'futures_editor_'+sha256(repr((tmp_path, None, rev, None, 'Futures targets')).encode()).hexdigest()[:16]
     app.session_state[key+journal.investments[0].id+'selection'] = journal.investments[0].id
     by_label(app.selectbox, 'Position sizing').set_value('advisory').run()
-    by_label(app.number_input, 'Margin per contract').set_value(500.).run()
+    by_label(app.number_input, 'Initial margin per contract').set_value(500.).run()
     by_label(app.radio, 'Quantity management').set_value('Optimizer managed').run()
     by_label(app.number_input, 'Target contracts').set_value(1).run()
     by_label(app.button, 'Save futures targets').click().run()

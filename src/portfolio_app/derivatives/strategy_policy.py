@@ -37,6 +37,7 @@ class Product:
     multiplier: float = 0
     mark: float = 0
     bucket: str = ''
+    listed: bool = False
 
 
 @dataclass(frozen=True)
@@ -132,6 +133,7 @@ def validate(policy):
         for p in reserve.products:
             if (identifier(p.id) in products or not _positive(p.fee, p.margin, p.multiplier, p.mark)
                     or type(p.eligible) is not bool or not isinstance(p.position, str)
+                    or type(p.listed) is not bool or (p.listed and not p.product)
                     or not isinstance(p.product, str)
                     or any(type(i) is not int for i in (p.lower, p.upper, p.minimum_size, p.preference))
                     or not -10000 <= p.lower <= p.upper <= 10000 or p.minimum_size < 1

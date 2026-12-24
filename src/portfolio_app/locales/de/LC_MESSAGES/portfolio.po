@@ -13686,3 +13686,195 @@ msgstr "Minimum / Ziel / Obergrenze"
 
 msgid "Remove group rules and stop managing all strategies"
 msgstr "Gruppenregeln entfernen und die Verwaltung aller Strategien beenden"
+
+msgid "Sign in to the local IBKR Client Portal Gateway."
+msgstr "Melden Sie sich am lokalen IBKR Client Portal Gateway an."
+
+msgid "Load IBKR accounts"
+msgstr "IBKR-Konten laden"
+
+msgid "IBKR account"
+msgstr "IBKR-Konto"
+
+msgid "Fetch account margin"
+msgstr "Kontomargin abrufen"
+
+msgid "Initial requirement"
+msgstr "Initial Margin"
+
+msgid "No open contracts."
+msgstr "Keine offenen Kontrakte."
+
+msgid "No matching Eurex specifications."
+msgstr "Keine passenden Eurex-Kontraktdaten."
+
+msgid "Eurex initial margin"
+msgstr "Initial Margin von Eurex"
+
+msgid "Contract and side"
+msgstr "Kontrakt und Richtung"
+
+msgid "Send the product, expiry, currency and one signed contract to Eurex."
+msgstr "Produkt, Fälligkeit, Währung und einen Kontrakt mit Vorzeichen an Eurex senden."
+
+msgid "Simulate one contract"
+msgstr "Einen Kontrakt simulieren"
+
+msgid "Broker snapshot older than 24 hours."
+msgstr "Brokerdaten älter als 24 Stunden."
+
+msgid "Set EUREX_CPME_API_KEY to use the Eurex simulation."
+msgstr "Setzen Sie EUREX_CPME_API_KEY für die Eurex-Simulation."
+
+msgid "Get an API key"
+msgstr "API-Schlüssel anfordern"
+
+msgid "Use higher initial margin"
+msgstr "Höhere Initial Margin übernehmen"
+
+msgid "Use initial margin"
+msgstr "Initial Margin übernehmen"
+
+msgid "IBKR publishes rates per contract and direction. Position estimates exclude account offsets and broker adjustments."
+msgstr "IBKR veröffentlicht Beträge je Kontrakt und Richtung. Die Schätzung enthält keine Verrechnung im Konto oder Anpassung durch den Broker."
+
+msgid "Refresh margins"
+msgstr "Margin aktualisieren"
+
+msgid "Updating margins…"
+msgstr "Margin wird aktualisiert…"
+
+msgid "Stale estimates"
+msgstr "Veraltete Schätzwerte"
+
+msgid "Margin estimates unavailable"
+msgstr "Keine Marginschätzung verfügbar"
+
+msgid "No offline margin estimates."
+msgstr "Offline keine Marginschätzungen verfügbar."
+
+msgid "Initial / contract"
+msgstr "Initial Margin je Kontrakt"
+
+msgid "Maintenance / contract"
+msgstr "Maintenance Margin je Kontrakt"
+
+msgid "Initial total"
+msgstr "Initial Margin gesamt"
+
+msgid "Maintenance total"
+msgstr "Maintenance Margin gesamt"
+
+msgid "Overnight estimates"
+msgstr "Geschätzte Overnight-Margin"
+
+msgid "Maintenance"
+msgstr "Maintenance Margin"
+
+msgid "Retrieved"
+msgstr "Abgerufen"
+
+msgid "Initial"
+msgstr "Initial Margin"
+
+msgid "Initial margin per contract"
+msgstr "Initial Margin je Kontrakt"
+
+msgid "Study type"
+msgstr "Studienart"
+
+msgid "Strategy or investment"
+msgstr "Strategie oder Anlage"
+
+msgid "Market move"
+msgstr "Marktbewegung"
+
+msgid "Cash at current marks"
+msgstr "Guthaben bei aktuellen Kursen"
+
+msgid "P&L from move"
+msgstr "GuV aus Kursbewegung"
+
+msgid "Cash after move"
+msgstr "Guthaben nach Kursbewegung"
+
+msgid "Extra cash"
+msgstr "Zusätzliches Guthaben"
+
+msgid "Apply the same price change to each open maturity. Short positions move in the opposite direction."
+msgstr "Gleiche prozentuale Kursänderung für jede offene Fälligkeit. Short-Positionen reagieren gegenläufig."
+
+msgid "Allocated cash after settling open P&L at current marks and allowing for pending debits."
+msgstr "Zugeordnetes Guthaben nach Abrechnung offener GuV zu aktuellen Kursen und Abzug ausstehender Belastungen."
+
+msgid "Includes extra cash. No orders, transfers or forced closures are simulated."
+msgstr "Einschließlich zusätzlichem Guthaben. Orders, Überweisungen und Zwangsschließungen bleiben unberücksichtigt."
+
+msgid "Estimated maintenance"
+msgstr "Geschätzte Maintenance Margin"
+
+msgid "Cash above maintenance"
+msgstr "Guthaben über Maintenance Margin"
+
+msgid "Fixed overnight rates · No account offsets or liquidation model"
+msgstr "Konstante Overnight-Margin · Ohne Kontoverrechnung oder Liquidationsmodell"
+
+msgid "Maintenance estimate needs rates for every open contract."
+msgstr "Für die Maintenance Margin werden Werte für alle offenen Kontrakte benötigt."
+
+msgid "Mark"
+msgstr "Bewertungskurs"
+
+msgid "Contract margins"
+msgstr "Kontraktmargin"
+
+msgid "Import IBKR margin"
+msgstr "IBKR-Margin importieren"
+
+msgid "Collateral stress test"
+msgstr "Stresstest für Sicherheiten"
+
+msgid "Advanced studies"
+msgstr "Erweiterte Studien"
+
+msgid "Margin request declined. Check access and try again."
+msgstr "Marginanfrage abgewiesen. Prüfen Sie den Zugang und versuchen Sie es erneut."
+
+msgid "Could not read the margin source. Check the connection and certificate."
+msgstr "Margindaten konnten nicht geladen werden. Prüfen Sie Verbindung und Zertifikat."
+
+msgid "Check the IBKR Gateway certificate file."
+msgstr "Prüfen Sie die Zertifikatsdatei des IBKR-Gateways."
+
+msgid "No accessible IBKR accounts."
+msgstr "Keine zugänglichen IBKR-Konten."
+
+msgid "Reconcile existing margin entries before importing a whole account total."
+msgstr "Klären Sie bestehende Margineinträge vor dem Import eines Kontogesamtbetrags."
+
+msgid "A newer margin requirement is already recorded."
+msgstr "Eine neuere Marginanforderung ist bereits erfasst."
+
+msgid "Select an IBKR account."
+msgstr "Wählen Sie ein IBKR-Konto."
+
+msgid "Could not verify the IBKR account, currency, timestamp or margin amounts."
+msgstr "IBKR-Konto, Währung, Zeitstempel oder Marginbeträge konnten nicht geprüft werden."
+
+msgid "Choose a long or short contract."
+msgstr "Wählen Sie einen Long- oder Short-Kontrakt."
+
+msgid "Eurex returned no verified initial margin for this expiry."
+msgstr "Für diese Fälligkeit lieferte Eurex keine bestätigte Initial Margin."
+
+msgid "Check the market move and extra cash."
+msgstr "Prüfen Sie Marktbewegung und zusätzliches Guthaben."
+
+msgid "Settle foreign currency payments before running this study."
+msgstr "Rechnen Sie Fremdwährungszahlungen vor dieser Studie ab."
+
+msgid "Account margin is up to date."
+msgstr "Die Kontomargin ist aktuell."
+
+msgid "— No matching overnight rate for the open contract."
+msgstr "— Keine passende Overnight-Margin für den offenen Kontrakt."

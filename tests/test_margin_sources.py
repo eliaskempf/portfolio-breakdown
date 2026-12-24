@@ -1,0 +1,210 @@
+"""Synthetic public tables, HTTP replies and account data. Never connect to a broker."""
+from dataclasses import replace
+from datetime import datetime, timezone
+from decimal import Decimal
+from threading import Event
+
+import pytest
+
+from portfolio_app.derivatives.contract_margin import Margins, PublicMargins, parse_overnight
+from portfolio_app.derivatives.derivative_market import make_contract
+from portfolio_app.derivatives.margin_sources import broker_snapshot, gateway_accounts, prisma_initial
+from portfolio_app.ledger.account_journal import load_journal, replay, save_journal
+from portfolio_app.ledger.futures_strategy import combine_investments
+from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.studies.collateral_stress import stress
+from portfolio_app.derivatives.strategy_policy import Band
+from test_account_margin import CSV, fixture
+from test_futures_comparison import synthetic_reference_html
+from test_futures_strategies import POOL, pair
+
+
+STAMP = datetime(2026, 2, 20, 12, tzinfo=timezone.utc)
+CONTRACT = make_contract('FMWN', '2027-03-19')
+
+
+def test_side_currency_spec_and_duplicate_checks():
+    html = synthetic_reference_html()[1]
+    europe = html.replace('FMWN', 'FXXP').replace('2000', '2,100.10')
+    book = parse_overnight(html+europe, observed=STAMP)
+    assert book.lookup(CONTRACT, 3) == Margins(2000, 1500)
+    assert book.lookup(CONTRACT, -2) == Margins(1800, 1400)
+    assert book.lookup(make_contract('FXXP', '2027-06-18'), 1).initial == Decimal('2100.10')
+    assert book.lookup(CONTRACT, 0) is None
+    assert book.lookup(replace(CONTRACT, multiplier=10), 1) is None
+    assert book.lookup(replace(CONTRACT, exchange='OTHER'), 1) is None
+    for bad in (html+html, html.replace('EUR', 'GBP'), html.replace('Trading Class', 'Symbol')):
+        with pytest.raises(DataError):
+            parse_overnight(bad)
+    for invalid in ('NaN', '2,5', '-1', '1', '1e10', 'N/A'):
+        partial = parse_overnight(html.replace('2000', invalid), observed=STAMP)
+        assert partial.lookup(CONTRACT, 1) is None
+        assert partial.lookup(CONTRACT, -1) == Margins(1800, 1400)
+
+
+def test_single_public_fetch_retry_and_stale_result():
+    clock = [1]
+    start, finish = Event(), Event()
+    calls = []
+    book = parse_overnight(synthetic_reference_html()[1])
+
+    def fetch():
+        calls.append(True)
+        start.set()
+        assert finish.wait(3)
+        if len(calls) > 1:
+            raise OSError
+        return book
+
+    cache = PublicMargins(fetch, lambda: clock[0])
+    try:
+        assert cache.read() == (None, True, False)
+        assert start.wait(2)
+        assert cache.read(refresh=True) == (None, True, False)
+        finish.set()
+        cache._task.result(timeout=3)
+        assert cache.read() == (book, False, False)
+        assert len(calls) == 1
+        clock[0] += 3600
+        assert cache.read() == (book, True, False)
+        with pytest.raises(OSError):
+            cache._task.result(timeout=3)
+        assert cache.read() == (book, False, True)
+        assert len(calls) == 2
+    finally:
+        finish.set()
+        cache._pool.shutdown()
+
+
+def test_cpme_one_unit_and_exact_expiry_only():
+    seen = []
+    reply = dict(clearing_currency='EUR', business_date=20260105, portfolio_margin=[{'initial_margin': 123.45}])
+
+    def simulate(body):
+        seen.append(body)
+        return reply
+
+    assert prisma_initial(CONTRACT, -1, fetch=simulate)[1] == Decimal('123.45')
+    assert seen == [dict(clearing_currency='EUR', portfolio_components=[dict(type='etd_portfolio',
+        etd_portfolio=[dict(product_id='FMWN', contract_date=20270319, net_ls_balance=-1, line_no=1)])])]
+    with pytest.raises(DataError):
+        prisma_initial(CONTRACT, 2, fetch=simulate)
+    assert len(seen) == 1
+    for bad in (dict(errors=['unknown']), dict(error='bad'), dict(clearing_currency='USD'),
+                dict(portfolio_margin=[]), dict(portfolio_margin=reply['portfolio_margin']*2)):
+        with pytest.raises(DataError):
+            prisma_initial(CONTRACT, 1, fetch=lambda body: reply | bad)
+
+
+def summary():
+    row = dict(currency='EUR', timestamp=int(STAMP.timestamp()*1000))
+    return dict(accountcode=dict(value='SYNTHETIC'), initmarginreq=dict(row, amount=300),
+                maintmarginreq=dict(row, amount=205), maintmarginreqC=dict(row, amount=100))
+
+
+def test_account_snapshot_separates_whole_account_and_segments():
+    assert gateway_accounts(lambda path: [{'accountId': 'SYNTHETIC'}]) == ('SYNTHETIC',)
+    journal, _, _ = fixture()
+    result = broker_snapshot('SYNTHETIC', fetch=lambda path: summary(), now=STAMP)
+    candidate = result.apply(journal, 'broker')
+    initial, = candidate.margin_requirements
+    assert (initial.initial, initial.maintenance, initial.as_of) == (300, 205, '2026-02-20')
+    assert result.apply(candidate, 'broker') == candidate
+    assert candidate.events == journal.events
+    for altered in (replace(initial, currency='USD'), replace(initial, as_of='2026-02-21')):
+        with pytest.raises(DataError):
+            result.apply(replace(candidate, margin_requirements=(altered,)), 'broker')
+    for overrides in (dict(amount=None), dict(isNull=True), dict(currency='USD'), dict(amount=301),
+                      dict(timestamp=1), dict(amount=-1), dict(amount='Infinity')):
+        broken = summary()
+        broken['maintmarginreq'].update(overrides)
+        with pytest.raises(DataError):
+            broker_snapshot('SYNTHETIC', fetch=lambda path: broken, now=STAMP)
+    with pytest.raises(DataError):
+        broker_snapshot('WRONG', fetch=lambda path: summary(), now=STAMP)
+
+
+def test_import_requires_review_and_explicit_save(tmp_path, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+    from portfolio_app.interface.views.derivatives import margin_ui
+    from test_ui import by_label
+    journal, _, _ = fixture()
+    (tmp_path/'holdings.csv').write_text(CSV)
+    save_journal(tmp_path, journal, None)
+    monkeypatch.setattr(margin_ui, 'gateway_accounts', lambda: ('SYNTHETIC',))
+    monkeypatch.setattr(margin_ui, 'broker_snapshot', lambda i: broker_snapshot(i, fetch=lambda path: summary(), now=STAMP))
+    app = AppTest.from_string(f"""
+import streamlit as st
+from pathlib import Path
+from portfolio_app.ledger.account_journal import load_journal
+from portfolio_app.interface.views.derivatives.account_margin_ui import render_account_margin
+from portfolio_app.portfolio.positions import read_snapshot
+directory = Path({str(tmp_path)!r})
+st.session_state.live_margin_data = True
+journal, revision = load_journal(directory)
+holdings = read_snapshot(directory/'holdings.csv').holdings
+valued = holdings.copy()
+valued['current_value_reporting'] = 1000.
+render_account_margin(directory, journal, revision, holdings, valued, 'EUR', fx_rates={{'USD': '.9'}})
+""").run()
+    by_label(app.selectbox, 'Collateral action').set_value('Import IBKR margin').run()
+    by_label(app.button, 'Load IBKR accounts').click().run()
+    by_label(app.selectbox, 'IBKR account').set_value('SYNTHETIC').run()
+    by_label(app.button, 'Fetch account margin').click().run()
+    by_label(app.button, 'Review collateral changes').click().run()
+    assert load_journal(tmp_path)[0] == journal
+    by_label(app.button, 'Save reviewed collateral changes').click().run()
+    assert not app.exception
+    saved = load_journal(tmp_path)[0]
+    assert saved.margin_requirements[0].maintenance == 205
+    assert saved.events == journal.events
+
+
+def test_stress_settles_pool_once_and_uses_absolute_notionals(tmp_path):
+    _, journal = pair(tmp_path)
+    combined = combine_investments(journal, POOL)
+    state = replay(combined)
+    marks = {'p': 1050, 'q': 810}
+    result = stress(combined, state, POOL.id, marks, -.1, added=100, band=Band(POOL.start, .6, .7))
+    assert result.baseline == 15892
+    assert result.change == -2100+810
+    assert result.projected == 14702
+    assert result.gross == 26190
+    assert result.minimum_gap == 1012 and result.target_gap == 3631
+    assert result.maintenance(parse_overnight(synthetic_reference_html()[1])) is None
+    with pytest.raises(DataError):
+        stress(combined, state, POOL.id, {'q': 810}, -.1)
+    assert stress(combined, state, POOL.id, marks, 0).target_gap is None
+
+
+def test_planning_copy_is_a_draft_and_uses_higher_side_for_shorts():
+    from streamlit.testing.v1 import AppTest
+    from test_ui import by_label
+    app = AppTest.from_string("""
+import streamlit as st
+from portfolio_app.derivatives.derivative_market import make_contract
+from portfolio_app.interface.views.derivatives.margin_ui import planning_estimate
+st.number_input('Initial margin per contract', value=500., key='draft_margin')
+planning_estimate(make_contract('FMWN', '2099-03-19'), [-1, 1], 'draft_')
+""")
+    app.session_state['offline_margin_table'] = parse_overnight(synthetic_reference_html()[1])
+    app.run()
+    assert app.number_input[0].value == 500
+    by_label(app.button, 'Use higher initial margin').click().run()
+    assert not app.exception
+    assert app.number_input[0].value == 2000
+
+
+def test_stress_requires_both_sides_and_excludes_pending_receipts(tmp_path):
+    _, journal = pair(tmp_path)
+    combined = combine_investments(journal, POOL)
+    state = replay(combined)
+    from portfolio_app.ledger.account_journal import PendingCash
+    state.pending['receipt'] = PendingCash('receipt', 'a', 'EUR', Decimal(300), 'p', '2026-01-03', 'settlement')
+    state.pending['debit'] = PendingCash('debit', 'a', 'EUR', Decimal(-45), 'q', '2026-01-03', 'settlement')
+    result = stress(combined, state, POOL.id, {'p': 1050, 'q': 810}, 0)
+    assert result.projected == 15892-45
+    class Book:
+        def lookup(self, contract, quantity):
+            return Margins(2000, 1500 if quantity > 0 else 800)
+    assert result.maintenance(Book()) == 3800

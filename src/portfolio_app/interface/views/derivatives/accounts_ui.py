@@ -310,6 +310,9 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
     view = st.segmented_control(tr('Account workspace'), ['Positions & transactions', 'Cash & financing', 'Collateral', 'Marks & FX', 'Settlement history', 'Studies'], format_func=option_labels(),
         required=True, key=key+'view')
     if view == 'Studies':
+        from portfolio_app.interface.views.studies.collateral_stress_ui import render_stress
+        if render_stress(directory, journal, state, valued, key):
+            return
         from portfolio_app.interface.views.studies.generalized_studies_ui import render_generalized_studies
         from portfolio_app.derivatives.futures_valuation import load_valuations
         from portfolio_app.interface.shared.currency_display import reporting_currency
@@ -338,10 +341,17 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
         from portfolio_app.ledger.account_observations import load_observations
         from portfolio_app.interface.shared.currency_display import reporting_currency
         from portfolio_app.interface.views.derivatives.strategy_policy_ui import render_coverage
-        if journal.investments:
-            panel = st.segmented_control(tr('Collateral view'), ['Strategy coverage', 'Account margin'],
-                                         default='Strategy coverage', required=True, format_func=tr,
+        if journal.positions:
+            options = ['Contract margins', 'Account margin']
+            if journal.investments:
+                options.insert(0, 'Strategy coverage')
+            panel = st.segmented_control(tr('Collateral view'), options,
+                                         default=options[0], required=True, format_func=option_labels(),
                                          key=key+'coverage_view', label_visibility='collapsed')
+            if panel == 'Contract margins':
+                from portfolio_app.interface.views.derivatives.margin_ui import contract_estimates
+                contract_estimates(state.positions.values(), key+'rates_', owners=names)
+                return
             if panel == 'Strategy coverage':
                 render_coverage(directory, journal, state, valued, key)
                 return

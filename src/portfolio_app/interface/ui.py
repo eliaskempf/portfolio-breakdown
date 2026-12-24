@@ -219,6 +219,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
             return
     supplied_prices = price_service is not None
     background_prices = not supplied_prices and not offline_demo
+    st.session_state['live_margin_data'] = background_prices
     market_workspace = str(data_dir.resolve())
     price_service = select_price_service(data_dir, offline_demo=offline_demo, supplied=price_service, live_prices=prices_for)
     background_reader = price_service if isinstance(price_service, BackgroundPrices) else None

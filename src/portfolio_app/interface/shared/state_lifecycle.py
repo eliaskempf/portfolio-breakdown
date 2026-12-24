@@ -216,7 +216,7 @@ FEATURES = (
     FeatureState('analytics', Keys(prefixes=('analytics_',)), workspace=False,
         inputs=Keys(predicate=lambda key: key.endswith(('_view', '_benchmark', '_years', '_accounts')) or '_columns_' in key),
         mounted=analytics_mounted, tour=Keys(prefixes=('analytics_',))),
-    FeatureState('actual accounts', Keys(prefixes=('accounts_',)),
+    FeatureState('actual accounts', Keys(prefixes=('accounts_', 'margin_')),
         inputs=Keys(prefixes=('accounts_input_',), predicate=lambda key: '_journal_' in key and key.endswith(
             ('accounts', 'positions', 'actions', 'since', 'until', 'panel', 'selected', 'action', 'date', 'note',
              'position', 'account', 'currency', 'destination', 'quantity', 'price', 'amount'))),
