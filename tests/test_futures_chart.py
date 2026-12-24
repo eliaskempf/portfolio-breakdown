@@ -12,7 +12,7 @@ from portfolio_app.market.history import HistoryResult
 from test_ui import by_label
 
 
-@pytest.mark.parametrize('product', list(CATALOG))
+@pytest.mark.parametrize('product', ['FMWN', 'FMWO', 'FMWB', 'FDAX', 'FDXM', 'FDXS', 'FESX', 'FTUK', 'FSXE', 'FXXP'])
 def test_catalog_references_match_contract_currency(product):
     contract = make_contract(product, '2027-03-19')
     reference = reference_for(contract)
@@ -126,3 +126,9 @@ render_futures_chart(Path({str(tmp_path)!r}), [make_contract(code,'2027-03-19') 
     assert not app.get('plotly_chart')
     assert any('unavailable' in item.value for item in app.info)
     assert by_label(app.button,'Retry history')
+
+
+def test_unmapped_index_futures_do_not_inherit_chart_proxies():
+    from portfolio_app.derivatives.futures_chart_reference import PRODUCT_REFERENCES
+    for code in CATALOG.keys() - PRODUCT_REFERENCES.keys():
+        assert reference_for(make_contract(code, '2027-03-19')) is None

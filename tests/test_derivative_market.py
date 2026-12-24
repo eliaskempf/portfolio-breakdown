@@ -133,3 +133,17 @@ def test_settlement_float_artifacts_do_not_restrict_valid_off_tick_prices(raw_pr
     raw['dataRows'][-1]['dSettle'] = raw_price
     quote = fetch_settlement(make_contract('FMWN','2001-06-15'),'2001-01-02',lambda _:json.dumps(raw))
     assert quote.price == Decimal(expected)
+
+
+def test_index_catalog_identifiers_and_outright_specifications():
+    from portfolio_app.derivatives.eurex_products import INDEX_FUTURES
+    assert len({row[0] for row in INDEX_FUTURES}) == len(INDEX_FUTURES)
+    assert len({p.product_isin for p in CATALOG.values()}) == len(CATALOG)
+    assert len({p.statistics_id for p in CATALOG.values()}) == len(CATALOG)
+    assert all(p.source.startswith('https://www.eurex.com/ex-en/markets/idx/') for p in CATALOG.values())
+    europe = make_contract('FXXP', '2027-06-18')
+    assert (europe.currency, europe.multiplier, europe.tick, europe.return_convention) == (
+        'EUR', 50, Decimal('.1'), 'price')
+    assert CATALOG['FSTB'].tick == Decimal('.05')
+    assert CATALOG['FESB'].tick == Decimal('.05')
+    assert CATALOG['FSXE'].multiplier == 1

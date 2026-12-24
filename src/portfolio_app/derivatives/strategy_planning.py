@@ -62,8 +62,11 @@ class Planner:
         self.ordinary, self.amount = ordinary, amount
         self.equity = cents(result.denominator) + (0 if ordinary.source else amount)
         self.preferred = targets.multiple if targets else policy.multiple
+        self.maximum = self.preferred if policy.ceiling else policy.maximum
+        if self.maximum is not None and self.maximum < self.preferred:
+            raise DataError('The exposure target exceeds the hard maximum. Review portfolio leverage.')
         if not policy.lower <= self.preferred <= policy.upper and policy.sizing != 'manual':
-            raise DataError('The exposure target is outside your leverage range. Review futures targets.')
+            raise DataError('The exposure target is outside your leverage range. Review portfolio leverage.')
         allocation = ordinary.allocation
         self.protected = set().union(*(allocation.descendants(b.id) for b in getattr(allocation, "buckets", ()) if b.sell_protected))
         self.weights = leaf_composition(targets, allocation) if targets and targets.policy == 'composition' else {}
@@ -187,7 +190,7 @@ class Planner:
             preference += abs(q) * leg.spec.preference
         total = sum(cells.values())
         multiple = total / equity
-        if policy.ceiling and multiple > self.preferred + 1e-10:
+        if self.maximum is not None and multiple > self.maximum + 1e-10:
             issues.append('This plan exceeds the leverage ceiling.')
         if self.ordinary.options.get('buy_all') and set(self.ordinary.options['eligible_ids']) - buys.amounts.keys():
             issues.append('The budget cannot fund every required purchase.')
@@ -236,7 +239,7 @@ class Planner:
             if sum(abs(quantities[l.spec.id] - l.quantity) * cents(l.spec.fee) for l in self.legs) >= self.equity:
                 continue
             plan = self.evaluate(quantities, fixed=fixed)
-            if self.policy.ceiling and plan.multiple > self.preferred + 1e-10:
+            if self.maximum is not None and plan.multiple > self.maximum + 1e-10:
                 continue
             if ideal is None or plan.score < ideal.score:
                 ideal = plan

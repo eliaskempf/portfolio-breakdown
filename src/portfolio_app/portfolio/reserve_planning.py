@@ -176,3 +176,22 @@ class Ordinary:
             if buys:
                 draft = self._split(planner, draft, key, buys)
         return draft
+
+
+def projected_capital(display, plan, amount, source):
+    """Apply a combined plan once to capital rows, including shared strategies.
+
+    Unassigned cash stays in the source account for an internal draw. An
+    external remainder is shown as unallocated cash in the impact table.
+    """
+    moves = defaultdict(int, plan.purchases.amounts)
+    for identity, level in plan.levels.items():
+        moves[identity] += plan.additions[identity] - plan.released[identity] - level.fees
+    if source:
+        moves[source] -= amount - plan.remainder
+    if display.position_id.duplicated().any() or moves.keys() - set(display.position_id):
+        raise RebalanceError('Portfolio positions changed. Calculate the plan again.')
+    after = display.copy()
+    after['current_value_reporting'] = (display.current_value_reporting
+                                        + display.position_id.map(dict(moves)).fillna(0) / 100)
+    return after, 0. if source else plan.remainder / 100

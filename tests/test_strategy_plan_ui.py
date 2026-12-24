@@ -15,12 +15,13 @@ def test_review_targets_and_preview_does_not_post(tmp_path):
     by_label(app.get('button_group'), 'Targets to edit').set_value('Futures targets').run()
     assert not app.exception
     by_label(app.multiselect, 'Managed strategies').set_value([journal.investments[0].id]).run()
-    by_label(app.selectbox, 'Contribution priority').set_value('target').run()
+    from hashlib import sha256
+    key = 'futures_editor_'+sha256(repr((tmp_path, None, rev, None, 'Futures targets')).encode()).hexdigest()[:16]
+    app.session_state[key+journal.investments[0].id+'selection'] = journal.investments[0].id
     by_label(app.selectbox, 'Position sizing').set_value('advisory').run()
     by_label(app.number_input, 'Margin per contract').set_value(500.).run()
-    by_label(app.toggle, 'Allow sizing').set_value(True).run()
+    by_label(app.radio, 'Quantity management').set_value('Optimizer managed').run()
     by_label(app.number_input, 'Target contracts').set_value(1).run()
-    by_label(app.toggle, 'Review futures targets').set_value(True).run()
     by_label(app.button, 'Save futures targets').click().run()
     assert not app.exception
     policy, version = load_policy(tmp_path)
@@ -36,9 +37,8 @@ def test_review_targets_and_preview_does_not_post(tmp_path):
     assert not app.exception
     assert (policy, version) == load_policy(tmp_path)
     assert any(m.label == 'Final leverage' for m in app.metric), [i.value for i in app.info]
-    by_label(app.toggle, 'Compare plans').set_value(True).run()
     by_label(app.button, 'Keep target').click().run()
-    by_label(app.button, 'Reopen recommendation').click().run()
+    by_label(app.button, 'Review futures allocation').click().run()
     by_label(app.button, 'Save as target').click().run()
     assert not app.exception
     assert load_policy(tmp_path)[0].reserves[0].products[0].target == 2
@@ -70,7 +70,7 @@ def test_dynamic_cash_and_ordinary_purchases_share_one_budget(tmp_path):
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception
     assert any(m.label == 'Final leverage' for m in app.metric), [i.value for i in app.info]
-    by_label(app.toggle, 'Edit purchases').set_value(True).run()
+    by_label(app.button, 'Edit purchases').click().run()
     assert not app.exception
     purchase = by_label(app.number_input, 'Invented stock (EUR)')
     assert purchase.value == 992
@@ -78,3 +78,35 @@ def test_dynamic_cash_and_ordinary_purchases_share_one_budget(tmp_path):
     assert by_label(app.metric, 'To assign').value == '€492.00'
     by_label(app.number_input, 'Contribution (EUR)').set_value(2100.).run()
     assert not any(m.label == 'Final leverage' for m in app.metric)
+
+
+def test_portfolio_leverage_and_funding_are_separate_from_contracts(tmp_path):
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
+    _, journal, _ = grouped(tmp_path)
+    save_journal(tmp_path, journal, None)
+    pid = journal.investments[0].id
+    reserve = Reserve(pid, (Band('2026-01-03', .2, .25, .3),), (Product(pid, 2, 500, 0, True),))
+    save_policy(tmp_path, Policy((reserve,), priority='target', sizing='advisory'), None)
+    app = launch_actual(tmp_path)
+    activate(app, 'Rebalance', 'Targets')
+    by_label(app.get('button_group'), 'Targets to edit').set_value('Futures targets').run()
+    assert not app.exception
+    assert not any(w.label in ('Contribution priority', 'Preferred leverage', 'Target contracts') for w in [*app.selectbox, *app.number_input])
+    by_label(app.get('button_group'), 'Strategy settings').set_value('Collateral').run()
+    by_label(app.number_input, 'Target (%)').set_value(27.).run()
+    by_label(app.button, 'Save futures targets').click().run()
+    assert load_policy(tmp_path)[0].reserves[0].bands[-1].target == .27
+    by_label(app.get('button_group'), 'Targets to edit').set_value('Funding').run()
+    by_label(app.selectbox, 'Contribution priority').set_value('release').run()
+    by_label(app.button, 'Save funding settings').click().run()
+    by_label(app.get('button_group'), 'Targets to edit').set_value('Exposure targets').run()
+    by_label(app.get('button_group'), 'Exposure settings').set_value('Portfolio leverage').run()
+    by_label(app.number_input, 'Upper leverage').set_value(1.6).run()
+    by_label(app.number_input, 'Preferred leverage').set_value(1.5).run()
+    by_label(app.number_input, 'Hard maximum').set_value(1.55).run()
+    by_label(app.button, 'Save leverage').click().run()
+    assert not app.exception
+    policy, _ = load_policy(tmp_path)
+    assert (policy.multiple, policy.maximum, policy.priority) == (1.5, 1.55, 'release')
+    assert policy.reserves[0].products == reserve.products
+    assert load_journal(tmp_path)[0] == journal

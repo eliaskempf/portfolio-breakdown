@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.interface.views.derivatives.strategy_ui import action_panel
 from portfolio_app.interface.shared.money import format_money
 
 
@@ -74,7 +75,7 @@ def _edit_investment(directory, journal, revision, investment, key, *, show_togg
     from portfolio_app.interface.views.derivatives.accounts_ui import _money_input, _save_review
     from portfolio_app.derivatives.futures_investments import assign_investment
     edit_key = key + 'edit_' + investment.id + '_'
-    if show_toggle and not st.toggle(tr('Edit investment allocation'), key=edit_key+'open'):
+    if show_toggle and not action_panel('Edit investment allocation', edit_key+'open'):
         return
     shared = any(investment.id in s.members for s in journal.active_strategies)
     name = st.text_input(tr('Investment name'), value=investment.name, key=edit_key+'name')
@@ -111,7 +112,7 @@ def _create_investment(directory, journal, revision, key):
     if not positions:
         return
     create_key = key + 'create_investment_'
-    if not st.toggle(tr('Group an existing contract history as an investment'), key=create_key+'open'):
+    if not action_panel('Group an existing contract history as an investment', create_key+'open'):
         return
     contracts = {c.id: c for c in journal.contracts}
     lookup = {p.id: p for p in positions}
@@ -162,10 +163,14 @@ def render_investments(directory, journal, revision, valued, *, key, allocation=
         if pool:
             pool_key = key + pool.id + '_'
             st.subheader(pool.name)
-            if valued is not None:
-                strategy_summary(investment_positions(valued, journal, state=state), pool, pool_key)
-                compare_products(directory, journal, revision, pool, pool_key)
-            if st.toggle(tr('Edit strategy'), key=pool_key+'edit'):
+            view = st.segmented_control(tr('Strategy view'), ['Key metrics', 'Performance'],
+                                        default='Key metrics', format_func=tr, required=True, key=pool_key+'view')
+            if view == 'Performance':
+                compare_products(directory, journal, revision, pool, pool_key, product_key=key+'investment')
+            elif valued is not None:
+                strategy_summary(investment_positions(valued, journal, state=state), pool, pool_key,
+                                 product_key=key+'investment')
+            if action_panel('Edit strategy', pool_key+'edit'):
                 edit_strategy(directory, journal, revision, pool, allocation, pool_key+str(revision))
         elif valued is not None:
             projected = investment_positions(valued, journal, state=state)
@@ -189,7 +194,7 @@ def render_investments(directory, journal, revision, valued, *, key, allocation=
             _edit_investment(directory, journal, revision, investment, key)
             create_strategy(directory, journal, revision, investment, allocation, key)
         previous = {s.id: s for s in journal.strategies if s.end and identity in s.members}
-        if previous and st.toggle(tr('Previous strategies'), key=key+'previous_strategies'):
+        if previous and action_panel('Previous strategies', key+identity+'previous_strategies'):
             selected = st.selectbox(tr('Strategy'), list(previous), key=key+'previous_pool',
                                     format_func=lambda i: f'{previous[i].name} · {previous[i].start} – {previous[i].end}')
             compare_products(directory, journal, revision, previous[selected], key+selected+'_archive_')

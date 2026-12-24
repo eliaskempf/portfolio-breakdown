@@ -123,12 +123,12 @@ def render_account_margin(directory, journal, revision, holdings, valued, report
         _, fx_rates, _ = load_observations(directory)
     names = {account.id: account.name for account in journal.accounts if not account.cash_type}
     holding_names = dict(zip(holdings.position_id, holdings.name))
-    account = st.selectbox(tr('Collateral account'), list(names), format_func=names.get, key=key+'account')
     from portfolio_app.interface.views.monitoring.monitoring_ui import request_monitoring
-    st.button(tr('Create account alert'), key=key+'monitoring', on_click=request_monitoring, kwargs={'account':account})
-    denomination = st.selectbox(tr('Coverage currency'), CURRENCIES, index=CURRENCIES.index(reporting_currency), key=key+'currency')
-    st.caption(tr('Coverage compares explicitly pledged assets after entered haircuts with your recorded requirements. '
-               'It is not broker buying power. Foreign collateral does not pay settlement-currency cash obligations automatically.'))
+    left, middle, right = st.columns([3, 2, 2], vertical_alignment='bottom')
+    account = left.selectbox(tr('Collateral account'), list(names), format_func=names.get, key=key+'account')
+    denomination = middle.selectbox(tr('Coverage currency'), CURRENCIES, index=CURRENCIES.index(reporting_currency),
+                                    key=key+'currency', help=tr('Pledged assets after haircuts, compared with recorded margin requirements. Foreign collateral does not settle cash obligations automatically.'))
+    right.button(tr('Create account alert'), key=key+'monitoring', on_click=request_monitoring, kwargs={'account':account})
     try:
         coverage = margin_coverage(journal, holdings, valued, account, denomination,
                                    reporting_currency=reporting_currency, fx_rates=fx_rates)
@@ -138,7 +138,8 @@ def render_account_margin(directory, journal, revision, holdings, valued, report
         for column, label, amount in zip(columns,
             ('Eligible collateral', 'Initial requirement headroom', 'Maintenance requirement headroom'),
             (coverage.eligible_collateral, coverage.initial_headroom, coverage.maintenance_headroom)):
-            column.metric(label, format_money(float(amount), denomination) if amount is not None else '—')
+            column.metric(tr(label), format_money(float(amount), denomination) if amount is not None else '—',
+                          help=tr('Pending cash is excluded. Loans remain separate liabilities.'))
         if coverage.initial_requirement is None:
             st.caption(tr('Headroom needs complete FX and a recorded margin requirement.'))
         liquidity = pd.DataFrame([{'Currency': denomination,
@@ -147,8 +148,6 @@ def render_account_margin(directory, journal, revision, holdings, valued, report
             'Pending receipts / payments': str(coverage.pending_cash),
             'Explicit loans': str(coverage.loans)}])
         st.dataframe(liquidity, hide_index=True)
-        st.caption(tr('Pending cash is excluded from collateral. Loans remain separate recorded liabilities; '
-                   'entered requirements must reflect the obligations you intend to compare.'))
         if coverage.collateral:
             reservations = replay(journal).reservations
             st.dataframe(pd.DataFrame([{'Holding': holding_names.get(row.holding_id, 'Cash' if not row.holding_id else 'Unavailable holding'),
@@ -161,15 +160,18 @@ def render_account_margin(directory, journal, revision, holdings, valued, report
     requirements = [item for item in journal.margin_requirements if item.account_id == account]
     if requirements:
         st.dataframe(pd.DataFrame([_requirement_row(item, holding_names) for item in requirements]), hide_index=True)
-    action = st.selectbox(tr('Collateral action'), ('Reserve collateral', 'Release reservation', 'Link holding to account',
-        'Record margin requirement', 'Adopt existing liability'), format_func=option_labels(), key=key+'action')
-    action_key = key+account+'_'+str(('Reserve collateral', 'Release reservation', 'Link holding to account',
-        'Record margin requirement', 'Adopt existing liability').index(action))+'_'
+    actions = ('Reserve collateral', 'Release reservation', 'Link holding to account',
+               'Record margin requirement', 'Adopt existing liability')
+    action = st.selectbox(tr('Collateral action'), actions, index=None, format_func=option_labels(),
+                          key=key+'action')
+    action_key = key+account+'_'+str(actions.index(action))+'_' if action else None
     if st.session_state.get(key+'current_action') != action_key:
         previous = st.session_state.get(key+'current_action')
         if previous:
             st.session_state.pop(previous+'pending', None)
         st.session_state[key+'current_action'] = action_key
+    if action is None:
+        return
     day = st.date_input(tr('Collateral / requirement date'), max_value=date.today(), key=action_key+'date')
     try:
         candidate = journal

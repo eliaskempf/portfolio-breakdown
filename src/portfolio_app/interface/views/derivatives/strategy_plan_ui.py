@@ -9,7 +9,7 @@ from portfolio_app.derivatives.strategy_planning import Planner, next_change
 from portfolio_app.derivatives.strategy_policy import load_policy, save_policy
 from portfolio_app.exposure.exposure_targets import load_exposure_targets
 from portfolio_app.interface.shared.language import tr
-from portfolio_app.interface.shared.list_ui import ListColumn, render_list
+from portfolio_app.interface.views.derivatives.strategy_review_ui import breakdown, contracts, impact_dialog, review
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.shared.planning_ui import plan_preview, planning_inputs
 from portfolio_app.ledger.bank_accounts import bank_position_ids
@@ -19,68 +19,7 @@ from portfolio_app.portfolio.reserve_planning import Ordinary
 from portfolio_app.workspace.storage import revision
 
 
-def _contracts(pools, saved, proposed, key):
-    rows = []
-    for pool in pools:
-        for leg in pool.legs:
-            i = leg.spec.id
-            rows.append(dict(name=leg.name, pool=pool.name, held=leg.quantity, saved=saved.quantities[i],
-                             remaining=saved.quantities[i]-leg.quantity, suggested=proposed.quantities[i] if proposed else None))
-    columns = [ListColumn('name', tr('Product'), secondary='pool'),
-               ListColumn('held', tr('Held'), numeric=True, decimals=0),
-               ListColumn('saved', tr('Target'), numeric=True, decimals=0),
-               ListColumn('remaining', tr('Remaining trades'), numeric=True, decimals=0, signed=True)]
-    if proposed:
-        columns.append(ListColumn('suggested', tr('Recommended'), numeric=True, decimals=0))
-    render_list(rows, columns, key=key+'positions', context=key, title=tr('Futures targets'))
-
-
-def _budget(plan, pools, names, unit, amount, source, key):
-    metrics = st.columns(3)
-    metrics[0].metric(tr('Final leverage'), f'{plan.multiple:.3f}×')
-    metrics[1].metric(tr('Target reserve'), format_money(plan.reserve/100, unit))
-    metrics[2].metric(tr('To assign'), format_money(plan.remainder/100, unit))
-    rows = [dict(name=tr('Internal funding') if source else tr('Outside contribution'), amount=amount/100)]
-    for pool in pools:
-        i = pool.reserve.id
-        c = plan.levels[i]
-        rows.append(dict(name=pool.name, amount=(plan.released[i]-plan.additions[i])/100,
-                         minimum=c.to_minimum/100, target=c.to_target/100, fees=c.fees/100))
-        if i in plan.rejected:
-            st.caption(pool.name+' · '+tr('Partial funding threshold unmet'))
-    for i, value in plan.purchases.amounts.items():
-        rows.append(dict(name=names[i], amount=-value/100))
-    columns = [ListColumn('name', tr('Destination')), ListColumn('amount', unit, numeric=True, signed=True),
-               ListColumn('minimum', tr('To minimum'), numeric=True),
-               ListColumn('target', tr('To target'), numeric=True),
-               ListColumn('fees', tr('Fees from pool'), numeric=True)]
-    render_list(rows, columns, key=key+'budget', context=key, title=tr('Cash plan'))
-    for reason in (*plan.issues, *plan.purchases.issues):
-        st.caption(tr(str(reason)))
-    if plan.issues:
-        st.warning(tr('Funding estimate only. Resolve the constraints before trading.'))
-
-
-def _compare(result, pools, unit, key):
-    rows = []
-    for name, plan in ((tr('Saved target'), result.saved), (tr('Recommended'), result.recommendation),
-                       (tr('Closest alternative'), result.alternative), (tr('Ideal before funding'), result.ideal)):
-        if not plan or name == tr('Ideal before funding') and plan == result.recommendation:
-            continue
-        description = ' · '.join(f'{l.name} {plan.quantities[l.spec.id]:+d}' for p in pools for l in p.legs)
-        rows.append(dict(name=name, quantities=description, multiple=plan.multiple, fees=plan.fees/100,
-                         topup=sum(c.to_target for c in plan.levels.values())/100,
-                         buys=sum(plan.purchases.amounts.values())/100, remainder=plan.remainder/100))
-    columns = [ListColumn('name', unit, secondary='quantities'), ListColumn('multiple', tr('Leverage'), numeric=True, decimals=3),
-               ListColumn('topup', tr('To target'), numeric=True), ListColumn('fees', tr('Fees'), numeric=True),
-               ListColumn('buys', tr('Purchases'), numeric=True), ListColumn('remainder', tr('To assign'), numeric=True)]
-    render_list(rows, columns, key=key+'compare', context=key, title=tr('Compare plans'))
-    st.caption(tr('Ordinary baseline')+' '+format_money(result.baseline/100, unit)+' · '+
-               tr('Desired futures notional')+' '+format_money(result.trigger/100, unit),
-               help=tr('Rules use the positive exposure gap before rounding. Within the band a feasible saved target wins. Otherwise distance to preferred leverage, composition, capital gaps and turnover decide.'))
-
-
-def _render(directory, journal, state, allocation, valued, result, signature, policy, rev, journal_revision):
+def _render(directory, journal, state, allocation, valued, result, signature, policy, rev, journal_revision, display):
     from portfolio_app.interface.views.portfolio.scoped_ui import _purchase_options
     key = 'planning_futures_'+sha256(str(directory).encode()).hexdigest()[:12]+'_'
     targets, target_revision = load_exposure_targets(directory, allocation)
@@ -88,8 +27,6 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
     unit = policy.currency
     from portfolio_app.derivatives.futures_valuation import summarize_freshness
     label, detail, qualified = summarize_freshness(valued)
-    if qualified:
-        st.caption(label, help=detail)
     left, right = st.columns([3, 1], vertical_alignment='bottom')
     amount = cents(left.number_input(tr('Contribution')+f' ({unit})', min_value=0., value=500., step=50., key=key+'amount'))
     banks = {i: a for i, a in bank_position_ids(journal).items() if a.denomination == unit}
@@ -118,86 +55,110 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
     stamps = sources()
     evidence = (signature, rev, journal_revision, target_revision, pools, accounts, amount, source,
                 options, planning_inputs(rows), allocation, stamps)
-    requested = st.button(tr('Calculate plan'), type='primary', key=key+'calculate')
+    with st.container(horizontal=True, vertical_alignment='center'):
+        requested = st.button(tr('Calculate plan'), type='primary', key=key+'calculate')
+        if qualified:
+            st.caption(label, help=detail)
     comparison = plan_preview(key+'preview', evidence, requested or st.session_state.pop(key+'accepted', False),
                               lambda: calculate(amount))
+    decision = st.session_state.pop(key+'decision', None)
     if not comparison:
+        if decision:
+            st.warning(tr('The plan changed. Calculate it again.'))
         return
     proposed = comparison.recommendation
     saved = comparison.saved
     changed = proposed and proposed.quantities != saved.quantities
-    dismissal = (rev, proposed.quantities, saved.issues) if changed else None
-    dismissed = changed and st.session_state.get(key+'dismissal') == dismissal
+    # Keep decisions and purchase edits scoped to exactly this preview.
+    scope = key + sha256(repr((evidence, saved.quantities, proposed.quantities if proposed else None)).encode()).hexdigest()[:16]+'_'
+    dismissed = st.session_state.get(key+'dismissal') == scope
     dynamic = policy.sizing == 'dynamic' and proposed and not dismissed
     active = proposed if dynamic else saved
+    preferred = targets.multiple if targets else policy.multiple
+    current = result.net_multiple if targets and targets.universe == 'equity' else result.net_market_multiple
+    impact_args = display, allocation, amount, source, current, unit
     if not comparison.complete:
         st.warning(tr('Search incomplete. Reduce the range or narrow the contract limits.'))
     elif policy.sizing != 'manual' and not proposed:
         st.caption(tr('No fundable combination meets the current constraints.'))
-    if all(p.target is None for r in policy.reserves for p in r.products):
-        st.caption(tr('Using current positions'))
-    st.markdown(tr('Dynamic preview') if dynamic else tr('Saved target'))
-    _contracts(pools, saved, None if dismissed else proposed, key)
-    if options['eligible_ids'] and st.toggle(tr('Edit purchases'), key=key+'edit'):
+
+    if decision:
+        reviewed_scope, selection = decision
+        if scope != reviewed_scope:
+            raise DataError('The plan changed. Review the current allocation before saving.')
+        if selection == 'keep':
+            st.session_state[key+'dismissal'] = scope
+        else:
+            plan = {'Recommended': proposed, 'Alternative': comparison.alternative}.get(selection)
+            if (not plan or plan.issues or sources() != stamps or
+                    revision(directory/'account-journal.json') != journal_revision or
+                    revision(directory/'exposure-targets.json') != target_revision):
+                raise DataError('Account records changed. Reopen this review.')
+            choices = {p.id: plan.quantities[p.id] for r in policy.reserves for p in r.products
+                       if p.eligible and p.id in plan.quantities}
+            save_policy(directory, policy.accept(choices), rev)
+            st.session_state[key+'accepted'] = True
+        st.session_state.pop(key+'editing', None)
+        st.rerun()
+
+    editing = st.session_state.get(key+'editing') == scope
+    if editing and options['eligible_ids']:
         with st.expander(tr('Purchase amounts'), expanded=True):
-            fingerprint = sha256(repr((evidence, active.quantities)).encode()).hexdigest()[:12]+'_'
             manual = {i: cents(st.number_input(names[i]+f' ({unit})', min_value=0.,
-                      value=active.purchases.amounts.get(i, 0)/100, key=key+fingerprint+i))
+                      value=active.purchases.amounts.get(i, 0)/100, key=scope+'edit'+i))
                       for i in options['eligible_ids']}
+            st.button(tr('Reset purchases'), key=key+'reset', on_click=st.session_state.pop,
+                      args=(key+'editing', None))
             reviewed = engine(amount)
             reviewed.trigger = comparison.trigger
             active = reviewed.evaluate(active.quantities, manual=manual)
-            st.caption(tr('Quantities stay fixed during editing. Saving a target resets these purchase edits.'))
-    if proposed and policy.sizing != 'manual':
-        preferred = targets.multiple if targets else policy.multiple
-        st.caption(tr('Preferred leverage')+f' {preferred:.3f}× · '+tr('Gap')+f' {active.multiple-preferred:+.3f}×')
-    _budget(active, pools, names, unit, amount, source, key)
-    if policy.sizing == 'manual':
-        return
-    if dismissed:
-        if st.button(tr('Reopen recommendation'), key=key+'reopen'):
-            st.session_state.pop(key+'dismissal')
-            st.session_state[key+'show'] = True
-            st.rerun()
-        return
-    if st.toggle(tr('Compare plans'), key=key+'show'):
-        _compare(comparison, pools, unit, key)
-        if changed:
-            left, right = st.columns(2)
-            if left.button(tr('Save as target'), key=key+'accept'):
-                if (sources() != stamps or revision(directory/'account-journal.json') != journal_revision or
-                        revision(directory/'exposure-targets.json') != target_revision):
-                    raise DataError('Account records changed. Reopen this review.')
-                choices = {p.id: proposed.quantities[p.id] for r in policy.reserves for p in r.products
-                           if p.eligible and p.id in proposed.quantities}
-                save_policy(directory, policy.accept(choices), rev)
-                st.session_state[key+'accepted'] = True
-                st.rerun()
-            if right.button(tr('Keep target'), key=key+'keep'):
-                st.session_state[key+'dismissal'] = dismissal
-                st.rerun()
-        if proposed:
-            with st.popover(tr('Next contract threshold')):
-                step = cents(st.number_input(tr('Increment')+f' ({unit})', min_value=.01, value=1000., key=key+'step'))
-                count = st.number_input(tr('Steps'), min_value=1, max_value=100, value=10, key=key+'steps')
-                st.caption(tr('Checks each increment at fixed prices. Smaller changes between steps may be missed.'))
-                if st.button(tr('Check range'), key=key+'check'):
-                    change = next_change(calculate, proposed.quantities, amount, step, count)
-                    if change:
-                        st.write(format_money(change[0]/100, unit))
-                        _contracts(pools, saved, change[1], key+'next')
-                    else:
-                        st.caption(tr('No change at the tested amounts.'))
+
+    metrics = st.columns(3)
+    metrics[0].metric(tr('Proposed purchases'), format_money(sum(active.purchases.amounts.values())/100, unit))
+    metrics[1].metric(tr('To assign'), format_money(active.remainder/100, unit))
+    metrics[2].metric(tr('Final leverage'), f'{active.multiple:.3f}×',
+                      help=tr('Current')+f' {current:.3f}× · '+tr('Preferred leverage')+f' {preferred:.3f}×')
+    st.subheader(tr('Contribution breakdown'))
+    with st.container(horizontal=True, vertical_alignment='center'):
+        show_impact = st.button(tr('View impact'), key=key+'impact')
+        if options['eligible_ids'] and not editing:
+            st.button(tr('Edit purchases'), key=key+'edit', on_click=st.session_state.__setitem__,
+                      args=(key+'editing', scope))
+        inspect = proposed and st.button(tr('Review futures allocation'), key=key+'compare')
+        if dynamic:
+            st.caption(tr('Dynamic preview'))
+    breakdown(active, pools, rows, allocation, unit, scope)
+    contracts(pools, active, scope)
+    if show_impact:
+        impact_dialog(active, *impact_args, scope)
+    elif inspect or (requested and changed and policy.sizing == 'advisory' and not dismissed):
+        review(comparison, pools, rows, allocation, unit, scope, key+'decision', impact_args, preferred)
+    if proposed:
+        with st.popover(tr('Next contract threshold')):
+            step = cents(st.number_input(tr('Increment')+f' ({unit})', min_value=.01, value=1000., key=key+'step'))
+            count = st.number_input(tr('Steps'), min_value=1, max_value=100, value=10, key=key+'steps',
+                                    help=tr('Checks fixed increments. Changes between steps may be missed.'))
+            if st.button(tr('Check range'), key=key+'check'):
+                change = next_change(calculate, proposed.quantities, amount, step, count)
+                if change:
+                    st.write(format_money(change[0]/100, unit))
+                    contracts(pools, change[1], key+'next', saved=saved)
+                else:
+                    st.caption(tr('No change at the tested amounts.'))
 
 
-def render_strategy_plan(directory, journal, state, allocation, valued, result, signature, journal_revision):
+def render_strategy_plan(directory, journal, state, allocation, valued, result, signature, journal_revision,
+                         display, controls):
     try:
         policy, rev = load_policy(directory)
         if not policy.reserves:
             return False
-        if not st.toggle(tr('Include futures targets'), value=policy.priority != 'off', key='planning_include_futures'):
+        mode = controls.selectbox(tr('Futures'), ['Include futures', 'Exclude futures'],
+                                  index=int(policy.priority == 'off'), format_func=tr,
+                                  key='planning_include_futures')
+        if mode == 'Exclude futures':
             return False
-        _render(directory, journal, state, allocation, valued, result, signature, policy, rev, journal_revision)
+        _render(directory, journal, state, allocation, valued, result, signature, policy, rev, journal_revision, display)
     except DataError as error:
         st.info(tr(str(error)))
     return True

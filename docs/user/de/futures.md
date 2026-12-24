@@ -32,7 +32,7 @@ Wählen Sie unter **Futures** eine Anlage und **Anlagen zusammenfassen**. Sie k�
 
 In der Positionsliste steht das Kapital einmal bei der Strategie. Der Pfeil zeigt einzelne Produkte und deren Ergebnisse. Im Marktexposure behalten die Produkte ihre Kategorien. Über **Strategie bearbeiten** können Sie vorhandenes Guthaben zuordnen oder freigeben. Tatsächliche Ein- und Auszahlungen erfassen Sie getrennt. Über **Positionen trennen** verteilen Sie das verbleibende Kapital auf die Produkte. Dafür muss das zugeordnete Kapital mindestens null betragen. Frühere Vergleiche bleiben unter **Frühere Strategien** verfügbar.
 
-**Renditen vergleichen** verwendet die gewählten Schlusswerte und historische Wechselkurse in Berichtswährung. Der Währungseffekt auf gemeinsames Kapital steht separat. Sie können zur Abrechnungswährung wechseln und einzelne Fälligkeiten vergleichen. Der Gesamtgewinn der Produkte kann auch Zeiträume vor dem Strategiestart umfassen. Die zeitgewichtete Rendite berücksichtigt spätere Zuflüsse am Tagesanfang und Abflüsse am Tagesende. Der annualisierte XIRR berücksichtigt deren Zeitpunkt und Höhe. Die Beiträge in Prozentpunkten ergeben zusammen die kumulierte Strategierendite.
+Öffnen Sie eine Produktzeile für die Einzelansicht. Über die Zurück-Schaltfläche gelangen Sie wieder zur Strategie. **Wertentwicklung** verwendet die gewählten Schlusswerte und historische Wechselkurse in Berichtswährung. Der Währungseffekt auf gemeinsames Kapital steht separat. Sie können zur Abrechnungswährung wechseln und einzelne Fälligkeiten vergleichen. Der Gesamtgewinn der Produkte kann auch Zeiträume vor dem Strategiestart umfassen. Die zeitgewichtete Rendite berücksichtigt spätere Zuflüsse am Tagesanfang und Abflüsse am Tagesende. Der annualisierte XIRR berücksichtigt deren Zeitpunkt und Höhe. Die Beiträge in Prozentpunkten ergeben zusammen die kumulierte Strategierendite.
 
 **GuV / Zielbetrag** vergleicht den Gewinn im Zeitraum mit dem mittleren täglichen Höchstbetrag der rechnerischen Sicherheit an aktiven Tagen. Maßgeblich sind der Bruttonominalwert zum Eröffnungswert und die Ausführungskurse neuer Einheiten. Ein Wechsel der Laufzeit ersetzt die alte Position. Der Vergleichssatz ändert keine Buchungen. Fehlende Kurse können einzelne Kennzahlen einschränken.
 
@@ -40,17 +40,19 @@ Mit **Finanzierung korrigieren** ersetzen Sie einen datierten Betrag. Null hebt 
 
 ## Sicherheiten der Strategie {#strategy-collateral}
 
-Unter **Futures → Sicherheiten** gelten Minimum, Ziel und Obergrenze für die Summe der absoluten Nominalwerte. Offene Verluste und ausstehende Belastungen reduzieren das nutzbare Guthaben. Ungebuchte Gewinne und erwartete Eingänge stehen noch nicht zur Verfügung. Reservierungen und Kontogrenzen beschränken die Freigabe. Bei unbekannter Margin kann die Lücke sichtbar bleiben, obwohl keine Empfehlung möglich ist.
+Unter **Futures → Sicherheiten → Strategiedeckung** gelten Minimum, Ziel und Obergrenze für die Summe der absoluten Nominalwerte. Offene Verluste und ausstehende Belastungen reduzieren das nutzbare Guthaben. Ungebuchte Gewinne und erwartete Eingänge stehen noch nicht zur Verfügung. Reservierungen und Kontogrenzen beschränken die Freigabe. Bei unbekannter Margin kann die Lücke sichtbar bleiben, obwohl keine Empfehlung möglich ist.
 
 Bei 20 %, 25 % und 30 % von 80.000 € fehlen mit 14.000 € noch 2.000 € zum Minimum und 6.000 € zum Ziel. Mit 26.000 € liegt das Guthaben 2.000 € über der Obergrenze. Vor weiteren Einschränkungen wären bis zum Ziel 6.000 € freigebbar. Automatische Freigaben erfordern übereinstimmende Kontraktzahlen und abgeschlossene Zahlungen. Bei der Obergrenze zählt nur eine Überschreitung. Nach Trades ausgewiesene Freigaben bleiben bedingt. Prüfen Sie vollständig geschlossene Strategien manuell.
 
-Die [Futures-Ziele](rebalance.md#plan-a-contribution-with-futures) regeln die Verteilung. Für die gemeinsame Planung müssen Berichts- und Abrechnungswährung übereinstimmen. Der historische Vergleich verwendet die am jeweiligen Tag gültigen Zielsätze oder ein ausdrücklich gewähltes Szenario.
+Die Einstellungen unter [Rebalancing → Ziele → Finanzierung](rebalance.md#plan-a-contribution-with-futures) regeln die Verteilung. Für die gemeinsame Planung müssen Berichts- und Abrechnungswährung übereinstimmen. Der historische Vergleich verwendet die am jeweiligen Tag gültigen Zielsätze oder ein ausdrücklich gewähltes Szenario.
 
 ## Kurse, Abrechnungen und Sicherheiten
 
+Die Suche unterstützt ausgewählte Eurex-Indexfutures, darunter MSCI World und STOXX Europe 600 (FXXP). Chartreferenzen und Handelszeiten sind nur für einen Teil der Produkte verfügbar.
+
 Die gespeicherten täglichen Abrechnungskurse gehören zur konkreten Kontraktfälligkeit. In den Verlaufsdetails können Sie Beobachtungen vergleichen und fehlende Abrechnungstage abrufen. Eine spätere Fälligkeit oder der Kurs eines fortlaufenden Referenzkontrakts ersetzt keinen fehlenden Abrechnungskurs. Ein Geldsaldo darf nicht aus einer bloßen Kursschätzung rekonstruiert werden. Bei einer Korrektur bleiben frühere Beobachtungen nachvollziehbar.
 
-Für eine Marginprüfung benötigt die App die einschlägigen Anforderungen des Kontos, eigene Mittel, berücksichtigte Verbindlichkeiten und anrechenbare Sicherheiten. Reservierte Wertpapiere bleiben dieselben gehaltenen Einheiten. Prüfen Sie den Bewertungsabschlag und die Währung. Die App platziert keine Orders. Eine modellierte Deckung ersetzt die Auskunft des Brokers über die tatsächlich verfügbare Margin.
+Unter **Sicherheiten → Kontomargin** prüfen Sie das gesamte Konto. Für eine Marginprüfung benötigt die App die einschlägigen Anforderungen des Kontos, eigene Mittel, berücksichtigte Verbindlichkeiten und anrechenbare Sicherheiten. Reservierte Wertpapiere bleiben dieselben gehaltenen Einheiten. Prüfen Sie den Bewertungsabschlag und die Währung. Die App platziert keine Orders. Eine modellierte Deckung ersetzt die Auskunft des Brokers über die tatsächlich verfügbare Margin.
 
 ## Szenarien und Vergleiche
 

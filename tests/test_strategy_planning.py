@@ -376,3 +376,48 @@ def test_dynamic_reuses_tree_but_rechecks_budgets_and_caps(monkeypatch):
     for (budget, equity), result in zip(cases, results):
         fresh = Ordinary(ordinary.rows, ordinary.allocation, ordinary.options)
         assert fresh.buy(budget, equity, False, equity) == result
+
+
+def test_hard_maximum_is_independent_of_preferred_range(tmp_path):
+    capped = replace(POLICY, maximum=1.58)
+    save_policy(tmp_path, capped, None)
+    assert load_policy(tmp_path)[0] == capped
+    engine = planner(capped)
+    assert engine.evaluate({'world': 2}).issues == ('This plan exceeds the leverage ceiling.',)
+    assert engine.compare().recommendation.multiple <= 1.58
+    assert planner(replace(capped, maximum=1.62)).compare().recommendation.multiple == 1.6
+    with pytest.raises(DataError):
+        validate(replace(capped, maximum=1.49))
+    with pytest.raises(DataError):
+        validate(replace(capped, ceiling=True))
+
+
+@pytest.mark.parametrize('source', ['', 'bank'])
+def test_combined_impact_conserves_capital_and_fees(source):
+    from portfolio_app.portfolio.reserve_planning import projected_capital
+    engine = planner()
+    plan = engine.compare().saved
+    frame = pd.DataFrame({'position_id': ['fund', 'a', 'b', 'bank'],
+                          'current_value_reporting': [14000., 53000., 23000., 12000.]})
+    original = frame.copy()
+    plan = replace(plan, levels={'fund': replace(plan.levels['fund'], fees=300)},
+                   purchases=replace(plan.purchases, amounts={'a': 250000, 'b': 100000}),
+                   remainder=50000)
+    after, extra = projected_capital(frame, plan, 1000000, source)
+    assert list(after.current_value_reporting) == [19997., 55500., 24000., 2500. if source else 12000.]
+    assert extra == (0 if source else 500.)
+    assert after.current_value_reporting.sum()+extra == frame.current_value_reporting.sum() + (0 if source else 10000) - 3
+    pd.testing.assert_frame_equal(frame, original)
+    with pytest.raises(DataError):
+        projected_capital(frame.iloc[1:], plan, 1000000, source)
+
+
+def test_combined_impact_routes_released_collateral_once():
+    from portfolio_app.portfolio.reserve_planning import projected_capital
+    engine = planner(amount=0, pool=replace(FUND, cash=2600000, equity=2600000))
+    plan = engine.compare().saved
+    assert plan.released['fund'] == 600000
+    frame = pd.DataFrame({'position_id': ['fund', 'a', 'b'], 'current_value_reporting': [26000., 53000., 23000.]})
+    after, extra = projected_capital(frame, plan, 0, '')
+    assert after.current_value_reporting.iloc[0] == 20000.
+    assert after.current_value_reporting.sum()+extra == frame.current_value_reporting.sum()

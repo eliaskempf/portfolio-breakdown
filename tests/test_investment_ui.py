@@ -49,7 +49,7 @@ def test_existing_contract_adoption_and_funding_edit_keep_cash_and_gain(tmp_path
     save_journal(tmp_path, journal, None)
     app = launch_actual(tmp_path)
     activate(app, 'Futures')
-    by_label(app.toggle, 'Group an existing contract history as an investment').set_value(True).run()
+    by_label(app.button, 'Group an existing contract history as an investment').click().run()
     by_label(app.text_input, 'Initial allocated capital at recorded start (EUR)').set_value('15000').run()
     by_label(app.button, 'Review investment changes').click().run()
     assert not app.exception
@@ -61,7 +61,7 @@ def test_existing_contract_adoption_and_funding_edit_keep_cash_and_gain(tmp_path
     assert grouped.events == journal.events
     assert by_label(app.metric, 'Investment capital value').value == '€14,992.00'
     assert by_label(app.metric, 'Net P&L since recorded start').value == '-€8.00'
-    by_label(app.toggle, 'Edit investment allocation').set_value(True).run()
+    by_label(app.button, 'Edit investment allocation').click().run()
     by_label(app.text_input, 'Allocated principal (EUR)').set_value('18000').run()
     by_label(app.button, 'Review investment changes').click().run()
     assert investment_review_rows(journal, grouped)[0]['Allocated principal after change'] == '15000.00'

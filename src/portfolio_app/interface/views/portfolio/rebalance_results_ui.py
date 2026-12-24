@@ -99,6 +99,10 @@ def open_impact(before, after, allocation, *, cash, key, scope, purchase_ids=Non
 
 @localized_dialog('Portfolio impact', width='large')
 def impact_dialog(before, after, allocation, *, cash, key, purchase_ids=None, funding=None):
+    impact_body(before, after, allocation, cash=cash, key=key, purchase_ids=purchase_ids, funding=funding)
+
+
+def impact_body(before, after, allocation, *, cash, key, purchase_ids=None, funding=None):
     names = control_labels({'': tr('Whole portfolio')}, planning_category_labels(allocation))
     parent = st.selectbox(tr('Share of'), list(names), format_func=names.get, key=key+'_scope')
     if parent:

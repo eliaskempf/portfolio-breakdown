@@ -4,9 +4,11 @@ Unter **Rebalancing → Ziele** sehen Sie, welche Zielgewichtungen für die Plan
 
 ## Einen Beitrag mit Futures planen {#plan-a-contribution-with-futures}
 
-Wählen Sie unter **Ziele → Futures-Ziele** die Strategien. Legen Sie je Produkt die Kontraktzahl mit Vorzeichen, die Initial Margin und die Gebühr fest. Ein leeres Ziel folgt dem Bestand. Geben Sie die datierten Prozentsätze für Minimum, Ziel und gegebenenfalls Obergrenze ein. Prüfen und speichern Sie die Ziele. Die private Datei `futures-policy.json` enthält die Einstellungen. Das Journal bleibt unverändert.
+Unter **Ziele → Exposure-Ziele → Portfoliohebel** legen Sie die gewünschte Bandbreite fest. Eine **Feste Obergrenze** schließt höhere Vorschläge aus. Bei gespeicherter **Exposure-Verteilung** ändern Sie den Zielhebel dort. Der Hebel gilt für das Portfolio. Der Optimierer ändert nur freigegebene Futures.
 
-Unter **Planung → Gesamtes Portfolio** können Sie die Futures-Ziele einbeziehen. Ein externer Beitrag erhöht das Eigenkapital. Bei interner Finanzierung sinkt das Guthaben auf dem gewählten Konto. Positive Beträge stellen Geld bereit, negative Beträge finanzieren Sicherheiten und Käufe. Gebühren mindern Strategie und Eigenkapital. Beiträge für eine einzelne Kategorie bleiben dort. Prüfen Sie vor dem Handel die Abrechnung und die Margin.
+Wählen Sie unter **Ziele → Futures-Ziele** die Strategien und die Planungsart. Öffnen Sie eine Kontraktzeile, um die Anzahl mit Vorzeichen, die Initial Margin und die Gebühr festzulegen. Ein leeres Ziel folgt dem Bestand. Speichern Sie Änderungen vor einem Wechsel. Stellen Sie unter **Sicherheiten** die datierten Prozentsätze ein. Unter **Ziele → Finanzierung** regeln Sie Priorität, Teilbeträge und Freigaben. Die private Datei `futures-policy.json` enthält die Einstellungen. Das Journal bleibt unverändert.
+
+Unter **Planung → Gesamtes Portfolio** können Sie Futures einbeziehen. Ein externer Beitrag erhöht das Eigenkapital. Bei interner Finanzierung sinkt das Guthaben auf dem gewählten Konto. Die Aufteilung zeigt Käufe und zusätzliche Sicherheiten als positive Beträge. Freigaben und Gebühren stehen separat. Gebühren mindern Strategie und Eigenkapital. Die Vorschau vergleicht Hebel und Kategoriegewichte vor und nach der Planung. Prüfen Sie vor dem Handel die Abrechnung und die Margin.
 
 ### Verteilung {#cash-priorities}
 
@@ -16,9 +18,9 @@ Bei **Minimum erforderlich** oder **Ziel erforderlich** entfällt ein unzureiche
 
 ### Kontraktzahlen wählen {#choose-the-contract-quantities}
 
-**Manuell** verwendet das gespeicherte Ziel. **Mit Empfehlung** bewertet Kombinationen anhand geschätzter weiterer Käufe vor der Reservierung. **Dynamisch** berechnet die Käufe und den Hebel für jede Kombination neu. **Pläne vergleichen** zeigt die Alternativen. **Ziel beibehalten** blendet den Vorschlag aus. **Als Ziel speichern** aktualisiert die anpassbaren Kontraktzahlen und berechnet das Budget ohne vorübergehende Kaufänderungen neu.
+**Manuell** verwendet das gespeicherte Ziel. **Mit Empfehlung** bewertet Kombinationen anhand geschätzter weiterer Käufe vor der Reservierung. **Dynamisch** berechnet die Käufe und den Hebel für jede Kombination neu. Bei einer neuen Empfehlung öffnet sich im Modus **Mit Empfehlung** der Dialog **Futures-Aufteilung prüfen**. Wählen Sie eine Aufteilung, um Käufe und Portfolioauswirkungen zu prüfen. **Ziel beibehalten** blendet den Vorschlag bei unveränderten Eingaben aus. Sie können ihn im Plan wieder öffnen. **Als Ziel speichern** aktualisiert die anpassbaren Kontraktzahlen und berechnet das Budget ohne vorübergehende Kaufänderungen neu.
 
-Über **Kontraktzahl optimieren** lassen sich Grenzen mit Vorzeichen, Mindestgrößen und Gruppenregeln festlegen. Bedingungen vergleichen die positive Long-Exposure-Lücke nach geschätzten Käufen und festen Futures vor der Rundung. Bei Gleichheit gilt nur ≥. Für ungeöffnete Produkte benötigen Sie Kurs, Multiplikator, Fälligkeit, Kategorie und Margin. Ersetzen Sie nach der Eröffnung den Planungseintrag durch die erfasste Anlage.
+Mit **Optimierte Anzahl** lassen sich Grenzen mit Vorzeichen und Mindestgrößen festlegen. Unter **Erweiterte Regeln** legen Sie Mindestmengen für Gruppen fest. Bedingungen vergleichen die positive Long-Exposure-Lücke nach geschätzten Käufen und festen Futures vor der Rundung. Bei Gleichheit gilt nur ≥. Für ungeöffnete Produkte benötigen Sie Kurs, Multiplikator, Fälligkeit, Kategorie und Margin. Ersetzen Sie nach der Eröffnung den Planungseintrag durch die erfasste Anlage.
 
 Der Hebel bezieht sich auf das gespeicherte Exposure-Universum oder das Marktexposure mit Vorzeichen, geteilt durch das Eigenkapital nach externen Beiträgen und Gebühren. Ein finanzierbares Ziel in der Bandbreite hat Vorrang. Danach entscheiden Zielabstand, Zusammensetzung, Kapitallücken, Handelsaufwand und Produktpräferenz. Eine feste Grenze kann Überschreitungen ausschließen. Die Suche prüft höchstens 20.000 Kombinationen innerhalb eines Zeitlimits. Bei unvollständiger Suche bleibt das gespeicherte Ziel verfügbar. **Nächste Kontraktschwelle** prüft jeden gewählten Schritt bei festen Kursen. Zwischenwerte können abweichen.
 

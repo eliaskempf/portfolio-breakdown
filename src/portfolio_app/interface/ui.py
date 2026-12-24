@@ -480,19 +480,29 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                     if (leverage.enabled or broker_workspace) and leverage_supported:
                         choices = ['Category targets', 'Exposure targets']
                         if broker_workspace and journal.investments:
-                            choices.append('Futures targets')
+                            choices.extend(['Futures targets', 'Funding'])
                         target_mode = st.segmented_control(tr('Targets to edit'), choices,
-                            format_func={'Category targets': tr(policies['capital']), 'Exposure targets': tr(policies['exposure']), 'Futures targets': tr('Futures targets')}.__getitem__, required=True,
+                            format_func={'Category targets': tr(policies['capital']), 'Exposure targets': tr(policies['exposure']), 'Futures targets': tr('Futures targets'), 'Funding': tr('Funding')}.__getitem__, required=True,
                             default='Exposure targets' if leverage.active_basis == 'exposure' else 'Category targets',
                             key='exposure_target_mode', help=tr('Choose which saved targets to view and edit. Change planning policy selects which targets the plan uses.'))
-                    if target_mode == 'Futures targets':
+                    if target_mode in ('Futures targets', 'Funding'):
                         from portfolio_app.interface.views.derivatives.strategy_policy_ui import render_editor
-                        render_editor(data_dir, journal, account_state, allocation, leverage_context.journal_revision)
+                        render_editor(data_dir, journal, account_state, allocation, leverage_context.journal_revision,
+                                      section=target_mode)
                     elif target_mode == 'Exposure targets':
-                        render_exposure_targets(data_dir, allocation, exposure_result, active_basis=leverage.active_basis)
+                        objective = 'Exposure mix'
+                        if broker_workspace and journal.investments:
+                            objective = st.segmented_control(tr('Exposure settings'), ['Exposure mix', 'Portfolio leverage'],
+                                        format_func=tr, required=True, default=objective, key='planning_exposure_section')
+                        if objective == 'Portfolio leverage':
+                            from portfolio_app.interface.views.derivatives.strategy_policy_ui import render_editor
+                            render_editor(data_dir, journal, account_state, allocation, leverage_context.journal_revision,
+                                          section=objective)
+                        else:
+                            render_exposure_targets(data_dir, allocation, exposure_result, active_basis=leverage.active_basis)
                     else:
                         render_allocation_editor(data_dir / 'holdings.csv', snapshot, allocation)
-                    if (leverage.enabled or broker_workspace) and leverage_supported:
+                    if target_mode == 'Exposure targets' and leverage_supported:
                         render_leverage_editor(data_dir, valued, future=actual_future,
                             include_liabilities=not broker_workspace and reporting_currency == 'EUR')
             if plan_tab.open:
@@ -501,14 +511,22 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                         destination = ''
                         exposure_policy = leverage_supported and (leverage.enabled or broker_workspace) and leverage.active_basis == 'exposure'
                         has_categories = allocation is not None and bool(allocation.buckets)
+                        managed = broker_workspace and journal.investments
+                        destination_control = strategy_control = st
+                        if has_categories and managed:
+                            from portfolio_app.derivatives.strategy_policy import FILE
+                            if (data_dir / FILE).exists() and not st.session_state.get('planning_destination'):
+                                destination_control, strategy_control = st.columns([3, 1])
                         if has_categories:
                             from portfolio_app.interface.views.portfolio.scoped_ui import contribution_destination
-                            destination = contribution_destination(allocation, exposure_policy=exposure_policy)
+                            with destination_control.container():
+                                destination = contribution_destination(allocation, exposure_policy=exposure_policy)
                         combined = False
                         if broker_workspace and journal.investments and not destination:
                             from portfolio_app.interface.views.derivatives.strategy_plan_ui import render_strategy_plan
                             combined = render_strategy_plan(data_dir, journal, account_state, allocation, valued,
-                                                            exposure_result, exposure_signature, leverage_context.journal_revision)
+                                                            exposure_result, exposure_signature, leverage_context.journal_revision,
+                                                            display_valued, strategy_control)
                         if not combined and exposure_policy and not destination:
                             from portfolio_app.interface.views.exposure.exposure_plan_ui import render_exposure_plan
                             if broker_workspace:

@@ -338,7 +338,13 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
         from portfolio_app.ledger.account_observations import load_observations
         from portfolio_app.interface.shared.currency_display import reporting_currency
         from portfolio_app.interface.views.derivatives.strategy_policy_ui import render_coverage
-        render_coverage(directory, journal, state, valued, key)
+        if journal.investments:
+            panel = st.segmented_control(tr('Collateral view'), ['Strategy coverage', 'Account margin'],
+                                         default='Strategy coverage', required=True, format_func=tr,
+                                         key=key+'coverage_view', label_visibility='collapsed')
+            if panel == 'Strategy coverage':
+                render_coverage(directory, journal, state, valued, key)
+                return
         render_account_margin(directory, journal, revision, snapshot.holdings, valued, reporting_currency(), load_observations(directory)[1])
         return
     from portfolio_app.interface.views.derivatives.investment_ui import render_investments

@@ -134,11 +134,11 @@ before separating. Find earlier comparisons under **Previous strategies**.
 ### Compare products
 
 The strategy's headline gain combines the recorded product histories, including
-earlier trading before grouping. For returns since grouping, choose **Compare
-performance**, an opening close, a closing date and **Calculate performance**.
+earlier trading before grouping. Open a product row to inspect its investment and use the back button to return.
+For returns since grouping, choose **Performance**, an opening close, a closing date and **Calculate performance**.
 The comparison uses dated closing FX in the reporting currency. Switch to
 settlement currency to see native figures. FX on shared principal is separate.
-**Compare expiries** includes closed contracts active in the period. Funding on the start date is included in opening capital.
+**Compare by → Expiry** includes closed contracts active in the period. Funding on the start date is included in opening capital.
 Later inflows enter at the start of the day and withdrawals leave at the end.
 Cumulative TWR links periods between funding changes. Annualized XIRR reflects
 the timing of all amounts invested since grouping through the selected close. Each product's contribution in percentage
@@ -157,7 +157,8 @@ affected expiries. Today's indicative quote cannot establish a past close.
 
 ## Strategy collateral
 
-**Futures → Collateral** shows strategy cash separately from broker coverage.
+**Futures → Collateral → Strategy coverage** compares available cash for held and target quantities.
+**Account margin** shows pledges and requirements across the account.
 The minimum, target and upper threshold use absolute contract quantities times
 price and multiplier, summed across expiries. Opposite directions add. Settled
 cash covers the strategy after pending debits and open losses. Pending receipts
@@ -171,7 +172,7 @@ limit is €2,000 and restoring target would release €6,000 before restriction
 Automatic release requires matching quantities, settled payments and room above
 the account floors. The upper trigger is strict. A release shown **After trades**
 is conditional. A fully closed strategy requires manual review. Keep cash by
-default or enable a release rule under [Futures targets](rebalance.md#plan-a-contribution-with-futures).
+default or enable a release rule under [Rebalance → Targets → Funding](rebalance.md#plan-a-contribution-with-futures).
 Combined contributions require matching reporting and settlement currency.
 Changing a funding allocation leaves bank cash and pledges unchanged.
 
@@ -376,8 +377,10 @@ When the corresponding daily settlement posts, settled and unsettled amounts
 change location without creating a second gain. A newer market quote remains
 selected when an earlier settlement arrives late.
 
-The supported lookup covers FMWN (EUR), FMWO (USD), FMWB (GBP), FESX, FDAX,
-FDXM, FDXS (EUR) and FTUK (GBP). Each request verifies the product, monthly series,
+The lookup covers selected Eurex equity index futures, including MSCI World,
+DAX, EURO STOXX 50, FTSE 100 and [STOXX Europe 600 (FXXP)](https://www.eurex.com/ex-en/markets/idx/stx/stoxx-europe-600/products/STOXX-Europe-600-Index-Futures-41978).
+The catalog uses product specifications and the [Eurex MSCI workbook](https://www.eurex.com/resource/blob/140534/c11ebe28386d05c6ac9a32ed7521d3d1/data/msci-specs-vendor-codes.xlsx).
+Chart references and trading schedules have separate coverage. Each request verifies the product, monthly series,
 canonical expiry, currency and multiplier. MSCI quote-feed maturity labels use a
 different date from the statistics listing; the adapter verifies their unique
 monthly series without altering the recorded contract expiry. It never substitutes
@@ -530,7 +533,7 @@ retrieval of earlier missing settlements. Older untyped cash adjustments retain
 their original records and are conservatively treated as reconciliations when
 checking settlement eligibility.
 
-Under **Collateral**, link an existing security holding to its owning account,
+Under **Collateral → Account margin**, link an existing security holding to its owning account,
 reserve shares/units or native cash, and enter a haircut. Security reservations
 retain fractional quantities and cannot exceed the units owned. Their eligibility
 uses current valuation after the haircut. The security itself remains an ordinary

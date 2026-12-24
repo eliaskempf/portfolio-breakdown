@@ -175,6 +175,8 @@ valued['current_value_reporting'] = 1000.
 render_account_margin(directory, journal, revision, holdings, valued, 'EUR', fx_rates={{'USD': '.9'}})
 ''').run()
     assert not app.exception
+    assert not app.radio
+    next(w for w in app.selectbox if w.label == 'Collateral action').set_value('Reserve collateral').run()
     next(w for w in app.radio if w.label == 'Collateral asset').set_value('Security / asset').run()
     next(w for w in app.text_input if w.label == 'Shares / units to reserve').set_value('.1234567').run()
     next(w for w in app.text_input if w.label == 'Collateral haircut (%)').set_value('20').run()
@@ -367,6 +369,8 @@ render_account_margin(directory, journal, revision, holdings, valued, 'EUR', fx_
     assert not app.exception
     assert next(m for m in app.metric if m.label == 'Eligible collateral').value == '€50.00'
     assert next(m for m in app.metric if m.label == 'Initial requirement headroom').value == '€-25.00'
+    assert not app.radio
+    next(w for w in app.selectbox if w.label == 'Collateral action').set_value('Reserve collateral').run()
     next(w for w in app.radio if w.label == 'Collateral asset').set_value('Security / asset').run()
     next(w for w in app.text_input if w.label == 'Shares / units to reserve').set_value('10').run()
     next(w for w in app.button if w.label == 'Review collateral changes').click().run()

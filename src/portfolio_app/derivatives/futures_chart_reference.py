@@ -20,12 +20,13 @@ class ChartReference:
 REFERENCES = MappingProxyType({item.ticker: item for item in (
     ChartReference('^GDAXI', 'DAX', 'EUR', 'Gross total return'),
     ChartReference('^STOXX50E', 'EURO STOXX 50', 'EUR', 'Price return'),
+    ChartReference('^STOXX', 'STOXX Europe 600', 'EUR', 'Price return'),
     ChartReference('^FTSE', 'FTSE 100', 'GBP', 'Price return'),
     *(ChartReference(f'MSCI:990100:NETR:{currency}', 'MSCI World', currency,
                      'Net total return', source='MSCI') for currency in ('EUR', 'USD', 'GBP')),
 )})
 PRODUCT_REFERENCES = MappingProxyType(dict(
-    FDAX='^GDAXI', FDXM='^GDAXI', FDXS='^GDAXI', FESX='^STOXX50E', FTUK='^FTSE',
+    FXXP='^STOXX', FSXE='^STOXX50E', FDAX='^GDAXI', FDXM='^GDAXI', FDXS='^GDAXI', FESX='^STOXX50E', FTUK='^FTSE',
     FMWN='MSCI:990100:NETR:EUR', FMWO='MSCI:990100:NETR:USD', FMWB='MSCI:990100:NETR:GBP'))
 
 
@@ -36,4 +37,4 @@ def reference_for(contract):
             or contract.currency != product.currency
             or contract.return_convention != product.return_convention):
         return None
-    return REFERENCES[PRODUCT_REFERENCES[contract.product]]
+    return REFERENCES.get(PRODUCT_REFERENCES.get(contract.product))

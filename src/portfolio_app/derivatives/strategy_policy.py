@@ -78,6 +78,7 @@ class Policy:
     currency: str = 'EUR'
     version: int = 1
     archived: tuple[Reserve, ...] = ()
+    maximum: float | None = None
 
     def history(self, identity):
         return self.reserve(identity) or next((r for r in self.archived if r.id == identity), None)
@@ -106,7 +107,9 @@ def validate(policy):
             or policy.sizing not in ('manual', 'advisory', 'dynamic')
             or not _positive(policy.lower, policy.multiple, policy.upper)
             or not policy.lower <= policy.multiple <= policy.upper
-            or type(policy.ceiling) is not bool):
+            or type(policy.ceiling) is not bool
+            or policy.maximum is not None and (
+                policy.ceiling or not _positive(policy.maximum) or policy.maximum < policy.multiple)):
         raise DataError('Review the planning mode and leverage range.')
     seen = set()
     products = {}

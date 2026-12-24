@@ -9,7 +9,7 @@ from datetime import date, datetime, time, timedelta
 
 from portfolio_app.derivatives.futures_clock import EXCHANGE_ZONE
 
-_EXTENDED = frozenset(('FMWN', 'FMWO', 'FMWB', 'FESX', 'FDAX', 'FDXM', 'FDXS'))
+_EXTENDED = frozenset(('FMWN', 'FMWO', 'FMWB', 'FXXP', 'FESX', 'FDAX', 'FDXM', 'FDXS'))
 # Published Eurex-wide closures, 2026–2030. Currency payment holidays are NOT
 # exchange closures: e.g. a USD holiday does not close MSCI World USD futures.
 _EASTER = {2026: ('04-03', '04-06'), 2027: ('03-26', '03-29'),

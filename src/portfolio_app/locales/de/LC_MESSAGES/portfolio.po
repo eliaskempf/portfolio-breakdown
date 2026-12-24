@@ -13396,8 +13396,8 @@ msgstr "Die Kontraktzahlen erfüllen die aktiven Regeln nicht."
 msgid "Wait for pending payments before changing contracts."
 msgstr "Warten Sie vor einer Änderung der Kontraktzahl auf ausstehende Zahlungen."
 
-msgid "The exposure target is outside your leverage range. Review futures targets."
-msgstr "Das Exposure-Ziel liegt außerhalb der Hebelspanne. Prüfen Sie die Futures-Ziele."
+msgid "The exposure target is outside your leverage range. Review portfolio leverage."
+msgstr "Das Exposure-Ziel liegt außerhalb der Hebelspanne. Prüfen Sie den Portfoliohebel."
 
 msgid "Use complete valuations and the same currency for planning, reporting and settlement."
 msgstr "Verwenden Sie vollständige Bewertungen und dieselbe Währung für Planung, Berichte und Abrechnung."
@@ -13485,3 +13485,204 @@ msgstr "Wählen Sie zwei verschiedene aktive Strategien und einen positiven Betr
 
 msgid "Select each planned expiry only once."
 msgstr "Wählen Sie jede geplante Fälligkeit nur einmal."
+
+msgid "Account margin"
+msgstr "Kontomargin"
+
+msgid "Add contract"
+msgstr "Kontrakt hinzufügen"
+
+msgid "Add eligible contract"
+msgstr "Kontrakt hinzufügen"
+
+msgid "Add rule"
+msgstr "Regel hinzufügen"
+
+msgid "Advanced rules"
+msgstr "Erweiterte Regeln"
+
+msgid "Alternative"
+msgstr "Alternative"
+
+msgid "Available after account margin and pending payments. After trades assumes the target is filled."
+msgstr "Verfügbar nach Kontomargin und ausstehenden Zahlungen. Nach den Geschäften gilt bei erreichter Zielposition."
+
+msgid "Changes planning settings only. No trades or transfers are recorded."
+msgstr "Ändert nur die Planung. Es werden keine Geschäfte oder Umbuchungen erfasst."
+
+msgid "Checks fixed increments. Changes between steps may be missed."
+msgstr "Prüft feste Schritte. Änderungen zwischen den Schritten können unentdeckt bleiben."
+
+msgid "Choose managed strategies in Futures targets."
+msgstr "Wähle unter Futures-Ziele die einbezogenen Strategien aus."
+
+msgid "Collateral basis"
+msgstr "Sicherheitenbasis"
+
+msgid "Collateral transfer"
+msgstr "Umbuchung der Sicherheiten"
+
+msgid "Collateral view"
+msgstr "Sicherheitenansicht"
+
+msgid "Compare by"
+msgstr "Vergleich nach"
+
+msgid "Current leverage"
+msgstr "Aktueller Hebel"
+
+msgid "Dated targets"
+msgstr "Datierte Ziele"
+
+msgid "Earlier rates are kept. Saving for an existing date replaces that version."
+msgstr "Frühere Sätze bleiben erhalten. Ein bereits vorhandener Satz vom selben Datum wird ersetzt."
+
+msgid "Edit the saved multiple in Exposure mix."
+msgstr "Das gespeicherte Vielfache lässt sich unter Exposure-Verteilung bearbeiten."
+
+msgid "Exclude futures"
+msgstr "Futures ausschließen"
+
+msgid "Excluded allocation"
+msgstr "Ausgeschlossene Aufteilung"
+
+msgid "Exposure mix"
+msgstr "Exposure-Verteilung"
+
+msgid "Exposure settings"
+msgstr "Exposure-Einstellungen"
+
+msgid "Fixed quantity"
+msgstr "Feste Anzahl"
+
+msgid "Fixed rate"
+msgstr "Fester Satz"
+
+msgid "Funding settings"
+msgstr "Finanzierungseinstellungen"
+
+msgid "Futures trades"
+msgstr "Futures-Geschäfte"
+
+msgid "Hard maximum"
+msgstr "Feste Obergrenze"
+
+msgid "Include futures"
+msgstr "Futures einbeziehen"
+
+msgid "Limits"
+msgstr "Grenzen"
+
+msgid "Management"
+msgstr "Steuerung"
+
+msgid "Month"
+msgstr "Monat"
+
+msgid "New planning contract"
+msgstr "Neuer geplanter Kontrakt"
+
+msgid "No active strategy targets."
+msgstr "Keine aktiven Strategieziele."
+
+msgid "No purchases or collateral additions."
+msgstr "Keine Käufe oder zusätzlichen Sicherheiten."
+
+msgid "Only optimizer-managed quantities may change in a recommendation."
+msgstr "Nur bei optimierter Anzahl kann die Empfehlung die Kontraktanzahl ändern."
+
+msgid "Optimizer managed"
+msgstr "Optimierte Anzahl"
+
+msgid "Order"
+msgstr "Reihenfolge"
+
+msgid "Pending cash is excluded. Loans remain separate liabilities."
+msgstr "Ausstehende Zahlungen sind ausgeschlossen. Kredite bleiben separate Verbindlichkeiten."
+
+msgid "Per index point"
+msgstr "Pro Indexpunkt"
+
+msgid "Pledged assets after haircuts, compared with recorded margin requirements. Foreign collateral does not settle cash obligations automatically."
+msgstr "Verpfändete Vermögenswerte nach Abschlägen im Vergleich zu den erfassten Marginanforderungen. Fremdwährungssicherheiten decken Zahlungsverpflichtungen nicht automatisch."
+
+msgid "Portfolio leverage"
+msgstr "Portfoliohebel"
+
+msgid "Portfolio net equity"
+msgstr "Netto-Portfoliowert"
+
+msgid "Portfolio positions changed. Calculate the plan again."
+msgstr "Die Positionen haben sich geändert. Berechne den Plan erneut."
+
+msgid "Quantity management"
+msgstr "Kontraktanzahl"
+
+msgid "Rate history"
+msgstr "Verlauf der Sätze"
+
+msgid "Reject recommendations above this multiple, even when no alternative fits."
+msgstr "Empfehlungen oberhalb dieses Wertes ausschließen, auch wenn keine Alternative passt."
+
+msgid "Released collateral"
+msgstr "Freigegebene Sicherheiten"
+
+msgid "Remove planning contract"
+msgstr "Geplanten Kontrakt entfernen"
+
+msgid "Remove rule"
+msgstr "Regel entfernen"
+
+msgid "Reset purchases"
+msgstr "Käufe zurücksetzen"
+
+msgid "Review futures allocation"
+msgstr "Futures-Aufteilung prüfen"
+
+msgid "Save contract quantities only. No trades are posted. Purchase edits will reset."
+msgstr "Speichert ausschließlich die Zielanzahl. Keine Buchung. Manuelle Kaufbeträge werden zurückgesetzt."
+
+msgid "Save funding settings"
+msgstr "Finanzierung speichern"
+
+msgid "Save leverage"
+msgstr "Hebel speichern"
+
+msgid "Set an upper limit in Collateral to enable this rule."
+msgstr "Lege unter Sicherheiten eine Obergrenze fest, um diese Regel zu aktivieren."
+
+msgid "Strategy & funding"
+msgstr "Strategie und Finanzierung"
+
+msgid "Strategy action"
+msgstr "Strategieaktion"
+
+msgid "Strategy coverage"
+msgstr "Strategiedeckung"
+
+msgid "Strategy settings"
+msgstr "Strategieeinstellungen"
+
+msgid "Strategy view"
+msgstr "Strategieansicht"
+
+msgid "The exposure target exceeds the hard maximum. Review portfolio leverage."
+msgstr "Das Exposure-Ziel übersteigt die feste Obergrenze. Prüfe den Portfoliohebel."
+
+msgid "The optimizer prefers this range but may go outside it."
+msgstr "Die Optimierung bevorzugt diesen Bereich, kann ihn aber verlassen."
+
+msgid "The plan changed. Calculate it again."
+msgstr "Der Plan hat sich geändert. Berechne ihn erneut."
+
+msgid "The plan changed. Review the current allocation before saving."
+msgstr "Der Plan hat sich geändert. Prüfe vor dem Speichern die aktuelle Aufteilung."
+
+msgid "point"
+msgstr "Punkt"
+
+msgid "Minimum / target / upper"
+msgstr "Minimum / Ziel / Obergrenze"
+
+msgid "Remove group rules and stop managing all strategies"
+msgstr "Gruppenregeln entfernen und die Verwaltung aller Strategien beenden"

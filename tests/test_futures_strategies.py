@@ -121,7 +121,7 @@ def test_create_edit_and_split_in_normal_app(tmp_path):
     save_journal(tmp_path, journal, None)
     app = launch_actual(tmp_path)
     activate(app, 'Futures')
-    by_label(app.toggle, 'Combine investments').set_value(True).run()
+    by_label(app.button, 'Combine investments').click().run()
     by_label(app.multiselect, 'Combine with').set_value(['second']).run()
     by_label(app.text_input, 'Strategy name').set_value('Combined example').run()
     by_label(app.button, 'Review strategy').click().run()
@@ -140,13 +140,13 @@ def test_create_edit_and_split_in_normal_app(tmp_path):
     assert not app.exception
     assert len(list_data(app, 'Positions')['children'][strategy.id]) == 2
     activate(app, 'Futures')
-    by_label(app.toggle, 'Edit strategy').set_value(True).run()
+    by_label(app.button, 'Edit strategy').click().run()
     by_label(app.text_input, 'Funding change (EUR)').set_value('1000').run()
     by_label(app.button, 'Review strategy').click().run()
     by_label(app.button, 'Save strategy').click().run()
     assert not app.exception
     assert by_label(app.metric, 'Strategy value').value == '€15,992.00'
-    by_label(app.toggle, 'Separate positions').set_value(True).run()
+    by_label(app.selectbox, 'Strategy action').set_value('Separate positions').run()
     by_label(app.text_input, 'Other index (EUR)').set_value('6000').run()
     by_label(app.button, 'Review strategy').click().run()
     by_label(app.button, 'Save strategy').click().run()
@@ -259,13 +259,15 @@ def test_strategy_comparison_dialog_uses_historical_prices_and_drills_into_produ
                                                           revision=snapshot.revision, action='details')
     app.run()
     assert not app.exception
-    by_label(app.toggle, 'Compare performance').set_value(True).run()
+    by_label(app.get('button_group'), 'Position detail view').set_value('Performance').run()
     by_label(app.date_input, 'Closing date').set_value(date(2026, 1, 4)).run()
     by_label(app.button, 'Calculate performance').click().run()
     assert not app.exception
     assert by_label(app.metric, 'Period gain').value == '+€900.00'
     assert list_frame(app, 'Product comparison').ratio.tolist() == [20., -5.]
-    by_label(app.button, 'Other index').click().run()
+    from portfolio_app.interface.views.derivatives.accounts_ui import _key
+    app.session_state[_key(tmp_path)+'strategy_detail_'+POOL.id+'_product'] = 'second'
+    app.run()
     assert not app.exception
     assert by_label(app.metric, 'Net P&L')
     by_label(app.button, 'Back to Invented pair').click().run()

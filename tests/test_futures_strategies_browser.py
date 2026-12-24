@@ -1,6 +1,8 @@
 """Synthetic keyboard and pointer navigation for the shared-capital row."""
 from dataclasses import replace
 
+import pytest
+
 from browser_support import settle, select_tab
 from portfolio_app.ledger.account_journal import load_journal, save_journal
 from portfolio_app.ledger.futures_strategy import combine_investments
@@ -29,7 +31,11 @@ def test_strategy_expansion_is_separate_from_opening_details(futures_page, tmp_p
         page.keyboard.press('Enter')
         dialog = page.get_by_role('dialog')
         playwright.expect(dialog.get_by_text('Strategy value', exact=True)).to_be_visible()
-        dialog.get_by_text('Compare performance', exact=True).click()
+        product = dialog.get_by_role('table', name='Products').locator('tr[data-position-id="second"]')
+        product.focus()
+        page.keyboard.press('Enter')
+        dialog.get_by_role('button', name='Back to Invented pair', exact=True).click()
+        dialog.get_by_text('Performance', exact=True).click()
         dialog.get_by_role('button', name='Calculate performance').click()
         playwright.expect(dialog.get_by_text('Cumulative TWR', exact=True)).to_be_visible()
         page.keyboard.press('Escape')
@@ -38,18 +44,26 @@ def test_strategy_expansion_is_separate_from_opening_details(futures_page, tmp_p
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
-def test_combined_plan_roundtrip_and_return(futures_page):
+@pytest.mark.parametrize('mode', ['dynamic', 'advisory'])
+def test_combined_plan_roundtrip_and_return(futures_page, mode):
     from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy, load_policy
     page, root, journal, _ = futures_page
     page.streamlit_reruns = page.reruns
     before = load_journal(root)[1]
     contract = Product(journal.investments[0].id, 1, 1500, 2, True)
     reserve = Reserve(contract.id, (Band('2026-01-03', .2, .25, .3),), (contract,))
-    save_policy(root, Policy((reserve,), priority='target', sizing='dynamic'), None)
+    save_policy(root, Policy((reserve,), priority='target', sizing=mode), None)
     select_tab(page, 'Rebalance')
     page.reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
+    if mode == 'advisory':
+        dialog = page.get_by_role('dialog')
+        page.reruns.click(page, dialog.get_by_role('button', name='Keep target', exact=True))
+        dialog.wait_for(state='hidden')
+        assert load_policy(root)[0].reserves[0].products[0].target == 1
+        page.reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
+        playwright.expect(dialog).to_have_count(0)
     playwright.expect(page.get_by_text('Final leverage', exact=True)).to_be_visible()
-    page.reruns.click(page, page.get_by_text('Compare plans', exact=True))
+    page.reruns.click(page, page.get_by_text('Review futures allocation', exact=True))
     page.reruns.click(page, page.get_by_role('button', name='Save as target', exact=True))
     assert load_policy(root)[0].reserves[0].products[0].target != 1
     assert load_journal(root)[1] == before

@@ -15,6 +15,7 @@ from types import MappingProxyType
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
+from portfolio_app.derivatives.eurex_products import INDEX_FUTURES
 from portfolio_app.derivatives.derivative_types import ContractSpec, PriceObservation
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import revision, save_document
@@ -43,9 +44,9 @@ class ProductDefinition:
     as_of: str = '2026-10-11'
 
 
-def _product(code, name, currency, multiplier, tick, convention, underlying, isin, path, pid):
+def _product(code, name, currency, multiplier, tick, convention, underlying, isin, path, pid, *, as_of='2026-10-11'):
     return ProductDefinition(code, name, currency, Decimal(multiplier), Decimal(tick),
-                             convention, underlying, isin, 'https://www.eurex.com/ex-en/markets/idx/' + path, pid)
+                             convention, underlying, isin, 'https://www.eurex.com/ex-en/markets/idx/' + path, pid, as_of)
 
 
 # Public product metadata, verified against Eurex specifications. MSCI multipliers
@@ -67,6 +68,7 @@ CATALOG = MappingProxyType({p.product: p for p in (
              'dax/Mini-DAX-Futures-34666', '34666'),
     _product('FDXS', 'Micro-DAX', 'EUR', '1', '1', 'gross', 'DAX', 'DE000A2QNFN5',
              'dax/Micro-DAX-Futures-2615492', '2615492'),
+    *(_product(*row, as_of='2026-12-24') for row in INDEX_FUTURES),
 )})
 
 

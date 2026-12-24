@@ -52,6 +52,13 @@ def strategy_review_rows(before, after):
     return rows
 
 
+def action_panel(label, key):
+    opened = st.session_state.get(key, False)
+    st.button(tr('Cancel' if opened else label), key=key+'button',
+              on_click=st.session_state.__setitem__, args=(key, not opened))
+    return opened
+
+
 def create_strategy(directory, journal, revision, investment, allocation, key):
     used = {i for pool in journal.active_strategies for i in pool.members}
     linked = {p.investment_id for p in journal.positions}
@@ -61,8 +68,7 @@ def create_strategy(directory, journal, revision, investment, allocation, key):
     if not options or investment.id not in linked:
         return
     key += 'combine_' + investment.id + '_'
-    if not st.toggle(tr('Combine investments'), key=key+'open',
-                     help=tr('Share capital with other investments in this account and currency.')):
+    if not action_panel('Combine investments', key+'open'):
         return
     members = st.multiselect(tr('Combine with'), list(options), format_func=options.get, key=key+'members')
     name = st.text_input(tr('Strategy name'), key=key+'name')
@@ -87,15 +93,19 @@ def edit_strategy(directory, journal, revision, pool, allocation, key):
     currency = investments[pool.members[0]].currency
     principal = sum((investments[i].allocated_capital for i in pool.members), pool.net_funding)
     st.caption(format_message('Allocated principal · {amount}', amount=format_money(principal, currency)))
-    split = st.toggle(tr('Separate positions'), key=key+'split',
-                      help=tr('Allocate principal back to the products. Trades and broker cash stay unchanged.'))
     first = investments[pool.members[0]]
     destinations = {s.id: s for s in journal.active_strategies if s.id != pool.id
                     and investments[s.members[0]].account_id == first.account_id
                     and investments[s.members[0]].currency == currency}
+    actions = ['Strategy & funding', 'Separate positions']
+    if destinations:
+        actions.append('Move capital between strategies')
+    if pool.funding:
+        actions.append('Correct funding')
+    action = st.selectbox(tr('Strategy action'), actions, format_func=tr, key=key+'action')
     try:
         effective = date.today().isoformat()
-        if not split and destinations and st.toggle(tr('Move capital between strategies'), key=key+'transfer'):
+        if action == 'Move capital between strategies':
             from portfolio_app.ledger.futures_strategy import transfer_funding
             target = st.selectbox(tr('Destination'), list(destinations), key=key+'destination',
                                   format_func=lambda i: destinations[i].name)
@@ -104,7 +114,7 @@ def edit_strategy(directory, journal, revision, pool, allocation, key):
                 candidate = transfer_funding(journal, pool.id, target, value, effective)
                 _review(directory, journal, revision, candidate, key)
             return
-        if split:
+        if action == 'Separate positions':
             earliest = max([pool.start, *(c.date for c in pool.funding)])
             effective = st.date_input(tr('Effective date'), min_value=date.fromisoformat(earliest),
                                       max_value=date.today(), key=key+'split_day').isoformat()
@@ -118,7 +128,7 @@ def edit_strategy(directory, journal, revision, pool, allocation, key):
             current = {i: c for i, c in enumerate(pool.funding, 1) if i not in corrected}
             correction = 0
             reference = ''
-            if current and st.toggle(tr('Correct funding'), key=key+'correct'):
+            if current and action == 'Correct funding':
                 correction = st.selectbox(tr('Funding entry'), list(current), key=key+'entry',
                     format_func=lambda i: current[i].date+' · '+format_money(current[i].amount, currency, signed=True)+f' · #{i}')
                 effective = current[correction].date
@@ -147,7 +157,7 @@ def edit_strategy(directory, journal, revision, pool, allocation, key):
         st.info(str(exc))
 
 
-def strategy_summary(display, pool, key, *, products_visible=True):
+def strategy_summary(display, pool, key, *, products_visible=True, product_key=None):
     currency = reporting_currency()
     row = display.loc[display.position_id.eq(pool.id)].iloc[0]
     value, pnl, exposure = st.columns(3)
@@ -167,7 +177,10 @@ def strategy_summary(display, pool, key, *, products_visible=True):
                ListColumn('signed_notional_reporting', 'Exposure', numeric=True),
                ListColumn('unrealized_gain_reporting', tr('Net P&L') + f' ({currency})', numeric=True, signed=True)]
     rows = [{field: None if pd.isna(value) else value for field, value in item.items()} for item in products]
-    render_list(rows, columns, key=key+'comparison', context=key, title=tr('Products'))
+    for item in rows:
+        item['id'] = item['position_id']
+    render_list(rows, columns, key=key+'comparison', context=key, title=tr('Products'),
+                on_open=lambda event: st.session_state.__setitem__(product_key or key+'product', event['id']))
     if not row.history_complete:
         st.caption(tr('History begins with a position snapshot. Earlier gains, losses and costs remain unknown.'))
 
@@ -189,10 +202,10 @@ def strategy_detail(directory, journal, revision, valued, pool, allocation, edit
         render_investment_detail(directory, journal, revision, valued, selected, allocation=allocation)
         return
     st.subheader(pool.name)
-    if st.toggle(tr('Edit strategy'), key=key+'edit'):
+    if action_panel('Edit strategy', key+'edit'):
         edit_strategy(directory, journal, revision, pool, allocation, key+str(revision))
         return
-    views = ['History', 'Key metrics', 'Transactions', 'Details']
+    views = ['History', 'Key metrics', 'Performance', 'Transactions', 'Details']
     view = st.segmented_control(tr('Position detail view'), views, format_func=option_labels(),
                                 default='Key metrics', required=True, key=key+'view', label_visibility='collapsed')
     if valued is not None:
@@ -215,17 +228,11 @@ def strategy_detail(directory, journal, revision, valued, pool, allocation, edit
             st.caption(str(error))
     elif view == 'History':
         _history(directory, journal, revision, pool, key)
-    else:
-        compare_products(directory, journal, revision, pool, key)
-    for identity, name in names.items():
-        st.button(name, key=key+identity, icon=':material/arrow_forward:',
-                  on_click=st.session_state.__setitem__, args=(key+'product', identity))
+    elif view == 'Performance':
+        compare_products(directory, journal, revision, pool, key, product_key=key+'product')
 
 
-def compare_products(directory, journal, revision, pool, key):
-    """Historical metrics are requested explicitly, not on every account rerun."""
-    if not st.toggle(tr('Compare performance'), key=key+'compare'):
-        return
+def compare_products(directory, journal, revision, pool, key, *, product_key=None):
     from datetime import timedelta
     from portfolio_app.interface.shared.number_format import return_percent
     from portfolio_app.interface.shared.planning_ui import plan_preview
@@ -249,7 +256,8 @@ def compare_products(directory, journal, revision, pool, key):
     try:
         policy, version = load_policy(directory)
         reserve = policy.history(pool.id)
-        recorded = reserve and st.toggle(tr('Use dated target rates'), value=True, key=key+'recorded')
+        recorded = reserve and st.radio(tr('Collateral basis'), ['Dated targets', 'Fixed rate'],
+                                        format_func=tr, horizontal=True, key=key+'recorded') == 'Dated targets'
         rate = None if recorded else st.number_input(tr('Compare at (% of notional)'), value=25., min_value=.01, key=key+'rate',
                                       help=tr('A constant comparison rate for this period. It does not change funding.')) / 100
         observations, prices = load_observations(directory)
@@ -274,7 +282,9 @@ def compare_products(directory, journal, revision, pool, key):
     names = {i.id: i.name for i in journal.investments}
     rows = []
     products = result.products
-    if st.toggle(tr('Compare expiries'), key=key+'expiries'):
+    by_expiry = st.segmented_control(tr('Compare by'), ['Product', 'Expiry'], default='Product',
+                                    required=True, format_func=tr, key=key+'expiries') == 'Expiry'
+    if by_expiry:
         products = result.contracts
         contracts = {c.id: c for c in journal.contracts}
         names = {p.id: f'{names[p.investment_id]} · {contracts[p.contract_id].expiry}'
@@ -298,7 +308,14 @@ def compare_products(directory, journal, revision, pool, key):
                    help=tr('Contribution to cumulative strategy return, in percentage points.')),
         ListColumn('days', tr('Active days'), numeric=True, decimals=0),
     ]
-    render_list(rows, columns, key=key+'performance', context=key, title=tr('Product comparison'))
+    def open_product(event):
+        member = event['id']
+        if by_expiry:
+            member = next(p.investment_id for p in journal.positions if p.id == member)
+        st.session_state[product_key] = member
+
+    render_list(rows, columns, key=key+'performance', context=key, title=tr('Product comparison'),
+                on_open=open_product if product_key else None)
     if any(p.active_days and p.average_target is None for p in result.products):
         st.caption(tr('Missing prices, FX or dated rates prevent a collateral comparison.'))
 
