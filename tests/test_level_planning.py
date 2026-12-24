@@ -591,3 +591,23 @@ def test_complete_plan_comparison_shares_leaf_candidates_and_matches_each_limit(
         pd.testing.assert_frame_equal(result.budgets, previous.budgets)
         pd.testing.assert_frame_equal(result.after, previous.after)
         assert result.unallocated_cash == previous.unallocated_cash
+
+
+def test_budget_changes_reuse_member_inputs_without_reusing_limits(monkeypatch):
+    rows, config = example()
+    rows['fixed_cash'] = [False, False, False, True]
+    planner = LevelPlanner(rows, config, 'b', 80., eligible_ids=('b1',),
+                           max_allocations={'b1': .25}, funding='b2', purchase_ids=('b1',))
+
+    def unexpected_scan(*args, **kwargs):
+        pytest.fail('A new budget should not reread valuation rows')
+
+    monkeypatch.setattr(pd.DataFrame, 'itertuples', unexpected_scan)
+    for amount, equity, headroom in [(80., 1100., 2500), (40., 1200., 4000)]:
+        candidate = planner.with_budget(amount, portfolio_final=equity)
+        position, cash = candidate.destinations(candidate.empty, 'b', LevelRules())
+        assert position.id == 'b1' and position.maximum == headroom
+        assert cash.untargeted_cash and cash.current == 150 - amount
+        assert cash.maximum == 0
+        skipped = replace(candidate.empty, skipped_positions=frozenset({'b1'}))
+        assert candidate.destinations(skipped, 'b', LevelRules())[0].maximum == 0

@@ -116,7 +116,8 @@ class LevelPlanner:
         values = self.rows.current_value_reporting
         if not np.isfinite(values).all() or (values < 0).any():
             raise RebalanceError('This scope needs complete, nonnegative capital valuations.')
-        selected = self.rows.position_id.isin(eligible_ids) & ~fixed_cash(self.rows)
+        cash = fixed_cash(self.rows)
+        selected = self.rows.position_id.isin(eligible_ids) & ~cash
         if purchase_ids is not None:
             selected &= self.rows.position_id.isin(purchase_ids)
         if buy_all and no_new_positions and (selected & self.rows.shares.eq(0)).any():
@@ -152,7 +153,16 @@ class LevelPlanner:
         self.member_margin = position_tolerance / 100
         self.owner = self.rows.set_index('position_id').bucket_id.to_dict()
         self.direct = {key: group for key, group in self.rows.groupby('bucket_id', sort=False)}
-        self.names = {row.position_id: instrument_name(row) for row in self.rows.itertuples()}
+        self.names = {}
+        # Read each wide valuation row once for all visits to its category.
+        # Funding debits, exclusions and caps still depend on the current draft.
+        self._members = {}
+        for row, covered, fixed in zip(self.rows.itertuples(), self.covered, cash):
+            self.names[row.position_id] = instrument_name(row)
+            if covered:
+                self._members.setdefault(row.bucket_id, []).append((
+                    row.position_id, row.current_value_reporting, row.within_bucket_target,
+                    getattr(row, 'account', ''), fixed))
         # Account labels already distinguish locations in the tree and split editor.
         for _, group in self.rows.groupby(['bucket_id', 'account'] if 'account' in self.rows else 'bucket_id', dropna=False):
             self.names.update(ambiguous_position_labels(
@@ -229,23 +239,19 @@ class LevelPlanner:
                                        maximum, bool(required or held)))
         # A reservation bounds possible capital. Final caps use executed subtree purchases and funding.
         denominator = self.portfolio_final if self.cap_scope == 'portfolio' else self.values[parent] + budget/100
-        direct = self.direct.get(parent, self.rows.iloc[:0])
-        direct = direct.loc[self.covered.loc[direct.index]]
-        for row, cash in zip(direct.itertuples(), fixed_cash(direct)):
-            upper = budget if row.position_id in self.eligible and row.position_id not in draft.skipped_positions else 0
-            if row.position_id in self.caps:
-                headroom = self.caps[row.position_id]*denominator - row.current_value_reporting
+        for pid, current, target, account, cash in self._members.get(parent, ()):
+            upper = budget if pid in self.eligible and pid not in draft.skipped_positions else 0
+            if pid in self.caps:
+                headroom = self.caps[pid]*denominator - current
                 upper = min(upper, max(0, math.floor(headroom*100 + 1e-7)))
-            account = getattr(row, 'account', '')
-            name = self.names[row.position_id]
+            name = self.names[pid]
             if isinstance(account, str) and account:
                 name = f'{name} · {account}'
-            current = row.current_value_reporting
-            if row.position_id == self.funding:
+            if pid == self.funding:
                 current -= self._expected_debit({parent})
-            entries.append(Destination('position', row.position_id, name, current,
-                                       row.within_bucket_target, self._margin(self.member_margin, row.within_bucket_target), self.minimum, upper,
-                                       row.position_id in self.required, cash and pd.isna(row.within_bucket_target)))
+            entries.append(Destination('position', pid, name, current,
+                                       target, self._margin(self.member_margin, target), self.minimum, upper,
+                                       pid in self.required, cash and pd.isna(target)))
         return entries
 
     def slots(self, draft, parent):
