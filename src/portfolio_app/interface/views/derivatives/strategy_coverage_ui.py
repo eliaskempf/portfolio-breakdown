@@ -85,11 +85,13 @@ def render_coverage(directory, journal, revision, state, valued, allocation, key
         now = releases(pools, accounts, targets, automate=False)
         later = releases(pools, accounts, targets, conditional=True, automate=False)
         names = {account.id: account.name for account in journal.accounts}
-        for pool in pools:
+        for index, pool in enumerate(pools):
+            if index:
+                st.divider()
             i = pool.reserve.id
             group = key+i+'_'
             account = accounts[pool.account]
-            with st.container(border=True):
+            with st.container():
                 st.subheader(pool.name + ' · ' + names[pool.account[0]])
                 _collateral(pool, state, targets[i], now[i], later[i], group)
                 if issue := targets[i].issue or account.issue:

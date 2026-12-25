@@ -104,6 +104,8 @@ def test_coverage_separates_strategies_and_opens_the_selected_contract(futures_p
     expect = playwright.expect
     expect(contracts).to_have_count(2)
     expect(collateral).to_have_count(2)
+    panel = page.get_by_role('tabpanel', name='Futures', exact=True)
+    expect(panel.get_by_role('separator')).to_have_count(1)
     expect(collateral.first).to_contain_text('Scenario')
     expect(collateral.first).to_contain_text('Current holdings')
     expect(collateral.first.get_by_role('cell', name='After trades')).to_have_count(1)
