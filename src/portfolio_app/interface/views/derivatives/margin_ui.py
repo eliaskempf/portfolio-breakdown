@@ -1,13 +1,12 @@
 """Contract estimates and broker account snapshots have separate scopes and actions."""
 from datetime import datetime, timedelta, timezone
-import os
 
 import pandas as pd
 import streamlit as st
 
 from portfolio_app.derivatives.contract_margin import IBKR_URL, public_margins
 from portfolio_app.derivatives.derivative_market import _known_product
-from portfolio_app.derivatives.margin_sources import broker_snapshot, gateway_accounts, prisma_initial
+from portfolio_app.derivatives.margin_sources import broker_snapshot, gateway_accounts
 from portfolio_app.interface.shared.background_ui import status_fragment
 from portfolio_app.interface.shared.language import tr
 from portfolio_app.interface.shared.money import format_money
@@ -114,30 +113,6 @@ def contract_estimates(balances, key, *, owners=None):
         overnight_view(key, render)
     else:
         st.caption(tr('No matching Eurex specifications.'))
-        return
-    if owners and st.session_state.get('live_margin_data'):
-        _prisma_panel([b for b in active if _verified(b.contract)], key)
-
-
-def _prisma_panel(active, key):
-    with st.popover(tr('Eurex initial margin'), icon=':material/calculate:'):
-        if not os.environ.get('EUREX_CPME_API_KEY'):
-            st.caption(tr('Set EUREX_CPME_API_KEY to use the Eurex simulation.'))
-            st.link_button(tr('Get an API key'), 'https://console.developer.deutsche-boerse.com/apis')
-            return
-        choices = {(b.contract.id, 1 if b.quantity > 0 else -1): b.contract for b in active}
-        def label(i):
-            c = choices[i]
-            return f'{c.product} · {c.expiry} · '+tr('Long' if i[1] > 0 else 'Short')
-        item = st.selectbox(tr('Contract and side'), list(choices), format_func=label, key=key+'contract')
-        st.caption(tr('Send the product, expiry, currency and one signed contract to Eurex.'))
-        if st.button(tr('Simulate one contract'), key=key+'prisma'):
-            try:
-                day, amount = prisma_initial(choices[item], item[1])
-                st.metric(tr('Eurex initial margin'), format_money(amount, choices[item].currency))
-                st.caption('Eurex Prisma · '+day.isoformat())
-            except DataError as error:
-                st.warning(tr(str(error)))
 
 
 def planning_estimate(contract, sides, key):

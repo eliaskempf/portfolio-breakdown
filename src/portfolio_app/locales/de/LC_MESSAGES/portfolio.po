@@ -13717,26 +13717,8 @@ msgstr "Keine offenen Kontrakte."
 msgid "No matching Eurex specifications."
 msgstr "Keine passenden Eurex-Kontraktdaten."
 
-msgid "Eurex initial margin"
-msgstr "Initial Margin von Eurex"
-
-msgid "Contract and side"
-msgstr "Kontrakt und Richtung"
-
-msgid "Send the product, expiry, currency and one signed contract to Eurex."
-msgstr "Produkt, Fälligkeit, Währung und einen Kontrakt mit Vorzeichen an Eurex senden."
-
-msgid "Simulate one contract"
-msgstr "Einen Kontrakt simulieren"
-
 msgid "Broker snapshot older than 24 hours."
 msgstr "Brokerdaten älter als 24 Stunden."
-
-msgid "Set EUREX_CPME_API_KEY to use the Eurex simulation."
-msgstr "Setzen Sie EUREX_CPME_API_KEY für die Eurex-Simulation."
-
-msgid "Get an API key"
-msgstr "API-Schlüssel anfordern"
 
 msgid "Use higher initial margin"
 msgstr "Höhere Initial Margin übernehmen"
@@ -13869,12 +13851,6 @@ msgstr "Wählen Sie ein IBKR-Konto."
 
 msgid "Could not verify the IBKR account, currency, timestamp or margin amounts."
 msgstr "IBKR-Konto, Währung, Zeitstempel oder Marginbeträge konnten nicht geprüft werden."
-
-msgid "Choose a long or short contract."
-msgstr "Wählen Sie einen Long- oder Short-Kontrakt."
-
-msgid "Eurex returned no verified initial margin for this expiry."
-msgstr "Für diese Fälligkeit lieferte Eurex keine bestätigte Initial Margin."
 
 msgid "Check the market move and extra cash."
 msgstr "Prüfen Sie Marktbewegung und zusätzliches Guthaben."

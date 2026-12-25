@@ -571,13 +571,6 @@ In **Rebalance → Targets → Futures targets**, open a contract and choose
 takes the larger estimate. You can edit the amount before saving. Later refreshes
 leave the saved planning assumption alone. Maintenance is a separate comparison.
 
-For a separate clearing estimate, configure an [Eurex Cloud PME](https://www.eurex.com/ex-en/trade/margin-calculators/eurexotc-clear-prisma-margin-calculator/cloud-prisma-margin-estimator)
-subscription and set the environment variable `EUREX_CPME_API_KEY` before launch.
-Under **Contract margins → Eurex initial margin**, choose an expiry and side.
-**Simulate one contract** sends a one-contract example with the product, expiry,
-direction and currency. The response is a dated initial margin estimate.
-The request excludes actual quantities, prices and account details.
-
 ### Recorded account requirements
 
 To read whole-account figures from IBKR, sign in to the local

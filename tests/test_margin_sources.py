@@ -8,7 +8,7 @@ import pytest
 
 from portfolio_app.derivatives.contract_margin import Margins, PublicMargins, parse_overnight
 from portfolio_app.derivatives.derivative_market import make_contract
-from portfolio_app.derivatives.margin_sources import broker_snapshot, gateway_accounts, prisma_initial
+from portfolio_app.derivatives.margin_sources import broker_snapshot, gateway_accounts
 from portfolio_app.ledger.account_journal import load_journal, replay, save_journal
 from portfolio_app.ledger.futures_strategy import combine_investments
 from portfolio_app.portfolio.holdings import DataError
@@ -76,24 +76,26 @@ def test_single_public_fetch_retry_and_stale_result():
         cache._pool.shutdown()
 
 
-def test_cpme_one_unit_and_exact_expiry_only():
-    seen = []
-    reply = dict(clearing_currency='EUR', business_date=20260105, portfolio_margin=[{'initial_margin': 123.45}])
+def test_live_contract_estimates_only_need_the_public_table(monkeypatch):
+    from streamlit.testing.v1 import AppTest
+    from portfolio_app.derivatives.contract_margin import public_margins
 
-    def simulate(body):
-        seen.append(body)
-        return reply
-
-    assert prisma_initial(CONTRACT, -1, fetch=simulate)[1] == Decimal('123.45')
-    assert seen == [dict(clearing_currency='EUR', portfolio_components=[dict(type='etd_portfolio',
-        etd_portfolio=[dict(product_id='FMWN', contract_date=20270319, net_ls_balance=-1, line_no=1)])])]
-    with pytest.raises(DataError):
-        prisma_initial(CONTRACT, 2, fetch=simulate)
-    assert len(seen) == 1
-    for bad in (dict(errors=['unknown']), dict(error='bad'), dict(clearing_currency='USD'),
-                dict(portfolio_margin=[]), dict(portfolio_margin=reply['portfolio_margin']*2)):
-        with pytest.raises(DataError):
-            prisma_initial(CONTRACT, 1, fetch=lambda body: reply | bad)
+    book = parse_overnight(synthetic_reference_html()[1])
+    monkeypatch.setattr(public_margins, 'read', lambda **kwargs: (book, False, False))
+    app = AppTest.from_string("""
+from types import SimpleNamespace
+from portfolio_app.derivatives.derivative_market import make_contract
+from portfolio_app.interface.views.derivatives.margin_ui import contract_estimates
+position = SimpleNamespace(spec=SimpleNamespace(account_id='a'), quantity=2,
+                           contract=make_contract('FMWN', '2099-03-19'))
+contract_estimates([position], 'sample', owners={'a': 'Example account'})
+""")
+    app.session_state['live_margin_data'] = True
+    app.run()
+    assert not app.exception
+    assert [b.label for b in app.button] == ['Refresh margins']
+    assert not app.get('popover')
+    assert app.dataframe[0].value.iloc[0]['Maintenance total'] == '€3,000.00'
 
 
 def summary():
