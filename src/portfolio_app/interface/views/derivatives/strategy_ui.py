@@ -12,6 +12,7 @@ from portfolio_app.interface.shared.money import format_money
 from portfolio_app.ledger.futures_strategy import (
     FuturesStrategy, combine_investments, split_strategy, update_strategy,
 )
+from portfolio_app.derivatives.derivative_market import investment_label
 from portfolio_app.portfolio.holdings import DataError
 
 
@@ -279,14 +280,15 @@ def compare_products(directory, journal, revision, pool, key, *, product_key=Non
     for issue in dict.fromkeys((result.issue, result.xirr_issue)):
         if issue:
             st.caption(tr(str(issue)))
-    names = {i.id: i.name for i in journal.investments}
+    contracts = {c.id: c for c in journal.contracts}
+    members = {p.investment_id: contracts[p.contract_id] for p in journal.positions}
+    names = {i.id: investment_label(members[i.id], i.name) for i in journal.investments if i.id in pool.members}
     rows = []
     products = result.products
     by_expiry = st.segmented_control(tr('Compare by'), ['Product', 'Expiry'], default='Product',
                                     required=True, format_func=tr, key=key+'expiries') == 'Expiry'
     if by_expiry:
         products = result.contracts
-        contracts = {c.id: c for c in journal.contracts}
         names = {p.id: f'{names[p.investment_id]} · {contracts[p.contract_id].expiry}'
                  for p in journal.positions if p.investment_id in pool.members}
     for product in products:

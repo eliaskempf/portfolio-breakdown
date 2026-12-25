@@ -5,6 +5,7 @@ from decimal import Decimal
 from math import isfinite
 
 from portfolio_app.derivatives.contract_margin import maintenance_total
+from portfolio_app.derivatives.derivative_market import contract_product_label, product_label
 from portfolio_app.derivatives.derivative_types import decimal, money
 from portfolio_app.derivatives.futures_investments import attributed_cash
 from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve
@@ -195,7 +196,7 @@ def snapshot(journal, state, valued, policy, day):
                 if any(state.positions[i].contract.product == p.product and
                        state.positions[i].contract.expiry == p.expiry for i in by_account[key]):
                     raise DataError('A planned product now exists in the account. Review the futures targets.')
-                legs.append(Leg(p, f'{p.product} {p.expiry}', p.bucket, 0,
+                legs.append(Leg(p, f'{product_label(p.product, listed=p.listed)} · {p.expiry}', p.bucket, 0,
                                 cents(decimal(p.mark) * decimal(p.multiplier)), expired=p.expiry < day))
                 continue
             ids = by_member[p.id]
@@ -211,7 +212,7 @@ def snapshot(journal, state, valued, policy, day):
                 selected.add(pid)
                 b = state.positions[pid]
                 spec = p if pid == chosen else Product(pid, margin=p.margin)
-                legs.append(Leg(spec, f'{investments[p.id].name} · {b.contract.expiry}', b.spec.bucket_id,
+                legs.append(Leg(spec, f'{contract_product_label(b.contract)} · {b.contract.expiry}', b.spec.bucket_id,
                                 b.quantity, prices.get(pid, 0), pid, floors[*key, pid],
                                 (b.contract.last_trade_date or b.contract.expiry) < day))
         pools.append(Pool(r, band, name, key, tuple(legs), cash, equity))

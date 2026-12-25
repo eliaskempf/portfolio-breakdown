@@ -18,7 +18,7 @@ from test_futures_strategies import FIRST, POOL, pair
 
 BAND = Band('2026-01-01', .2, .25, .3)
 KEY = ('synthetic', 'EUR')
-PRODUCT = Product('world', margin=2000, eligible=True)
+PRODUCT = Product('world', margin=2000, eligible=True, upper=5)
 RESERVE = Reserve('fund', (BAND,), (PRODUCT,), release='upper')
 POLICY = Policy((RESERVE,), priority='target', sizing='dynamic', multiple=1.5, lower=1.45, upper=1.55)
 FUND = Pool(RESERVE, BAND, 'Example', KEY, (Leg(PRODUCT, 'World', 'a', 2, 4000000),), 1400000, 1400000)
@@ -447,3 +447,21 @@ def test_maintenance_buffer_uses_held_sides_and_cash_once(tmp_path):
     assert maintenance_buffer(pool, state, None) is None
     assert maintenance_buffer(replace(pool, legs=()), state, None) == 14892
     assert maintenance_buffer(replace(pool, legs=(replace(pool.legs[0], expired=True),)), state, Book()) is None
+
+
+@pytest.mark.parametrize('mode', ['dynamic', 'advisory'])
+def test_optional_upper_bound_preserves_fundable_choices(tmp_path, mode):
+    def make(upper):
+        spec = replace(PRODUCT, upper=upper, lower=-2, minimum_size=2)
+        reserve = replace(RESERVE, products=(spec,))
+        pool = replace(FUND, reserve=reserve, legs=(replace(FUND.legs[0], spec=spec, unit=1000000),))
+        return planner(replace(POLICY, reserves=(reserve,), sizing=mode), pool=pool)
+
+    auto, explicit = make(None), make(25)
+    save_policy(tmp_path, auto.policy, None)
+    assert load_policy(tmp_path)[0] == auto.policy
+    assert auto._ranges()['world'] == [-2, 0, *range(2, 13)]
+    result, exhaustive = auto.compare(), explicit.compare()
+    assert result.complete and result.recommendation.quantities['world'] > 5
+    assert result.recommendation == exhaustive.recommendation
+    assert result.alternative == exhaustive.alternative

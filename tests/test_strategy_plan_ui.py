@@ -122,6 +122,8 @@ def test_contract_limits_show_allowed_quantities():
 
     product = Product('synthetic', eligible=True, upper=3)
     assert _quantity_limits(product) == 'Up to 3'
+    assert _quantity_limits(replace(product, upper=None)) == '0 or more'
+    assert _quantity_limits(replace(product, upper=None, minimum_size=2)) == '0 or at least 2'
     assert _quantity_limits(replace(product, lower=1)) == '1 to 3'
     assert _quantity_limits(replace(product, lower=3)) == '3'
     assert _quantity_limits(replace(product, lower=-2)) == '-2 to 3'

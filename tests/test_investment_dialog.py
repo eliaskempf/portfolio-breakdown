@@ -76,6 +76,16 @@ def test_partial_roll_review_and_save_keeps_investment_history(tmp_path,short):
     assert state.positions['p'].quantity==sign
     new=next(position for identity,position in state.positions.items() if identity!='p')
     assert new.quantity==sign
+    assert (state.positions['p'].fees, new.fees) == (14, 6)
+    from portfolio_app.derivatives.investment_history import contract_fees
+    # The original roll editor saved just one grouped fee on the closing position.
+    legacy = replace(saved, events=(*saved.events[:-2], replace(saved.events[-2],
+                     amount=12, note='Roll transaction fees')))
+    legacy_state = replay(legacy)
+    assert legacy_state.cash == state.cash
+    assert contract_fees(legacy, legacy_state) == contract_fees(saved, state)
+    explicit = replace(legacy, events=(*legacy.events[:-1], replace(legacy.events[-1], note='Broker close')))
+    assert contract_fees(explicit, replay(explicit))['p'] == 20
     assert {p.investment_id for p in saved.positions}=={'investment:synthetic'}
     assert state.cash['a','EUR']==20000-8-12+sign*500
     open_investment(app,tmp_path)
@@ -174,3 +184,15 @@ def test_action_forms_return_to_selected_view_without_writing(tmp_path):
     assert by_label(app.get('button_group'),'Futures position view').value=='Contract history'
     assert load_journal(tmp_path)[0]==journal
     assert not app.exception
+
+
+def test_roll_fee_odd_cent_and_broker_override():
+    from decimal import Decimal
+    from portfolio_app.derivatives.investment_history import roll_fees
+    from portfolio_app.portfolio.holdings import DataError
+    assert roll_fees('6.01') == (Decimal('3.01'), Decimal('3.00'))
+    assert roll_fees('6', '1') == (1, 5)
+    assert roll_fees('6', '0') == (0, 6)
+    for total, close in [('6', '7'), ('6', '-1'), ('1.001', None), ('-1', None)]:
+        with pytest.raises(DataError):
+            roll_fees(total, close)

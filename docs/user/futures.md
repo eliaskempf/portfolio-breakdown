@@ -157,14 +157,20 @@ affected expiries. Today's indicative quote cannot establish a past close.
 
 ## Strategy collateral
 
-**Futures → Collateral → Strategy coverage** compares available cash for held and target quantities.
+**Futures → Collateral → Strategy coverage** groups contracts by managed strategy and account.
+**Current holdings** uses open quantities. **After trades** appears when the target differs
+and includes estimated trading fees. Each contract row shows its expiry, signed quantities,
+change and gross notional in settlement currency. Open a row for the investment and
+its contract history. A **Planning only** row opens its sizing assumptions.
+Strategies sharing an account draw on the same release capacity in funding order.
+
 **Cash collateral** is the allocated cash after pending debits and open losses.
 **Maintenance buffer** subtracts estimated overnight maintenance for the contracts
 currently held. Negative values show a shortfall. A missing rate for any open
 contract makes the estimate unavailable. The buffer excludes account offsets.
 Use **Releasable** to check how much can be moved out of the strategy.
 
-**Account margin** shows pledges and requirements across the account.
+**Account margin** shows pledges and requirements across the account. It opens first when no strategy targets are active.
 The minimum, target and upper threshold use absolute contract quantities times
 price and multiplier, summed across expiries. Opposite directions add. Pending receipts
 and unposted gains remain unavailable. A pledge can count toward coverage
@@ -195,6 +201,12 @@ Open a futures investment and click **Roll contracts**. Select the current
 contract, roll date and number of contracts. Under **Close the current contract**,
 enter its executed closing price. Under **Open the new maturity**, enter the exact
 later maturity and its executed opening price. Enter the total roll fees once.
+Leave **Closing fees** blank to share the total equally between the two expiries.
+Any odd cent goes to the closing leg. If your broker gives separate amounts,
+enter the closing charge and the remainder goes to the opening leg.
+Contract history and performance also split earlier combined fees from this
+roll form when the original group is intact. The original journal stays unchanged.
+Separate broker charges and corrected entries keep their recorded attribution.
 
 **Review roll** shows both contract legs and resulting account cash. **Save roll**
 records both legs together. The same signed quantity opens in the new maturity;

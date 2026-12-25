@@ -6,6 +6,7 @@ from uuid import uuid4, uuid5, NAMESPACE_URL
 import pandas as pd
 import streamlit as st
 
+from portfolio_app.derivatives.derivative_market import contract_product_label
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.interface.views.derivatives.strategy_ui import action_panel
 from portfolio_app.interface.shared.money import format_money
@@ -58,6 +59,8 @@ def sync_contract_investment(journal, key):
 
 
 def _investment_history(journal, investment, state):
+    from portfolio_app.derivatives.investment_history import contract_fees
+    fees = contract_fees(journal, state)
     rows = []
     for position in journal.positions:
         if position.investment_id != investment.id:
@@ -65,7 +68,7 @@ def _investment_history(journal, investment, state):
         balance = state.positions[position.id]
         rows.append({'Product': balance.contract.product, 'Maturity': balance.contract.expiry,
             'Contracts': balance.quantity, 'Status': 'Open' if balance.quantity else 'Closed',
-            'Settled trading P&L': str(balance.realized_pnl), 'Fees': str(balance.fees),
+            'Settled trading P&L': str(balance.realized_pnl), 'Fees': str(fees[position.id]),
             'Entered taxes': str(balance.taxes), 'Currency': balance.contract.currency})
     st.markdown(tr('**Contract history**'))
     st.dataframe(pd.DataFrame(rows), hide_index=True)
@@ -121,7 +124,7 @@ def _create_investment(directory, journal, revision, key):
         key=create_key+'position')
     position = lookup[identity]
     contract = contracts[position.contract_id]
-    name = st.text_input(tr('Investment name'), value=f'{contract.product} futures', key=create_key+'name')
+    name = st.text_input(tr('Investment name'), value=contract_product_label(contract), key=create_key+'name')
     from datetime import date
     allocation_date = st.date_input(tr('Initial allocation date'), max_value=date.today(), key=create_key+'allocation_date')
     capital = _money_input(f'Initial allocated capital at recorded start ({contract.currency})', create_key+'capital')

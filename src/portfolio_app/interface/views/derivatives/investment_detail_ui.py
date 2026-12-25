@@ -12,20 +12,22 @@ from portfolio_app.ledger import account_journal as ledger
 from portfolio_app.interface.views.derivatives.accounts_ui import _event, _key, _save_review
 from portfolio_app.interface.shared.currency_display import reporting_currency
 from portfolio_app.derivatives.futures_investments import investment_positions
+from portfolio_app.derivatives.derivative_market import investment_label
 from portfolio_app.portfolio.holdings import DataError
-from portfolio_app.derivatives.investment_history import pnl_breakdown, settlement_history
+from portfolio_app.derivatives.investment_history import contract_fees, pnl_breakdown, roll_fees, settlement_history
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.shared.presentation import performance_metric
 
 
-def _history(state, members, valued):
+def _history(journal, state, members, valued):
+    fees = contract_fees(journal, state)
     rows = []
     indexed = valued.set_index('position_id') if valued is not None else None
     for identity in members:
         balance = state.positions[identity]
         record = {'Contract': balance.contract.product, 'Maturity': balance.contract.expiry,
             'Contracts': balance.quantity, 'Status': 'Open' if balance.quantity else 'Closed',
-            'Settled trading P&L': str(balance.realized_pnl), 'Fees': str(balance.fees),
+            'Settled trading P&L': str(balance.realized_pnl), 'Fees': str(fees[identity]),
             'Entered taxes': str(balance.taxes), 'Currency': balance.contract.currency}
         if indexed is not None and identity in indexed.index:
             row = indexed.loc[identity]
@@ -67,7 +69,11 @@ def render_roll(directory, journal, revision, members, *, key):
         expiry = maturity_input(contract.product if contract.exchange == 'EUREX' else None,
             label='New contract maturity', key=key+'expiry_', after=contract.expiry)
         opening_text = st.text_input(tr('Opening execution price'), key=key+'open_price')
-    fees_text = st.text_input(format_message('Total roll fees ({currency})', currency=contract.currency), value='0', key=key+'fees')
+    total, split = st.columns(2)
+    fees_text = total.text_input(format_message('Total roll fees ({currency})', currency=contract.currency), value='0', key=key+'fees')
+    close_text = split.text_input(format_message('Closing fees ({currency})', currency=contract.currency),
+                                  placeholder=tr('Split equally'), key=key+'close_fees',
+                                  help=tr('Leave blank to split the total equally. Any odd cent goes to the closing contract.'))
     with st.expander(tr('How rolling is recorded')):
         st.caption(tr('The same quantity and direction opens in the new maturity. The expiry price gap is not an immediate gain or loss. '
             'Your investment, allocated capital and accumulated P&L remain together.'))
@@ -81,9 +87,7 @@ def render_roll(directory, journal, revision, members, *, key):
         from portfolio_app.derivatives.derivative_types import decimal
         closing = decimal(closing_text, 'Closing execution price')
         opening = decimal(opening_text, 'Opening execution price')
-        fees = decimal(fees_text, 'Roll fees')
-        if fees < 0:
-            raise DataError('Roll fees must be nonnegative.')
+        charges = roll_fees(fees_text, close_text.strip() or None)
         if expiry.isoformat() <= contract.expiry:
             raise DataError('Choose a new maturity later than the current contract.')
         next_contract = replace(contract, expiry=expiry.isoformat(), last_trade_date='', final_settlement_date='')
@@ -98,16 +102,18 @@ def render_roll(directory, journal, revision, members, *, key):
                        note='Roll: close current maturity', **base)
         new = _event(candidate, 'trade', day, position_id=next_id, quantity=signed, price=opening,
                      note='Roll: open new maturity', **base)
-        candidate = ledger.roll(candidate, close=close, opening=replace(new, sequence=close.sequence+1))
-        if fees:
-            candidate = ledger.append_event(candidate, _event(candidate, 'fee', day,
-                position_id=identity, amount=fees, note='Roll transaction fees', **base))
+        fees = [replace(_event(candidate, 'fee', day, position_id=pid, amount=amount,
+                               note=note, **base), sequence=close.sequence+offset)
+                for offset, (pid, amount, note) in enumerate(((identity, charges[0], 'Roll closing fees'),
+                                                              (next_id, charges[1], 'Roll opening fees')), start=2)
+                if amount]
+        candidate = ledger.roll(candidate, close=close, opening=replace(new, sequence=close.sequence+1), charges=fees)
         st.caption(format_message('{count} contract(s) roll from {expiry} to {expiry_next}; {abs} remain in the old maturity.',
             count=count, expiry=contract.expiry, expiry_next=expiry.isoformat(), abs=abs(balance.quantity) - count))
         _save_review(directory, journal, revision, candidate, key,
                      review_label='Review roll', save_label='Save roll')
     except (DataError, ValueError) as exc:
-        st.info(str(exc))
+        st.info(tr(str(exc)))
 
 
 def render_investment_detail(directory, journal, revision, valued, identity, *, allocation=None, editing=False):
@@ -149,7 +155,7 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
             on_click=st.session_state.__setitem__, args=(key+'action', 'Record transaction'))
         st.button(tr('Roll contracts'), key=key+'roll', disabled=not any(b.quantity for b in balances),
             on_click=st.session_state.__setitem__, args=(key+'action', 'Roll contracts'))
-    st.subheader(investment.name if investment else f'{balances[0].contract.product} futures')
+    st.subheader(investment_label(balances[0].contract, investment.name) if investment else f'{balances[0].contract.product} futures')
     active = [b for b in balances if b.quantity]
     contract_label = (f'{active[0].quantity:+d} {active[0].contract.product} · {active[0].contract.expiry}'
                       if len(active) == 1 else f'{len(active)} open maturities' if active else 'Closed')
@@ -203,7 +209,7 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
                     help=tr('Signed contract notional, separate from allocated capital.'))
             render_freshness(matches, render_metrics)
     view = st.segmented_control(tr('Futures position view'), views, key=key+'view',
-        default=st.session_state[key+'view'], required=True, label_visibility='collapsed') or 'Chart'
+        required=True, label_visibility='collapsed') or 'Chart'
     st.session_state[key+'selected_view'] = view
     if view == 'Chart':
         from portfolio_app.interface.views.derivatives.futures_chart_ui import render_futures_chart
@@ -226,7 +232,7 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
                     'a value date alone does not post a receipt. Corrections retain the original journal facts. '
                     'Closing-trade P&L and downloaded price observations are separate from this settlement history.'))
     else:
-        history = _history(state,members,valued)
+        history = _history(journal, state, members, valued)
         columns = ['Contract', 'Maturity', 'Contracts', 'Status']
         if 'Valuation price' in history:
             columns.append('Valuation price')

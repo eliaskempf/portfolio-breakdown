@@ -147,3 +147,12 @@ def test_index_catalog_identifiers_and_outright_specifications():
     assert CATALOG['FSTB'].tick == Decimal('.05')
     assert CATALOG['FESB'].tick == Decimal('.05')
     assert CATALOG['FSXE'].multiplier == 1
+
+
+def test_display_names_expand_only_matching_default_products():
+    from portfolio_app.derivatives.derivative_market import contract_product_label, investment_label
+    contract = make_contract('FMWN', '2027-03-19')
+    assert investment_label(contract, 'FMWN Future') == 'FMWN · MSCI World EUR'
+    assert investment_label(contract, 'My sleeve') == 'My sleeve'
+    assert contract_product_label(replace(contract, multiplier=20)) == 'FMWN'
+    assert contract_product_label(make_contract('FXXP', '2027-03-19')) == 'FXXP · STOXX Europe 600'

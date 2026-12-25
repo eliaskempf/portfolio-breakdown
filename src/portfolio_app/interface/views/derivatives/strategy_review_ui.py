@@ -24,7 +24,7 @@ def contracts(pools, plan, key, *, saved=None):
         return
     st.markdown('**'+tr('Futures trades' if saved is None else 'Contracts')+'**')
     columns = [ListColumn('name', tr('Product'), secondary='pool'),
-               ListColumn('held', tr('Held'), numeric=True, decimals=0)]
+               ListColumn('held', tr('Current quantity'), numeric=True, decimals=0)]
     if saved is not None:
         columns.append(ListColumn('saved', tr('Saved'), numeric=True, decimals=0))
     columns.extend([ListColumn('plan', tr('Planned'), numeric=True, decimals=0),

@@ -1,10 +1,59 @@
 """Read-only futures P&L and settlement presentation from the account journal."""
 from collections import defaultdict
+from decimal import ROUND_HALF_UP
 
 import pandas as pd
 
 from portfolio_app.ledger.account_journal import effective_events, replay
-from portfolio_app.derivatives.derivative_types import ZERO
+from portfolio_app.derivatives.derivative_types import ZERO, decimal, money
+from portfolio_app.portfolio.holdings import DataError
+
+
+def roll_fees(total, closing=None):
+    """Split the posted total once. The closing leg takes an odd cent."""
+    total = decimal(total)
+    closing = (total / 2).quantize(money(0), rounding=ROUND_HALF_UP) if closing is None else decimal(closing)
+    if total < 0 or not 0 <= closing <= total or money(total) != total or money(closing) != closing:
+        raise DataError('Use nonnegative amounts in cents. Closing fees cannot exceed total roll fees.')
+    return money(closing), money(total - closing)
+
+
+def contract_fees(journal, state):
+    """Attribute old single-charge rolls in reports only. Preserve broker and corrected charges."""
+    fees = {pid: b.fees for pid, b in state.positions.items()}
+    for event, destination, amount in roll_fee_transfers(journal, effective_events(journal)):
+        fees[event.position_id] -= amount
+        fees[destination] += amount
+    return fees
+
+
+def roll_fee_transfers(journal, events):
+    """Recognize only the previous editor's exact, uncorrected three-event roll."""
+    positions = {p.id: p for p in journal.positions}
+    contracts = {c.id: c for c in journal.contracts}
+    groups = defaultdict(list)
+    for event in events:
+        if event.group_id:
+            groups[event.group_id].append(event)
+    for events in groups.values():
+        if len(events) != 3 or any(e.replaces for e in events):
+            continue
+        close, opening, charge = sorted(events, key=lambda e: e.sequence)
+        if ((close.kind, opening.kind, charge.kind) != ('trade', 'trade', 'fee')
+                or charge.note != 'Roll transaction fees'
+                or close.note != 'Roll: close current maturity' or opening.note != 'Roll: open new maturity'
+                or close.position_id != charge.position_id or close.position_id == opening.position_id
+                or close.quantity != -opening.quantity or not close.date == opening.date == charge.date
+                or money(charge.amount) != charge.amount):
+            continue
+        old, new = positions[close.position_id], positions[opening.position_id]
+        first, second = contracts[old.contract_id], contracts[new.contract_id]
+        if (old.account_id != new.account_id or old.investment_id != new.investment_id
+                or first.product != second.product or first.exchange != second.exchange
+                or first.expiry >= second.expiry or not first.currency == second.currency == charge.currency):
+            continue
+        _, moved = roll_fees(charge.amount)
+        yield charge, opening.position_id, moved
 
 
 def pnl_breakdown(journal, members, valued):

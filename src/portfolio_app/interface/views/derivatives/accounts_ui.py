@@ -8,6 +8,7 @@ from uuid import uuid4
 import pandas as pd
 import streamlit as st
 
+from portfolio_app.derivatives.derivative_market import contract_product_label
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.views.derivatives.future_entry_help import field_help
@@ -214,7 +215,7 @@ def render_future_entry(directory, snapshot, *, valued=None, allocation=None):
         fees = _money_input('Opening fees' if mode == 'New opening trade' else 'New fees to record (exclude costs already in opening cash)', key+'fees', help=field_help('Opening fees' if mode == 'New opening trade' else 'New fees to record (exclude costs already in opening cash)'))
         candidate, account = _account_choice(directory, journal, snapshot, valued, key=key, day=day,
                                             allow_funding=mode == 'New opening trade')
-        investment_name = st.text_input(tr('Investment name'), value=f'{contract.product} futures', key=key+'investment_name', help=field_help('Investment name'))
+        investment_name = st.text_input(tr('Investment name'), value=contract_product_label(contract), key=key+'investment_name', help=field_help('Investment name'))
         from portfolio_app.derivatives.strategy_cash import strategy_members
         available = {i.id for i in journal.investments if i.account_id == account and i.currency == contract.currency}
         groups = {i: name for i, (name, members) in strategy_members(journal).items() if members[0] in available}
@@ -264,13 +265,15 @@ def render_actual_positions(directory, journal, *, valued=None, state=None):
     ungrouped = {identity: balance for identity, balance in state.positions.items() if not balance.spec.investment_id}
     if not ungrouped:
         return
+    from portfolio_app.derivatives.investment_history import contract_fees
+    fees = contract_fees(journal, state)
     names = {a.id: a.name for a in journal.accounts}
     st.markdown(tr('**Ungrouped futures contracts**') if journal.investments else tr('**Futures positions**'))
     records = []
     for identity, balance in ungrouped.items():
         records.append({'Position': identity, 'Account': names[balance.spec.account_id], 'Product': balance.contract.product,
             'Maturity': balance.contract.expiry, 'Contracts': balance.quantity, 'Currency': balance.contract.currency,
-            'Settled trading P&L since start': str(balance.realized_pnl), 'Fees': str(balance.fees), 'Entered taxes': str(balance.taxes)})
+            'Settled trading P&L since start': str(balance.realized_pnl), 'Fees': str(fees[identity]), 'Entered taxes': str(balance.taxes)})
     st.dataframe(pd.DataFrame(records), hide_index=True, column_config={'Position': None})
     st.caption(tr('Manage settlements, closes and rolls in Futures → Positions & transactions.'))
 
@@ -340,11 +343,20 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
         from portfolio_app.interface.views.derivatives.account_margin_ui import render_account_margin
         from portfolio_app.ledger.account_observations import load_observations
         from portfolio_app.interface.shared.currency_display import reporting_currency
-        from portfolio_app.interface.views.derivatives.strategy_policy_ui import render_coverage
+        from portfolio_app.interface.views.derivatives.strategy_coverage_ui import render_coverage
         if journal.positions:
             options = ['Account margin', 'Contract margins']
             if journal.investments:
-                options = ['Strategy coverage', 'Contract margins', 'Account margin']
+                from portfolio_app.derivatives.strategy_policy import load_policy
+                try:
+                    policy, _ = load_policy(directory)
+                except DataError as error:
+                    policy = error
+                today = date.today().isoformat()
+                if isinstance(policy, DataError) or any(r.band(today) for r in policy.reserves):
+                    options = ['Strategy coverage', 'Contract margins', 'Account margin']
+                else:
+                    options.append('Strategy coverage')
             panel = st.segmented_control(tr('Collateral view'), options,
                                          default=options[0], required=True, format_func=option_labels(),
                                          key=key+'coverage_view', label_visibility='collapsed')
@@ -353,7 +365,7 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
                 contract_estimates(state.positions.values(), key+'rates_', owners=names)
                 return
             if panel == 'Strategy coverage':
-                render_coverage(directory, journal, state, valued, key)
+                render_coverage(directory, journal, revision, state, valued, allocation, key, policy)
                 return
         render_account_margin(directory, journal, revision, snapshot.holdings, valued, reporting_currency(), load_observations(directory)[1])
         return

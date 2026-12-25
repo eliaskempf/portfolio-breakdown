@@ -5,13 +5,13 @@ from uuid import uuid4
 
 import streamlit as st
 
-from portfolio_app.derivatives.strategy_cash import coverage, releases, snapshot, strategy_members
+from portfolio_app.derivatives.strategy_cash import strategy_members
+from portfolio_app.derivatives.derivative_market import contract_product_label, product_label
 from portfolio_app.derivatives.strategy_policy import Band, Policy, Product, Reserve, Rule, load_policy, save_policy, validate
 from portfolio_app.exposure.exposure_targets import load_exposure_targets
 from portfolio_app.interface.shared.currency_display import reporting_currency
 from portfolio_app.interface.shared.language import format_message, tr
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
-from portfolio_app.interface.shared.money import format_money
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import revision
 
@@ -69,7 +69,7 @@ def _product(p, key, held, state, allocation, currency, *, adding=False):
         selected = _select(tr('Adjustable expiry'), labels, selected if selected in labels else held[0], key+'expiry')
     left, middle, right = st.columns(3)
     target = left.number_input(tr('Target contracts'), value=p.target, min_value=-10000, max_value=10000,
-                               placeholder=tr('Use held'), step=1, key=key+'target',
+                               placeholder=tr('Follow holdings'), step=1, key=key+'target',
                                help=tr('Signed whole contracts. Leave blank to use the current quantity.'))
     margin = middle.number_input(tr('Initial margin per contract'), value=float(p.margin), min_value=0., key=key+'margin')
     fee = right.number_input(tr('Fee per contract'), value=float(p.fee), min_value=0., key=key+'fee')
@@ -81,18 +81,22 @@ def _product(p, key, held, state, allocation, currency, *, adding=False):
         a, b = st.columns(2)
         lower = a.number_input(tr('Lowest quantity'), value=p.lower, min_value=-10000, max_value=10000, key=key+'lo',
                                help=tr('Negative limits permit shorts. A positive lower bound requires a long position.'))
-        upper = b.number_input(tr('Highest quantity'), value=p.upper, min_value=-10000, max_value=10000, key=key+'hi')
-        minimum = a.number_input(tr('Minimum size if held'), value=p.minimum_size, min_value=1, key=key+'size')
+        upper = b.number_input(tr('Highest quantity'), value=p.upper, min_value=-10000, max_value=10000,
+                               placeholder=tr('Automatic'), key=key+'hi',
+                               help=tr('Leave blank to size from available funding and margin. Enter a cap to restrict this product.'))
+        minimum = a.number_input(tr('Minimum nonzero quantity'), value=p.minimum_size if p.minimum_size > 1 else None,
+                                 min_value=2, max_value=10000, placeholder=tr('Any whole quantity'), key=key+'size',
+                                 help=tr('Optional. Enter 2 to skip single contracts. Zero is still possible if the limits allow it.'))
         preference = b.number_input(tr('Preference rank'), value=p.preference, key=key+'rank',
                                     help=tr('Lower ranks win ties after turnover.'))
-        p = replace(p, lower=lower, upper=upper, minimum_size=minimum, preference=preference)
+        p = replace(p, lower=lower, upper=upper, minimum_size=minimum or 1, preference=preference)
     if held:
         contract = state.positions[selected if selected in held else held[0]].contract
     if contract:
         from portfolio_app.interface.views.derivatives.margin_ui import planning_estimate
         quantities = [state.positions[i].quantity for i in held] + [target or 0]
         if eligible:
-            quantities.extend([p.lower, p.upper])
+            quantities.extend([p.lower, p.highest])
         sides = [sign for sign in (1, -1) if any(q*sign > 0 for q in quantities)]
         planning_estimate(contract, sides or [1, -1], key)
     return replace(p, target=target, margin=margin, fee=fee, position=selected, eligible=eligible)
@@ -137,6 +141,8 @@ def _quantity_limits(product: Product) -> str:
         return '—'
 
     def span(low, high):
+        if high is None:
+            return format_message('{count} or more', count=low)
         if low == high:
             return str(low)
         if low == 0:
@@ -147,12 +153,16 @@ def _quantity_limits(product: Product) -> str:
     if minimum == 1:
         return span(low, high)
     # A minimum size excludes small positions but can still allow zero.
+    if high is None and 0 <= low < minimum:
+        if low == 0:
+            return format_message('0 or at least {count}', count=minimum)
+        return span(minimum, high)
     choices = []
     if low <= -minimum:
-        choices.append(span(low, min(high, -minimum)))
-    if low <= 0 <= high:
+        choices.append(span(low, min(product.highest, -minimum)))
+    if low <= 0 <= product.highest:
         choices.append('0')
-    if high >= minimum:
+    if product.highest >= minimum:
         choices.append(span(max(low, minimum), high))
     return (' ' + tr('or') + ' ').join(choices)
 
@@ -160,12 +170,23 @@ def _quantity_limits(product: Product) -> str:
 def _contracts(reserve, names, state, allocation, currency, key):
     held = {p.id: [i for i, v in state.positions.items() if v.spec.investment_id == p.id and v.quantity]
             for p in reserve.products}
-    labels = {p.id: (f'{p.product} · {p.expiry}' if p.product else names[p.id]) for p in reserve.products}
-    rows = [dict(id=p.id, name=labels[p.id], held=sum(state.positions[i].quantity for i in held[p.id]),
-                 target=tr('Use held') if p.target is None else str(p.target),
+    labels = {p.id: (f'{product_label(p.product, listed=p.listed)} · {p.expiry}' if p.product else names[p.id])
+              for p in reserve.products}
+    # A target on an overlapping roll applies only to its adjustable expiry.
+    for p in reserve.products:
+        if len(held[p.id]) > 1 and p.position in held[p.id]:
+            labels[p.id] += ' · ' + state.positions[p.position].contract.expiry
+
+    def current(p):
+        if len(held[p.id]) > 1:
+            return state.positions[p.position].quantity if p.position in held[p.id] else None
+        return state.positions[held[p.id][0]].quantity if held[p.id] else 0
+
+    rows = [dict(id=p.id, name=labels[p.id], held=current(p),
+                 target=tr('Follow holdings') if p.target is None else str(p.target),
                  mode=tr('Optimizer managed' if p.eligible else 'Fixed quantity'),
                  limits=_quantity_limits(p)) for p in reserve.products]
-    columns = [ListColumn('name', tr('Product')), ListColumn('held', tr('Held'), numeric=True, decimals=0),
+    columns = [ListColumn('name', tr('Product')), ListColumn('held', tr('Current quantity'), numeric=True, decimals=0),
                ListColumn('target', tr('Target')), ListColumn('mode', tr('Management')), ListColumn('limits', tr('Limits'))]
     select = key+'selection'
     render_list(rows, columns, key=key+'table', context=key, title=tr('Contracts'),
@@ -247,6 +268,9 @@ def _editor(journal, state, allocation, policy, key, section):
     accounts = {a.id: a.name for a in journal.accounts}
     items = {i.id: i for i in journal.investments}
     names = {i.id: i.name for i in journal.investments}
+    for balance in state.positions.values():
+        if balance.spec.investment_id in names:
+            names[balance.spec.investment_id] = contract_product_label(balance.contract)
     labels = {}
     for i, (name, members) in groups.items():
         first = items[members[0]]
@@ -288,7 +312,8 @@ def _editor(journal, state, allocation, policy, key, section):
             current = replace(current, products=members+tuple(p for p in current.products if p.product))
         reserves.append(current)
     if view == 'Advanced rules':
-        products = {p.id: p.product or names[p.id] for r in reserves for p in r.products}
+        products = {p.id: labels[r.id] + ' · ' + (f'{p.product} · {p.expiry}' if p.product else names[p.id])
+                    for r in reserves for p in r.products}
         policy = replace(policy, rules=_rules(policy.rules, products, key, policy.currency))
     elif selected:
         identity = selected[0] if len(selected) == 1 else st.selectbox(
@@ -353,52 +378,3 @@ def render_editor(directory, journal, state, allocation, journal_revision, *, se
             st.rerun()
     except DataError as error:
         st.info(tr(str(error)))
-
-
-def render_coverage(directory, journal, state, valued, key):
-    from portfolio_app.interface.views.derivatives.margin_ui import render_buffer
-    if not journal.investments:
-        return
-    try:
-        policy, _ = load_policy(directory)
-        pools, accounts = snapshot(journal, state, valued, policy, date.today().isoformat())
-        if not pools:
-            st.caption(tr('No active strategy targets.'))
-        if pools:
-            targets = {p.reserve.id: coverage(p, {l.spec.id: l.saved for l in p.legs}) for p in pools}
-            now = releases(pools, accounts, targets, automate=False)
-            later = releases(pools, accounts, targets, conditional=True, automate=False)
-            for p in pools:
-                i = p.reserve.id
-                unit = p.account[1]
-                st.markdown(p.name + ' · ' + next(a.name for a in journal.accounts if a.id == p.account[0]))
-                band = p.band
-                high = '—' if band.upper is None else f'{band.upper:.2%}'
-                capital, cash, buffer = st.columns(3)
-                capital.metric(tr('Strategy value'), format_money(p.equity/100, unit))
-                cash.metric(tr('Cash collateral'), format_money(p.cash/100, unit),
-                            help=tr('Allocated cash after pending debits and open losses. Excludes pending receipts and open gains.'))
-                with buffer:
-                    render_buffer(p, state)
-                st.caption(tr('Minimum / target / upper')+f' · {band.minimum:.2%} / {band.target:.2%} / {high}')
-                rows = []
-                for label, level, release in [(tr('Held'), coverage(p, {}), now[i]), (tr('After trades'), targets[i], later[i])]:
-                    if rows and level.matches:
-                        continue
-                    rows.append(dict(name=label, gross=level.gross/100, ratio=100*level.usable/level.gross if level.gross else None,
-                                     minimum=level.to_minimum/100, target=level.to_target/100, excess=level.excess/100,
-                                     release=release/100))
-                columns = [ListColumn('name', unit), ListColumn('gross', tr('Gross notional'), numeric=True),
-                           ListColumn('ratio', tr('Cash (%)'), numeric=True), ListColumn('minimum', tr('To minimum'), numeric=True),
-                           ListColumn('target', tr('To target'), numeric=True), ListColumn('excess', tr('Above upper'), numeric=True),
-                           ListColumn('release', tr('Releasable'), numeric=True, help=tr('Available after account margin and pending payments. After trades assumes the target is filled.'))]
-                render_list(rows, columns, key=key+i+'cash', context=key, title=tr('Strategy collateral'))
-                account = accounts[p.account]
-                if issue := targets[i].issue or account.issue:
-                    st.caption(tr(issue))
-                if account.pending:
-                    st.caption(tr('Pending payments prevent releases.'))
-    except DataError as error:
-        st.info(tr(str(error)))
-    st.button(tr('Edit futures targets'), key=key+'policy', on_click=st.session_state.update,
-              kwargs={'main_tabs': 'Rebalance', 'rebalance_tabs': 'Targets', 'exposure_target_mode': 'Futures targets'})

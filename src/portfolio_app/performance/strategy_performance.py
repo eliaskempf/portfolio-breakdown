@@ -10,6 +10,7 @@ from decimal import Decimal
 
 from portfolio_app.derivatives.derivative_types import ZERO, decimal, money
 from portfolio_app.ledger.account_journal import effective_events
+from portfolio_app.derivatives.investment_history import roll_fee_transfers
 from portfolio_app.performance.history_irr import solve_xirr
 from portfolio_app.performance.history_valuation import price_at, valuation_fx_quotes
 from portfolio_app.performance.personal_performance import ExternalFlow, HistoryCalculation
@@ -85,7 +86,13 @@ def _product_events(journal, pool, currency, end):
     settlements = {}
     expenses = defaultdict(lambda: ZERO)
     unsupported = set()
-    for event in effective_events(journal):
+    events = effective_events(journal)
+    for charge, destination, amount in roll_fee_transfers(journal, events):
+        if charge.position_id in owners and destination in owners and charge.date <= end:
+            day = max(pool.start, charge.date)
+            expenses[charge.position_id, day] += amount
+            expenses[destination, day] -= amount
+    for event in events:
         if event.position_id not in owners or event.date > end:
             continue
         member = owners[event.position_id]

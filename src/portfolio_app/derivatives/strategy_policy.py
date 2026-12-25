@@ -27,7 +27,7 @@ class Product:
     fee: float = 0
     eligible: bool = False
     lower: int = 0
-    upper: int = 5
+    upper: int | None = None
     minimum_size: int = 1
     preference: int = 0
     position: str = ''
@@ -38,6 +38,11 @@ class Product:
     mark: float = 0
     bucket: str = ''
     listed: bool = False
+
+    @property
+    def highest(self):
+        # The signed quantity editor and accepted targets support at most 10,000.
+        return 10000 if self.upper is None else self.upper
 
 
 @dataclass(frozen=True)
@@ -135,11 +140,11 @@ def validate(policy):
                     or type(p.eligible) is not bool or not isinstance(p.position, str)
                     or type(p.listed) is not bool or (p.listed and not p.product)
                     or not isinstance(p.product, str)
-                    or any(type(i) is not int for i in (p.lower, p.upper, p.minimum_size, p.preference))
-                    or not -10000 <= p.lower <= p.upper <= 10000 or p.minimum_size < 1
+                    or any(type(i) is not int for i in (p.lower, p.highest, p.minimum_size, p.preference))
+                    or not -10000 <= p.lower <= p.highest <= 10000 or p.minimum_size < 1
                     or p.target is not None and (type(p.target) is not int or abs(p.target) > 10000)
-                    or p.eligible and not p.lower <= 0 <= p.upper and
-                    max(abs(p.lower), abs(p.upper)) < p.minimum_size):
+                    or p.eligible and not p.lower <= 0 <= p.highest and
+                    max(abs(p.lower), abs(p.highest)) < p.minimum_size):
                 raise DataError('Review quantities, fees, margins and signed contract limits.')
             if p.product:
                 identifier(p.product)
@@ -156,7 +161,7 @@ def validate(policy):
             raise DataError('Review the products, direction and minimum in each rule.')
         selected = [products[i] for i in rule.products]
         if all(p.eligible for p in selected) and sum(max(
-                units(p.lower, rule.direction), units(p.upper, rule.direction)) for p in selected) < rule.minimum:
+                units(p.lower, rule.direction), units(p.highest, rule.direction)) for p in selected) < rule.minimum:
             raise DataError('The group minimum exceeds the permitted quantities.')
 
 

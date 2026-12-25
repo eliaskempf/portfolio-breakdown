@@ -71,3 +71,49 @@ def test_combined_plan_roundtrip_and_return(futures_page, mode):
     select_tab(page, 'Rebalance')
     playwright.expect(page.get_by_text('Final leverage', exact=True)).to_be_visible()
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_coverage_separates_strategies_and_opens_the_selected_contract(futures_page, tmp_path):
+    from portfolio_app.derivatives.derivative_types import PriceObservation
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
+    from portfolio_app.ledger.account_observations import bind_mark, save_observations
+    from test_futures_strategies import FIRST
+
+    page, root, _, _ = futures_page
+    fixture = tmp_path / 'separate'
+    fixture.mkdir()
+    _, journal = pair(fixture)
+    save_journal(root, journal, load_journal(root)[1])
+    marks = {p.id: bind_mark(journal, p.id, PriceObservation(p.contract_id, '2026-01-03', price))
+             for p, price in zip(journal.positions, (1050, 810))}
+    save_observations(root, marks, {}, None)
+    bands = (Band('2026-01-03', .2, .25, .3),)
+    planned = Product('candidate', product='TEST', expiry='2027-06-18', target=1, mark=100,
+                      margin=200, multiplier=10, bucket='one')
+    save_policy(root, Policy((Reserve(FIRST, bands, (Product(FIRST, 1, 100), planned)),
+                              Reserve('second', bands, (Product('second', margin=100),)))), None)
+    page.reload()
+    page.get_by_role('tab', name='Futures', exact=True).wait_for()
+    select_tab(page, 'Futures')
+    page.get_by_text('Collateral', exact=True).first.click()
+    contracts = page.get_by_role('table', name='Strategy contracts', exact=True)
+    collateral = page.get_by_role('table', name='Strategy collateral', exact=True)
+    expect = playwright.expect
+    expect(contracts).to_have_count(2)
+    expect(collateral).to_have_count(2)
+    expect(collateral.first).to_contain_text('Scenario')
+    expect(collateral.first).to_contain_text('Current holdings')
+    expect(collateral.first.get_by_role('cell', name='After trades')).to_have_count(1)
+    expect(collateral.last.get_by_role('cell', name='After trades')).to_have_count(0)
+    expect(contracts.first).to_contain_text('SYNTH · 2027-03-19')
+    expect(contracts.last).to_contain_text('OTHER · 2027-03-19')
+    expect(contracts.last).not_to_contain_text('SYNTH')
+    dialog = page.get_by_role('dialog')
+    contracts.first.locator('tr[data-position-id="candidate"]').click()
+    expect(dialog.get_by_text('Planning only', exact=True)).to_be_visible()
+    page.keyboard.press('Escape')
+    dialog.wait_for(state='hidden')
+    contracts.last.locator('tr[data-position-id="second"]').press('Enter')
+    expect(dialog.get_by_text('Other index', exact=True)).to_be_visible()
+    expect(dialog.get_by_role('button', name='Roll contracts')).to_be_visible()
+    expect(page.get_by_test_id('stException')).to_have_count(0)

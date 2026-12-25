@@ -117,7 +117,7 @@ class Planner:
             q = quantities[leg.spec.id]
             if leg.bucket in self.protected and q < leg.quantity:
                 issues.append('A protected category prevents this sale.')
-            if leg.spec.eligible and (not leg.spec.lower <= q <= leg.spec.upper or
+            if leg.spec.eligible and (not leg.spec.lower <= q <= leg.spec.highest or
                                       0 < abs(q) < leg.spec.minimum_size):
                 issues.append('A quantity is outside the product limits.')
         for key, account in self.accounts.items():
@@ -203,6 +203,33 @@ class Planner:
         return Plan(quantities, levels, added, released, rejected, buys, budget - sum(buys.amounts.values()),
                     fees, equity, total, reserve, tuple(dict.fromkeys(issues)), score)
 
+    def _ranges(self):
+        # An automatic limit must retain every fundable quantity. A strategy can
+        # at most use its cash, the whole contribution and other pools' releases.
+        releasable = {p.reserve.id: max(0, p.cash) for p in self.pools
+                      if p.reserve.release != 'keep' and self.policy.priority != 'off'}
+        available = self.amount + sum(releasable.values())
+        ranges = {}
+        for pool in self.pools:
+            budget = max(0, pool.cash + available - releasable.get(pool.reserve.id, 0))
+            for leg in pool.legs:
+                p = leg.spec
+                if not p.eligible:
+                    ranges[p.id] = [leg.saved]
+                    continue
+                high = p.highest
+                if p.upper is None:
+                    margin = cents(p.margin)
+                    # Without a margin input only an unchanged position or a
+                    # close can pass the coverage checks.
+                    high = min(high, budget // margin if margin else max(0, leg.quantity))
+                    minimum = Decimal(str(pool.band.minimum)) * leg.unit
+                    if minimum:
+                        # Required collateral rounds to cents once per pool.
+                        high = min(high, int((budget + Decimal('0.5')) / minimum))
+                ranges[p.id] = [q for q in range(p.lower, high + 1) if not q or abs(q) >= p.minimum_size]
+        return ranges
+
     def compare(self, *, limit=20000, seconds=8):
         ordinary = self.ordinary.buy(self.amount, self.equity, False, self.equity)
         baseline = sum(self.base.values()) + sum(round(v * self.factors.get(k, 0))
@@ -214,11 +241,7 @@ class Planner:
             return Comparison(saved, ideal, best, second, self.trigger, complete, baseline)
         if self.policy.sizing == 'manual':
             return result(True)
-        ranges = {}
-        for leg in self.legs:
-            p = leg.spec
-            ranges[p.id] = ([q for q in range(p.lower, p.upper + 1) if not q or abs(q) >= p.minimum_size]
-                            if p.eligible else [leg.saved])
+        ranges = self._ranges()
         if prod(map(len, ranges.values())) > limit:
             return result(False)
         deadline = monotonic() + seconds

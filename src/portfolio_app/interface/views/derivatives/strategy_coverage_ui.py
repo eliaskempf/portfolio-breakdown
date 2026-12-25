@@ -1,0 +1,104 @@
+"""Current holdings, saved targets and collateral for each managed strategy."""
+from datetime import date
+
+import streamlit as st
+
+from portfolio_app.derivatives.strategy_cash import coverage, releases, snapshot
+from portfolio_app.interface.shared.language import localized_dialog, tr
+from portfolio_app.interface.shared.list_ui import ListColumn, render_list
+from portfolio_app.interface.shared.money import format_money
+from portfolio_app.interface.views.derivatives.margin_ui import render_buffer
+from portfolio_app.portfolio.holdings import DataError
+
+
+@localized_dialog('Contract details', width='large')
+def _details(directory, journal, revision, valued, allocation, leg, unit):
+    if leg.position:
+        from portfolio_app.interface.views.derivatives.investment_detail_ui import render_investment_detail
+        render_investment_detail(directory, journal, revision, valued, leg.position, allocation=allocation)
+        return
+    st.subheader(leg.name)
+    st.caption(tr('Planning only'))
+    price, point, margin = st.columns(3)
+    price.metric(tr('Planning price'), leg.spec.mark)
+    point.metric(tr('Currency per index point'), format_money(leg.spec.multiplier, unit))
+    margin.metric(tr('Initial margin per contract'), format_money(leg.spec.margin, unit))
+
+
+def _contracts(pool, key):
+    unit = pool.account[1]
+    rows = [dict(id=leg.spec.id, name=leg.name, status=tr('Planning only') if not leg.position else '',
+                 quantity=leg.quantity, target=leg.saved, change=leg.saved-leg.quantity,
+                 gross=abs(leg.quantity)*leg.unit/100, planned=abs(leg.saved)*leg.unit/100)
+            for leg in pool.legs]
+    columns = [ListColumn('name', tr('Contract'), secondary='status'),
+               ListColumn('quantity', tr('Current quantity'), numeric=True, decimals=0),
+               ListColumn('target', tr('Target quantity'), numeric=True, decimals=0),
+               ListColumn('change', tr('Change'), numeric=True, decimals=0, signed=True, color_signed=False),
+               ListColumn('gross', tr('Gross notional')+f' ({unit})', numeric=True)]
+    if any(row['change'] for row in rows):
+        columns.append(ListColumn('planned', tr('Target notional')+f' ({unit})', numeric=True))
+    render_list(rows, columns, key=key+'legs', context=key, title=tr('Strategy contracts'),
+                on_open=lambda event: st.session_state.__setitem__(key+'open', event['id']))
+    selected = st.session_state.pop(key+'open', None)
+    return next((leg for leg in pool.legs if leg.spec.id == selected), None)
+
+
+def _collateral(pool, state, target, now, later, key):
+    unit = pool.account[1]
+    capital, cash, buffer = st.columns(3)
+    capital.metric(tr('Strategy value'), format_money(pool.equity/100, unit))
+    cash.metric(tr('Cash collateral'), format_money(pool.cash/100, unit),
+                help=tr('Allocated cash after pending debits and open losses. Excludes pending receipts and open gains.'))
+    with buffer:
+        render_buffer(pool, state)
+    band = pool.band
+    high = '—' if band.upper is None else f'{band.upper:.2%}'
+    st.caption(tr('Minimum / target / upper')+f' · {band.minimum:.2%} / {band.target:.2%} / {high}')
+    scenarios = [(tr('Current holdings'), coverage(pool, {}), now)]
+    if not target.matches:
+        scenarios.append((tr('After trades'), target, later))
+    rows = [dict(name=label, gross=level.gross/100, ratio=100*level.usable/level.gross if level.gross else None,
+                 minimum=level.to_minimum/100, target=level.to_target/100, excess=level.excess/100,
+                 release=release/100) for label, level, release in scenarios]
+
+    def amount(field, title, help=''):
+        return ListColumn(field, title+f' ({unit})', numeric=True, help=help)
+
+    columns = [ListColumn('name', tr('Scenario')), amount('gross', tr('Gross notional')),
+               ListColumn('ratio', tr('Cash (%)'), numeric=True), amount('minimum', tr('To minimum')),
+               amount('target', tr('To target')), amount('excess', tr('Above upper')),
+               amount('release', tr('Releasable'),
+                      tr('Available after account margin and pending payments. After trades assumes the target is filled.'))]
+    render_list(rows, columns, key=key+'cash', context=key, title=tr('Strategy collateral'))
+
+
+def render_coverage(directory, journal, revision, state, valued, allocation, key, policy):
+    try:
+        if isinstance(policy, DataError):
+            raise policy
+        pools, accounts = snapshot(journal, state, valued, policy, date.today().isoformat())
+        if not pools:
+            st.caption(tr('No active strategy targets.'))
+        targets = {p.reserve.id: coverage(p, {leg.spec.id: leg.saved for leg in p.legs}) for p in pools}
+        # Allocate account-wide release capacity once, before rendering individual strategies.
+        now = releases(pools, accounts, targets, automate=False)
+        later = releases(pools, accounts, targets, conditional=True, automate=False)
+        names = {account.id: account.name for account in journal.accounts}
+        for pool in pools:
+            i = pool.reserve.id
+            group = key+i+'_'
+            account = accounts[pool.account]
+            with st.container(border=True):
+                st.subheader(pool.name + ' · ' + names[pool.account[0]])
+                _collateral(pool, state, targets[i], now[i], later[i], group)
+                if issue := targets[i].issue or account.issue:
+                    st.caption(tr(issue))
+                if account.pending:
+                    st.caption(tr('Pending payments prevent releases.'))
+                if leg := _contracts(pool, group):
+                    _details(directory, journal, revision, valued, allocation, leg, pool.account[1])
+    except DataError as error:
+        st.info(tr(str(error)))
+    st.button(tr('Edit futures targets'), key=key+'policy', on_click=st.session_state.update,
+              kwargs={'main_tabs': 'Rebalance', 'rebalance_tabs': 'Targets', 'exposure_target_mode': 'Futures targets'})

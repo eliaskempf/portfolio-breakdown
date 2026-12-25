@@ -12,6 +12,7 @@ import pandas as pd
 
 from portfolio_app.ledger.account_journal import InvestmentSpec, effective_events, replay
 from portfolio_app.derivatives.derivative_types import ZERO
+from portfolio_app.derivatives.derivative_market import investment_label
 from portfolio_app.portfolio.holdings import DataError
 
 ATTRIBUTED_KINDS = frozenset(('trade', 'settlement', 'final_settlement', 'fee', 'tax', 'interest'))
@@ -239,6 +240,7 @@ def investment_positions(valued, journal, *, state=None):
         if investment.id in grouped:
             # Child rows carry quantities, P&L and market sources, never a second
             # capital value, cost basis or return on the former allocation.
+            template['name'] = investment_label(state.positions[members[0]].contract, investment.name)
             product_rows[investment.id] = {field: template.get(field, '') for field in (
                 'position_id', 'id', 'name', 'bucket_id', 'contracts', 'signed_notional_reporting',
                 'unrealized_gain_reporting', 'history_complete', 'valuation_label', 'valuation_detail')}

@@ -72,6 +72,27 @@ CATALOG = MappingProxyType({p.product: p for p in (
 )})
 
 
+def product_label(code, *, listed=True):
+    """Use the exchange name for catalog products, retaining custom codes verbatim."""
+    spec = CATALOG.get(code) if listed else None
+    return f'{code} · {spec.name}' if spec else code
+
+
+def contract_product_label(contract):
+    try:
+        _known_product(contract)
+    except DataError:
+        return contract.product
+    return product_label(contract.product)
+
+
+def investment_label(contract, name):
+    """Expand former generated defaults without changing a custom investment name."""
+    if name.casefold() in {f'{contract.product} future'.casefold(), f'{contract.product} futures'.casefold()}:
+        return contract_product_label(contract)
+    return name
+
+
 def _day(value):
     try:
         return date.fromisoformat(value) if isinstance(value, str) else date.fromisoformat(value.isoformat())

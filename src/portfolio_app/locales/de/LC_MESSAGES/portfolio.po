@@ -13896,3 +13896,57 @@ msgstr "{low} bis {high}"
 
 msgid "or"
 msgstr "oder"
+
+msgid "Closing fees ({currency})"
+msgstr "Gebühren beim Schließen ({currency})"
+
+msgid "Leave blank to split the total equally. Any odd cent goes to the closing contract."
+msgstr "Leer lassen, um die Gebühren gleichmäßig aufzuteilen. Ein übriger Cent entfällt auf den auslaufenden Kontrakt."
+
+msgid "Contract details"
+msgstr "Kontraktdetails"
+
+msgid "Planning only"
+msgstr "Nur geplant"
+
+msgid "Current quantity"
+msgstr "Aktuelle Anzahl"
+
+msgid "Target quantity"
+msgstr "Zielanzahl"
+
+msgid "Strategy contracts"
+msgstr "Kontrakte der Strategie"
+
+msgid "Current holdings"
+msgstr "Aktueller Bestand"
+
+msgid "Target notional"
+msgstr "Zielnominalwert"
+
+msgid "Follow holdings"
+msgstr "Bestand folgen"
+
+msgid "Minimum nonzero quantity"
+msgstr "Mindestanzahl bei offener Position"
+
+msgid "Automatic"
+msgstr "Automatisch"
+
+msgid "Leave blank to size from available funding and margin. Enter a cap to restrict this product."
+msgstr "Leer lassen, um die Anzahl aus verfügbaren Mitteln und Margin zu bestimmen. Eine Obergrenze beschränkt die Anzahl für dieses Produkt."
+
+msgid "Any whole quantity"
+msgstr "Jede ganze Anzahl"
+
+msgid "Optional. Enter 2 to skip single contracts. Zero is still possible if the limits allow it."
+msgstr "Optional. Mit 2 sind einzelne Kontrakte ausgeschlossen. Null bleibt möglich, sofern die Grenzen es zulassen."
+
+msgid "{count} or more"
+msgstr "Mindestens {count}"
+
+msgid "0 or at least {count}"
+msgstr "0 oder mindestens {count}"
+
+msgid "Use nonnegative amounts in cents. Closing fees cannot exceed total roll fees."
+msgstr "Beträge auf Cent genau und ohne Minuszeichen eingeben. Die Gebühren beim Schließen dürfen die gesamten Rollgebühren nicht übersteigen."

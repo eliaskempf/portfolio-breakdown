@@ -294,9 +294,9 @@ def test_linked_roll_uses_larger_leg_and_keeps_cumulative_product_pnl(tmp_path):
                            PositionSpec('next', 'a', successor.id, 'one', investment_id=FIRST))
     journal = roll(journal,
                    close=Event('old', '2026-01-04', 'trade', position_id='p',
-                               quantity=-2, price=1020, group_id='roll'),
+                               quantity=-2, price=1020, group_id='roll', note='Roll: close current maturity'),
                    opening=Event('new', '2026-01-04', 'trade', position_id='next',
-                                 quantity=2, price=1100, group_id='roll'))
+                                 quantity=2, price=1100, group_id='roll', note='Roll: open new maturity'))
     marks = observations([('2026-01-03', 1000, 800), ('2026-01-04', None, 800)])
     marks = replace(marks, observations=(*marks.observations,
                     Observation('new-close', 'price', 'next', '2026-01-04', 1110, 'EUR')))
@@ -305,3 +305,10 @@ def test_linked_roll_uses_larger_leg_and_keeps_cumulative_product_pnl(tmp_path):
     assert product.average_target == 5500
     assert product.gain == 600
     assert result.twr == pytest.approx(600 / 14992)
+    legacy = append_event(journal, Event('total', '2026-01-04', 'fee', position_id='p',
+                          currency='EUR', amount=6, group_id='roll', note='Roll transaction fees'))
+    net = strategy_performance(legacy, POOL, marks, '2026-01-04', '.25')
+    by_id = {c.member: c.gain for c in net.contracts}
+    assert (by_id['p'], by_id['next']) == (397, 197)
+    assert net.products[0].gain == net.gain == 594
+    assert net.twr == pytest.approx(594 / 14992)
