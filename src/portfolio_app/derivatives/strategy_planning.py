@@ -11,7 +11,7 @@ from portfolio_app.derivatives.strategy_policy import units, validate
 from portfolio_app.exposure.exposure_targets import leaf_composition
 from portfolio_app.exposure.mixed_exposure_targets import source_target_key
 from portfolio_app.portfolio.holdings import DataError
-from portfolio_app.portfolio.reserve_planning import Purchases, route_cash
+from portfolio_app.portfolio.reserve_planning import FundingShortfall, Purchases, route_cash
 
 
 @dataclass(frozen=True)
@@ -20,7 +20,7 @@ class Plan:
     levels: dict
     additions: dict
     released: dict
-    rejected: tuple
+    rejected: dict[str, FundingShortfall]
     purchases: Purchases
     remainder: int
     fees: int

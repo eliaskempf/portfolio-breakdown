@@ -52,8 +52,8 @@ def position_rows(holdings, allocation=None, *, percent=False):
                 exposure=number(item['signed_notional_reporting']),
                 gain=None if percent else number(item['unrealized_gain_reporting']),
                 gainReporting=number(item['unrealized_gain_reporting']),
-                valuationLabel=tr('Shared capital'), valuationDetail=item['valuation_detail'],
-                title=row.name, note=tr('Recorded product P&L across all maturities.'),
+                title=' · '.join(filter(None, (row.name, item['valuation_detail']))),
+                note=tr('Recorded product P&L across all maturities.'),
                 editLabel=format_message('Edit {name}', name=item['name'])) for item in products]
         compact = getattr(row, 'valuation_status', '') in {'settlement', 'market_closed'}
         rows[-1]['valuationCompact'] = compact
@@ -112,12 +112,18 @@ def render_position_list(path, snapshot, allocation=None, *, valued=None, accoun
                ('gain', 'Return (%)' if percent else 'Gain')]
     if view != 'Holdings':
         columns = [('name', 'Investment'), ('value', 'Value'), *metric_columns]
+    elif any('products' in row for row in rows):
+        columns.append(('exposure', 'Exposure'))
     _render_table(rows, columns, context=context, revision=snapshot.revision, on_open=open_position, freshness_rows=holdings)
     render_position_metric_sources(detail)
 
 
 def overview_position_rows(valued, config, *, future=None):
     rows = position_rows(valued.loc[valued.position_id.ne('future:overlay')], config)
+    # Overview has no quantity column. Show the count under each product name.
+    for row in rows:
+        for product in row.get('products', ()):
+            product['valuationLabel'] = tr('Contracts') + f" · {product['quantity']:g}"
     if future is not None and (future.contracts or future.reference_capital_eur is not None):
         funded = future.reference_capital_eur is not None
         total = valued.loc[valued.position_id.ne('future:overlay'), 'current_value_reporting'].sum() + (future.capital_value if funded else 0.)
@@ -160,7 +166,6 @@ def render_overview_positions(valued, config, *, context, scope, open_position=N
 def _render_table(rows, columns, *, context, revision, on_open, interactive=True, editable=True, details_column=None, freshness_rows=None):
     products = {row['id']: row.pop('products') for row in rows if 'products' in row}
     if products and any(field in ('gain', 'gainReporting') for field, _ in columns):
-        columns = [*columns, ('exposure', 'Exposure')]
         revision = sha256(repr((revision, products)).encode()).hexdigest()
     else:
         products = None

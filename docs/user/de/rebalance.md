@@ -8,13 +8,13 @@ Unter **Ziele → Exposure-Ziele → Portfoliohebel** legen Sie die gewünschte 
 
 Wählen Sie unter **Ziele → Futures-Ziele** die Strategien und die Planungsart. Öffnen Sie eine Kontraktzeile, um die Anzahl mit Vorzeichen, die Initial Margin und die Gebühr festzulegen. Ein leeres Ziel folgt dem Bestand. Speichern Sie Änderungen vor einem Wechsel. Stellen Sie unter **Sicherheiten** die datierten Prozentsätze ein. Unter **Ziele → Finanzierung** regeln Sie Priorität, Teilbeträge und Freigaben. Die private Datei `futures-policy.json` enthält die Einstellungen. Das Journal bleibt unverändert.
 
-Unter **Planung → Gesamtes Portfolio** können Sie Futures einbeziehen. Ein externer Beitrag erhöht das Eigenkapital. Bei interner Finanzierung sinkt das Guthaben auf dem gewählten Konto. Die Aufteilung zeigt Käufe und zusätzliche Sicherheiten als positive Beträge. Freigaben und Gebühren stehen separat. Gebühren mindern Strategie und Eigenkapital. Die Vorschau vergleicht Hebel und Kategoriegewichte vor und nach der Planung. Prüfen Sie vor dem Handel die Abrechnung und die Margin.
+Unter **Planung → Gesamtes Portfolio** können Sie Futures einbeziehen. Ein externer Beitrag erhöht das Eigenkapital. Bei interner Finanzierung sinkt das Guthaben auf dem gewählten Konto. Die Übersicht zeigt Käufe und zugeführte Sicherheiten getrennt als positive Beträge. Freigaben und Gebühren stehen separat. Gebühren mindern Strategie und Eigenkapital. Die Vorschau vergleicht Hebel und Kategoriegewichte vor und nach der Planung. Prüfen Sie vor dem Handel die Abrechnung und die Margin.
 
 ### Verteilung {#cash-priorities}
 
 **Aus** belässt die bisherige Planung und deaktiviert Zuweisungen und Freigaben. **Zuerst Minimum** deckt zuerst die Mindestbeträge und verteilt dann proportional zu den offenen Beträgen. **Zuerst Ziel** deckt nach den Mindestbeträgen die Zielbeträge vor weiteren Käufen. **Proportional** verteilt ab dem ersten Cent. **Nur Freigaben** ermöglicht Käufe aus Überschüssen ohne weitere Zuweisungen an Strategien.
 
-Bei **Minimum erforderlich** oder **Ziel erforderlich** entfällt ein unzureichender Anteil. Der Plan verteilt das Geld neu. Wenn nur eine Schwelle erreichbar ist, gilt die kleinere Reihenfolgenummer, bei Gleichstand die Auswahlreihenfolge. Die Initial Margin kann den erforderlichen Betrag erhöhen. **Käufe bearbeiten** lässt die Kontraktzahlen unverändert und prüft die Handelsregeln.
+Bei **Minimum erforderlich** oder **Ziel erforderlich** entfällt ein unzureichender Anteil. **Sicherheiten übersprungen** zeigt den vorgeschlagenen und den erforderlichen Betrag. Der Plan verteilt das Geld neu. Wenn nur eine Schwelle erreichbar ist, gilt die kleinere Reihenfolgenummer, bei Gleichstand die Auswahlreihenfolge. Die Initial Margin kann den erforderlichen Betrag erhöhen. **Käufe bearbeiten** lässt die Kontraktzahlen unverändert und prüft die Handelsregeln.
 
 ### Kontraktzahlen wählen {#choose-the-contract-quantities}
 

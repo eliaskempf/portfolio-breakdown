@@ -104,7 +104,8 @@ def test_shared_routing_gates(priority, partial):
     elif partial == 'allow':
         assert added['a'] == added['b'] == (112500 if priority == 'proportional' else 150000)
     elif priority != 'proportional':
-        assert added['a'] >= 200000 and not added['b'] and rejected == ('b',)
+        assert added['a'] >= 200000 and not added['b'] and tuple(rejected) == ('b',)
+        assert (rejected['b'].share, rejected['b'].required) == (150000, 200000)
 
 
 def planner(policy=POLICY, amount=1000000, pool=FUND, capital=76000, source=''):

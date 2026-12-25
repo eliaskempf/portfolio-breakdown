@@ -9,7 +9,7 @@ from portfolio_app.derivatives.strategy_planning import Planner, next_change
 from portfolio_app.derivatives.strategy_policy import load_policy, save_policy
 from portfolio_app.exposure.exposure_targets import load_exposure_targets
 from portfolio_app.interface.shared.language import tr
-from portfolio_app.interface.views.derivatives.strategy_review_ui import breakdown, contracts, impact_dialog, review
+from portfolio_app.interface.views.derivatives.strategy_review_ui import breakdown, contracts, funding_shortfalls, impact_dialog, review
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.shared.planning_ui import plan_preview, planning_inputs
 from portfolio_app.ledger.bank_accounts import bank_position_ids
@@ -42,7 +42,6 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
         st.caption(tr('Save category targets to include ordinary purchases.'))
     if source and any(p.account_id == banks[source].id and p.amount < 0 for p in state.pending.values()):
         raise DataError('Settle pending account payments before using internal funding.')
-    names = rows.set_index('position_id').name.to_dict()
     def engine(value):
         ordinary = Ordinary(rows, allocation, options, source=source, amount=value)
         return Planner(policy, pools, accounts, result, ordinary, value, targets)
@@ -103,6 +102,8 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
 
     editing = st.session_state.get(key+'editing') == scope
     if editing and options['eligible_ids']:
+        from portfolio_app.interface.shared.planning_labels import planning_position_labels
+        names = planning_position_labels(rows[rows.position_id.isin(options['eligible_ids'])])
         with st.expander(tr('Purchase amounts'), expanded=True):
             manual = {i: cents(st.number_input(names[i]+f' ({unit})', min_value=0.,
                       value=active.purchases.amounts.get(i, 0)/100, key=scope+'edit'+i))
@@ -113,11 +114,13 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
             reviewed.trigger = comparison.trigger
             active = reviewed.evaluate(active.quantities, manual=manual)
 
-    metrics = st.columns(3)
-    metrics[0].metric(tr('Proposed purchases'), format_money(sum(active.purchases.amounts.values())/100, unit))
-    metrics[1].metric(tr('To assign'), format_money(active.remainder/100, unit))
-    metrics[2].metric(tr('Final leverage'), f'{active.multiple:.3f}×',
-                      help=tr('Current')+f' {current:.3f}× · '+tr('Preferred leverage')+f' {preferred:.3f}×')
+    purchases, collateral, unassigned, leverage = st.columns(4)
+    purchases.metric(tr('Proposed purchases'), format_money(sum(active.purchases.amounts.values())/100, unit))
+    collateral.metric(tr('Collateral added'), format_money(sum(active.additions.values())/100, unit))
+    unassigned.metric(tr('To assign'), format_money(active.remainder/100, unit))
+    leverage.metric(tr('Final leverage'), f'{active.multiple:.3f}×',
+                    help=tr('Current')+f' {current:.3f}× · '+tr('Preferred leverage')+f' {preferred:.3f}×')
+    funding_shortfalls(active, pools, unit)
     st.subheader(tr('Contribution breakdown'))
     with st.container(horizontal=True, vertical_alignment='center'):
         show_impact = st.button(tr('View impact'), key=key+'impact')

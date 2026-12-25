@@ -13180,8 +13180,14 @@ msgstr "Ausgangsexposure ohne variable Futures"
 msgid "Partial funding"
 msgstr "Teilfinanzierung"
 
-msgid "Partial funding threshold unmet"
-msgstr "Schwelle für Teilfinanzierung nicht erreicht"
+msgid "Collateral added"
+msgstr "Zugeführte Sicherheiten"
+
+msgid "Collateral skipped"
+msgstr "Sicherheiten übersprungen"
+
+msgid "{share} proposed · {required} required"
+msgstr "{share} vorgeschlagen · {required} erforderlich"
 
 msgid "Pending payments prevent releases."
 msgstr "Ausstehende Zahlungen verhindern Freigaben."

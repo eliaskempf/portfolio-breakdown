@@ -110,8 +110,8 @@ choose **Share capital with** on the opening form or enter zero additional
 initial capital before grouping.
 
 In **Overview → Positions** and the **Positions** list, the strategy holds the
-combined capital value. Use the arrow to see product quantities, gains and
-exposures. Open the strategy name for its comparison or open a product for its
+combined capital value. Use the arrow to see product quantities and gains.
+The **Positions** tab also shows exposure. Open the strategy name for its comparison or open a product for its
 contracts, transactions and rolls. **Market exposure** retains the products'
 own categories. Independent investments at the same broker can stay separate.
 

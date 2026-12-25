@@ -20,13 +20,22 @@ def shares(amount, gaps):
     return result
 
 
+@dataclass(frozen=True)
+class FundingShortfall:
+    """Provisional share and required top-up in cents before redistribution."""
+    share: int
+    required: int
+
+
 def route_cash(pools, levels, priority, budget, ordinary_gap):
     """Reject underfunded gates and repeat the split without those destinations."""
-    blocked = []
+    blocked = {}
     ids = [p.reserve.id for p in pools]
-    gates = {p.reserve.id: p.reserve.partial for p in pools}
     if priority in ('off', 'release'):
-        return dict.fromkeys(ids, 0), ()
+        return dict.fromkeys(ids, 0), blocked
+    required = {p.reserve.id: (levels[p.reserve.id].to_minimum if p.reserve.partial == 'minimum'
+                               else levels[p.reserve.id].to_target)
+                for p in pools if p.reserve.partial != 'allow'}
     while True:
         available = budget
         added = dict.fromkeys(ids, 0)
@@ -41,11 +50,10 @@ def route_cash(pools, levels, priority, budget, ordinary_gap):
         for k, value in shares(available, gaps).items():
             if k is not None:
                 added[k] += value
-        rejected = [k for k in active if gates[k] != 'allow' and added[k] <
-                    (levels[k].to_minimum if gates[k] == 'minimum' else levels[k].to_target)]
-        if not rejected:
-            return added, tuple(blocked)
-        blocked.append(rejected[-1])
+        rejected = next((k for k in reversed(active) if added[k] < required.get(k, 0)), None)
+        if rejected is None:
+            return added, blocked
+        blocked[rejected] = FundingShortfall(added[rejected], required[rejected])
 
 
 @dataclass(frozen=True)

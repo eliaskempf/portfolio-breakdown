@@ -77,9 +77,8 @@ def test_manual_sizing_preserves_optimizer_settings_without_offering_management(
     assert not app.exception
 
 
-def test_dynamic_cash_and_ordinary_purchases_share_one_budget(tmp_path):
+def _contribution_workspace(tmp_path):
     from dataclasses import replace
-    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
     from portfolio_app.portfolio.allocation import Allocation, Bucket, save_allocation
     from portfolio_app.portfolio.positions import read_snapshot
 
@@ -88,10 +87,72 @@ def test_dynamic_cash_and_ordinary_purchases_share_one_budget(tmp_path):
     path = tmp_path/'holdings.csv'
     path.write_text(path.read_text().replace('quantity_unit\n', 'quantity_unit,bucket_id,within_bucket_target\n')
                     .replace('units\n', 'units,core,\n') +
-                    'synthetic,Invented stock,,100,equity,equity,100,EUR,2026-01-02,Example,units,core,1\n')
+                    'synthetic,Invented stock UCITS ETF-C,,100,equity,equity,100,EUR,2026-01-02,Example,units,core,1\n')
     save_allocation(tmp_path/'allocation.yaml', Allocation((Bucket('core', 'Core', target=1.),)),
                     read_snapshot(path).holdings, None)
     save_journal(tmp_path, journal, None)
+    return journal
+
+
+def test_all_collateral_and_skipped_top_up_are_visible_in_the_summary(tmp_path):
+    from dataclasses import replace
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
+
+    journal = _contribution_workspace(tmp_path)
+    pid = journal.investments[0].id
+    reserve = Reserve(pid, (Band('2026-01-03', .4, .5, .6),), (Product(pid, margin=500),))
+    save_policy(tmp_path, Policy((reserve,), priority='target'), None)
+    app = launch_actual(tmp_path)
+    activate(app, 'Rebalance', 'Plan')
+    by_label(app.number_input, 'Contribution (EUR)').set_value(5000.).run()
+    by_label(app.button, 'Calculate plan').click().run()
+    assert not app.exception
+    assert by_label(app.metric, 'Proposed purchases').value == '€0.00'
+    assert by_label(app.metric, 'Collateral added').value == '€5,000.00'
+    assert by_label(app.metric, 'To assign').value == '€0.00'
+    assert not any('Collateral skipped' in m.value for m in app.markdown)
+
+    for partial, rule, amount in [('minimum', 'Require minimum', '€4,008.00'), ('target', 'Require target', '€6,008.00')]:
+        policy = Policy((replace(reserve, partial=partial),), priority='proportional')
+        save_policy(tmp_path, policy, load_policy(tmp_path)[1])
+        by_label(app.button, 'Calculate plan').click().run()
+        assert not app.exception
+        assert by_label(app.metric, 'Collateral added').value == '€0.00'
+        assert by_label(app.metric, 'Proposed purchases').value == '€5,000.00'
+        notice, = [m.value for m in app.markdown if 'Collateral skipped' in m.value]
+        assert rule in notice and 'proposed' in notice and amount+' required' in notice
+
+
+def test_combined_plan_disambiguates_share_classes_and_uses_short_names(tmp_path):
+    import pandas as pd
+    from list_helpers import list_data
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
+
+    journal = _contribution_workspace(tmp_path)
+    path = tmp_path / 'holdings.csv'
+    holdings = pd.read_csv(path, keep_default_na=False)
+    funds = pd.concat([holdings.iloc[1:]] * 3, ignore_index=True)
+    funds['id'] = ['class-a', 'class-c', 'custom']
+    funds['name'] = ['Invented stock UCITS ETF-A', 'Invented stock UCITS ETF-C', 'Other Fund UCITS ETF']
+    funds['short_name'] = ['', '', 'My fund']
+    funds['shares'] = [30, 30, 40]
+    funds['within_bucket_target'] = [.3, .3, .4]
+    pd.concat([holdings.iloc[:1], funds]).to_csv(path, index=False)
+    pid = journal.investments[0].id
+    reserve = Reserve(pid, (Band('2026-01-03', .2, .25, .3),), (Product(pid, margin=500),))
+    save_policy(tmp_path, Policy((reserve,), priority='target'), None)
+    app = launch_actual(tmp_path)
+    activate(app, 'Rebalance', 'Plan')
+    by_label(app.number_input, 'Contribution (EUR)').set_value(5000.).run()
+    by_label(app.button, 'Calculate plan').click().run()
+    assert not app.exception
+    leaves = list_data(app, 'Contribution breakdown')['children']['category:core']
+    assert {row['name'] for row in leaves} == {'Invented stock UCITS ETF-A', 'Invented stock UCITS ETF-C', 'My fund'}
+
+
+def test_dynamic_cash_and_ordinary_purchases_share_one_budget(tmp_path):
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
+    journal = _contribution_workspace(tmp_path)
     pid = journal.investments[0].id
     reserve = Reserve(pid, (Band('2026-01-03', .2, .25, .3),), (Product(pid, 1, 500, 0, True),))
     save_policy(tmp_path, Policy((reserve,), priority='target', sizing='dynamic'), None)
@@ -102,9 +163,13 @@ def test_dynamic_cash_and_ordinary_purchases_share_one_budget(tmp_path):
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception
     assert any(m.label == 'Final leverage' for m in app.metric), [i.value for i in app.info]
+    from list_helpers import list_data
+    leaf, = list_data(app, 'Contribution breakdown')['children']['category:core']
+    assert (leaf['name'], leaf['detail']) == ('Invented stock', 'Example')
+    assert by_label(app.metric, 'Collateral added').value == '€1,008.00'
     by_label(app.button, 'Edit purchases').click().run()
     assert not app.exception
-    purchase = by_label(app.number_input, 'Invented stock (EUR)')
+    purchase = by_label(app.number_input, 'Invented stock · Example (EUR)')
     assert purchase.value == 992
     purchase.set_value(500.).run()
     assert by_label(app.metric, 'To assign').value == '€492.00'

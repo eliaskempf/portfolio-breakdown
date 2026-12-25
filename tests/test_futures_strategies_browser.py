@@ -25,7 +25,15 @@ def test_strategy_expansion_is_separate_from_opening_details(futures_page, tmp_p
         parent = table.locator('tr[data-position-id="strategy:pair"]')
         parent.wait_for()
         parent.locator('[data-group-toggle]').click()
-        playwright.expect(table.locator('tr[data-position-id="second"]')).to_contain_text('Shared capital')
+        product = table.locator('tr[data-position-id="second"]')
+        playwright.expect(product).to_be_visible()
+        playwright.expect(product.locator('details')).to_have_count(0)
+        exposure = table.get_by_role('columnheader', name='Exposure (EUR)', exact=True)
+        if tab == 'Overview':
+            playwright.expect(exposure).to_have_count(0)
+            playwright.expect(product).to_contain_text('Contracts · -1')
+        else:
+            playwright.expect(exposure).to_be_visible()
         playwright.expect(page.get_by_role('dialog')).to_have_count(0)
         parent.focus()
         page.keyboard.press('Enter')

@@ -3,7 +3,8 @@ from collections import defaultdict
 
 import streamlit as st
 
-from portfolio_app.interface.shared.language import localized_dialog, tr
+from portfolio_app.interface.shared.display_names import ambiguous_position_labels, instrument_name
+from portfolio_app.interface.shared.language import format_message, localized_dialog, tr
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.portfolio.reserve_planning import projected_capital
@@ -32,6 +33,16 @@ def contracts(pools, plan, key, *, saved=None):
     render_list(rows, columns, key=key+'positions', context=key, title=tr('Futures trades'))
 
 
+def funding_shortfalls(plan, pools, unit):
+    for pool in pools:
+        if gap := plan.rejected.get(pool.reserve.id):
+            rule = tr('Require minimum') if pool.reserve.partial == 'minimum' else tr('Require target')
+            amounts = format_message('{share} proposed · {required} required',
+                                     share=format_money(gap.share/100, unit),
+                                     required=format_money(gap.required/100, unit))
+            st.markdown(' · '.join(['**'+tr('Collateral skipped')+'**', pool.name, rule, amounts]))
+
+
 def breakdown(plan, pools, positions, allocation, unit, key):
     """Keep sources out of destinations and collapse the funded category tree."""
     rows = []
@@ -41,11 +52,19 @@ def breakdown(plan, pools, positions, allocation, unit, key):
         if added:
             rows.append(dict(id=p.reserve.id, name=p.name, detail=tr('Collateral'), amount=added/100))
     groups = defaultdict(list)
+    labels = defaultdict(list)
     for row in positions.itertuples():
         purchase = plan.purchases.amounts.get(row.position_id, 0)
         if purchase:
-            groups[row.bucket_id].append(dict(id=row.position_id, name=row.name,
-                                             detail=getattr(row, 'account', ''), amount=purchase/100))
+            account = getattr(row, 'account', '')
+            name = instrument_name(row)
+            labels[row.bucket_id, account].append((row.position_id, name, row.name, ''))
+            groups[row.bucket_id].append(dict(id=row.position_id, name=name, detail=account, amount=purchase/100))
+    # Category and account are already visible. Distinguish share classes within each.
+    qualified = {i: name for group in labels.values() for i, name in ambiguous_position_labels(group).items()}
+    for group in groups.values():
+        for item in group:
+            item['name'] = qualified.get(item['id'], item['name'])
 
     def branch(parent):
         entries = list(groups[parent])
@@ -66,8 +85,6 @@ def breakdown(plan, pools, positions, allocation, unit, key):
         st.caption(tr('No purchases or collateral additions.'))
     for p in pools:
         level = plan.levels[p.reserve.id]
-        if p.reserve.id in plan.rejected:
-            st.caption(p.name+' · '+tr('Partial funding threshold unmet'))
         if plan.released[p.reserve.id] or level.fees:
             st.caption(' · '.join([p.name, *[tr(label)+' '+format_money(value/100, unit)
                        for label, value in [('Released collateral', plan.released[p.reserve.id]),
@@ -117,6 +134,7 @@ def review(comparison, pools, positions, allocation, unit, key, decision, impact
             return f'{value(p):.3f}×' if multiple else format_money(value(p), unit)
         column.metric(tr(label), show(plan), help=(tr('Preferred leverage')+f' {preferred:.3f}×' if multiple else None))
         column.caption(tr('Saved target')+' · '+show(saved))
+    funding_shortfalls(plan, pools, unit)
     with st.container(horizontal=True):
         accept = st.button(tr('Save as target'), key=key+'accept', type='primary',
                            disabled=plan is saved or bool(plan.issues),
