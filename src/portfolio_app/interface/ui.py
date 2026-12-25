@@ -474,7 +474,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                     with st.container(horizontal=True, vertical_alignment='center'):
                         st.caption(format_message('Your plan uses {active_targets}.', active_targets=tr(active_targets.lower())))
                         if leverage_supported:
-                            render_policy_settings(data_dir, allocation, future=actual_future)
+                            render_policy_settings(data_dir, allocation, leverage, broker_workspace, future=actual_future)
                     if st.session_state.get('exposure_target_mode') == 'Capital targets':
                         st.session_state['exposure_target_mode'] = 'Category targets'
                     target_mode = 'Category targets'
@@ -485,7 +485,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                         target_mode = st.segmented_control(tr('Targets to edit'), choices,
                             format_func={'Category targets': tr(policies['capital']), 'Exposure targets': tr(policies['exposure']), 'Futures targets': tr('Futures targets'), 'Funding': tr('Funding')}.__getitem__, required=True,
                             default='Exposure targets' if leverage.active_basis == 'exposure' else 'Category targets',
-                            key='exposure_target_mode', help=tr('Choose which saved targets to view and edit. Change planning policy selects which targets the plan uses.'))
+                            key='exposure_target_mode', help=tr('Viewing another set of targets leaves the active plan unchanged.'))
                     if target_mode in ('Futures targets', 'Funding'):
                         from portfolio_app.interface.views.derivatives.strategy_policy_ui import render_editor
                         render_editor(data_dir, journal, account_state, allocation, leverage_context.journal_revision,

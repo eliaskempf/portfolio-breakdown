@@ -20,7 +20,7 @@ def _select(label, options, value, key):
     return st.selectbox(label, list(options), index=list(options).index(value), format_func=options.get, key=key)
 
 
-def _product(p, key, held, state, allocation, currency, *, adding=False):
+def _product(p, key, held, state, allocation, currency, *, manual, adding=False):
     selected = p.position
     contract = None
     if adding or p.product:
@@ -73,10 +73,12 @@ def _product(p, key, held, state, allocation, currency, *, adding=False):
                                help=tr('Signed whole contracts. Leave blank to use the current quantity.'))
     margin = middle.number_input(tr('Initial margin per contract'), value=float(p.margin), min_value=0., key=key+'margin')
     fee = right.number_input(tr('Fee per contract'), value=float(p.fee), min_value=0., key=key+'fee')
-    management = st.radio(tr('Quantity management'), ['Fixed quantity', 'Optimizer managed'],
-                          index=int(p.eligible), format_func=tr, horizontal=True, key=key+'adjust',
-                          help=tr('Only optimizer-managed quantities may change in a recommendation.'))
-    eligible = management == 'Optimizer managed'
+    eligible = p.eligible
+    if not manual:
+        management = st.radio(tr('Quantity management'), ['Fixed quantity', 'Optimizer managed'],
+                              index=int(p.eligible), format_func=tr, horizontal=True, key=key+'adjust',
+                              help=tr('Only optimizer-managed quantities may change in a recommendation.'))
+        eligible = management == 'Optimizer managed'
     if eligible:
         a, b = st.columns(2)
         lower = a.number_input(tr('Lowest quantity'), value=p.lower, min_value=-10000, max_value=10000, key=key+'lo',
@@ -87,15 +89,17 @@ def _product(p, key, held, state, allocation, currency, *, adding=False):
         minimum = a.number_input(tr('Minimum nonzero quantity'), value=p.minimum_size if p.minimum_size > 1 else None,
                                  min_value=2, max_value=10000, placeholder=tr('Any whole quantity'), key=key+'size',
                                  help=tr('Optional. Enter 2 to skip single contracts. Zero is still possible if the limits allow it.'))
-        preference = b.number_input(tr('Preference rank'), value=p.preference, key=key+'rank',
-                                    help=tr('Lower ranks win ties after turnover.'))
+        preference = p.preference
+        if not manual:
+            preference = b.number_input(tr('Preference rank'), value=p.preference, key=key+'rank',
+                                        help=tr('Lower ranks win ties after turnover.'))
         p = replace(p, lower=lower, upper=upper, minimum_size=minimum or 1, preference=preference)
     if held:
         contract = state.positions[selected if selected in held else held[0]].contract
     if contract:
         from portfolio_app.interface.views.derivatives.margin_ui import planning_estimate
         quantities = [state.positions[i].quantity for i in held] + [target or 0]
-        if eligible:
+        if eligible and not manual:
             quantities.extend([p.lower, p.highest])
         sides = [sign for sign in (1, -1) if any(q*sign > 0 for q in quantities)]
         planning_estimate(contract, sides or [1, -1], key)
@@ -167,7 +171,7 @@ def _quantity_limits(product: Product) -> str:
     return (' ' + tr('or') + ' ').join(choices)
 
 
-def _contracts(reserve, names, state, allocation, currency, key):
+def _contracts(reserve, names, state, allocation, currency, key, *, manual):
     held = {p.id: [i for i, v in state.positions.items() if v.spec.investment_id == p.id and v.quantity]
             for p in reserve.products}
     labels = {p.id: (f'{product_label(p.product, listed=p.listed)} · {p.expiry}' if p.product else names[p.id])
@@ -187,13 +191,17 @@ def _contracts(reserve, names, state, allocation, currency, key):
                  mode=tr('Optimizer managed' if p.eligible else 'Fixed quantity'),
                  limits=_quantity_limits(p)) for p in reserve.products]
     columns = [ListColumn('name', tr('Product')), ListColumn('held', tr('Current quantity'), numeric=True, decimals=0),
-               ListColumn('target', tr('Target')), ListColumn('mode', tr('Management')), ListColumn('limits', tr('Limits'))]
+               ListColumn('target', tr('Target'))]
+    if not manual:
+        columns.append(ListColumn('mode', tr('Management')))
+    if any(p.eligible for p in reserve.products):
+        columns.append(ListColumn('limits', tr('Limits')))
     select = key+'selection'
     render_list(rows, columns, key=key+'table', context=key, title=tr('Contracts'),
                 on_open=lambda event: st.session_state.__setitem__(select, event['id']))
     adding = key+'new'
     with st.container(horizontal=True, vertical_alignment='bottom'):
-        st.button(tr('Add eligible contract'), key=key+'add', icon=':material/add:',
+        st.button(tr('Add contract') if manual else tr('Add eligible contract'), key=key+'add', icon=':material/add:',
                   on_click=st.session_state.__setitem__, args=(select, adding))
         if st.session_state.get(select):
             st.button(tr('Cancel'), key=key+'cancel', on_click=st.session_state.pop, args=(select, None))
@@ -202,14 +210,14 @@ def _contracts(reserve, names, state, allocation, currency, key):
         return reserve
     new = selected == adding
     if new:
-        p = Product(st.session_state.setdefault(adding+'id', 'candidate:'+uuid4().hex), eligible=True)
+        p = Product(st.session_state.setdefault(adding+'id', 'candidate:'+uuid4().hex), eligible=not manual)
     else:
         p = next(p for p in reserve.products if p.id == selected)
     with st.container(border=True):
         st.markdown('**'+str(labels.get(selected, tr('New planning contract')))+'**')
         if not new and p.product and st.checkbox(tr('Remove planning contract'), key=key+p.id+'remove'):
             return replace(reserve, products=tuple(i for i in reserve.products if i != p))
-        changed = _product(p, key+p.id, held.get(p.id, []), state, allocation, currency, adding=new)
+        changed = _product(p, key+p.id, held.get(p.id, []), state, allocation, currency, manual=manual, adding=new)
     if changed is None:
         return reserve
     products = (*reserve.products, changed) if new else tuple(changed if i == p else i for i in reserve.products)
@@ -257,10 +265,16 @@ def _leverage(targets, policy, key):
                                help=tr('Edit the saved multiple in Exposure mix.') if targets else None)
     upper = c.number_input(tr('Upper leverage'), value=float(upper), min_value=0., key=key+'high',
                            help=tr('The optimizer prefers this range but may go outside it.'))
-    maximum = st.number_input(tr('Hard maximum'), min_value=0., value=float(preferred) if policy.ceiling else policy.maximum,
-                              placeholder=tr('No limit'), key=key+'maximum',
-                              help=tr('Reject recommendations above this multiple, even when no alternative fits.'))
-    return replace(policy, lower=lower, upper=upper, multiple=preferred, ceiling=False, maximum=maximum)
+    left, right = st.columns(2)
+    with left:
+        keep = _select(tr('Within the leverage range'),
+                       {True: tr('Keep saved quantities'), False: tr('Aim for preferred leverage')},
+                       policy.keep_in_range, key+'keep')
+    maximum = right.number_input(tr('Hard maximum'), min_value=0., value=float(preferred) if policy.ceiling else policy.maximum,
+                                 placeholder=tr('No limit'), key=key+'maximum',
+                                 help=tr('Reject recommendations above this multiple, even when no alternative fits.'))
+    return replace(policy, lower=lower, upper=upper, multiple=preferred, ceiling=False, maximum=maximum,
+                   keep_in_range=keep)
 
 
 def _editor(journal, state, allocation, policy, key, section):
@@ -328,7 +342,8 @@ def _editor(journal, state, allocation, policy, key, section):
         elif view == 'Funding':
             current = _funding(current, group_key)
         else:
-            current = _contracts(current, names, state, allocation, items[groups[identity][1][0]].currency, group_key)
+            current = _contracts(current, names, state, allocation, items[groups[identity][1][0]].currency,
+                                 group_key, manual=sizing == 'manual')
         reserves[index] = current
     if not selected and policy.rules:
         if not st.checkbox(tr('Remove group rules and stop managing all strategies'), key=key+'confirm_clear'):

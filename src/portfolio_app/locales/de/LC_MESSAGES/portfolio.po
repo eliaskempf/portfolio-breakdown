@@ -13926,3 +13926,39 @@ msgstr "0 oder mindestens {count}"
 
 msgid "Use nonnegative amounts in cents. Closing fees cannot exceed total roll fees."
 msgstr "Beträge auf Cent genau und ohne Minuszeichen eingeben. Die Gebühren beim Schließen dürfen die gesamten Rollgebühren nicht übersteigen."
+
+msgid "Viewing another set of targets leaves the active plan unchanged."
+msgstr "Die Ansicht anderer Ziele lässt den aktiven Plan unverändert."
+
+msgid "Saved quantities kept within range"
+msgstr "Gespeicherte Stückzahlen innerhalb der Bandbreite beibehalten"
+
+msgid "To favor a closer match, choose Aim for preferred leverage under Portfolio leverage."
+msgstr "Wählen Sie unter Portfoliohebel die Option Zielhebel anstreben, um dem Ziel näher zu kommen."
+
+msgid "Within the leverage range"
+msgstr "Innerhalb der Hebelbandbreite"
+
+msgid "Keep saved quantities"
+msgstr "Gespeicherte Stückzahlen beibehalten"
+
+msgid "Aim for preferred leverage"
+msgstr "Zielhebel anstreben"
+
+msgid "To remove these targets, first switch the plan back to capital targets."
+msgstr "Um diese Ziele zu entfernen, stellen Sie den Plan zuerst wieder auf Kapitalziele um."
+
+msgid "Enable exposure planning"
+msgstr "Exposure-Planung aktivieren"
+
+msgid "Use category targets"
+msgstr "Kategorieziele verwenden"
+
+msgid "Use position targets"
+msgstr "Positionsziele verwenden"
+
+msgid "Use exposure targets"
+msgstr "Exposure-Ziele verwenden"
+
+msgid "Disable exposure planning"
+msgstr "Exposure-Planung deaktivieren"

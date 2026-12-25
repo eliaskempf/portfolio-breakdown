@@ -45,6 +45,20 @@ def test_dated_policy_and_stale_review(tmp_path):
         validate(replace(policy, reserves=(replace(reserve, bands=(replace(BAND, upper=.1),)),)))
 
 
+def test_existing_policy_keeps_in_range_targets_by_default(tmp_path):
+    import json
+    from portfolio_app.derivatives.strategy_policy import FILE
+
+    save_policy(tmp_path, POLICY, None)
+    path = tmp_path / FILE
+    document = json.loads(path.read_text())
+    del document['keep_in_range']
+    path.write_text(json.dumps(document))
+    assert load_policy(tmp_path)[0].keep_in_range is True
+    with pytest.raises(DataError):
+        validate(replace(POLICY, keep_in_range=1))
+
+
 def test_native_snapshot_includes_unsettled_losses_and_excludes_unposted_gains(tmp_path):
     raw, journal = pair(tmp_path)
     journal = combine_investments(journal, POOL)
@@ -103,6 +117,19 @@ def planner(policy=POLICY, amount=1000000, pool=FUND, capital=76000, source=''):
     ordinary = Ordinary(rows, config, dict(eligible_ids=('a',) if source else ('a', 'b')),
                         source=source, amount=amount)
     return Planner(policy, (pool,), {KEY: Account(pool.cash, 0, 0, False)}, result, ordinary, amount)
+
+
+@pytest.mark.parametrize('mode', ['advisory', 'dynamic'])
+def test_funded_contribution_can_seek_preferred_leverage_inside_range(mode):
+    policy = replace(POLICY, sizing=mode, lower=1.3, upper=1.8, multiple=1.65)
+    unchanged = planner(policy, amount=5000000).compare()
+    assert unchanged.recommendation == unchanged.saved
+    closer = planner(replace(policy, keep_in_range=False), amount=5000000).compare()
+    assert closer.recommendation.quantities == {'world': 3}
+    assert not closer.recommendation.issues
+    assert policy.lower <= closer.saved.multiple < closer.recommendation.multiple <= policy.multiple
+    capped = planner(replace(policy, keep_in_range=False, maximum=1.65), amount=5000000).compare()
+    assert capped.recommendation.multiple <= 1.65
 
 
 def test_saved_residual_budget_and_dynamic_reference():

@@ -8,7 +8,10 @@ with blank targets below explicit zeros. Equal targets keep their original order
 
 When exposure planning is available, **Targets to edit** lets you inspect
 either set of targets. Editing the active set updates the targets used by the
-plan. To switch which set the plan uses, open **Change planning policy**, choose **Targets used by plan**, and save. **Configure exposure targets** sets the universe and weight
+plan. If needed, choose **Enable exposure planning** to create your first exposure mix.
+Once both sets are saved, choose **Use exposure targets** or **Use category targets**
+(**Use position targets** without categories) beside the active plan. The change takes
+effect immediately. **Configure exposure targets** sets the universe and weight
 convention for an exposure policy. See [Categories and targets](allocation.md#targets).
 
 Open **Rebalance → Plan** to calculate a plan.
@@ -42,11 +45,11 @@ A calculated exposure plan stays visible across reruns while its prices, policy 
 
 ### Choose the contract quantities
 
-- **Manual** uses the saved quantities. **Advisory** ranks whole contracts using an estimate of ordinary exposure before reserving cash. A changed recommendation opens **Review futures allocation**. The budget uses the saved target until you accept a change.
+- **Manual** uses the saved quantities or follows holdings where the target is blank. It still checks quantity limits and group rules. Optimizer settings are retained for the other modes. **Advisory** ranks whole contracts using an estimate of ordinary exposure before reserving cash. A changed recommendation opens **Review futures allocation**. The budget uses the saved target until you accept a change.
 - **Dynamic** recalculates the ordinary purchases and resulting leverage for each combination. The selected quantities apply only to this preview.
 - In **Review futures allocation**, compare the saved target, the recommendation and any alternative. Select an allocation to see its trades, purchases and **Portfolio impact**. **Keep target** uses the saved quantities and dismisses the prompt for unchanged inputs. You can reopen it from the plan. **Save as target** updates adjustable quantities and recalculates the budget, replacing temporary purchase edits.
 - **Optimizer managed** makes a product adjustable. **Fixed quantity** keeps its target or follows holdings if blank. Use signed limits to allow shorts or require a minimum holding. Leave **Highest quantity** blank for an automatic upper bound based on available funding, initial margin and minimum collateral. Saved caps remain in force until cleared. Quantities are limited to 10,000 per direction. A broad search can still require tighter limits. **Minimum nonzero quantity** is optional. For example, with a lower limit of zero and a minimum nonzero quantity of two, the optimizer may choose zero or two or more contracts. **Advanced rules** can require one or more long, short or absolute contracts across a group. Its condition compares the positive long exposure gap before rounding, after the estimated ordinary purchases and fixed futures. At equality only ≥ triggers. Use **Add eligible contract** for unopened products. Choose a product in the settlement currency and its exact expiry, then enter the planning price, category and margin. A manual entry also needs the multiplier. Once recorded, replace the planning entry with the recorded investment.
-- Sizing uses the saved exposure universe and multiple when present. Otherwise it uses signed market exposure and the preferred leverage. The denominator is portfolio equity after external contributions and fees. A feasible saved combination within the band has priority. Otherwise the planner considers distance to the preferred multiple, exposure composition, remaining capital gaps, trading activity and product preference.
+- Sizing uses the saved exposure universe and multiple when present. Otherwise it uses signed market exposure and the preferred leverage. The denominator is portfolio equity after external contributions and fees. Under **Portfolio leverage → Within the leverage range**, **Keep saved quantities** gives a feasible saved combination inside the band priority by default. **Aim for preferred leverage** allows changes inside the band. Without the preference for saved quantities, the planner considers distance to the preferred multiple, exposure composition, remaining capital gaps, trading activity and product preference.
 - Search covers up to 20,000 combinations with a time limit. Incomplete searches keep the saved plan and withhold the recommendation. **Next contract threshold** scans every requested step at fixed prices. It reports the first changed recommendation on that grid. Smaller changes between steps may be missed.
 
 ## Plan a contribution by level

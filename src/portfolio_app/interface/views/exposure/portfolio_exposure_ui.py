@@ -10,7 +10,7 @@ from portfolio_app.interface.shared.removal_ui import confirm_removal
 from portfolio_app.interface.shared.charts import chart_config
 
 from portfolio_app.interface.shared.charts import style_figure
-from portfolio_app.exposure.exposure_targets import ExposureTargets, exposure_gaps, load_exposure_targets, save_exposure_targets
+from portfolio_app.exposure.exposure_targets import FILE as EXPOSURE_FILE, ExposureTargets, exposure_gaps, load_exposure_targets, save_exposure_targets
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.funds.leverage_settings import LeverageSettings, load_leverage_settings, save_leverage_settings, requires_leverage
 from portfolio_app.portfolio.strategic import category_labels
@@ -249,7 +249,7 @@ def render_exposure_targets(directory, config, result, *, active_basis):
                       kwargs={'market':True,'exposure_result':result,'policy_settings':True,'whole_leaf_split':True},
                       help=tr('Set absolute shares of portfolio exposure, including branches with a zero current target.'))
         if saved and active_basis == 'exposure':
-            st.caption(tr('To remove these targets, first switch the plan to category targets under Change planning policy.'))
+            st.caption(tr('To remove these targets, first switch the plan back to capital targets.'))
         elif saved and confirm_removal('Clear exposure targets', scope=(directory, 'exposure targets', revision),
                              keep='Keep exposure targets',
                              consequence='Clearing removes the saved exposure policy, including its total multiple and target weights.'):
@@ -330,33 +330,34 @@ def target_policy_labels(config):
             'exposure': 'Exposure targets'}
 
 
-def render_policy_settings(directory, config, *, future=None):
+def render_policy_settings(directory, config, settings, broker_workspace, *, future=None):
     from dataclasses import replace
-    panel = st.popover(tr('Change planning policy'), key='targets_change_policy', on_change='rerun',
-                       help=tr('Choose between saved capital and exposure targets.'))
-    if not panel.open:
+    basis = settings.active_basis
+    enabled = settings.enabled
+    if not (enabled or broker_workspace):
+        if not st.button(tr('Enable exposure planning'), type='tertiary'):
+            return
+        enabled = True
+    elif basis == 'exposure':
+        label = tr('Use category targets') if config and config.buckets else tr('Use position targets')
+        if not st.button(label, type='tertiary'):
+            return
+        basis = 'capital'
+    elif (directory / EXPOSURE_FILE).exists() and st.button(tr('Use exposure targets'), type='tertiary'):
+        basis, enabled = 'exposure', True
+    elif not broker_workspace and not requires_leverage(settings, future) and st.button(
+            tr('Disable exposure planning'), type='tertiary'):
+        enabled = False
+    else:
         return
-    settings, revision = load_leverage_settings(directory, future=future)
-    with panel:
-        with st.form('targets_policy_form_' + str(revision)):
-            required = requires_leverage(settings, future)
-            enabled = st.checkbox(tr('Enable leverage'), value=settings.enabled, disabled=required,
-                                  help=tr('Enable separate targets for market or equity exposure, including leveraged holdings.'))
-            if required:
-                st.caption(tr('Existing futures, liabilities or fund factors require leverage controls.'))
-            policies = target_policy_labels(config)
-            basis = st.selectbox(tr('Targets used by plan'), list(policies), key=f'targets_policy_basis_{revision}', index=list(policies).index(settings.active_basis),
-                                 format_func={key: tr(label) for key, label in policies.items()}.__getitem__, help=tr('Saving this choice sets which targets drive rebalancing.')) if settings.enabled else 'capital'
-            save = st.form_submit_button(tr('Save active policy'))
-        if save:
-            try:
-                if basis == 'exposure':
-                    if config is None or load_exposure_targets(directory, config)[0] is None:
-                        raise DataError('Save an exposure target policy first, then activate it.')
-                    if not enabled:
-                        raise DataError('Enable leverage to activate an exposure policy.')
-                save_leverage_settings(directory, replace(settings, enabled=enabled, active_basis=basis), revision)
-            except (DataError, OSError) as exc:
-                st.error(str(exc))
-            else:
-                st.rerun()
+    try:
+        current, revision = load_leverage_settings(directory, future=future)
+        if current != settings:
+            raise DataError('Planning settings changed. Reload the page and try again.')
+        if basis == 'exposure' and (config is None or load_exposure_targets(directory, config)[0] is None):
+            raise DataError('Save an exposure target policy first, then activate it.')
+        save_leverage_settings(directory, replace(settings, enabled=enabled, active_basis=basis), revision)
+    except (DataError, OSError) as exc:
+        st.error(str(exc))
+    else:
+        st.rerun()

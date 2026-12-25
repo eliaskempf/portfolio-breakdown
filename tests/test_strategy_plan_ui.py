@@ -48,6 +48,35 @@ def test_review_targets_and_preview_does_not_post(tmp_path):
     assert rev == load_journal(tmp_path)[1]
 
 
+def test_manual_sizing_preserves_optimizer_settings_without_offering_management(tmp_path):
+    from hashlib import sha256
+    from portfolio_app.derivatives.strategy_policy import Band, Policy, Product, Reserve, save_policy
+    _, journal, _ = grouped(tmp_path, capital=10000)
+    save_journal(tmp_path, journal, None)
+    rev = load_journal(tmp_path)[1]
+    product = Product(journal.investments[0].id, target=1, margin=500, eligible=True, upper=4, preference=3)
+    reserve = Reserve(product.id, (Band('2026-01-03', .2, .25, .3),), (product,))
+    save_policy(tmp_path, Policy((reserve,), priority='target', sizing='advisory'), None)
+    policy_rev = load_policy(tmp_path)[1]
+    app = launch_actual(tmp_path)
+    activate(app, 'Rebalance', 'Targets')
+    by_label(app.get('button_group'), 'Targets to edit').set_value('Futures targets').run()
+    key = 'futures_editor_'+sha256(repr((tmp_path, policy_rev, rev, None, 'Futures targets')).encode()).hexdigest()[:16]
+    app.session_state[key+product.id+'selection'] = product.id
+    by_label(app.selectbox, 'Position sizing').set_value('manual').run()
+    assert by_label(app.number_input, 'Target contracts').value == 1
+    assert by_label(app.number_input, 'Highest quantity').value == 4
+    assert not any(w.label in ('Quantity management', 'Preference rank') for w in [*app.radio, *app.number_input])
+    by_label(app.button, 'Save futures targets').click().run()
+    policy, _ = load_policy(tmp_path)
+    assert policy.sizing == 'manual' and policy.reserves[0].products[0] == product
+    activate(app, 'Rebalance', 'Plan')
+    by_label(app.button, 'Calculate plan').click().run()
+    assert by_label(app.metric, 'Final leverage')
+    assert not any(b.label == 'Review futures allocation' for b in app.button)
+    assert not app.exception
+
+
 def test_dynamic_cash_and_ordinary_purchases_share_one_budget(tmp_path):
     from dataclasses import replace
     from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
@@ -107,9 +136,11 @@ def test_portfolio_leverage_and_funding_are_separate_from_contracts(tmp_path):
     by_label(app.number_input, 'Upper leverage').set_value(1.6).run()
     by_label(app.number_input, 'Preferred leverage').set_value(1.5).run()
     by_label(app.number_input, 'Hard maximum').set_value(1.55).run()
+    by_label(app.selectbox, 'Within the leverage range').set_value(False).run()
     by_label(app.button, 'Save leverage').click().run()
     assert not app.exception
     policy, _ = load_policy(tmp_path)
+    assert not policy.keep_in_range
     assert (policy.multiple, policy.maximum, policy.priority) == (1.5, 1.55, 'release')
     assert policy.reserves[0].products == reserve.products
     assert load_journal(tmp_path)[0] == journal

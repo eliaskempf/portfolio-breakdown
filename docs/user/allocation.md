@@ -131,8 +131,8 @@ Their shares must total 100% within each parent. Flexible categories retain one 
 exposure target. For other categories without subcategories, **Categories with individual
 exposure targets** optionally enables a member split. Exposure targets remain independent
 of capital targets; changing a chart measure does not activate a planning policy.
-If the plan uses exposure targets, open **Change planning policy**, choose
-**Category targets** under **Targets used by plan**, and save. To remove the
+If the plan uses exposure targets, choose **Use category targets**
+under **Rebalance → Targets**. To remove the
 saved exposure policy, open **Configure exposure targets → Clear exposure targets**
 and review the confirmation.
 
