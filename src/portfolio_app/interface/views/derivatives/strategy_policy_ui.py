@@ -265,16 +265,10 @@ def _leverage(targets, policy, key):
                                help=tr('Edit the saved multiple in Exposure mix.') if targets else None)
     upper = c.number_input(tr('Upper leverage'), value=float(upper), min_value=0., key=key+'high',
                            help=tr('The optimizer prefers this range but may go outside it.'))
-    left, right = st.columns(2)
-    with left:
-        keep = _select(tr('Within the leverage range'),
-                       {True: tr('Keep saved quantities'), False: tr('Aim for preferred leverage')},
-                       policy.keep_in_range, key+'keep')
-    maximum = right.number_input(tr('Hard maximum'), min_value=0., value=float(preferred) if policy.ceiling else policy.maximum,
-                                 placeholder=tr('No limit'), key=key+'maximum',
-                                 help=tr('Reject recommendations above this multiple, even when no alternative fits.'))
-    return replace(policy, lower=lower, upper=upper, multiple=preferred, ceiling=False, maximum=maximum,
-                   keep_in_range=keep)
+    maximum = st.number_input(tr('Hard maximum'), min_value=0., value=float(preferred) if policy.ceiling else policy.maximum,
+                              placeholder=tr('No limit'), key=key+'maximum',
+                              help=tr('Reject recommendations above this multiple, even when no alternative fits.'))
+    return replace(policy, lower=lower, upper=upper, multiple=preferred, ceiling=False, maximum=maximum)
 
 
 def _editor(journal, state, allocation, policy, key, section):

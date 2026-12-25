@@ -55,13 +55,16 @@ def test_combined_plan_roundtrip_and_return(futures_page, mode):
     save_policy(root, Policy((reserve,), priority='target', sizing=mode), None)
     select_tab(page, 'Rebalance')
     page.reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
-    if mode == 'advisory':
-        dialog = page.get_by_role('dialog')
-        page.reruns.click(page, dialog.get_by_role('button', name='Keep target', exact=True))
-        dialog.wait_for(state='hidden')
-        assert load_policy(root)[0].reserves[0].products[0].target == 1
-        page.reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
-        playwright.expect(dialog).to_have_count(0)
+    dialog = page.get_by_role('dialog')
+    if mode == 'dynamic':
+        playwright.expect(page.get_by_text('Dynamic preview', exact=True)).to_be_visible()
+        page.reruns.click(page, page.get_by_text('Review futures allocation', exact=True))
+    page.reruns.click(page, dialog.get_by_role('button', name='Keep target', exact=True))
+    dialog.wait_for(state='hidden')
+    assert load_policy(root)[0].reserves[0].products[0].target == 1
+    page.reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
+    playwright.expect(dialog).to_have_count(0)
+    playwright.expect(page.get_by_text('Dynamic preview', exact=True)).to_have_count(0)
     playwright.expect(page.get_by_text('Final leverage', exact=True)).to_be_visible()
     page.reruns.click(page, page.get_by_text('Review futures allocation', exact=True))
     page.reruns.click(page, page.get_by_role('button', name='Save as target', exact=True))

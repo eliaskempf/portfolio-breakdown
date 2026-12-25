@@ -13930,21 +13930,6 @@ msgstr "Beträge auf Cent genau und ohne Minuszeichen eingeben. Die Gebühren be
 msgid "Viewing another set of targets leaves the active plan unchanged."
 msgstr "Die Ansicht anderer Ziele lässt den aktiven Plan unverändert."
 
-msgid "Saved quantities kept within range"
-msgstr "Gespeicherte Stückzahlen innerhalb der Bandbreite beibehalten"
-
-msgid "To favor a closer match, choose Aim for preferred leverage under Portfolio leverage."
-msgstr "Wählen Sie unter Portfoliohebel die Option Zielhebel anstreben, um dem Ziel näher zu kommen."
-
-msgid "Within the leverage range"
-msgstr "Innerhalb der Hebelbandbreite"
-
-msgid "Keep saved quantities"
-msgstr "Gespeicherte Stückzahlen beibehalten"
-
-msgid "Aim for preferred leverage"
-msgstr "Zielhebel anstreben"
-
 msgid "To remove these targets, first switch the plan back to capital targets."
 msgstr "Um diese Ziele zu entfernen, stellen Sie den Plan zuerst wieder auf Kapitalziele um."
 

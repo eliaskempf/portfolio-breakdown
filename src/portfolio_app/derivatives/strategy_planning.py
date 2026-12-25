@@ -197,8 +197,7 @@ class Planner:
         composition = sum(abs(cells[k] - self.weights.get(k, 0) * self.preferred * equity)
                           for k in cells.keys() | self.weights.keys()) if self.weights else overlay_error
         outside = not policy.lower <= multiple <= policy.upper
-        keep = policy.keep_in_range and not outside and quantities == self.saved
-        score = (outside, not keep, abs(multiple - self.preferred),
+        score = (outside, abs(multiple - self.preferred),
                  composition, sum(self.ordinary.deficits(investable, buys.amounts).values()),
                  changes, turnover, preference, tuple(quantities.values()))
         return Plan(quantities, levels, added, released, rejected, buys, budget - sum(buys.amounts.values()),

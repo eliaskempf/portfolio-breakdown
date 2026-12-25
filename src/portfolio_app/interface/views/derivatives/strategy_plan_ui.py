@@ -118,10 +118,6 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
     metrics[1].metric(tr('To assign'), format_money(active.remainder/100, unit))
     metrics[2].metric(tr('Final leverage'), f'{active.multiple:.3f}×',
                       help=tr('Current')+f' {current:.3f}× · '+tr('Preferred leverage')+f' {preferred:.3f}×')
-    if (not editing and proposed and not changed and policy.keep_in_range
-            and policy.lower <= active.multiple <= policy.upper):
-        metrics[2].caption(tr('Saved quantities kept within range') + f' · {policy.lower:.2f}–{policy.upper:.2f}×',
-                           help=tr('To favor a closer match, choose Aim for preferred leverage under Portfolio leverage.'))
     st.subheader(tr('Contribution breakdown'))
     with st.container(horizontal=True, vertical_alignment='center'):
         show_impact = st.button(tr('View impact'), key=key+'impact')

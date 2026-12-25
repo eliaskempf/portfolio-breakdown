@@ -85,7 +85,6 @@ class Policy:
     version: int = 1
     archived: tuple[Reserve, ...] = ()
     maximum: float | None = None
-    keep_in_range: bool = True
 
     def history(self, identity):
         return self.reserve(identity) or next((r for r in self.archived if r.id == identity), None)
@@ -114,7 +113,7 @@ def validate(policy):
             or policy.sizing not in ('manual', 'advisory', 'dynamic')
             or not _positive(policy.lower, policy.multiple, policy.upper)
             or not policy.lower <= policy.multiple <= policy.upper
-            or type(policy.ceiling) is not bool or type(policy.keep_in_range) is not bool
+            or type(policy.ceiling) is not bool
             or policy.maximum is not None and (
                 policy.ceiling or not _positive(policy.maximum) or policy.maximum < policy.multiple)):
         raise DataError('Review the planning mode and leverage range.')
@@ -177,6 +176,8 @@ def load_policy(directory):
     try:
         data = path.read_bytes()
         doc = json.loads(data)
+        # Older policies could opt out of sizing within the leverage range.
+        doc.pop('keep_in_range', None)
         def parse(items):
             return tuple(Reserve(**dict(r, bands=tuple(Band(**b) for b in r['bands']),
                                         products=tuple(Product(**p) for p in r['products']))) for r in items)

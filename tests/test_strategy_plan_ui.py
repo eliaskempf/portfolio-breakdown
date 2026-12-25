@@ -93,7 +93,7 @@ def test_dynamic_cash_and_ordinary_purchases_share_one_budget(tmp_path):
                     read_snapshot(path).holdings, None)
     save_journal(tmp_path, journal, None)
     pid = journal.investments[0].id
-    reserve = Reserve(pid, (Band('2026-01-03', .2, .25, .3),), (Product(pid, 2, 500, 0, True),))
+    reserve = Reserve(pid, (Band('2026-01-03', .2, .25, .3),), (Product(pid, 1, 500, 0, True),))
     save_policy(tmp_path, Policy((reserve,), priority='target', sizing='dynamic'), None)
     app = launch_actual(tmp_path)
     activate(app, 'Rebalance', 'Plan')
@@ -108,6 +108,13 @@ def test_dynamic_cash_and_ordinary_purchases_share_one_budget(tmp_path):
     assert purchase.value == 992
     purchase.set_value(500.).run()
     assert by_label(app.metric, 'To assign').value == '€492.00'
+    by_label(app.button, 'Review futures allocation').click().run()
+    by_label(app.button, 'Keep target').click().run()
+    assert not app.exception
+    assert by_label(app.metric, 'Proposed purchases').value == '€2,000.00'
+    assert by_label(app.metric, 'To assign').value == '€0.00'
+    assert load_policy(tmp_path)[0].reserves[0].products[0].target == 1
+    assert load_journal(tmp_path)[0] == journal
     by_label(app.number_input, 'Contribution (EUR)').set_value(2100.).run()
     assert not any(m.label == 'Final leverage' for m in app.metric)
 
@@ -136,11 +143,10 @@ def test_portfolio_leverage_and_funding_are_separate_from_contracts(tmp_path):
     by_label(app.number_input, 'Upper leverage').set_value(1.6).run()
     by_label(app.number_input, 'Preferred leverage').set_value(1.5).run()
     by_label(app.number_input, 'Hard maximum').set_value(1.55).run()
-    by_label(app.selectbox, 'Within the leverage range').set_value(False).run()
+    assert not any(w.label == 'Within the leverage range' for w in app.selectbox)
     by_label(app.button, 'Save leverage').click().run()
     assert not app.exception
     policy, _ = load_policy(tmp_path)
-    assert not policy.keep_in_range
     assert (policy.multiple, policy.maximum, policy.priority) == (1.5, 1.55, 'release')
     assert policy.reserves[0].products == reserve.products
     assert load_journal(tmp_path)[0] == journal
