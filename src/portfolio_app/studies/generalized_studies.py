@@ -306,6 +306,11 @@ def replay(scenario: ScenarioInput, observations, policy: StudyPolicy | None = N
             result += amount * fx.get(currency, 0.) / fx[native] * (1-haircut)
         return result + sum(a.value * fx[a.currency]/fx[native] * (1-a.haircut) for a in scenario.collateral)
 
+    def cash_gap(required, cost=0.):
+        # One settlement-currency deposit covers both constraints simultaneously.
+        return max(0., required-(eligible(fx)-cost),
+                   -scenario.settlement_credit_limit-(broker[native]-cost))
+
     def charge(amount, kind, observation, currency=native, pool='broker'):
         (bank if pool == 'bank' else broker)[currency] -= amount
         attribution[kind] -= amount * observation.fx[currency]
@@ -317,6 +322,7 @@ def replay(scenario: ScenarioInput, observations, policy: StudyPolicy | None = N
         opening_broker = dict(broker)
         opening_bank = dict(bank)
         events = []
+        shortfall = unfunded = 0.
         if i:
             previous = path[i-1]
             attribution['fx_pnl'] += sum(amount * (fx.get(c, 0.) - previous.fx.get(c, 0.))
@@ -340,11 +346,13 @@ def replay(scenario: ScenarioInput, observations, policy: StudyPolicy | None = N
                 broker[native] += pnl
                 attribution['market_pnl'] += pnl * fx[native]
         else:
-            if eligible(fx)-fee >= count*scenario.initial_margin and broker[native]-fee >= -scenario.settlement_credit_limit:
+            shortfall = cash_gap(count*scenario.initial_margin, fee)
+            if not shortfall:
                 held = True
                 charge(fee, 'fees', observation)
                 events.append('open')
             else:
+                events.append('opening failure')
                 issues.append('Opening reserve cannot meet initial margin and settlement-cash requirements.')
 
         for p, payment in enumerate(scenario.payments):
@@ -356,7 +364,9 @@ def replay(scenario: ScenarioInput, observations, policy: StudyPolicy | None = N
         scale = observation.price/scenario.initial_price if scenario.scale_margin else 1.
         maintenance = count * scenario.maintenance_margin * scale
         # Strictly BELOW maintenance breaches in this model (legacy is unchanged).
-        if held and (eligible(fx) < maintenance or broker[native] < -scenario.settlement_credit_limit):
+        if held:
+            shortfall = cash_gap(maintenance)
+        if held and shortfall:
             charge(fee, 'fees', observation)
             held = False
             events.append('liquidation')
@@ -372,7 +382,8 @@ def replay(scenario: ScenarioInput, observations, policy: StudyPolicy | None = N
                 charge(fee, 'fees', observation)
                 held = False
                 next_scale = observation.roll_entry_price/scenario.initial_price if scenario.scale_margin else 1.
-                if eligible(fx)-fee >= count*scenario.initial_margin*next_scale and broker[native]-fee >= -scenario.settlement_credit_limit:
+                shortfall = cash_gap(count*scenario.initial_margin*next_scale, fee)
+                if not shortfall:
                     charge(fee, 'fees', observation)
                     held = True
                     events.append('roll')
@@ -422,6 +433,7 @@ def replay(scenario: ScenarioInput, observations, policy: StudyPolicy | None = N
                     need -= received_amount
                     events.append('transfer dispatched')
                 if need > 1e-8:
+                    unfunded = need
                     issues.append('Bank reserve cannot fully fund the requested transfer.')
                 if reset and policy.withdraw_excess and not incoming:
                     # Retain enough cash to meet the declared target and margin.
@@ -441,6 +453,7 @@ def replay(scenario: ScenarioInput, observations, policy: StudyPolicy | None = N
                    transit=sum(amount for _, amount, _ in transit)*fx[native],
                    collateral=sum(assets[c]*fx.get(c, 0.) for c in CURRENCIES),
                    eligible_collateral=eligible(fx), settlement_cash=broker[native],
+                   shortfall=shortfall*fx[native], unfunded=unfunded*fx[native],
                    maintenance=maintenance, wealth=wealth(fx), events=', '.join(events),
                    source=observation.source, **attribution)
         for currency in CURRENCIES:
@@ -536,13 +549,16 @@ def compare_policies(scenario, paths, policies: Mapping[str, StudyPolicy | None]
         steps += len(observations)*len(policies)
         if steps > 2_000_000:
             raise DataError('Reduce paths, policies or horizon to at most two million observation-policy steps.')
-        for name, policy in policies.items():
+        for policy_index, (name, policy) in enumerate(policies.items()):
             result = replay(scenario, observations, policy)
             examples.setdefault(name, result)
             events = result.events.events
-            cash, index = benchmark_outcomes(scenario, observations, result.initial_wealth)
+            if policy_index == 0:
+                cash, index = benchmark_outcomes(scenario, observations, result.initial_wealth)
             rows.append(dict(policy=name, path=path_index, ending_wealth=result.ending_wealth,
                              gain=result.ending_wealth-result.initial_wealth,
+                             opening_failed='opening failure' in events.iloc[0],
+                             shortfall=result.events.shortfall.max(), unfunded=result.events.unfunded.max(),
                              liquidated=events.str.contains('liquidation').any(),
                              roll_failed=events.str.contains('roll failure').any(),
                              infeasible=bool(result.issues), reconciliation_error=result.reconciliation_error,
@@ -554,6 +570,8 @@ def compare_policies(scenario, paths, policies: Mapping[str, StudyPolicy | None]
     summary = runs.groupby('policy', sort=False).agg(paths=('path', 'size'),
         median_wealth=('ending_wealth', 'median'), p05=('ending_wealth', lambda s: s.quantile(.05)),
         p95=('ending_wealth', lambda s: s.quantile(.95)), liquidation_fraction=('liquidated', 'mean'),
+        opening_failure_fraction=('opening_failed', 'mean'), worst_shortfall=('shortfall', 'max'),
+        worst_unfunded=('unfunded', 'max'),
         roll_failure_fraction=('roll_failed', 'mean'), issue_fraction=('infeasible', 'mean')).reset_index()
     return summary, runs, examples
 

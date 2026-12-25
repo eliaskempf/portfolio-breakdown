@@ -215,3 +215,67 @@ def test_bank_benchmark_import_preserves_other_rates_and_uses_study_dates():
     assert _benchmark_period(history)[1].isoformat() == '2026-01-03'
     history.update(mode='Funding policy cohorts', start='2026-01-20')
     assert _benchmark_period(history)[1].isoformat() == '2026-01-22'
+
+
+def test_validation_lists_missing_and_conflicting_inputs_together():
+    script = ('from portfolio_app.interface.views.studies.generalized_studies_ui import render_generalized_studies\n'
+              'render_generalized_studies()')
+    app = AppTest.from_string(script).run()
+    assert not app.exception
+    assert next(b for b in app.button if b.label == 'Run study').disabled
+    assert len(app.warning) == 1
+    for problem in ['product identifier', 'opening price', 'maintenance margin', 'broker cash']:
+        assert problem in app.warning[0].value
+    next(s for s in app.selectbox if s.label == 'Study mode').select('Historical proxy reconstruction').run()
+    for problem in ['historical price source', 'underlying index', 'return conventions', 'two observations']:
+        assert problem in app.warning[0].value
+
+
+def test_example_runs_in_german_with_distinct_matched_policies(tmp_path):
+    from portfolio_app.localization import save_choice
+    save_choice('language', 'de')
+    save_choice('region', 'de-DE')
+    script = ('from portfolio_app.interface.views.studies.generalized_studies_ui import render_generalized_studies\n'
+              'render_generalized_studies(example=True)')
+    app = AppTest.from_string(script).run(timeout=20)
+    assert not app.exception and not app.warning
+    next(b for b in app.button if b.key.endswith('_run')).click().run(timeout=20)
+    assert not app.exception and not app.error
+    result = next(grid.value for grid in app.dataframe if 'Liquidation' in grid.value)
+    assert result['Finanzierungsregel'].tolist() == ['Keine Überweisungen', 'Vom Bankkonto nachschießen']
+    assert result.Liquidation.nunique() == 2
+    assert len(app.get('plotly_chart')) == 1
+    next(b for b in app.button if b.label == 'Beispiel zurücksetzen').click().run()
+    assert not app.exception and not app.get('plotly_chart')
+
+
+def test_unknown_foreign_fx_is_only_required_for_active_currencies():
+    from portfolio_app.interface.views.studies.study_validation import study_issues
+    data = config()
+    data['rate_schedule'] = []
+    data['pools'][1]['fx'] = None
+    contract = ScenarioContract('SYNTHETIC', 'EUR', 10., data['expiry'])
+    assert not study_issues(data, contract, 'EUR')
+    _, paths, _ = prepare_study(data, contract, 'EUR')
+    assert 'USD' not in next(paths)[0].fx
+    data['pools'][1]['bank'] = 1.
+    assert any('positive FX' in issue for issue in study_issues(data, contract, 'EUR'))
+
+
+def test_historical_fx_and_roll_issues_follow_active_inputs():
+    from portfolio_app.interface.views.studies.study_validation import study_issues
+    data = config('Historical settlements')
+    contract = ScenarioContract('SYNTHETIC', 'EUR', 10., data['expiry'])
+    for row in data['history']:
+        row['USD'] = row['GBP'] = None
+    assert not study_issues(data, contract, 'EUR')
+    _, paths, _ = prepare_study(data, contract, 'EUR')
+    assert dict(paths[0][0].fx) == {'EUR': 1.}
+    data['pools'][1]['broker'] = 1.
+    assert any('dated FX' in issue for issue in study_issues(data, contract, 'EUR'))
+    data['pools'][1]['broker'] = 0.
+    data['history'][0].update(next_expiry='2026-09-10', roll_entry=101.)
+    data['payments'][0].update(date='2026-01-04', amount=3.)
+    errors = study_issues(data, contract, 'EUR')
+    assert any('roll observations' in e for e in errors)
+    assert any('scheduled payment' in e for e in errors)

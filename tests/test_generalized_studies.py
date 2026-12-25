@@ -247,3 +247,98 @@ def test_study_settings_reject_overflow_in_nested_scenario_inputs(tmp_path):
     with pytest.raises(DataError, match='Non-finite'):
         load_study_settings(tmp_path)
     assert path.read_bytes() == content
+
+
+def test_shortfalls_use_pre_receipt_check_and_shared_benchmarks(monkeypatch):
+    from portfolio_app.studies import generalized_studies as engine
+    called = []
+    benchmark = engine.benchmark_outcomes
+
+    def counted(*args):
+        called.append(True)
+        return benchmark(*args)
+
+    monkeypatch.setattr(engine, 'benchmark_outcomes', counted)
+    s = scenario(bank=(CashPool('EUR', 500.),), broker=(CashPool('EUR', 200.),))
+    observations = path((100., 94., 94.))
+    policies = {'baseline': None, 'top up': StudyPolicy(500., 300., sources=('EUR',), delay=1)}
+    summary, runs, examples = compare_policies(s, iter([observations]), policies)
+    assert len(called) == 1
+    assert summary.liquidation_fraction.tolist() == [1., 1.]
+    assert summary.worst_shortfall.tolist() == [20., 20.]
+    assert summary.opening_failure_fraction.tolist() == [0., 0.]
+    assert examples['top up'].events.iloc[1].eligible_collateral == 380.
+    assert examples['top up'].events.price.equals(examples['baseline'].events.price)
+    assert runs.cash_benchmark.nunique() == 1
+
+
+def test_shortfall_uses_larger_cash_constraint_in_reporting_currency():
+    s = scenario(contract=ScenarioContract('USDTEST', 'USD', 10., '2027-06-18'),
+                 broker=(CashPool('USD', 200.),), settlement_credit_limit=0.)
+    summary, _, _ = compare_policies(s, [path((100., 85.))], {'baseline': None})
+    # Eligible -100 vs 100 maintenance and -100 cash vs a zero credit line.
+    # A single 200 USD deposit covers both at the observation FX of 0.8.
+    assert summary.iloc[0].worst_shortfall == pytest.approx(160.)
+    assert summary.iloc[0].liquidation_fraction == 1.
+
+
+def test_rejected_opening_is_not_a_successful_low_risk_run():
+    s = scenario(broker=(CashPool('EUR', 100.),), fee_per_side=2.)
+    summary, _, _ = compare_policies(s, [path()], {'top up': StudyPolicy(500., 300.)})
+    assert summary.iloc[0].liquidation_fraction == 0.
+    assert summary.iloc[0].opening_failure_fraction == 1.
+    assert summary.iloc[0].worst_shortfall == 104.
+    assert summary.iloc[0].worst_unfunded == 400.
+
+
+def test_study_start_limits_cash_and_margin_to_their_owners(tmp_path):
+    from portfolio_app.ledger.account_journal import MarginRequirement, replay as balances
+    from portfolio_app.ledger.futures_strategy import combine_investments
+    from portfolio_app.studies.study_start import study_groups, study_start
+    from test_futures_strategies import FIRST, POOL, pair
+
+    raw, journal = pair(tmp_path)
+    journal = replace(journal, margin_requirements=(
+        MarginRequirement('pool', 'a', 'EUR', 3000, 2500, '2026-01-03'),
+        MarginRequirement('position', 'a', 'EUR', 1000, 800, '2026-01-03', position_id='p')))
+    state = balances(journal)
+    groups = study_groups(journal, state)
+    first = study_start(journal, state, raw, FIRST, groups[FIRST][1])
+    record, = first.positions
+    assert record['broker'] == first.cash == 10992.
+    assert (record['initial_margin'], record['maintenance_margin']) == (500., 400.)
+    journal = combine_investments(journal, POOL)
+    state = balances(journal)
+    pool = study_start(journal, state, raw, POOL.id, study_groups(journal, state)[POOL.id][1])
+    assert pool.cash == 15892.
+    assert all('broker' not in p for p in pool.positions)
+    assert 'initial_margin' not in pool.positions[1]
+    assert [p['quantity'] for p in pool.positions] == [2, -1]
+    assert [p['last_price'] for p in pool.positions] == [1050., 810.]
+
+
+def test_study_start_uses_signed_estimate_or_planning_input_without_guessing_mark(tmp_path):
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve
+    from portfolio_app.ledger.account_journal import replay as balances
+    from portfolio_app.studies.study_start import study_groups, study_start
+    from test_futures_strategies import pair
+
+    raw, journal = pair(tmp_path)
+    state = balances(journal)
+    holdings = study_groups(journal, state)['second'][1]
+    reserve = Reserve('second', (Band('2026-01-02', .2, .3),), (Product('second', margin=800),))
+    def lookup(spec, quantity):
+        assert quantity == -1
+        return SimpleNamespace(initial=950., maintenance=825.)
+    book = SimpleNamespace(lookup=lookup, observed=datetime.now(timezone.utc))
+    estimated = study_start(journal, state, raw, 'second', holdings, reserve, book)
+    assert estimated.positions[0]['initial_margin'] == 950.
+    assert estimated.positions[0]['maintenance_margin'] == 825.
+    raw.loc[raw.position_id == 'q', 'mark_price'] = float('nan')
+    missing = study_start(journal, state, raw, 'second', holdings, reserve)
+    assert missing.cash is None and missing.issue
+    assert missing.positions[0]['last_price'] is None
+    assert missing.positions[0]['initial_margin'] == 800
+    assert 'maintenance_margin' not in missing.positions[0]

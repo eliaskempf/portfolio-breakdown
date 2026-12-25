@@ -13926,3 +13926,513 @@ msgstr "0 oder mindestens {count}"
 
 msgid "Use nonnegative amounts in cents. Closing fees cannot exceed total roll fees."
 msgstr "Beträge auf Cent genau und ohne Minuszeichen eingeben. Die Gebühren beim Schließen dürfen die gesamten Rollgebühren nicht übersteigen."
+
+msgid "Try example"
+msgstr "Beispiel ausprobieren"
+
+msgid "Synthetic example"
+msgstr "Fiktives Beispiel"
+
+msgid "Synthetic example · Invented prices, cash and margins"
+msgstr "Fiktives Beispiel · Erfundenes Kursniveau, Guthaben und Margins"
+
+msgid "Cash at current marks · {cash}"
+msgstr "Guthaben zu aktuellen Kursen · {cash}"
+
+msgid "Minimum {minimum:.1%} · Target {target:.1%}"
+msgstr "Minimum {minimum:.1%} · Ziel {target:.1%}"
+
+msgid "Single contract only. Enter its broker cash separately. Other contracts and shared cash are excluded."
+msgstr "Nur ein Kontrakt. Geben Sie dessen Brokerguthaben separat ein. Andere Kontrakte und gemeinsames Guthaben bleiben außen vor."
+
+msgid "FX and annual interest rates"
+msgstr "Wechselkurse und Jahreszinsen"
+
+msgid "Dedicated noncash collateral; exclude amounts already in cash above"
+msgstr "Separate Sachsicherheiten ohne bereits erfasstes Guthaben"
+
+msgid "Foreign cash haircut (%)"
+msgstr "Abschlag auf Fremdwährungsguthaben (%)"
+
+msgid "Allowed settlement-currency debit"
+msgstr "Zulässiger Sollsaldo in Abrechnungswährung"
+
+msgid "Scale margin with contract price"
+msgstr "Margin an den Kontraktkurs anpassen"
+
+msgid "Fee per contract per side, contract currency"
+msgstr "Gebühr je Kontrakt und Seite in Kontraktwährung"
+
+msgid "Slippage per side in points"
+msgstr "Slippage je Seite in Punkten"
+
+msgid "Optional manually scheduled payments; no tax calculations"
+msgstr "Optionale manuelle Zahlungen ohne Steuerberechnung"
+
+msgid "Optional dated annual rate overrides; known only from their effective date"
+msgstr "Optionale Jahreszinssätze ab Gültigkeitsdatum"
+
+msgid "No transfers"
+msgstr "Keine Überweisungen"
+
+msgid "Reset example"
+msgstr "Beispiel zurücksetzen"
+
+msgid "Signed scenario contracts"
+msgstr "Kontrakte mit Vorzeichen"
+
+msgid "Opening price in points"
+msgstr "Anfangskurs in Punkten"
+
+msgid "Monte Carlo paths"
+msgstr "Monte-Carlo-Pfade"
+
+msgid "Annual underlying growth assumption (%)"
+msgstr "Annahme zum jährlichen Wachstum des Basiswerts (%)"
+
+msgid "Annual underlying volatility (%)"
+msgstr "Jährliche Volatilität des Basiswerts (%)"
+
+msgid "Effective carry after dividend/return-convention adjustment (%)"
+msgstr "Effektiver Carry nach Dividenden- und Renditeanpassung (%)"
+
+msgid "Carry day count"
+msgstr "Zinstage für Carry"
+
+msgid "Roll calendar (required)"
+msgstr "Rollkalender (erforderlich)"
+
+msgid "Roll calendar"
+msgstr "Rollkalender"
+
+msgid "Underlying index identity for this scenario"
+msgstr "Zugrunde liegender Index für dieses Szenario"
+
+msgid "Optional free proxy ticker"
+msgstr "Optionaler Ticker für kostenlose Vergleichsdaten"
+
+msgid "Proxy history years"
+msgstr "Zeitraum der Vergleichsdaten in Jahren"
+
+msgid "Historical series currency"
+msgstr "Währung der historischen Zeitreihe"
+
+msgid "Cohort observations"
+msgstr "Beobachtungen je Kohorte"
+
+msgid "Cohort start step"
+msgstr "Abstand der Kohortenstarts"
+
+msgid "Restrict cohorts using prior 20-return volatility"
+msgstr "Kohorten nach der Volatilität der letzten 20 Renditen filtern"
+
+msgid "Same paths and reserves · Liquidation risk, cash shortfall, ending wealth and a sample path"
+msgstr "Gleiche Pfade und Reserven · Liquidationsrisiko, Fehlbetrag, Endvermögen und Beispielpfad"
+
+msgid "Top up from bank"
+msgstr "Vom Bankkonto nachschießen"
+
+msgid "Product identifier"
+msgstr "Produktkennung"
+
+msgid "Contract currency"
+msgstr "Kontraktwährung"
+
+msgid "Point multiplier"
+msgstr "Punktwert"
+
+msgid "Minimum tick"
+msgstr "Kleinste Kursänderung"
+
+msgid "Contract last trading date"
+msgstr "Letzter Handelstag des Kontrakts"
+
+msgid "Underlying return convention"
+msgstr "Renditekonvention des Basiswerts"
+
+msgid "Broker cash"
+msgstr "Brokerguthaben"
+
+msgid "Bank reserve"
+msgstr "Bankreserve"
+
+msgid "Scenario start date"
+msgstr "Beginn des Szenarios"
+
+msgid "Scenario end date"
+msgstr "Ende des Szenarios"
+
+msgid "{quantity:+d} contracts at {mark}"
+msgstr "{quantity:+d} Kontrakte zu {mark}"
+
+msgid "Historical series return convention"
+msgstr "Renditekonvention der historischen Zeitreihe"
+
+msgid "Prior volatility limit (%)"
+msgstr "Grenzwert für vorherige Volatilität (%)"
+
+msgid "Overlapping cohorts are dependent observations."
+msgstr "Überlappende Kohorten sind voneinander abhängig."
+
+msgid "No bank reserve for top-ups. Enter bank cash to fund transfers."
+msgstr "Keine Bankreserve für Nachschüsse. Geben Sie für Überweisungen ein Bankguthaben ein."
+
+msgid "Scenario assumptions"
+msgstr "Szenarioannahmen"
+
+msgid "Default"
+msgstr "Standard"
+
+msgid "Position margin"
+msgstr "Positionsmargin"
+
+msgid "Planned initial margin"
+msgstr "Geplante Initial Margin"
+
+msgid "Recorded inputs and estimates"
+msgstr "Erfasste Werte und Schätzungen"
+
+msgid "Reset"
+msgstr "Zurücksetzen"
+
+msgid "Mode"
+msgstr "Modus"
+
+msgid "FX"
+msgstr "Wechselkurs"
+
+msgid "Review before running"
+msgstr "Vor dem Start prüfen"
+
+msgid "{paths} matched paths · Starting wealth {opening} · Close-to-close · {unit}"
+msgstr "{paths} identische Pfade · Anfangsvermögen {opening} · Schlusskurse · {unit}"
+
+msgid "{value:.1%}"
+msgstr "{value:.1%}"
+
+msgid "Sample path · First path by policy"
+msgstr "Beispielpfad · Erster Pfad je Finanzierungsregel"
+
+msgid "Liquidation is the share of paths with a forced close. Worst shortfall is the largest cash deposit needed at an opening, maintenance or roll check, before any later transfer."
+msgstr "Die Liquidationsquote ist der Anteil der Pfade mit Zwangsschließung. Der größte Fehlbetrag ist der höchste nötige Zuschuss bei Eröffnung, Prüfung der Maintenance Margin oder Rollen vor späteren Überweisungen."
+
+msgid "Opening failed on some paths. Check broker cash, initial margin and entry costs."
+msgstr "Auf einigen Pfaden scheiterte die Eröffnung. Prüfen Sie Brokerguthaben, Initial Margin und Einstiegskosten."
+
+msgid "Some transfers exceed bank reserves. See policy components."
+msgstr "Einige Überweisungen übersteigen die Bankreserve. Details unter den Bestandteilen der Finanzierungsregel."
+
+msgid "Median amounts · Cash and long index start with the same capital and exclude futures costs and taxes. Settlement paths have no index benchmark."
+msgstr "Medianbeträge · Guthaben und Long-Index starten mit gleichem Kapital ohne Futures-Kosten und Steuern. Bei Abrechnungskursen fehlt der Indexvergleich."
+
+msgid "Cash benchmark"
+msgstr "Guthabenvergleich"
+
+msgid "Index benchmark"
+msgstr "Indexvergleich"
+
+msgid "Market P&L"
+msgstr "Marktergebnis"
+
+msgid "FX P&L"
+msgstr "Währungsergebnis"
+
+msgid "Bank interest"
+msgstr "Bankzinsen"
+
+msgid "Broker interest"
+msgstr "Brokerzinsen"
+
+msgid "Transfer costs"
+msgstr "Überweisungskosten"
+
+msgid "Bank"
+msgstr "Bank"
+
+msgid "Broker"
+msgstr "Broker"
+
+msgid "In transit"
+msgstr "Unterwegs"
+
+msgid "Funding policy comparison"
+msgstr "Vergleich der Finanzierungsregeln"
+
+msgid "Funding policy"
+msgstr "Finanzierungsregel"
+
+msgid "Liquidation"
+msgstr "Liquidation"
+
+msgid "Opening failed"
+msgstr "Eröffnung gescheitert"
+
+msgid "Worst shortfall"
+msgstr "Größter Fehlbetrag"
+
+msgid "Median ending wealth"
+msgstr "Median des Endvermögens"
+
+msgid "Ending wealth · 5th–95th"
+msgstr "Endvermögen · 5.–95. Perzentil"
+
+msgid "Roll failed"
+msgstr "Rollen gescheitert"
+
+msgid "Largest unfunded transfer"
+msgstr "Größter ungedeckter Überweisungsbetrag"
+
+msgid "Paths with issues"
+msgstr "Pfade mit Problemen"
+
+msgid "Enter a product identifier in Contract and scenario."
+msgstr "Geben Sie unter Kontrakt und Szenario eine Produktkennung ein."
+
+msgid "Enter the last trading date as YYYY-MM-DD."
+msgstr "Geben Sie den letzten Handelstag im Format JJJJ-MM-TT ein."
+
+msgid "Use a nonzero whole signed contract quantity, at most 10,000."
+msgstr "Verwenden Sie eine ganze Anzahl mit Vorzeichen zwischen −10.000 und 10.000 außer null."
+
+msgid "Enter a positive opening price."
+msgstr "Geben Sie einen positiven Anfangskurs ein."
+
+msgid "Enter initial and maintenance margin per contract. Use zero only as an explicit assumption."
+msgstr "Geben Sie Initial und Maintenance Margin je Kontrakt ein. Verwenden Sie null nur als ausdrückliche Annahme."
+
+msgid "Choose 1–12 policies."
+msgstr "Wählen Sie 1–12 Finanzierungsregeln."
+
+msgid "Rolling Monte Carlo needs an explicit roll calendar."
+msgstr "Eine rollierende Monte-Carlo-Simulation erfordert einen Rollkalender."
+
+msgid "Maintenance margin cannot exceed initial margin."
+msgstr "Die Maintenance Margin darf die Initial Margin nicht übersteigen."
+
+msgid "Enter broker cash and bank reserves. Use zero for an empty reserve."
+msgstr "Geben Sie Brokerguthaben und Bankreserven ein. Verwenden Sie für leere Reserven null."
+
+msgid "In Cash, collateral and currency, enter positive FX and 1 for the reporting currency."
+msgstr "Geben Sie unter Guthaben, Sicherheiten und Währung positive Wechselkurse und 1 für die Berichtswährung ein."
+
+msgid "Complete all interest rates in Cash, collateral and currency."
+msgstr "Vervollständigen Sie die Zinssätze unter Guthaben, Sicherheiten und Währung."
+
+msgid "Policy names must be nonempty and unique."
+msgstr "Benennen Sie jede Finanzierungsregel eindeutig."
+
+msgid "Enter scenario dates as YYYY-MM-DD."
+msgstr "Geben Sie die Szenariodaten im Format JJJJ-MM-TT ein."
+
+msgid "Identify the historical price source."
+msgstr "Geben Sie die Quelle der historischen Kurse an."
+
+msgid "Historical prices must be in contract currency."
+msgstr "Historische Kurse müssen in Kontraktwährung vorliegen."
+
+msgid "Enter at least two observations and enough rows for a full window."
+msgstr "Geben Sie mindestens zwei Beobachtungen und genügend Zeilen für ein vollständiges Zeitfenster ein."
+
+msgid "Use increasing historical dates through today (YYYY-MM-DD)."
+msgstr "Verwenden Sie aufsteigende historische Daten bis heute (JJJJ-MM-TT)."
+
+msgid "Enter positive prices and dated FX with 1 for the reporting currency."
+msgstr "Geben Sie positive Kurse und datierte Wechselkurse mit 1 für die Berichtswährung ein."
+
+msgid "Complete each enabled funding policy or remove its row."
+msgstr "Vervollständigen Sie jede aktive Finanzierungsregel oder entfernen Sie die Zeile."
+
+msgid "Check noncash collateral currency, value and haircut (0 to 1)."
+msgstr "Prüfen Sie Währung, Wert und Abschlag (0 bis 1) der Sachsicherheiten."
+
+msgid "Check dated rates and use one row per currency and date."
+msgstr "Prüfen Sie datierte Zinssätze und verwenden Sie eine Zeile je Währung und Datum."
+
+msgid "Choose an end date after the start date."
+msgstr "Wählen Sie ein Enddatum nach dem Startdatum."
+
+msgid "Enter roll dates and later expiries as YYYY-MM-DD."
+msgstr "Geben Sie Rolltermine und spätere Fälligkeiten im Format JJJJ-MM-TT ein."
+
+msgid "Match the opening price to the first settlement."
+msgstr "Passen Sie den Anfangskurs an den ersten Abrechnungskurs an."
+
+msgid "Identify the matching underlying index in the historical inputs."
+msgstr "Geben Sie in den historischen Daten den passenden Basisindex an."
+
+msgid "Choose matching, known return conventions for contract and history."
+msgstr "Wählen Sie übereinstimmende, bekannte Renditekonventionen für Kontrakt und historische Daten."
+
+msgid "Check payment dates, amounts, currencies, kinds and pools."
+msgstr "Prüfen Sie Zahlungstermine, Beträge, Währungen, Arten und Konten."
+
+msgid "Start before expiry and end by expiry or use a rolling study."
+msgstr "Beginnen Sie vor Fälligkeit und enden Sie spätestens zur Fälligkeit oder wählen Sie eine rollierende Studie."
+
+msgid "Forward Monte Carlo"
+msgstr "Monte-Carlo-Projektion"
+
+msgid "Rolling Monte Carlo"
+msgstr "Rollierende Monte-Carlo-Simulation"
+
+msgid "Historical settlements"
+msgstr "Historische Abrechnungskurse"
+
+msgid "Historical proxy reconstruction"
+msgstr "Rekonstruktion mit historischen Vergleichsdaten"
+
+msgid "Funding policy cohorts"
+msgstr "Kohorten für Finanzierungsregeln"
+
+msgid "Monte Carlo assumptions"
+msgstr "Monte-Carlo-Annahmen"
+
+msgid "Monte Carlo assumptions and rolls"
+msgstr "Monte-Carlo-Annahmen und Rolltermine"
+
+msgid "Observed settlements"
+msgstr "Beobachtete Abrechnungskurse"
+
+msgid "Historical proxy"
+msgstr "Historische Vergleichsdaten"
+
+msgid "Funding cohort inputs"
+msgstr "Eingaben für Finanzierungskohorten"
+
+msgid "Settlement price source"
+msgstr "Quelle der Abrechnungskurse"
+
+msgid "Historical proxy source"
+msgstr "Quelle der historischen Vergleichsdaten"
+
+msgid "Observed settlements and dated FX. For a roll, enter the new contract price and expiry."
+msgstr "Beobachtete Abrechnungskurse und datierte Wechselkurse. Geben Sie beim Rollen den neuen Kontraktkurs und die Fälligkeit ein."
+
+msgid "Proxy index levels and dated FX"
+msgstr "Indexstände der Vergleichsreihe und datierte Wechselkurse"
+
+msgid "Enter a roll on an observation date if the path continues past the current contract expiry."
+msgstr "Geben Sie einen Rolltermin an einem Beobachtungstag ein, wenn der Pfad über die Fälligkeit des Kontrakts hinausgeht."
+
+msgid "Enter a roll on an observation date if the path continues past the current contract expiry. Use the translated scenario dates for cohort rolls."
+msgstr "Geben Sie einen Rolltermin an einem Beobachtungstag ein, wenn der Pfad über die Fälligkeit des Kontrakts hinausgeht. Verwenden Sie für Kohorten die verschobenen Szenariodaten."
+
+msgid "price"
+msgstr "Kurs"
+
+msgid "gross"
+msgstr "brutto"
+
+msgid "net"
+msgstr "netto"
+
+msgid "Bank credit"
+msgstr "Guthabenzins Bank"
+
+msgid "Broker credit"
+msgstr "Guthabenzins Broker"
+
+msgid "Broker debit"
+msgstr "Sollzins Broker"
+
+msgid "Trigger"
+msgstr "Auslöser"
+
+msgid "Delay"
+msgstr "Verzögerung"
+
+msgid "Conversion cost"
+msgstr "Umrechnungskosten"
+
+msgid "Transfer fee"
+msgstr "Überweisungsgebühr"
+
+msgid "Reenter"
+msgstr "Wiedereinstieg"
+
+msgid "Withdraw excess"
+msgstr "Überschuss abziehen"
+
+msgid "Enabled"
+msgstr "Aktiv"
+
+msgid "Pool"
+msgstr "Konto"
+
+msgid "Haircut"
+msgstr "Abschlag"
+
+msgid "Next expiry"
+msgstr "Nächste Fälligkeit"
+
+msgid "Roll entry"
+msgstr "Einstiegskurs beim Rollen"
+
+msgid "Opening reserve cannot meet initial margin and settlement-cash requirements."
+msgstr "Die Anfangsreserve reicht für Initial Margin und Abrechnungsguthaben nicht aus."
+
+msgid "Bank reserve cannot fully fund the requested transfer."
+msgstr "Die Bankreserve reicht für die gewünschte Überweisung nicht aus."
+
+msgid "A scheduled bank payment exceeds the bank reserve; the deficit remains visible."
+msgstr "Eine geplante Bankzahlung übersteigt die Bankreserve. Der Fehlbetrag bleibt sichtbar."
+
+msgid "Conversion cost must be below 100%; trigger cannot exceed target."
+msgstr "Umrechnungskosten müssen unter 100 % liegen. Der Auslöser darf den Zielbetrag nicht übersteigen."
+
+msgid "Transfer delay must be 1–21 observations."
+msgstr "Die Überweisungsdauer muss 1–21 Beobachtungen betragen."
+
+msgid "Use unique, ordered source currencies."
+msgstr "Geben Sie die Quellwährungen in eindeutiger Reihenfolge ohne Wiederholungen an."
+
+msgid "Studies support EUR, USD and GBP."
+msgstr "Studien unterstützen EUR, USD und GBP."
+
+msgid "Transfer delay must be a whole number."
+msgstr "Die Überweisungsdauer muss ganzzahlig sein."
+
+msgid "The path passes contract expiry without an explicit roll."
+msgstr "Der Pfad überschreitet die Fälligkeit ohne Rolltermin."
+
+msgid "Every roll must match one unique observation date."
+msgstr "Jeder Rolltermin muss genau einem Beobachtungstag entsprechen."
+
+msgid "Every scheduled payment needs an observation on its exact date."
+msgstr "Für jede geplante Zahlung ist eine Beobachtung am genauen Zahlungstag erforderlich."
+
+msgid "Rolls must occur inside the path and advance expiry."
+msgstr "Rolltermine müssen innerhalb des Pfads liegen und die Fälligkeit nach hinten verschieben."
+
+msgid "No complete cohorts meet the history and prior-volatility requirements."
+msgstr "Keine vollständige Kohorte erfüllt die Anforderungen an Historie und vorherige Volatilität."
+
+msgid "Effective carry must be at least −99%."
+msgstr "Der effektive Carry muss mindestens −99 % betragen."
+
+msgid "Enter both the roll entry price and next expiry."
+msgstr "Geben Sie beim Rollen den Einstiegskurs und die nächste Fälligkeit an."
+
+msgid "Transfers off keeps a no-transfer baseline. Delay is in observations."
+msgstr "Deaktivieren Sie Überweisungen für einen Vergleich ohne Nachschüsse. Die Verzögerung zählt Beobachtungen."
+
+msgid "Execution costs and manual payments"
+msgstr "Ausführungskosten und manuelle Zahlungen"
+
+msgid "{count} paths · Growth {growth:g}% · Volatility {vol:g}% · {policies}"
+msgstr "{count} Pfade · Wachstum {growth:g} % · Volatilität {vol:g} % · {policies}"
+
+msgid "Saved scenario inputs · Compare with the recorded values below."
+msgstr "Gespeicherte Szenarioeingaben · Vergleichen Sie die erfassten Werte unten."
+
+msgid "Transfers"
+msgstr "Überweisungen"
+
+msgid "Enter dated FX for the contract, reporting currency and every currency used by cash, collateral or payments."
+msgstr "Geben Sie datierte Wechselkurse für die Kontrakt- und Berichtswährung sowie alle Währungen der Guthaben, Sicherheiten und Zahlungen ein."
+
+msgid "Direction changed. Review margins for the opposite side."
+msgstr "Richtung geändert. Prüfen Sie die Margins für die Gegenseite."
+
+msgid "Use distinct roll observations inside the path and advance expiry each time."
+msgstr "Verwenden Sie unterschiedliche Beobachtungstage innerhalb des Pfads und wechseln Sie jeweils in eine spätere Fälligkeit."

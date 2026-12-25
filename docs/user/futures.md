@@ -655,13 +655,45 @@ offsets, collateral haircuts and forced liquidation are outside this calculation
 
 For a simulated path, historical replay or comparison of funding policies, choose
 **Advanced studies**. This opens directly if there is no open investment.
-Select a recorded position or a manual scenario contract. This copies inputs into a hypothetical experiment. Enter scenario bank
-and broker cash by EUR/USD/GBP, opening FX, optional dedicated noncash collateral,
-margin, credit/debit interest, execution costs and manually scheduled payments.
-Do not include the same scenario asset in both cash and noncash collateral.
-Running a study never changes actual holdings or account transactions.
+Select **Try example** for an editable synthetic comparison. Choose **Run study**
+to compare no transfers with a delayed bank top-up on the same simulated paths.
+Change **Bank reserve** or expand **Funding policies** to try another trigger,
+target or delay. Resetting the example restores the invented inputs.
 
-Choose a position and **Study mode**, then **Run study**. The mode determines
+For your own scenario, select a strategy or investment and check **Study position**.
+The study models **one contract maturity** at a time. With one open maturity,
+broker cash starts at the strategy's attributed cash after settling open P&L at
+the displayed mark and deducting pending debits. With several open maturities,
+the table shows all holdings and the strategy cash is for reference only. Enter
+the amount you want to test for the selected contract. Other positions, account
+margin offsets and account-wide pledges are excluded.
+
+The recorded quantity, mark and available margin inputs appear alongside the
+editable scenario. Position margin totals are divided by the absolute number
+of contracts. Otherwise a matching overnight estimate for the held direction
+can supply both margins, or the plan can supply initial margin alone. Check
+the date and direction before using those values. Fill in missing assumptions
+and review any saved overrides. Use **Manual contract** for a separate experiment.
+
+Bank reserves start at zero. The suggested top-up uses the saved minimum and
+target percentages of the selected holding's gross notional when available.
+Otherwise it restores starting broker cash when the balance falls below 90%
+of that amount. These are editable scenario rules. Clearing the Transfers checkbox
+keeps the row as a comparison without transfers. **Cash, collateral and currency**
+contains other currencies, FX, haircuts, noncash collateral and interest rates.
+Keep each asset in just one place. Running a study never changes holdings or
+account transactions.
+
+**Liquidation** shows the share of paths with a forced close. **Opening failed**
+shows the share of paths where entry requirements prevented opening. **Worst shortfall**
+is the largest single cash deposit needed to satisfy both margin and settlement
+cash at an opening, maintenance or roll check, converted at that observation's FX.
+The largest unfunded transfer is separate under **Policy components**.
+Ending wealth includes bank cash, broker cash, transfers in transit and dedicated
+noncash collateral. Switch policies under **Sample path** to inspect the same
+first path and open **Path accounting details** for the individual checks.
+
+Choose **Study mode**, then **Run study**. The mode determines
 which dates, assumptions and historical inputs are shown. Monte Carlo studies
 use growth, volatility and a path count. Rolling Monte Carlo also needs a roll
 calendar. **Historical settlements** uses observed contract prices and recorded
