@@ -41,7 +41,7 @@ A calculated exposure plan stays visible across reruns while its prices, policy 
 | Proportional | Share the available cash by positive monetary gaps from the first cent. |
 | Releases only | Allow eligible excess to fund purchases without adding cash to strategies. |
 
-**Require minimum** and **Require target** reject a partial share below that threshold. A warning below the breakdown names the strategy and the amount still needed to meet its minimum or initial margin. When both are covered, **Collateral skipped** shows the funding rule and amounts on demand. A lower **Funding order** takes priority when competing thresholds cannot both be met. Equal ranks use the selection order. The initial margin can raise the required reserve above the policy target. Trade rules, eligible positions and purchase limits still apply. Use **Edit purchases** to change amounts with the contract quantities fixed.
+**Require minimum** and **Require target** reject a partial share below that threshold. Notes below the breakdown explain skipped top-ups and missing category priorities. Their help icons show where you can change the relevant settings. A separate warning identifies any uncovered initial margin. A lower **Funding order** takes priority when competing thresholds cannot both be met. Equal ranks use the selection order. The initial margin can raise the required reserve above the policy target. Trade rules, eligible positions and purchase limits still apply. Use **Edit purchases** to change amounts with the contract quantities fixed.
 
 ### Choose the contract quantities
 

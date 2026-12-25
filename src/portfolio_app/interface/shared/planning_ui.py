@@ -78,6 +78,15 @@ def plan_message(value):
     return tr(str(value))
 
 
+def priority_help(issue):
+    from portfolio_app.portfolio.category_rebalancing import INCOMPLETE_PRIORITY
+    template = getattr(issue, 'template', None)
+    if template in INCOMPLETE_PRIORITY.values():
+        priority = tr('Buy priority') if template == INCOMPLETE_PRIORITY['buy'] else tr('Sell priority')
+        return format_message('To include these trades, you can rank the investments in {category} under Targets → Manage categories → Allocation method → {priority}.',
+                              category=issue.values['category'], priority=priority)
+
+
 def show_plan_error(error, allocation, *, informational=False, budget_key=None):
     message = st.info if informational else st.error
     if isinstance(error, TargetSplitError) and error.scope is not None:

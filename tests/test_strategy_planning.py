@@ -276,6 +276,14 @@ def test_stricter_broker_floor_is_funded_once_and_no_overshoot():
     assert hard.recommendation.multiple <= POLICY.multiple
 
 
+def test_higher_collateral_minimum_does_not_hide_uncovered_margin():
+    from portfolio_app.derivatives.strategy_planning import CollateralShortfall
+    spec = replace(PRODUCT, margin=7500)
+    pool = replace(FUND, legs=(replace(FUND.legs[0], spec=spec),))
+    plan = planner(amount=0, pool=pool).compare().saved
+    assert CollateralShortfall('fund', minimum_gap=200000, margin_gap=100000) in plan.issues
+
+
 def test_dynamic_uses_residual_investment_and_cache():
     engine = planner()
     comparison = engine.compare()

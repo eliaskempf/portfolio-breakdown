@@ -17,8 +17,8 @@ from portfolio_app.portfolio.reserve_planning import FundingShortfall, Purchases
 @dataclass(frozen=True)
 class CollateralShortfall:
     strategy_id: str
-    amount: int
-    initial_margin: bool
+    minimum_gap: int
+    margin_gap: int
 
 
 @dataclass(frozen=True)
@@ -147,9 +147,9 @@ class Planner:
                     issues.append(c.issue)
                 if account.pending and not c.matches:
                     issues.append('Wait for pending payments before changing contracts.')
-                shortfall = max(c.minimum, c.margin) - (c.usable + additions[i] - released[i])
-                if shortfall > 0:
-                    issues.append(CollateralShortfall(i, shortfall, c.margin > c.minimum))
+                available = c.usable + additions[i] - released[i]
+                if available < max(c.minimum, c.margin):
+                    issues.append(CollateralShortfall(i, max(0, c.minimum - available), max(0, c.margin - available)))
                 balance += additions[i] - released[i] - c.fees
                 margin += c.margin
                 interim += self.held[i].margin

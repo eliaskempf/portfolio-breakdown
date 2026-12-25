@@ -14,7 +14,7 @@ Unter **Planung → Gesamtes Portfolio** können Sie Futures einbeziehen. Ein ex
 
 **Aus** belässt die bisherige Planung und deaktiviert Zuweisungen und Freigaben. **Zuerst Minimum** deckt zuerst die Mindestbeträge und verteilt dann proportional zu den offenen Beträgen. **Zuerst Ziel** deckt nach den Mindestbeträgen die Zielbeträge vor weiteren Käufen. **Proportional** verteilt ab dem ersten Cent. **Nur Freigaben** ermöglicht Käufe aus Überschüssen ohne weitere Zuweisungen an Strategien.
 
-Bei **Minimum erforderlich** oder **Ziel erforderlich** entfällt ein unzureichender Anteil. Eine Warnung unter der Aufteilung nennt die Strategie und den Fehlbetrag bis zur Mindestsicherheit oder Initial Margin. Sind beide gedeckt, zeigt **Sicherheiten übersprungen** die Regel und die Beträge auf Anfrage. Der Plan verteilt das Geld neu. Wenn nur eine Schwelle erreichbar ist, gilt die kleinere Reihenfolgenummer, bei Gleichstand die Auswahlreihenfolge. Die Initial Margin kann den erforderlichen Betrag erhöhen. **Käufe bearbeiten** lässt die Kontraktzahlen unverändert und prüft die Handelsregeln.
+Bei **Minimum erforderlich** oder **Ziel erforderlich** entfällt ein unzureichender Anteil. Hinweise unter der Aufteilung erklären ausgelassene Zuweisungen und fehlende Kategorieprioritäten. Die Hilfesymbole zeigen, wo Sie die Einstellungen ändern können. Eine Warnung weist auf eine ungedeckte Initial Margin hin. Der Plan verteilt das Geld neu. Wenn nur eine Schwelle erreichbar ist, gilt die kleinere Reihenfolgenummer, bei Gleichstand die Auswahlreihenfolge. Die Initial Margin kann den erforderlichen Betrag erhöhen. **Käufe bearbeiten** lässt die Kontraktzahlen unverändert und prüft die Handelsregeln.
 
 ### Kontraktzahlen wählen {#choose-the-contract-quantities}
 

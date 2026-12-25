@@ -11,6 +11,12 @@ from portfolio_app.portfolio.rebalancing import fixed_cash, PlanMessage, Rebalan
 from portfolio_app.portfolio.strategic import bucket_positions, category_labels
 
 
+INCOMPLETE_PRIORITY = {
+    'buy': 'No purchases in {category}. The buy priority does not rank all eligible investments.',
+    'sell': 'No sales in {category}. The sell priority does not rank all eligible investments.',
+}
+
+
 @dataclass(frozen=True)
 class TargetConstraint:
     name: str
@@ -306,8 +312,7 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
         for direction, priority, sign in (('buy', b.buy_priority, 1), ('sell', b.sell_priority, -1)):
             changed = [i for i in member_indexes if sign*delta[i] > 0]
             if changed and len(members) > 1 and not members <= set(priority):
-                raise RebalanceError('Set the complete buy priority for {category} before calculating these trades.' if direction == 'buy' else
-                                     'Set the complete sell priority for {category} before calculating these trades.', category=b.name)
+                raise RebalanceError(INCOMPLETE_PRIORITY[direction], category=b.name)
             if any(priority and ids[i] != priority[0] for i in changed):
                 notes.append(PlanMessage('Buy priority fallback · {category}' if direction == 'buy' else
                                          'Sell priority fallback · {category}', category=b.name))

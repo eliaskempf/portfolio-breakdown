@@ -4,7 +4,7 @@ from collections import defaultdict
 import streamlit as st
 
 from portfolio_app.derivatives.strategy_planning import CollateralShortfall
-from portfolio_app.interface.shared.planning_ui import plan_message
+from portfolio_app.interface.shared.planning_ui import plan_message, priority_help
 from portfolio_app.interface.shared.display_names import ambiguous_position_labels, instrument_name
 from portfolio_app.interface.shared.language import format_message, localized_dialog, tr
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
@@ -35,37 +35,59 @@ def contracts(pools, plan, key, *, saved=None):
     render_list(rows, columns, key=key+'positions', context=key, title=tr('Futures trades'))
 
 
+def _funding_notice(pool, skipped, gap, unit, *, excluded):
+    """Separate an expected allocation choice from an uncovered margin requirement."""
+    name = pool.name
+    if gap and gap.margin_gap:
+        message = format_message('The plan leaves {strategy} {amount} short of initial margin.',
+                                 strategy=name, amount=format_money(gap.margin_gap/100, unit))
+        if skipped and skipped.share:
+            message += ' ' + format_message('The proposed {share} fell below the required top-up of {required}.',
+                                            share=format_money(skipped.share/100, unit),
+                                            required=format_money(skipped.required/100, unit))
+        (st.caption if excluded else st.warning)(message)
+        return
+
+    if skipped and skipped.share:
+        minimum = pool.reserve.partial == 'minimum'
+        share = format_money(skipped.share/100, unit)
+        required = format_money(skipped.required/100, unit)
+        if minimum:
+            message = format_message('No collateral added to {strategy}. The proposed {share} fell short of the {required} needed to reach the minimum.',
+                                     strategy=name, share=share, required=required)
+        else:
+            message = format_message('No collateral added to {strategy}. The proposed {share} fell short of the {required} needed to reach the target.',
+                                     strategy=name, share=share, required=required)
+        rule = tr('Require minimum') if minimum else tr('Require target')
+        help_text = format_message('“{rule}” is active. Smaller top-ups are possible with Targets → Funding → Partial funding → Allow.', rule=rule)
+        if gap and not minimum:
+            help_text = format_message('{strategy} is {amount} below its collateral minimum.',
+                                       strategy=name, amount=format_money(gap.minimum_gap/100, unit)) + ' ' + help_text
+    elif gap:
+        message = format_message('{strategy} is {amount} below its collateral minimum.',
+                                 strategy=name, amount=format_money(gap.minimum_gap/100, unit))
+        help_text = tr('Targets → Funding → Contribution priority → Minimum first gives collateral priority over purchases when cash is available.')
+    else:
+        return
+    st.caption(message, help=help_text)
+
+
 def plan_notices(plan, pools, unit, *, excluded=False):
-    """Explain a skipped transfer once, alongside any resulting funding gap."""
-    show = st.caption if excluded else st.warning
     shortfalls = {issue.strategy_id: issue for issue in plan.issues if isinstance(issue, CollateralShortfall)}
     for pool in pools:
         key = pool.reserve.id
-        skipped = plan.rejected.get(key)
-        gap = shortfalls.get(key)
-        if not (skipped or gap):
-            continue
-        if skipped:
-            rule = tr('Require minimum') if pool.reserve.partial == 'minimum' else tr('Require target')
-            share = format_money(skipped.share/100, unit)
-        if gap:
-            amount = format_money(gap.amount/100, unit)
-            message = (format_message('Allocate {amount} more to {strategy} to cover initial margin.',
-                                      amount=amount, strategy=pool.name) if gap.initial_margin else
-                       format_message('Allocate {amount} more to {strategy} to meet its collateral minimum.',
-                                      amount=amount, strategy=pool.name))
-            if skipped and skipped.share:
-                message += ' ' + format_message('{share} was skipped under “{rule}”.', share=share, rule=rule)
-            show(message)
-        elif skipped and not excluded:
-            required = format_money(skipped.required/100, unit)
-            st.caption(pool.name + ' · ' + tr('Collateral skipped'),
-                       help=rule + ' · ' + format_message('{share} proposed · {required} required',
-                                                         share=share, required=required))
+        if key in shortfalls or (key in plan.rejected and not excluded):
+            _funding_notice(pool, plan.rejected.get(key), shortfalls.get(key), unit, excluded=excluded)
     reasons = plan.issues if excluded else (*plan.issues, *plan.purchases.issues)
     for reason in dict.fromkeys(reasons):
-        if not isinstance(reason, CollateralShortfall):
-            show(plan_message(reason))
+        if isinstance(reason, CollateralShortfall):
+            continue
+        if help_text := priority_help(reason):
+            st.caption(plan_message(reason), help=help_text)
+        elif excluded:
+            st.caption(plan_message(reason))
+        else:
+            st.warning(plan_message(reason))
 
 
 def breakdown(plan, pools, positions, allocation, unit, key):

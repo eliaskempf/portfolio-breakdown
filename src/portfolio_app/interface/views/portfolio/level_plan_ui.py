@@ -9,7 +9,7 @@ from portfolio_app.interface.shared.currency_display import money, money_format,
 from portfolio_app.interface.shared.language import column_labels, format_message, localized_dialog, option_labels, preferences, tr
 from portfolio_app.interface.shared.number_format import percentage
 from portfolio_app.interface.shared.input_cache import cached_input
-from portfolio_app.interface.shared.planning_ui import contribution_submit, plan_message, show_plan_error
+from portfolio_app.interface.shared.planning_ui import contribution_submit, plan_message, priority_help, show_plan_error
 from portfolio_app.interface.shared.view_state import persistent_editor
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import open_impact
@@ -431,7 +431,7 @@ def _split_dialog(planner, draft, names, key, signature, group, selected=None):
         show_plan_error(error, config, informational=True)
     issue = st.session_state.get(key+'_issues', {}).get(group)
     if issue and not isinstance(issue, TargetSplitError):
-        st.caption(plan_message(issue))
+        st.caption(plan_message(issue), help=priority_help(issue))
     children = config.children(group)
     members = tuple(planner.direct[group].position_id) if group in planner.direct else ()
     node_key = key + '_' + sha256(repr((group, tuple(b.id for b in children), members, selected)).encode()).hexdigest()[:14]

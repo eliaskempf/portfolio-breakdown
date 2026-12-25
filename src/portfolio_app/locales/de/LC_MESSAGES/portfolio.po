@@ -12038,16 +12038,16 @@ msgstr ""
 "umverteilen; fehlende Zielwerte gelten als unbekannt."
 
 #, python-brace-format
-msgid "Set the complete buy priority for {category} before calculating these trades."
-msgstr ""
-"Legen Sie die vollständige Kaufpriorität für {category} fest, bevor diese Transaktionen "
-"berechnet werden."
+msgid "No purchases in {category}. The buy priority does not rank all eligible investments."
+msgstr "Keine Käufe in {category}. Die Kaufpriorität ist für die infrage kommenden Anlagen unvollständig."
 
 #, python-brace-format
-msgid "Set the complete sell priority for {category} before calculating these trades."
-msgstr ""
-"Legen Sie die vollständige Verkaufspriorität für {category} fest, bevor diese Transaktionen "
-"berechnet werden."
+msgid "No sales in {category}. The sell priority does not rank all eligible investments."
+msgstr "Keine Verkäufe in {category}. Die Verkaufspriorität ist für die infrage kommenden Anlagen unvollständig."
+
+#, python-brace-format
+msgid "To include these trades, you can rank the investments in {category} under Targets → Manage categories → Allocation method → {priority}."
+msgstr "Für diese Transaktionen können Sie die Anlagen in {category} unter Ziele → Kategorien verwalten → Allokationsmethode → {priority} ordnen."
 
 msgid ""
 "Set the zero-budget branch under Rebalance → Targets → Exposure targets → Configure exposure "
@@ -13183,12 +13183,6 @@ msgstr "Teilfinanzierung"
 msgid "Purchases and collateral additions, including any amounts funded by released collateral."
 msgstr "Käufe und zugeführte Sicherheiten, einschließlich der aus freigegebenen Sicherheiten finanzierten Beträge."
 
-msgid "Collateral skipped"
-msgstr "Sicherheiten übersprungen"
-
-msgid "{share} proposed · {required} required"
-msgstr "{share} vorgeschlagen · {required} erforderlich"
-
 msgid "Pending payments prevent releases."
 msgstr "Ausstehende Zahlungen verhindern Freigaben."
 
@@ -13399,14 +13393,26 @@ msgstr "Zugehörige Geldbuchung"
 msgid "Initial capital"
 msgstr "Anfangskapital"
 
-msgid "Allocate {amount} more to {strategy} to cover initial margin."
-msgstr "Weisen Sie {strategy} weitere {amount} zu, um die Initial Margin zu decken."
+msgid "The plan leaves {strategy} {amount} short of initial margin."
+msgstr "Im Plan fehlen {strategy} noch {amount} zur Deckung der Initial Margin."
 
-msgid "Allocate {amount} more to {strategy} to meet its collateral minimum."
-msgstr "Weisen Sie {strategy} weitere {amount} zu, um die Mindestsicherheit zu decken."
+msgid "The proposed {share} fell below the required top-up of {required}."
+msgstr "Die vorgeschlagenen {share} lagen unter den erforderlichen {required}."
 
-msgid "{share} was skipped under “{rule}”."
-msgstr "Aufgrund der Regel „{rule}“ wurden {share} übersprungen."
+msgid "No collateral added to {strategy}. The proposed {share} fell short of the {required} needed to reach the minimum."
+msgstr "Keine zusätzlichen Sicherheiten für {strategy}. Die vorgeschlagenen {share} lagen unter den {required}, die zum Erreichen des Minimums nötig wären."
+
+msgid "No collateral added to {strategy}. The proposed {share} fell short of the {required} needed to reach the target."
+msgstr "Keine zusätzlichen Sicherheiten für {strategy}. Die vorgeschlagenen {share} lagen unter den {required}, die zum Erreichen des Ziels nötig wären."
+
+msgid "“{rule}” is active. Smaller top-ups are possible with Targets → Funding → Partial funding → Allow."
+msgstr "„{rule}“ ist aktiv. Mit Ziele → Finanzierung → Teilfinanzierung → Zulassen sind kleinere Zuweisungen möglich."
+
+msgid "{strategy} is {amount} below its collateral minimum."
+msgstr "{strategy} liegt {amount} unter der Mindestsicherheit."
+
+msgid "Targets → Funding → Contribution priority → Minimum first gives collateral priority over purchases when cash is available."
+msgstr "Mit Ziele → Finanzierung → Priorität der Einzahlung → Zuerst Minimum werden verfügbare Mittel zuerst für Sicherheiten und dann für Käufe eingesetzt."
 
 msgid "The account balance cannot cover margin, reservations and charges."
 msgstr "Das Guthaben reicht für Margin, Reservierungen und Gebühren nicht aus."

@@ -94,7 +94,7 @@ def _contribution_workspace(tmp_path):
     return journal
 
 
-def test_allocated_includes_collateral_and_each_shortfall_gets_one_warning(tmp_path):
+def test_allocation_explains_funding_choices_and_warns_only_for_margin(tmp_path):
     from dataclasses import replace
     from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
 
@@ -121,17 +121,19 @@ def test_allocated_includes_collateral_and_each_shortfall_gets_one_warning(tmp_p
         assert by_label(app.metric, 'Allocated').value == '€5,000.00'
         assert by_label(app.metric, 'Unallocated').value == '€0.00'
         assert pid not in list_frame(app, 'Contribution breakdown').id.tolist()
-        notice, = [m.value for m in app.warning]
-        assert rule in notice and 'skipped' in notice and '€4,008.00' in notice
-        assert 'collateral minimum' in notice and 'Invented index investment' in notice
-        assert not any('Collateral skipped' in m.value for m in [*app.markdown, *app.caption])
+        assert not app.warning
+        notice, = [m for m in app.caption if 'No collateral added' in m.value]
+        assert 'Invented index investment' in notice.value and 'proposed' in notice.value
+        assert ('€4,008.00' if partial == 'minimum' else '€6,008.00') in notice.value
+        assert rule in notice.proto.help and 'Partial funding → Allow' in notice.proto.help
 
     covered = replace(reserve, bands=(Band('2026-01-03', .1, .5, .6),), partial='target')
     save_policy(tmp_path, Policy((covered,), priority='proportional'), load_policy(tmp_path)[1])
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception and not app.warning
-    note, = [m for m in app.caption if 'Collateral skipped' in m.value]
-    assert 'Require target' in note.proto.help and '€6,008.00 required' in note.proto.help
+    note, = [m for m in app.caption if 'No collateral added' in m.value]
+    assert 'Require target' in note.proto.help and '€6,008.00' in note.value
+    assert 'below its collateral minimum' not in note.proto.help
 
     margin = replace(covered, products=(Product(pid, margin=5000),), partial='allow')
     save_policy(tmp_path, Policy((margin,), priority='target'), load_policy(tmp_path)[1])
@@ -139,6 +141,32 @@ def test_allocated_includes_collateral_and_each_shortfall_gets_one_warning(tmp_p
     assert not app.exception
     notice, = [m.value for m in app.warning]
     assert 'initial margin' in notice and '€1,008.00' in notice and 'skipped' not in notice
+
+
+def test_incomplete_priority_explains_no_purchases_and_offers_help(tmp_path):
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
+    from portfolio_app.portfolio.allocation import Allocation, Bucket, save_allocation
+    from portfolio_app.portfolio.positions import read_snapshot
+    from portfolio_app.workspace.storage import revision
+
+    journal = _contribution_workspace(tmp_path)
+    path = tmp_path / 'holdings.csv'
+    with path.open('a') as f:
+        f.write('other,Other investment,,100,equity,equity,100,EUR,2026-01-02,Example,units,core,\n')
+    config = Allocation((Bucket('core', 'Example group', target=1., allocation_mode='flexible'),), 3)
+    config_path = tmp_path / 'allocation.yaml'
+    save_allocation(config_path, config, read_snapshot(path).holdings, revision(config_path))
+    pid = journal.investments[0].id
+    reserve = Reserve(pid, (Band('2026-01-03', .1, .15, .3),), (Product(pid, margin=500),))
+    save_policy(tmp_path, Policy((reserve,), priority='target'), None)
+    app = launch_actual(tmp_path)
+    activate(app, 'Rebalance', 'Plan')
+    by_label(app.button, 'Calculate plan').click().run()
+    assert not app.exception and not app.warning
+    note, = [m for m in app.caption if 'No purchases in Example group' in m.value]
+    assert 'buy priority' in note.value
+    assert 'Manage categories → Allocation method → Buy priority' in note.proto.help
+    assert by_label(app.metric, 'Unallocated').value == '€500.00'
 
 
 def test_combined_plan_disambiguates_share_classes_and_uses_short_names(tmp_path):
