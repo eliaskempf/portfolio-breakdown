@@ -135,6 +135,38 @@ def test_funded_contribution_can_seek_preferred_leverage_inside_range(mode):
     assert capped.recommendation.multiple <= 1.65
 
 
+@pytest.mark.parametrize('priority', ['minimum', 'proportional'])
+@pytest.mark.parametrize('order', [('b', 'a'), ()])
+def test_shared_routing_respects_flexible_buy_order(priority, order):
+    engine = planner(replace(POLICY, priority=priority, sizing='manual'))
+    rows = engine.ordinary.rows.assign(bucket_id='flex', within_bucket_target=float('nan'))
+    config = Allocation((Bucket('flex', 'Flexible', target=1., allocation_mode='flexible', buy_priority=order),), 3)
+    engine.ordinary = Ordinary(rows, config, dict(eligible_ids=('a', 'b')))
+    plan = engine.compare().saved
+    assert plan.additions == {'fund': 600000}
+    if order:
+        assert plan.purchases.amounts == {'b': 400000}
+    else:
+        assert not plan.purchases.amounts
+        assert plan.purchases.issues
+        assert plan.remainder == 400000
+
+
+def test_proportional_budget_for_nested_flexible_category_and_explicit_edits():
+    rows = planner().ordinary.rows.assign(bucket_id='flex', within_bucket_target=float('nan'),
+                                          current_value_reporting=100.)
+    # The ordinary position and its sibling category deliberately share an ID.
+    rows.loc[2] = dict(rows.iloc[0], position_id='flex', id='flex', bucket_id='other',
+                       within_bucket_target=1., current_value_reporting=200.)
+    config = Allocation((Bucket('group', 'Group', target=.5),
+                         Bucket('flex', 'Flexible', 'group', 1., allocation_mode='flexible', buy_priority=('b', 'a')),
+                         Bucket('other', 'Other', target=.5)), 3)
+    ordinary = Ordinary(rows, config, dict(eligible_ids=('a', 'b', 'flex')))
+    assert ordinary.buy(10000, 60000, True, 60000).amounts == {'b': 5000, 'flex': 5000}
+    edits = {'a': 5000, 'flex': 5000}
+    assert ordinary.manual(10000, edits, 60000).amounts == edits
+
+
 def test_saved_residual_budget_and_dynamic_reference():
     engine = planner()
     result = engine.compare()

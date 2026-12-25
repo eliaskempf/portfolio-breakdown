@@ -82,6 +82,7 @@ class Ordinary:
         self.total = cents(self.rows.current_value_reporting.sum(skipna=False))
         self.base = {}
         self.weights = {}
+        self.shared_targets = set()
         self.flexible = defaultdict(list)
         self.fixed = defaultdict(int)
         eligible = set(options['eligible_ids'])
@@ -94,9 +95,11 @@ class Ordinary:
                 if not isfinite(fraction):
                     raise RebalanceError('Set category targets before combining ordinary purchases and collateral.')
                 self.weights[key] = fraction
+                if key and allocation.flexible(key):
+                    self.shared_targets.add(key)
             if row.position_id not in eligible or (options.get('no_new_positions') and not row.shares):
                 self.fixed[key] += value
-            elif target is None or allocation.flexible(key) or not isfinite(float(target)):
+            elif target is None or key in self.shared_targets or not isfinite(float(target)):
                 self.flexible[key].append((row.position_id, value))
             else:
                 self.base[row.position_id] = (key, target, value)
@@ -110,11 +113,15 @@ class Ordinary:
         for pid, (key, target, value) in self.base.items():
             desired = round(capital * self.weights[key] * target)
             remaining[key] -= desired
-            result[pid] = max(0, desired - value - buys.get(pid, 0))
+            result['position', pid] = max(0, desired - value - buys.get(pid, 0))
         for key, group in self.flexible.items():
             gap = max(0, remaining[key] - sum(v + buys.get(pid, 0) for pid, v in group))
+            if key in self.shared_targets:
+                # Reserve one budget. Only the leaf planner can choose its purchases.
+                result['category', key] = gap
+                continue
             for i, (pid, _) in enumerate(group):
-                result[pid] = gap // len(group) + int(i < gap % len(group))
+                result['position', pid] = gap // len(group) + int(i < gap % len(group))
         return result
 
     def buy(self, budget, capital, proportional, equity):
@@ -155,7 +162,8 @@ class Ordinary:
         planner = LevelPlanner(self.rows, self.allocation, '', budget / 100,
                                purchase_ids=tuple(self.rows.position_id), **self.options)
         planner.portfolio_final = equity / 100
-        draft = self._split(planner, planner.empty, '', amounts)
+        positions = {('position', pid): amount for pid, amount in amounts.items()}
+        draft = self._split(planner, planner.empty, '', positions)
         if planner.required - draft.purchases().keys():
             raise RebalanceError('The contribution or trade limit cannot cover every required purchase.')
         if planner.cap_scope == 'bucket':
@@ -171,15 +179,18 @@ class Ordinary:
         return Purchases(draft.purchases())
 
     def _split(self, planner, draft, parent, amounts):
-        split = {}
-        for pid, amount in amounts.items():
-            if planner.owner[pid] == parent:
-                split['position', pid] = amount
+        split = {dest: value for dest, value in amounts.items()
+                 if dest[0] == 'position' and planner.owner[dest[1]] == parent}
         children = {}
         for child in self.allocation.children(parent):
+            dest = ('category', child.id)
+            if dest in amounts:
+                split[dest] = amounts[dest]
+                continue
             owners = self.allocation.descendants(child.id)
-            children[child.id] = {i: v for i, v in amounts.items() if planner.owner[i] in owners and v}
-            split['category', child.id] = sum(children[child.id].values())
+            children[child.id] = {(kind, key): value for (kind, key), value in amounts.items()
+                                  if value and (key if kind == 'category' else planner.owner[key]) in owners}
+            split[dest] = sum(children[child.id].values())
         draft = planner.distribute(draft, parent, LevelRules(), manual=split)
         for key, buys in children.items():
             if buys:
