@@ -94,7 +94,7 @@ def _contribution_workspace(tmp_path):
     return journal
 
 
-def test_all_collateral_and_skipped_top_up_are_visible_in_the_summary(tmp_path):
+def test_allocated_includes_collateral_and_each_shortfall_gets_one_warning(tmp_path):
     from dataclasses import replace
     from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
 
@@ -107,20 +107,38 @@ def test_all_collateral_and_skipped_top_up_are_visible_in_the_summary(tmp_path):
     by_label(app.number_input, 'Contribution (EUR)').set_value(5000.).run()
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception
-    assert by_label(app.metric, 'Proposed purchases').value == '€0.00'
-    assert by_label(app.metric, 'Collateral added').value == '€5,000.00'
-    assert by_label(app.metric, 'To assign').value == '€0.00'
-    assert not any('Collateral skipped' in m.value for m in app.markdown)
+    assert by_label(app.metric, 'Allocated').value == '€5,000.00'
+    assert by_label(app.metric, 'Unallocated').value == '€0.00'
+    assert not any('collateral minimum' in m.value for m in app.warning)
+    from list_helpers import list_frame
+    assert list_frame(app, 'Contribution breakdown').amount.tolist() == [5000.]
 
-    for partial, rule, amount in [('minimum', 'Require minimum', '€4,008.00'), ('target', 'Require target', '€6,008.00')]:
+    for partial, rule in [('minimum', 'Require minimum'), ('target', 'Require target')]:
         policy = Policy((replace(reserve, partial=partial),), priority='proportional')
         save_policy(tmp_path, policy, load_policy(tmp_path)[1])
         by_label(app.button, 'Calculate plan').click().run()
         assert not app.exception
-        assert by_label(app.metric, 'Collateral added').value == '€0.00'
-        assert by_label(app.metric, 'Proposed purchases').value == '€5,000.00'
-        notice, = [m.value for m in app.markdown if 'Collateral skipped' in m.value]
-        assert rule in notice and 'proposed' in notice and amount+' required' in notice
+        assert by_label(app.metric, 'Allocated').value == '€5,000.00'
+        assert by_label(app.metric, 'Unallocated').value == '€0.00'
+        assert pid not in list_frame(app, 'Contribution breakdown').id.tolist()
+        notice, = [m.value for m in app.warning]
+        assert rule in notice and 'skipped' in notice and '€4,008.00' in notice
+        assert 'collateral minimum' in notice and 'Invented index investment' in notice
+        assert not any('Collateral skipped' in m.value for m in [*app.markdown, *app.caption])
+
+    covered = replace(reserve, bands=(Band('2026-01-03', .1, .5, .6),), partial='target')
+    save_policy(tmp_path, Policy((covered,), priority='proportional'), load_policy(tmp_path)[1])
+    by_label(app.button, 'Calculate plan').click().run()
+    assert not app.exception and not app.warning
+    note, = [m for m in app.caption if 'Collateral skipped' in m.value]
+    assert 'Require target' in note.proto.help and '€6,008.00 required' in note.proto.help
+
+    margin = replace(covered, products=(Product(pid, margin=5000),), partial='allow')
+    save_policy(tmp_path, Policy((margin,), priority='target'), load_policy(tmp_path)[1])
+    by_label(app.button, 'Calculate plan').click().run()
+    assert not app.exception
+    notice, = [m.value for m in app.warning]
+    assert 'initial margin' in notice and '€1,008.00' in notice and 'skipped' not in notice
 
 
 def test_combined_plan_disambiguates_share_classes_and_uses_short_names(tmp_path):
@@ -166,18 +184,19 @@ def test_dynamic_cash_and_ordinary_purchases_share_one_budget(tmp_path):
     from list_helpers import list_data
     leaf, = list_data(app, 'Contribution breakdown')['children']['category:core']
     assert (leaf['name'], leaf['detail']) == ('Invented stock', 'Example')
-    assert by_label(app.metric, 'Collateral added').value == '€1,008.00'
+    assert by_label(app.metric, 'Allocated').value == '€2,000.00'
     by_label(app.button, 'Edit purchases').click().run()
     assert not app.exception
     purchase = by_label(app.number_input, 'Invented stock · Example (EUR)')
     assert purchase.value == 992
     purchase.set_value(500.).run()
-    assert by_label(app.metric, 'To assign').value == '€492.00'
+    assert by_label(app.metric, 'Allocated').value == '€1,508.00'
+    assert by_label(app.metric, 'Unallocated').value == '€492.00'
     by_label(app.button, 'Review futures allocation').click().run()
     by_label(app.button, 'Keep target').click().run()
     assert not app.exception
-    assert by_label(app.metric, 'Proposed purchases').value == '€2,000.00'
-    assert by_label(app.metric, 'To assign').value == '€0.00'
+    assert by_label(app.metric, 'Allocated').value == '€2,000.00'
+    assert by_label(app.metric, 'Unallocated').value == '€0.00'
     assert load_policy(tmp_path)[0].reserves[0].products[0].target == 1
     assert load_journal(tmp_path)[0] == journal
     by_label(app.number_input, 'Contribution (EUR)').set_value(2100.).run()

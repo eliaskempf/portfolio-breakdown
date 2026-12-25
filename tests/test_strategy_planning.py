@@ -447,6 +447,7 @@ def test_combined_impact_routes_released_collateral_once():
     engine = planner(amount=0, pool=replace(FUND, cash=2600000, equity=2600000))
     plan = engine.compare().saved
     assert plan.released['fund'] == 600000
+    assert plan.allocated + plan.remainder == 600000
     frame = pd.DataFrame({'position_id': ['fund', 'a', 'b'], 'current_value_reporting': [26000., 53000., 23000.]})
     after, extra = projected_capital(frame, plan, 0, '')
     assert after.current_value_reporting.iloc[0] == 20000.

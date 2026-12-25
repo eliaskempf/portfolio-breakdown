@@ -29,7 +29,7 @@ A calculated exposure plan stays visible across reruns while its prices, policy 
 2. In **Targets → Futures targets**, choose managed strategies and a sizing mode. Open a row under **Contracts** to edit quantities, margin and fees in settlement currency. **Follow holdings** uses the current quantity until you fill in or accept a target. Clear the target to follow holdings again. Save changes before opening another contract or section.
 3. Set dated minimum, target and optional upper percentages under **Collateral**. Use **Targets → Funding** for contribution priority, partial funding and releases. Settings are saved in the private `futures-policy.json`. The journal stays unchanged.
 4. Choose **Plan → Whole portfolio → Include futures**. Enter an outside contribution or draw from a tracked cash account in the same currency. An internal draw reduces the account balance and leaves equity unchanged before fees. A category-specific contribution stays in that category.
-5. Select **Calculate plan**. **Proposed purchases** and **Collateral added** show the two destinations separately. The contribution breakdown shows both as positive amounts. Releases and fees appear separately. Fees reduce strategy cash and equity. **To assign** shows unused funds. **View impact** compares leverage and category weights before and after the plan. Check settlement and margin before trading.
+5. Select **Calculate plan**. **Allocated** combines purchases and collateral additions. **Unallocated** shows the amount left over. Together they equal the contribution plus any released collateral. The breakdown separates purchases and transfers. Fees reduce strategy cash and equity. **View impact** compares leverage and category weights before and after the plan. Check settlement and margin before trading.
 
 ### Cash priorities
 
@@ -41,7 +41,7 @@ A calculated exposure plan stays visible across reruns while its prices, policy 
 | Proportional | Share the available cash by positive monetary gaps from the first cent. |
 | Releases only | Allow eligible excess to fund purchases without adding cash to strategies. |
 
-**Require minimum** and **Require target** reject a partial share below that threshold. **Collateral skipped** shows the proposed share and the top-up required by the rule before the planner redistributes the money. A lower **Funding order** takes priority when competing thresholds cannot both be met. Equal ranks use the selection order. The initial margin can raise the required reserve above the policy target. Trade rules, eligible positions and purchase limits still apply. Use **Edit purchases** to change amounts with the contract quantities fixed.
+**Require minimum** and **Require target** reject a partial share below that threshold. A warning below the breakdown names the strategy and the amount still needed to meet its minimum or initial margin. When both are covered, **Collateral skipped** shows the funding rule and amounts on demand. A lower **Funding order** takes priority when competing thresholds cannot both be met. Equal ranks use the selection order. The initial margin can raise the required reserve above the policy target. Trade rules, eligible positions and purchase limits still apply. Use **Edit purchases** to change amounts with the contract quantities fixed.
 
 ### Choose the contract quantities
 

@@ -6821,8 +6821,8 @@ msgstr "Produktcode"
 msgid "Property fund · 60%"
 msgstr "Immobilienfonds · 60 %"
 
-msgid "Proposed purchases"
-msgstr "Vorgeschlagene Käufe"
+msgid "Allocated"
+msgstr "Zugeteilt"
 
 msgid "Proposed purchases as a share of the contribution."
 msgstr "Anteil der vorgeschlagenen Käufe an der Einzahlung."
@@ -6843,8 +6843,8 @@ msgstr "Bestandsstichtag des Anbieters: {as_of} · Alter in Tagen: {snapshot_age
 msgid "Provider ticker"
 msgstr "Anbieter-Ticker"
 
-msgid "Provisional purchases"
-msgstr "Vorläufige Käufe"
+msgid "Provisionally allocated"
+msgstr "Vorläufig zugeteilt"
 
 #, python-brace-format
 msgid "Proxy: {proxy_source}"
@@ -13180,8 +13180,8 @@ msgstr "Ausgangsexposure ohne variable Futures"
 msgid "Partial funding"
 msgstr "Teilfinanzierung"
 
-msgid "Collateral added"
-msgstr "Zugeführte Sicherheiten"
+msgid "Purchases and collateral additions, including any amounts funded by released collateral."
+msgstr "Käufe und zugeführte Sicherheiten, einschließlich der aus freigegebenen Sicherheiten finanzierten Beträge."
 
 msgid "Collateral skipped"
 msgstr "Sicherheiten übersprungen"
@@ -13399,8 +13399,14 @@ msgstr "Zugehörige Geldbuchung"
 msgid "Initial capital"
 msgstr "Anfangskapital"
 
-msgid "Minimum collateral or initial margin remains unfunded."
-msgstr "Die Mindestsicherheit oder die Initial Margin ist noch nicht gedeckt."
+msgid "Allocate {amount} more to {strategy} to cover initial margin."
+msgstr "Weisen Sie {strategy} weitere {amount} zu, um die Initial Margin zu decken."
+
+msgid "Allocate {amount} more to {strategy} to meet its collateral minimum."
+msgstr "Weisen Sie {strategy} weitere {amount} zu, um die Mindestsicherheit zu decken."
+
+msgid "{share} was skipped under “{rule}”."
+msgstr "Aufgrund der Regel „{rule}“ wurden {share} übersprungen."
 
 msgid "The account balance cannot cover margin, reservations and charges."
 msgstr "Das Guthaben reicht für Margin, Reservierungen und Gebühren nicht aus."

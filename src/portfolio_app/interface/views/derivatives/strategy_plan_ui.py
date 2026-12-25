@@ -9,7 +9,7 @@ from portfolio_app.derivatives.strategy_planning import Planner, next_change
 from portfolio_app.derivatives.strategy_policy import load_policy, save_policy
 from portfolio_app.exposure.exposure_targets import load_exposure_targets
 from portfolio_app.interface.shared.language import tr
-from portfolio_app.interface.views.derivatives.strategy_review_ui import breakdown, contracts, funding_shortfalls, impact_dialog, review
+from portfolio_app.interface.views.derivatives.strategy_review_ui import breakdown, contracts, impact_dialog, review
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.shared.planning_ui import plan_preview, planning_inputs
 from portfolio_app.ledger.bank_accounts import bank_position_ids
@@ -114,13 +114,12 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
             reviewed.trigger = comparison.trigger
             active = reviewed.evaluate(active.quantities, manual=manual)
 
-    purchases, collateral, unassigned, leverage = st.columns(4)
-    purchases.metric(tr('Proposed purchases'), format_money(sum(active.purchases.amounts.values())/100, unit))
-    collateral.metric(tr('Collateral added'), format_money(sum(active.additions.values())/100, unit))
-    unassigned.metric(tr('To assign'), format_money(active.remainder/100, unit))
+    allocated, unallocated, leverage = st.columns(3)
+    allocated.metric(tr('Allocated'), format_money(active.allocated/100, unit),
+                     help=tr('Purchases and collateral additions, including any amounts funded by released collateral.'))
+    unallocated.metric(tr('Unallocated'), format_money(active.remainder/100, unit))
     leverage.metric(tr('Final leverage'), f'{active.multiple:.3f}×',
                     help=tr('Current')+f' {current:.3f}× · '+tr('Preferred leverage')+f' {preferred:.3f}×')
-    funding_shortfalls(active, pools, unit)
     st.subheader(tr('Contribution breakdown'))
     with st.container(horizontal=True, vertical_alignment='center'):
         show_impact = st.button(tr('View impact'), key=key+'impact')

@@ -168,8 +168,8 @@ def _level_results(planner, draft, portfolio, signature, key, event):
     issues = st.session_state.get(key+'_issues', {})
     with st.container(key='tour_plan_results'):
         counters = st.columns(2)
-        counters[0].metric(tr('Provisional purchases') if pending else tr('Proposed purchases'), money(spent/100))
-        counters[1].metric(tr('Undistributed'), money((draft.cents-spent)/100))
+        counters[0].metric(tr('Provisionally allocated') if pending else tr('Allocated'), money(spent/100))
+        counters[1].metric(tr('Unallocated'), money((draft.cents-spent)/100))
         if planner.posted is not None:
             if planner.funding in planner.owner and config.children(root):
                 st.caption(tr('Budget basis · Available transfer'), help=tr('Category budgets assume the available transfer. Impact debits only proposed purchases.'))

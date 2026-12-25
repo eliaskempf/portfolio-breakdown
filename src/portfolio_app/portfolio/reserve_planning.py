@@ -5,7 +5,7 @@ from math import isfinite
 
 from portfolio_app.derivatives.strategy_cash import cents
 from portfolio_app.portfolio.level_planning import LevelPlanner, LevelRules
-from portfolio_app.portfolio.rebalancing import RebalanceError
+from portfolio_app.portfolio.rebalancing import PlanMessage, RebalanceError
 
 
 def shares(amount, gaps):
@@ -138,9 +138,10 @@ class Ordinary:
                     except RebalanceError:
                         draft = planner.empty
             draft, issues = planner.distribute_ready(draft)
-            result = Purchases(draft.purchases(), tuple(str(v) for v in issues.values()))
+            result = Purchases(draft.purchases(), tuple(
+                PlanMessage(v.template, **v.values) if isinstance(v, RebalanceError) else v for v in issues.values()))
         except RebalanceError as error:
-            result = Purchases({}, (str(error),))
+            result = Purchases({}, (PlanMessage(error.template, **error.values),))
         self.cache[key] = result
         return result
 

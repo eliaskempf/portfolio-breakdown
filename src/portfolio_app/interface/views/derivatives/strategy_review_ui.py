@@ -3,6 +3,8 @@ from collections import defaultdict
 
 import streamlit as st
 
+from portfolio_app.derivatives.strategy_planning import CollateralShortfall
+from portfolio_app.interface.shared.planning_ui import plan_message
 from portfolio_app.interface.shared.display_names import ambiguous_position_labels, instrument_name
 from portfolio_app.interface.shared.language import format_message, localized_dialog, tr
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
@@ -33,14 +35,37 @@ def contracts(pools, plan, key, *, saved=None):
     render_list(rows, columns, key=key+'positions', context=key, title=tr('Futures trades'))
 
 
-def funding_shortfalls(plan, pools, unit):
+def plan_notices(plan, pools, unit, *, excluded=False):
+    """Explain a skipped transfer once, alongside any resulting funding gap."""
+    show = st.caption if excluded else st.warning
+    shortfalls = {issue.strategy_id: issue for issue in plan.issues if isinstance(issue, CollateralShortfall)}
     for pool in pools:
-        if gap := plan.rejected.get(pool.reserve.id):
+        key = pool.reserve.id
+        skipped = plan.rejected.get(key)
+        gap = shortfalls.get(key)
+        if not (skipped or gap):
+            continue
+        if skipped:
             rule = tr('Require minimum') if pool.reserve.partial == 'minimum' else tr('Require target')
-            amounts = format_message('{share} proposed · {required} required',
-                                     share=format_money(gap.share/100, unit),
-                                     required=format_money(gap.required/100, unit))
-            st.markdown(' · '.join(['**'+tr('Collateral skipped')+'**', pool.name, rule, amounts]))
+            share = format_money(skipped.share/100, unit)
+        if gap:
+            amount = format_money(gap.amount/100, unit)
+            message = (format_message('Allocate {amount} more to {strategy} to cover initial margin.',
+                                      amount=amount, strategy=pool.name) if gap.initial_margin else
+                       format_message('Allocate {amount} more to {strategy} to meet its collateral minimum.',
+                                      amount=amount, strategy=pool.name))
+            if skipped and skipped.share:
+                message += ' ' + format_message('{share} was skipped under “{rule}”.', share=share, rule=rule)
+            show(message)
+        elif skipped and not excluded:
+            required = format_money(skipped.required/100, unit)
+            st.caption(pool.name + ' · ' + tr('Collateral skipped'),
+                       help=rule + ' · ' + format_message('{share} proposed · {required} required',
+                                                         share=share, required=required))
+    reasons = plan.issues if excluded else (*plan.issues, *plan.purchases.issues)
+    for reason in dict.fromkeys(reasons):
+        if not isinstance(reason, CollateralShortfall):
+            show(plan_message(reason))
 
 
 def breakdown(plan, pools, positions, allocation, unit, key):
@@ -89,8 +114,7 @@ def breakdown(plan, pools, positions, allocation, unit, key):
             st.caption(' · '.join([p.name, *[tr(label)+' '+format_money(value/100, unit)
                        for label, value in [('Released collateral', plan.released[p.reserve.id]),
                                              ('Fees from pool', level.fees)] if value]]))
-    for reason in dict.fromkeys((*plan.issues, *plan.purchases.issues)):
-        st.warning(tr(str(reason)))
+    plan_notices(plan, pools, unit)
 
 
 def impact(plan, display, allocation, amount, source, current, unit, key):
@@ -134,7 +158,6 @@ def review(comparison, pools, positions, allocation, unit, key, decision, impact
             return f'{value(p):.3f}×' if multiple else format_money(value(p), unit)
         column.metric(tr(label), show(plan), help=(tr('Preferred leverage')+f' {preferred:.3f}×' if multiple else None))
         column.caption(tr('Saved target')+' · '+show(saved))
-    funding_shortfalls(plan, pools, unit)
     with st.container(horizontal=True):
         accept = st.button(tr('Save as target'), key=key+'accept', type='primary',
                            disabled=plan is saved or bool(plan.issues),
@@ -148,11 +171,11 @@ def review(comparison, pools, positions, allocation, unit, key, decision, impact
                                 format_func=tr, required=True, default='Contribution breakdown', key=key+'detail')
     if view == 'Portfolio impact':
         impact(plan, *impact_args, key+'review')
+        plan_notices(plan, pools, unit)
     else:
         breakdown(plan, pools, positions, allocation, unit, key+'review')
     ideal = comparison.ideal
     if ideal and ideal.issues and ideal.quantities != plan.quantities:
         with st.expander(tr('Excluded allocation')):
             contracts(pools, ideal, key+'ideal', saved=saved)
-            for reason in ideal.issues:
-                st.caption(tr(str(reason)))
+            plan_notices(ideal, pools, unit, excluded=True)

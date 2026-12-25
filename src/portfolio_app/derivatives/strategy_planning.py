@@ -15,6 +15,13 @@ from portfolio_app.portfolio.reserve_planning import FundingShortfall, Purchases
 
 
 @dataclass(frozen=True)
+class CollateralShortfall:
+    strategy_id: str
+    amount: int
+    initial_margin: bool
+
+
+@dataclass(frozen=True)
 class Plan:
     quantities: dict
     levels: dict
@@ -27,8 +34,13 @@ class Plan:
     equity: int
     exposure: int
     reserve: int
-    issues: tuple
+    issues: tuple[str | CollateralShortfall, ...]
     score: tuple
+
+    @property
+    def allocated(self):
+        """Gross destinations in cents, including amounts funded by releases."""
+        return sum(self.purchases.amounts.values()) + sum(self.additions.values())
 
     @property
     def multiple(self):
@@ -135,8 +147,9 @@ class Planner:
                     issues.append(c.issue)
                 if account.pending and not c.matches:
                     issues.append('Wait for pending payments before changing contracts.')
-                if c.usable + additions[i] - released[i] < max(c.minimum, c.margin):
-                    issues.append('Minimum collateral or initial margin remains unfunded.')
+                shortfall = max(c.minimum, c.margin) - (c.usable + additions[i] - released[i])
+                if shortfall > 0:
+                    issues.append(CollateralShortfall(i, shortfall, c.margin > c.minimum))
                 balance += additions[i] - released[i] - c.fees
                 margin += c.margin
                 interim += self.held[i].margin
