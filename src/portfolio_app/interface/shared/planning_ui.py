@@ -79,11 +79,11 @@ def plan_message(value):
 
 
 def priority_help(issue):
-    from portfolio_app.portfolio.category_rebalancing import INCOMPLETE_PRIORITY
+    from portfolio_app.portfolio.category_rebalancing import MISSING_PRIORITY
     template = getattr(issue, 'template', None)
-    if template in INCOMPLETE_PRIORITY.values():
-        priority = tr('Buy priority') if template == INCOMPLETE_PRIORITY['buy'] else tr('Sell priority')
-        return format_message('To include these trades, you can rank the investments in {category} under Targets → Manage categories → Allocation method → {priority}.',
+    if template in MISSING_PRIORITY.values():
+        priority = tr('Buy priority') if template == MISSING_PRIORITY['buy'] else tr('Sell priority')
+        return format_message('In Targets, select {category} and open Manage categories → Allocation method → {priority}. Ranking one investment first is enough.',
                               category=issue.values['category'], priority=priority)
 
 

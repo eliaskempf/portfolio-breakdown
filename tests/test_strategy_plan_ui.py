@@ -143,7 +143,7 @@ def test_allocation_explains_funding_choices_and_warns_only_for_margin(tmp_path)
     assert 'initial margin' in notice and '€1,008.00' in notice and 'skipped' not in notice
 
 
-def test_incomplete_priority_explains_no_purchases_and_offers_help(tmp_path):
+def test_missing_priority_explains_no_purchases_and_offers_help(tmp_path):
     from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
     from portfolio_app.portfolio.allocation import Allocation, Bucket, save_allocation
     from portfolio_app.portfolio.positions import read_snapshot
@@ -164,7 +164,8 @@ def test_incomplete_priority_explains_no_purchases_and_offers_help(tmp_path):
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception and not app.warning
     note, = [m for m in app.caption if 'No purchases in Example group' in m.value]
-    assert 'buy priority' in note.value
+    assert 'No buy priority is set' in note.value
+    assert 'Ranking one investment first is enough' in note.proto.help
     assert 'Manage categories → Allocation method → Buy priority' in note.proto.help
     assert by_label(app.metric, 'Unallocated').value == '€500.00'
 

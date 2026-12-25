@@ -81,6 +81,34 @@ def test_mixed_editor_and_all_planning_modes(workspace):
         assert by_label(app.selectbox, 'Share of').value == 'sleeve'
 
 
+def test_partial_buy_and_sell_preferences_save_independently(workspace):
+    from portfolio_app.portfolio.allocation import load_allocation
+
+    app = launch(workspace, tab='Rebalance', subtab='Targets')
+    app.session_state['targets_structure_open'] = True
+    by_label(app.selectbox, 'Allocation category').set_value('group').run()
+    by_label(app.get('button_group'), 'Category management').set_value('Allocation method').run()
+
+    def save(changes):
+        key = next(k for k in app.session_state.to_dict() if k.startswith('targets_member_editor_'))
+        app.session_state[key] = {'edited_rows': changes, 'added_rows': [], 'deleted_rows': []}
+        app.run()
+        by_label(app.button, 'Save priorities').click().run()
+        assert not app.exception
+        return load_allocation(workspace/'allocation.yaml').buckets[1]
+
+    assert save({0: {'Buy': None}}).buy_priority == ('p1', 'p2')
+    assert 'Buy priority' in app.error[0].value
+    assert save({0: {'Sell': 1}}).sell_priority == ('p2', 'p1')
+    assert 'Sell priority' in app.error[0].value
+    saved = save({0: {'Sell': None}, 1: {'Buy': None}})
+    assert not app.error
+    assert saved.buy_priority == ('p1',) and saved.sell_priority == ('p2',)
+    saved = save({1: {'Sell': None}})
+    assert not app.error
+    assert saved.buy_priority == ('p1',) and saved.sell_priority == ()
+
+
 def test_create_category_in_legacy_workspace_and_edit_priorities(workspace):
     from portfolio_app.portfolio.allocation import Allocation, Bucket, load_allocation
     import pandas as pd

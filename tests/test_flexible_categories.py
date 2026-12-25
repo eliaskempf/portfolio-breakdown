@@ -57,6 +57,33 @@ def test_buy_and_sell_priorities_are_independent():
     assert plan.table.set_index('position_id').Trade.to_dict() == pytest.approx({'p1':0., 'p2':-20., 'p3':20.}, abs=1e-5)
 
 
+def test_partial_priorities_keep_new_members_as_equal_fallbacks():
+    config, positions = example()
+    parent, group = config.buckets
+    config = Allocation((parent, replace(group, buy_priority=('p2',), sell_priority=('p1',))), 3)
+    # A new investment joins without changing either saved order.
+    positions.loc[3] = dict(positions.iloc[0], position_id='p4', id='asset4', current_value_reporting=0.)
+    validate_allocation(config, positions)
+    plan = category_plan(positions, config, 'sleeve', amount=20.)
+    assert plan.table.Trade.tolist() == pytest.approx([0., 20., 0., 0.])
+    assert not plan.priority_notes
+    fallback = category_plan(positions, config, 'sleeve', amount=20., max_allocations={'p2': .15})
+    assert fallback.table.Trade.iloc[1] == 0.
+    assert fallback.table.Trade.iloc[[0, 3]].sum() == pytest.approx(20.)
+    assert fallback.priority_notes
+
+    positions.current_value_reporting = [30., 40., 30., 0.]
+    sale = category_plan(positions, config, 'sleeve', mode='fewest', category_tolerance=0, position_tolerance=0)
+    assert sale.table.Trade.tolist() == pytest.approx([-20., 0., 20., 0.], abs=1e-5)
+
+
+def test_second_rank_precedes_unranked_when_first_is_excluded():
+    config, positions = example()
+    positions.loc[3] = dict(positions.iloc[0], position_id='p4', id='asset4', current_value_reporting=0.)
+    plan = category_plan(positions, config, 'sleeve', amount=20., eligible_ids=['p2', 'p4'])
+    assert plan.table.Trade.tolist() == pytest.approx([0., 20., 0., 0.])
+
+
 def test_category_plans_keep_bank_balance_fixed_even_when_first_in_trade_priority():
     for values, cash_index, expected in [((20., 20., 60.), 0, [0, 10, -10]),
                                           ((40., 30., 30.), 1, [-20, 0, 20])]:

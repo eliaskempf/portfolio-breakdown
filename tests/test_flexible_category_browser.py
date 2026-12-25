@@ -9,7 +9,7 @@ from urllib.request import urlopen
 
 import pytest
 from browser_runtime import browser_session, start_server
-from browser_support import open_app, select_tab, settle
+from browser_support import open_app, select_tab, settle, settle_layout
 from test_flexible_category_ui import workspace
 
 playwright = pytest.importorskip('playwright.sync_api')
@@ -79,6 +79,13 @@ def category_app(request):
 
 @pytest.fixture
 def category_page(workspace, request, category_app):
+    if getattr(request, 'param', '') == 'no-order':
+        from dataclasses import replace
+        from portfolio_app.portfolio.allocation import allocation_content, load_allocation
+        path = workspace/'allocation.yaml'
+        config = load_allocation(path)
+        parent, group = config.buckets
+        path.write_text(allocation_content(replace(config, buckets=(parent, replace(group, buy_priority=())))))
     if getattr(request, 'param', '') == 'mixed-exposure':
         import pandas as pd
         from test_mixed_exposure_targets import mixed
@@ -169,6 +176,40 @@ def test_scope_change_replaces_allocation_metrics_during_render(category_page):
         settle(page)
         chart = page.locator('.js-plotly-plot')
         assert chart.evaluate('plot => plot.data[0].labels[0]') == ('Example chips' if scope == 'Category' else 'Portfolio')
+
+
+@pytest.mark.parametrize('category_page, add_first', [('no-order', True), ('full-order', False)], indirect=['category_page'])
+def test_keep_only_top_buy_priority_in_editor(category_page, add_first):
+    from portfolio_app.portfolio.allocation import load_allocation
+
+    page, workspace = category_page
+    select_tab(page, 'Rebalance')
+    select_tab(page, 'Targets')
+    choose(page, 'Allocation category', 'Example sleeve › Example chips')
+    page.get_by_text('Manage categories', exact=True).click()
+    page.get_by_role('radio', name='Allocation method', exact=True).click()
+    save = page.get_by_role('button', name='Save priorities', exact=True)
+    save.wait_for()
+    settle_layout(page)
+    canvas = page.get_by_test_id('stDataFrame').last.locator('canvas').first
+    canvas.scroll_into_view_if_needed()
+    bounds = canvas.bounding_box()
+    x = bounds['x'] + bounds['width'] * .65
+    if add_first:
+        page.mouse.dblclick(x, bounds['y'] + 48)
+        field = page.locator('[id^="gdg-overlay-"]').locator('input,textarea').first
+        field.fill('1')
+        field.press('Enter')
+    else:
+        page.mouse.click(x, bounds['y'] + 82)
+        playwright.expect(canvas).to_be_focused()
+        page.keyboard.press('Delete')
+    settle(page)
+    page.streamlit_reruns.click(page, save)
+    playwright.expect(page.get_by_text('Allocation saved.', exact=True)).to_be_visible()
+    saved = load_allocation(workspace/'allocation.yaml').buckets[1]
+    assert saved.buy_priority == ('p1',)
+    assert saved.sell_priority == ('p2', 'p1')
 
 
 def test_flat_category_navigation_and_planning(category_page):

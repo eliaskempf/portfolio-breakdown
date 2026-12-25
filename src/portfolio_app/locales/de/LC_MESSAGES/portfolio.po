@@ -240,10 +240,12 @@ msgstr ""
 "Kehrwert der Summe der quadrierten Wertanteile. Positionen mit identischer Instrumentenkennung "
 "werden zusammengefasst. Fonds zählen hier jeweils als eine Position."
 
-msgid "1 is first. Set a unique rank for every investment before using this direction."
-msgstr ""
-"Rang 1 hat Vorrang. Vergeben Sie für jede Anlage einen eigenen Rang, bevor Sie diese Reihenfolge "
-"verwenden."
+msgid "Start at 1. You can rank just one investment. Blank entries tie for last place."
+msgstr "Beginnen Sie mit 1. Ein einziger Rang genügt. Alle Anlagen ohne Rang haben gemeinsam die niedrigste Priorität."
+
+#, python-brace-format
+msgid "{priority} ranks must start at 1 and have no gaps or duplicates."
+msgstr "Die Ränge für die {priority} müssen bei 1 beginnen und dürfen keine Lücken oder Wiederholungen enthalten."
 
 msgid "1 of 2 · Categories and optional targets"
 msgstr "1 von 2 · Kategorien und optionale Zielgewichtungen"
@@ -12038,16 +12040,16 @@ msgstr ""
 "umverteilen; fehlende Zielwerte gelten als unbekannt."
 
 #, python-brace-format
-msgid "No purchases in {category}. The buy priority does not rank all eligible investments."
-msgstr "Keine Käufe in {category}. Die Kaufpriorität ist für die infrage kommenden Anlagen unvollständig."
+msgid "No purchases in {category}. No buy priority is set."
+msgstr "Keine Käufe in {category}. Es ist keine Kaufpriorität festgelegt."
 
 #, python-brace-format
-msgid "No sales in {category}. The sell priority does not rank all eligible investments."
-msgstr "Keine Verkäufe in {category}. Die Verkaufspriorität ist für die infrage kommenden Anlagen unvollständig."
+msgid "No sales in {category}. No sell priority is set."
+msgstr "Keine Verkäufe in {category}. Es ist keine Verkaufspriorität festgelegt."
 
 #, python-brace-format
-msgid "To include these trades, you can rank the investments in {category} under Targets → Manage categories → Allocation method → {priority}."
-msgstr "Für diese Transaktionen können Sie die Anlagen in {category} unter Ziele → Kategorien verwalten → Allokationsmethode → {priority} ordnen."
+msgid "In Targets, select {category} and open Manage categories → Allocation method → {priority}. Ranking one investment first is enough."
+msgstr "Wählen Sie unter Ziele die Kategorie {category} und öffnen Sie Kategorien verwalten → Allokationsmethode → {priority}. Es genügt, einer Anlage Rang 1 zu geben."
 
 msgid ""
 "Set the zero-budget branch under Rebalance → Targets → Exposure targets → Configure exposure "

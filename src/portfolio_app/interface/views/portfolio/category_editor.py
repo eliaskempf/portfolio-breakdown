@@ -1,6 +1,6 @@
 """Strategic category grouping, allocation modes and trade priorities."""
 
-from portfolio_app.interface.shared.language import tr
+from portfolio_app.interface.shared.language import format_message, tr
 import pandas as pd
 import streamlit as st
 
@@ -54,22 +54,25 @@ def render_member_editor(path, snapshot, config, stamp, scope):
                       kwargs={'switch_to_members':True})
         return
     frame = direct[['position_id','name','account']].rename(columns={'position_id':'identity','name':'Investment','account':'Account'}).copy()
-    for field, ordered in [('Buy',node.buy_priority), ('Sell',node.sell_priority)]:
-        frame[field] = pd.to_numeric(frame.identity.map({pid:i for i,pid in enumerate(ordered,1)}))
+    labels = {'Buy': tr('Buy priority'), 'Sell': tr('Sell priority')}
+    help_text = tr('Start at 1. You can rank just one investment. Blank entries tie for last place.')
+    columns = {'identity': None}
+    for field, ordered in [('Buy', node.buy_priority), ('Sell', node.sell_priority)]:
+        frame[field] = frame.identity.map({pid: i for i, pid in enumerate(ordered, 1)}).astype('Int64')
+        columns[field] = st.column_config.NumberColumn(labels[field], min_value=1, max_value=max(1, len(direct)),
+                                                       step=1, help=help_text)
     edited = persistent_editor(frame, hide_index=True, width='stretch', height='content',
         disabled=['identity','Investment','Account'], key=f'targets_member_editor_{scope}_{stamp}_{snapshot.revision}_{mode}',
-        column_config={'identity': None,
-            'Buy': st.column_config.NumberColumn(tr('Buy priority'), min_value=1, max_value=max(1,len(direct)), step=1,
-                help=tr('1 is first. Set a unique rank for every investment before using this direction.')),
-            'Sell': st.column_config.NumberColumn(tr('Sell priority'), min_value=1, max_value=max(1,len(direct)), step=1)})
+        column_config=columns)
     if st.button(tr('Save priorities'), type='primary', key=f'targets_save_members_{scope}'):
         try:
             orders = []
-            for field in ('Buy','Sell'):
-                ranks = edited[field]
-                if ranks.notna().any() and (ranks.isna().any() or set(ranks) != set(range(1,len(ranks)+1))):
-                    raise DataError(f'{field} priorities must be blank or contain each rank from 1 to {len(ranks)} once.')
-                orders.append(tuple(edited.sort_values(field).identity) if ranks.notna().all() else ())
+            for field, label in labels.items():
+                ranked = edited.dropna(subset=[field]).sort_values(field)
+                if ranked[field].tolist() != list(range(1, len(ranked) + 1)):
+                    raise DataError(format_message('{priority} ranks must start at 1 and have no gaps or duplicates.',
+                                                   priority=label))
+                orders.append(tuple(ranked.identity))
             save_category_settings(path.parent, config, scope, mode, *orders, holdings_revision=snapshot.revision, allocation_revision=stamp)
         except (DataError, OSError, ValueError) as exc:
             st.error(str(exc))

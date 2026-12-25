@@ -41,8 +41,12 @@ The investments retain their quantities, costs and histories.
 A category containing investments directly can use **Flexible** internal
 allocation. Only its combined target matters; differing member weights do not
 trigger internal rebalancing. Set **Buy priority** and **Sell priority** separately,
-using rank 1 for the first choice. Before planning a direction, rank every member
-or leave all ranks blank until ready. A single member needs no ordering.
+using rank 1 for the first choice. You can stop there or give further choices
+consecutive ranks 2, 3 and so on. Unranked investments, including new members,
+share the lowest priority. The planner can use any of them if higher-ranked
+choices are unavailable or limited. With multiple tradable members and no
+rank for a direction, category planning skips those trades. A single member
+needs no ordering.
 
 Select a category and open **Manage categories → Allocation method** to change its mode
 or priorities. **Save priorities** applies flexible allocation and the chosen order.

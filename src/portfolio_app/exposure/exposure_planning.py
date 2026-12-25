@@ -15,6 +15,7 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 from portfolio_app.exposure.exposure_targets import exposure_gaps, leaf_composition
 from portfolio_app.exposure.mixed_exposure_targets import source_target_key
 from portfolio_app.studies.futures import CONTRACTS, require_eur_reporting
+from portfolio_app.portfolio.allocation import priority_cost
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.exposure.portfolio_exposure import finite
 
@@ -180,8 +181,7 @@ def plan_exposure(result, targets, allocation, valued, *, permitted, future=None
             if group is None:
                 continue
             for offset, priority in enumerate((group.buy_priority, group.sell_priority)):
-                if item['id'] in priority:
-                    preference[2*i+offset] = priority.index(item['id']) * abs(item['unit'])
+                preference[2*i+offset] = priority_cost(priority, item['id']) * abs(item['unit'])
         if preference.any():
             constraint(turnover, maximum=refined.fun+1e-7)
             preferred = solve(preference)

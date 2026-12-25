@@ -136,7 +136,7 @@ def test_funded_contribution_can_seek_preferred_leverage_inside_range(mode):
 
 
 @pytest.mark.parametrize('priority', ['minimum', 'proportional'])
-@pytest.mark.parametrize('order', [('b', 'a'), ()])
+@pytest.mark.parametrize('order', [('b', 'a'), ('b',), ()])
 def test_shared_routing_respects_flexible_buy_order(priority, order):
     engine = planner(replace(POLICY, priority=priority, sizing='manual'))
     rows = engine.ordinary.rows.assign(bucket_id='flex', within_bucket_target=float('nan'))

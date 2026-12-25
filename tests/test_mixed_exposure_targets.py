@@ -203,6 +203,19 @@ def test_flexible_exposure_preferences_only_break_equivalent_plan_ties(values, e
     assert plan.complete
 
 
+@pytest.mark.parametrize('values', [(20., 20., 60.), (40., 30., 30.)])
+@pytest.mark.parametrize('preferred', ['p1', 'p2'])
+def test_partial_exposure_priority_precedes_unranked_in_both_directions(values, preferred):
+    config, positions, targets, result = mixed(values)
+    parent, group = config.buckets
+    buy = (preferred,) if values[2] > 50 else ()
+    sell = (preferred,) if values[2] < 50 else ()
+    config = replace(config, buckets=(parent, replace(group, buy_priority=buy, sell_priority=sell)))
+    plan = plan_exposure(result, targets, config, positions, permitted=['p1', 'p2', 'p3'], allow_sales=True)
+    assert plan.complete
+    assert set(plan.trades['Position ID']) == {preferred, 'p3'}
+
+
 def test_mixed_future_notional_and_fund_factor_stay_separate_from_capital():
     from portfolio_app.funds.leverage_settings import FundFactor
     from portfolio_app.studies.futures import FuturePosition

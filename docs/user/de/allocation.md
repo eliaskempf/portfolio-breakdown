@@ -16,6 +16,8 @@ Branchen, Länder und eigene Merkmale können parallel zur Kategoriestruktur ver
 
 Unterkategorien und direkt zugeordnete Positionen können nebeneinander liegen. Mit festen Zielen verteilen Sie den Anteil einer Kategorie auf ihre Mitglieder. Eine flexible Kategorie erhält ein gemeinsames Ziel, während die Verteilung auf einzelne Anlagen anhand der festgelegten Prioritäten erfolgen kann. Beim Verschieben einer Position prüfen Sie, ob ihre bisherigen relativen Ziele in der neuen Kategorie weiter gelten sollen.
 
+Legen Sie Kauf- und Verkaufsprioritäten getrennt fest. Rang 1 für Ihre erste Wahl genügt. Weitere Ränge vergeben Sie fortlaufend ab 2. Alle Anlagen ohne Rang, auch neu hinzugefügte, haben gemeinsam die niedrigste Priorität. Sie kommen zum Zug, wenn bevorzugte Anlagen nicht verfügbar oder begrenzt sind. Bleibt bei mehreren handelbaren Anlagen eine Spalte ganz leer, überspringt die Kategorieplanung diese Käufe oder Verkäufe. Eine einzelne Anlage braucht keinen Rang.
+
 ## Die Übersicht lesen {#overview}
 
 Die Aufteilung in Diagramm und Tabelle bezieht sich auf dieselbe Auswahl. Wählen Sie eine Kategorie, um ihre Unterkategorien und Positionen zu sehen. Die Mitte des Diagramms führt eine Ebene zurück. Ist- und Zielgewicht müssen sich auf dieselbe Ebene beziehen. Beim Vergleich von Marktexposure und Kapitalaufteilung kann die Bezugsgröße wechseln. Beachten Sie daher insbesondere bei Futures die gewählte Messgröße.

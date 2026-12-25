@@ -14,7 +14,7 @@ Unter **Planung → Gesamtes Portfolio** können Sie Futures einbeziehen. Ein ex
 
 **Aus** belässt die bisherige Planung und deaktiviert Zuweisungen und Freigaben. **Zuerst Minimum** deckt zuerst die Mindestbeträge und verteilt dann proportional zu den offenen Beträgen. **Zuerst Ziel** deckt nach den Mindestbeträgen die Zielbeträge vor weiteren Käufen. **Proportional** verteilt ab dem ersten Cent. **Nur Freigaben** ermöglicht Käufe aus Überschüssen ohne weitere Zuweisungen an Strategien.
 
-Bei **Proportional** und **Zuerst Minimum** erhält jede flexible Kategorie ein gemeinsames Budget. Für Käufe innerhalb der Kategorie gilt die gespeicherte Kaufreihenfolge. Bei unvollständiger Reihenfolge können Sie die Beträge über **Käufe bearbeiten** selbst zuweisen.
+Bei **Proportional** und **Zuerst Minimum** erhält jede flexible Kategorie ein gemeinsames Budget. Für Käufe innerhalb der Kategorie gilt die gespeicherte Kaufreihenfolge. Rang 1 allein genügt. Wenn Sie alle Kaufprioritäten leer lassen, können Sie die Beträge über **Käufe bearbeiten** selbst zuweisen.
 
 Bei **Minimum erforderlich** oder **Ziel erforderlich** entfällt ein unzureichender Anteil. Hinweise unter der Aufteilung erklären ausgelassene Zuweisungen und fehlende Kategorieprioritäten. Die Hilfesymbole zeigen, wo Sie die Einstellungen ändern können. Eine Warnung weist auf eine ungedeckte Initial Margin hin. Der Plan verteilt das Geld neu. Wenn nur eine Schwelle erreichbar ist, gilt die kleinere Reihenfolgenummer, bei Gleichstand die Auswahlreihenfolge. Die Initial Margin kann den erforderlichen Betrag erhöhen. **Käufe bearbeiten** lässt die Kontraktzahlen unverändert und prüft die Handelsregeln.
 

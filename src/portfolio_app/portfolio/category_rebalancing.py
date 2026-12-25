@@ -6,14 +6,14 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import Bounds, LinearConstraint, linprog, milp
 
-from portfolio_app.portfolio.allocation import analysis_targets, validate_allocation
+from portfolio_app.portfolio.allocation import analysis_targets, priority_cost, validate_allocation
 from portfolio_app.portfolio.rebalancing import fixed_cash, PlanMessage, RebalanceError, TargetSplitError, RebalancePlan, _positive_cents
 from portfolio_app.portfolio.strategic import bucket_positions, category_labels
 
 
-INCOMPLETE_PRIORITY = {
-    'buy': 'No purchases in {category}. The buy priority does not rank all eligible investments.',
-    'sell': 'No sales in {category}. The sell priority does not rank all eligible investments.',
+MISSING_PRIORITY = {
+    'buy': 'No purchases in {category}. No buy priority is set.',
+    'sell': 'No sales in {category}. No sell priority is set.',
 }
 
 
@@ -295,7 +295,7 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
         b = buckets[row.bucket_id]
         if b.allocation_mode == 'flexible':
             for priority, offset in ((b.buy_priority, n), (b.sell_priority, 2*n)):
-                objective[offset+i] = (priority.index(row.position_id) if row.position_id in priority else len(priority)) / (buy_scale if offset == n else 1.)
+                objective[offset+i] = priority_cost(priority, row.position_id) / (buy_scale if offset == n else 1.)
     if objective.any():
         result = solve(objective)
     final = result.x[:n]*total
@@ -308,11 +308,10 @@ def category_plan(valued, config, scope='', *, mode='contribution', amount=0.,
         if b.allocation_mode != 'flexible':
             continue
         member_indexes = np.flatnonzero(positions.bucket_id.eq(b.id) & tradable)
-        members = set(positions.iloc[member_indexes].position_id)
         for direction, priority, sign in (('buy', b.buy_priority, 1), ('sell', b.sell_priority, -1)):
             changed = [i for i in member_indexes if sign*delta[i] > 0]
-            if changed and len(members) > 1 and not members <= set(priority):
-                raise RebalanceError(INCOMPLETE_PRIORITY[direction], category=b.name)
+            if changed and len(member_indexes) > 1 and not priority:
+                raise RebalanceError(MISSING_PRIORITY[direction], category=b.name)
             if any(priority and ids[i] != priority[0] for i in changed):
                 notes.append(PlanMessage('Buy priority fallback · {category}' if direction == 'buy' else
                                          'Sell priority fallback · {category}', category=b.name))

@@ -41,7 +41,7 @@ A calculated exposure plan stays visible across reruns while its prices, policy 
 | Proportional | Share the available cash by positive monetary gaps from the first cent. |
 | Releases only | Allow eligible excess to fund purchases without adding cash to strategies. |
 
-**Proportional** and **Minimum first** give each flexible category a single budget. The saved buy order guides purchases within that budget. If the order is incomplete, you can still assign amounts with **Edit purchases**.
+**Proportional** and **Minimum first** give each flexible category a single budget. The saved buy order guides purchases within that budget. Rank 1 alone is enough. If you leave all buy priorities blank, you can still assign amounts with **Edit purchases**.
 
 **Require minimum** and **Require target** reject a partial share below that threshold. Notes below the breakdown explain skipped top-ups and missing category priorities. Their help icons show where you can change the relevant settings. A separate warning identifies any uncovered initial margin. A lower **Funding order** takes priority when competing thresholds cannot both be met. Equal ranks use the selection order. The initial margin can raise the required reserve above the policy target. Trade rules, eligible positions and purchase limits still apply. Use **Edit purchases** to change amounts with the contract quantities fixed.
 

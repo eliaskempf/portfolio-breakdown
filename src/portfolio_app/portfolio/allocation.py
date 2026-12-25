@@ -14,6 +14,11 @@ from portfolio_app.workspace.storage import revision, save_document
 from portfolio_app.workspace.workspace_lock import document_write
 
 
+def priority_cost(order: tuple[str, ...], position_id: str) -> int:
+    """Zero-based trade preference. Unranked members tie after the last choice."""
+    return order.index(position_id) if position_id in order else len(order)
+
+
 @dataclass(frozen=True)
 class Bucket:
     id: str
