@@ -356,7 +356,9 @@ def test_opening_mixed_category_shows_its_direct_purchases(ux_page):
     config['buckets'].append(dict(id='sub', name='Regional', parent='core', target=.4))
     path.write_text(yaml.safe_dump(config))
     holdings = directory / 'holdings.csv'
-    holdings.write_text(holdings.read_text().replace('Second,core,0.4', 'Second,sub,1'))
+    # Give the direct purchase a larger contribution than the nested category.
+    holdings.write_text(holdings.read_text().replace('Second,core,0.4', 'Second,sub,1')
+                        .replace('SYNTH-A,2,', 'SYNTH-A,1,'))
     reload_planner(page)
     page.get_by_role('combobox', name='Invest in', exact=True).click()
     page.streamlit_reruns.click(page, page.get_by_role('option', name='ETF core', exact=True))
@@ -364,6 +366,14 @@ def test_opening_mixed_category_shows_its_direct_purchases(ux_page):
     tree = page.get_by_role('table', name='Contribution breakdown')
     playwright.expect(tree.locator('tr[data-position-id="position:fund-a"]')).to_be_visible()
     playwright.expect(tree.locator('tbody tr')).to_have_count(4)
+    amount = tree.get_by_role('columnheader', name=re.compile('To buy'))
+    playwright.expect(amount).to_have_attribute('aria-sort', 'descending')
+    rows = tree.locator('tbody tr')
+    playwright.expect(rows.nth(1)).to_have_attribute('data-position-id', 'position:fund-a')
+    amount.get_by_role('button').click()
+    playwright.expect(amount).to_have_attribute('aria-sort', 'ascending')
+    playwright.expect(rows.nth(1)).to_have_attribute('data-position-id', 'category:sub')
+    playwright.expect(rows.nth(2)).to_have_attribute('data-position-id', 'position:fund-b')
     branch = tree.locator('tr[data-position-id="category:sub"]')
     for action in ('Edit split', 'Skip and redistribute'):
         button = branch.get_by_role('button', name=action+' · Regional', exact=True)

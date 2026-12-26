@@ -58,7 +58,7 @@ A calculated exposure plan stays visible across reruns while its prices, policy 
 
 Under **Rebalance → Plan**, enter the contribution and select **Calculate plan**.
 With category targets active, the planner distributes the contribution through every
-funded category as far as the saved targets or buy priorities allow. **Contribution breakdown** starts with funded categories. A category with multiple proposed purchases opens down to those
+funded category as far as the saved targets or buy priorities allow. **Contribution breakdown** sorts each level by amount, largest first. Investments and category subtotals share the same order. A category with multiple proposed purchases opens down to those
 positions. You can expand or collapse each branch. Parent rows are
 subtotals. **To assign** shows unused category budgets, including a branch with
 missing targets. **Show unfunded** includes categories receiving zero. **View impact**

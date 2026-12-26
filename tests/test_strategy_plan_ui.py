@@ -194,7 +194,9 @@ def test_combined_plan_disambiguates_share_classes_and_uses_short_names(tmp_path
     by_label(app.number_input, 'Contribution (EUR)').set_value(5000.).run()
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception
-    leaves = list_data(app, 'Contribution breakdown')['children']['category:core']
+    breakdown = list_data(app, 'Contribution breakdown')
+    assert breakdown['defaultSort'] == 'amount'
+    leaves = breakdown['children']['category:core']
     assert {row['name'] for row in leaves} == {'Invented stock UCITS ETF-A', 'Invented stock UCITS ETF-C', 'My fund'}
 
 

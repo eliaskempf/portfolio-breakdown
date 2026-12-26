@@ -358,7 +358,7 @@ def _show_breakdown(planner, draft, issues, key, undo_child):
             st.session_state[event_key] = event['action'], group
 
     render_list(top, columns, key=key+'_tree', context=key, title=tr('Contribution breakdown'),
-                children=children, initial_expanded=expanded, row_actions=True,
+                children=children, initial_expanded=expanded, default_sort='purchase', row_actions=True,
                 on_open=on_action)
 
 

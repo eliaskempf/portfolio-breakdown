@@ -130,7 +130,7 @@ def breakdown(plan, pools, positions, allocation, unit, key):
     if rows:
         render_list(rows, [ListColumn('name', tr('Destination'), secondary='detail'),
                            ListColumn('amount', unit, numeric=True)], key=key+'breakdown',
-                    context=key, children=dict(children), title=tr('Contribution breakdown'))
+                    context=key, children=dict(children), default_sort='amount', title=tr('Contribution breakdown'))
     elif not plan.issues:
         st.caption(tr('No purchases or collateral additions.'))
     for p in pools:
