@@ -7,6 +7,7 @@ from hashlib import sha256
 
 import pandas as pd
 import streamlit as st
+from portfolio_app.interface.shared.display_names import position_names, compact_fund_name
 
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
@@ -181,9 +182,9 @@ def _close_edit():
 
 
 @localized_dialog('Fund tax inputs', width='large', on_dismiss=_close_edit)
-def _edit_inputs(directory, raw, revision, entry, year, forecast, fingerprint):
+def _edit_inputs(directory, raw, revision, entry, year, forecast, fingerprint, label):
     item, manual, market, inputs, result, lots = entry
-    st.markdown(f'**{item.name}** · {item.account} · {year}')
+    st.markdown(f'**{label}** · {item.account} · {year}')
     if result.issues:
         st.caption(' · '.join(tr(issue) for issue in result.issues))
     elif _automatic_accumulation(manual, market) and inputs.distributions == 0:
@@ -251,6 +252,9 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
                     price = None
                 refreshed.append(replace(item, current_price=price, quote_date=str(quote.get('price_observed_at', ''))[:10]))
             all_items = tuple(refreshed)
+        names = position_names(holdings, account='separate')
+        labels = {item.key: next((names[pid] for pid in item.holding.positions if pid in names),
+                                 compact_fund_name(item.name)) for item in all_items}
         with filter_slot.popover(tr('Filter'), width='stretch'):
             include_other = st.checkbox(tr('Include unclassified funds'), key='tax_include_other')
             items = [c for c in all_items if include_other or c.is_fund or raw['funds'].get(evidence_key(year, c.instrument), {}).get('is_fund')]
@@ -262,7 +266,7 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
             items = [c for c in items if c.account in chosen_accounts]
             options = {c.key: c for c in items}
             selected, unavailable_funds = _scope_multiselect('ETFs',
-                {key: item.label for key, item in options.items()}, 'tax_funds_'+workspace)
+                {key: f'{labels[key]} · {item.account}' for key, item in options.items()}, 'tax_funds_'+workspace)
         items = [options[k] for k in selected]
         selection = (str(directory), year, tuple(selected))
         st.session_state['tax_selection'] = selection
@@ -341,18 +345,16 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
         fund_rows = []
         for item, manual, market, inputs, result, lots in prepared:
             fund_rows.append({'id': item.key, 'Fund': item.name, 'Account': item.account,
-                'openLabel': f'Review inputs for {item.label}',
                 'Vorabpauschale': float(result.gross) if result.gross is not None else None,
                 'Tax before allowance': float(estimate_tax(result.taxable, church_rate=church).total) if result.taxable is not None else None,
                 'Status': ' · '.join(result.issues) or ('No shares at year-end' if not lots and not forecast else
                     'Accumulating' if _automatic_accumulation(manual, market) and inputs.distributions == 0 else 'Calculated')})
-        display_rows = fund_rows
-        if preferences().language != 'en':
-            display_rows = [
-                dict(row, openLabel=format_message('Review inputs for {holding}', holding=entry[0].label),
-                     Status=' · '.join(tr(issue) for issue in entry[4].issues) or tr(row['Status']))
-                for row, entry in zip(fund_rows, prepared)
-            ]
+        display_rows = []
+        for row, (item, _, _, _, result, _) in zip(fund_rows, prepared):
+            name = labels[item.key]
+            display_rows.append(dict(row, Fund=name,
+                openLabel=format_message('Review inputs for {holding}', holding=f'{name} · {item.account}'),
+                Status=' · '.join(tr(issue) for issue in result.issues) or tr(row['Status'])))
         context = f'tax_results_{workspace}_{year}'
         def review_holding(event):
             st.session_state['tax_edit_target'] = (context, event['id'])
@@ -382,7 +384,7 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
         if target:
             entry = next((entry for entry in prepared if entry[0].key == target[1]), None)
             if target[0] == context and entry is not None:
-                _edit_inputs(directory, raw, revision, entry, year, forecast, fingerprint)
+                _edit_inputs(directory, raw, revision, entry, year, forecast, fingerprint, labels[entry[0].key])
                 return
             _close_edit()
         if pending:

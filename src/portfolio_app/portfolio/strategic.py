@@ -7,7 +7,7 @@ import pandas as pd
 
 from portfolio_app.exposure.aggregation import ALLOCATION_COLUMNS, build_tree
 from portfolio_app.portfolio.allocation import Allocation
-from portfolio_app.interface.shared.display_names import instrument_name
+from portfolio_app.interface.shared.display_names import instrument_name, position_names
 from portfolio_app.performance.performance import summarize_performance
 
 
@@ -188,6 +188,7 @@ def strategic_summary(valued: pd.DataFrame, config: Allocation, bucket: str = ""
     labels = category_labels(config)
     exposures = direct.position_id.map(known_exposure).tolist() if known_exposure is not None else [None] * len(direct)
     empty = direct.shares.eq(0).fillna(True)
+    names = position_names(direct, account='separate' if flat or hierarchy else 'auto')
     for row, exposure, is_empty in zip(direct.itertuples(), exposures, empty):
         target = row.within_bucket_target if row.bucket_id and not config.flexible(row.bucket_id) else float('nan')
         if (flat or hierarchy) and row.bucket_id:
@@ -196,7 +197,7 @@ def strategic_summary(valued: pd.DataFrame, config: Allocation, bucket: str = ""
         if bucket and row.bucket_id != bucket:
             owner = owner.removeprefix(labels.get(bucket, '') + ' › ')
         value = float(row.current_value_reporting) if pd.notna(row.current_value_reporting) else float('nan')
-        add_row(row.position_id, instrument_name(row), target, value, is_empty, row.bucket_id or 'unassigned',
+        add_row(row.position_id, names[row.position_id], target, value, is_empty, row.bucket_id or 'unassigned',
                 owner=owner, account=getattr(row, 'account', ''), exposure=exposure)
     return pd.DataFrame(records, columns=["Category", *(["Assigned category", "Account"] if flat else ['Account'] if hierarchy else []), "Value", *(['Known exposure'] if known_exposure is not None else []), "Current (%)", "Target (%)", "Gap (pp)", "Status", *(['row_id', 'parent_id', 'position_id', 'category_id'] if hierarchy or identities else [])]).sort_values(
         ["Value", "Category"], ascending=[False, True], na_position="last", ignore_index=True)
@@ -211,11 +212,8 @@ def strategic_performance(valued, config, bucket="", *, evaluate=None):
         choices.append(("Unassigned", bucket_positions(selected, config, "unassigned"), 'unassigned'))
     direct = selected if bucket == 'unassigned' else selected.loc[selected.bucket_id.eq(bucket)] if bucket else selected.iloc[:0]
     if not direct.empty:
-        labels = [instrument_name(row) for row in direct.itertuples()]
-        counts = Counter(labels)
-        choices += [(label + (' · ' + (getattr(row, 'account', '') or getattr(row, 'portfolio', '') or f'Position {index + 1}')
-                            if counts[label] > 1 else ''), selected.loc[selected.position_id.eq(row.position_id)], None)
-                   for index, (label, row) in enumerate(zip(labels, direct.itertuples()))]
+        labels = position_names(direct)
+        choices += [(labels[pid], selected.loc[selected.position_id.eq(pid)], None) for pid in direct.position_id]
     # Plotly uses category labels as coordinates. Never place distinct positions
     # or same-named sibling categories on top of each other.
     counts = Counter(name for name, _, _ in choices)

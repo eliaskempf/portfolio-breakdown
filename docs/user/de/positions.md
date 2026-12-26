@@ -1,5 +1,7 @@
 # Positionen {#positions}
 
+Listen, Ziele und Handelsvorschläge zeigen den hinterlegten Kurznamen. Andernfalls kürzt die App gängige Firmen- und Fondsnamen. Bei ähnlichen Namen helfen Anteilsklassen, Konten oder Ticker bei der Unterscheidung. Der vollständige Name bleibt im Instrumenteneditor erhalten.
+
 ## Bankkonten {#cash-accounts}
 
 Wählen Sie **Positionen → Position hinzufügen → Bankkonto**. Geben Sie einen eigenen Kontonamen ein, wählen Sie die Kontoart und die Kontowährung und erfassen Sie den **Anfangssaldo** mit seinem Stichtag. Bei Festgeld können Sie die Fälligkeit ergänzen. Ist dasselbe Guthaben bereits als Position erfasst, wählen Sie diese als Quelle des Anfangssaldos. So wird das Guthaben einmal berücksichtigt.

@@ -63,8 +63,8 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             page.get_by_role('option', name='2025', exact=True).click(); settle(page)
             playwright.expect(page.get_by_text('€442.75', exact=True)).to_be_visible()
             table = page.get_by_role('table', name='Fund tax estimates')
-            alpha_a = table.get_by_role('button', name='Review inputs for Invented Alpha ETF · Invented broker A', exact=True)
-            alpha_b = table.get_by_role('button', name='Review inputs for Invented Alpha ETF · Invented broker B', exact=True)
+            alpha_a = table.get_by_role('button', name='Review inputs for Invented Alpha · Invented broker A', exact=True)
+            alpha_b = table.get_by_role('button', name='Review inputs for Invented Alpha · Invented broker B', exact=True)
             playwright.expect(table.get_by_role('columnheader', name='Actions')).to_be_visible()
             playwright.expect(alpha_b).to_have_text('Review inputs')
             assert alpha_b.evaluate("b => b.closest('td') === b.closest('tr').lastElementChild")
@@ -152,7 +152,7 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             assert page.get_by_role('tab', name='Taxes', exact=True).evaluate('(el) => getComputedStyle(el).color') == 'rgb(84, 112, 198)'
             page.set_viewport_size({'width': 390, 'height': 850})
             playwright.expect(table.get_by_role('columnheader', name='Actions')).to_have_count(0)
-            playwright.expect(alpha_b).to_have_text('Invented Alpha ETF')
+            playwright.expect(alpha_b).to_have_text('Invented Alpha')
             assert alpha_b.evaluate('''b => {
                 const view = b.closest('table').parentElement.getBoundingClientRect();
                 const button = b.getBoundingClientRect();

@@ -7,6 +7,8 @@ from hashlib import sha256
 
 import pandas as pd
 import streamlit as st
+from portfolio_app.interface.shared.display_names import position_names
+from portfolio_app.interface.shared.planning_labels import style_editor_labels
 
 from portfolio_app.market.market_data import BackgroundPrices
 from portfolio_app.performance.cost_basis import (FIELD, active_components, component, encode_components, estimate_missing,
@@ -69,13 +71,14 @@ def render_currency_dialog(directory, snapshot, settings, prices, historical):
             sum=eligible.unrealized_gain_reporting.notna().sum(), eligible_count=len(eligible), target=target))
         if len(eligible) < len(held):
             st.caption(tr('Cash balances without a recorded conversion basis are excluded from purchase-based performance. Their values still use current FX; FX gains and interest are not inferred.'))
+        labels = position_names(missing)
         if not missing.empty:
             st.warning(format_message('{missing_count} positions have incomplete costs in {target} and will be excluded from gains. '
                 'Their available current values still count.',
                 missing_count=len(missing), target=target))
-            st.dataframe(missing[['name', 'performance_note']].rename(columns={'name': 'Position', 'performance_note': 'Missing information'}), hide_index=True)
+            table = missing[['name', 'performance_note']].rename(columns={'name': 'Position', 'performance_note': 'Missing information'})
+            st.dataframe(style_editor_labels(table, 'Position', labels, identities=missing.position_id), hide_index=True)
         render_fx_progress(directory, prices)
-        labels = dict(zip(missing.position_id, missing.name))
         selection = st.multiselect(tr('Estimate missing conversions for selected positions'), list(labels),
             format_func=lambda key: labels[key], key='currency_estimate_selection') if labels else []
         signature = (target, snapshot.revision, settings.revision, tuple(selection))
@@ -90,7 +93,7 @@ def render_currency_dialog(directory, snapshot, settings, prices, historical):
                     for part in parts:
                         conversion = part.get('conversions', {}).get(target, {})
                         if conversion.get('method') == 'estimate':
-                            records.append({'Position': row['name'], 'Original cost': f"{Decimal(part['amount']):,.2f} {part['currency']}",
+                            records.append({'Position': labels[identity], 'Original cost': f"{Decimal(part['amount']):,.2f} {part['currency']}",
                                 f'Cost ({target})': f"{Decimal(conversion['amount']):,.2f}", 'Rate': f"1 {part['currency']} = {Decimal(conversion['rate']):.8g} {target}",
                                 'Rate observed': conversion['observed_on']})
                 saved = dict(signature=signature, changes=changes, records=records)

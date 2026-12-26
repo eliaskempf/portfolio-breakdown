@@ -7,6 +7,7 @@ from dataclasses import replace
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from portfolio_app.interface.shared.display_names import position_names
 from portfolio_app.interface.shared.money import euros
 from portfolio_app.interface.shared.charts import chart_config
 
@@ -148,11 +149,12 @@ def _render_position(valued, data_dir, position, revision, allocation, funds, co
         choices = ['', *sorted(allocation.descendants())] if allocation else ['']
         bucket_id = st.selectbox(tr('Futures strategy category'), choices, index=choices.index(position.bucket_id) if position.bucket_id in choices else 0, format_func=labels.get, key=key + 'bucket')
         from portfolio_app.funds.etf import matching_fund
+        names = position_names(valued, account='always')
         companions = {'': 'None · keep index constituents unresolved'}
         for row in valued.to_dict('records'):
             fund = matching_fund(row, funds)
             if fund and fund.equity_fund:
-                companions[row['position_id']] = row['name'] + (' · ' + row.get('account', '') if row.get('account') else '')
+                companions[row['position_id']] = names[row['position_id']]
         if position.proxy_position_id and position.proxy_position_id not in companions:
             companions[position.proxy_position_id] = 'Unavailable saved companion · review selection'
         proxy_position_id = st.selectbox(tr('Companion ETF / holdings proxy'), list(companions),

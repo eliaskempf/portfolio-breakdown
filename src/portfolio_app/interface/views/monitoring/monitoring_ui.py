@@ -10,6 +10,7 @@ from uuid import uuid4
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from portfolio_app.interface.shared.display_names import position_names, instrument_name
 from portfolio_app.interface.shared.background_ui import refresh_allowed
 from portfolio_app.interface.shared.input_cache import cached_input, monitoring_document
 
@@ -257,7 +258,9 @@ def _browse(directory, holdings, *, demo=False, existing=None):
             if not holdings_choices:
                 st.info(tr('No currently held assets have a market ticker. Choose a market index or enter a provider ticker.'))
                 return
-            symbol = st.selectbox(tr('Portfolio asset'), list(holdings_choices), format_func=lambda x: holdings_choices[x]+' · '+x, key=key+'holding')
+            display = {row.ticker: instrument_name(row) for row in holdings.itertuples()
+                       if getattr(row, 'ticker', '') in holdings_choices}
+            symbol = st.selectbox(tr('Portfolio asset'), list(holdings_choices), format_func=lambda x: display[x]+' · '+x, key=key+'holding')
             name = holdings_choices[symbol]
         else:
             symbol = st.text_input(tr('Provider ticker'), placeholder=tr('e.g. SPY, BTC-EUR or an exchange-specific ETF ticker'), key=key+'symbol',
@@ -381,7 +384,7 @@ def _account_editor(directory, holdings, journal, *, demo=False, existing=None):
     if kind == 'ltv':
         linked = {l.position_id for l in journal.holding_links if l.account_id == account}
         cash_ids = {l.position_id for l in journal.cash_links}
-        labels = {r.position_id:r['name'] for _,r in holdings.iterrows() if r.position_id in linked-cash_ids and r.get('instrument_type') != 'cash'}
+        labels = position_names(holdings.loc[holdings.position_id.isin(linked-cash_ids) & holdings.instrument_type.ne('cash')])
         if not labels:
             st.caption(tr('Link securities to this account under Accounts & futures → Collateral to make them available here.'))
         backing = tuple(st.multiselect(tr('Backing securities'), list(labels), default=[x for x in existing.backing if x in labels] if existing else [], format_func=labels.get, key=key+account+'backing'))
@@ -428,7 +431,7 @@ def _account_editor(directory, holdings, journal, *, demo=False, existing=None):
 
 
 def _account_inputs(rule, values, holdings, journal):
-    names = {row.position_id:row['name'] for _,row in holdings.iterrows()}
+    names = position_names(holdings)
     inputs = values.get('inputs', {})
     def asset_name(identity):
         return names.get(identity, identity.replace('cash:', 'Cash · '))

@@ -4,6 +4,11 @@ Positions opens on the holdings list. **Add position** and **Import** sit beside
 **More actions** contains bulk purchases, balance updates, price connections and
 accounts. **Back to positions** restores the list view, search and sort.
 
+Lists, targets and trade previews use your **Short display name** when set.
+Otherwise the app shortens common company and fund names. Similar names can
+show share classes, accounts or tickers to distinguish the holdings. The
+instrument editor retains the full name.
+
 ## Cash accounts
 
 Choose **Positions → Add position → Cash account** for a checking account, savings

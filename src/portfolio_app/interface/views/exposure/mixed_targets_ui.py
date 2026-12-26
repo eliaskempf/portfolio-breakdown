@@ -2,15 +2,17 @@
 from portfolio_app.interface.shared.language import tr
 import pandas as pd
 import streamlit as st
+from portfolio_app.interface.shared.display_names import position_names
 
 from portfolio_app.exposure.exposure_targets import ExposureTargets, save_exposure_targets
 from portfolio_app.exposure.mixed_exposure_targets import validate_source_membership
 from portfolio_app.interface.shared.view_state import persistent_editor
+from portfolio_app.interface.shared.planning_labels import style_editor_labels
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.portfolio.strategic import category_labels
 
 
-def render_mixed_targets(directory, config, result, saved, revision, universe, *, valid):
+def render_mixed_targets(directory, config, result, saved, revision, universe, *, valid, holdings):
     labels = {'': 'Portfolio', **category_labels(config)}
     capital = result.capital
     sources = capital.loc[capital.bucket_id.ne('')].drop_duplicates('source_position_id')
@@ -31,6 +33,7 @@ def render_mixed_targets(directory, config, result, saved, revision, universe, *
             'Within': labels[bucket.parent], 'Type': 'Category', 'Name': bucket.name,
             'Target (%)': saved.composition.get(bucket.id, float('nan'))*100 if compatible else None})
     accounts = result.exposures.drop_duplicates('source_position_id').set_index('source_position_id').get('account', pd.Series(dtype=str))
+    display = position_names(holdings, account='always')
     for row in sources.loc[sources.bucket_id.isin(member_categories)].itertuples():
         account = accounts.get(row.source_position_id, '')
         records.append({'owner': row.bucket_id, 'category': '', 'position': row.source_position_id,
@@ -39,7 +42,8 @@ def render_mixed_targets(directory, config, result, saved, revision, universe, *
     frame = pd.DataFrame(records).sort_values(['Within', 'Type', 'Name'], kind='stable').reset_index(drop=True)
     with st.form(f'exposure_mixed_form_{revision}_{universe}'):
         multiple = st.number_input(tr('Desired total exposure (× net equity)'), min_value=0., value=saved.multiple if saved else None, step=.05, key=f'exposure_mixed_{revision}_{universe}' + '_multiple')
-        edited = persistent_editor(frame, key=f'exposure_mixed_editor_{revision}_{universe}_{sorted(selected)}',
+        edited = persistent_editor(frame,
+            display_style=lambda data: style_editor_labels(data, 'Name', display, identities=data.position), key=f'exposure_mixed_editor_{revision}_{universe}_{sorted(selected)}',
             hide_index=True, disabled=[column for column in frame if column != 'Target (%)'], width='stretch',
             column_config={'owner': None, 'category': None, 'position': None,
                 'Target (%)': st.column_config.NumberColumn(min_value=0., max_value=100.,

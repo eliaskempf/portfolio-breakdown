@@ -7,7 +7,7 @@ from hashlib import sha256
 
 import streamlit as st
 
-from portfolio_app.interface.shared.display_names import display_name
+from portfolio_app.interface.shared.display_names import display_name, instrument_name
 from portfolio_app.funds.etf import smh_group_candidates
 from portfolio_app.portfolio.grouping import InstrumentGroup, group_members_table
 
@@ -20,7 +20,7 @@ def smh_group_control(holdings, funds) -> InstrumentGroup | None:
                           help=tr("Combine the UCITS ETF and chosen directly held constituents for allocation analysis. Saved positions remain separate."))
     if not enabled:
         return None
-    names = {row.id: display_name(row.name) for row in holdings.itertuples()}
+    names = {row.id: instrument_name(row) for row in holdings.itertuples()}
     choices = sorted(candidates, key=lambda asset: (names[asset], asset))
     signature = sha256(repr([(asset, names[asset]) for asset in choices]).encode()).hexdigest()[:16]
     selected = st.multiselect(tr("Stocks in the SMH group"), choices, default=sorted(defaults), format_func=names.get,

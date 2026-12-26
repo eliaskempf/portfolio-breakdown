@@ -4,6 +4,7 @@ from datetime import date
 from decimal import Decimal
 
 import streamlit as st
+from portfolio_app.interface.shared.display_names import position_names
 
 from portfolio_app.interface.shared.dialog_runtime import rerun_after_dialog_edit
 from portfolio_app.performance.cost_basis import component
@@ -42,7 +43,7 @@ def noncash_fields(event, snapshot, book, key):
                            max_value=date.today(), key=key+'date')
     quantity = right.text_input(tr('Quantity'), value=str(event.quantity) if event.quantity else '', key=key+'quantity')
     fields = dict(date=stamp.isoformat())
-    names = {r.position_id: r['name']+' · '+r.account for _, r in snapshot.holdings.iterrows()}
+    names = position_names(snapshot.holdings, account='always')
     received = valuation = cost_value = None
     if event.kind in ('swap', 'transfer'):
         instruments = snapshot.holdings.set_index('position_id')['id'].to_dict()
@@ -120,7 +121,7 @@ def noncash_fields(event, snapshot, book, key):
 
 
 def asset_fee_fields(event, snapshot, key):
-    names = {r.position_id: r['name']+' · '+r.account for _, r in snapshot.holdings.iterrows()}
+    names = position_names(snapshot.holdings, account='always')
     asset_fees = []
     for i, charge in enumerate(event.asset_charges):
         st.caption('Fee paid from '+names.get(charge.position_id, charge.position_id))

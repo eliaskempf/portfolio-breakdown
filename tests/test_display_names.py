@@ -74,6 +74,26 @@ def test_compact_labels_preserve_source_identity_and_explicit_override():
     assert instrument_name(dict(name='Invented Global UCITS ETF 1C', short_name='My Fund (Acc)')) == 'My Fund (Acc)'
 
 
+def test_position_names_distinguish_classes_and_same_name_listings_without_editing_sources():
+    from portfolio_app.interface.shared.display_names import position_names
+
+    rows = pd.DataFrame([
+        ('a', 'Invented Global UCITS ETF 1C', '', 'A', 'One'),
+        ('b', 'Invented Global UCITS ETF 1D', '', 'B', 'One'),
+        ('c', 'Invented Sector UCITS ETF', 'My sector', 'C', 'One'),
+        ('d', 'Invented Sector UCITS ETF', 'My sector', 'C', 'Two'),
+        ('e', 'Example PLC', '', 'E', 'One'),
+        ('f', 'Example PLC', '', 'F', 'One'),
+    ], columns=['position_id', 'name', 'short_name', 'ticker', 'account'])
+    original = rows.copy()
+    names = position_names(rows)
+    assert names == {'a': rows.name[0], 'b': rows.name[1], 'c': 'My sector · One', 'd': 'My sector · Two',
+                     'e': 'Example · E', 'f': 'Example · F'}
+    assert position_names(rows, account='separate')['c'] == 'My sector'
+    assert position_names(rows, account='always')['c'] == 'My sector · One'
+    pd.testing.assert_frame_equal(rows, original)
+
+
 def test_display_names_do_not_merge_distinct_instrument_identities():
     instruments = [Instrument("SYN-A", "SYNTHETIC INC"), Instrument("SYN-B", "SYNTHETIC CORP")]
     groups = result_groups(instruments)

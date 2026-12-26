@@ -8,7 +8,7 @@ from hashlib import sha256
 import math
 
 import streamlit as st
-from portfolio_app.interface.shared.display_names import ambiguous_position_labels, instrument_name
+from portfolio_app.interface.shared.display_names import ambiguous_position_labels, instrument_name, position_names
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.derivatives.futures_presentation import future_summary, future_name
 
@@ -70,8 +70,11 @@ def position_rows(holdings, allocation=None, *, percent=False):
 
 
 def _sold_position_lookup(path, revision, hidden):
-    labels = {row.position_id: ' · '.join(value for value in (row.name, getattr(row, 'account', ''), getattr(row, 'ticker', ''))
-                                         if isinstance(value, str) and value) for row in hidden.itertuples()}
+    labels = position_names(hidden, account='always')
+    for row in hidden.itertuples():
+        ticker = getattr(row, 'ticker', '')
+        if ticker and not labels[row.position_id].endswith(' · ' + ticker):
+            labels[row.position_id] += ' · ' + ticker
     key = 'positions_hidden_lookup_' + list_context(path)
 
     def open_transactions():

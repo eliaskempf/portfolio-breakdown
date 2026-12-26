@@ -6,6 +6,7 @@ from hashlib import sha256
 
 import pandas as pd
 import streamlit as st
+from portfolio_app.interface.shared.display_names import position_names
 
 from portfolio_app.interface.shared.removal_ui import confirm_removal
 from portfolio_app.portfolio.holdings import DataError
@@ -63,7 +64,7 @@ def render_leveraged_funds(directory, valued):
     funds = valued.loc[valued.get('instrument_type', pd.Series('', index=valued.index)).eq('etf')].copy()
     funds = funds.loc[funds.position_id.isin(snapshot.holdings.position_id)] if 'position_id' in funds else funds
     records = {x.position_id: x for x in settings.fund_factors}
-    names = {row['position_id']: row['name'] + (f" · {row['account']}" if row.get('account') else '') for row in funds.to_dict('records')}
+    names = position_names(funds, account='always')
     unavailable = {pid: value for pid, value in records.items() if pid not in names}
     if unavailable:
         with st.expander(tr('Unavailable saved funds'), expanded=True):

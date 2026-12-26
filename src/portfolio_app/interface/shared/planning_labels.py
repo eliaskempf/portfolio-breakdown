@@ -15,9 +15,10 @@ def planning_position_labels(positions, config=None):
         '{label} (position {number})', label=label, number=number))
 
 
-def style_editor_labels(frame, column, display):
+def style_editor_labels(frame, column, display, *, identities=None):
     """Style each disabled label by position ID, including names identical to generated suffixes."""
-    labels = frame.position_id.map(display)
+    keys = frame.position_id if identities is None else identities
+    labels = keys.map(display)
     changed = labels.notna() & labels.ne(frame[column])
     if not changed.any():
         return frame

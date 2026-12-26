@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import pandas as pd
 import streamlit as st
+from portfolio_app.interface.shared.display_names import position_names
 
 from portfolio_app.ledger.account_journal import effective_events
 from portfolio_app.performance.history_observations import (
@@ -39,8 +40,8 @@ def scope_names(directory, journal, scope, *, holdings=None):
         if holdings is None:
             holdings = read_snapshot(directory / 'holdings.csv').holdings
         if 'name' in holdings:
-            names.update({identity: str(name) for identity, name in zip(holdings.position_id, holdings['name'])
-                          if identity in names and pd.notna(name) and name})
+            visible = holdings.loc[holdings.position_id.isin(names) & holdings.name.notna() & holdings.name.ne('')]
+            names.update(position_names(visible))
     except (DataError, OSError):
         pass
     for book in journal.securities:

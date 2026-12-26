@@ -500,7 +500,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                             render_editor(data_dir, journal, account_state, allocation, leverage_context.journal_revision,
                                           section=objective)
                         else:
-                            render_exposure_targets(data_dir, allocation, exposure_result, active_basis=leverage.active_basis)
+                            render_exposure_targets(data_dir, allocation, exposure_result, holdings=holdings, active_basis=leverage.active_basis)
                     else:
                         render_allocation_editor(data_dir / 'holdings.csv', snapshot, allocation)
                     if target_mode == 'Exposure targets' and leverage_supported:

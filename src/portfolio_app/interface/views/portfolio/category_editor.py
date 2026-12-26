@@ -3,11 +3,13 @@
 from portfolio_app.interface.shared.language import format_message, tr
 import pandas as pd
 import streamlit as st
+from portfolio_app.interface.shared.display_names import position_names
 
 from portfolio_app.portfolio.category_commands import create_category, save_category_settings
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.portfolio.strategic import category_labels
 from portfolio_app.interface.shared.view_state import persistent_editor
+from portfolio_app.interface.shared.planning_labels import style_editor_labels
 
 
 def render_create_category(path, snapshot, config, stamp):
@@ -19,7 +21,7 @@ def render_create_category(path, snapshot, config, stamp):
             return
         parent = st.selectbox(tr('Containing category'), choices, format_func=names.get, key='targets_create_category_parent')
         rows = snapshot.holdings.loc[snapshot.holdings.bucket_id.eq(parent)]
-        labels = {r.position_id: r['name']+(' · '+r.account if r.account else '') for _, r in rows.iterrows()}
+        labels = position_names(rows, account='always')
         members = st.multiselect(tr('Investments to combine'), list(labels), format_func=labels.get, key=f'targets_create_category_members_{parent}_{snapshot.revision}')
         name = st.text_input(tr('New category name'), key='targets_create_category_name')
         selected = rows.loc[rows.position_id.isin(members)]
@@ -61,7 +63,9 @@ def render_member_editor(path, snapshot, config, stamp, scope):
         frame[field] = frame.identity.map({pid: i for i, pid in enumerate(ordered, 1)}).astype('Int64')
         columns[field] = st.column_config.NumberColumn(labels[field], min_value=1, max_value=max(1, len(direct)),
                                                        step=1, help=help_text)
-    edited = persistent_editor(frame, hide_index=True, width='stretch', height='content',
+    names = position_names(direct, account='separate')
+    edited = persistent_editor(frame, display_style=lambda data: style_editor_labels(
+        data, 'Investment', names, identities=data.identity), hide_index=True, width='stretch', height='content',
         disabled=['identity','Investment','Account'], key=f'targets_member_editor_{scope}_{stamp}_{snapshot.revision}_{mode}',
         column_config=columns)
     if st.button(tr('Save priorities'), type='primary', key=f'targets_save_members_{scope}'):

@@ -1,10 +1,12 @@
 """Signed exposure displays and opt-in settings; calculations stay in pure modules."""
 from portfolio_app.interface.shared.language import column_labels, control_labels, format_message, preferences, tr
 from portfolio_app.interface.shared.number_format import signed_percent
+from portfolio_app.interface.shared.planning_labels import style_editor_labels
 from portfolio_app.interface.shared.chart_hover import chart_hover
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from portfolio_app.interface.shared.display_names import position_names
 from portfolio_app.interface.shared.money import euros, format_money
 from portfolio_app.interface.shared.removal_ui import confirm_removal
 from portfolio_app.interface.shared.charts import chart_config
@@ -149,16 +151,20 @@ def render_company_move(result, rows):
         st.caption(tr('Identified exposure only. Isolated company price move with other prices and FX unchanged. Futures contribution uses approximate index weights; this is not a forecast of correlated market moves.'))
 
 
-def _render_gap_table(gaps, config, scope, currency):
+def _render_gap_table(gaps, config, scope, currency, names=None):
     from portfolio_app.interface.views.portfolio.target_dialog import target_table_height
     if not gaps.empty:
         gaps = gaps.sort_values('Desired (% equity)', ascending=False, kind='stable', ignore_index=True)
     visible = gaps.drop(columns=['Bucket ID', 'Owner ID', 'Position ID'], errors='ignore')
+    if names and 'Position ID' in gaps:
+        visible = style_editor_labels(visible, 'Category', names, identities=gaps['Position ID'])
     if not gaps.empty and preferences().language != 'en':
         # Style generated labels by ID so user names and grid downloads keep their original text.
         owners = gaps['Owner ID'] if 'Owner ID' in gaps else gaps['Bucket ID']
         unassigned = owners.eq('') & gaps['Coverage'].eq('Unassigned')
-        visible = visible.style.format({'Coverage': tr}, na_rep='')
+        if isinstance(visible, pd.DataFrame):
+            visible = visible.style
+        visible.format({'Coverage': tr}, subset=['Coverage'], na_rep='')
         if 'Position ID' in gaps:
             unassigned &= gaps['Position ID'].eq('')
         elif scope and config.children(scope):
@@ -186,7 +192,7 @@ def _render_gap_table(gaps, config, scope, currency):
                  hide_index=True, width='stretch', height=target_table_height(gaps), row_height=35, column_config=columns)
 
 
-def render_exposure_targets(directory, config, result, *, active_basis):
+def render_exposure_targets(directory, config, result, *, holdings, active_basis):
     st.subheader(tr('Exposure targets'))
     if config is None or not config.leaves():
         st.info(tr('Save strategic categories first to configure exposure targets using stable category IDs.'))
@@ -208,6 +214,7 @@ def render_exposure_targets(directory, config, result, *, active_basis):
             st.error(str(read_error))
             return
     from portfolio_app.interface.views.portfolio.target_dialog import request_target_edit, render_target_dialog
+    names = position_names(holdings)
     if saved:
         st.caption(format_message('{exposure} · {multiple:g}× whole-portfolio net equity',
             exposure=tr('Market exposure') if saved.universe == 'market' else tr('Equity exposure'), multiple=saved.multiple))
@@ -215,7 +222,7 @@ def render_exposure_targets(directory, config, result, *, active_basis):
         scope = st.selectbox(tr('Target hierarchy'), list(labels), format_func=labels.get, key='exposure_control_target_hierarchy')
         try:
             gaps = exposure_gaps(result, saved, config, parent=scope)
-            _render_gap_table(gaps, config, scope, result.reporting_currency)
+            _render_gap_table(gaps, config, scope, result.reporting_currency, names)
         except DataError as exc:
             st.warning(str(exc))
         if valid:
@@ -241,7 +248,7 @@ def render_exposure_targets(directory, config, result, *, active_basis):
             st.warning(tr('Review the replacement exposure policy before saving.'))
         if weights == 'mixed':
             from portfolio_app.interface.views.exposure.mixed_targets_ui import render_mixed_targets
-            render_mixed_targets(directory, config, result, saved, revision, universe, valid=valid)
+            render_mixed_targets(directory, config, result, saved, revision, universe, valid=valid, holdings=holdings)
         else:
             _category_exposure_targets(directory, config, saved, revision, universe, weights, labels, converting, valid)
         if valid and saved and saved.policy == 'composition' and saved.weights == 'leaves':

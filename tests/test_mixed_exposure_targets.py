@@ -134,6 +134,26 @@ def exposure_workspace(workspace):
     return workspace
 
 
+def test_exposure_targets_and_plan_share_the_display_name(exposure_workspace):
+    from streamlit.dataframe_util import convert_arrow_bytes_to_pandas_df
+    from test_ui import launch, activate, by_label
+
+    path = exposure_workspace/'holdings.csv'
+    rows = pd.read_csv(path)
+    rows.loc[2, ['name', 'short_name']] = ['Example World UCITS ETF EUR Acc', 'World sleeve']
+    rows.to_csv(path, index=False)
+    app = launch(exposure_workspace, tab='Rebalance', subtab='Targets')
+    by_label(app.get('button_group'), 'Targets to edit').set_value('Exposure targets').run()
+    by_label(app.selectbox, 'Target hierarchy').set_value('sleeve').run()
+    grid = next(g for g in app.dataframe if 'Category' in g.value and 'Coverage' in g.value)
+    assert rows.name[2] in grid.value.Category.tolist()
+    displayed = convert_arrow_bytes_to_pandas_df(grid.proto.arrow_data.styler.display_values)
+    assert 'World sleeve' in displayed.Category.tolist()
+    activate(app, 'Rebalance', 'Plan')
+    assert not app.exception
+    assert 'World sleeve' in by_label(app.multiselect, 'Permitted instruments').options
+
+
 def test_mixed_overview_editor_and_plan_ui(exposure_workspace):
     from test_ui import launch, activate, by_label
     from list_helpers import list_frame

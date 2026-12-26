@@ -4,7 +4,7 @@ from collections import Counter
 import numpy as np
 import pandas as pd
 
-from portfolio_app.interface.shared.display_names import ambiguous_position_labels, instrument_name
+from portfolio_app.interface.shared.display_names import instrument_name, position_names
 from portfolio_app.portfolio.strategic import category_labels
 
 
@@ -40,7 +40,7 @@ def allocation_table(positions, trades, *, new_money, config=None):
     rows = positions.copy()
     delta = trades.set_index('position_id')['Trade']
     rows['Trade'] = rows.position_id.map(delta).fillna(0.)
-    rows['Investment'] = [instrument_name(row) for row in rows.to_dict('records')]
+    rows['Investment'] = rows.position_id.map(position_names(positions, account='separate'))
     rows['Action'] = np.where(rows['Trade'] > 0, 'Buy', np.where(rows['Trade'] < 0, 'Sell', 'Hold'))
     rows['Current'] = rows.current_value_reporting
     rows['After'] = rows.current_value_reporting + rows['Trade']
@@ -75,7 +75,7 @@ def category_budgets(budgets, trades, positions, config):
     rows['Invested'] = rows['Bucket ID'].map(spent).fillna(0.)
     direct = rows.get('Position ID', pd.Series(dtype=str)).ne('')
     if direct.any():
-        labels = positions.set_index('position_id')['name']
+        labels = position_names(positions)
         rows.loc[direct, 'Category'] = rows.loc[direct, 'Position ID'].map(labels)
         delta = trades.set_index('position_id')['Trade']
         rows.loc[direct, 'Invested'] = rows.loc[direct, 'Position ID'].map(delta).fillna(0.)
@@ -110,10 +110,9 @@ def portfolio_impact(before, after, config, *, extra_cash=0., parent='', summary
         append(category.name, value(before, before.bucket_id.isin(children)),
                value(after, after.bucket_id.isin(children)), category.target)
     if parent:
-        direct = list(before.loc[before.bucket_id.eq(parent)].itertuples())
-        labels = {p.position_id: instrument_name(p) for p in direct}
-        labels.update(ambiguous_position_labels((p.position_id, labels[p.position_id], p.name, getattr(p, 'account', '')) for p in direct))
-        for position in direct:
+        direct = before.loc[before.bucket_id.eq(parent)]
+        labels = position_names(direct)
+        for position in direct.itertuples():
             target = None if config.flexible(parent) else position.within_bucket_target
             append(labels[position.position_id], value(before, before.position_id.eq(position.position_id)),
                    value(after, after.position_id.eq(position.position_id)), target)

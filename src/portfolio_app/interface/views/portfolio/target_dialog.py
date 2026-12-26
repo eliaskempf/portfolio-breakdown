@@ -1,16 +1,27 @@
 """Scoped target editor shared by Overview and Rebalance."""
 from portfolio_app.interface.shared.language import format_message, tr
-from portfolio_app.interface.shared.planning_labels import planning_category_labels
+from portfolio_app.interface.shared.planning_labels import planning_category_labels, style_editor_labels
 from dataclasses import replace
 from uuid import uuid4
 import math
 
 import streamlit as st
+from portfolio_app.interface.shared.display_names import position_names
 
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.portfolio.target_edit import participating_targets, prepare_target_edit, save_target_edit
 
 STATE = 'overview_target_dialog'
+
+
+def target_display(rows, holdings):
+    # Category IDs may coincide with position IDs. Only relabel investment cells.
+    positions = rows.kind.eq('position')
+    if not positions.any():
+        return rows
+    keys = rows.identity.where(positions)
+    labels = position_names(holdings.loc[holdings.position_id.isin(keys.dropna())], account='separate')
+    return style_editor_labels(rows, 'Investment', labels, identities=keys)
 
 
 def target_table_height(rows):
@@ -99,7 +110,7 @@ def render_target_dialog(directory, *, manage_capital=None, manage_exposure=None
                 label = tr('Investment')
                 if 'category' in kinds:
                     label = tr('Category') if len(kinds) == 1 else tr('Category or investment')
-                edited = st.data_editor(edited,hide_index=True,width='stretch',num_rows='fixed',
+                edited = st.data_editor(target_display(edited, draft.holdings), hide_index=True,width='stretch',num_rows='fixed',
                     row_height=35, height=target_table_height(edited),
                     key='overview_target_editor_'+request['token'],
                     disabled=['identity','kind','Investment','Account'],

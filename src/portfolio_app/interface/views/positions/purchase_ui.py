@@ -9,7 +9,7 @@ from hashlib import sha256
 import pandas as pd
 import streamlit as st
 
-from portfolio_app.interface.shared.display_names import display_name
+from portfolio_app.interface.shared.display_names import instrument_name
 from portfolio_app.funds.etf import FundSnapshot, validate_fund_listings
 from portfolio_app.portfolio.holdings import DataError, metadata_dimensions
 from portfolio_app.interface.shared.instrument_ui import render_instrument_search
@@ -41,7 +41,7 @@ def render_bulk_purchases(path: Path, snapshot: HoldingsSnapshot, funds: list[Fu
     """Return a saved notice, an empty string for reload, or None while editing."""
     holdings = snapshot.holdings
     positions = {
-        row.position_id: f"{display_name(row.name)} ({row.ticker or row.id.upper()}) · {row.portfolio or 'No portfolio'} · {row.account or 'No account'}"
+        row.position_id: f"{instrument_name(row)} ({row.ticker or row.id.upper()}) · {row.portfolio or 'No portfolio'} · {row.account or 'No account'}"
         for row in holdings.itertuples()
     }
     destination = st.selectbox(tr("Purchase destination"), ["", *positions], help=tr('Choose the holding to update, or create a new position from these purchases.'), format_func=lambda value: positions.get(value, "New position"), key="position_edit_bulk_destination")
@@ -56,7 +56,7 @@ def render_bulk_purchases(path: Path, snapshot: HoldingsSnapshot, funds: list[Fu
     row = holdings.loc[holdings["position_id"] == destination].iloc[0].to_dict() if destination else {}
     identity = row.get("id", "")
     if not destination:
-        labels = {item.id: f"{display_name(item.name)} ({item.ticker or item.id.upper()})" for item in holdings.itertuples()}
+        labels = {item.id: f"{instrument_name(item)} ({item.ticker or item.id.upper()})" for item in holdings.itertuples()}
         if pending := st.session_state.pop("position_edit_pending_instrument", None):
             if pending in labels:
                 st.session_state["position_edit_instrument"] = pending

@@ -20,6 +20,43 @@ def workspace(tmp_path):
     return tmp_path
 
 
+def test_category_grids_show_short_names_without_changing_source_values(workspace):
+    import pandas as pd
+    from streamlit.dataframe_util import convert_arrow_bytes_to_pandas_df
+
+    path = workspace/'holdings.csv'
+    rows = pd.read_csv(path)
+    rows['name'] = ['Invented A UCITS ETF EUR Acc', 'Example Robotics PLC', 'Invented World UCITS ETF USD Acc']
+    rows['short_name'] = ['My fund', '', '']
+    rows.to_csv(path, index=False)
+
+    def displayed(grid):
+        return convert_arrow_bytes_to_pandas_df(grid.proto.arrow_data.styler.display_values).Investment.tolist()
+
+    app = launch(workspace, tab='Rebalance', subtab='Targets')
+    app.session_state['targets_structure_open'] = True
+    by_label(app.selectbox, 'Allocation category').set_value('sleeve').run()
+    grid = next(g for g in app.dataframe if 'Investment' in g.value)
+    assert grid.value.Investment.tolist() == ['Example chips', rows.name[2]]
+    assert displayed(grid) == ['Example chips', 'Invented World']
+    by_label(app.button, 'Edit targets').click().run()
+    editor = next(g for g in app.dataframe if 'Investment' in g.value and 'overview_target_editor_' in g.proto.id)
+    assert displayed(editor) == displayed(grid)
+    app.button(key='overview_target_save').click().run()
+    assert not app.exception and not app.error
+
+    by_label(app.selectbox, 'Allocation category').set_value('group').run()
+    by_label(app.get('button_group'), 'Category management').set_value('Allocation method').run()
+    priorities = next(g for g in app.dataframe if 'Buy' in g.value)
+    assert displayed(priorities) == ['My fund', 'Example Robotics']
+    assert priorities.value.Investment.tolist() == rows.name.tolist()[:2]
+    by_label(app.button, 'Save priorities').click().run()
+    assert not app.exception and not app.error
+    assert pd.read_csv(path).name.tolist() == rows.name.tolist()
+    assert pd.read_csv(path).short_name[0] == 'My fund'
+    assert pd.read_csv(path).position_key.tolist() == rows.position_key.tolist()
+
+
 def test_chart_toggle_keeps_unsaved_category_draft(workspace):
     from portfolio_app.portfolio.allocation import load_allocation
 

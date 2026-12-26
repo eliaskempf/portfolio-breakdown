@@ -3,7 +3,7 @@ from portfolio_app.interface.shared.language import guide_link, column_labels, c
 from datetime import date
 from uuid import uuid4
 from dataclasses import replace
-from portfolio_app.interface.shared.planning_labels import planning_category_labels
+from portfolio_app.interface.shared.planning_labels import planning_category_labels, style_editor_labels
 from portfolio_app.portfolio.strategic import category_labels
 from pathlib import Path
 
@@ -11,6 +11,7 @@ from hashlib import sha256
 
 import pandas as pd
 import streamlit as st
+from portfolio_app.interface.shared.display_names import position_names
 from portfolio_app.interface.shared.view_state import persistent_editor
 
 from portfolio_app.portfolio.allocation import (Allocation, Bucket, migrate, migration_preview, save_allocation,
@@ -34,7 +35,8 @@ def render_balances(path, snapshot):
         from portfolio_app.interface.views.positions.position_list import list_context
         linked_cash = {link.position_id for link in journal.cash_links}
         with st.popover(tr('Manage history and linked balances')):
-            labels = {row.position_id: ' · '.join(filter(None, (row.name, row.account, row.portfolio)))
+            names = position_names(managed_rows, account='separate')
+            labels = {row.position_id: ' · '.join(filter(None, (names[row.position_id], row.account, row.portfolio)))
                       for row in managed_rows.itertuples()}
             identity = st.selectbox(tr('Managed position'), list(labels), format_func=labels.get, key=f'balance_managed_{snapshot.revision}')
             cash = identity in linked_cash
@@ -59,7 +61,10 @@ def render_balances(path, snapshot):
     key = f'balance_editor_{path}_{snapshot.revision}_{cost_field}_{generation}'
     fields = ['shares', cost_field, 'acquisition_currency', 'holdings_confirmed_on']
     with st.form(key):
-        edited = persistent_editor(rows[['position_id', 'name', 'account', *fields]], key=key + '_rows', hide_index=True,
+        names = position_names(rows, account='separate')
+        edited = persistent_editor(rows[['position_id', 'name', 'account', *fields]],
+                                display_style=lambda data: style_editor_labels(data, 'name', names),
+                                key=key + '_rows', hide_index=True,
                                 disabled=['position_id', 'name', 'account'], width='stretch',
                                 column_config={**column_labels('name', 'account'), 'position_id': None, 'shares': st.column_config.NumberColumn(tr('Quantity'), help=tr('Number of held units, including fractional quantities.'), min_value=0., format='%.10f'),
                                                cost_field: st.column_config.NumberColumn(tr('Total buy-in (optional)') if total_buy_in else tr('Average buy-in (optional)'), min_value=0., format='%.8f',
@@ -100,7 +105,8 @@ def _balance_review(path, reviewed_revision, rows, changes, differences, key, ge
         labels = {'shares': 'Quantity', 'acquisition_price': 'Average buy-in per unit',
                   'acquisition_currency': 'Buy-in currency', 'holdings_confirmed_on': 'Confirmation date'}
         positions = rows.set_index('position_id')
-        entries = [{'Holding': positions.at[identity, 'name'], 'Account': positions.at[identity, 'account'],
+        names = position_names(rows, account='separate')
+        entries = [{'Holding': names[identity], 'Account': positions.at[identity, 'account'],
                     'Field': labels[field], 'Saved': before or '—', 'Proposed': after or '—',
                     'Unit change': f'{delta:+f}' if delta is not None else '—'}
                    for identity, field, before, after, delta in differences]
@@ -255,7 +261,9 @@ def category_position_editor(positions, config, *, key, extra=(), filtered=False
         draft['filter'] = selected
     rows = draft['rows']
     visible = rows if selected == '*' else rows.loc[rows.Category.eq(labels.get(selected, 'Unassigned'))]
+    names = position_names(positions, account='separate')
     edited = persistent_editor(visible.reset_index(drop=True), hide_index=True, width='stretch', height='content', num_rows='fixed',
+        display_style=lambda data: style_editor_labels(data, 'name', names),
         disabled=['position_id', 'name', *extra], key=f"{key}_rows_{draft['generation']}",
         column_config={**column_labels(*extra), 'position_id': None, 'name': tr('Investment'), 'account': tr('Account'),
             'Category': st.column_config.SelectboxColumn(tr('Category'), options=['Unassigned', *choices], required=True,
@@ -319,7 +327,7 @@ def render_allocation_editor(path: Path, snapshot, config):
                 st.rerun()
         return
     from portfolio_app.interface.views.portfolio.category_editor import render_create_category, render_member_editor
-    from portfolio_app.interface.views.portfolio.target_dialog import request_target_edit, render_target_dialog, target_split_status, target_table_height
+    from portfolio_app.interface.views.portfolio.target_dialog import request_target_edit, render_target_dialog, target_display, target_split_status, target_table_height
     from portfolio_app.portfolio.target_edit import capital_target_rows, participating_targets
     names = control_labels({'': tr('Portfolio')}, planning_category_labels(config))
     if st.session_state.get('targets_allocation_scope', '') not in names:
@@ -334,7 +342,7 @@ def render_allocation_editor(path: Path, snapshot, config):
             frame = pd.DataFrame(records).sort_values('Target', ascending=False, kind='stable', ignore_index=True)
             if owner != scope:
                 st.caption(format_message('Shared target · {names}', names=names[owner]))
-            st.dataframe(frame, hide_index=True, width='stretch', height=target_table_height(frame), row_height=35, column_config={'identity':None, 'kind':None,
+            st.dataframe(target_display(frame, snapshot.holdings), hide_index=True, width='stretch', height=target_table_height(frame), row_height=35, column_config={'identity':None, 'kind':None,
                          'Investment':tr('Investment'), 'Account':tr('Account') if frame.Account.ne('').any() else None,
                          'Target':st.column_config.NumberColumn(tr('Target (%)'),format='%.2f')})
             st.caption(target_split_status(participating_targets(frame, snapshot.holdings))[1])
@@ -441,8 +449,7 @@ def _moved_targets(holdings, moves, key):
 
 
 def render_bulk_bucket_assignment(path, snapshot, config, stamp):
-    labels = {r.position_id: f'{r["name"]} · {r.account}' if r.account else r['name']
-              for _, r in snapshot.holdings.iterrows()}
+    labels = position_names(snapshot.holdings, account='always')
     key = f'bulk_bucket_positions_{path}_{snapshot.revision}'
     current = st.session_state.get(key, [])
     all_button, clear_button, _ = st.columns([1, 1, 3])

@@ -4,6 +4,7 @@ from datetime import date
 from hashlib import sha256
 
 import streamlit as st
+from portfolio_app.interface.shared.display_names import position_names
 
 from portfolio_app.funds.etf_setup import prepare_draft, save_draft
 
@@ -14,7 +15,8 @@ def render_setup(data_dir, holdings, funds, *, demo=False):
     if not rows:
         return
     with st.expander(tr('Set up a breakdown')):
-        asset = st.selectbox(tr('Fund position'), list(rows), help=tr('Choose the fund whose look-through source should be configured.'), format_func=lambda key: rows[key]['name'], key='etf_setup_asset')
+        names = position_names(holdings)
+        asset = st.selectbox(tr('Fund position'), list(rows), help=tr('Choose the fund whose look-through source should be configured.'), format_func=lambda key: names[rows[key]['position_id']], key='etf_setup_asset')
         row = rows[asset]
         mode = st.radio(tr('Breakdown source'), ['Official product page', 'Normalized holdings CSV'], format_func=option_labels(), help=tr('Load a fund breakdown from an official product page or a normalized holdings file.'), key='etf_setup_mode')
         product_url, content, stamp, kind = '', None, date.today(), 'equity'

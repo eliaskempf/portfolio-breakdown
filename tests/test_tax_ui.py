@@ -22,7 +22,7 @@ def launch(tmp_path):
 def review_inputs(app, account='Invented broker A'):
     # AppTest exposes custom component payloads. Chromium exercises the row button.
     table = list_data(app, 'Fund tax estimates')
-    row = next(row for row in table['rows'] if row['Fund'] == 'Invented Alpha ETF' and row['Account'] == account)
+    row = next(row for row in table['rows'] if row['Fund'] == 'Invented Alpha' and row['Account'] == account)
     app.session_state['tax_edit_target'] = (table['context'], row['id'])
     app.run()
 
@@ -155,7 +155,7 @@ def test_fund_details_show_the_evidence_used_for_each_input(tmp_path, monkeypatc
     assert detail.loc['Year-end price'].tolist() == ['€75.00', '2025-12-29']
     assert detail.loc['Payouts per share'].tolist() == ['€1.20', 'Manual override · Invented annual report']
     summary = list_frame(app, 'Fund tax estimates')
-    assert set(summary.loc[summary.Fund.eq('Invented Alpha ETF'), 'Status']) == {'Calculated'}
+    assert set(summary.loc[summary.Fund.eq('Invented Alpha'), 'Status']) == {'Calculated'}
     assert not any('Accumulating · payouts €0' in caption.value for caption in app.caption)
 
 
@@ -181,7 +181,7 @@ def test_editing_filtered_fund_discloses_shared_and_account_inputs(tmp_path):
     by_label(app.selectbox, 'Calculation year').set_value(2025).run()
     by_label(app.multiselect, 'Broker / account').set_value(['Invented broker A']).run()
     review_inputs(app)
-    assert any('**Invented Alpha ETF** · Invented broker A · 2025' == item.value for item in app.markdown)
+    assert any('**Invented Alpha** · Invented broker A · 2025' == item.value for item in app.markdown)
     assert any('Fund inputs apply across all accounts' in item.value for item in app.caption)
     assert by_label(app.expander, 'Acquisition lots · Invented broker A')
     by_label(app.text_input, 'Year-start price override').set_value('102')

@@ -10,7 +10,7 @@ from portfolio_app.interface.shared.planning_labels import planning_category_lab
 from portfolio_app.portfolio.strategic import bucket_positions
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import planned_range_status, render_summary, render_trades, render_impact, show_table
 from portfolio_app.interface.views.portfolio.rebalance_ui import MODES
-from portfolio_app.interface.shared.display_names import instrument_name
+from portfolio_app.interface.shared.display_names import position_names
 from portfolio_app.interface.shared.planning_ui import cash_plan_summary, plan_message, planning_inputs, planning_positions, show_plan_error
 
 
@@ -42,7 +42,7 @@ def render_category_plan(valued, config, scope):
     if cached is None or cached[0] != fingerprint:
         return
     plan = cached[1]
-    labels = {row.position_id: instrument_name(row) for row in positions.itertuples()}
+    labels = position_names(positions, account='separate')
     table = plan.table.assign(name=plan.table.position_id.map(labels)).rename(columns={'name':'Investment', 'account':'Account'}).drop(columns=['position_id','id','ticker','portfolio'], errors='ignore')
     render_summary(table, plan.new_money, plan.unallocated_cash, minimum=kind == 'minimum')
     st.caption(planned_range_status(plan.within_bands))

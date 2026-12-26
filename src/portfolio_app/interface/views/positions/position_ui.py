@@ -12,7 +12,7 @@ from portfolio_app.interface.shared.render_sections import render_sections
 from portfolio_app.interface.views.positions.position_entry_ui import (holding_amounts, optional_number, physical_pricing,
     manual_price_fields, purchase_rows, render_manual_price)
 from portfolio_app.portfolio.purchases import save_purchase_batch, read_opening
-from portfolio_app.interface.shared.display_names import ambiguous_position_labels, display_name, instrument_name
+from portfolio_app.interface.shared.display_names import ambiguous_position_labels, instrument_name
 from portfolio_app.funds.etf import FundSnapshot, validate_fund_listings
 from portfolio_app.portfolio.physical_assets import is_unit_based_physical
 from portfolio_app.portfolio.holdings import DataError, metadata_dimensions
@@ -545,7 +545,7 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         if row.get('balance_replaced_at'):
             st.caption(tr('The current quantity was replaced from a balance snapshot. Retained purchase batches are not a complete ledger.'))
     else:
-        labels = {row.id: f"{display_name(row.name)} ({row.ticker or row.id.upper()})" for row in holdings.itertuples()}
+        labels = {row.id: f"{instrument_name(row)} ({row.ticker or row.id.upper()})" for row in holdings.itertuples()}
         chooser = st.container(horizontal=True, gap='medium', key='position_identity_chooser') if labels else st
         if pending := st.session_state.pop("position_edit_pending_instrument", None):
             if pending in labels:

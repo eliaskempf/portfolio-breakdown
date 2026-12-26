@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pandas as pd
 import streamlit as st
+from portfolio_app.interface.shared.display_names import position_names
 
 from portfolio_app.derivatives.derivative_market import contract_product_label
 from portfolio_app.portfolio.holdings import DataError
@@ -228,7 +229,7 @@ def render_future_entry(directory, snapshot, *, valued=None, allocation=None):
         labels = {b.id: b.name for b in allocation.buckets} if allocation else {}
         bucket = st.selectbox(tr('Category'), ['', *sorted(categories)], format_func=lambda x: labels.get(x, 'Unassigned'), key=key+'bucket', help=field_help('Category'))
         proxies = snapshot.holdings.loc[snapshot.holdings.get('instrument_type', pd.Series('', index=snapshot.holdings.index)).eq('etf')]
-        names = {r.position_id: r['name'] for _,r in proxies.iterrows()}
+        names = position_names(proxies)
         proxy = st.selectbox(tr('Index holdings proxy (optional)'), ['', *names], format_func=lambda x: names.get(x, 'No proxy'), key=key+'proxy', help=field_help('Index holdings proxy (optional)'))
         identity = st.session_state.setdefault(key+'position_id', uuid4().hex)
         candidate = ledger.add_contract(candidate, contract)

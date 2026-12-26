@@ -10,6 +10,7 @@ from uuid import uuid4, uuid5, NAMESPACE_URL
 
 import pandas as pd
 import streamlit as st
+from portfolio_app.interface.shared.display_names import position_names
 
 from portfolio_app.interface.shared.dialog_runtime import rerun_after_dialog_edit
 from portfolio_app.interface.shared.render_sections import render_sections
@@ -644,9 +645,10 @@ def _event_rows(book, included):
 
 def _holding_choices(snapshot, book):
     choices = {'': 'Choose a holding'}
+    names = position_names(snapshot.holdings)
     for index, row in enumerate(snapshot.holdings.itertuples(), 1):
         if row.position_id != book.position_id:
-            choices[row.position_id] = f'{index}. {row.name}'
+            choices[row.position_id] = f'{index}. {names[row.position_id]}'
     for event in book.records:
         if event.other_position_id and event.other_position_id not in choices:
             choices[event.other_position_id] = f'Unavailable holding {len(choices)}'

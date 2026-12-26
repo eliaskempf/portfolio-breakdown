@@ -1,6 +1,7 @@
 """Conservative display labels; never used as instrument identities or persisted."""
 
 from collections import defaultdict
+from typing import Literal
 import re
 import unicodedata
 
@@ -115,6 +116,40 @@ def compact_fund_name(name: str) -> str:
         clean = shorter
     clean = re.sub(r"\(\s*\)", "", clean)
     return " ".join(clean.strip(" -–—").split()) or original
+
+
+def position_names(holdings, *, account: Literal['auto', 'separate', 'always'] = 'auto') -> dict[str, str]:
+    """Qualify duplicate labels without repeating an account shown in its own column."""
+    rows = list(holdings.itertuples(index=False))
+    labels = {row.position_id: instrument_name(row) for row in rows}
+    labels.update(ambiguous_position_labels(
+        (row.position_id, labels[row.position_id], row.name,
+         getattr(row, 'account', '') if account == 'auto' else '') for row in rows))
+
+    groups = defaultdict(list)
+    for row in rows:
+        key = row.position_id
+        location = getattr(row, 'account', '')
+        if not isinstance(location, str):
+            location = ''
+        if account == 'always' and location:
+            labels[key] += f' · {location}'
+        groups[labels[key], location if account == 'separate' else ''].append(row)
+    # Identical provider names can still refer to different listings.
+    used = set(labels.values())
+    for (name, _), group in groups.items():
+        if len(group) < 2:
+            continue
+        for number, row in enumerate(group, 1):
+            ticker = getattr(row, 'ticker', '')
+            label = f'{name} · {ticker}' if isinstance(ticker, str) and ticker else name
+            candidate = label
+            while candidate in used:
+                candidate = f'{label} ({number})'
+                number += 1
+            labels[row.position_id] = candidate
+            used.add(candidate)
+    return labels
 
 
 def named_holdings(holdings):

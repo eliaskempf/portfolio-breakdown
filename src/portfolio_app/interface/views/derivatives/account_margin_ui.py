@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pandas as pd
 import streamlit as st
+from portfolio_app.interface.shared.display_names import position_names
 
 from portfolio_app.ledger.account_journal import Event, MarginRequirement, replay, save_journal
 from portfolio_app.derivatives.account_margin import (
@@ -244,7 +245,8 @@ def render_account_margin(directory, journal, revision, holdings, valued, report
                 if not eligible:
                     st.info(tr('No unassigned or account-owned security holdings are available.'))
                     return
-                holding_id = st.selectbox(tr('Collateral holding'), eligible, format_func=lambda x: rows[x]['name'], key=action_key+'holding')
+                names = position_names(holdings.loc[holdings.position_id.isin(eligible)])
+                holding_id = st.selectbox(tr('Collateral holding'), eligible, format_func=names.get, key=action_key+'holding')
                 candidate = bind_holding(journal, holdings, holding_id, account)
             if action != 'Link holding to account':
                 if security:

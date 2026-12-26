@@ -8,7 +8,7 @@ from portfolio_app.interface.shared.render_sections import render_sections
 from portfolio_app.interface.shared.background_ui import refresh_allowed, status_fragment
 from portfolio_app.interface.shared.input_cache import cached_input, file_stamp, fund_sources, loaded_fund_sources
 
-from portfolio_app.interface.shared.display_names import compact_fund_name
+from portfolio_app.interface.shared.display_names import compact_fund_name, instrument_name
 from portfolio_app.funds.etf import snapshot_age_days, group_fund_positions
 from portfolio_app.funds.etf_refresh import coordinator, preferences, save_preferences, read_json, supported, discovery_candidates
 
@@ -153,13 +153,14 @@ def render_refresh_controls(data_dir, holdings, funds, *, demo=False):
         records = read_json(Path(data_dir) / '.cache' / 'etf-refresh' / 'status.json') if not demo else {}
         for key, row in candidates.items():
             record = records.get(key, {})
-            st.markdown(f"**{row.get('name', key)}**")
+            st.markdown(f"**{instrument_name(row) or key}**")
             st.caption(f"{key} · {record.get('status', 'Awaiting discovery')}")
             if record.get('error'):
                 st.info(record['error'])
-        for fund in funds:
+        for fund, positions in zip(funds, groups, strict=True):
             record = records.get(fund.isin, {})
-            st.markdown(f'**{compact_fund_name(fund.name)}**')
+            label = instrument_name(positions[0]) if positions else compact_fund_name(fund.name)
+            st.markdown(f'**{label}**')
             st.caption(format_message('Provider holdings date: {as_of} · {snapshot_age_days} day(s) old',
                 as_of=fund.as_of, snapshot_age_days=snapshot_age_days(fund)))
             if record.get('checked_at'):
