@@ -12,8 +12,8 @@ from portfolio_app.portfolio.strategic import bucket_positions, category_labels
 
 
 MISSING_PRIORITY = {
-    'buy': 'No purchases in {category}. No buy priority is set.',
-    'sell': 'No sales in {category}. No sell priority is set.',
+    'buy': 'No purchases in {category} because no buy priority is set.',
+    'sell': 'No sales in {category} because no sell priority is set.',
 }
 
 

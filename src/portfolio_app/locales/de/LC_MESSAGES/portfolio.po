@@ -12040,16 +12040,16 @@ msgstr ""
 "umverteilen; fehlende Zielwerte gelten als unbekannt."
 
 #, python-brace-format
-msgid "No purchases in {category}. No buy priority is set."
+msgid "No purchases in {category} because no buy priority is set."
 msgstr "Keine Käufe in {category}. Es ist keine Kaufpriorität festgelegt."
 
 #, python-brace-format
-msgid "No sales in {category}. No sell priority is set."
+msgid "No sales in {category} because no sell priority is set."
 msgstr "Keine Verkäufe in {category}. Es ist keine Verkaufspriorität festgelegt."
 
 #, python-brace-format
-msgid "In Targets, select {category} and open Manage categories → Allocation method → {priority}. Ranking one investment first is enough."
-msgstr "Wählen Sie unter Ziele die Kategorie {category} und öffnen Sie Kategorien verwalten → Allokationsmethode → {priority}. Es genügt, einer Anlage Rang 1 zu geben."
+msgid "To include these trades, give one investment rank 1 under Targets → Manage categories → Allocation method → {priority}."
+msgstr "Um diese Transaktionen einzubeziehen, geben Sie einer Anlage unter Ziele → Kategorien verwalten → Allokationsmethode → {priority} Rang 1."
 
 msgid ""
 "Set the zero-budget branch under Rebalance → Targets → Exposure targets → Configure exposure "

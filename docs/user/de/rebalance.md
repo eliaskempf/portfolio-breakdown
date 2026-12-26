@@ -16,7 +16,7 @@ Unter **Planung → Gesamtes Portfolio** können Sie Futures einbeziehen. Ein ex
 
 Bei **Proportional** und **Zuerst Minimum** erhält jede flexible Kategorie ein gemeinsames Budget. Für Käufe innerhalb der Kategorie gilt die gespeicherte Kaufreihenfolge. Rang 1 allein genügt. Wenn Sie alle Kaufprioritäten leer lassen, können Sie die Beträge über **Käufe bearbeiten** selbst zuweisen.
 
-Bei **Minimum erforderlich** oder **Ziel erforderlich** entfällt ein unzureichender Anteil. Hinweise unter der Aufteilung erklären ausgelassene Zuweisungen und fehlende Kategorieprioritäten. Die Hilfesymbole zeigen, wo Sie die Einstellungen ändern können. Eine Warnung weist auf eine ungedeckte Initial Margin hin. Der Plan verteilt das Geld neu. Wenn nur eine Schwelle erreichbar ist, gilt die kleinere Reihenfolgenummer, bei Gleichstand die Auswahlreihenfolge. Die Initial Margin kann den erforderlichen Betrag erhöhen. **Käufe bearbeiten** lässt die Kontraktzahlen unverändert und prüft die Handelsregeln.
+Bei **Minimum erforderlich** oder **Ziel erforderlich** entfällt ein unzureichender Anteil. Warnungen unter der Aufteilung erklären ausgelassene Zuweisungen oder Transaktionen und nennen die zugehörigen Einstellungen. Bei ungedeckter Initial Margin zeigt die Warnung den Fehlbetrag. Der Plan verteilt das Geld neu. Wenn nur eine Schwelle erreichbar ist, gilt die kleinere Reihenfolgenummer, bei Gleichstand die Auswahlreihenfolge. Die Initial Margin kann den erforderlichen Betrag erhöhen. **Käufe bearbeiten** lässt die Kontraktzahlen unverändert und prüft die Handelsregeln.
 
 ### Kontraktzahlen wählen {#choose-the-contract-quantities}
 

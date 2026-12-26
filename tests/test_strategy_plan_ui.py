@@ -94,7 +94,7 @@ def _contribution_workspace(tmp_path):
     return journal
 
 
-def test_allocation_explains_funding_choices_and_warns_only_for_margin(tmp_path):
+def test_allocation_warns_once_with_reason_and_optional_funding_change(tmp_path):
     from dataclasses import replace
     from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
 
@@ -121,19 +121,20 @@ def test_allocation_explains_funding_choices_and_warns_only_for_margin(tmp_path)
         assert by_label(app.metric, 'Allocated').value == '€5,000.00'
         assert by_label(app.metric, 'Unallocated').value == '€0.00'
         assert pid not in list_frame(app, 'Contribution breakdown').id.tolist()
-        assert not app.warning
-        notice, = [m for m in app.caption if 'No collateral added' in m.value]
+        notice, = app.warning
+        assert 'No collateral added' in notice.value
         assert 'Invented index investment' in notice.value and 'proposed' in notice.value
         assert ('€4,008.00' if partial == 'minimum' else '€6,008.00') in notice.value
-        assert rule in notice.proto.help and 'Partial funding → Allow' in notice.proto.help
+        assert rule in notice.value and 'Partial funding → Allow' in notice.value
 
     covered = replace(reserve, bands=(Band('2026-01-03', .1, .5, .6),), partial='target')
     save_policy(tmp_path, Policy((covered,), priority='proportional'), load_policy(tmp_path)[1])
     by_label(app.button, 'Calculate plan').click().run()
-    assert not app.exception and not app.warning
-    note, = [m for m in app.caption if 'No collateral added' in m.value]
-    assert 'Require target' in note.proto.help and '€6,008.00' in note.value
-    assert 'below its collateral minimum' not in note.proto.help
+    assert not app.exception
+    note, = app.warning
+    assert 'No collateral added' in note.value
+    assert 'Require target' in note.value and '€6,008.00' in note.value
+    assert 'below its collateral minimum' not in note.value
 
     margin = replace(covered, products=(Product(pid, margin=5000),), partial='allow')
     save_policy(tmp_path, Policy((margin,), priority='target'), load_policy(tmp_path)[1])
@@ -162,11 +163,11 @@ def test_missing_priority_explains_no_purchases_and_offers_help(tmp_path):
     app = launch_actual(tmp_path)
     activate(app, 'Rebalance', 'Plan')
     by_label(app.button, 'Calculate plan').click().run()
-    assert not app.exception and not app.warning
-    note, = [m for m in app.caption if 'No purchases in Example group' in m.value]
-    assert 'No buy priority is set' in note.value
-    assert 'Ranking one investment first is enough' in note.proto.help
-    assert 'Manage categories → Allocation method → Buy priority' in note.proto.help
+    assert not app.exception
+    note, = app.warning
+    assert note.value.startswith('No purchases in Example group because no buy priority is set.')
+    assert 'To include these trades, give one investment rank 1' in note.value
+    assert 'Manage categories → Allocation method → Buy priority' in note.value
     assert by_label(app.metric, 'Unallocated').value == '€500.00'
 
 

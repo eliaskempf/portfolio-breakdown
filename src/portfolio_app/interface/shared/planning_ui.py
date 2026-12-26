@@ -83,8 +83,8 @@ def priority_help(issue):
     template = getattr(issue, 'template', None)
     if template in MISSING_PRIORITY.values():
         priority = tr('Buy priority') if template == MISSING_PRIORITY['buy'] else tr('Sell priority')
-        return format_message('In Targets, select {category} and open Manage categories → Allocation method → {priority}. Ranking one investment first is enough.',
-                              category=issue.values['category'], priority=priority)
+        return format_message('To include these trades, give one investment rank 1 under Targets → Manage categories → Allocation method → {priority}.',
+                              priority=priority)
 
 
 def show_plan_error(error, allocation, *, informational=False, budget_key=None):

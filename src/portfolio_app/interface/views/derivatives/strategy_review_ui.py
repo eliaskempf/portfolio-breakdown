@@ -69,7 +69,10 @@ def _funding_notice(pool, skipped, gap, unit, *, excluded):
         help_text = tr('Targets → Funding → Contribution priority → Minimum first gives collateral priority over purchases when cash is available.')
     else:
         return
-    st.caption(message, help=help_text)
+    if excluded:
+        st.caption(message, help=help_text)
+    else:
+        st.warning(f'{message} {help_text}')
 
 
 def plan_notices(plan, pools, unit, *, excluded=False):
@@ -82,12 +85,12 @@ def plan_notices(plan, pools, unit, *, excluded=False):
     for reason in dict.fromkeys(reasons):
         if isinstance(reason, CollateralShortfall):
             continue
-        if help_text := priority_help(reason):
-            st.caption(plan_message(reason), help=help_text)
-        elif excluded:
+        if excluded:
             st.caption(plan_message(reason))
         else:
-            st.warning(plan_message(reason))
+            message = plan_message(reason)
+            help_text = priority_help(reason)
+            st.warning(f'{message} {help_text}' if help_text else message)
 
 
 def breakdown(plan, pools, positions, allocation, unit, key):

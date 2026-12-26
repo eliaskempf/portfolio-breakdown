@@ -431,7 +431,10 @@ def _split_dialog(planner, draft, names, key, signature, group, selected=None):
         show_plan_error(error, config, informational=True)
     issue = st.session_state.get(key+'_issues', {}).get(group)
     if issue and not isinstance(issue, TargetSplitError):
-        st.caption(plan_message(issue), help=priority_help(issue))
+        if help_text := priority_help(issue):
+            st.warning(f'{plan_message(issue)} {help_text}')
+        else:
+            st.caption(plan_message(issue))
     children = config.children(group)
     members = tuple(planner.direct[group].position_id) if group in planner.direct else ()
     node_key = key + '_' + sha256(repr((group, tuple(b.id for b in children), members, selected)).encode()).hexdigest()[:14]
