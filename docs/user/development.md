@@ -180,23 +180,26 @@ for debugging, expose them only inside an explicitly opened internal diagnostics
 view, never in the normal import or transaction-review workflow.
 Show overwrite confirmation only when a value will actually be replaced.
 
-Everyday purchases use one save to create or update a holding and its applied
+For new positions and dated holdings, one save creates or updates the holding and its applied
 transaction. New positions start at zero before their first purchase. Default
 to review for summary holdings, automatic opening balances without an accepted
 review and positions with unapplied changes. For established histories, default
 to a direct save. Show the resulting quantity before saving. A secondary action
 switches the preview while preserving inputs. Existing summary holdings use a
 dated starting snapshot, retaining unknown costs and prior-history limitations.
-For an undated holding, show the opening quantity, require a date before
-the trade and name both records in the save action. Keep invalid dates in
-the form for correction. Review pending opening entries with the trade.
+For an undated holding, block the direct trade and explain that the current
+quantity might already include it. A separate opening balance step dates
+only the existing holding. Require a day before the trade, retain the trade
+draft and preview it again before the user saves it. Review pending opening
+entries with the trade.
 Trades overlapping a saved boundary require review. Pending evidence is never implicitly applied
 by a new trade. Keep revision checks, duplicate acknowledgment, ordering checks,
 linked-cash validation and recoverable position/journal publication on this path.
 The normal buy/sell form must not require a separate history activation step.
 
 CSV, PDF and manual history reviews show all affected holdings in one before-and-after
-table. Put inclusion choices on the selection screen. Show possible duplicates and linked
+table. Place quantity warnings immediately beneath that table, before other controls.
+Put inclusion choices on the selection screen. Show possible duplicates and linked
 cash changes during review. Use one **Apply import** or **Apply history** action for
 the displayed balances. Revalidate the comparison before saving.
 Applying makes the selected ledger authoritative for the resulting holdings,

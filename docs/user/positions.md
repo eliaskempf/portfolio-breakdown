@@ -82,13 +82,14 @@ new sale** to switch the preview without saving or losing your inputs. During
 review and for trades already covered by the holding date, only **Save and
 review** is available.
 
-If you record a new purchase or sale against an undated holding, **Opening
-balance** shows the units you already own. Choose a date before the trade
-when you held those units. **Save opening balance and purchase** or **Save
-opening balance and sale** saves both together and keeps the existing cost
-basis for the opening units. Later trades reuse the saved balance. If you
-already entered an opening balance that awaits review, **Save and review**
-lets you check both entries together before applying them.
+If your holding has no date, the app cannot tell whether its quantity
+already includes the trade. To record a new purchase or sale, choose **Set
+opening balance**. Pick a day before the trade when you held the displayed
+quantity. **Save opening balance** dates the existing holding and keeps its
+quantity and costs unchanged. You return to your draft to check the result
+and choose **Save purchase** or **Save sale**. The date remains saved even
+if you cancel the trade. If an opening balance already awaits review,
+**Save and review** lets you check both entries together before applying them.
 
 **Add sell** includes separate
 **Fees** and **Taxes paid / withheld** fields in the trade currency, each defaulting
@@ -442,7 +443,7 @@ balance differs from the CSV. Each holding occupies one row. Changed values
 show the current value, the result and the difference, for example
 **1,500 → 1,000 (−500)**. Unchanged values appear once. If a cost is unknown
 or partial, the table omits the difference.
-A yellow **Quantity mismatch** warning shows the old and new quantities
+A yellow **Quantity mismatch** warning directly below the table shows the old and new quantities
 or, for multiple holdings, how many differ.
 If a purchase is missing, choose **Add buy** and enter it before applying.
 If the data changes while the review is open, review the updated

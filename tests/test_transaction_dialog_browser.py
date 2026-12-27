@@ -519,7 +519,7 @@ def test_existing_holding_trade_actions_and_share_preview(transaction_page):
     warning = dialog.get_by_test_id('stAlert').filter(has_text='Quantity mismatch')
     playwright.expect(warning).to_have_text('Quantity mismatch · 1,500 → 1,000')
     assert table.bounding_box()['y'] < warning.bounding_box()['y'] < apply.bounding_box()['y']
-    assert dialog.get_by_role('button', name='Edit selection').bounding_box()['y'] < warning.bounding_box()['y']
+    assert warning.bounding_box()['y'] < dialog.get_by_role('button', name='Edit selection').bounding_box()['y']
     original = page.viewport_size
     for width in (1280, 760, 390):
         page.set_viewport_size({'width': width, 'height': 850})
@@ -569,15 +569,22 @@ def test_undated_holding_requires_explicit_opening_for_new_purchase(transaction_
     dates = dialog.get_by_test_id('stDateInput')
     playwright.expect(dates).to_have_count(1)
     runs.click(page, dialog.get_by_role('button', name='Record as new purchase'))
-    save = dialog.get_by_role('button', name='Save opening balance and purchase', exact=True)
-    playwright.expect(save).to_be_disabled()
+    save = dialog.get_by_role('button', name='Save purchase', exact=True)
+    playwright.expect(save).to_have_count(0)
+    playwright.expect(dialog.get_by_test_id('stAlert').filter(has_text='already included')).to_be_visible()
+    playwright.expect(dates).to_have_count(1)
+    runs.click(page, dialog.get_by_role('button', name='Set opening balance'))
+    confirm = dialog.get_by_role('button', name='Save opening balance', exact=True)
+    playwright.expect(confirm).to_be_disabled()
     playwright.expect(dialog.get_by_text('1,500 units', exact=False)).to_be_visible()
-    playwright.expect(dates).to_have_count(2)
+    playwright.expect(dates).to_have_count(1)
     dates.last.get_by_role('spinbutton').first.press('Alt+ArrowDown')
     playwright.expect(page.get_by_role('grid')).to_be_visible()
     page.keyboard.press('ArrowLeft')
     page.keyboard.press('Enter')
     settle(page)
+    playwright.expect(confirm).to_be_enabled()
+    runs.click(page, confirm)
     playwright.expect(dialog.get_by_text('1,500 → 1,600', exact=False)).to_be_visible()
     playwright.expect(save).to_be_enabled()
     assert not load_journal(root)[0].securities

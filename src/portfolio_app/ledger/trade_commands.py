@@ -17,7 +17,7 @@ from portfolio_app.ledger.security_history import (
 )
 from portfolio_app.performance.cost_basis import opening_cost_row
 from portfolio_app.portfolio.holdings import DataError, parse_holdings
-from portfolio_app.portfolio.positions import EMPTY_CSV, position_content, read_snapshot
+from portfolio_app.portfolio.positions import EMPTY_CSV, position_content, read_snapshot, save_position
 from portfolio_app.workspace.storage import revision as file_revision
 from portfolio_app.workspace.workspace_lock import workspace_lock
 
@@ -31,6 +31,34 @@ def overlaps_holding(book: SecurityBook, trade_date: str, opening_date: str) -> 
         return bool(opening_date and trade_date <= opening_date)
     return any(e.kind in ('opening', 'checkpoint') and trade_date <= e.date
                for e in selected_events(book))
+
+
+def pending_opening(book: SecurityBook) -> bool:
+    return not book.active and any(
+        e.kind in ('opening', 'checkpoint') and e.date for e in current_records(book))
+
+
+def save_opening_date(directory: Path, position_id: str, balance_date: date, trade_date: date, *,
+                      expected_holdings_revision, expected_journal_revision) -> str:
+    """Date the existing summary only. The draft trade still requires a separate save."""
+    if balance_date >= trade_date or balance_date > date.today():
+        raise DataError('Choose a balance date before the trade date.')
+    path = directory/'holdings.csv'
+    with workspace_lock(directory):
+        snapshot = read_snapshot(path)
+        journal, revision = load_journal(directory)
+        if snapshot.revision != expected_holdings_revision or revision != expected_journal_revision:
+            raise DataError('History or holdings changed. Reopen the form before saving.')
+        rows = snapshot.holdings.loc[snapshot.holdings.position_id.eq(position_id)]
+        if len(rows) != 1:
+            raise DataError('Choose an existing position.')
+        row = rows.iloc[0]
+        book = book_for(journal, row)
+        if row.get('holdings_confirmed_on') or book.active or pending_opening(book):
+            raise DataError('History or holdings changed. Reopen the form before saving.')
+        save_position(path, {'holdings_confirmed_on': balance_date.isoformat()},
+                      expected_revision=expected_holdings_revision, position_id=position_id)
+        return file_revision(path)
 
 
 def default_to_history(book: SecurityBook) -> bool:

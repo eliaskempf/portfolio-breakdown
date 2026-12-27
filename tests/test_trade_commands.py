@@ -201,3 +201,37 @@ def test_trade_default_distinguishes_recorded_and_accepted_history(tmp_path):
                                                 resolution='record').securities[0])
     from portfolio_app.ledger.history_commands import remove_transactions
     assert default_to_history(remove_transactions(book, ('buy-1',)))
+
+
+def test_date_existing_holding_requires_current_inputs_and_keeps_exact_values(tmp_path):
+    from datetime import date
+    from portfolio_app.ledger.account_journal import Journal
+    from portfolio_app.ledger.trade_commands import save_opening_date
+
+    path = tmp_path/'holdings.csv'
+    path.write_text('id,name,shares,acquisition_price,acquisition_currency\n'
+                    'sample,Invented fund,1.234567890123456789,2.123456789123456789,EUR\n')
+    original = path.read_bytes()
+    snapshot = read_snapshot(path)
+    identity = snapshot.holdings.iloc[0].position_id
+    before, day = date(2024, 1, 1), date(2024, 1, 2)
+
+    def set_date(stamp, expected=snapshot.revision, journal=None):
+        return save_opening_date(tmp_path, identity, stamp, day, expected_holdings_revision=expected,
+                                 expected_journal_revision=journal)
+
+    with pytest.raises(DataError, match='before the trade date'):
+        set_date(day)
+    with pytest.raises(DataError, match='changed'):
+        set_date(before, expected='stale')
+    save_journal(tmp_path, Journal(version=5), None)
+    with pytest.raises(DataError, match='changed'):
+        set_date(before)
+    assert path.read_bytes() == original
+    journal = load_journal(tmp_path)
+    revision = set_date(before, journal=journal[1])
+    assert read_snapshot(path).revision == revision != snapshot.revision
+    assert '1.234567890123456789,2.123456789123456789,EUR,2024-01-01' in path.read_text()
+    assert load_journal(tmp_path) == journal
+    with pytest.raises(DataError, match='changed'):
+        set_date(date(2023, 12, 31), expected=revision, journal=journal[1])
