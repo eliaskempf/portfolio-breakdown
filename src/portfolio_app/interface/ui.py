@@ -81,6 +81,8 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         from portfolio_app.interface.views.onboarding.intro import render_startup_intro
         if not render_startup_intro():
             return
+    if st.session_state.get('portfolio_cleanup_pending'):
+        st.warning(tr('Portfolio removed. Restart the app to finish deleting its files.'))
     if not chosen.active:
         if managed:
             from portfolio_app.interface.views.workspace.portfolio_ui import render_management
@@ -101,6 +103,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     can_restore = managed and not demo and not ignore_selection
     if not demo and chosen.portfolios is not None and (not data_dir.is_dir() or data_dir.resolve() != data_dir):
         st.error(tr('Portfolio folder unavailable. Check its location.'))
+        mark_view_ready()
         return
     from portfolio_app.interface.shared.overview_navigation import render_panel, ViewSources
     from portfolio_app.interface.views.onboarding.tour import active as tour_active

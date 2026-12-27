@@ -8,7 +8,7 @@ from portfolio_app.workspace.backup import validate_portable
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.workspace import inventory
 from portfolio_app.workspace.portfolio_catalog import plan
-from portfolio_app.workspace.portfolio_files import duplicate, stage_deletion
+from portfolio_app.workspace.portfolio_files import deletion_record, duplicate, recover_deletion, stage_deletion
 from portfolio_app.workspace.workspace_lock import workspace_lock
 from portfolio_app.workspace.workspace_selection import Selection, save_selection, selection
 
@@ -22,11 +22,20 @@ class WorkspaceActivation:
         self._mutex = RLock()
         self._owned = {self.launch}
         self._closed = False
+        self.cleanup_pending = False
         self.register = lambda directory: None
         self.unregister = lambda directory: None
 
     def __enter__(self):
         try:
+            if not self.ignore_selection:
+                try:
+                    recover_deletion(self.launch)
+                except (DataError, OSError) as exc:
+                    raise DataError(
+                        f'Cannot finish the interrupted portfolio deletion. {exc} '
+                        'Use --ignore-workspace-selection to open the original folder.'
+                    ) from exc
             if self.current.directory != self.launch:
                 self._acquire(self.current.directory)
             if self.current.generation and self.current.portfolios is None:
@@ -56,7 +65,10 @@ class WorkspaceActivation:
         # Selection is immutable and replaced as one reference at commit. Status
         # and Stop must stay responsive while activation verifies a large archive.
         current = self.current
-        return dict(directory=str(current.directory), generation=current.generation)
+        result = dict(directory=str(current.directory), generation=current.generation)
+        if self.cleanup_pending:
+            result['cleanup_pending'] = True
+        return result
 
     def activate(self, directory: Path, generation: int, digests: dict):
         return self._change('restore', generation, restored=directory.resolve(), digests=digests)
@@ -73,6 +85,8 @@ class WorkspaceActivation:
         with self._mutex, ExitStack() as pending:
             if self._closed:
                 raise DataError('The application is stopping. Relaunch before switching.')
+            if deletion_record(self.launch).exists():
+                raise DataError("Restart the app to finish the interrupted portfolio deletion.")
             current = self.current
             if generation != current.generation:
                 if restored == current.directory and generation + 1 == current.generation:
@@ -81,11 +95,14 @@ class WorkspaceActivation:
             chosen, item = plan(self.launch, current, action, key=key, name=name, restored=restored)
             creating = action in {'create', 'duplicate'}
             roots = {p.directory for p in (current.active, chosen.active, item) if p}
-            # Leave a missing workspace without recreating it or following a
-            # replacement link. It remains listed so its files can be recovered.
-            if (current.portfolios is not None and current.directory != chosen.directory
-                    and action in {'switch', 'create', 'restore'} and not current.directory.exists()):
-                roots.discard(current.directory)
+            # Forget only removes a missing entry, without touching even a dangling link.
+            if action == 'forget' and item.directory.exists():
+                raise DataError('Portfolio folder changed. Reopen the selector.')
+            if current.portfolios is not None:
+                required = {item.directory} if action in {'delete', 'duplicate'} else set()
+                if chosen.active and (not current.active or chosen.directory != current.directory):
+                    required.add(chosen.directory)
+                roots = {r for r in roots if r in required or r.exists()}
             new_leases = roots - self._owned
             for root in sorted(roots):
                 new_folder = creating and root == chosen.directory
@@ -110,12 +127,14 @@ class WorkspaceActivation:
                         duplicate(item.directory, chosen.directory)
                     elif chosen.active and chosen.directory != current.directory and not creating:
                         validate_portable(chosen.directory)
-                    deletion = stage_deletion(item.directory) if action == 'delete' else nullcontext()
-                    with deletion:
+                    deletion = stage_deletion(self.launch, item.directory, generation) if action == 'delete' else nullcontext()
+                    with deletion as result:
                         self._publish(chosen, new_leases, pending)
+                    if result is not None:
+                        self.cleanup_pending = result.cleanup_pending
             except BaseException:
                 if creating and self.current == current:
-                    shutil.rmtree(chosen.directory)
+                    shutil.rmtree(chosen.directory, ignore_errors=True)
                 raise
             return self.status()
 

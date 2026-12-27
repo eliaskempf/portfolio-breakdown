@@ -1,13 +1,17 @@
 """Operations on personal portfolio files under a launcher-owned write barrier."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass
 from pathlib import Path
+import json
 import re
 import shutil
-from tempfile import mkdtemp
+from uuid import uuid4
 
 import yaml
 
 from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.workspace.atomic_file import staged_text
+from portfolio_app.workspace.workspace_selection import selection, selection_file
 from portfolio_app.workspace.backup import _copy_file, validate_portable
 from portfolio_app.workspace.workspace import inventory, workspace_files
 
@@ -25,7 +29,9 @@ monitoring-account-prices.json demo_prices.json
 """.split())
 
 
-def _portfolio_paths(directory, files):
+def _portfolio_paths(directory):
+    roots = _DOCUMENTS | {'.backups', '.cache', 'etfs'}
+    files = set(workspace_files(directory, roots=roots))
     result = set(_DOCUMENTS.intersection(files))
     for name in files:
         path = Path(name)
@@ -55,33 +61,90 @@ def _portfolio_paths(directory, files):
 
 def duplicate(source: Path, destination: Path):
     """The caller reserved a fresh private destination and locked the source."""
-    before = inventory(source)
+    before = inventory(source, names=_portfolio_paths(source))
     validate_portable(source)
-    names = _portfolio_paths(source, before)
-    for name in names:
+    for name in before:
         _copy_file(source / name, destination / name)
-    if inventory(destination) != {name: before[name] for name in names} or inventory(source) != before:
+    if inventory(destination) != before or inventory(source, names=_portfolio_paths(source)) != before:
         raise DataError('Portfolio changed during duplication. Try again.')
     validate_portable(destination)
 
 
+def deletion_record(launch):
+    return selection_file(launch).with_suffix('.deletion.json')
+
+
+def _finish_deletion(launch, staging, generation):
+    current = selection(launch)
+    registered = any(p.directory == staging.parent for p in current.entries)
+    expected = generation if registered else generation + 1
+    if current.generation != expected:
+        raise DataError('Cannot match the interrupted deletion to this portfolio list.')
+    if staging.exists():
+        if staging.is_symlink() or staging.resolve() != staging:
+            raise DataError('Cannot recover a linked portfolio folder.')
+        if registered:
+            for name in workspace_files(staging):
+                target = staging.parent / name
+                if target.exists() or target.is_symlink() or target.resolve() != target:
+                    raise DataError('Recovery stopped to avoid overwriting a file. Check the portfolio folder.')
+                target.parent.mkdir(parents=True, exist_ok=True)
+                (staging / name).rename(target)
+        shutil.rmtree(staging)
+    deletion_record(launch).unlink()
+
+
+def recover_deletion(launch):
+    """The launcher lease serializes recovery before any app session opens."""
+    from portfolio_app.runtime.launcher import workspace_lease
+    from portfolio_app.workspace.workspace_lock import workspace_lock
+    try:
+        raw = json.loads(deletion_record(launch).read_bytes())
+        staging = Path(raw['stage'])
+        generation = raw['generation']
+        if (type(generation) is not int or generation < 0 or not staging.is_absolute()
+                or not re.fullmatch(r'\.deleting-[0-9a-f]{32}', staging.name)
+                or not staging.parent.is_dir() or staging.parent.resolve() != staging.parent):
+            raise ValueError
+    except FileNotFoundError:
+        return
+    except (ValueError, KeyError, TypeError) as exc:
+        raise DataError('Invalid interrupted portfolio deletion. Check the portfolio folder.') from exc
+    lease = nullcontext() if staging.parent == launch else workspace_lease(staging.parent)
+    with lease, workspace_lock(staging.parent, check_context=False):
+        _finish_deletion(launch, staging, generation)
+
+
+@dataclass
+class DeletionResult:
+    cleanup_pending: bool = False
+
+
 @contextmanager
-def stage_deletion(directory):
-    """Roll back moves if the atomic catalog publication fails. Keep unknown files."""
-    names = _portfolio_paths(directory, set(workspace_files(directory)))
-    staging = Path(mkdtemp(prefix='.deleting-', dir=directory))
-    moved = []
+def stage_deletion(launch, directory, generation):
+    """Keep the original recoverable until the portfolio list commits."""
+    result = DeletionResult()
+    record = deletion_record(launch)
+    names = _portfolio_paths(directory)
+    staging = directory / ('.deleting-' + uuid4().hex)
+    staging.mkdir(mode=0o700)
+    record.parent.mkdir(parents=True, exist_ok=True)
+    intent = dict(stage=str(staging), generation=generation)
+    with staged_text(record, lambda handle: json.dump(intent, handle), sync=True) as temporary:
+        temporary.replace(record)
     try:
         for name in sorted(names):
             target = staging / name
             target.parent.mkdir(parents=True, exist_ok=True)
             (directory / name).rename(target)
-            moved.append(name)
-        yield
+        yield result
     except BaseException:
-        for name in moved:
-            (staging / name).rename(directory / name)
-        shutil.rmtree(staging)
+        _finish_deletion(launch, staging, generation)
         raise
     else:
-        shutil.rmtree(staging)
+        try:
+            _finish_deletion(launch, staging, generation)
+        except (OSError, DataError):
+            # Publication succeeded. Report deferred cleanup, retain the
+            # record for startup, and never roll back a committed deletion.
+            result.cleanup_pending = True

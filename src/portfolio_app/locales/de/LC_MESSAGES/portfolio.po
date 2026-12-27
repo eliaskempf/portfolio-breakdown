@@ -14284,3 +14284,18 @@ msgstr "Die App wird beendet. Starten Sie sie vor dem Wechsel erneut."
 
 msgid "Workspace selection changed outside this application."
 msgstr "Die Portfolioauswahl wurde außerhalb der App geändert."
+
+msgid "Remove from list"
+msgstr "Aus Liste entfernen"
+
+msgid "Folder missing. Remove this entry from the list without deleting files?"
+msgstr "Ordner nicht gefunden. Diesen Eintrag aus der Liste entfernen, ohne Dateien zu löschen?"
+
+msgid "Portfolio folder changed. Reopen the selector."
+msgstr "Der Portfolioordner hat sich geändert. Öffnen Sie die Portfolioauswahl erneut."
+
+msgid "Portfolio removed. Restart the app to finish deleting its files."
+msgstr "Portfolio entfernt. Starten Sie die App neu, um die Dateien vollständig zu löschen."
+
+msgid "Restart the app to finish the interrupted portfolio deletion."
+msgstr "Starten Sie die App neu, um das Löschen des Portfolios abzuschließen."

@@ -27,6 +27,8 @@ def _submit(launch, chosen, action, item=None, name=None):
         raise DataError(tr('Could not confirm the change. Reopen the selector.'))
     if result.get('error'):
         raise DataError(tr(result['error']))
+    if result.get('workspace', {}).get('cleanup_pending'):
+        st.session_state['portfolio_cleanup_pending'] = True
     _open()
     st.rerun()
 
@@ -89,7 +91,9 @@ def _buttons(entry):
         with st.container(horizontal=True, gap='small'):
             actions = [('rename', tr('Rename')), ('duplicate', tr('Duplicate')),
                        ('archive', tr('Archive'))] if not entry.archived else [('unarchive', tr('Unarchive'))]
-            for action, label in [*actions, ('delete', tr('Delete'))]:
+            removal = (('forget', tr('Remove from list')) if not entry.directory.exists()
+                       else ('delete', tr('Delete')))
+            for action, label in [*actions, removal]:
                 st.button(label, key=f'portfolio_{action}_{entry.key}', on_click=_open,
                           args=(action, entry.key), type='tertiary')
 
@@ -133,7 +137,8 @@ def render_management(launch, chosen):
                 st.rerun()
             return
         title = {'create': tr('Create portfolio'), 'rename': tr('Rename'), 'duplicate': tr('Duplicate'),
-                 'archive': tr('Archive'), 'unarchive': tr('Unarchive'), 'delete': tr('Delete permanently')}
+                 'archive': tr('Archive'), 'unarchive': tr('Unarchive'), 'delete': tr('Delete permanently'),
+                 'forget': tr('Remove from list')}
         try:
             if action in {'create', 'rename', 'duplicate'}:
                 default = ''
@@ -149,7 +154,11 @@ def render_management(launch, chosen):
                 if submit:
                     _submit(launch, chosen, action, entry, name)
             else:
-                if action == 'delete':
+                if action == 'forget':
+                    st.text(display_name(entry))
+                    st.caption(tr('Folder missing. Remove this entry from the list without deleting files?'))
+                    st.code(str(entry.directory), language=None)
+                elif action == 'delete':
                     st.text(format_message('Permanently delete “{name}”?', name=display_name(entry)))
                     st.warning(tr('Holdings, history, settings and local document backups will be permanently deleted. This cannot be undone.'))
                     st.code(str(entry.directory), language=None)

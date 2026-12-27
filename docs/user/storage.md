@@ -9,7 +9,7 @@ categories, or enter or import holdings directly. The app keeps the original
 folder in place and gives each new portfolio its own folder alongside the
 launch folder.
 
-Save edits before switching. All tabs connected to the same running app share
+Save edits before switching or changing the portfolio list. All tabs connected to the same running app share
 one active personal portfolio. A switch closes unsaved forms and invalidates
 earlier save requests. Each shortcut or custom launch path remembers its
 last personal selection across restarts.
@@ -25,7 +25,9 @@ Choose **Manage portfolios…** in the selector to manage saved portfolios.
 - **Delete** asks for confirmation with the name and folder. **Archive instead**
   keeps the data. **Delete permanently** removes recognized portfolio files,
   including local document backups. Exported backups and unrelated files
-  remain. The folder itself may remain on disk.
+  remain. The folder itself may remain on disk. If cleanup is interrupted,
+  restart the app to finish it. If the folder is missing, **Remove from list**
+  forgets the entry without deleting files.
 - Clear **Show demo portfolio in selector** to hide the temporary demo across
   launches. **App menu → Take the tour** remains available.
 

@@ -219,3 +219,193 @@ def test_delete_rejects_linked_files(tmp_path):
         with pytest.raises(DataError, match='symbolic'):
             app.manage('delete', 0, key='My portfolio', name='')
         assert unrelated.read_text() == 'keep' and (launch / 'holdings.csv').is_file()
+
+
+@pytest.mark.parametrize('published', [False, True])
+def test_interrupted_deletion_recovers_at_catalog_commit(tmp_path, published):
+    """Simulate abrupt exit on either side of the persistent selection change."""
+    import subprocess
+    import sys
+
+    launch = create_demo_data(tmp_path / 'personal')
+    unrelated = launch / 'export.zip'
+    unrelated.write_bytes(b'keep')
+    original = inventory(launch)
+    with WorkspaceActivation(launch) as app:
+        app.manage('duplicate', 0, key='My portfolio', name='Spare')
+        active = app.current.directory
+    code = """
+import os, sys
+from pathlib import Path
+import portfolio_app.workspace.workspace_activation as manager
+
+def interrupted(launch, chosen):
+    if sys.argv[2] == 'True':
+        manager.save_selection_original(launch, chosen)
+    os._exit(79)
+
+manager.save_selection_original = manager.save_selection
+manager.save_selection = interrupted
+with manager.WorkspaceActivation(Path(sys.argv[1])) as app:
+    app.manage('delete', 1, key='My portfolio', name='')
+"""
+    result = subprocess.run([sys.executable, '-c', code, str(launch), str(published)], timeout=30)
+    assert result.returncode == 79
+    assert list(launch.glob('.deleting-*'))
+    with WorkspaceActivation(launch) as restarted:
+        assert restarted.current.directory == active
+        assert len(restarted.current.entries) == (1 if published else 2)
+        preserved = {name: original[name] for name in ('export.zip', '.synthetic-demo')}
+        assert inventory(launch) == (preserved if published else original)
+        assert not list(launch.glob('.deleting-*'))
+        assert (active / 'holdings.csv').is_file()
+
+
+def test_selection_cleanup_failure_cannot_undo_publication(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    from portfolio_app.workspace.atomic_file import staged_text
+
+    @contextmanager
+    def denied_cleanup(*args, **kwargs):
+        with staged_text(*args, **kwargs) as temporary:
+            yield temporary
+        raise PermissionError('synthetic temporary file cleanup failure')
+
+    monkeypatch.setattr('portfolio_app.workspace.workspace_selection.staged_text', denied_cleanup)
+    launch = create_demo_data(tmp_path / 'personal')
+    with WorkspaceActivation(launch) as app:
+        result = app.manage('delete', 0, key='My portfolio', name='')
+        assert not result.get('cleanup_pending')
+        assert selection(launch) == app.current and not app.current.active
+        assert not (launch / 'holdings.csv').exists()
+
+
+def test_invalid_deletion_record_preserved_in_recovery_mode(tmp_path):
+    from portfolio_app.workspace.portfolio_files import deletion_record
+    launch = create_demo_data(tmp_path / 'personal')
+    record = deletion_record(launch)
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_bytes(b'{}')
+    before = inventory(launch)
+    with pytest.raises(DataError, match='--ignore-workspace-selection'):
+        with WorkspaceActivation(launch):
+            pytest.fail('Ambiguous recovery must stop normal startup')
+    with WorkspaceActivation(launch, ignore_selection=True) as app:
+        assert app.current.directory == launch
+        with pytest.raises(DataError, match='Relaunch'):
+            app.manage('create', 0, name='New')
+    assert record.read_bytes() == b'{}' and inventory(launch) == before
+
+
+@pytest.mark.parametrize('operation,error', [('shutil.rmtree', PermissionError), ('selection', DataError)])
+def test_cleanup_failure_after_commit_is_retried_on_restart(tmp_path, monkeypatch, operation, error):
+    from portfolio_app.workspace.portfolio_files import deletion_record
+    launch = create_demo_data(tmp_path / 'personal')
+
+    def busy(path):
+        raise error('synthetic file in use')
+
+    with WorkspaceActivation(launch) as app, monkeypatch.context() as patch:
+        patch.setattr('portfolio_app.workspace.portfolio_files.' + operation, busy)
+        result = app.manage('delete', 0, key='My portfolio', name='')
+        assert result['cleanup_pending'] and not selection(launch).active
+        assert deletion_record(launch).exists()
+        with pytest.raises(DataError, match='Restart'):
+            app.manage('create', 1, name='New')
+    with WorkspaceActivation(launch) as app:
+        assert not app.current.active and not deletion_record(launch).exists()
+        assert not list(launch.glob('.deleting-*'))
+        app.manage('create', 1, name='New')
+
+
+def test_missing_folder_after_restart_can_be_forgotten_without_deleting(tmp_path):
+    launch = create_demo_data(tmp_path / 'initial')
+    with WorkspaceActivation(launch) as app:
+        app.manage('duplicate', 0, key='My portfolio', name='Spare')
+        spare = app.current.active
+    moved = tmp_path / 'moved'
+    spare.directory.rename(moved)
+    with WorkspaceActivation(launch) as app:
+        app.manage('rename', 1, key='My portfolio', name='Original')
+        assert not spare.directory.exists()
+        moved.rename(spare.directory)
+        with pytest.raises(DataError, match='folder changed'):
+            app.manage('forget', 2, key=spare.key, name=spare.name)
+        spare.directory.rename(moved)
+        app.manage('forget', 2, key=spare.key, name=spare.name)
+        assert app.current.directory == launch and len(app.current.entries) == 1
+        assert not spare.directory.exists() and (moved / 'holdings.csv').exists()
+        app.manage('create', 3, name='Spare')
+        empty = app.current.active
+        app.manage('switch', 4, key='My portfolio')
+        app.manage('switch', 5, key=empty.key)
+        assert not inventory(empty.directory)
+
+
+def test_forget_dangling_link_leaves_link_and_moved_files_untouched(tmp_path):
+    launch = create_demo_data(tmp_path / 'personal')
+    with WorkspaceActivation(launch) as app:
+        app.manage('duplicate', 0, key='My portfolio', name='Spare')
+        spare = app.current.active
+        app.manage('switch', 1, key='My portfolio')
+        moved = tmp_path / 'moved'
+        spare.directory.rename(moved)
+        try:
+            spare.directory.symlink_to(tmp_path / 'missing', target_is_directory=True)
+        except OSError:
+            pytest.skip('Creating symbolic links is unavailable')
+        app.manage('forget', 2, key=spare.key, name=spare.name)
+        assert spare.directory.is_symlink() and (moved / 'holdings.csv').exists()
+        assert len(app.current.entries) == 1
+
+
+def test_lifecycle_skips_unrelated_folders(tmp_path, monkeypatch):
+    from pathlib import Path
+    launch = create_demo_data(tmp_path / 'personal')
+    unrelated = launch / 'exports'
+    unrelated.mkdir()
+    external = unrelated / 'archive.zip'
+    external.write_bytes(b'keep')
+    original = Path.rglob
+
+    def scoped(path, *args, **kwargs):
+        assert path not in (launch, unrelated)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'rglob', scoped)
+    with WorkspaceActivation(launch) as app:
+        app.manage('duplicate', 0, key='My portfolio', name='Copy')
+        assert not (app.current.directory / 'exports').exists()
+        app.manage('delete', 1, key='My portfolio', name='')
+        assert external.read_bytes() == b'keep'
+
+
+def test_portfolio_files_cover_saved_documents_and_snapshots(tmp_path):
+    from portfolio_app.workspace.portfolio_files import _portfolio_paths
+    from portfolio_app.derivatives import settlement_archive, strategy_policy
+    from portfolio_app.studies import futures_workspace
+    from portfolio_app.taxes import tax_evidence
+    from portfolio_app.monitoring import monitoring_store
+    from portfolio_app.demo_data.demo_history import create_history_demo
+
+    folder = create_history_demo(tmp_path / 'synthetic')
+    for name in (settlement_archive.FILE, strategy_policy.FILE, futures_workspace.SANDBOX_FILE,
+                 futures_workspace.COMPARISON_FILE, futures_workspace.HISTORICAL_FILE,
+                 tax_evidence.FILE, monitoring_store.FILE, '.cache/etf-refresh/status.json',
+                 'etfs/synthetic-holdings_file-2020-01-01-aabbcc112233.csv'):
+        path = folder / name
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.touch()
+    assert _portfolio_paths(folder) == set(inventory(folder)) - {'.synthetic-demo', '.history-demo'}
+
+
+@pytest.mark.parametrize('language,prefix', [('en', 'Restored'), ('de', 'Wiederhergestellt')])
+def test_restore_disambiguates_user_names(tmp_path, language, prefix):
+    from portfolio_app.localization import save_choice
+    save_choice('language', language)
+    launch = create_demo_data(tmp_path / 'original')
+    target = create_demo_data(tmp_path / 'restore')
+    with WorkspaceActivation(launch) as app:
+        app.manage('rename', 0, key='My portfolio', name=prefix.lower() + ' 1')
+        app.activate(target, 1, inventory(target))
+        assert app.current.active.name == prefix + ' 2'

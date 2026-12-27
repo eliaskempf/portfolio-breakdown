@@ -392,3 +392,38 @@ def test_stale_delete_and_last_archived_portfolio(backup_app):
         playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
         assert selection(original).directory == original and (original / 'holdings.csv').exists()
         browser.close()
+
+
+def test_missing_portfolio_after_restart_can_be_removed_from_list(backup_app, tmp_path):
+    original, start, stop = backup_app
+    start()
+    result = request_instance(original, 'manage', payload=dict(action='duplicate', generation=0,
+                              key='My portfolio', name='Moved'))
+    assert not result['error']
+    stop()
+    saved = selection(original).directory
+    moved = tmp_path / 'new location'
+    saved.rename(moved)
+    before = inventory(moved)
+    url = start()
+    with browser_session() as runner:
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
+        page = browser.new_page()
+        page.set_default_timeout(12000)
+        open_app(page, url)
+        picker = page.get_by_role('combobox', name='Portfolio workspace')
+        playwright.expect(picker).to_have_value('Moved')
+        page.get_by_text('Portfolio folder unavailable. Check its location.', exact=True).wait_for()
+        picker.click()
+        page.get_by_role('option', name='Manage portfolios…').click()
+        dialog = page.get_by_role('dialog', name='Manage portfolios')
+        remove = dialog.get_by_role('button', name='Remove from list')
+        remove.click()
+        playwright.expect(dialog).to_contain_text('without deleting files?')
+        remove.click()
+        playwright.expect(picker).to_have_value('My portfolio')
+        page.locator('.js-plotly-plot').first.wait_for()
+        playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+        assert not saved.exists() and inventory(moved) == before
+        assert len(selection(original).entries) == 1
+        browser.close()

@@ -7,7 +7,7 @@ oder mit **Neues Portfolio…** ein leeres Portfolio anlegen. Wählen Sie einen
 eindeutigen Namen. Jedes Portfolio hat einen eigenen Ordner. Der bisherige
 Ordner bleibt an seinem Platz.
 
-Speichern Sie Ihre Eingaben vor dem Wechsel. Alle Tabs derselben laufenden
+Speichern Sie Ihre Eingaben vor dem Wechsel oder einer Änderung der Portfolioliste. Alle Tabs derselben laufenden
 App verwenden ein gemeinsames aktives Portfolio. Beim Wechsel gehen
 ungespeicherte Eingaben verloren. Die App merkt sich die letzte Auswahl.
 
@@ -21,7 +21,10 @@ Unter **Portfolios verwalten…** finden Sie folgende Aktionen.
 - **Löschen** zeigt vor der Bestätigung den Namen und den Ordner an.
   **Stattdessen archivieren** erhält die Daten. **Endgültig löschen** entfernt
   die erkannten Portfoliodateien samt lokalen Dateisicherungen. Exportierte
-  Sicherungen und andere Dateien bleiben erhalten.
+  Sicherungen und andere Dateien bleiben erhalten. Der Ordner kann bestehen
+  bleiben. Starten Sie die App nach einer Unterbrechung neu, um den Vorgang
+  abzuschließen. Bei fehlendem Ordner entfernt **Aus Liste entfernen** nur
+  den Eintrag, ohne Dateien zu löschen.
 - Deaktivieren Sie **Beispielportfolio in der Auswahl anzeigen**, um die Demo
   auszublenden. Die Tour bleibt über das App-Menü verfügbar.
 

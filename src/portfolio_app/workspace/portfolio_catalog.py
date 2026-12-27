@@ -53,8 +53,8 @@ def plan(launch, current, action, *, key=None, name=None, restored=None):
         restored_item = replace(item, archived=False)
         entries[entries.index(item)] = restored_item
         active = active or restored_item
-    elif action == 'delete' or (action == 'archive' and not item.archived):
-        if action == 'delete':
+    elif action in {'delete', 'forget'} or (action == 'archive' and not item.archived):
+        if action in {'delete', 'forget'}:
             if name != item.name:
                 raise DataError('Confirm the selected portfolio before deleting it.')
             entries.remove(item)

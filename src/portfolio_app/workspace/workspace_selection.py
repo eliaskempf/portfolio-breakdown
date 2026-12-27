@@ -87,5 +87,12 @@ def save_selection(launch: Path, chosen: Selection) -> None:
         raw.update(version=2, portfolios=[
             dict(key=p.key, directory=str(p.directory), name=p.name, archived=p.archived)
             for p in chosen.portfolios])
-    with staged_text(path, lambda handle: json.dump(raw, handle), sync=True) as temporary:
-        temporary.replace(path)
+    published = False
+    try:
+        with staged_text(path, lambda handle: json.dump(raw, handle), sync=True) as temporary:
+            temporary.replace(path)
+            published = True
+    except OSError:
+        # Cleanup of the old temporary name cannot undo a successful replace.
+        if not published:
+            raise

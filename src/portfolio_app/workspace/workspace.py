@@ -74,9 +74,17 @@ def validate_workspace(directory: Path, *, allow_empty: bool = False) -> None:
 
 
 
-def workspace_files(directory: Path):
+def workspace_files(directory: Path, *, roots=None):
     """Enumerate regular persistent files without reading their contents."""
-    for path in sorted(directory.rglob('*')):
+    def paths():
+        for child in sorted(directory.iterdir()):
+            if roots is None or child.name in roots:
+                yield child
+                # Check links in the caller before entering a subtree.
+                if child.is_dir():
+                    yield from sorted(child.rglob('*'))
+
+    for path in paths():
         if path.is_symlink() or (hasattr(path, 'is_junction') and path.is_junction()):
             raise DataError('Workspace copies do not follow symbolic links. Use ordinary files.')
         if not path.is_file() and not path.is_dir():
@@ -85,9 +93,9 @@ def workspace_files(directory: Path):
             yield path.relative_to(directory).as_posix()
 
 
-def inventory(directory: Path) -> dict[str, str]:
+def inventory(directory: Path, *, names=None) -> dict[str, str]:
     result = {}
-    for name in workspace_files(directory):
+    for name in workspace_files(directory) if names is None else names:
         digest = sha256()
         with (directory / name).open('rb') as handle:
             while chunk := handle.read(1024 * 1024):
