@@ -50,7 +50,7 @@ def _money(summary, value, currency):
     return format_message('{value} (partial)', value=text) if summary.partial else text
 
 
-def _format_quantity(value):
+def format_quantity(value):
     text = compact_decimal(value)
     return format_message('{value:,f}', value=Decimal(text)) if 'E' not in text else text
 
@@ -63,8 +63,8 @@ def _quantities(old, new, known):
     tolerance = min(Decimal('1e-9'), abs(old)*Decimal('1e-9'))
     change = ''
     if known and abs(delta) > tolerance:
-        change = ('+' if delta > 0 else '') + _format_quantity(delta)
-    return _format_quantity(before), _format_quantity(after), change
+        change = ('+' if delta > 0 else '') + format_quantity(delta)
+    return format_quantity(before), format_quantity(after), change
 
 
 def _cost_change(before, after, currency):

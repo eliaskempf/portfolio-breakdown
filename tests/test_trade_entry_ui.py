@@ -414,6 +414,7 @@ def test_backfill_after_new_trade_does_not_double_count_generated_opening(tmp_pa
     enter_trade(app, 'buy', date(2024, 2, 1), '10', '10')
     by_label(app.button, 'Save and review').click().run()
     assert balance_values(app, 'before') == balance_values(app, 'after') == ['11', '€110.00', '€10.00']
+    assert any('saved opening balance excluded' in w.value for w in app.warning)
     edit_selection(app, omitted=[1])
     by_label(app.button, 'Review against portfolio').click().run()
     assert balance_values(app, 'after') == ['11', '€110.00', '€10.00']
@@ -625,6 +626,13 @@ def test_german_partial_history_shows_exact_replacement_and_applies_once(tmp_pat
     assert balance_values(app, 'after')[0] == '1.000,125'
     assert [w.value for w in app.warning] == ['Abweichende Stückzahl · 1.500 → 1.000,125']
     assert balance_values(app, 'change') == ['(-499,875)', '(-55.988,25 €)', '(-6,00 €)']
+    section = by_label(app.expander, 'Transaktionen (1)')
+    app.session_state[section.key] = True
+    app.run()
+    entries, summary = by_label(app.expander, 'Transaktionen (1)').table
+    assert entries.value.values.tolist() == [['15.01.2024', 'Kauf', '+1.000,125', '94,00 €']]
+    assert summary.value.columns.tolist() == ['Anfangssaldo', 'Nettoänderung', 'Endbestand']
+    assert summary.value.values.tolist() == [['0', '+1.000,125', '1.000,125']]
     by_label(app.button, 'Verlauf übernehmen').click().run()
     assert not app.exception and not app.error
     journal = load_journal(tmp_path)[0]

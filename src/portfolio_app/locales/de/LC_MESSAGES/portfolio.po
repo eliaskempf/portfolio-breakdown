@@ -13739,6 +13739,18 @@ msgstr "Speichern und abgleichen"
 msgid "This balance already includes earlier trades. Use Edit selection to exclude it or the overlapping trades."
 msgstr "Dieser Bestand enthält bereits frühere Geschäfte. Schließen Sie unter „Auswahl bearbeiten“ den Bestand oder die betreffenden Geschäfte aus."
 
+msgid "Transactions ({count})"
+msgstr "Transaktionen ({count})"
+
+msgid "Net change"
+msgstr "Nettoänderung"
+
+msgid "Resulting balance"
+msgstr "Endbestand"
+
+msgid "Opening balance · {date}"
+msgstr "Anfangsbestand · {date}"
+
 msgid "Starts at zero · saved opening balance excluded"
 msgstr "Beginn bei null · gespeicherter Anfangsbestand ausgeschlossen"
 

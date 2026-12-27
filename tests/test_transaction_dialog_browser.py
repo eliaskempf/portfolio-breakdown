@@ -519,7 +519,10 @@ def test_existing_holding_trade_actions_and_share_preview(transaction_page):
     warning = dialog.get_by_test_id('stAlert').filter(has_text='Quantity mismatch')
     playwright.expect(warning).to_have_text('Quantity mismatch · 1,500 → 1,000')
     assert table.bounding_box()['y'] < warning.bounding_box()['y'] < apply.bounding_box()['y']
-    assert warning.bounding_box()['y'] < dialog.get_by_role('button', name='Edit selection').bounding_box()['y']
+    details = dialog.get_by_test_id('stExpander').filter(has_text='Transactions (1)')
+    playwright.expect(details.locator('details')).not_to_have_attribute('open', '')
+    assert warning.bounding_box()['y'] < details.bounding_box()['y'] < dialog.get_by_role('button', name='Edit selection').bounding_box()['y']
+    playwright.expect(dialog.get_by_text('Starts at zero', exact=True)).to_have_count(0)
     original = page.viewport_size
     for width in (1280, 760, 390):
         page.set_viewport_size({'width': width, 'height': 850})
@@ -540,6 +543,18 @@ def test_existing_holding_trade_actions_and_share_preview(transaction_page):
     runs.click(page, dialog.get_by_role('button', name='Save and review'))
     playwright.expect(table.locator('tbody td')).to_have_text(['1,500', '€150,000.00', '€100.00'])
     playwright.expect(warning).to_have_count(0)
+    details = dialog.get_by_test_id('stExpander').filter(has_text='Transactions (2)')
+    playwright.expect(details.get_by_role('table')).to_have_count(0)
+    runs.click(page, details.get_by_text('Transactions (2)', exact=True))
+    tables = details.get_by_role('table')
+    playwright.expect(tables).to_have_count(2)
+    playwright.expect(tables.first.locator('tbody tr')).to_have_count(2)
+    playwright.expect(tables.first.get_by_text('+1,000', exact=True)).to_be_visible()
+    playwright.expect(tables.first.get_by_text('+500', exact=True)).to_be_visible()
+    playwright.expect(tables.last.locator('tbody td')).to_have_text(['0', '+1,500', '1,500'])
+    assert not load_journal(root)[0].securities[0].active
+    runs.click(page, details.get_by_text('Transactions (2)', exact=True))
+    playwright.expect(tables).to_have_count(0)
     runs.click(page, apply)
     runs.click(page, dialog.get_by_role('button', name='Add sell'))
     playwright.expect(dialog.get_by_role('button', name='Save sale')).to_be_visible()

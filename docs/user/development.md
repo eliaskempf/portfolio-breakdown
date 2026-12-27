@@ -199,7 +199,11 @@ The normal buy/sell form must not require a separate history activation step.
 
 CSV, PDF and manual history reviews show all affected holdings in one before-and-after
 table. Place quantity warnings immediately beneath that table, before other controls.
-Put inclusion choices on the selection screen. Show possible duplicates and linked
+Keep the read-only transaction breakdown collapsed below the comparison and
+warnings. Use the proposed history for each holding, counting linked events
+once. Measure net units from the latest included opening or checkpoint to
+the reviewed result. Keep an excluded opening warning visible when starting
+at zero. Put inclusion choices on the selection screen. Show possible duplicates and linked
 cash changes during review. Use one **Apply import** or **Apply history** action for
 the displayed balances. Revalidate the comparison before saving.
 Applying makes the selected ledger authoritative for the resulting holdings,

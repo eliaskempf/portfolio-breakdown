@@ -414,8 +414,8 @@ Money is displayed to two decimal places; the editor and calculations retain the
 full saved precision. Complex starting lots remain available in the advanced editor.
 
 When ready, choose **Review against portfolio**. By default, the selected records
-start with your first purchase and zero shares beforehand. This assumption is
-shown in the review. Choose **Edit selection → Record opening position** if you already
+start with your first purchase and zero shares beforehand. Expand
+**Transactions** to check this opening balance. Choose **Edit selection → Record opening position** if you already
 owned shares before the earliest recorded transaction. Applying history records
 the zero boundary at the end of the day before the earliest transaction or fee;
 merely opening the review saves nothing and does not invent a purchase. The
@@ -445,6 +445,18 @@ show the current value, the result and the difference, for example
 or partial, the table omits the difference.
 A yellow **Quantity mismatch** warning directly below the table shows the old and new quantities
 or, for multiple holdings, how many differ.
+
+Expand **Transactions** below the comparison to see the included history
+in date order, with signed share quantities and unit prices for trades.
+Each holding has its own opening balance, net change and resulting balance.
+For example, two purchases of 1,000 and 500 shares from zero add 1,500 shares.
+If the portfolio already shows 1,500 shares, applying that history leaves its
+quantity unchanged. With a later balance checkpoint, the net change starts
+at that checkpoint. The count excludes starting balances and checkpoints.
+An exchange counts once and appears under each affected holding.
+
+**Edit selection** changes the included entries. A warning stays visible
+when the review starts at zero because a saved opening balance is excluded.
 If a purchase is missing, choose **Add buy** and enter it before applying.
 If the data changes while the review is open, review the updated
 comparison before applying.

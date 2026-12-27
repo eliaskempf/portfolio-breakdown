@@ -24,6 +24,16 @@ def fixture(tmp_path):
     save_observations(tmp_path,store,None)
 
 
+def expand_transactions(app, count):
+    name = f'Transactions ({count})'
+    section = label(app.expander, name)
+    assert not section.proto.expanded and not section.table
+    app.session_state[section.key] = True
+    app.run()
+    assert not app.exception
+    return [t.value for t in label(app.expander, name).table]
+
+
 def balance_table(app):
     import json
     from xml.etree import ElementTree
@@ -200,6 +210,14 @@ def test_buys_and_sells_save_before_starting_balance_and_review_from_zero(tmp_pa
     assert not app.exception
     assert balance_values(app, 'before') == ['10','€155.00','€15.50']
     assert balance_values(app, 'after') == ['10','€155.00','€15.50']
+    assert not any('Starts at zero' in c.value for c in app.caption)
+    entries, summary = expand_transactions(app, 3)
+    assert entries.values.tolist() == [
+        ['2024-01-02', 'Buy', '+10', '€10.00'],
+        ['2024-02-01', 'Buy', '+5', '€20.00'],
+        ['2024-03-01', 'Sell', '-5', '€22.00']]
+    assert summary.columns.tolist() == ['Opening balance', 'Net change', 'Resulting balance']
+    assert summary.values.tolist() == [['0', '+10', '10']]
     assert load_journal(tmp_path)[1] == revision
     label(app.button,'Apply history').click().run()
     assert not app.exception
@@ -767,7 +785,10 @@ def test_deferring_opening_correction_keeps_accepted_balance_and_prior_removal(t
     edit_selection(app, omitted=(0,))
     label(app.button, 'Review against portfolio').click().run()
     assert balance_values(app, 'after')[0] == '11'
-    assert any('Opening position' in item.value and '10 units' in item.value for item in app.caption)
+    entries, summary = expand_transactions(app, 1)
+    assert entries.Shares.tolist() == ['+1']
+    assert summary.columns[0] == 'Opening balance · 2024-01-01'
+    assert summary.values.tolist() == [['10', '+1', '11']]
     label(app.button, 'Apply history').click().run()
     saved, = load_journal(tmp_path)[0].securities
     assert set(saved.active_ids) == {opening.id, purchase.id, void.id}
@@ -1054,3 +1075,47 @@ def test_german_opening_position_and_balance_correction(tmp_path):
     label(app.button, 'Korrektur übernehmen').click().run()
     assert not app.exception and not app.error
     assert load_journal(tmp_path)[0].securities[0].records[-1].quantity == 11
+
+
+def test_breakdown_excludes_unselected_trades_and_warns_about_omitted_opening(tmp_path):
+    from portfolio_app.ledger.account_journal import load_journal
+    (tmp_path/'holdings.csv').write_text('id,name,shares,acquisition_price,acquisition_currency\n'
+                                        'fund,Invented fund,1500,100,EUR\n')
+    opening = E('open', 'opening', '2024-01-01', quantity=D(1000), amount=D(94000), currency='EUR')
+    buy = E('buy', 'buy', '2024-02-01', quantity=D(500), price=D(112), currency='EUR', charges_known=True)
+    other = replace(buy, id='other', date='2024-03-01', quantity=D(123))
+    book = SecurityBook('position-0', 'fund', ('1500','100','EUR'), records=(opening, other, buy))
+    save_journal(tmp_path, Journal(version=5, securities=(book,)), None)
+    original = load_journal(tmp_path)
+    app = launch(tmp_path)
+    label(app.button, 'Review against portfolio').click().run()
+    edit_selection(app, omitted=(1,))
+    label(app.button, 'Review against portfolio').click().run()
+    entries, summary = expand_transactions(app, 1)
+    assert entries.values.tolist() == [['2024-02-01', 'Buy', '+500', '€112.00']]
+    assert summary.values.tolist() == [['1,000', '+500', '1,500']]
+    assert not app.warning
+    edit_selection(app, omitted=(0, 1))
+    label(app.button, 'Review against portfolio').click().run()
+    assert any(w.value == 'Starts at zero · saved opening balance excluded' for w in app.warning)
+    assert balance_values(app, 'change')[0] == '(-1,000)'
+    _, summary = expand_transactions(app, 1)
+    assert summary.values.tolist() == [['0', '+500', '500']]
+    assert load_journal(tmp_path) == original
+
+
+def test_breakdown_after_checkpoint_uses_replayed_balance_and_split_factor(tmp_path):
+    (tmp_path/'holdings.csv').write_text('id,name,shares\nfund,Invented fund,20\n')
+    events = (E('start', 'opening', '2024-01-01', quantity=D(1)),
+              E('early', 'buy', '2024-01-02', quantity=D(3), price=D('0.0125'), currency='EUR', charges_known=True),
+              E('reset', 'checkpoint', '2024-02-01', quantity=D(10)),
+              E('split', 'split', '2024-03-01', quantity=D(2)))
+    book = SecurityBook('position-0', 'fund', ('20','',''), records=events)
+    save_journal(tmp_path, Journal(version=5, securities=(book,)), None)
+    app = launch(tmp_path)
+    label(app.button, 'Review against portfolio').click().run()
+    entries, summary = expand_transactions(app, 2)
+    assert entries.Shares.tolist() == ['+3', '= 10', '×2']
+    assert entries['Unit price'].tolist() == ['0.0125 EUR', '—', '—']
+    assert summary.columns[0] == 'Opening balance · 2024-02-01'
+    assert summary.values.tolist() == [['10', '+10', '20']]

@@ -20,7 +20,6 @@ class ReviewPreview:
     editable: frozenset = frozenset()
     known_positions: frozenset = frozenset()
     checkpoints: tuple = ()
-    starting_note: str = ''
     excluded: int = 0
     applied: int = 0
 
@@ -69,7 +68,7 @@ def cash_balances(journal, changes):
 
 
 def render_history_review(build_preview, *, key, apply, keep, removal=False, apply_label=None, keep_label='Keep portfolio unchanged',
-                          selection_revision=None, decisions_pending=False, csv_exclusions=None, deferred_transactions=(), balances=None, footer=None):
+                          show_transactions=True, selection_revision=None, decisions_pending=False, csv_exclusions=None, deferred_transactions=(), balances=None, footer=None):
     """Build from unchanged evidence, then recompute exclusions before final acceptance."""
     if balances is None:
         balances = st.container()
@@ -109,13 +108,14 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, app
             preview.comparisons, preview.known_positions, key+'balances', purchase_costs=purchase_review)
         if quantity_warning and not removal:
             st.warning(quantity_warning)
+        if show_transactions and not removal:
+            from portfolio_app.interface.views.history.review_transactions import render_review_transactions
+            render_review_transactions(preview, key)
         if not purchase_review:
             if unchanged:
                 st.caption(tr(comparison_status(preview.comparisons[0])))
             _match_notes(preview)
         cash_balances(preview.journal, preview.cash)
-    if preview.starting_note:
-        st.caption(preview.starting_note)
     checkpoints = True
     if preview.checkpoints:
         table = pd.DataFrame(preview.checkpoints)

@@ -546,15 +546,10 @@ def _review_history(directory, journal, revision, snapshot, book, row, key):
         chosen = exclude_transactions(replace(book, active_ids=tuple(chosen_ids)), excluded, accepted_ids=accepted)
         events = selected_events(chosen)
         openings = [e for e in events if e.kind in ('opening', 'checkpoint')]
-        if openings:
-            if covered_snapshots(events):
-                raise DataError(tr('This balance already includes earlier trades. Use Edit selection to exclude it or the overlapping trades.'))
-            opening = max(openings, key=lambda e: (e.date,e.sequence))
-            start.caption(_event_label(opening))
-        elif any(e.kind in ('opening', 'checkpoint') and not automatic_opening(e) for e in records):
-            start.caption(tr('Starts at zero · saved opening balance excluded'))
-        else:
-            start.caption(tr('Starts at zero'))
+        if openings and covered_snapshots(events):
+            raise DataError(tr('This balance already includes earlier trades. Use Edit selection to exclude it or the overlapping trades.'))
+        if not openings and any(e.kind in ('opening', 'checkpoint') for e in records):
+            start.warning(tr('Starts at zero · saved opening balance excluded'))
         candidate = reconstruction_candidate(replace(chosen, account_id=account), chosen.active_ids,
                                              starts_at_zero=not openings)
         _activation(directory, journal, revision, snapshot, candidate, row, key+'fix_', resolution='accept',
@@ -898,7 +893,7 @@ def _activation(directory, journal, revision, snapshot, candidate, row, key, *, 
     footer = st.container()
     with review:
         preview = render_history_review(build, key=key, selection_revision=signature, apply=apply, keep=keep, removal=removal,
-            apply_label=tr('Apply correction') if correction else None,
+            show_transactions=not correction, apply_label=tr('Apply correction') if correction else None,
             keep_label=tr('Back to transactions') if balances is not None else tr('Keep portfolio unchanged'),
             balances=balances, footer=footer)
     if preview is None:

@@ -203,6 +203,13 @@ def test_mixed_starting_balance_and_new_exchange_destination_can_be_reviewed(tmp
     assert not app.exception
     assert not any(b.label=='Accept this holding' for b in app.button)
     assert not next(b for b in app.button if b.label=='Apply import').disabled
+    from test_history_ui import expand_transactions
+    # Both legs belong to one selected transaction. Never sum unlike assets.
+    tables = expand_transactions(app, 1)
+    assert len(tables) == 4
+    assert {t.Shares.iloc[0] for t in tables[::2]} == {'-2', '+4'}
+    assert {tuple(t.iloc[0]) for t in tables[1::2]} == {('10', '-2', '8'), ('0', '+4', '4')}
+    assert not any(c.value.startswith('Starts at zero') for c in app.caption)
     assert not (tmp_path/'holdings.csv').exists()
 
 

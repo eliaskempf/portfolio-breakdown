@@ -420,11 +420,6 @@ def _review_import(directory, draft):
         if preview is None:
             preview = prepare_import(journal, holdings, draft['rows'], draft['mapping'], target=target,
                 historical=ObservationFX(observations), include_activity=True, **options(excluded))
-        note = ''
-        touched = {c['position_id'] for c in preview.comparisons}
-        if draft['zero'] and touched.intersection(draft['needs_start']):
-            names = holdings.set_index('position_id')['name']
-            note = 'Starts at zero · '+', '.join(names.loc[[p for p in draft['needs_start'] if p in touched]])
         if preview.matches:
             from portfolio_app.interface.views.ingestion.transaction_checklist import similar_rows
             matches = similar_rows(preview, draft['rows'], eligible, order)
@@ -433,7 +428,7 @@ def _review_import(directory, draft):
                 warnings.caption(message)
         return ReviewPreview(preview.journal, preview.comparisons if preview.applied else (),
             cash=preview.cash_changes, known_positions=frozenset(snapshot.holdings.position_id),
-            checkpoints=preview.checkpoints, starting_note=note, excluded=preview.excluded, applied=preview.applied)
+            checkpoints=preview.checkpoints, excluded=preview.excluded, applied=preview.applied)
     def apply(excluded):
         reviewed_options = options(excluded)
         # A tab click can replace this script while the journal is being written.

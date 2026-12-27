@@ -1,8 +1,8 @@
-"""Purchase cost attributable to the units still held in a reviewed position."""
+"""Purchase cost and share movements for the proposed history in a review."""
 from dataclasses import dataclass
 from decimal import Decimal
 
-from portfolio_app.ledger.security_history import TradeLot, _exact_sum
+from portfolio_app.ledger.security_history import SecurityEvent, TradeLot, _exact_sum, affected_positions
 from portfolio_app.performance.cost_basis import resolve_cost
 
 
@@ -40,3 +40,44 @@ def remaining_purchases(state, row, quantity, target, historical):
     cost = resolve_cost(parts, target, historical)
     return RemainingPurchases(units, None if partial and not units else cost.exact_amount,
                               estimated or cost.estimated, partial, estimate_dates)
+
+
+def reviewed_activity(books, positions):
+    """Group selected evidence by affected holding. Count a multi-leg trade once."""
+    grouped = {position: [] for position in positions}
+    count = 0
+    for book in books:
+        # The proposed journal has already passed replay validation. Defer
+        # sorting and formatting to the expanded view.
+        selected = set(book.active_ids)
+        if not selected:
+            continue
+        for event in book.records:
+            if event.id not in selected or event.kind == 'void':
+                continue
+            affected = affected_positions(book, event).intersection(grouped)
+            if not affected:
+                continue
+            if event.kind not in ('opening', 'checkpoint'):
+                count += 1
+            for position in affected:
+                grouped[position].append((book.position_id, event))
+    return count, grouped
+
+
+def balance_change(opening: SecurityEvent, result: Decimal) -> Decimal:
+    """Use replay's final quantity so splits and linked legs are accounted for once."""
+    return _exact_sum((result, opening.quantity.copy_negate()))
+
+
+def unit_change(owner: str, event: SecurityEvent, position: str) -> Decimal | None:
+    """Signed units for one leg, including any charges paid from this holding."""
+    amounts = [c.quantity.copy_negate() for c in event.asset_charges if c.position_id == position]
+    if owner == position:
+        if event.kind in ('buy', 'transfer_in', 'inventory_in', 'reward'):
+            amounts.append(event.quantity)
+        elif event.kind in ('sell', 'transfer', 'transfer_out', 'inventory_out', 'swap', 'asset_fee'):
+            amounts.append(event.quantity.copy_negate())
+    if event.other_position_id == position and event.kind in ('transfer', 'swap'):
+        amounts.append(event.received_quantity if event.kind == 'swap' else event.quantity)
+    return _exact_sum(amounts) if amounts else None
