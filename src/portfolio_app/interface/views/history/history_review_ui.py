@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from portfolio_app.interface.shared.import_state import review_control
+from portfolio_app.interface.views.history.purchase_review_table import holding_balances, quantity_changed
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.ingestion.transaction_csv import digest
 
@@ -25,28 +26,8 @@ class ReviewPreview:
     applied: int = 0
 
 
-def _quantity_changed(item):
-    old, new = Decimal(item['before_quantity']), Decimal(item['after_quantity'])
-    tolerance = min(Decimal('1e-9'), abs(old)*Decimal('1e-9'))
-    return abs(old-new) > tolerance
-
-
-def _apply_history_label(comparisons):
-    from portfolio_app.portfolio.position_entry import compact_decimal
-    if not any(map(_quantity_changed, comparisons)):
-        return tr('Apply history')
-    if len(comparisons) > 1:
-        return tr('Apply history · quantities change')
-    item = comparisons[0]
-    before = Decimal(compact_decimal(item['before_quantity']))
-    after = Decimal(compact_decimal(item['after_quantity']))
-    if after == 1:
-        return format_message('Apply history · {before:,f} → {after:,f} unit', before=before, after=after)
-    return format_message('Apply history · {before:,f} → {after:,f} units', before=before, after=after)
-
-
 def comparison_status(item):
-    if _quantity_changed(item):
+    if quantity_changed(item):
         return 'Units differ'
     before, after = item['before_cost'], item['after_cost']
     if before is not None and after is None:
@@ -128,7 +109,6 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, app
             st.button(keep_label, key=key+'keep', on_click=keep)
         return preview
     purchase_review = csv_exclusions is not None
-    from portfolio_app.interface.views.history.purchase_review_table import holding_balances
     with balances:
         holding_balances(preview.comparisons, preview.known_positions, key+'balances', purchase_costs=purchase_review)
         if not purchase_review:
@@ -154,7 +134,7 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, app
             if st.button(tr('Remove transactions'), key=key+'save_'+selection, disabled=blocked):
                 apply(excluded)
         else:
-            apply_label = apply_label or (tr('Apply import') if purchase_review else _apply_history_label(preview.comparisons))
+            apply_label = apply_label or (tr('Apply import') if purchase_review else tr('Apply history'))
             if st.button(apply_label, key=key+'save_'+selection, disabled=blocked, type='primary',
                          help=tr('Apply the displayed balances and retain selected similar entries.')) and not blocked:
                 apply(excluded)

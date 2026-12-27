@@ -475,9 +475,9 @@ def test_today_can_be_existing_history_and_never_implicitly_updates_shares(tmp_p
     assert not load_journal(tmp_path)[0].securities
     by_label(app.button, 'Save and review').click().run()
     assert not app.exception and not app.error
-    assert balance_values(app, 'before')[0] == '1500'
-    assert balance_values(app, 'after')[0] == '1000'
-    assert not by_label(app.button, 'Apply history · 1,500 → 1,000 units').disabled
+    assert balance_values(app, 'before')[0] == '1,500'
+    assert balance_values(app, 'after')[0] == '1,000'
+    assert not by_label(app.button, 'Apply history').disabled
     enter_trade(app, 'buy', date(2025, 6, 16), '500', '112')
     assert not any(r.label == 'Trade purpose' for r in app.radio)
     assert any('1,500 (unchanged)' in m.value for m in app.markdown)
@@ -515,7 +515,7 @@ def test_update_requires_earlier_date_and_is_not_remembered_for_next_trade(tmp_p
 
 def test_german_partial_history_shows_exact_replacement_and_applies_once(tmp_path):
     from portfolio_app.localization import PresentationPreferences
-    from test_history_ui import launch
+    from test_history_ui import launch, balance_table
     path = tmp_path / 'holdings.csv'
     path.write_text('id,name,shares,acquisition_price,acquisition_currency,holdings_confirmed_on\n'
                     'sample,Invented fund,1500,100,EUR,2024-02-01\n')
@@ -525,7 +525,10 @@ def test_german_partial_history_shows_exact_replacement_and_applies_once(tmp_pat
     app.session_state['app_presentation'] = PresentationPreferences('de', 'de-DE')
     app.run()
     assert not load_journal(tmp_path)[0].securities[0].active
-    by_label(app.button, 'Verlauf übernehmen · 1.500 → 1.000,125 Stück').click().run()
+    changed = balance_table(app).findall('.//td[@data-quantity-change]')
+    assert [cell.text for cell in changed] == ['1.500', '1.000,125']
+    assert changed[1].get('aria-label') == '1.000,125 · Stückzahlen weichen ab'
+    by_label(app.button, 'Verlauf übernehmen').click().run()
     assert not app.exception and not app.error
     journal = load_journal(tmp_path)[0]
     assert effective_holdings(read_snapshot(path).holdings, journal.securities).iloc[0].shares == 1000.125

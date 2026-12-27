@@ -20,6 +20,9 @@ thead .group{text-align:center}
 .group,.before{border-left:1px solid color-mix(in srgb,currentColor 16%,transparent)}
 thead .number{font-weight:500;font-size:.88em}
 tbody tr:last-child th{border-bottom:0}
+td[data-quantity-change]{background:color-mix(in srgb,var(--st-primary-color) 12%,transparent)}
+td.after[data-quantity-change]{font-weight:700;position:relative}
+td.after[data-quantity-change]::before{content:"→";position:absolute;left:0;transform:translateX(-50%)}
 """
 JS = """
 export default function({parentElement, data}) {
@@ -41,12 +44,18 @@ def _money(summary, value, currency):
     return format_message('{value} (partial)', value=text) if summary.partial else text
 
 
+def quantity_changed(item):
+    old, new = Decimal(item['before_quantity']), Decimal(item['after_quantity'])
+    tolerance = min(Decimal('1e-9'), abs(old)*Decimal('1e-9'))
+    return abs(old-new) > tolerance
+
+
 def _quantities(item):
     amounts = [Decimal(item[key]) for key in ('before_quantity', 'after_quantity')]
     rounded = [compact_decimal(format(v, '.8g')) for v in amounts]
     if amounts[0] != amounts[1] and rounded[0] == rounded[1]:
-        return [compact_decimal(v) for v in amounts]
-    return rounded
+        rounded = [compact_decimal(v) for v in amounts]
+    return [format_message('{value:,f}', value=Decimal(v)) if 'E' not in v else v for v in rounded]
 
 
 def holding_balances(comparisons, known_positions, key, *, purchase_costs, label=None):
@@ -68,6 +77,7 @@ def holding_balances(comparisons, known_positions, key, *, purchase_costs, label
     for item in comparisons:
         known = item['position_id'] in known_positions
         name = holding_label(item)
+        changed = known and quantity_changed(item)
         columns = [_quantities(item)]
         currency = item['currency']
         if purchase_costs:
@@ -94,7 +104,12 @@ def holding_balances(comparisons, known_positions, key, *, purchase_costs, label
                 exact = item[side+'_quantity'] if index == 0 else ''
                 shown = known if side == 'before' else value != '—'
                 content = escape(value) if shown else '—'
-                cells.append(f'<td class="number {side}" title="{escape(exact) if shown else ""}">{content}</td>')
+                marker = ''
+                if index == 0 and changed:
+                    marker = ' data-quantity-change="true"'
+                    if side == 'after':
+                        marker += f' aria-label="{content} · {escape(tr("Units differ"))}"'
+                cells.append(f'<td class="number {side}"{marker} title="{escape(exact) if shown else ""}">{content}</td>')
         rows.append(f'<tr><th scope="row">{escape(name)}</th>{"".join(cells)}</tr>')
     table = (f'<div><table aria-label="{escape(label or tr("Before import → After import"))}"><thead>'
              f'<tr><th scope="col" rowspan="2">{escape(tr("Holding"))}</th>{headings}</tr>'

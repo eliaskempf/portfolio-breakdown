@@ -292,8 +292,7 @@ def test_save_and_review_keep_dialog_visible(transaction_page, action):
     values = dialog.get_by_test_id('stMetricValue').all_text_contents()
     watch_dialog(page)
     page.streamlit_reruns.click(page, button)
-    next_action = 'Apply history · 2 → 3 units' if action == 'save' else 'Apply history'
-    playwright.expect(dialog.get_by_role('button', name=next_action, exact=True)).to_be_visible()
+    playwright.expect(dialog.get_by_role('button', name='Apply history', exact=True)).to_be_visible()
     assert page.evaluate('window.missingDialogFrames') == 0
     assert dialog.evaluate('e=>e===window.originalDialog')
     assert page.locator('#page-runs').inner_text() == runs
@@ -504,8 +503,14 @@ def test_existing_holding_trade_actions_and_share_preview(transaction_page):
     assert not load_journal(root)[0].securities
     playwright.expect(dialog.get_by_text('1,500 (unchanged)', exact=False)).to_be_visible()
     runs.click(page, dialog.get_by_role('button', name='Save and review', exact=True))
-    apply_partial = dialog.get_by_role('button', name='Apply history · 1,500 → 1,000 units', exact=True)
-    playwright.expect(apply_partial).to_be_enabled()
+    apply = dialog.get_by_role('button', name='Apply history', exact=True)
+    playwright.expect(apply).to_be_enabled()
+    table = dialog.get_by_role('table', name='Before import → After import')
+    changed = table.locator('td[data-quantity-change]')
+    playwright.expect(changed).to_have_text(['1,500', '1,000'])
+    playwright.expect(changed.last).to_have_css('font-weight', '700')
+    assert changed.last.evaluate("el => getComputedStyle(el, '::before').content") == '"→"'
+    assert changed.first.evaluate('el => getComputedStyle(el).backgroundColor') != 'rgba(0, 0, 0, 0)'
     runs.click(page, dialog.get_by_role('button', name='Back to transactions'))
     book, = load_journal(root)[0].securities
     assert not book.active and book.records[0].quantity == 1000
@@ -519,7 +524,9 @@ def test_existing_holding_trade_actions_and_share_preview(transaction_page):
     for label, value in [('Quantity bought', '500'), ('Unit price', '112')]:
         runs.commit_text(page, dialog.get_by_role('textbox', name=label, exact=True), value)
     runs.click(page, dialog.get_by_role('button', name='Save and review'))
-    runs.click(page, dialog.get_by_role('button', name='Apply history', exact=True))
+    playwright.expect(table.locator('tbody td').first).to_have_text('1,500')
+    playwright.expect(changed).to_have_count(0)
+    runs.click(page, apply)
     runs.click(page, dialog.get_by_role('button', name='Add sell'))
     playwright.expect(dialog.get_by_role('button', name='Save sale')).to_be_visible()
     for label, value in [('Quantity sold', '10'), ('Unit price', '120')]:

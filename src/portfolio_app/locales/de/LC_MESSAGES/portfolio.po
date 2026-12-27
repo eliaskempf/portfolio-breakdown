@@ -13829,12 +13829,6 @@ msgstr "Geben Sie den Stichtag dieses Bestands vor dem neuen Geschäft ein."
 msgid "Enter a holding date before the trade to save it directly."
 msgstr "Geben Sie einen Bestandsstichtag vor dem Handelstag ein, um direkt zu speichern."
 
-msgid "Apply history · {before:,f} → {after:,f} units"
-msgstr "Verlauf übernehmen · {before:,f} → {after:,f} Stück"
-
-msgid "Apply history · quantities change"
-msgstr "Verlauf übernehmen · Bestände ändern sich"
-
 msgid "**Holding after save**"
 msgstr "**Bestand nach dem Speichern**"
 
@@ -13853,6 +13847,9 @@ msgstr "Aktueller Kontostand"
 msgid "After applying"
 msgstr "Nach der Übernahme"
 
+msgid "{value:,f}"
+msgstr "{value:,f}"
+
 msgid "Units differ"
 msgstr "Stückzahlen weichen ab"
 
@@ -13864,9 +13861,6 @@ msgstr "Stückzahlen stimmen überein · Einstandskosten nicht verfügbar"
 
 msgid "Units match · cost differs"
 msgstr "Stückzahlen stimmen überein · Einstandskosten weichen ab"
-
-msgid "Apply history · {before:,f} → {after:,f} unit"
-msgstr "Verlauf übernehmen · {before:,f} → {after:,f} Stück"
 
 msgid "Changing quantity or buy-in replaces the cost basis. Record new purchases in Transactions."
 msgstr "Wenn Sie Stückzahl oder Einstand ändern, ersetzen Sie die bisherigen Einstandskosten. Erfassen Sie neue Käufe unter Transaktionen."
