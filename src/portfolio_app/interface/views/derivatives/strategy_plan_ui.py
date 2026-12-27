@@ -60,8 +60,10 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
         requested = st.button(tr('Calculate plan'), type='primary', key=key+'calculate')
         if qualified:
             st.caption(label, help=detail)
-    comparison = plan_preview(key+'preview', evidence, requested or st.session_state.pop(key+'accepted', False),
-                              lambda: calculate(amount))
+    def preview():
+        with st.spinner(tr('Calculating plan…')):
+            return calculate(amount)
+    comparison = plan_preview(key+'preview', evidence, requested or st.session_state.pop(key+'accepted', False), preview)
     decision = st.session_state.pop(key+'decision', None)
     if not comparison:
         if decision:

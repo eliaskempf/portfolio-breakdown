@@ -452,6 +452,29 @@ def test_dynamic_reuses_tree_but_rechecks_budgets_and_caps(monkeypatch):
         assert fresh.buy(budget, equity, False, equity) == result
 
 
+def test_dynamic_budgets_share_only_static_inputs(monkeypatch):
+    from portfolio_app.portfolio import level_planning
+
+    engine = planner()
+    rows = engine.ordinary.rows.assign(unused_quote_data='unused')
+    rows.attrs['valuation_history'] = ['synthetic'] * 100
+    inputs = []
+    prepare = level_planning.prepare_rebalance
+
+    def observe(positions, **kwargs):
+        assert not positions.attrs and 'unused_quote_data' not in positions
+        inputs.append(kwargs['target_scope'])
+        return prepare(positions, **kwargs)
+
+    monkeypatch.setattr(level_planning, 'prepare_rebalance', observe)
+    ordinary = Ordinary(rows, engine.ordinary.allocation, engine.ordinary.options)
+    for budget in (100000, 200000, 300000):
+        purchases = ordinary.buy(budget, engine.equity, False, engine.equity)
+        assert purchases.amounts == {'a': round(.7*budget), 'b': round(.3*budget)}
+    assert sorted(inputs) == ['a', 'b']
+    assert 'valuation_history' in rows.attrs
+
+
 def test_hard_maximum_is_independent_of_preferred_range(tmp_path):
     capped = replace(POLICY, maximum=1.58)
     save_policy(tmp_path, capped, None)

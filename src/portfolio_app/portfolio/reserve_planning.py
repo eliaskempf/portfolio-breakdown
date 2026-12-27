@@ -65,7 +65,12 @@ class Purchases:
 class Ordinary:
     """Value tracked funding once, then use the same validated tree for every candidate."""
     def __init__(self, rows, allocation, options, *, source='', amount=0):
-        self.rows = rows.copy()
+        # Candidate calculations need only the capital inputs and display labels.
+        # Pandas otherwise deep-copies valuation metadata on every column access.
+        self.rows = rows.filter(items=['position_id', 'id', 'name', 'short_name', 'account', 'ticker',
+                                       'portfolio', 'bucket_id', 'within_bucket_target', 'shares',
+                                       'current_value_reporting', 'fixed_cash']).copy()
+        self.rows.attrs.clear()
         self.allocation = allocation
         self.options = options
         self.cache = {}
