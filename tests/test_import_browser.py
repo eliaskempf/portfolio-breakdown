@@ -179,7 +179,7 @@ def test_upload_review_chart_allocation_and_listing(import_page):
     playwright.expect(page.get_by_role('button', name='Dismiss import tips')).to_have_count(0)
     page.get_by_role('tab', name='Positions', exact=True).click()
     page.get_by_role('button', name='More actions', exact=True).click()
-    page.get_by_role('button', name='Connect live prices', exact=True).click()
+    page.get_by_role('menuitem', name='Connect live prices', exact=True).click()
     page.get_by_role('button', name='Search listings', exact=True).click()
     page.get_by_role('combobox', name='Price listing', exact=True).click()
     page.get_by_role('combobox', name='Price listing', exact=True).fill('NVDA')
