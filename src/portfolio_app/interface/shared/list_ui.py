@@ -419,7 +419,7 @@ export default function({parentElement:root,data,setTriggerValue,setStateValue})
       if(a[key]==null)return b[key]==null?0:1;if(b[key]==null)return -1;
       return direction*(numeric.has(key)?a[key]-b[key]:String(a[key]||'').localeCompare(String(b[key]||'')));
     };
-    rows.sort(compare);
+    if(!data.sortChildrenOnly)rows.sort(compare);
     if(data.children){
       const visible=[];
       const visit=(siblings,depth)=>{
@@ -631,6 +631,7 @@ def packed_frame_rows(table, *, id_column):
 
 def render_list(rows, columns, *, key, context, title, on_open=None, open_label=None, editable=False, select_row=False,
                 revision=None, max_height=None, search_label=None, search_hint=None, search_fields=(), default_sort=None,
+                sort_children_only=False,
                 preview_column=None, preview_value_column=None, preview_share_column=None, previews=None, details_column=None, page_size=None, children=None, initial_expanded=(), row_actions=False):
     packed = isinstance(rows, PackedFrameRows)
     client_rows = rows.payload if packed else rows
@@ -686,4 +687,5 @@ def render_list(rows, columns, *, key, context, title, on_open=None, open_label=
         'revision': revision, 'context': context, 'title': title, 'interactive': bool(on_open),
         'lastSelection': last_selection, 'rowActions': row_actions, 'initialExpanded': initial_expanded, 'editable': editable, 'openLabel': open_label, 'maxHeight': max_height, 'pageSize': page_size, 'searchLabel': search_label, 'children': children,
         'searchHint': search_hint, 'searchFields': search_fields, 'defaultSort': default_sort, 'detailsColumn': details_column,
+        'sortChildrenOnly': sort_children_only,
         'previewColumn': preview_column, 'previewValueColumn': preview_value_column, 'previewShareColumn': preview_share_column, 'previews': previews}, on_open_change=handle_open)

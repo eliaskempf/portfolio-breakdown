@@ -93,17 +93,17 @@ def plan_notices(plan, pools, unit, *, excluded=False):
             st.warning(f'{message} {help_text}' if help_text else message)
 
 
-def release_summary(plan, pools, contribution, unit):
-    """Reconcile the funding sources before displaying gross destinations."""
+def release_summary(column, plan, pools, contribution, unit):
+    """Keep release funding distinct from the amount actually invested."""
     released = sum(plan.released.values())
     if not released:
         return
     sources = [f'{p.name} · {format_money(value/100, unit)}' for p in pools
                if (value := plan.released[p.reserve.id])]
-    st.markdown(tr('Contribution')+' '+format_money(contribution/100, unit)
-                +' + **'+tr('Released collateral')+' '+format_money(released/100, unit)+'**'
-                +' = '+tr('Available to allocate')+' **'+format_money((contribution+released)/100, unit)+'**',
-                help='  \n'.join(sources))
+    sources.insert(0, tr('Contribution')+' · '+format_money(contribution/100, unit))
+    sources.append(tr('Available to allocate')+' · '+format_money((contribution+released)/100, unit))
+    column.caption(tr('Released collateral')+' · **'+format_money(released/100, unit)+'**',
+                   help='  \n'.join(sources))
 
 
 def breakdown(plan, pools, positions, allocation, unit, key):
@@ -143,7 +143,8 @@ def breakdown(plan, pools, positions, allocation, unit, key):
     if rows:
         render_list(rows, [ListColumn('name', tr('Destination'), secondary='detail'),
                            ListColumn('amount', unit, numeric=True)], key=key+'breakdown',
-                    context=key, children=dict(children), default_sort='amount', title=tr('Contribution breakdown'))
+                    context=key, children=dict(children), default_sort='amount', sort_children_only=True,
+                    title=tr('Contribution breakdown'))
     elif not plan.issues:
         st.caption(tr('No purchases or collateral additions.'))
     for p in pools:
@@ -184,8 +185,6 @@ def review(comparison, pools, positions, allocation, unit, key, decision, impact
                                     default=next(iter(candidates)), key=key+'choice')
     plan = candidates[selected]
     contracts(pools, plan, key+'review', saved=saved)
-    _, _, contribution, _, _, _ = impact_args
-    release_summary(plan, pools, contribution, unit)
     metrics = st.columns(3)
     for column, label, value in zip(metrics, ('Leverage', 'Collateral transfer', 'Purchases'),
                                    (lambda p: p.multiple,
@@ -196,6 +195,8 @@ def review(comparison, pools, positions, allocation, unit, key, decision, impact
             return f'{value(p):.3f}×' if multiple else format_money(value(p), unit)
         column.metric(tr(label), show(plan), help=(tr('Preferred leverage')+f' {preferred:.3f}×' if multiple else None))
         column.caption(tr('Saved target')+' · '+show(saved))
+    _, _, contribution, _, _, _ = impact_args
+    release_summary(metrics[1], plan, pools, contribution, unit)
     with st.container(horizontal=True):
         accept = st.button(tr('Save as target'), key=key+'accept', type='primary',
                            disabled=plan is saved or bool(plan.issues),

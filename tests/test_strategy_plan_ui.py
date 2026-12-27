@@ -125,13 +125,14 @@ def test_coverage_and_plan_distinguish_releasable_cash_from_planned_funding(tmp_
         by_label(app.number_input, 'Contribution (EUR)').set_value(contribution).run()
         by_label(app.button, 'Calculate plan').click().run()
         assert not app.exception
-        summary, = [m for m in app.markdown if 'Released collateral' in m.value]
-        assert f'Contribution €{contribution:.2f} + **Released collateral €2,992.00**' in summary.value
-        assert f'Available to allocate **{total}**' in summary.value
+        summary, = [m for m in app.caption if 'Released collateral' in m.value]
+        assert summary.value == 'Released collateral · **€2,992.00**'
+        assert f'Contribution · €{contribution:.2f}' in summary.proto.help
+        assert f'Available to allocate · {total}' in summary.proto.help
         assert 'Invented index investment' in summary.proto.help
         assert by_label(app.metric, 'Allocated').value == total
         assert by_label(app.metric, 'Unallocated').value == '€0.00'
-        assert not any('Released collateral' in c.value for c in app.caption)
+        assert not any('Released collateral' in m.value for m in app.markdown)
 
     policy, rev = load_policy(tmp_path)
     save_policy(tmp_path, policy.accept({pid: 1}), rev)
@@ -140,7 +141,7 @@ def test_coverage_and_plan_distinguish_releasable_cash_from_planned_funding(tmp_
     activate(app, 'Rebalance', 'Plan')
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception
-    assert not any('Released collateral' in m.value for m in app.markdown)
+    assert not any('Released collateral' in m.value for m in app.caption)
 
     save_policy(tmp_path, replace(policy, priority='off'), load_policy(tmp_path)[1])
     assert coverage() == '€0.00'
@@ -249,6 +250,7 @@ def test_combined_plan_disambiguates_share_classes_and_uses_short_names(tmp_path
     assert not app.exception
     breakdown = list_data(app, 'Contribution breakdown')
     assert breakdown['defaultSort'] == 'amount'
+    assert breakdown['sortChildrenOnly']
     leaves = breakdown['children']['category:core']
     assert {row['name'] for row in leaves} == {'Invented stock UCITS ETF-A', 'Invented stock UCITS ETF-C', 'My fund'}
 

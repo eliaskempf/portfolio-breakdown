@@ -84,6 +84,31 @@ def test_combined_plan_roundtrip_and_return(futures_page, mode):
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
+def test_release_and_contribution_scan_in_a_short_window(futures_page):
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy, load_policy
+    page, root, journal, _ = futures_page
+    page.set_viewport_size({'width': 1100, 'height': 660})
+    product = Product(journal.investments[0].id, margin=500, eligible=True, lower=2, upper=2)
+    reserve = Reserve(product.id, (Band('2026-01-03', .01, .02, .03),), (product,), release='upper')
+    save_policy(root, Policy((reserve,), priority='release', sizing='dynamic'), None)
+    original = load_policy(root)
+    select_tab(page, 'Rebalance')
+    page.reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
+    released = page.get_by_text('Released collateral', exact=False).first
+    playwright.expect(released).to_be_visible()
+    allocated = page.get_by_text('Allocated', exact=True)
+    assert released.bounding_box()['y'] > allocated.bounding_box()['y']
+    page.get_by_text('When does the recommendation change?', exact=True).click()
+    steps = page.get_by_role('spinbutton', name='Steps', exact=True)
+    steps.fill('1')
+    steps.press('Enter')
+    settle(page)
+    page.reruns.click(page, page.get_by_role('button', name='Check range', exact=True))
+    playwright.expect(page.get_by_text('No different recommendation at the tested amounts.', exact=True)).to_be_visible()
+    assert load_policy(root) == original
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
 def test_coverage_separates_strategies_and_opens_the_selected_contract(futures_page, tmp_path):
     from portfolio_app.derivatives.derivative_types import PriceObservation
     from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy

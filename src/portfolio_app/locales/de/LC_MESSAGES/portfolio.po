@@ -13158,11 +13158,26 @@ msgstr "Negative Grenzen erlauben Short-Positionen. Eine positive Untergrenze er
 msgid "Never exceed preferred leverage"
 msgstr "Bevorzugten Hebel nie überschreiten"
 
-msgid "Next contract threshold"
-msgstr "Nächste Kontraktschwelle"
+msgid "Preview purchases, collateral and whole futures contracts."
+msgstr "Vorschau der Käufe, Sicherheiten und ganzen Futures-Kontrakte."
 
-msgid "No change at the tested amounts."
-msgstr "Keine Änderung bei den geprüften Beträgen."
+msgid "When does the recommendation change?"
+msgstr "Wann ändert sich die Empfehlung?"
+
+msgid "Compare larger contributions with the current recommendation at fixed prices."
+msgstr "Vergleichen Sie höhere Beiträge bei unveränderten Kursen mit der aktuellen Empfehlung."
+
+msgid "Contribution step"
+msgstr "Beitragsschritt"
+
+msgid "Checking contributions…"
+msgstr "Beiträge werden geprüft…"
+
+msgid "First different recommendation"
+msgstr "Erste abweichende Empfehlung"
+
+msgid "No different recommendation at the tested amounts."
+msgstr "Keine abweichende Empfehlung bei den geprüften Beträgen."
 
 msgid "No fundable combination meets the current constraints."
 msgstr "Keine finanzierbare Kombination erfüllt die aktuellen Bedingungen."

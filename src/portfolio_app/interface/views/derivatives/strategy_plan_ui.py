@@ -13,7 +13,7 @@ from portfolio_app.interface.views.derivatives.strategy_review_ui import (
     breakdown, contracts, impact_dialog, release_summary, review,
 )
 from portfolio_app.interface.shared.money import format_money
-from portfolio_app.interface.shared.planning_ui import plan_preview, planning_inputs
+from portfolio_app.interface.shared.planning_ui import contribution_submit, plan_preview, planning_inputs
 from portfolio_app.ledger.bank_accounts import bank_position_ids
 from portfolio_app.portfolio.actual_portfolio import capital_plan_positions
 from portfolio_app.portfolio.holdings import DataError
@@ -56,14 +56,14 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
     stamps = sources()
     evidence = (signature, rev, journal_revision, target_revision, pools, accounts, amount, source,
                 options, planning_inputs(rows), allocation, stamps)
-    with st.container(horizontal=True, vertical_alignment='center'):
-        requested = st.button(tr('Calculate plan'), type='primary', key=key+'calculate')
-        if qualified:
-            st.caption(label, help=detail)
-    def preview():
-        with st.spinner(tr('Calculating plan…')):
-            return calculate(amount)
-    comparison = plan_preview(key+'preview', evidence, requested or st.session_state.pop(key+'accepted', False), preview)
+    requested, finish = contribution_submit('', key+'calculate',
+        help_text=tr('Preview purchases, collateral and whole futures contracts.'),
+        status=(label, detail) if qualified else None)
+    accepted = st.session_state.pop(key+'accepted', False)
+    try:
+        comparison = plan_preview(key+'preview', evidence, requested or accepted, lambda: calculate(amount))
+    finally:
+        finish()
     decision = st.session_state.pop(key+'decision', None)
     if not comparison:
         if decision:
@@ -118,11 +118,11 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
             reviewed.trigger = comparison.trigger
             active = reviewed.evaluate(active.quantities, manual=manual)
 
-    release_summary(active, pools, amount, unit)
     allocated, unallocated, leverage = st.columns(3)
     allocated.metric(tr('Allocated'), format_money(active.allocated/100, unit),
                      help=tr('Purchases and collateral additions, including any amounts funded by released collateral.'))
     unallocated.metric(tr('Unallocated'), format_money(active.remainder/100, unit))
+    release_summary(allocated, active, pools, amount, unit)
     leverage.metric(tr('Final leverage'), f'{active.multiple:.3f}×',
                     help=tr('Current')+f' {current:.3f}× · '+tr('Preferred leverage')+f' {preferred:.3f}×')
     st.subheader(tr('Contribution breakdown'))
@@ -141,17 +141,35 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
     elif inspect or (requested and changed and policy.sizing == 'advisory' and not dismissed):
         review(comparison, pools, rows, allocation, unit, scope, key+'decision', impact_args, preferred)
     if proposed:
-        with st.popover(tr('Next contract threshold')):
-            step = cents(st.number_input(tr('Increment')+f' ({unit})', min_value=.01, value=1000., key=key+'step'))
-            count = st.number_input(tr('Steps'), min_value=1, max_value=100, value=10, key=key+'steps',
-                                    help=tr('Checks fixed increments. Changes between steps may be missed.'))
-            if st.button(tr('Check range'), key=key+'check'):
-                change = next_change(calculate, proposed.quantities, amount, step, count)
-                if change:
-                    st.write(format_money(change[0]/100, unit))
-                    contracts(pools, change[1], key+'next', saved=saved)
-                else:
-                    st.caption(tr('No change at the tested amounts.'))
+        with st.expander(tr('When does the recommendation change?')):
+            _contribution_scan(calculate, proposed, amount, pools, unit, key)
+
+
+def _contribution_scan(calculate, proposed, amount, pools, unit, key):
+    st.caption(tr('Compare larger contributions with the current recommendation at fixed prices.'))
+    left, right, action = st.columns([2, 1, 1], vertical_alignment='bottom')
+    step = cents(left.number_input(tr('Contribution step')+f' ({unit})', min_value=.01, value=1000., key=key+'step'))
+    count = right.number_input(tr('Steps'), min_value=1, max_value=100, value=10, key=key+'steps',
+                               help=tr('Checks fixed increments. Changes between steps may be missed.'))
+    st.caption(tr('Contribution')+' · '+format_money(amount/100, unit)+' → '+format_money((amount+step*count)/100, unit))
+    if not action.button(tr('Check range'), key=key+'check'):
+        return
+    try:
+        with st.spinner(tr('Checking contributions…')):
+            change = next_change(calculate, proposed.quantities, amount, step, count)
+    except DataError as error:
+        st.info(tr(str(error)))
+        return
+    if not change:
+        st.caption(tr('No different recommendation at the tested amounts.'))
+        return
+    total, next_plan = change
+    st.markdown('**'+tr('First different recommendation')+' · '+format_money(total/100, unit)+'**')
+    for pool in pools:
+        for leg in pool.legs:
+            before, after = proposed.quantities[leg.spec.id], next_plan.quantities[leg.spec.id]
+            if before != after:
+                st.text(f'{leg.name} · {before} → {after}')
 
 
 def render_strategy_plan(directory, journal, state, allocation, valued, result, signature, journal_revision,
