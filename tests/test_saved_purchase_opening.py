@@ -12,7 +12,7 @@ from portfolio_app.ledger.trade_commands import save_trade
 from portfolio_app.performance.cost_basis import FIELD, active_components, resolve_cost
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.portfolio.positions import read_snapshot
-from portfolio_app.portfolio.purchases import save_purchase_batch
+from legacy_purchase_fixtures import seed_legacy_batch
 from test_legacy_purchase_recovery import ADD_DATE, BUY_DATE, content, opening, purchase, v1_batch
 
 
@@ -116,7 +116,7 @@ def test_new_reconcile_followed_by_add_then_first_sale_preserves_confirmed_units
     path = tmp_path/'holdings.csv'
     path.write_text('id,name,position_key,shares,acquisition_price,acquisition_currency\ninvented,Invented,test,2.000000001,8,USD\n')
     for mode, units, date in [('reconcile', '2', BUY_DATE), ('add','1',ADD_DATE)]:
-        save_purchase_batch(path, {}, [dict(purchase(units, day=date), fx_rate='0.8')], mode=mode,
+        seed_legacy_batch(path, {}, [dict(purchase(units, day=date), fx_rate='0.8')], mode=mode,
                             currency='USD', position_id='test', expected_revision=read_snapshot(path).revision)
         parts = active_components(read_snapshot(path).holdings.iloc[0])
         assert parts[0]['shares'] == '2' and parts[0]['date'] == BUY_DATE

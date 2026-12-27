@@ -1,5 +1,4 @@
 """Real-browser position entry using only synthetic workspaces and offline search."""
-import json
 import re
 import pytest
 
@@ -210,34 +209,28 @@ def test_linked_entry_layout_tooltips_and_save(ux_page):
     settle(page)
 
 
-def test_purchase_table_paste_and_draft_resume(ux_page):
+def test_existing_holding_draft_resumes_without_purchase_calculator(ux_page):
+    from portfolio_app.ledger.account_journal import load_journal
+    from portfolio_app.portfolio.holdings import load_holdings
     page, directory = ux_page
+    journal = load_journal(directory)
     dialog = add_manually(page)
-    enter(dialog, 'Instrument name', 'Invented purchase rows')
-    dialog.get_by_text('Calculate from purchases', exact=True).click()
-    canvas = dialog.get_by_test_id('stDataFrame').locator('canvas').first
-    canvas.scroll_into_view_if_needed()
-    bounds = canvas.bounding_box()
-    page.mouse.click(bounds['x'] + 75, bounds['y'] + 48)
-    page.context.grant_permissions(['clipboard-read', 'clipboard-write'])
-    page.evaluate("navigator.clipboard.writeText('2026-01-01\\t2\\t100\\t1\\n2026-02-01\\t3\\t120\\t2')")
-    page.keyboard.press('Control+V')
-    total = dialog.get_by_role('textbox', name='Total buy-in (optional)', exact=True)
-    playwright.expect(total).to_have_value('563')
-    quantity = dialog.get_by_role('textbox', name='Quantity held (total)', exact=True)
-    playwright.expect(quantity).to_have_value('5')
-    playwright.expect(quantity).to_be_disabled()
-    # Explicit dialog dismissal retains the rendered table draft.
+    playwright.expect(dialog.get_by_text('Calculate from purchases', exact=True)).to_have_count(0)
+    enter(dialog, 'Instrument name', 'Invented summary')
+    enter(dialog, 'Quantity held (total)', '5')
+    enter(dialog, 'Total buy-in (optional)', '563')
+    average = dialog.get_by_role('textbox', name='Average buy-in per unit (optional)', exact=True)
+    playwright.expect(average).to_have_value('112.6')
     dialog.get_by_role('button', name='Close', exact=True).click()
     page.get_by_role('button', name='Resume unsaved edit', exact=True).click()
-    playwright.expect(total).to_have_value('563')
+    playwright.expect(average).to_have_value('112.6')
     dialog.get_by_role('button', name='Save position', exact=True).click()
     playwright.expect(dialog).to_have_count(0)
-    from portfolio_app.portfolio.holdings import load_holdings
+    settle(page)
     saved = load_holdings(directory / 'holdings.csv').iloc[-1]
     assert saved.shares == 5 and saved.acquisition_price == 112.6
-    assert len(json.loads(saved.purchase_history)[0]['purchases']) == 2
-    settle(page)
+    assert not saved.get('purchase_history')
+    assert load_journal(directory) == journal
 
 
 def test_search_selection_and_settings_help(ux_page):
@@ -311,19 +304,18 @@ def test_search_selection_and_settings_help(ux_page):
     settle(page)
 
 
-def test_bulk_purchase_uses_price_source_without_changing_purchase_currency(ux_page):
+def test_more_actions_omits_bulk_purchases_and_transaction_csv_is_available(ux_page):
     page, _ = ux_page
     select_tab(page, 'Positions')
     page.get_by_role('button', name='More actions', exact=True).click()
-    page.get_by_role('button', name='Bulk add purchases', exact=True).click()
-    search = page.get_by_role('searchbox', name='Find an investment', exact=True)
-    search.fill('NVDA')
-    choice = page.get_by_role('button', name=re.compile('^Use this investment'))
-    playwright.expect(choice).to_contain_text('Price source: NVDA · NASDAQ · USD')
-    playwright.expect(page.get_by_text('Other price sources', exact=False)).to_have_count(0)
-    choice.click()
-    playwright.expect(page.get_by_role('textbox', name='Ticker', exact=True)).to_have_value('NVDA')
-    playwright.expect(page.get_by_role('textbox', name='Purchase currency', exact=True)).to_have_value('EUR')
+    playwright.expect(page.get_by_role('button', name='Update balances', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_role('button', name='Bulk add purchases', exact=True)).to_have_count(0)
+    page.keyboard.press('Escape')
+    page.get_by_role('button', name='Import', exact=True).click()
+    playwright.expect(page.get_by_role('radio', name='Transaction CSV', exact=True)).to_be_checked()
+    playwright.expect(page.get_by_role('button', name='Download CSV template', exact=True)).to_be_visible()
+    page.get_by_role('button', name='Back to positions', exact=True).click()
+    playwright.expect(page.get_by_role('table', name='Positions', exact=True)).to_be_visible()
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 

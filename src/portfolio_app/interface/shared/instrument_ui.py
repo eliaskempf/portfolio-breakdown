@@ -15,7 +15,7 @@ from portfolio_app.market.instruments import InstrumentSearch, catalog_search, l
 from portfolio_app.interface.shared.search_widget import SEARCH_KEY, render_search_box
 
 
-def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Path, *, disabled: bool = False, compact: bool = False) -> None:
+def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Path, *, disabled: bool = False) -> None:
     state = st.session_state.get(SEARCH_KEY, {})
     query = normalized_query(str(state.get("query") or ""))
     kind = st.radio(tr("Search for"), ["All", "Equities", "ETFs", "ETCs", "Crypto"], format_func=option_labels(), help=tr('Limit investment search results by product type.'), horizontal=True, key="position_edit_search_kind", label_visibility="collapsed")
@@ -82,18 +82,14 @@ def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Pat
                     return
                 matches = holdings.loc[holdings["ticker"] == listing.ticker]
                 if not matches.empty:
-                    if compact:
-                        # Reusing an existing identity must not discard this new
-                        # position's amount/account draft. Saved holdings stay untouched.
-                        fields = ('shares', 'buy_in', 'total_buy_in', 'cost_source', 'currency',
-                                  'bucket', 'target', 'account', 'portfolio', 'from_purchases',
-                                  'trade_date', 'trade_currency', 'trade_quantity', 'trade_price', 'trade_fees')
-                        st.session_state['position_edit_pending_fields'] = {
-                            field: st.session_state[prefix + field]
-                            for field in fields if prefix + field in st.session_state}
-                        rows = st.session_state.get('view_editor_drafts', {}).get(prefix + 'purchase_editor')
-                        if rows is not None:
-                            st.session_state['position_edit_pending_purchases'] = rows.copy(deep=True)
+                    # Reusing an existing identity must not discard this new
+                    # position's amount/account draft. Saved holdings stay untouched.
+                    fields = ('shares', 'buy_in', 'total_buy_in', 'cost_source', 'currency',
+                              'bucket', 'target', 'account', 'portfolio',
+                              'trade_date', 'trade_currency', 'trade_quantity', 'trade_price', 'trade_fees')
+                    st.session_state['position_edit_pending_fields'] = {
+                        field: st.session_state[prefix + field]
+                        for field in fields if prefix + field in st.session_state}
                     st.session_state["position_edit_pending_instrument"] = matches.iloc[0]["id"]
                     st.rerun()
                 for field in ("name", "ticker", "isin"):
@@ -103,16 +99,13 @@ def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Pat
                 st.session_state["position_edit_search_applied"] = listing.ticker
                 source = ' · '.join((listing.ticker, listing.exchange or 'Exchange unavailable', listing_currency(listing) or 'Currency unavailable'))
                 notice = f"Price source: {source}."
-                if not listing.isin and not compact:
-                    notice += " ISIN unavailable; you can enter it manually."
                 st.session_state["position_edit_search_notice"] = notice
-                if compact:
-                    # Apply again when widgets mount after the full rerun. Their old
-                    # browser values and detached draft may otherwise restore blanks.
-                    st.session_state['position_edit_pending_fields'] = {
-                        field: st.session_state[prefix + field]
-                        for field in ('name', 'ticker', 'isin', 'instrument_type', 'exposure_kind')}
-                    st.session_state[prefix + "search_open"] = False
-                    st.rerun()
+                # Apply again when widgets mount after the full rerun. Their old
+                # browser values and detached draft may otherwise restore blanks.
+                st.session_state['position_edit_pending_fields'] = {
+                    field: st.session_state[prefix + field]
+                    for field in ('name', 'ticker', 'isin', 'instrument_type', 'exposure_kind')}
+                st.session_state[prefix + "search_open"] = False
+                st.rerun()
         if notice := st.session_state.get("position_edit_search_notice"):
             st.success(notice)

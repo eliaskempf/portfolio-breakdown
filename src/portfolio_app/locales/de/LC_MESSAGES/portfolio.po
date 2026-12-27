@@ -167,9 +167,6 @@ msgstr "**Positionen**"
 msgid "**Prices & performance**"
 msgstr "**Kurse und Wertentwicklung**"
 
-msgid "**Purchase preview**"
-msgstr "**Kaufvorschau**"
-
 msgid "**Purchase rules**"
 msgstr "**Kaufregeln**"
 
@@ -618,11 +615,6 @@ msgstr "Legen Sie Positionen und Kategorien an, um eine Zuordnung vorzunehmen."
 msgid "Add positions to this category before planning."
 msgstr "Fügen Sie der Kategorie vor der Planung Positionen hinzu."
 
-msgid "Add purchases to the existing quantity, or calculate cost for purchases already included in it."
-msgstr ""
-"Addieren Sie Käufe zum vorhandenen Bestand oder berechnen Sie die Einstandskosten für Käufe, die "
-"bereits darin enthalten sind."
-
 msgid "Add sell"
 msgstr "Verkauf hinzufügen"
 
@@ -760,13 +752,6 @@ msgstr "Gesamter Verlauf"
 
 msgid "All investments"
 msgstr "Alle Anlagen"
-
-msgid ""
-"All rows are counted, including identical rows. Saving applies the whole batch once and keeps the"
-" entered purchase details locally. After saving, the entry form clears."
-msgstr ""
-"Alle Zeilen zählen, auch identische. Beim Speichern wird die gesamte Eingabe einmal übernommen. "
-"Die Kaufdetails werden lokal gespeichert, anschließend wird das Formular geleert."
 
 msgid "All selected statements are ready."
 msgstr "Alle ausgewählten Abrechnungen sind bereit."
@@ -1323,9 +1308,6 @@ msgstr "Berechnungsgrundlage · Verfügbarer Übertrag"
 msgid "Budget {budgets} · Left to assign {local_left}"
 msgstr "Budget {budgets} · Noch zuzuteilen {local_left}"
 
-msgid "Bulk add purchases"
-msgstr "Mehrere Käufe erfassen"
-
 msgid "Buy every selected position"
 msgstr "Jede ausgewählte Position kaufen"
 
@@ -1340,13 +1322,6 @@ msgstr "Erwerbswährung für diese Datei"
 
 msgid "Buy-in entry"
 msgstr "Erfassung der Anschaffungskosten"
-
-msgid ""
-"Buy-in remains unknown because a purchase price is missing. The entered purchase records will "
-"still be saved."
-msgstr ""
-"Der Einstandspreis bleibt offen, da für einen Kauf der Preis fehlt. Die eingegebenen Kaufdaten "
-"werden gespeichert."
 
 msgid "By category"
 msgstr "Nach Kategorie"
@@ -1363,9 +1338,6 @@ msgstr ""
 
 msgid "Calculate exposure plan"
 msgstr "Exposure-Plan berechnen"
-
-msgid "Calculate from purchases"
-msgstr "Aus Käufen berechnen"
 
 msgid "Calculate historical risk using available price histories."
 msgstr "Historisches Risiko anhand der verfügbaren Kursverläufe berechnen."
@@ -1394,10 +1366,6 @@ msgstr "Berechnet"
 #, python-brace-format
 msgid "Calculated from holdings dated {as_of}; missing metadata remains Unknown."
 msgstr "Aus den Beständen vom {as_of} berechnet. Fehlende Angaben bleiben als unbekannt gekennzeichnet."
-
-#, python-brace-format
-msgid "Calculated from purchases, including {fees} {currency} in fees."
-msgstr "Aus den Käufen berechnet, einschließlich Gebühren von {fees} {currency}."
 
 msgid "Calculating historical risk…"
 msgstr "Historisches Risiko wird berechnet …"
@@ -1942,11 +1910,6 @@ msgstr ""
 "Wählen Sie die geografische Aufteilung. Auch beim Suchen oder Öffnen einer Region beziehen sich "
 "die Anteile auf das ausgewählte Portfolio."
 
-msgid "Choose the holding to update, or create a new position from these purchases."
-msgstr ""
-"Wählen Sie die Position, die aktualisiert werden soll, oder legen Sie aus diesen Käufen eine "
-"neue Position an."
-
 msgid "Choose the holdings whose category assignment should change."
 msgstr "Wählen Sie die Positionen aus, deren Kategoriezuweisung geändert werden soll."
 
@@ -2114,19 +2077,6 @@ msgstr "Als Sicherheit hinterlegte Position"
 msgid "Columns"
 msgstr "Spalten"
 
-#, python-brace-format
-msgid ""
-"Columns: {date} (YYYY-MM-DD, optional), {shares}, {price} per share, {fees} (optional; blank "
-"means zero), {fx_rate} (optional; reporting-currency units per purchase-currency unit). Prices "
-"and fees must use the selected currency. Blank prices remain unknown. Use decimal points or "
-"commas without thousands separators."
-msgstr ""
-"Erforderliche Spalten: {shares} (Stückzahl) und {price} (Preis je Stück). Optionale Spalten: "
-"{date} (YYYY-MM-DD), {fees} (Gebühren, leer bedeutet null) und {fx_rate} (Einheiten der "
-"Berichtswährung je Einheit der Kaufwährung). Geben Sie Preise und Gebühren in der gewählten "
-"Kaufwährung an. Ein leerer Preis bleibt unbekannt. Verwenden Sie einen Punkt oder ein Komma "
-"als Dezimaltrennzeichen und keine Tausendertrennzeichen."
-
 msgid "Combine positions sharing a parent into one flexible allocation category."
 msgstr ""
 "Fassen Sie Positionen mit derselben übergeordneten Kategorie zu einer flexiblen "
@@ -2138,10 +2088,6 @@ msgid ""
 msgstr ""
 "Fasst den UCITS-ETF und die ausgewählten, direkt gehaltenen ETF-Bestandteile für die "
 "Allokationsanalyse zusammen. Gespeicherte Positionen bleiben getrennt."
-
-#, python-brace-format
-msgid "Combined buy-in: {amount:,.2f} {reporting_currency} · {value}"
-msgstr "Gesamte Einstandskosten: {amount:,.2f} {reporting_currency} · {value}"
 
 msgid "Combined direct and indirect exposure to this asset in the portfolio currency."
 msgstr "Summe des direkten und indirekten Exposure dieser Anlage in Portfoliowährung."
@@ -2299,14 +2245,6 @@ msgstr ""
 "Bestätigen Sie, dass die Anteilsklasse Erträge thesauriert (wieder anlegt); dies wirkt sich "
 "auf die Interpretation ihres Kursverlaufs aus."
 
-msgid "Confirm these FX approximations"
-msgstr "Diese geschätzten Wechselkurse bestätigen"
-
-msgid "Confirm these are separate real purchases; saving will increase quantity again."
-msgstr ""
-"Bestätigen Sie, dass es sich um getrennte Käufe handelt. Beim Speichern erhöht sich der "
-"Bestand erneut."
-
 msgid "Confirm this FX approximation"
 msgstr "Diesen geschätzten Wechselkurs bestätigen"
 
@@ -2411,14 +2349,6 @@ msgstr ""
 "an die Bank zurück. Fügen Sie Zeilen hinzu, um Parameter auf identischen Pfaden zu variieren."
 
 #, python-brace-format
-msgid ""
-"Convert this cost to {target}. For purchases on different dates, use Bulk add purchases or supply"
-" their combined converted cost."
-msgstr ""
-"Rechnen Sie diese Anschaffungskosten in {target} um. Für Käufe an verschiedenen Tagen können Sie "
-"die Sammelerfassung verwenden oder die Summe der umgerechneten Kosten eingeben."
-
-#, python-brace-format
 msgid "Converted cost: {amount:,.2f} {target} · {value}"
 msgstr "Umgerechnete Anschaffungskosten: {amount:,.2f} {target} · {value}"
 
@@ -2502,9 +2432,6 @@ msgstr ""
 "Kosten der noch gehaltenen Stückzahl einschließlich Kaufgebühren – nicht die Summe aller "
 "bisherigen Einzahlungen. Bei einer Änderung werden die durchschnittlichen Kosten neu "
 "berechnet."
-
-msgid "Cost per unit in the buy-in currency. Blank means unknown cost."
-msgstr "Kosten pro Einheit in der Anschaffungswährung. Leer bedeutet: Kosten unbekannt."
 
 msgid "Cost unavailable"
 msgstr "Kosten nicht verfügbar"
@@ -2809,9 +2736,6 @@ msgstr "Datenstand"
 
 msgid "Date"
 msgstr "Datum"
-
-msgid "Date (optional)"
-msgstr "Datum (optional)"
 
 msgid ""
 "Date of the existing total, before this trade. The trade adds to or subtracts from that total. "
@@ -3159,13 +3083,6 @@ msgstr ""
 "Jede Referenz kennzeichnet genau eine Transaktion. Geben Sie getrennten Transaktionen in der "
 "CSV-Datei jeweils eine eigene Referenz."
 
-msgid ""
-"Each row is an additional purchase for this instrument, account, and portfolio. Saved shares "
-"increase by the batch total."
-msgstr ""
-"Jede Zeile ist ein zusätzlicher Kauf für dieses Instrument, dieses Konto und dieses "
-"Portfolio. Die gespeicherten Anteile erhöhen sich um die Summe aller Zeilen."
-
 msgid "Earlier transactions first"
 msgstr "Frühere Transaktionen zuerst"
 
@@ -3349,42 +3266,11 @@ msgstr "Guthaben bei Broker und Bank eingeben"
 msgid "Enter earlier transactions"
 msgstr "Frühere Transaktionen eingeben"
 
-msgid "Enter purchases to preview the resulting position before saving."
-msgstr "Geben Sie Käufe ein, um vor dem Speichern eine Vorschau der resultierenden Position zu sehen."
-
-msgid "Enter rows directly, paste a table, or upload a purchase file."
-msgstr "Zeilen direkt eingeben, eine Tabelle einfügen oder eine Datei mit Käufen hochladen."
-
 msgid "Enter the exact maturity from your contract or trade confirmation."
 msgstr "Geben Sie die genaue Fälligkeit aus Ihrem Kontrakt oder Ihrer Handelsbestätigung ein."
 
 msgid "Enter the opening balance in Edit cash account."
 msgstr "Geben Sie unter „Bankkonto bearbeiten“ den Anfangssaldo ein."
-
-msgid ""
-"Enter the purchases making up all shares currently held. Their total must match the position; "
-"this updates buy-in without adding shares. Use this only when those purchases have no intervening"
-" sales or splits."
-msgstr ""
-"Erfassen Sie die Käufe, aus denen sich alle derzeit gehaltenen Anteile zusammensetzen. Die "
-"Summe ihrer Anteile muss der Position entsprechen; dadurch wird der Einstandswert "
-"aktualisiert, ohne Anteile hinzuzufügen. Verwenden Sie diese Option nur, wenn es seit diesen "
-"Käufen weder Verkäufe noch Splits gab."
-
-msgid ""
-"Enter the purchases making up the holding, with no intervening sales or splits. Use the buy-in "
-"currency for every price and fee."
-msgstr ""
-"Erfassen Sie die Käufe, aus denen sich die Position zusammensetzt – ohne zwischenzeitliche "
-"Verkäufe oder Splits. Geben Sie alle Preise und Gebühren in der Anschaffungswährung an."
-
-msgid ""
-"Enter the purchases making up this new holding. Quantity and fee-inclusive buy-in are calculated "
-"together; sales and splits are not supported."
-msgstr ""
-"Erfassen Sie die Käufe, aus denen sich diese neue Position zusammensetzt. Stückzahl und "
-"Anschaffungskosten einschließlich Gebühren werden gemeinsam berechnet; Verkäufe und Splits "
-"werden nicht unterstützt."
 
 msgid ""
 "Enter the total transaction fees. For a total paid or received, these fees are already included "
@@ -3682,10 +3568,6 @@ msgstr "Extrahierte Beträge und Quellen"
 msgid "FX observation date"
 msgstr "Stichtag des Wechselkurses"
 
-#, python-brace-format
-msgid "FX rate to {currency} (optional)"
-msgstr "Wechselkurs in {currency} (optional)"
-
 msgid "Factor as of"
 msgstr "Stand des Faktors"
 
@@ -3718,9 +3600,6 @@ msgstr "Datum der Gebührenüberprüfung"
 
 msgid "Fees"
 msgstr "Gebühren"
-
-msgid "Fees (optional)"
-msgstr "Gebühren (optional)"
 
 msgid "Fees and details"
 msgstr "Gebühren und Einzelheiten"
@@ -4432,9 +4311,6 @@ msgstr "Buchung eines Kontraktwechsels"
 msgid "How this price shock works"
 msgstr "So wird der Kursschock berechnet"
 
-msgid "How to apply purchases"
-msgstr "Käufe übernehmen"
-
 msgid "Hypothetical funding reserve"
 msgstr "Hypothetische Finanzierungsreserve"
 
@@ -4726,14 +4602,6 @@ msgstr "Installierte Version: {version}"
 
 msgid "Instrument"
 msgstr "Instrument"
-
-msgid ""
-"Instrument identity or optional account grouping for the destination holding; shared identities "
-"retain existing classifications."
-msgstr ""
-"Identifikationsmerkmal des Instruments oder optionale Kontogruppierung für die Zielposition; "
-"stimmt die Kennung mit einem vorhandenen Instrument überein, bleiben dessen Klassifikationen "
-"erhalten."
 
 msgid "Instrument name"
 msgstr "Bezeichnung"
@@ -5961,9 +5829,6 @@ msgstr "Anzahl der gehaltenen Einheiten, einschließlich Bruchteilen."
 msgid "Number of hierarchy levels displayed beneath the current root."
 msgstr "Anzahl der Hierarchieebenen, die unterhalb des aktuellen Ausgangspunkts angezeigt werden."
 
-msgid "Number of units purchased in this row."
-msgstr "Anzahl der in dieser Zeile gekauften Einheiten."
-
 msgid ""
 "Nvidia and TSMC start selected when available. Other matching stocks from the local ETF snapshot "
 "can also be included. Position filters still apply."
@@ -6264,14 +6129,6 @@ msgstr ""
 "benötigen Kosten in Fremdwährung eine Umrechnung der Anschaffungskosten."
 
 msgid ""
-"Original purchase components are preserved. Changing quantity or buy-in replaces their active "
-"cost basis. Use Bulk add purchases to add purchases."
-msgstr ""
-"Die ursprünglichen Kaufeinträge bleiben erhalten. Wenn Sie Stückzahl oder Einstand ändern, "
-"werden deren aktive Anschaffungskosten ersetzt. Weitere Käufe fügen Sie über „Mehrere Käufe "
-"erfassen“ hinzu."
-
-msgid ""
 "Original purchases remain in their recorded currencies. Current values use current FX; gains need"
 " converted purchase costs."
 msgstr ""
@@ -6400,12 +6257,6 @@ msgstr ""
 
 msgid "Paste"
 msgstr "Einfügen"
-
-msgid "Paste CSV / TSV"
-msgstr "CSV- oder TSV-Daten einfügen"
-
-msgid "Paste purchases with headers"
-msgstr "Käufe mit Spaltenüberschriften einfügen"
 
 msgid "Path accounting details"
 msgstr "Zahlungsströme des Simulationspfads"
@@ -6691,11 +6542,6 @@ msgstr ""
 "Positiv bedeutet über dem Ziel, negativ darunter. Beide Werte beziehen sich auf das gesamte "
 "Portfolio."
 
-msgid "Positive units bought in this row; decimal points or commas are accepted."
-msgstr ""
-"Positive Anzahl der in dieser Zeile gekauften Einheiten; Dezimalpunkt oder Dezimalkomma wird "
-"akzeptiert."
-
 msgid "Post the reviewed entries together."
 msgstr "Die geprüften Einträge gemeinsam buchen."
 
@@ -6785,9 +6631,6 @@ msgstr ""
 msgid "Price overrides"
 msgstr "Manuelle Kursvorgaben"
 
-msgid "Price per share"
-msgstr "Kurs je Aktie"
-
 #, python-brace-format
 msgid ""
 "Price reference: {reference_price:,.2f} points, Eurex daily settlement {quote_date}; contract "
@@ -6869,32 +6712,14 @@ msgstr ""
 "Währung, in der der Net-Return-Index veröffentlicht wird. Kein Ersatz durch ETFs und keine "
 "Umrechnung in die Portfoliowährung."
 
-msgid "Purchase CSV or TSV"
-msgstr "Kaufdaten als CSV oder TSV"
-
 msgid "Purchase conversion"
 msgstr "Umrechnung der Anschaffungskosten"
-
-msgid "Purchase cost per unit in the selected purchase currency. Blank means unknown."
-msgstr "Kaufpreis je Einheit in der gewählten Kaufwährung. Leer bedeutet unbekannt."
-
-msgid "Purchase currency"
-msgstr "Kaufwährung"
 
 msgid "Purchase date"
 msgstr "Kaufdatum"
 
-msgid "Purchase date as YYYY-MM-DD. Leave blank when unknown."
-msgstr "Kaufdatum: JJJJ-MM-TT. Leer lassen, wenn nicht bekannt."
-
-msgid "Purchase date as YYYY-MM-DD; future dates are not allowed."
-msgstr "Kaufdatum im Format JJJJ-MM-TT; Datumsangaben in der Zukunft sind nicht zulässig."
-
 msgid "Purchase destination"
 msgstr "Kaufziel"
-
-msgid "Purchase input"
-msgstr "Kaufdaten eingeben"
 
 msgid "Purchase-based return needs a recorded acquisition or conversion basis. Interest is separate."
 msgstr ""
@@ -6913,10 +6738,6 @@ msgstr ""
 "Anerkennung durch den Broker werden nicht unterstellt. Einheiten kapitalgebundener Anlagen "
 "können Bruchteile sein; Kontrakte sind nur ganzzahlig. Gebühren mindern den Netto "
 "Portfoliowert."
-
-#, python-brace-format
-msgid "Purchases were not saved: {exc}"
-msgstr "Käufe konnten nicht gespeichert werden: {exc}"
 
 msgid "Quantities are shares/units and prices are amounts per unit (not nominal values or percent quotes)"
 msgstr ""
@@ -7294,13 +7115,6 @@ msgstr "Gepaarte historische Zeitfenster werden durchgespielt…"
 msgid "Reporting currency"
 msgstr "Berichtswährung"
 
-msgid ""
-"Reporting-currency units per buy-in currency unit. Otherwise the purchase date is used for "
-"historical conversion."
-msgstr ""
-"Einheiten der Berichtswährung je Einheit der Anschaffungswährung. Ohne Angabe wird das "
-"Kaufdatum für die historische Umrechnung verwendet."
-
 msgid "Request fresh holdings from configured fund providers; failed downloads retain saved snapshots."
 msgstr ""
 "Fordert aktuelle Bestandsdaten bei den eingestellten Fondsanbietern an. Schlägt ein Download "
@@ -7492,9 +7306,6 @@ msgstr "Eingaben prüfen"
 #, python-brace-format
 msgid "Review inputs for {holding}"
 msgstr "Eingaben für {holding} prüfen"
-
-msgid "Review latest FX approximation for missing conversions"
-msgstr "Näherung mit aktuellen Wechselkursen für fehlende Umrechnungen prüfen"
 
 msgid "Review linked cash movements."
 msgstr "Verknüpfte Kontobewegungen prüfen."
@@ -7737,9 +7548,6 @@ msgstr "Kontoregel speichern"
 msgid "Save active policy"
 msgstr "Aktive Strategie speichern"
 
-msgid "Save all reviewed purchases and the resulting holding together, once."
-msgstr "Speichert alle geprüften Käufe und die daraus resultierende Position gemeinsam und einmalig."
-
 msgid "Save assignments"
 msgstr "Zuordnungen speichern"
 
@@ -7827,9 +7635,6 @@ msgstr "Eigene Gebührenangabe speichern"
 msgid "Save purchase"
 msgstr "Kauf speichern"
 
-msgid "Save purchase batch"
-msgstr "Kaufserie speichern"
-
 msgid "Save records the reviewed changes. Review again after changing inputs."
 msgstr ""
 "Beim Speichern werden die geprüften Änderungen erfasst. Prüfen Sie erneut, nachdem Sie "
@@ -7899,9 +7704,6 @@ msgstr ""
 
 msgid "Save these categories, assignments and targets."
 msgstr "Speichern Sie diese Kategorien, Zuordnungen und Ziele."
-
-msgid "Save this holding and its optional purchase records together in the active workspace."
-msgstr "Speichern Sie diese Position zusammen mit den optionalen Kaufdaten im aktiven Arbeitsbereich."
 
 msgid "Save transaction"
 msgstr "Transaktion speichern"
@@ -7981,14 +7783,6 @@ msgstr "{name} gespeichert."
 #, python-brace-format
 msgid "Saved: {formatted} · The original stays in the correction history."
 msgstr "Gespeichert: {formatted} · Der ursprüngliche Wert bleibt im Korrekturverlauf erhalten."
-
-msgid ""
-"Saving records every displayed holding in the replacement snapshot, including unchanged rows. "
-"Adding purchase batches later requires a holdings-confirmation date and purchases dated after it."
-msgstr ""
-"Beim Speichern wird die bisherige Bestandsübersicht durch alle angezeigten Positionen "
-"ersetzt, auch durch die unveränderten. Um später Kauftranchen hinzuzufügen, benötigen Sie "
-"einen Stichtag für den bestätigten Bestand. Die Käufe müssen nach diesem Stichtag liegen."
 
 msgid "Saving this choice sets which targets drive rebalancing."
 msgstr ""
@@ -9205,13 +8999,6 @@ msgstr ""
 "vom gewählten Startdatum ab."
 
 msgid ""
-"The resulting buy-in will remain unknown because some purchase prices or the existing position's "
-"cost are missing. Known purchase details will still be saved."
-msgstr ""
-"Der resultierende Einstandswert bleibt unbekannt, weil einige Kaufkurse oder die Kosten der "
-"bestehenden Position fehlen. Bekannte Kaufdetails werden trotzdem gespeichert."
-
-msgid ""
 "The same quantity and direction opens in the new maturity. The expiry price gap is not an "
 "immediate gain or loss. Your investment, allocated capital and accumulated P&L remain together."
 msgstr ""
@@ -9330,9 +9117,6 @@ msgstr "Themen und Branchen"
 msgid "There are no open contracts to roll."
 msgstr "Es gibt keine offenen Kontrakte, die gerollt werden können."
 
-msgid "These are additional purchases despite matching a saved batch"
-msgstr "Dies sind zusätzliche Käufe, obwohl sie mit einem gespeicherten Stapel übereinstimmen"
-
 #, python-brace-format
 msgid ""
 "These are fund-held securities, not the overnight-rate economic allocation. Signed weights are "
@@ -9385,11 +9169,6 @@ msgstr ""
 
 msgid "These values apply to this file only. Leave unknown information blank."
 msgstr "Diese Werte gelten nur für diese Datei. Lassen Sie unbekannte Angaben leer."
-
-msgid "This batch matches a batch saved earlier. Saving again would increase your shares again."
-msgstr ""
-"Dieser Stapel stimmt mit einem zuvor gespeicherten Stapel überein. Erneutes Speichern würde "
-"Ihre Anteile nochmals erhöhen."
 
 msgid "This branch has no positive allocation. Its amounts are shown below."
 msgstr "Dieser Zweig hat keine positive Allokation. Die Beträge werden unten angezeigt."
@@ -9467,13 +9246,6 @@ msgid "This position no longer exists. Close and reopen the list."
 msgstr "Diese Position existiert nicht mehr. Schließen und öffnen Sie die Liste erneut."
 
 msgid ""
-"This position uses transaction history. Add purchases here; linked cash and fees are recorded "
-"together."
-msgstr ""
-"Diese Position wird mit einem Transaktionsverlauf geführt. Erfassen Sie Käufe hier; die "
-"zugehörige Geldbuchung und die Gebühren werden dabei mit erfasst."
-
-msgid ""
 "This price reference is more than four calendar days old. Refresh the settlement for a current "
 "experiment."
 msgstr ""
@@ -9507,9 +9279,6 @@ msgid "This source provides daily history from 2000. Initial SMA values need the
 msgstr ""
 "Diese Quelle liefert tägliche Verlaufsdaten ab dem Jahr 2000. Die ersten SMA-Werte benötigen "
 "ihren vollständigen Vorlaufzeitraum."
-
-msgid "Three-letter currency shared by every purchase price and fee in this batch."
-msgstr "Dreistelliger Währungscode, der für alle Kaufkurse und Gebühren in diesem Stapel gilt."
 
 msgid "Threshold"
 msgstr "Schwellenwert"
@@ -9625,12 +9394,6 @@ msgid "Total new money in this scope at current prices, before purchase limits."
 msgstr ""
 "Gesamte zusätzliche Einzahlung in diesem Bereich zu aktuellen Kursen, vor Anwendung der "
 "Kauflimits."
-
-msgid "Total purchase fees for this row in the buy-in currency. Blank means zero."
-msgstr "Gesamte Kaufgebühren für diese Zeile in der Anschaffungswährung. Leer bedeutet null."
-
-msgid "Total purchase fees for this row. Blank means zero."
-msgstr "Gesamte Kaufgebühren für diese Zeile. Leer bedeutet null."
 
 msgid "Total quantity"
 msgstr "Gesamtmenge"
@@ -9971,9 +9734,6 @@ msgstr ""
 msgid "Use German format"
 msgstr "Deutsches Format verwenden"
 
-msgid "Use a UTF-8 encoded CSV or TSV file."
-msgstr "Verwenden Sie eine UTF-8-kodierte CSV- oder TSV-Datei."
-
 msgid "Use a negative amount for interest charged."
 msgstr "Belastete Zinsen mit negativem Vorzeichen eingeben."
 
@@ -10074,13 +9834,6 @@ msgid "User-selected comparison; its match to this contract’s underlying is un
 msgstr ""
 "Selbst gewählter Vergleich; die Übereinstimmung mit dem Basiswert dieses Kontrakts ist nicht "
 "geprüft."
-
-msgid ""
-"Using current FX for historical costs may hide currency gains or losses. Confirmed rates stay "
-"fixed."
-msgstr ""
-"Aktuelle Wechselkurse für historische Kosten können Währungsgewinne oder -verluste verdecken."
-" Bestätigte Wechselkurse bleiben festgeschrieben."
 
 msgid "Using the saved historical volatility proxy."
 msgstr "Der gespeicherte historische Volatilitäts-Proxy wird verwendet."
@@ -14114,3 +13867,12 @@ msgstr "Stückzahlen stimmen überein · Einstandskosten weichen ab"
 
 msgid "Apply history · {before:,f} → {after:,f} unit"
 msgstr "Verlauf übernehmen · {before:,f} → {after:,f} Stück"
+
+msgid "Changing quantity or buy-in replaces the cost basis. Record new purchases in Transactions."
+msgstr "Wenn Sie Stückzahl oder Einstand ändern, ersetzen Sie die bisherigen Einstandskosten. Erfassen Sie neue Käufe unter Transaktionen."
+
+msgid "Convert this cost to {target}. For multiple purchase dates, enter the combined converted cost or record each trade in Transactions."
+msgstr "Rechnen Sie diese Kosten in {target} um. Bei mehreren Kauftagen geben Sie die umgerechneten Gesamtkosten ein oder erfassen jeden Kauf unter Transaktionen."
+
+msgid "Saving records every displayed holding in the replacement snapshot, including unchanged rows."
+msgstr "Beim Speichern wird der Bestand aller angezeigten Positionen übernommen, auch der unveränderten Zeilen."

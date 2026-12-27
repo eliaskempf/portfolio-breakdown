@@ -119,7 +119,7 @@ example, a change to shortcut creation warrants checking the installed shortcut.
       per-position FX-estimate confirmation. The menu closes before the review dialog.
       Estimates remain labelled and fixed across refreshes; reverting currency restores
       original-currency costs. Missing purchase FX affects gains, not current-value totals.
-- [ ] Mixed-currency purchase batches, per-row dates/rates and supplied converted
+- [ ] Legacy mixed-currency purchase batches, per-row dates/rates and supplied converted
       totals survive save/reopen. Balance replacements invalidate incompatible costs.
       Monetary planning inputs reset on currency change; navigation and targets remain.
 - [ ] Precious-metal spot valuation gives equal values for equivalent troy-ounce,
@@ -160,9 +160,9 @@ example, a change to shortcut creation warrants checking the installed shortcut.
       cost as authoritative; zero holdings and unknown costs remain supported.
 - [ ] Search has explicit selection actions, grouped verified listings and manual
       entry, without investment-specific suggestion chips. Keyboard selection works.
-- [ ] Optional purchase rows calculate quantity and fee-inclusive cost; invalid
-      rows cannot save. Switching modes and dismiss/resume retain session drafts;
-      saving writes the holding and purchase records together once.
+- [ ] New purchase creates one transaction. Existing holding saves a summary
+      without recording trades. Dismiss and resume preserve the draft. More actions
+      has no batch purchase editor. Transaction CSV remains available under Import.
 - [ ] Action and column help is available on hover and keyboard focus. Native
       Light/Dark/System themes work; normal launches hide developer menu options.
 - [ ] Actual futures/accounts and hypothetical studies are clearly distinguished;

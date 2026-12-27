@@ -448,7 +448,7 @@ revision/duplicate guards, page/row provenance and masked-output sentinels.
 They cover valuation, persistent cache fallback, parent/child conservation,
 multi-path classifications, filtering, denominators, targets, ETF residuals,
 company exposure merging, snapshot refresh failure recovery, position saves,
-backups, stale-edit rejection, bulk purchase averaging and historical cost entry,
+backups, stale-edit rejection, legacy purchase recovery and historical cost entry,
 listing search, minimum-trade and minimum-cash rebalancing, trade-count tradeoffs,
 empty-position redistribution, Git privacy guards, and Streamlit controls. The server health
 endpoint is `/_stcore/health`.

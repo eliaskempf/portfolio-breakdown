@@ -1,7 +1,7 @@
 # Positions and buy-ins {#positions}
 
 Positions opens on the holdings list. **Add position** and **Import** sit beside it.
-**More actions** contains bulk purchases, balance updates, price connections and
+**More actions** contains balance updates, price connections and
 accounts. **Back to positions** restores the list view, search and sort.
 
 Lists, targets and trade previews use your **Short display name** when set.
@@ -104,7 +104,7 @@ Where several listings have the same ISIN and product type, the app prefers an
 exact ticker you searched for, a price source you already chose in the draft,
 a single listing already used in your holdings, then a quote in your reporting
 currency. **Other price sources** lets you pick a
-different listing. The same choice is available in **Bulk add purchases**.
+different listing.
 If your statement’s investment is missing from the results, choose **No match? Enter investment details**.
 Enter its name and, if known, its price ticker. You can save the holding without a ticker
 and enter a manual unit price, currency, date and quantity unit under **Manual pricing**.
@@ -134,6 +134,10 @@ unavailable unless supported by historical evidence.
 
 Buy-in and targets are optional. A successful save writes to the active private
 workspace. A stale form is rejected; reload it before saving again.
+
+Closing the position editor keeps your draft for the session. Choose **Resume
+unsaved edit** to return to it after inspecting another position. **Cancel**
+discards your draft. **Discard draft & add position** starts a fresh entry.
 
 For assets without provider prices, supply a manual unit price with its currency,
 date and quantity unit. A manual price overrides provider quotes; clearing it
@@ -168,7 +172,7 @@ Missing information can be saved, with gains excluded and a warning. Latest-FX
 approximations require explicit confirmation and remain labelled.
 
 Use a single date only when it applies to the whole cost. For purchases on different
-dates, enter separate purchase rows or supply their combined converted cost. After sales, transfers or splits, reconcile the
+dates, record each trade in **Transactions** or supply the combined converted cost. After sales, transfers or splits, reconcile the
 remaining quantity and cost with your records. This summary editor does not infer
 sales or realized gains. Use transaction history to record sales and calculate
 FIFO carrying costs and realized gains; it is not a tax-lot reporting service.
@@ -182,52 +186,23 @@ Enter quantities and optional average or total buy-ins. **Preview changes** comp
 it does not add purchases. Targets and classifications stay saved. Quantity
 confirmation dates are distinct from purchase dates and market-price timestamps. Changed quantities or buy-ins replace active cost components and invalidate incompatible conversions; they do not infer sales or splits. Metadata-only edits preserve conversions.
 
-## Calculate a new holding from purchases
+## Record several purchases {#purchases}
 
-In **Add position → Existing holding**, enable **Calculate from
-purchases**. Enter one row per purchase with quantity, unit price, optional date and optional fees.
-An optional FX rate records reporting-currency units per buy-in currency unit;
-otherwise dated purchases use historical conversion when available. Missing
-conversions exclude gains, while available current values remain included.
-Use one buy-in currency throughout. The quantity and cost fields above become
-read-only and show the calculated result, including fees. Missing purchase prices
-keep the resulting cost unknown. Invalid rows must be corrected before saving.
+For individual trades, use **Transactions → Add buy**. For several trades in a
+spreadsheet, choose **Positions → Import → Transaction CSV → Download CSV template**.
+Fill in the template, export it as a CSV file, then [import and review the trades](import.md#transaction-csv).
+If the trades are already reflected in your balance, check the reconstructed
+quantity and cost against your holding before applying them.
 
-Disabling purchase entry restores the manual quantity and cost draft; purchase
-rows remain available for this session. Closing and resuming the dialog retains
-the draft. **Resume unsaved edit** reopens it in this session. You can inspect another position while the draft is parked. Starting a different edit offers a discard choice. **Discard draft & add position** starts a fresh entry. Cancel discards it. **Save position** saves the holding, metadata and
-purchase records together once. These must be purchases making up the current
-holding without intervening sales or splits; sales accounting is not supported.
-For additional purchases into an existing position, use **Bulk add purchases**.
-An activated transaction history routes purchases to its history editor instead.
+If you only know the current totals, use **Add position → Existing holding** or
+edit an existing summary. Enter the quantity and, if known, either the average
+buy-in or the total cost.
 
-## Add a purchase batch {#purchases}
-
-Open **Bulk add purchases** for one instrument/account/portfolio. Enter rows,
-paste spreadsheet cells or upload a UTF-8 CSV/TSV. These figures are invented:
-
-```csv
-date,shares,price,fees
-2026-01-01,2,100,1
-2026-02-01,3,120,2
-```
-
-This batch adds five shares and costs 563 currency units, averaging 112.60 per
-share. Dates are optional ISO dates; quantities must be positive. Blank fees are
-zero; blank prices are unknown. Use one selected currency per batch; later batches may use different currencies. The optional `fx_rate` column supplies a conversion rate to the current reporting currency for each row. Mixed-currency totals are displayed in reporting currency; original amounts remain saved. Decimal
-points or commas are supported without thousands separators; quote decimal
-commas in comma-delimited CSV or use tabs/semicolons.
-
-**Add new purchases** increases shares. **Calculate buy-in for shares already
-held** leaves quantity unchanged and requires purchases accounting for all
-current shares with no intervening sales or splits. Review the before/after
-preview, then save once. Repeated batches require acknowledgment; identical rows
-within one batch all count. Unknown opening cost or a missing purchase price
-keeps the resulting cost unknown.
-
-After a balance replacement, additional purchase dates must be after the balance
-confirmation date. Retained batches are context, not a complete transaction
-ledger; do not sum old and recalculated batches to reconstruct the holding.
+Earlier versions saved purchase batches separately. **Saved purchase batches**
+shows those original entries. Some batches recalculate costs for the same units.
+Adding their quantities together can double-count purchases. They remain
+separate from [transaction history](#transaction-history) until you explicitly
+copy and review the records.
 
 ## Physical assets {#physical-assets}
 

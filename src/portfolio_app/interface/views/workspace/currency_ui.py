@@ -138,13 +138,11 @@ def render_currency_dialog(directory, snapshot, settings, prices, historical):
 
 
 def cost_conversion_controls(parts, target, directory, prices, *, key, demo=False):
-    """Used by aggregate entry. Batch inputs use the same resolution/estimate review."""
+    """Convert a summary cost without changing its original currency."""
     if len(parts) != 1 or parts[0]['currency'] == target or not parts[0]['amount']:
         return parts
     part = parts[0]
-    st.caption(format_message('Convert this cost to {target}. For purchases on different dates, use Bulk add purchases or '
-        'supply their combined converted cost.',
-        target=target))
+    st.caption(format_message('Convert this cost to {target}. For multiple purchase dates, enter the combined converted cost or record each trade in Transactions.', target=target))
     method = st.selectbox(tr('Purchase conversion'), ['Keep saved conversion', 'Leave unresolved', 'Purchase date', 'Exchange rate', 'Converted total cost', 'Latest FX estimate'] if part['date'] or part.get('conversions') else ['Leave unresolved', 'Purchase date', 'Exchange rate', 'Converted total cost', 'Latest FX estimate'], key=key + 'method')
     if method != 'Keep saved conversion':
         part['conversions'].pop(target, None)

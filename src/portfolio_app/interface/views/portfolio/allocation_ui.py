@@ -114,8 +114,7 @@ def _balance_review(path, reviewed_revision, rows, changes, differences, key, ge
         frame = pd.DataFrame(entries)
         shown = frame.style.format({'Field': tr}) if preferences().language != 'en' else frame
         st.dataframe(shown, hide_index=True, width='stretch', column_config=column_labels(*frame.columns))
-    st.caption(tr('Saving records every displayed holding in the replacement snapshot, including unchanged rows. '
-               'Adding purchase batches later requires a holdings-confirmation date and purchases dated after it.'))
+    st.caption(tr('Saving records every displayed holding in the replacement snapshot, including unchanged rows.'))
     with st.container(horizontal=True):
         if st.button(tr('Save replacement balances'), type='primary'):
             try:

@@ -10,7 +10,7 @@ from portfolio_app.market.fx import DatedRate
 from portfolio_app.performance.cost_basis import FIELD, active_components, read_details, resolve_cost
 from portfolio_app.portfolio.holdings import DataError, parse_holdings
 from portfolio_app.portfolio.positions import read_snapshot
-from portfolio_app.portfolio.purchases import save_purchase_batch
+from legacy_purchase_fixtures import seed_legacy_batch
 
 
 BUY_DATE = '2024-01-02'
@@ -99,8 +99,8 @@ def test_followup_purchase_after_v1_reconcile_preserves_original_units_and_freez
     assert active_components(snapshot.holdings.iloc[0])[0]['date'] == BUY_DATE
     assert path.read_bytes() == before
     for additional in range(1, 3):
-        save_purchase_batch(path, {}, [purchase('0.5', '15', ADD_DATE)], currency='USD', expected_revision=snapshot.revision,
-                            position_id='test', historical=SyntheticFX(), allow_repeat=True)
+        seed_legacy_batch(path, {}, [purchase('0.5', '15', ADD_DATE)], currency='USD', expected_revision=snapshot.revision,
+                            position_id='test', historical=SyntheticFX())
         snapshot = read_snapshot(path)
         row = snapshot.holdings.iloc[0]
         parts = active_components(row)

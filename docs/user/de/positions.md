@@ -24,7 +24,9 @@ Lassen Sie unbekannte Kosten leer. Die Position zählt bei verfügbarem Kurs wei
 
 ## Mehrere Käufe erfassen {#purchases}
 
-Wählen Sie für die Sammelerfassung das Wertpapier und das zugehörige Konto und Portfolio. Übernehmen Sie die Zeilen aus einer Tabellenkalkulation oder laden Sie eine UTF-8-Datei mit den Spalten `date`, `shares`, `price` und `fees` hoch. Prüfen Sie Datum, Stückzahl, Preis und Gebühren in der Vorschau. Die Spaltennamen und Eingabekonventionen gelten in jeder Oberflächensprache.
+Erfassen Sie einzelne Käufe unter **Transaktionen → Kauf hinzufügen**. Für mehrere Käufe aus einer Tabelle wählen Sie **Positionen → Importieren → Transaktions-CSV → CSV-Vorlage herunterladen**. Füllen Sie die Vorlage aus und speichern Sie sie als CSV-Datei. Prüfen Sie beim Import die Stückzahl und die Einstandskosten, bevor Sie die Buchungen übernehmen.
+
+Kennen Sie nur den Bestand, geben Sie die Stückzahl und wahlweise die durchschnittlichen oder gesamten Einstandskosten an. Unter **Gespeicherte Kaufserien** bleiben Einträge früherer Versionen sichtbar. Mehrere Serien können dieselben Stücke enthalten. Die App übernimmt sie nicht automatisch in den Transaktionsverlauf.
 
 ## Bestände aktualisieren {#balances}
 
@@ -41,8 +43,6 @@ In den Positionsdetails können Sie weitere Käufe und Verkäufe buchen. Bei ein
 Wenn Sie den heutigen Bestand kennen, die Käufe aber noch nicht rekonstruieren möchten, erfassen Sie eine bestehende Position mit Stückzahl und Stichtag. Prüfen Sie die Börsennotierung, auch wenn der Name des Suchergebnisses bereits passt. Sie können einen eigenen Anzeigenamen, das Depot und die Zuordnung zur Kategorie festlegen. Fehlt eine passende Kursquelle, bleiben die erfassten Bestandsdaten nutzbar.
 
 Für Einstandskosten in einer anderen Währung benötigt die App das passende Kaufdatum, einen Umrechnungskurs oder den bereits umgerechneten Gesamtbetrag. Der Kurs ist in Einheiten der Berichtswährung je Einheit der Erwerbswährung angegeben. Liegen nur ein aktueller Kurs oder unvollständige Angaben vor, sehen Sie dies an der Kennzeichnung bzw. am fehlenden Ergebnis. Bei mehreren Kauftagen können Sie einzelne Käufe oder die Summe ihrer umgerechneten Kosten erfassen.
-
-Unter den weiteren Angaben einer neuen Position können Sie Stückzahl und Einstandskosten aus einer Kaufliste berechnen. Bei einer bestehenden Position wählen Sie vorab, ob die Käufe den Bestand erhöhen oder nur die Einstandskosten bereits enthaltener Stücke belegen. Im zweiten Fall müssen die Käufe den gesamten aktuellen Bestand erklären. Prüfen Sie Verkäufe und Splits separat. Für einen Kauf mit unbekanntem Preis kann die Stückzahl feststehen, obwohl die Kosten offenbleiben.
 
 ## Sachwerte {#physical-assets}
 

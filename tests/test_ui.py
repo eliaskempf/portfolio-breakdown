@@ -56,7 +56,7 @@ def position_action(app, action, position_id='position-0'):
         activate(app, 'Positions')
         by_label(app.button, 'Add position').click().run()
         return by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
-    if action in {'Positions', 'Update balances', 'Bulk add purchases'}:
+    if action in {'Positions', 'Update balances'}:
         activate(app, 'Positions')
         if app.session_state['positions_workflow'] == action:
             return app

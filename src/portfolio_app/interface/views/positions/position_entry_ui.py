@@ -1,5 +1,5 @@
-"""Compact holding inputs and optional purchase rows for the position dialog."""
-from portfolio_app.interface.shared.language import format_message, tr
+"""Compact holding inputs for the position dialog."""
+from portfolio_app.interface.shared.language import tr
 from decimal import Decimal
 
 import pandas as pd
@@ -10,19 +10,14 @@ from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.interface.shared.currency_display import reporting_currency
 from portfolio_app.portfolio.portfolio_settings import REPORTING_CURRENCIES
 from portfolio_app.portfolio.position_entry import compact_decimal, decimal_input, linked_costs
-from portfolio_app.portfolio.purchases import COLUMNS, summarize_purchases, validate_purchases
-from portfolio_app.interface.shared.view_state import persistent_editor
 
 
 def physical_pricing(prefix, row, *, unit_locked):
     """Keep entered amounts tied to the unit in which the holding is recorded."""
     def clear_unit_amounts():
-        for field in ('shares', 'buy_in', 'total_buy_in', 'manual_price', 'from_purchases', 'trade_quantity', 'trade_price', 'trade_fees'):
+        for field in ('shares', 'buy_in', 'total_buy_in', 'manual_price', 'trade_quantity', 'trade_price', 'trade_fees'):
             st.session_state.pop(prefix + field, None)
             st.session_state.get('position_draft', {}).pop(prefix + field, None)
-        for name in ('view_editor_drafts', 'view_editor_bases'):
-            st.session_state.get(name, {}).pop(prefix + 'purchase_editor', None)
-        st.session_state.pop(prefix + 'purchase_editor', None)
         st.session_state[prefix + 'unit_changed'] = True
 
     methods = {}
@@ -97,26 +92,7 @@ def buy_in_currency(prefix, row, *, editing):
         help=tr('Original currency of purchase costs, including fees. Select or enter a three-letter currency code; foreign costs need a purchase conversion for portfolio gains.')).strip().upper()
 
 
-def purchase_rows(prefix):
-    enabled = st.checkbox(tr('Calculate from purchases'), key=prefix + 'from_purchases',
-        help=tr('Enter the purchases making up this new holding. Quantity and fee-inclusive buy-in are calculated together; sales and splits are not supported.'))
-    rows = []
-    if enabled:
-        st.caption(tr('Enter the purchases making up the holding, with no intervening sales or splits. Use the buy-in currency for every price and fee.'))
-        table = persistent_editor(pd.DataFrame([{column: '' for column in COLUMNS}]),
-            key=prefix + 'purchase_editor', num_rows='dynamic', hide_index=True, width='stretch',
-            column_config={
-                'date': st.column_config.TextColumn(tr('Date (optional)'), help=tr('Purchase date as YYYY-MM-DD; future dates are not allowed.')),
-                'shares': st.column_config.TextColumn(tr('Quantity'), help=tr('Positive units bought in this row; decimal points or commas are accepted.')),
-                'price': st.column_config.TextColumn(tr('Unit price'), help=tr('Cost per unit in the buy-in currency. Blank means unknown cost.')),
-                'fx_rate': st.column_config.TextColumn(format_message('FX rate to {currency} (optional)', currency=reporting_currency()), help=tr('Reporting-currency units per buy-in currency unit. Otherwise the purchase date is used for historical conversion.')),
-                'fees': st.column_config.TextColumn(tr('Fees'), help=tr('Total purchase fees for this row in the buy-in currency. Blank means zero.')),
-            })
-        rows = table.fillna('').to_dict('records')
-    return enabled, rows
-
-
-def holding_amounts(prefix, row, *, editing, from_purchases=False, rows=()):
+def holding_amounts(prefix, row, *, editing):
     """Return quantity, average cost, currency and validation errors."""
     initial = {'shares': compact_decimal(row.get('shares')), 'buy_in': compact_decimal(row.get('acquisition_price'))}
     def amount_input(field, text, label, *, optional=False):
@@ -161,61 +137,35 @@ def holding_amounts(prefix, row, *, editing, from_purchases=False, rows=()):
     with currency_column:
         currency = buy_in_currency(prefix, row, editing=editing)
     errors = []
-    summary = None
-    if from_purchases:
-        try:
-            summary = summarize_purchases(validate_purchases(rows), currency, {})
-        except DataError as exc:
-            errors.append(str(exc))
-        for field, value in {
-            'shares': summary.total_shares if summary else None,
-            'buy_in': summary.average if summary else None,
-            'total_buy_in': summary.batch_cost if summary else None,
-        }.items():
-            st.session_state[prefix + 'calculated_' + field] = compact_decimal(value)
-    display_prefix = prefix + 'calculated_' if from_purchases else prefix
-    quantity_text = quantity_column.text_input(tr('Quantity held (total)'), key=display_prefix + 'shares', disabled=from_purchases,
-            placeholder=tr('e.g. 12.5'), on_change=None if from_purchases else synchronize,
+    quantity_text = quantity_column.text_input(tr('Quantity held (total)'), key=prefix + 'shares',
+            placeholder=tr('e.g. 12.5'), on_change=synchronize,
             help=tr('Total units currently held, including fractional units. Zero keeps a planned position. Decimal points or commas are accepted.'))
-    if not from_purchases:
-        try:
-            quantity = amount_input('shares', quantity_text, 'Quantity')
-        except DataError as exc:
-            quantity = None
-            if quantity_text:
-                st.error(str(exc))
-            errors.append(str(exc))
-    else:
-        quantity = summary.total_shares if summary else None
+    try:
+        quantity = amount_input('shares', quantity_text, 'Quantity')
+    except DataError as exc:
+        quantity = None
+        if quantity_text:
+            st.error(str(exc))
+        errors.append(str(exc))
     left, right = st.columns(2)
     with left:
-        average_text = st.text_input(tr('Average buy-in per unit (optional)'), key=display_prefix + 'buy_in', disabled=from_purchases,
-            placeholder=tr('Unknown'), on_change=None if from_purchases else synchronize, args=('average',),
+        average_text = st.text_input(tr('Average buy-in per unit (optional)'), key=prefix + 'buy_in',
+            placeholder=tr('Unknown'), on_change=synchronize, args=('average',),
             help=tr('Average purchase cost per unit including fees. Editing this recalculates total cost; it stays fixed when quantity changes.'))
     with right:
-        total_text = st.text_input(tr('Total buy-in (optional)'), key=display_prefix + 'total_buy_in', disabled=from_purchases,
-            placeholder=tr('Unknown'), on_change=None if from_purchases else synchronize, args=('total',),
+        total_text = st.text_input(tr('Total buy-in (optional)'), key=prefix + 'total_buy_in',
+            placeholder=tr('Unknown'), on_change=synchronize, args=('total',),
             help=tr('Cost of the quantity still held, including purchase fees; not lifetime deposits. Editing this recalculates average cost.'))
-    if from_purchases:
-        if errors:
-            st.error(errors[0])
-        elif summary.average is None:
-            st.info(tr('Buy-in remains unknown because a purchase price is missing. The entered purchase records will still be saved.'))
-        else:
-            st.caption(format_message('Calculated from purchases, including {fees} {currency} in fees.',
-                fees=compact_decimal(summary.fees), currency=summary.currency))
-        average = summary.average if summary else None
-    else:
-        source = st.session_state[prefix + 'cost_source']
-        try:
-            field, text = ('buy_in', average_text) if source == 'average' else ('total_buy_in', total_text)
-            amount = amount_input(field, text, 'Buy-in', optional=True)
-            average, _ = linked_costs(quantity, amount, source)
-        except DataError as exc:
-            average = None
-            errors.append(str(exc))
-            st.error(str(exc))
-        explanation, clear = st.columns([5, 1])
-        explanation.caption('Enter either cost; the other updates automatically. ' + ('Average per unit' if source == 'average' else 'Total buy-in') + ' stays fixed when quantity changes.')
-        clear.button(tr('Clear buy-in'), help=tr('Remove both cost amounts; the holding remains saved with unknown purchase cost.'), type='tertiary', key='position_clear_cost_' + prefix, on_click=clear_cost)
+    source = st.session_state[prefix + 'cost_source']
+    try:
+        field, text = ('buy_in', average_text) if source == 'average' else ('total_buy_in', total_text)
+        amount = amount_input(field, text, 'Buy-in', optional=True)
+        average, _ = linked_costs(quantity, amount, source)
+    except DataError as exc:
+        average = None
+        errors.append(str(exc))
+        st.error(str(exc))
+    explanation, clear = st.columns([5, 1])
+    explanation.caption('Enter either cost; the other updates automatically. ' + ('Average per unit' if source == 'average' else 'Total buy-in') + ' stays fixed when quantity changes.')
+    clear.button(tr('Clear buy-in'), help=tr('Remove both cost amounts; the holding remains saved with unknown purchase cost.'), type='tertiary', key='position_clear_cost_' + prefix, on_click=clear_cost)
     return quantity, average, currency, errors

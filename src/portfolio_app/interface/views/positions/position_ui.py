@@ -11,8 +11,8 @@ import streamlit as st
 from portfolio_app.interface.shared.render_sections import render_sections
 
 from portfolio_app.interface.views.positions.position_entry_ui import (holding_amounts, optional_number, physical_pricing,
-    manual_price_fields, purchase_rows, render_manual_price)
-from portfolio_app.portfolio.purchases import save_purchase_batch, read_opening
+    manual_price_fields, render_manual_price)
+from portfolio_app.portfolio.purchases import read_opening
 from portfolio_app.interface.shared.display_names import ambiguous_position_labels, instrument_name
 from portfolio_app.funds.etf import FundSnapshot, validate_fund_listings
 from portfolio_app.portfolio.physical_assets import is_unit_based_physical
@@ -22,18 +22,13 @@ from portfolio_app.interface.views.positions.position_list import list_context, 
 from portfolio_app.ledger.bank_accounts import bank_detail_position, bank_position_ids
 from portfolio_app.portfolio.strategic import category_labels
 from portfolio_app.portfolio.positions import HoldingsSnapshot, save_position, read_snapshot
-from portfolio_app.interface.views.positions.purchase_ui import render_bulk_purchases, render_purchase_history
+from portfolio_app.interface.views.positions.purchase_ui import render_purchase_history
 
 
 def _clear_editor() -> None:
     for key in list(st.session_state):
         if key.startswith("position_edit_"):
             del st.session_state[key]
-    for name in ('view_editor_drafts', 'view_editor_bases'):
-        drafts = st.session_state.get(name, {})
-        for key in list(drafts):
-            if key.startswith('position_edit_fields_'):
-                del drafts[key]
     st.session_state.pop('position_draft', None)
     st.session_state.pop('position_draft_origin', None)
     st.session_state.pop('strategic_last_position', None)
@@ -108,7 +103,7 @@ def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False,
     if workflow != 'Positions':
         st.button(tr('Back to positions'), icon=':material/arrow_back:', type='tertiary',
                   on_click=_open_position_task, args=('Positions',))
-    if workflow in ('Import', 'Bulk add purchases'):
+    if workflow == 'Import':
         st.subheader(workflow)
     if workflow == 'Accounts & futures':
         if has_accounts:
@@ -126,13 +121,6 @@ def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False,
     elif workflow == 'Update balances':
         from portfolio_app.interface.views.portfolio.allocation_ui import render_balances
         render_balances(path, snapshot)
-    elif workflow == 'Bulk add purchases':
-        notice = render_bulk_purchases(path, snapshot, funds, demo=demo)
-        if notice is not None:
-            _clear_editor()
-            if notice:
-                st.session_state['position_saved_notice'] = notice
-            st.rerun()
     else:
         draft_waiting = _has_position_draft() and not st.session_state.get('position_edit_dialog')
         statement_request = st.session_state.pop('positions_existing_holding_requested', False)
@@ -158,7 +146,7 @@ def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False,
             st.button(tr('Import'), on_click=_open_position_task, args=('Import',),
                       help=tr('Transaction CSV, statement PDFs or holdings snapshot.'))
             with st.popover(tr('More actions'), key='positions_actions'):
-                for task in ('Bulk add purchases', 'Update balances', 'Connect live prices', 'Accounts & futures'):
+                for task in ('Update balances', 'Connect live prices', 'Accounts & futures'):
                     if task in ('Update balances', 'Connect live prices') and snapshot.holdings.empty:
                         continue
                     st.button(task, on_click=_open_position_task, args=(task,))
@@ -181,7 +169,7 @@ def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False,
 def _remember_draft():
     if st.session_state.get('position_edit_action') in {'Edit position', 'Add position'}:
         fields = {k: v for k, v in st.session_state.items()
-                  if (k.startswith('position_edit_fields_') and not k.endswith('purchase_editor')) or k == 'position_edit_instrument'}
+                  if k.startswith('position_edit_fields_') or k == 'position_edit_instrument'}
         # On a dismiss callback Streamlit may already have detached the dialog's
         # widget state. Don't replace its last complete draft with an empty one.
         if fields:
@@ -542,7 +530,7 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         raw = read_opening(path, snapshot.revision, position_id)
         row.update({key: raw.get(key, "") for key in ("shares", "acquisition_price")})
         render_purchase_history(row)
-        if row.get('balance_replaced_at'):
+        if row.get('balance_replaced_at') and row.get('purchase_history'):
             st.caption(tr('The current quantity was replaced from a balance snapshot. Retained purchase batches are not a complete ledger.'))
     else:
         labels = {row.id: f"{instrument_name(row)} ({row.ticker or row.id.upper()})" for row in holdings.itertuples()}
@@ -621,16 +609,13 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
     if not editing:
         for field, value in st.session_state.pop('position_edit_pending_fields', {}).items():
             st.session_state[prefix + field] = value
-        pending_rows = st.session_state.pop('position_edit_pending_purchases', None)
-        if pending_rows is not None:
-            st.session_state.setdefault('view_editor_drafts', {})[prefix + 'purchase_editor'] = pending_rows
     sections = render_sections('position_entry_', 'search', 'fields', 'actions')
     with sections['search']:
         if not editing and not identity and not physical:
             search_open = st.session_state.setdefault(prefix + 'search_open', True)
             manual = st.session_state.get(prefix + 'manual_entry', False)
             if search_open and not manual:
-                render_instrument_search(prefix, holdings, path.parent / '.cache' / 'yahoo', disabled=demo, compact=True)
+                render_instrument_search(prefix, holdings, path.parent / '.cache' / 'yahoo', disabled=demo)
                 if st.button(tr('No match? Enter investment details'),
                              help=tr('Use the name on your statement. You can enter a ticker yourself or leave it blank.')):
                     st.session_state[prefix + 'manual_entry'] = True
@@ -698,7 +683,6 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             from datetime import date
             snapshot_date = st.date_input(tr('Holding as of'), value=date.today(), max_value=date.today(), key=prefix+'snapshot_date',
                 help=tr('Date of this total holding; it is not a purchase date.'))
-        from_purchases, purchases = False, []
         if not physical:
             show_price = optional_number(row.get('manual_price')) is not None or bool(manual_entry and name and not ticker)
             with st.expander(tr('Manual pricing'), expanded=show_price):
@@ -726,8 +710,6 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                 if column not in {'portfolio', 'account', 'bucket_id', 'instrument_type', 'exposure_kind'}:
                     extras[column] = st.text_input(column.replace('_', ' ').title(), help=tr('Optional saved classification or grouping label for this position.'), value=row.get(column, ''), key=prefix + 'extra_' + column)
         with amounts_slot:
-            if not editing and not purchase:
-                from_purchases, purchases = purchase_rows(prefix)
             if purchase:
                 from portfolio_app.interface.views.positions.trade_entry_ui import trade_inputs
                 trade_event, trade_error = trade_inputs(prefix, trade_journal)
@@ -739,41 +721,29 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                 if trade_error:
                     st.caption(trade_error)
             else:
-                shares, buy_in, currency, amount_errors = holding_amounts(prefix, row, editing=editing, from_purchases=from_purchases, rows=purchases)
+                shares, buy_in, currency, amount_errors = holding_amounts(prefix, row, editing=editing)
         from portfolio_app.performance.cost_basis import (FIELD, active_components, aggregate_component, decimal, encode_components,
-            fingerprint, same_summary, resolve_cost)
-        from portfolio_app.interface.views.workspace.currency_ui import cost_conversion_controls, historical_for, ui_prices, render_fx_progress
-        from portfolio_app.portfolio.purchases import purchase_components, validate_purchases
+            fingerprint, same_summary)
+        from portfolio_app.interface.views.workspace.currency_ui import cost_conversion_controls, ui_prices
         parts, conversion_error = [], None
         unchanged_cost = False
-        historical = None if purchase else historical_for(path.parent, demo=demo)
         if not amount_errors and not purchase:
             try:
-                if from_purchases:
-                    parts = purchase_components(validate_purchases(purchases), currency, {}, reporting_currency=reporting_currency())
-                    resolved = resolve_cost(parts, reporting_currency(), historical)
-                    if resolved.amount is None:
-                        st.warning(resolved.note + ' Available current values remain included.')
-                    else:
-                        st.caption(format_message('Combined buy-in: {amount:,.2f} {reporting_currency} · {value}',
-                            amount=resolved.amount, reporting_currency=reporting_currency(), value=resolved.note or 'Recorded cost'))
-                    render_fx_progress(path.parent)
-                else:
-                    cost_row = dict(shares=shares, acquisition_price=buy_in,
-                                    acquisition_currency=currency if buy_in is not None else '')
-                    unchanged_cost = editing and same_summary(fingerprint(row), fingerprint(cost_row))
-                    parts = active_components(row) if unchanged_cost else [aggregate_component(cost_row)]
-                    if len(parts) > 1:
-                        st.caption(tr('Original purchase components are preserved. Changing quantity or buy-in replaces their active cost basis. Use Bulk add purchases to add purchases.'))
-                    with amounts_slot:
-                        parts = cost_conversion_controls(parts, reporting_currency(), path.parent, ui_prices(path.parent, demo),
-                            key=prefix + reporting_currency() + str(fingerprint(cost_row)) + '_conversion_', demo=demo)
+                cost_row = dict(shares=shares, acquisition_price=buy_in,
+                                acquisition_currency=currency if buy_in is not None else '')
+                unchanged_cost = editing and same_summary(fingerprint(row), fingerprint(cost_row))
+                parts = active_components(row) if unchanged_cost else [aggregate_component(cost_row)]
+                if len(parts) > 1:
+                    st.caption(tr('Changing quantity or buy-in replaces the cost basis. Record new purchases in Transactions.'))
+                with amounts_slot:
+                    parts = cost_conversion_controls(parts, reporting_currency(), path.parent, ui_prices(path.parent, demo),
+                        key=prefix + reporting_currency() + str(fingerprint(cost_row)) + '_conversion_', demo=demo)
             except DataError as exc:
                 conversion_error = str(exc)
                 st.warning(conversion_error)
     with sections['actions']:
         save, cancel = st.columns(2)
-        submitted = save.button(tr('Save purchase') if purchase else tr('Save position'), help=tr('Save this holding and its optional purchase records together in the active workspace.'), type='primary', width='stretch')
+        submitted = save.button(tr('Save purchase') if purchase else tr('Save position'), type='primary', width='stretch')
         in_setup = st.session_state.get('onboarding_step') == 'position'
         if cancel.button(tr('Finish later') if in_setup else tr('Cancel'),
                          help=tr('Keep this draft for this session.') if in_setup else tr('Discard this draft without saving.'), width='stretch'):
@@ -813,11 +783,6 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                 asset_id = save_trade(path.parent, trade_event, fields=values,
                     expected_holdings_revision=trade_expected[0], expected_journal_revision=trade_expected[1],
                     expected_allocation_revision=trade_expected[2],
-                    validate=lambda frame: validate_fund_listings(frame, funds))
-            elif from_purchases:
-                asset_id = save_purchase_batch(path, values, purchases, currency=currency,
-                    expected_revision=st.session_state['position_edit_revision'],
-                    reporting_currency=reporting_currency(), historical=historical, components=parts,
                     validate=lambda frame: validate_fund_listings(frame, funds))
             else:
                 if editing:

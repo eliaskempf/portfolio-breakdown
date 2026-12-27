@@ -10,7 +10,8 @@ from portfolio_app.ledger.account_journal import load_journal
 from portfolio_app.ledger.security_history import selected_events
 from portfolio_app.performance.cost_basis import FIELD, active_components, component
 from portfolio_app.portfolio.positions import read_snapshot
-from portfolio_app.portfolio.purchases import read_opening, read_purchase_history, save_purchase_batch
+from portfolio_app.portfolio.purchases import read_opening, read_purchase_history
+from legacy_purchase_fixtures import seed_legacy_batch
 from test_instrument_ui import launch_editor
 from test_trade_commands import save, trade
 from test_ui import by_label
@@ -85,7 +86,7 @@ def test_legacy_batch_starts_from_exact_opening_and_keeps_dated_costs(position):
     assert active_components(opening) == [batch]
     opening['acquisition_price'] = '7.50000000000000002'
     assert active_components(opening)[0]['date'] == ''
-    save_purchase_batch(path, {}, [dict(date='2025-01-01', shares='1', price='3', fees='0')],
+    seed_legacy_batch(path, {}, [dict(date='2025-01-01', shares='1', price='3', fees='0')],
                         currency='EUR', expected_revision=snap.revision, position_id='position-0')
     row = read_snapshot(path).holdings.iloc[0]
     entry, = read_purchase_history(row.purchase_history)

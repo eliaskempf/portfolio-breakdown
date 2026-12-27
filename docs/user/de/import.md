@@ -16,6 +16,8 @@ Ordnen Sie jede Anlage einer vorhandenen oder neuen Position zu. Prüfen Sie die
 
 ### Spalten der Transaktions-CSV
 
+Wählen Sie unter **Positionen → Importieren → Transaktions-CSV** die Aktion **CSV-Vorlage herunterladen**. Füllen Sie die Vorlage in Ihrer Tabellenkalkulation aus und exportieren Sie die Tabelle als UTF-8-CSV mit Kommas als Trennzeichen. Excel-Dateien können Sie direkt nur für Bestandsübersichten hochladen.
+
 Die Spaltennamen und Werte für die Transaktionsart gelten in jeder Oberflächensprache. Die Vorlage enthält sieben Spalten.
 
 | Spalte | Bedeutung |

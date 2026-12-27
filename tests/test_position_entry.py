@@ -1,6 +1,5 @@
 """Only explicitly invented positions and purchase inputs in temporary workspaces."""
 from decimal import Decimal
-import json
 
 import pandas as pd
 import pytest
@@ -85,64 +84,48 @@ def test_unchanged_edit_retains_exact_csv_decimal_and_unlabelled_cost(tmp_path):
     assert row.acquisition_currency == ''
 
 
-def mock_rows(monkeypatch, rows):
-    def editor(data, **kwargs):
-        return pd.DataFrame(rows)
-    monkeypatch.setattr('portfolio_app.interface.views.positions.position_entry_ui.st.data_editor', editor)
-
-
-def test_purchase_mode_retains_manual_draft_and_saves_metadata_atomically(monkeypatch, tmp_path):
+def test_existing_holding_saves_direct_cost_and_metadata_without_purchases(tmp_path):
+    from portfolio_app.ledger.account_journal import load_journal
     path = tmp_path / 'holdings.csv'
     app = launch_editor(path, manual=True)
-    by_label(app.text_input, 'Instrument name').set_value('Invented purchased holding')
+    by_label(app.text_input, 'Instrument name').set_value('Invented holding')
     by_label(app.text_input, 'Account / broker').set_value('Synthetic account')
     by_label(app.number_input, 'Target allocation % (optional)').set_value(25.)
     by_label(app.text_input, 'Quantity held (total)').set_value('7').run()
     by_label(app.text_input, 'Average buy-in per unit (optional)').set_value('50').run()
-    rows = [dict(date='2026-01-01', shares='2', price='100', fees='1'),
-            dict(date='2026-02-01', shares='3', price='120', fees='2')]
-    mock_rows(monkeypatch, rows)
-    by_label(app.checkbox, 'Calculate from purchases').check().run()
-    assert by_label(app.text_input, 'Quantity held (total)').value == '5'
-    assert by_label(app.text_input, 'Quantity held (total)').disabled
-    assert by_label(app.text_input, 'Total buy-in (optional)').value == '563'
-    by_label(app.checkbox, 'Calculate from purchases').uncheck().run()
-    assert by_label(app.text_input, 'Quantity held (total)').value == '7'
-    assert by_label(app.text_input, 'Average buy-in per unit (optional)').value == '50'
-    by_label(app.checkbox, 'Calculate from purchases').check().run()
+    assert not any(item.label == 'Calculate from purchases' for item in app.checkbox)
+    assert by_label(app.text_input, 'Total buy-in (optional)').value == '350'
     by_label(app.button, 'Save position').click().run()
     assert not app.exception and not app.error
     saved = load_holdings(path).iloc[0]
-    assert saved.shares == 5 and saved.acquisition_price == pytest.approx(112.6)
+    assert saved.shares == 7 and saved.acquisition_price == 50
     assert saved.account == 'Synthetic account' and saved.target_allocation == .25
-    assert len(json.loads(saved.purchase_history)[0]['purchases']) == 2
-    assert len(load_holdings(path)) == 1
+    assert not saved.get('purchase_history')
+    assert not load_journal(tmp_path)[0].securities
 
 
-@pytest.mark.parametrize('price,shares,should_save', [('', '2', True), ('10', '-1', False)])
-def test_purchase_unknown_cost_and_invalid_quantity(monkeypatch, tmp_path, price, shares, should_save):
+@pytest.mark.parametrize('shares,should_save', [('2', True), ('-1', False)])
+def test_summary_unknown_cost_and_invalid_quantity(tmp_path, shares, should_save):
     path = tmp_path / 'holdings.csv'
     app = launch_editor(path, manual=True)
-    by_label(app.text_input, 'Instrument name').set_value('Invented purchase')
-    mock_rows(monkeypatch, [dict(date='', shares=shares, price=price, fees='')])
-    by_label(app.checkbox, 'Calculate from purchases').check().run()
+    by_label(app.text_input, 'Instrument name').set_value('Invented holding')
+    by_label(app.text_input, 'Quantity held (total)').set_value(shares).run()
     by_label(app.button, 'Save position').click().run()
     assert not app.exception
     assert path.exists() == should_save
     if should_save:
         saved = load_holdings(path).iloc[0]
         assert pd.isna(saved.acquisition_price)
-        assert json.loads(saved.purchase_history)[0]['purchases'][0]['price'] == ''
+        assert not saved.get('purchase_history')
     else:
         assert app.error
 
 
-def test_purchase_save_rejects_stale_draft(monkeypatch, tmp_path):
+def test_summary_save_rejects_stale_draft(tmp_path):
     path = tmp_path / 'holdings.csv'
     app = launch_editor(path, manual=True)
-    by_label(app.text_input, 'Instrument name').set_value('Invented stale purchase')
-    mock_rows(monkeypatch, [dict(date='', shares='2', price='10', fees='')])
-    by_label(app.checkbox, 'Calculate from purchases').check().run()
+    by_label(app.text_input, 'Instrument name').set_value('Invented stale holding')
+    by_label(app.text_input, 'Quantity held (total)').set_value('2').run()
     external = 'id,name,shares\nexternal,Invented external change,3\n'
     path.write_text(external)
     by_label(app.button, 'Save position').click().run()
@@ -150,15 +133,14 @@ def test_purchase_save_rejects_stale_draft(monkeypatch, tmp_path):
     assert any('Holdings changed' in item.value for item in app.warning)
 
 
-def test_new_position_does_not_inherit_purchase_draft(monkeypatch, tmp_path):
+def test_new_position_does_not_inherit_summary_draft(tmp_path):
     app = launch_editor(tmp_path / 'holdings.csv', manual=True)
-    mock_rows(monkeypatch, [dict(date='', shares='2', price='10', fees='')])
-    by_label(app.checkbox, 'Calculate from purchases').check().run()
+    by_label(app.text_input, 'Quantity held (total)').set_value('2').run()
+    by_label(app.text_input, 'Total buy-in (optional)').set_value('20').run()
     by_label(app.button, 'Cancel').click().run()
     position_action(app, 'Add position')
-    assert not by_label(app.checkbox, 'Calculate from purchases').value
     assert by_label(app.text_input, 'Quantity held (total)').value == ''
-    assert not app.session_state['view_editor_drafts']
+    assert by_label(app.text_input, 'Total buy-in (optional)').value == ''
 
 
 def test_new_buy_in_offers_reporting_currencies_and_saves(tmp_path):

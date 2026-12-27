@@ -204,14 +204,17 @@ def test_manual_price_fractional_crypto_fx_and_missing_quote():
 
 
 def test_balance_update_blocks_purchases_already_in_snapshot(tmp_path):
-    from portfolio_app.portfolio.purchases import save_purchase_batch
+    from portfolio_app.ledger.trade_commands import TradeReviewRequired
+    from test_trade_commands import save, state, trade
     path = tmp_path / 'holdings.csv'
     path.write_text('id,name,shares,acquisition_price,acquisition_currency\na,Invented,1,10,EUR\n')
     patch_holdings(path, {'position-0': {'shares': '2', 'holdings_confirmed_on': '2026-01-05'}}, expected_revision=revision(path), replacement=True)
-    with pytest.raises(DataError, match='already be included'):
-        save_purchase_batch(path, {}, [{'date': '2026-01-04', 'shares': '1', 'price': '10', 'fees': '0'}], currency='EUR', position_id='position-0', expected_revision=revision(path))
-    save_purchase_batch(path, {}, [{'date': '2026-01-06', 'shares': '1', 'price': '10', 'fees': '0'}], currency='EUR', position_id='position-0', expected_revision=revision(path))
-    assert read_snapshot(path).holdings.shares.iloc[0] == 3.
+    with pytest.raises(TradeReviewRequired, match='overlaps'):
+        save(tmp_path, trade(stamp='2026-01-04', quantity='1'), position_id='position-0')
+    save(tmp_path, trade(stamp='2026-01-06', quantity='1'), position_id='position-0')
+    holdings, journal = state(tmp_path)
+    assert holdings.shares.iloc[0] == 3
+    assert len(journal.securities) == 1
 
 
 def test_minimal_csv_balance_replacement_and_invalid_ancestor(tmp_path):

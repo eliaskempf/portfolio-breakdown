@@ -61,7 +61,10 @@ ETF discovery can separately use issuer-confirmed identity to install a
 
 ### Transaction CSV
 
-Choose **Positions → Import**; **Transactions** is selected by default. Upload a CSV, map its
+Choose **Positions → Import → Transaction CSV**. To prepare trades in a
+spreadsheet, choose **Download CSV template**, fill in the rows and export a
+UTF-8 CSV with commas between columns. Excel workbooks are supported only
+for holdings snapshots. Upload the transaction CSV, map its
 assets to existing holdings or new positions, then review the transactions and
 forward-reconstructed balances. New positions are created only when you apply.
 An optional price listing connects normal current and historical market data.

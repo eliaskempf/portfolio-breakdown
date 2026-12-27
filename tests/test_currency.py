@@ -14,7 +14,7 @@ from portfolio_app.portfolio.portfolio import prepare_portfolio
 from portfolio_app.portfolio.portfolio_settings import load_settings, save_settings
 from portfolio_app.portfolio.positions import read_snapshot, save_position
 from portfolio_app.market.prices import PriceService, Quote
-from portfolio_app.portfolio.purchases import save_purchase_batch
+from legacy_purchase_fixtures import seed_legacy_batch
 
 NOW = datetime(2026, 9, 7, 12, tzinfo=timezone.utc)
 
@@ -116,10 +116,10 @@ def test_freeze_historical_conversion_survives_provider_changes(historical):
 
 def test_mixed_batches_and_fees_preserve_original_costs(tmp_path, historical, prices):
     path = tmp_path / 'holdings.csv'
-    save_purchase_batch(path, dict(name='Invented', ticker='SYNTH'), [dict(shares='1',price='100',fees='2',date='2026-09-04')],
+    seed_legacy_batch(path, dict(name='Invented', ticker='SYNTH'), [dict(shares='1',price='100',fees='2',date='2026-09-04')],
         currency='USD', expected_revision=None, historical=historical)
     before = read_snapshot(path)
-    save_purchase_batch(path, {}, [dict(shares='1',price='80',fees='1',date='2026-09-04',fx_rate='1.25')],
+    seed_legacy_batch(path, {}, [dict(shares='1',price='80',fees='1',date='2026-09-04',fx_rate='1.25')],
         currency='GBP', expected_revision=before.revision, position_id=before.holdings.position_id.iloc[0], historical=historical)
     frame = read_snapshot(path).holdings
     parts = active_components(frame.iloc[0])
@@ -177,7 +177,7 @@ def test_fractional_csv_roundtrip_preserves_conversions_and_detects_edits(tmp_pa
 @pytest.mark.parametrize('shares', ['1', '449.63269999999994'])
 def test_legacy_batch_reconstructs_only_matching_summary(tmp_path, shares):
     path = tmp_path / 'holdings.csv'
-    save_purchase_batch(path, dict(name='Invented'), [dict(shares=shares, price='100', date='2026-09-04')], currency='USD', expected_revision=None)
+    seed_legacy_batch(path, dict(name='Invented'), [dict(shares=shares, price='100', date='2026-09-04')], currency='USD', expected_revision=None)
     row = read_snapshot(path).holdings.iloc[0].to_dict()
     row.pop(FIELD)
     assert active_components(row)[0]['date'] == '2026-09-04'

@@ -9,7 +9,7 @@ from portfolio_app.ledger.trade_commands import save_trade
 from portfolio_app.performance.cost_basis import active_components, component, resolve_cost
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.portfolio.positions import read_snapshot
-from portfolio_app.portfolio.purchases import save_purchase_batch
+from legacy_purchase_fixtures import seed_legacy_batch
 from test_legacy_purchase_recovery import ADD_DATE, BUY_DATE, SyntheticFX, content, opening, purchase, v1_batch
 
 
@@ -24,7 +24,7 @@ def test_first_partial_sale_after_reconciliation_preserves_original_cost_evidenc
     path.write_text(content([batch]))
     if add_first:
         snapshot = read_snapshot(path)
-        save_purchase_batch(path, {}, [purchase('1', '12', ADD_DATE)], currency='USD', position_id='test',
+        seed_legacy_batch(path, {}, [purchase('1', '12', ADD_DATE)], currency='USD', position_id='test',
                             expected_revision=snapshot.revision, historical=SyntheticFX())
     csv_before = path.read_bytes()
     snapshot = read_snapshot(path)

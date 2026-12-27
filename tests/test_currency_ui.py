@@ -154,22 +154,21 @@ def test_linked_total_cost_conversion_and_metadata_edit_preserve_evidence(tmp_pa
 
 
 @pytest.mark.parametrize('rate,expected', [('0.75', 225), ('', None)])
-def test_optional_purchase_rows_use_reporting_currency_and_keep_originals(monkeypatch, tmp_path, rate, expected):
-    from test_position_entry import mock_rows
-    directory = create_demo_data(tmp_path / 'demo')
-    save_settings(directory, 'GBP', None)
-    app = launch(directory, 'Positions')
-    position_action(app, 'Add position')
-    by_label(app.button, 'No match? Enter investment details').click().run()
-    by_label(app.text_input, 'Instrument name').set_value('Invented converted purchases')
-    by_label(app.selectbox, 'Buy-in currency').set_value('USD').run()
-    mock_rows(monkeypatch, [dict(date='', shares='2.5', price='100', fees='0', fx_rate=rate),
-                            dict(date='', shares='0.5', price='100', fees='0', fx_rate=rate)])
-    by_label(app.checkbox, 'Calculate from purchases').check().run()
-    assert by_label(app.text_input, 'Total buy-in (optional)').value == '300'
+def test_legacy_purchase_costs_keep_original_currency_and_rates_on_edit(tmp_path, rate, expected):
+    from legacy_purchase_fixtures import seed_legacy_batch
+    path = tmp_path / 'holdings.csv'
+    save_settings(tmp_path, 'GBP', None)
+    rows = [dict(date='', shares='2.5', price='100', fees='0', fx_rate=rate),
+            dict(date='', shares='0.5', price='100', fees='0', fx_rate=rate)]
+    seed_legacy_batch(path, dict(name='Invented converted purchases'), rows,
+                      currency='USD', reporting_currency='GBP', expected_revision=None)
+    app = launch(tmp_path, 'Positions')
+    position_action(app, 'Edit position')
+    by_label(app.text_input, 'Instrument name').set_value('Renamed converted purchases').run()
     by_label(app.button, 'Save position').click().run()
-    assert not app.exception and not app.error, [item.value for item in app.error]
-    row = read_snapshot(directory / 'holdings.csv').holdings.iloc[-1]
+    assert not app.exception and not app.error
+    row = read_snapshot(path).holdings.iloc[0]
+    assert row['name'] == 'Renamed converted purchases'
     parts = active_components(row)
     assert len(parts) == 2
     assert all(part['currency'] == 'USD' for part in parts)
