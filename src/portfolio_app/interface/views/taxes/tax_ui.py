@@ -1,5 +1,5 @@
 """On-demand Vorabpauschale estimates; ordinary status stays beside results."""
-from portfolio_app.interface.shared.language import column_labels, localized_dialog, format_message, display_date, option_labels, preferences, tr
+from portfolio_app.interface.shared.language import format_message, display_date, preferences, tr
 from copy import deepcopy
 from datetime import date
 from decimal import Decimal
@@ -16,10 +16,9 @@ from portfolio_app.taxes import firds
 from portfolio_app.taxes.tax_evidence import (FILE, load_inputs, save_inputs, evidence_key, read_market,
     request_market, cache_path)
 from portfolio_app.taxes.tax_service import candidates, result_for, combined, observation_market, index_observations, distribution_evidence, issuer_profiles
-from portfolio_app.taxes.vorabpauschale import RULES, EXEMPTIONS, CHURCH_RATES, GUIDANCE, LAW, number, estimate_tax, cents
+from portfolio_app.taxes.vorabpauschale import RULES, CHURCH_RATES, GUIDANCE, LAW, number, estimate_tax, cents
 
-EXEMPTION_LABELS = ['None / not applied', 'Mixed fund · 15%', 'Equity fund · 30%',
-                    'Property fund · 60%', 'Foreign property fund · 80%']
+from portfolio_app.interface.views.taxes.tax_editor import close_edit, edit_inputs, legacy_zero
 
 
 def money(value):
@@ -74,7 +73,7 @@ def _poll(directory, signature, jobs):
     status()
 
 
-def _references(directory, year, isins, *, demo, retry):
+def _references(directory, year, isins, *, demo, retry, cached_only=False):
     """Reuse the parsed index for all selected accounts. Refresh outside the render thread."""
     if not isins or demo:
         return {}, set()
@@ -85,6 +84,8 @@ def _references(directory, year, isins, *, demo, retry):
         stamp = file_stamp(path)
         cached = cached_input(f'tax_firds_{period}', stamp,
                               lambda: firds.read_snapshot(directory, period), immutable=True)
+        if cached_only:
+            return cached
         # A read-only cache must not trigger endless downloads on rerun.
         from portfolio_app.market.market_data import coordinator
         key = firds.job_key(period)
@@ -114,242 +115,13 @@ def _references(directory, year, isins, *, demo, retry):
     return result, jobs
 
 
-def _policy_label(market):
-    policy = market.get('distribution_policy')
-    if not policy:
-        return ''
-    label = tr(policy)
-    if market.get('policy_assumed'):
-        label += format_message(' · {year} policy assumed', year=market['distribution_verified_on'][:4])
-    return label
-
-
-def _payout_method(manual, market, prefix):
-    default = manual.get('distribution_mode', 'Automatic')
-    labels = {'Automatic': tr('Automatic'), 'Accumulating / no distributions': tr('Accumulating / no distributions'),
-              'Distributing': tr('Distributing'), 'Manual total': tr('Manual total')}
-    if description := _policy_label(market):
-        labels['Automatic'] += ' · ' + description
-    # Keep previously saved choices editable. Only offer the explicit market
-    # assumption when a downloaded total exists, including an observed zero.
-    if market.get('distributions') is not None:
-        observed = number(market['distributions'])
-        labels['Market history'] = (tr('Market history') + ' · ' + money(observed)
-                                    if observed else tr('Market history · assume zero payouts'))
-    elif default == 'Market history':
-        labels['Market history'] = tr('Market history')
-    if default == 'Unknown':
-        labels['Unknown'] = tr('Unknown')
-    return st.radio(tr('Payouts (Ausschüttungen)'), list(labels), format_func=labels.get,
-                    index=list(labels).index(default), key=prefix+'mode', horizontal=True,
-                    help=tr('Whole-year gross distributions per share, including payments before acquisition. An empty download does not prove zero.'))
-
-
-def _legacy_zero(manual):
-    # Older editors saved zero even when the control was never touched.
-    return ('exemption' in manual and not Decimal(manual['exemption'])
-            and not manual.get('exemption_confirmed'))
-
-
-def _exemption_label(manual, market, year):
-    if _legacy_zero(manual):
-        return tr('Saved 0% · review')
-    if 'exemption' in manual:
-        return tr('Manual override')
-    if 'exemption' in market:
-        if market['exemption_checked'][:4] != str(year):
-            return format_message('Assumed from {year} profile', year=market['exemption_checked'][:4])
-        return tr('Automatic')
-    return tr('0% assumed')
-
-
-def _exemption_choice(manual, market, prefix, year):
-    automatic = (format_message('Automatic · {rate:.0%}', rate=market['exemption'])
-                 if 'exemption' in market else tr('Automatic · 0% assumed'))
-    if 'exemption' in market and market['exemption_checked'][:4] != str(year):
-        automatic += ' · ' + _exemption_label({}, market, year)
-    labels = {'Automatic': automatic}
-    labels.update({value: tr(label) for value, label in zip(EXEMPTIONS, EXEMPTION_LABELS)})
-    default = Decimal(manual['exemption']) if 'exemption' in manual else 'Automatic'
-    if _legacy_zero(manual):
-        default = 'Saved'
-        labels[default] = tr('Saved 0% · review')
-    return st.radio(tr('Teilfreistellung'), list(labels), index=list(labels).index(default),
-                    format_func=labels.get, key=prefix+'exemption', horizontal=True,
-                    help=tr('Use the German tax classification for this share class and year. Automatic uses the latest recorded classification if available.'))
-
-
-def _review(directory, raw, revision, item, year, manual, market, inputs, lots, fingerprint):
-    key = evidence_key(year, item.instrument)
-    token = sha256((key+item.key+str(revision)).encode()).hexdigest()[:16]
-    generation = st.session_state.get('tax_edit_generation', 0)
-    prefix = f'tax_review_{token}_{generation}_'
-    st.caption(tr('Fund inputs apply across all accounts. Prices and payouts are in EUR per share.'))
-    mode = _payout_method(manual, market, prefix)
-    with st.form(prefix+'form', border=False):
-        is_fund = True if item.is_fund else st.checkbox(tr('Investment fund'), value=manual.get('is_fund', False), key=prefix+'fund')
-        total, expected = '', '0'
-        with st.container():
-            forecast = year == date.today().year
-            accumulating = mode == 'Accumulating / no distributions' or (
-                mode == 'Automatic' and market.get('distribution_policy') == 'Accumulating')
-            if mode in ('Manual total', 'Distributing'):
-                label = 'Gross payouts so far per share (€)' if forecast else 'Gross payouts per share (€)'
-                observed = market.get('distributions') if market.get('distribution_count') else None
-                placeholder = str(observed) if mode == 'Distributing' and observed is not None else ''
-                total = st.text_input(tr(label), value=manual.get('distributions') or '', key=prefix+'distribution',
-                                      placeholder=placeholder, help=tr('Distributing uses available market payouts when left blank. Manual total requires an amount.'))
-            can_add = mode in ('Manual total', 'Distributing') or (mode == 'Market history' and market.get('distributions') is not None)
-            can_add |= mode == 'Automatic' and not accumulating and bool(market.get('distribution_count'))
-            if forecast and (can_add or number(manual.get('expected_distributions') or '0')):
-                expected = st.text_input(tr('Additional expected payouts'), value=manual.get('expected_distributions') or '0', key=prefix+'expected')
-        exemption = _exemption_choice(manual, market, prefix, year)
-        missing_prices = inputs.start_price is None or inputs.end_price is None
-        with st.expander(tr('Price overrides'), expanded=missing_prices):
-            a, b = st.columns(2)
-            start = a.text_input(tr('Year-start price override'), value=manual.get('start_price') or '',
-                                 placeholder=str(market.get('start_price') or tr('Missing')), key=prefix+'start')
-            end = b.text_input(tr('Year-end price override'), value=manual.get('end_price') or '',
-                               placeholder=str((item.current_price if forecast else None) or market.get('end_price') or tr('Missing')), key=prefix+'end')
-            basis_options = ['Market-price estimate', 'Redemption prices', 'Statutory market-price fallback']
-            basis = st.radio(tr('Price basis'), basis_options, format_func=option_labels(), horizontal=True,
-                             index=basis_options.index(manual.get('price_basis', basis_options[0])), key=prefix+'basis')
-        source = st.text_input(tr('Evidence / assumption'), value=manual.get('source', ''), key=prefix+'source',
-            help=tr('Identify the fund document or state the assumption. Manual entries are not independently verified.'))
-        split_review = st.checkbox(tr('Split quantities and per-share units reviewed'), value=manual.get('split_units_reviewed', False), key=prefix+'split') if item.holding.splits or market.get('splits') else False
-        ownership_key = evidence_key(year, item.key)
-        override = raw.get('ownership', {}).get(ownership_key)
-        review_lots = (override.get('fingerprint') != fingerprint if override else
-                       bool(item.holding.issues) or any(l.quantity and not l.acquired for l in lots))
-        with st.expander(format_message('Acquisition lots · {account}', account=item.account), expanded=review_lots):
-            use_lots = st.checkbox(tr('Use reviewed remaining lots'), value=bool(override), key=prefix+'use_lots',
-                                  help=tr('A calculator-only assumption. Portfolio transactions and balances remain unchanged. Re-review after history changes.'))
-            rows = override['lots'] if override else [{'quantity': str(l.quantity), 'acquired': l.acquired or ''} for l in lots]
-            table = pd.DataFrame([{'Shares': row['quantity'], 'Acquired': row.get('acquired') or ''} for row in rows], columns=['Shares', 'Acquired'])
-            edited = st.data_editor(table, num_rows='dynamic', hide_index=True, key=prefix+'lots',
-                                   column_config={**column_labels('Shares'), 'Acquired': st.column_config.TextColumn(tr('Acquired'), help=tr('YYYY-MM-DD; any known date before the calculation year suffices for older shares.'))})
-        with st.container(horizontal=True):
-            save = st.form_submit_button(tr('Save tax inputs'), type='primary')
-            cancel = st.form_submit_button(tr('Cancel'))
-        if cancel:
-            _close_edit()
-            st.rerun()
-        if save:
-            try:
-                update = deepcopy(raw)
-                value = dict(is_fund=is_fund, start_price=start.strip(), end_price=end.strip(), price_basis=basis,
-                             distribution_mode=mode, distributions=total.strip(), expected_distributions=expected.strip() or '0',
-                             source=source.strip(), split_units_reviewed=split_review)
-                if exemption == 'Saved':
-                    value['exemption'] = manual['exemption']
-                elif exemption != 'Automatic':
-                    value['exemption'] = str(exemption)
-                    if exemption == 0:
-                        value['exemption_confirmed'] = True
-                if mode == 'Manual total' and not value['distributions']:
-                    raise DataError('Enter gross payouts per share')
-                if accumulating and number(value['expected_distributions']):
-                    raise DataError('Set expected payouts to zero or choose a different payout method.')
-                if any(value[f] for f in ('start_price', 'end_price', 'distributions')) and not value['source']:
-                    raise DataError('Add the evidence source or an explicit assumption.')
-                update['funds'][key] = value
-                update.setdefault('ownership', {})
-                if use_lots:
-                    from portfolio_app.taxes.vorabpauschale import TaxLot
-                    reviewed = []
-                    for row in edited.to_dict('records'):
-                        qty = number(row['Shares'], 'Shares')
-                        acquired = str(row['Acquired']).strip()
-                        lot = TaxLot(qty, acquired)
-                        if not acquired or acquired > min(f'{year}-12-31', date.today().isoformat()):
-                            raise DataError('Supply an acquisition date on or before the calculation boundary.')
-                        reviewed.append({'quantity': str(lot.quantity), 'acquired': acquired})
-                    update['ownership'][ownership_key] = {'lots': reviewed, 'fingerprint': fingerprint}
-                else:
-                    update['ownership'].pop(ownership_key, None)
-                save_inputs(directory, update, revision)
-                _close_edit()
-                st.rerun()
-            except (DataError, ValueError) as exc:
-                st.error(tr(str(exc)))
-
-
 def _automatic_accumulation(manual, market):
     return manual.get('distribution_mode', 'Automatic') == 'Automatic' and market.get('distribution_policy') == 'Accumulating'
 
 
-def _fund_input_rows(item, manual, market, inputs, forecast):
-    manual_evidence = ' · '.join(filter(None, [tr('Manual override'), manual.get('source')]))
-    def price_evidence(field, day, value):
-        if manual.get(field) not in ('', None):
-            return manual_evidence
-        return day if value is not None else ''
-
-    end_day = item.quote_date if forecast and item.current_price is not None else market.get('end_date', '')
-    mode = manual.get('distribution_mode', 'Automatic')
-    if inputs.distributions is None:
-        payout_evidence = ''
-    elif mode == 'Manual total' or (mode == 'Distributing' and manual.get('distributions')):
-        payout_evidence = manual_evidence
-    elif mode == 'Accumulating / no distributions':
-        payout_evidence = ' · '.join(filter(None, [tr('Assumed no distributions'), manual.get('source')]))
-    elif _automatic_accumulation(manual, market):
-        payout_evidence = _policy_label(market)
-    else:
-        payout_evidence = tr('Market history') if mode == 'Automatic' else tr('Market history (selected)')
-    if forecast and inputs.distributions is not None and number(manual.get('expected_distributions') or '0'):
-        payout_evidence += tr(' + expected payouts')
-    return [
-        (tr('Year-start price'), money(inputs.start_price), price_evidence('start_price', market.get('start_date', ''), inputs.start_price)),
-        (tr('Year-end price'), money(inputs.end_price), price_evidence('end_price', end_day, inputs.end_price)),
-        (tr('Payouts per share'), money(inputs.distributions), payout_evidence),
-        (tr('Teilfreistellung'), format_message('{exemption:.0%}', exemption=inputs.exemption), _exemption_label(manual, market, inputs.year)),
-        (tr('Price basis'), tr(inputs.basis), ''),
-    ]
-
-
-def _close_edit():
-    st.session_state.pop('tax_edit_target', None)
-    # A submitted native form can retain client values after the dialog unmounts.
-    st.session_state['tax_edit_generation'] = st.session_state.get('tax_edit_generation', 0) + 1
-
-
-@localized_dialog('Fund tax inputs', width='large', on_dismiss=_close_edit)
-def _edit_inputs(directory, raw, revision, entry, year, forecast, fingerprint, label):
-    item, manual, market, inputs, result, lots = entry
-    st.markdown(f'**{label}** · {item.account} · {year}')
-    with st.container():
-        if result.issues:
-            st.caption(' · '.join(tr(issue) for issue in result.issues))
-        if 'exemption' not in manual and 'exemption' not in market:
-            st.caption(tr('Check Teilfreistellung · 0% assumed until you choose a rate'))
-    _review(directory, raw, revision, item, year, manual, market, inputs, lots, fingerprint)
-    with st.expander(tr('Inputs used in this estimate')):
-        st.dataframe(pd.DataFrame(_fund_input_rows(item, manual, market, inputs, forecast),
-            columns=['Input', 'Value', 'Evidence']), column_config=column_labels('Input', 'Value', 'Evidence'), hide_index=True, width='stretch')
-        if market.get('exemption_source'):
-            st.markdown(format_message('[Share class and Teilfreistellung]({source}) · checked {day}',
-                source=market['exemption_source'], day=display_date(date.fromisoformat(market['exemption_checked']))))
-        sources = market.get('conflicting_sources', ())
-        if market.get('distribution_source') and market['distribution_source'] != market.get('exemption_source'):
-            sources = [(market['distribution_policy'], market['distribution_verified_on'], market['distribution_source'])]
-        for policy, checked, source in sources:
-            label = tr(policy)
-            if source.startswith('https://firds.esma.europa.eu/'):
-                label += ' · ESMA FIRDS'
-            if source.startswith('https://'):
-                st.markdown(f'[{label}]({source}) · {display_date(date.fromisoformat(checked))}')
-            else:
-                st.text(f'{label} · {source} · {checked}')
-        if market.get('source'):
-            st.caption(market['source'])
-        if market.get('error'):
-            st.caption(tr(market['error']))
-
-
 def _rate_summary(manual, market, inputs):
     """Visible rate and locale-independent qualification for the existing CSV status."""
-    if _legacy_zero(manual):
+    if legacy_zero(manual):
         return tr('Teilfreistellung · saved 0% · review'), 'Teilfreistellung 0% saved · review'
     if 'exemption' in manual:
         return format_message('Teilfreistellung {rate:.0%}', rate=inputs.exemption), ''
@@ -380,6 +152,8 @@ def _fund_rows(prepared, labels, forecast, church):
         if mode == 'Automatic':
             if market.get('policy_assumed'):
                 policy = 'Policy assumed from another year'
+            elif manual.get('payout_override') not in (None, ''):
+                policy = 'Manual total'
             elif market.get('distribution_policy') in ('Distributing', 'Mixed') and not result.issues:
                 policy = market['distribution_policy']
         elif mode == 'Market history' and not market.get('distribution_count') and inputs.distributions is not None:
@@ -503,7 +277,7 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
             st.caption(format_message('Outside this selection · {summary}', summary=summary), help=', '.join(unavailable))
         if not items:
             if st.session_state.get('tax_edit_target'):
-                _close_edit()
+                close_edit()
             st.caption(tr('No funds selected · adjust Filter'))
             return
         from portfolio_app.analytics.fundamentals import load_fee_overrides
@@ -513,6 +287,12 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
         policies = cached_input('tax_policies', file_stamp(directory/'fund-fees.json'), lambda: load_fee_overrides(directory/'fund-fees.json'))
         profiles = issuer_profiles(funds)
         references, jobs = _references(directory, year, automatic_isins, demo=demo, retry=retry)
+        # Resetting a manual policy in the dialog should preview the cached
+        # classification even when this holding is the only one selected.
+        target = st.session_state.get('tax_edit_target')
+        if target and (edited := options.get(target[1])) and edited.isin and edited.isin not in references:
+            cached, _ = _references(directory, year, {edited.isin}, demo=demo, retry=False, cached_only=True)
+            references.update(cached)
         prepared, requested = [], set()
         for item in items:
             manual = manual_by_id[item.instrument]
@@ -544,7 +324,7 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
         b.metric(tr('Vorabpauschale'), money(gross) if count else '—', help=tr('Fund amount before Teilfreistellung.'))
         c.metric(tr('Taxable amount'), money(tax.taxable) if count else '—', help=tr('After each fund’s selected Teilfreistellung, before allowance.'))
         with c.container():
-            if any(result.gross and (_legacy_zero(manual) or ('exemption' not in manual and 'exemption' not in market))
+            if any(result.gross and (legacy_zero(manual) or ('exemption' not in manual and 'exemption' not in market))
                    for _, manual, market, _, result, _ in prepared):
                 st.caption(tr('0% Teilfreistellung applied · check marked funds'))
         bases = {inputs.basis for _, _, _, inputs, _, _ in prepared}
@@ -587,9 +367,9 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
         if target:
             entry = next((entry for entry in prepared if entry[0].key == target[1]), None)
             if target[0] == context and entry is not None:
-                _edit_inputs(directory, raw, revision, entry, year, forecast, fingerprint, labels[entry[0].key])
+                edit_inputs(directory, raw, revision, entry, year, forecast, fingerprint, labels[entry[0].key], church)
                 return
-            _close_edit()
+            close_edit()
         if jobs:
             _poll(directory, selection, jobs)
     except (DataError, ValueError) as exc:

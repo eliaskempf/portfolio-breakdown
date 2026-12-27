@@ -143,3 +143,15 @@ def test_unexpected_forecast_payout_on_accumulating_class_needs_review():
     assert inputs.issues == ('Set expected payouts to zero or choose a different payout method.',)
     override = {'expected_distributions': '1', 'distribution_mode': 'Manual total', 'distributions': '2'}
     assert prepare_inputs(2026, override, evidence, forecast=True).distributions == 3
+
+
+def test_amount_override_is_independent_of_detection_and_conflicts_require_review():
+    observed = dict(distribution_policy='Distributing', distribution_count=1, distributions='0.5')
+    # Previous versions sometimes retained a stale manual amount in automatic mode.
+    old = dict(distribution_mode='Automatic', distributions='42')
+    assert prepare_inputs(2025, old, observed).distributions == D('.5')
+    manual = dict(distribution_mode='Automatic', payout_override='1.25')
+    assert prepare_inputs(2025, manual, observed).distributions == D('1.25')
+    assert prepare_inputs(2025, dict(manual, payout_override='0'), observed).distributions == 0
+    assert prepare_inputs(2025, manual, dict(distribution_policy='Accumulating')).issues
+    assert prepare_inputs(2025, manual, dict(distribution_policy='Conflict')).distributions is None

@@ -150,10 +150,12 @@ def test_fund_details_show_the_evidence_used_for_each_input(tmp_path, monkeypatc
     app.run()
     assert not app.exception
     review_inputs(app)
-    detail = next(item.value for item in app.dataframe if 'Evidence' in item.value).set_index('Input')
-    assert detail.loc['Year-start price'].tolist() == ['€101.00', 'Manual override · Invented annual report']
-    assert detail.loc['Year-end price'].tolist() == ['€75.00', '2025-12-29']
-    assert detail.loc['Payouts per share'].tolist() == ['€1.20', 'Manual override · Invented annual report']
+    assert by_label(app.text_input, 'Year-start price').value == '101'
+    assert by_label(app.text_input, 'Year-end price').value == '75'
+    assert by_label(app.text_input, 'Gross payouts per share (€)').value == '1.20'
+    assert any('2025-12-29' in caption.value for caption in app.caption)
+    assert any('Saved note · Invented annual report' in caption.value for caption in app.caption)
+    assert not any(field.label == 'Evidence / assumption' for field in app.text_input)
     summary = list_frame(app, 'Fund tax estimates')
     assert set(summary.loc[summary.Fund.eq('Invented Alpha'), 'Status']) == {'Calculated'}
     assert not any('Accumulating · payouts €0' in caption.value for caption in app.caption)
@@ -166,8 +168,7 @@ def test_save_review_and_forecast(tmp_path):
     assert by_label(app.metric, 'Vorabpauschale').value == '€560.00'
     by_label(app.radio, 'Church tax').set_value(D('.09')).run()
     review_inputs(app)
-    by_label(app.text_input, 'Year-start price override').set_value('120')
-    by_label(app.text_input, 'Evidence / assumption').set_value('Invented edited assumption')
+    by_label(app.text_input, 'Year-start price').set_value('120')
     by_label(app.button, 'Save tax inputs').click().run()
     assert not app.exception and not app.error
     raw, _ = load_inputs(tmp_path)
@@ -183,32 +184,30 @@ def test_editing_filtered_fund_discloses_shared_and_account_inputs(tmp_path):
     review_inputs(app)
     assert any('**Invented Alpha** · Invented broker A · 2025' == item.value for item in app.markdown)
     assert any('Fund inputs apply across all accounts' in item.value for item in app.caption)
-    assert by_label(app.expander, 'Acquisition lots · Invented broker A')
-    by_label(app.text_input, 'Year-start price override').set_value('102')
-    by_label(app.checkbox, 'Use reviewed remaining lots').check()
+    assert not any('acquisition history' in field.label for field in app.checkbox)
+    by_label(app.text_input, 'Year-start price').set_value('102')
     by_label(app.button, 'Save tax inputs').click().run()
     assert not app.exception and not app.error
 
     by_label(app.multiselect, 'Broker / account').set_value(['Invented broker B']).run()
     review_inputs(app, 'Invented broker B')
-    assert by_label(app.text_input, 'Year-start price override').value == '102'
-    assert by_label(app.expander, 'Acquisition lots · Invented broker B')
-    assert not by_label(app.checkbox, 'Use reviewed remaining lots').value
+    assert by_label(app.text_input, 'Year-start price').value == '102'
+    assert not any('acquisition history' in field.label for field in app.checkbox)
     by_label(app.button, 'Cancel').click().run()
     raw, _ = load_inputs(tmp_path)
     assert raw['funds']['2026:SYNTHETIC001']['start_price'] == '100'
-    assert len(raw['ownership']) == 1
+    assert not raw.get('ownership')
 
 
 def test_cancel_fund_input_changes_preserves_saved_values(tmp_path):
     app = launch(tmp_path)
     before = load_inputs(tmp_path)
     review_inputs(app)
-    by_label(app.text_input, 'Year-start price override').set_value('987')
+    by_label(app.text_input, 'Year-start price').set_value('987')
     by_label(app.button, 'Cancel').click().run()
     assert not app.exception and load_inputs(tmp_path) == before
     review_inputs(app)
-    assert by_label(app.text_input, 'Year-start price override').value != '987'
+    assert by_label(app.text_input, 'Year-start price').value != '987'
 
 
 def test_inactive_tax_view_does_not_fetch_or_calculate(tmp_path):
@@ -357,7 +356,7 @@ def test_unknown_policy_recovery_and_exemption_reset(tmp_path, monkeypatch):
     assert set(list_frame(app, 'Fund tax estimates').Status) == {'Check whether the fund accumulates or distributes'}
     review_inputs(app)
     assert not any('payouts' in field.label for field in app.text_input)
-    by_label(app.radio, 'Payouts (Ausschüttungen)').set_value('Accumulating / no distributions').run()
+    by_label(app.selectbox, 'Distribution policy').set_value('Accumulating / no distributions').run()
     by_label(app.button, 'Save tax inputs').click().run()
     assert not app.exception and not app.error
     assert 'exemption' not in load_inputs(tmp_path)[0]['funds']['2025:SYNTHETIC001']
@@ -369,12 +368,12 @@ def test_unknown_policy_recovery_and_exemption_reset(tmp_path, monkeypatch):
     app.run()
     assert by_label(app.metric, 'Taxable amount').value == '€185.96'
     review_inputs(app)
-    by_label(app.radio, 'Teilfreistellung').set_value(D(0))
+    by_label(app.selectbox, 'Teilfreistellung').set_value(D(0))
     by_label(app.button, 'Save tax inputs').click().run()
     assert not app.exception and by_label(app.metric, 'Taxable amount').value == '€265.65'
     assert load_inputs(tmp_path)[0]['funds']['2025:SYNTHETIC001']['exemption'] == '0'
     review_inputs(app)
-    by_label(app.radio, 'Teilfreistellung').set_value('Automatic')
+    by_label(app.button, 'Reset rate').click().run()
     by_label(app.button, 'Save tax inputs').click().run()
     assert by_label(app.metric, 'Taxable amount').value == '€185.96'
     assert not any('0% Teilfreistellung applied' in c.value for c in app.caption)
@@ -393,11 +392,11 @@ def test_legacy_zero_is_preserved_and_flagged_until_reviewed(tmp_path, monkeypat
     by_label(app.selectbox, 'Calculation year').set_value(2025).run()
     assert any('0% Teilfreistellung applied' in c.value for c in app.caption)
     review_inputs(app)
-    assert by_label(app.radio, 'Teilfreistellung').value == 'Saved'
+    assert by_label(app.selectbox, 'Teilfreistellung').value == 'Saved'
     by_label(app.button, 'Save tax inputs').click().run()
     assert any('0% Teilfreistellung applied' in c.value for c in app.caption)
     review_inputs(app)
-    by_label(app.radio, 'Teilfreistellung').set_value(D(0))
+    by_label(app.selectbox, 'Teilfreistellung').set_value(D(0))
     by_label(app.button, 'Save tax inputs').click().run()
     assert not any('0% Teilfreistellung applied' in c.value for c in app.caption)
     assert load_inputs(tmp_path)[0]['funds']['2025:SYNTHETIC001']['exemption_confirmed']
@@ -428,3 +427,70 @@ def test_reference_fallback_only_for_unknown_and_no_repeated_work_on_failed_writ
         result, jobs = tax_ui._references(tmp_path, year, isins, demo=False, retry=retry)
         assert result == {'invented-1': history, 'invented-2': history, 'invented-3': current}
         assert requests.count(latest) == count
+
+
+def test_detected_values_stay_automatic_when_only_the_payout_changes(tmp_path, monkeypatch):
+    from portfolio_app.taxes.tax_evidence import save_inputs
+
+    app = launch(tmp_path)
+    raw, revision = load_inputs(tmp_path)
+    key = '2025:SYNTHETIC001'
+    raw['funds'][key] = {}
+    save_inputs(tmp_path, raw, revision)
+    market = dict(start_price='100', end_price='115', distributions='0.5', distribution_count=1)
+    monkeypatch.setattr('portfolio_app.interface.views.taxes.tax_ui.read_market', lambda *_: market)
+    monkeypatch.setattr('portfolio_app.interface.views.taxes.tax_ui.issuer_profiles', lambda _: {
+        'SYNTHETIC001': dict(source='https://example.invalid/invented', as_of='2025-01-02',
+                             policy='Distributing', german_tax_category='Aktienfonds')})
+    by_label(app.selectbox, 'Calculation year').set_value(2025).run()
+    review_inputs(app)
+    assert by_label(app.selectbox, 'Distribution policy').value == 'Distributing'
+    assert by_label(app.selectbox, 'Teilfreistellung').value == D('.30')
+    assert by_label(app.text_input, 'Year-end price').value == '115'
+    assert by_label(app.text_input, 'Gross payouts per share (€)').value == '0.5'
+    by_label(app.text_input, 'Gross payouts per share (€)').set_value('1,25').run()
+    by_label(app.selectbox, 'Distribution policy').set_value('Accumulating / no distributions').run()
+    by_label(app.button, 'Reset policy').click().run()
+    assert by_label(app.text_input, 'Gross payouts per share (€)').value == '1,25'
+    assert any(m.label == 'Vorabpauschale' and m.value == '€52.10' for m in app.metric)
+    assert load_inputs(tmp_path)[0] == raw
+    by_label(app.button, 'Save tax inputs').click().run()
+    saved = load_inputs(tmp_path)[0]['funds'][key]
+    assert saved['distribution_mode'] == 'Automatic' and saved['payout_override'] == '1.25'
+    assert 'exemption' not in saved and not saved['start_price'] and not saved['end_price']
+    assert not saved.get('source')
+    review_inputs(app)
+    by_label(app.button, 'Reset payouts').click().run()
+    assert by_label(app.text_input, 'Gross payouts per share (€)').value == '0.5'
+    by_label(app.text_input, 'Year-start price').set_value('abc').run()
+    assert by_label(app.button, 'Save tax inputs').disabled and app.error
+    by_label(app.button, 'Reset start price').click().run()
+    assert by_label(app.text_input, 'Year-start price').value == '100'
+    by_label(app.button, 'Save tax inputs').click().run()
+    assert 'payout_override' not in load_inputs(tmp_path)[0]['funds'][key]
+
+
+def test_stale_account_lots_require_confirmation_and_stay_scoped(tmp_path):
+    from portfolio_app.taxes.tax_evidence import save_inputs
+    app = launch(tmp_path)
+    by_label(app.selectbox, 'Calculation year').set_value(2025).run()
+    table = list_data(app, 'Fund tax estimates')
+    row = next(r for r in table['rows'] if r['Fund'] == 'Invented Alpha' and r['Account'] == 'Invented broker A')
+    key = '2025:' + row['id']
+    raw, revision = load_inputs(tmp_path)
+    original = dict(fingerprint='b'*64, lots=[dict(quantity='12', acquired='2025-07-01')])
+    raw['ownership'] = {key: original}
+    save_inputs(tmp_path, raw, revision)
+    app.run()
+    review_inputs(app)
+    assert by_label(app.checkbox, 'Complete acquisition history · Invented broker A').value
+    by_label(app.button, 'Save tax inputs').click().run()
+    assert load_inputs(tmp_path)[0]['ownership'][key] == original
+    review_inputs(app)
+    by_label(app.checkbox, 'Confirm lots after history changes').check().run()
+    assert any(m.value == '€10.63' for m in app.metric)
+    by_label(app.button, 'Save tax inputs').click().run()
+    saved = load_inputs(tmp_path)[0]['ownership']
+    assert list(saved) == [key] and saved[key]['fingerprint'] != original['fingerprint']
+    review_inputs(app, 'Invented broker B')
+    assert not any('acquisition history' in field.label for field in app.checkbox)

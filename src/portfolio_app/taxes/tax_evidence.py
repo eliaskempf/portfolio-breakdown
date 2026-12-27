@@ -38,7 +38,7 @@ def validate_inputs(raw):
     for value in raw['funds'].values():
         if not isinstance(value, dict):
             raise ValueError('Invalid fund evidence')
-        for field in ('start_price', 'end_price', 'distributions', 'expected_distributions', 'exemption'):
+        for field in ('start_price', 'end_price', 'distributions', 'payout_override', 'expected_distributions', 'exemption'):
             if value.get(field) not in (None, ''):
                 number(value[field], field)
         if not isinstance(value.get('exemption_confirmed', False), bool):
@@ -210,7 +210,15 @@ def prepare_inputs(year, manual, market, *, forecast=False, current_price=None):
     distributions = None
     issues = ()
     policy = market.get('distribution_policy') if mode == 'Automatic' else mode
-    if mode == 'Distributing' and manual.get('distributions') not in ('', None):
+    # Older editors could leave an unused 'distributions' value in Automatic.
+    # Only a deliberate, independent amount override can replace observations.
+    if mode == 'Automatic' and manual.get('payout_override') not in ('', None):
+        amount = number(manual['payout_override'])
+        if policy == 'Accumulating' and (amount or market.get('distribution_count')):
+            issues = ('Payout observations conflict with accumulating share class',)
+        elif policy != 'Conflict':
+            distributions = amount
+    elif mode == 'Distributing' and manual.get('distributions') not in ('', None):
         distributions = number(manual['distributions'])
     elif mode in ('Automatic', 'Distributing'):
         if policy == 'Accumulating':

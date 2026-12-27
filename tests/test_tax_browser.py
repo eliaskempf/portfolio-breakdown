@@ -82,6 +82,12 @@ with (patch.object(tax_ui, 'request_market', return_value=False),
         process.wait(timeout=10)
 
 
+def choose_input(page, dialog, field, choice):
+    dialog.get_by_role('combobox', name=field, exact=True).click()
+    page.get_by_role('option', name=choice, exact=True).click()
+    settle(page)
+
+
 def test_tax_year_broker_selection_review_and_navigation(tmp_path):
     with tax_server(tmp_path) as (url, data):
         before = (data/'account-journal.json').read_bytes()
@@ -110,8 +116,9 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             alpha_b.press('Enter')
             dialog = page.get_by_role('dialog', name='Fund tax inputs')
             playwright.expect(dialog.get_by_text('Invented broker B · 2025', exact=False)).to_be_visible()
-            dialog.get_by_text('Inputs used in this estimate', exact=True).click()
-            playwright.expect(dialog.get_by_test_id('stDataFrame').last).to_be_visible()
+            playwright.expect(dialog.get_by_test_id('stMetric')).to_have_count(3)
+            playwright.expect(dialog.get_by_test_id('stExpander')).to_have_count(0)
+            playwright.expect(dialog.get_by_test_id('stDataFrame')).to_have_count(0)
             dialog.get_by_role('button', name='Cancel').click()
             playwright.expect(dialog).to_have_count(0)
             playwright.expect(alpha_b).to_be_focused()
@@ -140,9 +147,8 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             assert {float(r['Vorabpauschale']) for r in records} == {177.10}
             previous_table = table.element_handle()
             alpha_a.click(); settle(page)
-            dialog.get_by_text('Price overrides', exact=True).click()
             settle_layout(page)
-            price_override = page.get_by_role('textbox', name='Year-start price override', exact=True)
+            price_override = page.get_by_role('textbox', name='Year-start price', exact=True)
             original = price_override.input_value()
             price_override.fill('987')
             page.get_by_role('button', name='Save tax inputs', exact=True).focus()
@@ -151,22 +157,22 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             playwright.expect(cancel).to_be_focused()
             cancel.press('Enter')
             playwright.expect(dialog).to_have_count(0)
-            # Cancel replaces the fund table to clear submitted form state. Wait
+            # Cancel replaces the fund table to clear the draft. Wait
             # for the new trigger before reopening the same fund.
             page.wait_for_function('table => !table.isConnected', arg=previous_table)
             playwright.expect(alpha_a).to_be_focused()
             alpha_a.click(); settle(page)
-            dialog.get_by_text('Price overrides', exact=True).click()
             settle_layout(page)
             playwright.expect(price_override).to_have_value(original)
             price_override.fill('101')
-            page.get_by_role('textbox', name='Evidence / assumption', exact=True).fill('Invented browser assumption')
-            # Form edits stay in the browser until submission. Observe the one
-            # Save request and verify its persisted evidence as well as the total.
+            price_override.press('Enter')
+            playwright.expect(dialog.get_by_text('€178.87', exact=True)).to_be_visible()
+            assert load_inputs(data)[0]['funds']['2025:SYNTHETIC001']['start_price'] == '100'
+            settle(page)
             page.streamlit_reruns.click(page, dialog.get_by_role('button', name='Save tax inputs', exact=True))
             playwright.expect(dialog).to_have_count(0)
             saved = load_inputs(data)[0]['funds']['2025:SYNTHETIC001']
-            assert saved['start_price'] == '101' and saved['source'] == 'Invented browser assumption'
+            assert saved['start_price'] == '101' and saved['source'] == 'Invented tax fixture'
             playwright.expect(page.get_by_text('€355.97', exact=True)).to_be_visible()
             playwright.expect(alpha_a).to_be_focused()
             page.get_by_role('combobox', name='Calculation year', exact=True).click()
@@ -287,16 +293,24 @@ def test_resolve_unknown_payouts_and_exemption_in_one_review(tmp_path, language,
         playwright.expect(table.get_by_text(tr('Teilfreistellung · 0% assumed'), exact=True).first).to_be_visible()
         row.click()
         dialog = page.get_by_role('dialog')
-        dialog.get_by_text(tr('Equity fund · 30%'), exact=True).click()
-        dialog.get_by_text(tr('Manual total'), exact=True).click()
+        playwright.expect(dialog.get_by_test_id('stRadio')).to_have_count(0)
+        playwright.expect(dialog.get_by_test_id('stExpander')).to_have_count(0)
+        choose_input(page, dialog, tr('Teilfreistellung'), tr('Equity fund · 30%'))
+        # Reset restores the unconfirmed default without recording an explicit zero.
+        dialog.get_by_role('button', name=tr('Reset rate'), exact=True).click()
+        settle(page)
+        playwright.expect(dialog.get_by_role('combobox', name=tr('Teilfreistellung'))).to_have_value('')
+        choose_input(page, dialog, tr('Teilfreistellung'), tr('Equity fund · 30%'))
+        choose_input(page, dialog, tr('Distribution policy'), tr('Manual total'))
         payouts = dialog.get_by_role('textbox', name=tr('Gross payouts so far per share (€)'), exact=True)
         playwright.expect(payouts).to_be_visible()
-        dialog.get_by_role('button', name=tr('Save tax inputs')).click()
+        playwright.expect(dialog.get_by_role('button', name=tr('Save tax inputs'))).to_be_disabled()
         playwright.expect(dialog).to_contain_text(tr('Enter gross payouts per share'))
         assert load_inputs(data)[0] == raw
-        dialog.get_by_text(tr('Accumulating / no distributions'), exact=True).click()
+        choose_input(page, dialog, tr('Distribution policy'), tr('Accumulating'))
         playwright.expect(payouts).to_have_count(0)
-        playwright.expect(dialog.get_by_role('radio', name=tr('Equity fund · 30%'), exact=True)).to_be_checked()
+        playwright.expect(dialog.get_by_role('combobox', name=tr('Teilfreistellung'))).to_have_value(tr('Equity fund · 30%'))
+        playwright.expect(dialog.get_by_test_id('stMetric')).to_have_count(3)
         dialog.get_by_role('button', name=tr('Save tax inputs')).click()
         playwright.expect(dialog).to_have_count(0)
         saved = load_inputs(data)[0]['funds']['2026:SYNTHETIC001']
@@ -326,10 +340,14 @@ def test_automatic_history_refresh_reuses_one_snapshot_without_changing_saved_in
         assert (data/'tax-inputs.json').read_bytes() == before
         table.get_by_role('button', name='Review inputs for Invented Alpha · Invented broker A').click()
         dialog = page.get_by_role('dialog')
-        playwright.expect(dialog.get_by_text('Automatic · Accumulating', exact=True)).to_be_visible()
-        dialog.get_by_text('Distributing', exact=True).click()
+        playwright.expect(dialog).to_contain_text('Automatically detected')
+        playwright.expect(dialog.get_by_role('combobox', name='Distribution policy')).to_have_value('Accumulating')
+        choose_input(page, dialog, 'Distribution policy', 'Distributing')
+        dialog.get_by_role('button', name='Reset policy').click()
+        playwright.expect(dialog).to_contain_text('Automatically detected')
+        choose_input(page, dialog, 'Distribution policy', 'Distributing')
         playwright.expect(dialog.get_by_role('textbox', name='Gross payouts per share (€)')).to_be_visible()
-        dialog.get_by_text('Equity fund · 30%', exact=True).click()
+        choose_input(page, dialog, 'Teilfreistellung', 'Equity fund · 30%')
         dialog.get_by_role('button', name='Save tax inputs').click()
         playwright.expect(table.get_by_text('Distributing fund · annual distributions missing', exact=True)).to_have_count(2)
         assert (data/'requests').read_text().splitlines() == ['2025-12-27']

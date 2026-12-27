@@ -14104,3 +14104,75 @@ msgstr "Ertragsverwendung konnte nicht aktualisiert werden · vorhandene Angaben
 
 msgid "Assumed from {year} profile"
 msgstr "Annahme anhand der Angaben von {year}"
+
+msgid "Check Teilfreistellung"
+msgstr "Teilfreistellung prüfen"
+
+msgid "Complete acquisition history · {account}"
+msgstr "Erwerbsdaten ergänzen · {account}"
+
+msgid "Automatically detected"
+msgstr "Automatisch erkannt"
+
+msgid "Using {amount}"
+msgstr "Angesetzt werden {amount}"
+
+msgid "Observed payouts"
+msgstr "Erfasste Ausschüttungen"
+
+msgid "Latest market price"
+msgstr "Letzter Marktkurs"
+
+msgid "Market price"
+msgstr "Marktkurs"
+
+msgid "Confirm lots after history changes"
+msgstr "Erwerbsdaten nach Änderung des Verlaufs bestätigen"
+
+msgid "Manually set"
+msgstr "Manuell festgelegt"
+
+msgid "Saved note · {note}"
+msgstr "Gespeicherte Notiz · {note}"
+
+msgid "Distribution policy"
+msgstr "Ertragsverwendung"
+
+msgid "Select distribution policy"
+msgstr "Ertragsverwendung auswählen"
+
+msgid "Reset policy"
+msgstr "Ertragsverwendung zurücksetzen"
+
+msgid "Reset rate"
+msgstr "Satz zurücksetzen"
+
+msgid "None · 0% assumed"
+msgstr "Keine · 0 % angenommen"
+
+msgid "Reset start price"
+msgstr "Anfangskurs zurücksetzen"
+
+msgid "Reset end price"
+msgstr "Endkurs zurücksetzen"
+
+msgid "Reset payouts"
+msgstr "Ausschüttungen zurücksetzen"
+
+msgid "Check amounts and acquisition dates."
+msgstr "Beträge und Erwerbsdaten prüfen."
+
+msgid "Confirm this rate"
+msgstr "Satz bestätigen"
+
+msgid "Confirm no remaining shares"
+msgstr "Bestätigen, dass keine Anteile übrig sind"
+
+msgid "Enter the remaining shares or confirm zero holdings."
+msgstr "Geben Sie die verbleibenden Anteile ein oder bestätigen Sie den Nullbestand."
+
+msgid "Split quantities and per-share units reviewed across all accounts"
+msgstr "Splitmengen und Einheiten je Anteil für alle Konten geprüft"
+
+msgid "Enter a nonnegative amount without thousands separators."
+msgstr "Geben Sie einen nicht negativen Betrag ohne Tausendertrennzeichen ein."
