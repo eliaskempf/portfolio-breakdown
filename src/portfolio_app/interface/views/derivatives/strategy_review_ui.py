@@ -93,6 +93,19 @@ def plan_notices(plan, pools, unit, *, excluded=False):
             st.warning(f'{message} {help_text}' if help_text else message)
 
 
+def release_summary(plan, pools, contribution, unit):
+    """Reconcile the funding sources before displaying gross destinations."""
+    released = sum(plan.released.values())
+    if not released:
+        return
+    sources = [f'{p.name} · {format_money(value/100, unit)}' for p in pools
+               if (value := plan.released[p.reserve.id])]
+    st.markdown(tr('Contribution')+' '+format_money(contribution/100, unit)
+                +' + **'+tr('Released collateral')+' '+format_money(released/100, unit)+'**'
+                +' = '+tr('Available to allocate')+' **'+format_money((contribution+released)/100, unit)+'**',
+                help='  \n'.join(sources))
+
+
 def breakdown(plan, pools, positions, allocation, unit, key):
     """Keep sources out of destinations and collapse the funded category tree."""
     rows = []
@@ -135,10 +148,8 @@ def breakdown(plan, pools, positions, allocation, unit, key):
         st.caption(tr('No purchases or collateral additions.'))
     for p in pools:
         level = plan.levels[p.reserve.id]
-        if plan.released[p.reserve.id] or level.fees:
-            st.caption(' · '.join([p.name, *[tr(label)+' '+format_money(value/100, unit)
-                       for label, value in [('Released collateral', plan.released[p.reserve.id]),
-                                             ('Fees from pool', level.fees)] if value]]))
+        if level.fees:
+            st.caption(p.name+' · '+tr('Fees from pool')+' '+format_money(level.fees/100, unit))
     plan_notices(plan, pools, unit)
 
 
@@ -173,6 +184,8 @@ def review(comparison, pools, positions, allocation, unit, key, decision, impact
                                     default=next(iter(candidates)), key=key+'choice')
     plan = candidates[selected]
     contracts(pools, plan, key+'review', saved=saved)
+    _, _, contribution, _, _, _ = impact_args
+    release_summary(plan, pools, contribution, unit)
     metrics = st.columns(3)
     for column, label, value in zip(metrics, ('Leverage', 'Collateral transfer', 'Purchases'),
                                    (lambda p: p.multiple,

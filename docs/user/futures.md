@@ -168,7 +168,10 @@ Strategies sharing an account draw on the same release capacity in funding order
 **Maintenance buffer** subtracts estimated overnight maintenance for the contracts
 currently held. Negative values show a shortfall. A missing rate for any open
 contract makes the estimate unavailable. The buffer excludes account offsets.
-Use **Releasable** to check how much can be moved out of the strategy.
+**Releasable** shows how much could be moved out before applying release rules.
+**Planned release** uses the saved contract quantities and funding settings.
+With **Excess cash → Keep** or funding turned off, it stays at zero even when cash is available.
+Open **Funding settings** to change the rule. A different contract allocation in the plan can change the release.
 
 **Account margin** shows pledges and requirements across the account. It opens first when no strategy targets are active.
 The minimum, target and upper threshold use absolute contract quantities times

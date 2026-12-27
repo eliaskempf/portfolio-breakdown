@@ -124,14 +124,17 @@ def _collateral(reserve, key):
     return reserve.with_band(updated) if reserve.band(day) is None or replace(band, effective=day) != updated else reserve
 
 
+def release_options():
+    return {'keep': tr('Keep'), 'upper': tr('Above upper, restore target'), 'target': tr('Release above target')}
+
+
 def _funding(current, key):
     a, b = st.columns(2)
     with a:
         partial = _select(tr('Partial funding'), {'allow': tr('Allow'), 'minimum': tr('Require minimum'),
                           'target': tr('Require target')}, current.partial, key+'gate')
     with b:
-        release = _select(tr('Excess cash'), {'keep': tr('Keep'), 'upper': tr('Above upper, restore target'),
-                          'target': tr('Release above target')}, current.release, key+'excess')
+        release = _select(tr('Excess cash'), release_options(), current.release, key+'excess')
     order = st.number_input(tr('Funding order'), min_value=0, value=current.order, key=key+'order',
                             help=tr('Lower numbers take priority when only one threshold can be met.'))
     band = current.band(date.today().isoformat())

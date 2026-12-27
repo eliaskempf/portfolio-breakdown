@@ -5,7 +5,7 @@ from itertools import product
 import pandas as pd
 import pytest
 
-from portfolio_app.derivatives.strategy_cash import Account, Leg, Pool, coverage, releases, snapshot
+from portfolio_app.derivatives.strategy_cash import Account, Leg, Pool, coverage, planned_releases, releases, snapshot
 from portfolio_app.derivatives.strategy_planning import Planner, next_change
 from portfolio_app.derivatives.strategy_policy import Band, Policy, Product, Reserve, Rule, load_policy, save_policy, validate
 from portfolio_app.exposure.portfolio_exposure import calculate_portfolio_exposure
@@ -85,6 +85,10 @@ def test_joint_release_and_pending_claims():
     assert levels['fund'].excess == 200000
     accounts = {KEY: Account(5200000, 4500000, 0, False)}
     assert releases(pools, accounts, levels) == {'fund': 600000, 'other': 100000}
+    keep_first = replace(first, reserve=replace(first.reserve, release='keep')), second
+    assert planned_releases(keep_first, accounts, levels, 'off') == {'fund': 0, 'other': 0}
+    assert planned_releases(keep_first, accounts, levels, 'release') == {'fund': 0, 'other': 600000}
+    assert releases(keep_first, accounts, levels, automate=False) == {'fund': 600000, 'other': 100000}
     assert not any(releases(pools, {KEY: replace(accounts[KEY], pending=True)}, levels).values())
     levels['fund'] = coverage(first, {'world': -2})
     assert not any(releases(pools, accounts, levels).values())

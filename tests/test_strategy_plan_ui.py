@@ -29,7 +29,8 @@ def test_review_targets_and_preview_does_not_post(tmp_path):
     activate(app, 'Futures')
     by_label(app.get('button_group'), 'Account workspace').set_value('Collateral').run()
     assert not app.exception
-    assert [m.label for m in app.metric] == ['Strategy value', 'Cash collateral', 'Maintenance buffer']
+    assert [m.label for m in app.metric] == ['Strategy value', 'Cash collateral', 'Maintenance buffer', 'Planned release']
+    assert by_label(app.metric, 'Planned release').value == '€0.00'
     assert by_label(app.metric, 'Maintenance buffer').value == 'Unavailable'
     assert any('Minimum / target / upper' in c.value for c in app.caption)
     by_label(app.button, 'Edit futures targets').click().run()
@@ -92,6 +93,58 @@ def _contribution_workspace(tmp_path):
                     read_snapshot(path).holdings, None)
     save_journal(tmp_path, journal, None)
     return journal
+
+
+def test_coverage_and_plan_distinguish_releasable_cash_from_planned_funding(tmp_path):
+    from dataclasses import replace
+    from list_helpers import list_frame
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
+
+    journal = _contribution_workspace(tmp_path)
+    pid = journal.investments[0].id
+    reserve = Reserve(pid, (Band('2026-01-03', .01, .02, .03),), (Product(pid, margin=500),))
+    save_policy(tmp_path, Policy((reserve,), priority='release'), None)
+    app = launch_actual(tmp_path)
+
+    def coverage():
+        activate(app, 'Futures')
+        by_label(app.get('button_group'), 'Account workspace').set_value('Collateral').run()
+        assert not app.exception
+        return by_label(app.metric, 'Planned release').value
+
+    assert coverage() == '€0.00'
+    assert list_frame(app, 'Strategy collateral').release.tolist() == [2992.]
+    assert any('Excess cash' in c.value and 'Keep' in c.value for c in app.caption)
+    by_label(app.button, 'Funding settings').click().run()
+    by_label(app.selectbox, 'Excess cash').set_value('upper').run()
+    by_label(app.button, 'Save funding settings').click().run()
+    assert coverage() == '€2,992.00'
+    assert any('Above upper, restore target' in c.value for c in app.caption)
+    activate(app, 'Rebalance', 'Plan')
+    for contribution, total in [(0., '€2,992.00'), (500., '€3,492.00')]:
+        by_label(app.number_input, 'Contribution (EUR)').set_value(contribution).run()
+        by_label(app.button, 'Calculate plan').click().run()
+        assert not app.exception
+        summary, = [m for m in app.markdown if 'Released collateral' in m.value]
+        assert f'Contribution €{contribution:.2f} + **Released collateral €2,992.00**' in summary.value
+        assert f'Available to allocate **{total}**' in summary.value
+        assert 'Invented index investment' in summary.proto.help
+        assert by_label(app.metric, 'Allocated').value == total
+        assert by_label(app.metric, 'Unallocated').value == '€0.00'
+        assert not any('Released collateral' in c.value for c in app.caption)
+
+    policy, rev = load_policy(tmp_path)
+    save_policy(tmp_path, policy.accept({pid: 1}), rev)
+    assert coverage() == '€0.00'
+    assert any('Waiting for target quantities' in c.value for c in app.caption)
+    activate(app, 'Rebalance', 'Plan')
+    by_label(app.button, 'Calculate plan').click().run()
+    assert not app.exception
+    assert not any('Released collateral' in m.value for m in app.markdown)
+
+    save_policy(tmp_path, replace(policy, priority='off'), load_policy(tmp_path)[1])
+    assert coverage() == '€0.00'
+    assert any('Funding off' in c.value for c in app.caption)
 
 
 def test_allocation_warns_once_with_reason_and_optional_funding_change(tmp_path):

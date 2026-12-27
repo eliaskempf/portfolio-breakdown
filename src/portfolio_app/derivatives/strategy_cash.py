@@ -112,6 +112,13 @@ def coverage(pool, quantities):
                     fees, margin, pool.cash - fees, matches, issue)
 
 
+def planned_releases(pools, accounts, levels, priority):
+    """Apply the funding settings to the whole account for a given allocation."""
+    if priority == 'off':
+        return dict.fromkeys(levels, 0)
+    return releases(pools, accounts, levels)
+
+
 def releases(pools, accounts, levels, *, conditional=False, automate=True):
     """Allocate joint headroom once, in explicit funding order. Never spend a pending receipt."""
     available = {}

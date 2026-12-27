@@ -13221,6 +13221,24 @@ msgstr "Regeln für Kontraktzahlen"
 msgid "Recommended"
 msgstr "Empfohlen"
 
+msgid "Available to allocate"
+msgstr "Verfügbar zur Verteilung"
+
+msgid "Planned release"
+msgstr "Geplante Freigabe"
+
+msgid "Uses saved contract targets and funding settings. A different futures allocation can change the release."
+msgstr "Berechnet mit den gespeicherten Kontraktzielen und Finanzierungseinstellungen. Bei einer anderen Futures-Aufteilung kann sich die Freigabe ändern."
+
+msgid "Funding off"
+msgstr "Finanzierung aus"
+
+msgid "Waiting for target quantities in this account"
+msgstr "Zielmengen auf diesem Konto noch nicht erreicht"
+
+msgid "Before applying release rules. After trades assumes the target is filled."
+msgstr "Vor Anwendung der Freigaberegeln. Nach dem Handel wird angenommen, dass die Zielmengen erreicht sind."
+
 msgid "Releasable"
 msgstr "Verfügbar zur Freigabe"
 
@@ -13532,9 +13550,6 @@ msgstr "Erweiterte Regeln"
 
 msgid "Alternative"
 msgstr "Alternative"
-
-msgid "Available after account margin and pending payments. After trades assumes the target is filled."
-msgstr "Verfügbar nach Kontomargin und ausstehenden Zahlungen. Nach den Geschäften gilt bei erreichter Zielposition."
 
 msgid "Changes planning settings only. No trades or transfers are recorded."
 msgstr "Ändert nur die Planung. Es werden keine Geschäfte oder Umbuchungen erfasst."

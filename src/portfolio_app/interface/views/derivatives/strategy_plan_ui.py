@@ -9,7 +9,9 @@ from portfolio_app.derivatives.strategy_planning import Planner, next_change
 from portfolio_app.derivatives.strategy_policy import load_policy, save_policy
 from portfolio_app.exposure.exposure_targets import load_exposure_targets
 from portfolio_app.interface.shared.language import tr
-from portfolio_app.interface.views.derivatives.strategy_review_ui import breakdown, contracts, impact_dialog, review
+from portfolio_app.interface.views.derivatives.strategy_review_ui import (
+    breakdown, contracts, impact_dialog, release_summary, review,
+)
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.shared.planning_ui import plan_preview, planning_inputs
 from portfolio_app.ledger.bank_accounts import bank_position_ids
@@ -114,6 +116,7 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
             reviewed.trigger = comparison.trigger
             active = reviewed.evaluate(active.quantities, manual=manual)
 
+    release_summary(active, pools, amount, unit)
     allocated, unallocated, leverage = st.columns(3)
     allocated.metric(tr('Allocated'), format_money(active.allocated/100, unit),
                      help=tr('Purchases and collateral additions, including any amounts funded by released collateral.'))

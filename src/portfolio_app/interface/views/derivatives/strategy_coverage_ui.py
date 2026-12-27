@@ -3,11 +3,12 @@ from datetime import date
 
 import streamlit as st
 
-from portfolio_app.derivatives.strategy_cash import coverage, releases, snapshot
+from portfolio_app.derivatives.strategy_cash import coverage, planned_releases, releases, snapshot
 from portfolio_app.interface.shared.language import localized_dialog, tr
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.views.derivatives.margin_ui import render_buffer
+from portfolio_app.interface.views.derivatives.strategy_policy_ui import release_options
 from portfolio_app.portfolio.holdings import DataError
 
 
@@ -44,17 +45,21 @@ def _contracts(pool, key):
     return next((leg for leg in pool.legs if leg.spec.id == selected), None)
 
 
-def _collateral(pool, state, target, now, later, key):
+def _collateral(pool, state, target, now, later, planned, status, key):
     unit = pool.account[1]
-    capital, cash, buffer = st.columns(3)
+    capital, cash, buffer, release = st.columns(4)
     capital.metric(tr('Strategy value'), format_money(pool.equity/100, unit))
     cash.metric(tr('Cash collateral'), format_money(pool.cash/100, unit),
                 help=tr('Allocated cash after pending debits and open losses. Excludes pending receipts and open gains.'))
     with buffer:
         render_buffer(pool, state)
+    release.metric(tr('Planned release'), format_money(planned/100, unit),
+                   help=tr('Uses saved contract targets and funding settings. A different futures allocation can change the release.'))
     band = pool.band
     high = '—' if band.upper is None else f'{band.upper:.2%}'
-    st.caption(tr('Minimum / target / upper')+f' · {band.minimum:.2%} / {band.target:.2%} / {high}')
+    st.caption(tr('Minimum / target / upper')+f' · {band.minimum:.2%} / {band.target:.2%} / {high}'
+               +' · **'+tr('Excess cash')+'** · '+release_options()[pool.reserve.release]
+               +(' · '+status if status else ''))
     scenarios = [(tr('Current holdings'), coverage(pool, {}), now)]
     if not target.matches:
         scenarios.append((tr('After trades'), target, later))
@@ -69,7 +74,7 @@ def _collateral(pool, state, target, now, later, key):
                ListColumn('ratio', tr('Cash (%)'), numeric=True), amount('minimum', tr('To minimum')),
                amount('target', tr('To target')), amount('excess', tr('Above upper')),
                amount('release', tr('Releasable'),
-                      tr('Available after account margin and pending payments. After trades assumes the target is filled.'))]
+                      tr('Before applying release rules. After trades assumes the target is filled.'))]
     render_list(rows, columns, key=key+'cash', context=key, title=tr('Strategy collateral'))
 
 
@@ -84,6 +89,8 @@ def render_coverage(directory, journal, revision, state, valued, allocation, key
         # Allocate account-wide release capacity once, before rendering individual strategies.
         now = releases(pools, accounts, targets, automate=False)
         later = releases(pools, accounts, targets, conditional=True, automate=False)
+        planned = planned_releases(pools, accounts, targets, policy.priority)
+        awaiting = {p.account for p in pools if not targets[p.reserve.id].matches}
         names = {account.id: account.name for account in journal.accounts}
         for index, pool in enumerate(pools):
             if index:
@@ -93,7 +100,12 @@ def render_coverage(directory, journal, revision, state, valued, allocation, key
             account = accounts[pool.account]
             with st.container():
                 st.subheader(pool.name + ' · ' + names[pool.account[0]])
-                _collateral(pool, state, targets[i], now[i], later[i], group)
+                status = ''
+                if policy.priority == 'off':
+                    status = tr('Funding off')
+                elif pool.reserve.release != 'keep' and pool.account in awaiting:
+                    status = tr('Waiting for target quantities in this account')
+                _collateral(pool, state, targets[i], now[i], later[i], planned[i], status, group)
                 if issue := targets[i].issue or account.issue:
                     st.caption(tr(issue))
                 if account.pending:
@@ -102,5 +114,8 @@ def render_coverage(directory, journal, revision, state, valued, allocation, key
                     _details(directory, journal, revision, valued, allocation, leg, pool.account[1])
     except DataError as error:
         st.info(tr(str(error)))
-    st.button(tr('Edit futures targets'), key=key+'policy', on_click=st.session_state.update,
-              kwargs={'main_tabs': 'Rebalance', 'rebalance_tabs': 'Targets', 'exposure_target_mode': 'Futures targets'})
+    with st.container(horizontal=True):
+        for label, section, suffix in [(tr('Edit futures targets'), 'Futures targets', 'policy'),
+                                       (tr('Funding settings'), 'Funding', 'funding')]:
+            st.button(label, key=key+suffix, on_click=st.session_state.update,
+                      kwargs={'main_tabs': 'Rebalance', 'rebalance_tabs': 'Targets', 'exposure_target_mode': section})

@@ -6,7 +6,7 @@ from itertools import product
 from math import prod
 from time import monotonic
 
-from portfolio_app.derivatives.strategy_cash import cents, coverage, releases
+from portfolio_app.derivatives.strategy_cash import cents, coverage, planned_releases
 from portfolio_app.derivatives.strategy_policy import units, validate
 from portfolio_app.exposure.exposure_targets import leaf_composition
 from portfolio_app.exposure.mixed_exposure_targets import source_target_key
@@ -160,7 +160,7 @@ class Planner:
     def evaluate(self, quantities, *, fixed=None, manual=None):
         policy = self.policy
         levels = {p.reserve.id: coverage(p, quantities) for p in self.pools}
-        released = releases(self.pools, self.accounts, levels) if policy.priority != 'off' else dict.fromkeys(levels, 0)
+        released = planned_releases(self.pools, self.accounts, levels, policy.priority)
         fees = sum(c.fees for c in levels.values())
         equity = self.equity - fees
         if equity <= 0:
