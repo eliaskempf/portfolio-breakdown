@@ -1106,7 +1106,7 @@ def _preview_trade_correction(directory, journal, snapshot, candidate, key):
         target=target, historical=ObservationFX(observations))
     st.markdown(tr('**Holding after save**'))
     holding_balances(comparisons, frozenset(snapshot.holdings.position_id), key+'balances',
-                     purchase_costs=False, label=tr('Holding after save'))
+                     label=tr('Holding after save'))
     cash_balances(proposed, changes)
     return (comparisons, changes), observation_revision, target
 

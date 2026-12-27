@@ -444,3 +444,24 @@ def test_history_opening_for_missing_catalog_row_has_actionable_error(tmp_path):
     _, snapshot, book = setup(tmp_path)
     with pytest.raises(DataError, match='selected holding no longer exists'):
         opening_defaults(Journal(version=5, securities=(book,)), book, snapshot.holdings.iloc[:0])
+
+
+def test_purchase_breakdown_reuses_full_holding_conversion(tmp_path):
+    from types import SimpleNamespace
+    from portfolio_app.ledger.history_commands import preview_history_changes
+
+    _, snapshot, book = setup(tmp_path)
+    journal, _ = load_journal(tmp_path)
+    opening, buy = book.records
+    book = replace(book, records=(replace(opening, quantity=D(0), amount=D(0)),
+                                  replace(buy, currency='USD', quantity=D(12))))
+    calls = []
+
+    def conversion(source, target, day):
+        calls.append((source, target, day))
+        return SimpleNamespace(rate=D('0.9'), observed_on=day)
+
+    _, (item,), _ = preview_history_changes(journal, (book,), snapshot.holdings, target='EUR',
+                                            historical=SimpleNamespace(get=conversion))
+    assert item['after_purchases'].paid == item['after_cost'] == D(108)
+    assert calls == [('USD', 'EUR', buy.date)]

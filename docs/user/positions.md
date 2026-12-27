@@ -449,8 +449,10 @@ To supply a cost for an existing starting balance, open **Edit position**, choos
 original currency. Leave it blank while unknown. **Cancel** returns to the
 transaction list and **Close position editor** leaves the holding.
 
-The review compares shares, remaining acquisition cost and average buy-in with
-the current portfolio, and checks linked cash where applicable. **Apply history**
+The review compares the quantity, remaining cost basis and average cost per unit
+of the full holding, including rewards. It flags estimates and checks linked cash
+where applicable. Expand **Purchased units only** for a separate breakdown when
+documented purchases cover a different quantity. **Apply history**
 accepts the displayed holding and linked cash changes, even when the reconstructed
 balance differs from the CSV. Each holding occupies one row. Changed values
 show the current value, the result and the difference, for example

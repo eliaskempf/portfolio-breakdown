@@ -66,7 +66,7 @@ def preview_history_changes(journal, books, holdings, *, target, historical):
     primary = books[0]
     proposed, before, after, cash = _preview_states(journal, books)
     touched = changed_positions(journal, books) | {primary.position_id}
-    comparisons = _balance_comparisons(journal, holdings, touched, before, after, target, historical)
+    comparisons = _balance_comparisons(journal, holdings, touched, before, after, target, historical, include_activity=True)
     comparisons = tuple(sorted(comparisons, key=lambda c: c['position_id'] != primary.position_id))
     changes = tuple(dict(account=c['Account'], currency=c['Currency'], before=c['Before'], after=c['After'])
         for c in cash if c['Before'] != c['After'] or (c['Account'] == primary.account_id and c['After'] is None))
@@ -123,9 +123,12 @@ def _balance_comparisons(journal, holdings, positions, before, after, target, hi
             before_cost=compared.recorded_cost, after_cost=compared.reconstructed_cost, currency=target)
         if include_activity:
             from portfolio_app.ledger.review_activity import remaining_purchases
+            item['estimated'] = compared.estimated
+            item['estimate_dates'] = compared.estimate_dates
             item['before_purchases'] = remaining_purchases(before.positions.get(identity), row,
-                compared.recorded_quantity, target, historical)
-            item['after_purchases'] = remaining_purchases(state, row, state.quantity, target, historical)
+                compared.recorded_quantity, target, historical, holding_cost=compared.recorded_cost)
+            item['after_purchases'] = remaining_purchases(state, row, state.quantity, target, historical,
+                                                          holding_cost=compared.reconstructed_cost)
         comparisons.append(item)
     return tuple(comparisons)
 

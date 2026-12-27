@@ -20,7 +20,7 @@ class RemainingPurchases:
         return self.paid / self.units if self.paid is not None and self.units else None
 
 
-def remaining_purchases(state, row, quantity, target, historical):
+def remaining_purchases(state, row, quantity, target, historical, *, holding_cost=...):
     estimate_dates = ()
     if state is None:
         # A summary buy-in can include noncash receipts. Only verified purchase
@@ -33,11 +33,17 @@ def remaining_purchases(state, row, quantity, target, historical):
     else:
         purchases = [lot for lot in state.lots if isinstance(lot, TradeLot) and lot.purchased]
         units = _exact_sum(lot.quantity for lot in purchases)
-        parts = [part for lot in purchases for part in lot.costs]
         partial = any(not isinstance(lot, TradeLot) for lot in state.lots)
         estimated = any(lot.estimated for lot in purchases)
         if estimated:
             estimate_dates = tuple(sorted({lot.date for lot in purchases if lot.estimated and lot.date}))
+        # Pure purchase histories already had every cost converted in reconciliation.
+        if len(purchases) == len(state.lots) and holding_cost is not ...:
+            from portfolio_app.performance.cost_basis import uses_latest_fx_estimate
+            estimated |= any(uses_latest_fx_estimate(p, target) or p.get('quality') == 'estimated'
+                             for lot in purchases for p in lot.costs)
+            return RemainingPurchases(units, holding_cost, estimated, partial, estimate_dates)
+        parts = [part for lot in purchases for part in lot.costs]
     cost = resolve_cost(parts, target, historical)
     return RemainingPurchases(units, None if partial and not units else cost.exact_amount,
                               estimated or cost.estimated, partial, estimate_dates)

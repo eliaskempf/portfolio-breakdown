@@ -6,7 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from portfolio_app.interface.shared.import_state import review_control
-from portfolio_app.interface.views.history.purchase_review_table import holding_balances
+from portfolio_app.interface.views.history.purchase_review_table import holding_balances, purchase_details
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.ingestion.transaction_csv import digest
 
@@ -24,10 +24,10 @@ class ReviewPreview:
     applied: int = 0
 
 
-def _show_quantity_match(preview, *, unchanged, purchase_review):
+def _show_quantity_match(preview, *, unchanged):
     if any(item['position_id'] not in preview.known_positions for item in preview.comparisons):
         return
-    if purchase_review or len(preview.comparisons) > 1:
+    if len(preview.comparisons) > 1:
         st.info(tr('Quantities match'))
         return
     item = preview.comparisons[0]
@@ -113,11 +113,11 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, app
                 apply(excluded)
             st.button(keep_label, key=key+'keep', on_click=keep)
         return preview
-    purchase_review = csv_exclusions is not None
+    csv_review = csv_exclusions is not None
     incomplete = False
     with balances:
         unchanged, quantity_warning = holding_balances(
-            preview.comparisons, preview.known_positions, key+'balances', purchase_costs=purchase_review)
+            preview.comparisons, preview.known_positions, key+'balances')
         if not removal and not correction:
             from portfolio_app.interface.views.history.review_transactions import render_review_transactions
             from portfolio_app.ingestion.transaction_matching import holding_label
@@ -136,9 +136,10 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, app
             if quantity_warning:
                 st.warning(quantity_warning)
             elif not incomplete:
-                _show_quantity_match(preview, unchanged=unchanged, purchase_review=purchase_review)
+                _show_quantity_match(preview, unchanged=unchanged)
+            purchase_details(preview.comparisons, preview.known_positions, key)
             render_review_transactions(preview, key, count, grouped)
-        if not purchase_review:
+        if not csv_review:
             _match_notes(preview)
         cash_balances(preview.journal, preview.cash)
     checkpoints = True
@@ -147,7 +148,7 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, app
         names = {c['position_id']:c['name'] for c in preview.comparisons}
         table.insert(0, 'Position', table.position_id.map(names))
         st.dataframe(table.drop(columns=['position_id']), hide_index=True, width='stretch')
-        checkpoints = review_control(st.checkbox, 'Accept the displayed replacement balances', key=key+'checkpoints'+(selection if purchase_review else ''))
+        checkpoints = review_control(st.checkbox, 'Accept the displayed replacement balances', key=key+'checkpoints'+(selection if csv_review else ''))
     blocked = not checkpoints or any(c['after'] is None for c in preview.cash)
     if blocked:
         st.caption(tr('Confirm replacement balances') if not checkpoints else tr('Cash amounts missing'))
@@ -158,7 +159,7 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, app
             if st.button(tr('Remove transactions'), key=key+'save_'+selection, disabled=blocked):
                 apply(excluded)
         else:
-            apply_label = apply_label or (tr('Apply import') if purchase_review else tr('Apply history'))
+            apply_label = apply_label or (tr('Apply import') if csv_review else tr('Apply history'))
             if st.button(apply_label, key=key+'save_'+selection, disabled=blocked, type='primary',
                          help=tr('Apply the displayed balances and retain selected similar entries.')) and not blocked:
                 apply(excluded)

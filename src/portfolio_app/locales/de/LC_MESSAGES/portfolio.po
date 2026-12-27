@@ -12566,6 +12566,12 @@ msgstr "Bereits erfasst · {count}"
 msgid "{name} · Purchase cost includes an estimated price."
 msgstr "{name} · Die Kaufkosten enthalten einen geschätzten Preis."
 
+msgid "Purchased units only"
+msgstr "Nur gekaufte Einheiten"
+
+msgid "{name} · Cost basis includes an estimate."
+msgstr "{name} · Die Einstandskosten enthalten einen Schätzwert."
+
 msgid "Remaining cost basis"
 msgstr "Verbleibende Anschaffungskosten"
 

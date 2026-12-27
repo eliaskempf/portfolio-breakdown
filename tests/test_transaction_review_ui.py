@@ -22,10 +22,10 @@ def button(app, label):
     return next(item for item in app.button if item.label == label)
 
 
-def purchase_cells(app):
+def purchase_cells(app, index=0):
     import json
     from xml.etree import ElementTree
-    widget = next(item for item in app.get('bidi_component') if item.proto.component_name == 'purchase_review_table')
+    widget = [item for item in app.get('bidi_component') if item.proto.component_name == 'purchase_review_table'][index]
     table = ElementTree.fromstring(json.loads(widget.proto.json)['table'])
     return [''.join(cell.itertext()) for cell in table.findall('.//tbody/tr/td')]
 
@@ -162,8 +162,8 @@ def test_matching_holdings_preview_then_confirm_without_blanket_checkboxes(tmp_p
     assert not any(b.label.startswith('Apply') for b in app.button)
     button(app, 'Review against portfolio').click().run()
     assert not app.exception
-    assert purchase_cells(app) == ['2', 'Unknown → €100.00', 'Unknown → €50.00']
-    assert any(message.value == 'Quantities match' for message in app.info)
+    assert purchase_cells(app) == ['2', '€100.00', '€50.00']
+    assert any(message.value == 'Units and cost match' for message in app.success)
     assert not any(s.label.startswith('Holding ·') for s in app.get('dialog')[0].selectbox)
     assert not button(app, 'Apply import').disabled
     assert (tmp_path/'holdings.csv').read_bytes() == original
@@ -425,7 +425,7 @@ def test_partial_fills_use_same_review_for_every_source(tmp_path, source):
     ordinary = history_app(history_dir)
     button(ordinary, 'Review against portfolio').click().run()
     assert not ordinary.exception
-    assert purchase_cells(imported)[0] == purchase_cells(ordinary)[0]
+    assert purchase_cells(imported) == purchase_cells(ordinary)
     for app in (imported, ordinary):
         assert not any(s.label.startswith('Resolve match') for s in app.selectbox)
         choices = [m for m in app.multiselect if m.label.startswith('Keep transactions')]
@@ -548,3 +548,64 @@ def test_upload_table_distinguishes_small_unknown_and_zero_fees(tmp_path):
     for cells in ('<td>€7.12</td><td>&lt; €0.01</td>', '<td>€8.00</td><td>Unknown</td>',
                   '<td>€9.00</td><td>€0.00</td>'):
         assert cells in html
+
+
+def test_review_now_and_review_later_apply_the_same_purchase_and_reward(tmp_path):
+    """Both cost views must produce the same lots, including estimated purchases."""
+    from decimal import Decimal
+    from test_history_ui import launch as history_app
+
+    content = (b'reference,date,type,asset,quantity,amount,currency,fee,estimated\n'
+               b'b,2024-01-02,buy,AUR,10,100,EUR,0,yes\n'
+               b'r,2024-02-02,income,AUR,2,30,EUR,0,no\n')
+    results = []
+    for route in ('import', 'history'):
+        directory = tmp_path / route
+        directory.mkdir()
+        (directory / 'holdings.csv').write_text(
+            'id,name,ticker,shares,acquisition_price,acquisition_currency\n'
+            'aur,Aurora,AUR,10,10,EUR\n')
+        app = launch(directory, content)
+        if route == 'history':
+            button(app, 'Save upload for later').click().run()
+            assert not app.exception
+            app = history_app(directory)
+        button(app, 'Review against portfolio').click().run()
+        assert not app.exception
+        assert purchase_cells(app) == [
+            '10 → 12 (+2)', '€100.00 → €130.00 (+€30.00)', '€10.00 → €10.83 (+€0.83)']
+        assert any('Purchase cost includes an estimated price. · 2024-01-02' in c.value for c in app.caption)
+        section = next(e for e in app.expander if e.label == 'Purchased units only')
+        assert not section.proto.expanded
+        app.session_state[section.key] = True
+        app.run()
+        assert not app.exception
+        assert purchase_cells(app, 1) == ['Unknown → 10', 'Unknown → €100.00', 'Unknown → €10.00']
+        assert any(w.value == 'Quantity mismatch · 10 → 12' for w in app.warning)
+        assert not replay_securities(load_journal(directory)[0].securities).positions
+        button(app, 'Apply ' + route).click().run()
+        assert not app.exception
+        state, = replay_securities(load_journal(directory)[0].securities).positions.values()
+        assert state.quantity == Decimal(12)
+        assert [Decimal(part['amount']) for part in state.costs] == [Decimal(100), Decimal(30)]
+        assert state.lots[0].estimated
+        results.append(state)
+    assert results[0] == results[1]
+
+
+@pytest.mark.parametrize('later', [False, True])
+def test_unpriced_reward_warns_even_when_units_match_and_purchases_are_known(tmp_path, later):
+    from test_history_ui import launch as history_app
+
+    (tmp_path/'holdings.csv').write_text(
+        'id,name,ticker,shares,acquisition_price,acquisition_currency\naur,Aurora,AUR,12,10,EUR\n')
+    app = launch(tmp_path, b'reference,date,type,asset,quantity,amount,currency\n'
+                 b'b,2024-01-02,buy,AUR,10,100,EUR\nr,2024-02-02,income,AUR,2,,\n')
+    if later:
+        button(app, 'Save upload for later').click().run()
+        app = history_app(tmp_path)
+    button(app, 'Review against portfolio').click().run()
+    assert not app.exception
+    assert purchase_cells(app) == ['12', '€120.00 → Unknown', '€10.00 → Unknown']
+    assert any(w.value == 'Units match · cost becomes unknown' for w in app.warning)
+    assert not app.success

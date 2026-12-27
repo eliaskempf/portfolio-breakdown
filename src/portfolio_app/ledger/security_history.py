@@ -801,6 +801,8 @@ class Reconciliation:
     currency: str
     quantity_matches: bool
     cost_matches: bool | None
+    estimated: bool = False
+    estimate_dates: tuple[str, ...] = ()
 
 
 def reconcile_balances(row, current_state, state, *, target, historical):
@@ -812,9 +814,16 @@ def reconcile_balances(row, current_state, state, *, target, historical):
     new = resolve_cost(remaining, target, historical)
     old_cost = old.exact_amount if costs or not original else None
     new_cost = new.exact_amount if remaining or not state.quantity else None
+    dates = ()
+    if old.estimated or new.estimated:
+        from portfolio_app.performance.cost_basis import uses_latest_fx_estimate
+        dates = tuple(sorted({part['date'] for parts in (costs, remaining) for part in parts
+                              if part.get('date') and (part.get('quality') == 'estimated'
+                                                      or uses_latest_fx_estimate(part, target))}))
     return Reconciliation(original, state.quantity, old_cost, new_cost, target,
         abs(state.quantity-original) <= tolerance,
-        abs(old_cost-new_cost) <= Decimal('.01') if old_cost is not None and new_cost is not None else None)
+        abs(old_cost-new_cost) <= Decimal('.01') if old_cost is not None and new_cost is not None else None,
+        old.estimated or new.estimated, dates)
 
 
 def reconcile(book, row, *, other_books=(), target='EUR', historical=None, current_state=None):

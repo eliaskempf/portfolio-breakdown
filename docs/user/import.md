@@ -157,13 +157,19 @@ choose **Earlier holdings** under the named starting balance and supply an openi
 the CSV or the holding's History before applying.
 The ending reference is only a comparison; it never supplies a balancing opening.
 
-The CSV review shows every affected holding in one table. **Quantity**, **Total cost**
-and **Avg. buy-in** compare the whole holding before and after the import.
-Total cost covers the remaining purchased units, including units bought with
-another asset. Avg. buy-in divides that cost by those units. Rewards increase
-quantity only. Disposals and fees paid in units remove units in FIFO order.
-A partial value covers documented purchases when the origin of other units is
-unknown. Unknown purchase amounts remain unknown.
+**Review against portfolio** shows the same figures whether you review the CSV
+now or save it for later and open **Transactions**. **Quantity** includes all
+remaining units. **Remaining cost basis** includes their acquisition costs and
+purchase fees. **Average cost per unit** divides that basis by the full quantity.
+For example, 10 units bought for €100 and 2 reward units with a recorded basis
+of €30 give a total basis of €130 and an average of €10.83.
+
+When the purchased units differ from the full holding, expand **Purchased units
+only** to see their quantity, total cost and average buy-in (€10 in this example).
+This includes units bought with another asset. Disposals and fees paid in units
+remove the oldest units first. A partial value covers documented purchases when
+the origin of other units is unknown. A summary cost alone cannot establish
+which units were purchased. Unknown purchase amounts remain unknown.
 
 For versioned CSVs that record only the incoming side of an exchange, use
 `exchange_receipt` with the incoming lot's acquisition cost. If the exchange
@@ -181,7 +187,7 @@ similar-transactions group.
 
 **Apply import** makes the reviewed ledger authoritative for the resulting
 holdings in a single save. The **Transactions to import** checklist controls the After columns. Clear a transaction to defer it. Linked source rows share one checkbox. **Include by holding** changes those same checkboxes in bulk, including any exchange or fee involving the holding. A mixed checkbox means some selectable rows are included. Bulk selection skips remembered duplicates. Use **Undo duplicate decision** to make those rows selectable again. Selecting **CSV row** opens the exact source fields. Estimates appear beside the affected amount. Missing values and their effects are visible during review. You can return to mapping and resume the same selection. Upload the original file again to import deferred rows.
-A note below the comparison names each holding whose purchase cost includes an estimated price and lists the relevant date or date range when available.
+A note below the comparison names each holding whose cost basis includes an estimate and lists the relevant date or date range when available.
 Missing prices or amounts still limit their dependent metrics. Application replaces the managed balance; it does not add the same
 trades to the existing snapshot again.
 
