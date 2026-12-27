@@ -9,7 +9,7 @@ from portfolio_app.ingestion.transaction_matching import holding_label
 from portfolio_app.interface.shared.language import display_date, format_message, tr
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.views.history.purchase_review_table import format_quantity
-from portfolio_app.ledger.review_activity import balance_change, reviewed_activity, unit_change
+from portfolio_app.ledger.review_activity import HoldingActivity, balance_change, unit_change
 
 
 def _signed(value):
@@ -28,19 +28,17 @@ def _price(event):
     return format_money(price, event.currency)
 
 
-def _holding_activity(item, entries):
+def _holding_activity(item, activity: HoldingActivity):
     from portfolio_app.interface.views.history.history_ui import _transaction_kind
 
     position = item['position_id']
-    opening = None
     rows = []
-    for owner, event in sorted(entries, key=lambda pair: (pair[1].date, pair[1].sequence, pair[0])):
+    for owner, event, stamp in sorted(activity.entries, key=lambda e: (e[2] or date.max, e[1].sequence, e[0])):
         kind = _transaction_kind(event)
         if owner == position and event.kind in ('opening', 'checkpoint'):
             # A later checkpoint replaces the running quantity. Keep it visible
             # among the rows and measure the final movement from that date.
-            opening = event
-            if not rows:
+            if not rows and stamp:
                 continue
             shares = '= ' + format_quantity(event.quantity)
         elif owner == position and event.kind == 'split':
@@ -50,12 +48,15 @@ def _holding_activity(item, entries):
             shares = _signed(change) if change is not None else '—'
             if owner != position and event.other_position_id != position:
                 kind = 'Fee in units'
-        rows.append((display_date(date.fromisoformat(event.date)), tr(kind), shares,
+        rows.append((display_date(stamp) if stamp else tr('Undated'), tr(kind), shares,
                      _price(event) if owner == position else '—'))
     if rows:
         columns = [tr('Date'), tr('Transaction'), tr('Shares'), tr('Unit price')]
         st.table(pd.DataFrame(rows, columns=columns), hide_index=True, border='horizontal',
                  height=360 if len(rows) > 10 else 'content')
+    if not activity.complete:
+        return
+    opening = activity.opening
     start = opening.quantity
     end = Decimal(item['after_quantity'])
     net = balance_change(opening, end)
@@ -66,19 +67,15 @@ def _holding_activity(item, entries):
     st.table(pd.DataFrame([totals]), hide_index=True, border='horizontal')
 
 
-def render_review_transactions(preview, key):
-    count, grouped = reviewed_activity(preview.journal.securities,
-                                       (c['position_id'] for c in preview.comparisons))
+def render_review_transactions(preview, key, count, grouped):
     if not count:
         # Keep the effective date visible on a balance-only review.
         from portfolio_app.interface.views.history.history_ui import _event_label
         for item in preview.comparisons:
-            entries = grouped[item['position_id']]
-            if entries:
-                opening = max((event for _, event in entries), key=lambda e: (e.date, e.sequence))
-                if opening.source != 'confirmed_zero_start':
-                    label = _event_label(opening)
-                    st.caption(label if len(grouped) == 1 else f'{holding_label(item)} · {label}')
+            opening = grouped[item['position_id']].opening
+            if opening and opening.source != 'confirmed_zero_start':
+                label = _event_label(opening)
+                st.caption(label if len(grouped) == 1 else f'{holding_label(item)} · {label}')
         return
     section = st.expander(format_message('Transactions ({count})', count=count),
                           key=key+'transactions', on_change='rerun')

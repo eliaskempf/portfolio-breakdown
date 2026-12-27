@@ -1124,3 +1124,53 @@ def test_breakdown_after_checkpoint_uses_replayed_balance_and_split_factor(tmp_p
     assert entries['Unit price'].tolist() == ['0.0125 EUR', '—', '—']
     assert summary.columns[0] == 'Opening balance · 2024-02-01'
     assert summary.values.tolist() == [['10', '+10', '20']]
+
+
+@pytest.mark.parametrize('problem', ['missing', 'undated', 'undated_trade', 'balance_only', 'mixed'])
+def test_incomplete_review_never_assumes_an_opening_or_allows_apply(problem):
+    # Bypass replay deliberately to exercise the review's defensive rendering.
+    app = AppTest.from_string("""
+from types import SimpleNamespace
+from decimal import Decimal
+import streamlit as st
+from portfolio_app.interface.views.history.history_review_ui import ReviewPreview, render_history_review
+from portfolio_app.ledger.security_history import SecurityBook, SecurityEvent
+
+problem = st.session_state.problem
+events = []
+if problem not in ('missing', 'mixed'):
+    stamp = '' if problem in ('undated', 'balance_only') else '2024-01-01'
+    events.append(SecurityEvent('open', 'opening', stamp, quantity=Decimal(2)))
+if problem != 'balance_only':
+    stamp = '' if problem == 'undated_trade' else '2024-01-02'
+    events.append(SecurityEvent('buy', 'buy', stamp, quantity=Decimal(1), price=Decimal(10), currency='EUR'))
+book = SecurityBook('p', 'fund', ('3', '10', 'EUR'), records=events, active_ids=[e.id for e in events])
+item = dict(position_id='p', name='Invented fund', account='', currency='EUR',
+            before_quantity='3', after_quantity='3', before_cost=Decimal(30), after_cost=Decimal(30))
+books, items = [book], [item]
+if problem == 'mixed':
+    opening = SecurityEvent('other-open', 'opening', '2024-01-01', quantity=Decimal(3))
+    books.append(SecurityBook('q', 'other', ('3', '10', 'EUR'), records=[opening], active_ids=[opening.id]))
+    items.append(dict(item, position_id='q', name='Second fund'))
+preview = ReviewPreview(SimpleNamespace(securities=books), tuple(items), known_positions={'p', 'q'})
+render_history_review(lambda _: preview, key='demo_', apply=lambda _: st.error('Unexpected apply'), keep=lambda: None)
+""")
+    app.session_state.problem = problem
+    app.run()
+    assert not app.exception and not app.success
+    issue = 'Check transaction dates' if problem == 'undated_trade' else 'Missing dated opening balance'
+    assert [w.value for w in app.warning] == [issue + ' · Invented fund']
+    assert not app.info
+    assert label(app.button, 'Apply history').disabled
+    assert not label(app.button, 'Keep portfolio unchanged').disabled
+    if problem != 'balance_only':
+        rows, *totals = expand_transactions(app, 1)
+        if problem == 'mixed':
+            valid, = totals
+            assert valid.values.tolist() == [['3', '0', '3']]
+        else:
+            assert not totals
+        assert rows.Shares.tolist() == (['+1', '= 2'] if problem == 'undated' else ['+1'])
+        if problem in ('undated', 'undated_trade'):
+            assert rows.Date.iloc[-1] == 'Undated'
+        assert label(app.button, 'Apply history').disabled

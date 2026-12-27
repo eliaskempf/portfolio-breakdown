@@ -1,5 +1,6 @@
 """Purchase cost and share movements for the proposed history in a review."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 
 from portfolio_app.ledger.security_history import SecurityEvent, TradeLot, _exact_sum, affected_positions
@@ -42,13 +43,24 @@ def remaining_purchases(state, row, quantity, target, historical):
                               estimated or cost.estimated, partial, estimate_dates)
 
 
+@dataclass
+class HoldingActivity:
+    entries: list[tuple[str, SecurityEvent, date | None]] = field(default_factory=list)
+    opening: SecurityEvent | None = None
+    undated: bool = False
+
+    @property
+    def complete(self):
+        return self.opening is not None and not self.undated
+
+
 def reviewed_activity(books, positions):
     """Group selected evidence by affected holding. Count a multi-leg trade once."""
-    grouped = {position: [] for position in positions}
+    grouped = {position: HoldingActivity() for position in positions}
     count = 0
     for book in books:
-        # The proposed journal has already passed replay validation. Defer
-        # sorting and formatting to the expanded view.
+        # Check the breakdown even when collapsed. Defer sorting and formatting
+        # until expansion and never infer an opening from another holding's leg.
         selected = set(book.active_ids)
         if not selected:
             continue
@@ -58,10 +70,22 @@ def reviewed_activity(books, positions):
             affected = affected_positions(book, event).intersection(grouped)
             if not affected:
                 continue
-            if event.kind not in ('opening', 'checkpoint'):
+            try:
+                stamp = date.fromisoformat(event.date)
+            except (TypeError, ValueError):
+                stamp = None
+            boundary = event.kind in ('opening', 'checkpoint')
+            if not boundary:
                 count += 1
             for position in affected:
-                grouped[position].append((book.position_id, event))
+                activity = grouped[position]
+                activity.entries.append((book.position_id, event, stamp))
+                if stamp is None:
+                    activity.undated = True
+                elif boundary and book.position_id == position:
+                    previous = activity.opening
+                    if previous is None or (event.date, event.sequence) >= (previous.date, previous.sequence):
+                        activity.opening = event
     return count, grouped
 
 

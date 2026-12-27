@@ -114,16 +114,30 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, app
             st.button(keep_label, key=key+'keep', on_click=keep)
         return preview
     purchase_review = csv_exclusions is not None
+    incomplete = False
     with balances:
         unchanged, quantity_warning = holding_balances(
             preview.comparisons, preview.known_positions, key+'balances', purchase_costs=purchase_review)
         if not removal and not correction:
+            from portfolio_app.interface.views.history.review_transactions import render_review_transactions
+            from portfolio_app.ingestion.transaction_matching import holding_label
+            from portfolio_app.ledger.review_activity import reviewed_activity
+            count, grouped = reviewed_activity(preview.journal.securities,
+                                               (item['position_id'] for item in preview.comparisons))
+            for item in preview.comparisons:
+                activity = grouped[item['position_id']]
+                if not activity.complete:
+                    incomplete = True
+                    name = holding_label(item)
+                    if activity.opening is None:
+                        st.warning(format_message('Missing dated opening balance · {name}', name=name))
+                    else:
+                        st.warning(format_message('Check transaction dates · {name}', name=name))
             if quantity_warning:
                 st.warning(quantity_warning)
-            else:
+            elif not incomplete:
                 _show_quantity_match(preview, unchanged=unchanged, purchase_review=purchase_review)
-            from portfolio_app.interface.views.history.review_transactions import render_review_transactions
-            render_review_transactions(preview, key)
+            render_review_transactions(preview, key, count, grouped)
         if not purchase_review:
             _match_notes(preview)
         cash_balances(preview.journal, preview.cash)
@@ -137,6 +151,7 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, app
     blocked = not checkpoints or any(c['after'] is None for c in preview.cash)
     if blocked:
         st.caption(tr('Confirm replacement balances') if not checkpoints else tr('Cash amounts missing'))
+    blocked = blocked or incomplete
     with footer.container(horizontal=True, key=key+'actions'):
         if removal:
             st.button(tr('Keep transactions'), key=key+'keep', on_click=keep)

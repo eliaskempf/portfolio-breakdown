@@ -13766,6 +13766,12 @@ msgstr "Nettoänderung"
 msgid "Resulting balance"
 msgstr "Endbestand"
 
+msgid "Missing dated opening balance · {name}"
+msgstr "Datierter Anfangsbestand fehlt · {name}"
+
+msgid "Check transaction dates · {name}"
+msgstr "Transaktionsdaten prüfen · {name}"
+
 msgid "Opening balance · {date}"
 msgstr "Anfangsbestand · {date}"
 
