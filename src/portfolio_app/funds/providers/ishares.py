@@ -184,10 +184,10 @@ def _normalize_rows(parsed, as_of, tolerance, *, partial_bonds=False):
     return as_of, validate_constituents(pd.DataFrame(records)), notes
 
 
-def holdings_url(product_id: str) -> str:
+def holdings_url(product_id: str, *, site='uk', locale='en_GB') -> str:
     return ('https://www.blackrock.com/varnish-api/uk-retail01-product-data/product-data/api/v2/get-product-data'
-            '?appSubType=ISHARES&appType=PRODUCT_PAGE&component=holdings&locale=en_GB'
-            f'&portfolioId={product_id}&targetSite=ishares-uk&userType=individual')
+            f'?appSubType=ISHARES&appType=PRODUCT_PAGE&component=holdings&locale={locale}'
+            f'&portfolioId={product_id}&targetSite=ishares-{site}&userType=individual')
 
 
 def parse_holdings_json(content: bytes, *, allow_partial_bonds: bool = False) -> tuple[date, pd.DataFrame, str]:

@@ -145,6 +145,9 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
         show_tickers = st.checkbox(tr('Show tickers'), help=tr('Display quote tickers alongside investment names.'), value=False, key='display_tickers')
         show_chart = st.checkbox(tr('Show largest exposures chart'), help=tr('Show a chart of the largest exposures in the current selection.'), key='exposure_show_chart')
         expanded_funds = render_etf_choices(holdings, funds, data_dir, enabled=lookthrough)
+        if unified and 'index_proxy_product' in holdings:
+            from portfolio_app.interface.views.exposure.index_proxies_ui import render_index_proxies
+            render_index_proxies(data_dir, holdings, funds, leverage_context)
         if st.session_state.pop('exposure_notification_sources', False):
             st.session_state['exposure_refresh_open'] = True
         refresh_panel = st.expander(tr('ETF refresh & snapshots'), key='exposure_refresh_open', on_change='rerun')
@@ -158,7 +161,7 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
             company_names = load_company_names(data_dir / 'company-names.yaml')
             # Record just the listing identities consumed by the merge planner. A
             # quote or quantity update must flow through the current valued rows.
-            fields = ('id', 'name', 'instrument_type', 'isin', 'wkn', 'ticker')
+            fields = ('id', 'name', 'instrument_type', 'isin', 'wkn', 'ticker', 'index_proxy_isin')
             listings = holdings.loc[:, [field for field in fields if field in holdings]]
             listings.attrs = {}
             identity_key = analytical_signature(listings, funds, str(data_dir.resolve()),

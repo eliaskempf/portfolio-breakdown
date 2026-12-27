@@ -9,6 +9,7 @@ import math
 import pandas as pd
 
 from portfolio_app.portfolio.allocation import Allocation
+from portfolio_app.derivatives.index_proxies import proxy_fund
 from portfolio_app.funds.etf import constituent_records, constituent_resolver, fund_breakdown, matching_fund
 from portfolio_app.studies.futures import CONTRACTS, require_eur_reporting
 from portfolio_app.funds.constituents import NON_EQUITY_KINDS, fund_kind, interpret_constituent, is_overnight_fund
@@ -109,7 +110,10 @@ def calculate_portfolio_exposure(valued, funds=(), *, future=None, allocation=No
     complete = True
     categories = allocation.descendants() if allocation else set()
     factors = {item.position_id: item for item in fund_factors}
+    leveraged_isins = {fund.isin for row in valued.loc[valued.position_id.isin(factors)].to_dict('records')
+                       if (fund := matching_fund(row, funds))} if factors else set()
     resolve = constituent_resolver(valued)
+    positions = None
     def bucket(key):
         if key and key not in categories:
             issues.append('An exposure assignment is no longer an existing leaf; shown as Unassigned.')
@@ -122,6 +126,10 @@ def calculate_portfolio_exposure(valued, funds=(), *, future=None, allocation=No
             continue
         pid = position['position_id']
         value = position['current_value_reporting']
+        # Journal rows survive a roll to carry cash claims and historical trades.
+        if (position.get('instrument_type') == 'future' and position.get('contracts') == 0
+                and position.get('signed_notional_reporting') == 0 and value == 0):
+            continue
         key = bucket(position.get('bucket_id', ''))
         capital.append(dict(source_position_id=pid, name=position['name'], bucket_id=key, value=value, kind='owned asset'))
         common = dict(source_position_id=pid, source_instrument=position['id'], bucket_id=key,
@@ -146,11 +154,14 @@ def calculate_portfolio_exposure(valued, funds=(), *, future=None, allocation=No
             if not finite(notional):
                 complete = False
             proxy_id = position.get('proxy_position_id', '')
-            candidates = valued.loc[valued.position_id.eq(proxy_id)]
-            proxy = matching_fund(candidates.iloc[0].to_dict(), funds) if not candidates.empty else None
-            if proxy is not None and proxy_id not in factors:
+            if positions is None:
+                positions = valued.set_index('position_id')
+            proxy = proxy_fund(position, positions, funds) if position.get('contracts') != 0 else None
+            if proxy is not None and proxy_id not in factors and proxy.isin not in leveraged_isins:
                 method = f'ETF holdings proxy: {proxy.name}; {proxy.proxy_source or proxy.source}. Approximate index composition.'
                 for constituent in constituent_records(fund_breakdown(proxy)):
+                    if not constituent['weight']:
+                        continue
                     interpreted = interpret_constituent(constituent, fallback_kind=fund_kind(proxy))
                     known = interpreted.proxy_company_known
                     aid, name = resolve(constituent) if known else ('future-other:' + position['id'], position['name'] + ' · Unresolved proxy remainder')

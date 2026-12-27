@@ -201,7 +201,6 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         workspace_error(exc, data_dir, can_restore=can_restore)
         mark_view_ready()
         return
-    coordinator.schedule(data_dir, holdings, funds, demo=offline_demo)
     if not prompting_format and holdings.empty and st.session_state.get('currency_change_requested'):
         if render_currency_dialog(data_dir, snapshot, currency_settings, price_service or prices_for(data_dir), historical):
             mark_view_ready()
@@ -247,11 +246,13 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
             try:
                 valuations, manual_fx = load_valuations(data_dir, journal, state=account_state)
                 valued = journal_positions(valued, journal, price_service, reporting_currency=reporting_currency,
-                    valuations=valuations, fx_rates=manual_fx, state=account_state)
+                    valuations=valuations, fx_rates=manual_fx, state=account_state, index_proxies=leverage.index_proxies)
             except DataError as exc:
                 workspace_error(exc, data_dir, can_restore=can_restore)
                 mark_view_ready()
                 return
+    from portfolio_app.derivatives.index_proxies import proxy_isins
+    coordinator.schedule(data_dir, holdings, funds, demo=offline_demo, proxy_isins=proxy_isins(valued))
     if notice := st.session_state.pop('currency_notice', None):
         st.info(tr(notice))
     if not prompting_format and render_currency_dialog(data_dir, snapshot, currency_settings, price_service, historical):

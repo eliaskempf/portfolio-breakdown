@@ -230,7 +230,9 @@ def render_future_entry(directory, snapshot, *, valued=None, allocation=None):
         bucket = st.selectbox(tr('Category'), ['', *sorted(categories)], format_func=lambda x: labels.get(x, 'Unassigned'), key=key+'bucket', help=field_help('Category'))
         proxies = snapshot.holdings.loc[snapshot.holdings.get('instrument_type', pd.Series('', index=snapshot.holdings.index)).eq('etf')]
         names = position_names(proxies)
-        proxy = st.selectbox(tr('Index holdings proxy (optional)'), ['', *names], format_func=lambda x: names.get(x, 'No proxy'), key=key+'proxy', help=field_help('Index holdings proxy (optional)'))
+        from portfolio_app.derivatives.index_proxies import listed_product
+        default = tr('Use product settings') if listed_product(contract) else tr('No proxy')
+        proxy = st.selectbox(tr('Index holdings proxy (optional)'), ['', *names], format_func=lambda x: names.get(x, default), key=key+'proxy', help=field_help('Index holdings proxy (optional)'))
         identity = st.session_state.setdefault(key+'position_id', uuid4().hex)
         candidate = ledger.add_contract(candidate, contract)
         candidate = ledger.add_position(candidate, ledger.PositionSpec(identity, account, contract.id, bucket, proxy))

@@ -11,6 +11,7 @@ from portfolio_app.interface.shared.input_cache import cached_input, file_stamp,
 from portfolio_app.interface.shared.display_names import compact_fund_name, instrument_name
 from portfolio_app.funds.etf import snapshot_age_days, group_fund_positions
 from portfolio_app.funds.etf_refresh import coordinator, preferences, save_preferences, read_json, supported, discovery_candidates
+from portfolio_app.derivatives.index_proxies import proxy_isins
 
 
 REFRESH_PROGRESS = 'Discovering and updating ETF holdings · Using saved snapshots'
@@ -127,18 +128,20 @@ def render_refresh_controls(data_dir, holdings, funds, *, demo=False):
                           key=f'etf_auto_{context}')
     days = st.number_input(tr('Refresh snapshots at least this many days old'), help=tr('Minimum snapshot age before an automatic refresh is requested.'), min_value=1, max_value=30,
                            value=prefs['minimum_age_days'], disabled=demo, key=f'etf_age_{context}')
+    proxies = proxy_isins(holdings)
     if not demo and (enabled != prefs['enabled'] or days != prefs['minimum_age_days']):
         try:
             save_preferences(data_dir, enabled=enabled, minimum_age_days=days)
-            coordinator.schedule(data_dir, holdings, funds)
+            coordinator.schedule(data_dir, holdings, funds, proxy_isins=proxies)
         except OSError as exc:
             st.error(format_message('Could not save refresh preferences: {exc}', exc=exc))
     st.caption(tr('Successful checks: at most daily. Failed attempts can retry after five minutes, or immediately after provider fixes. Offline demos do not download data.'))
     rows = holdings.to_dict('records')
     groups = group_fund_positions(funds, (row for row in rows if row.get('shares', 0) > 0))
     held = [fund for fund, positions in zip(funds, groups, strict=True) if positions]
-    candidates = discovery_candidates(holdings, funds)
-    can_refresh = bool(candidates) or any(supported(fund) for fund in held)
+    candidates = discovery_candidates(holdings, funds, proxy_isins=proxies)
+    relevant = proxies | {fund.isin for fund in held}
+    can_refresh = bool(candidates) or any(supported(fund) for fund in funds if fund.isin in relevant)
 
     @status_fragment()
     def source_status(poll):
@@ -148,7 +151,7 @@ def render_refresh_controls(data_dir, holdings, funds, *, demo=False):
         if pending:
             poll(2)
         if st.button(tr('Refresh ETF holdings now'), help=tr('Request fresh holdings from configured fund providers; failed downloads retain saved snapshots.'), disabled=demo or pending or not can_refresh):
-            coordinator.schedule(data_dir, holdings, funds, force=True)
+            coordinator.schedule(data_dir, holdings, funds, force=True, proxy_isins=proxies)
             st.rerun()
         records = read_json(Path(data_dir) / '.cache' / 'etf-refresh' / 'status.json') if not demo else {}
         for key, row in candidates.items():

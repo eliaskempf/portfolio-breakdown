@@ -13997,3 +13997,36 @@ msgstr "Exposure-Ziele verwenden"
 
 msgid "Disable exposure planning"
 msgstr "Exposure-Planung deaktivieren"
+
+msgid "Use product settings"
+msgstr "Produkteinstellungen verwenden"
+
+msgid "No proxy"
+msgstr "Kein Vergleichs-ETF"
+
+msgid "Futures proxies"
+msgstr "Vergleichs-ETFs für Futures"
+
+msgid "No usable holdings snapshot"
+msgstr "Keine verwendbaren Bestandsdaten"
+
+msgid "No breakdown available"
+msgstr "Keine Aufschlüsselung verfügbar"
+
+msgid "Linked ETF takes precedence"
+msgstr "Der verknüpfte ETF hat Vorrang"
+
+msgid "ETF ISIN"
+msgstr "ISIN des ETF"
+
+msgid "Choose an unleveraged physical ETF tracking the same index. Applies to unlinked expiries of this product. Clear to restore the default."
+msgstr "Wählen Sie einen physisch replizierenden ETF ohne Hebel auf denselben Index. Die Auswahl gilt für alle Laufzeiten dieses Produkts ohne verknüpften ETF. Leeren Sie das Feld für die Standardeinstellung."
+
+msgid "Save proxy"
+msgstr "Vergleichs-ETF speichern"
+
+msgid "Settings changed. Reload before saving."
+msgstr "Die Einstellungen haben sich geändert. Laden Sie die Seite vor dem Speichern neu."
+
+msgid "Enter a valid ETF ISIN."
+msgstr "Geben Sie eine gültige ETF-ISIN ein."

@@ -32,6 +32,10 @@ Fehlt eine vollständige Bestandsliste, behalten bekannte Anleihen ihren veröff
 
 Das Marktexposure eines Futures folgt der Richtung und Größe der Kontraktposition. Für die wirtschaftliche Aufteilung kann ein festgelegter ETF die Indexzusammensetzung annähern. In den Quellen sehen Sie getrennt, aus welchen gehaltenen Anlagen und welchen Futures die Beiträge stammen. Die Summe der Marktpositionen und der Netto Portfoliowert haben unterschiedliche Bezugsgrößen. Eine Short-Position kann einen negativen Beitrag liefern.
 
+Unter **Vergleichs-ETFs für Futures** in den Dateneinstellungen sehen Sie den ETF, die ISIN und den Stand der Bestandsdaten. Verknüpfte ETFs haben Vorrang. Für MSCI World, STOXX Europe 600, EURO STOXX 50, DAX und FTSE 100 stehen Standardquellen zur Verfügung. Sie benötigen weder eigene ETF-Anteile noch einen API-Schlüssel.
+
+Für andere gelistete Produkte können Sie die ISIN eines physisch replizierenden ETF ohne Hebel hinterlegen. Prüfen Sie selbst, ob der Index übereinstimmt. Leeren Sie das Feld, um die Standardquelle wiederherzustellen. Ohne geeignete Bestandsdaten bleibt das Exposure auf Indexebene sichtbar. Geschlossene Kontrakte verschwinden aus der Aufschlüsselung, sobald Nominalwert und offene Zahlungsansprüche nachweislich null sind. Die Historie bleibt erhalten.
+
 Mit dem Filter für Unternehmen zeigt die Vermögenswerttabelle die gemeinsamen Anteile aus direkt gehaltenen Aktien und den erfassten Fondsbeständen. Verschiedene Aktiengattungen oder ähnliche Namen können eine Prüfung der Zuordnung erfordern. Futures-Nominalwerte gehören nicht zum finanzierten Eigentumsanteil an einem Unternehmen. Für einen ETF mit Hebel kann ein dokumentierter Faktor das effektive Exposure verändern. Fehlen Angaben zum Faktor oder Vergleichsindex, bleibt die betroffene Aufteilung offen. Schulden mindern das Nettovermögen, ohne einen zusätzlichen Aktienbestand zu erzeugen.
 
 ## Überlappende Klassifikationen {#labels}
