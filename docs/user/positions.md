@@ -68,16 +68,16 @@ only to sales.
 The same save options appear when you select an existing **Purchase
 destination** in **Add position**.
 
-- **Save and review** is the default when you have only a holding summary,
-  an automatic opening balance awaiting review, or unapplied transactions.
+- **Save purchase** or **Save sale** updates the holding immediately.
+  This is the default for trades after the confirmed holding date, even
+  without earlier transactions, and for new trades after applying history.
+  **Holding after save** shows the current and resulting quantities.
+- **Save and review** is the default for undated holdings, trades on or
+  before the holding date, and positions with unapplied transactions.
   Saving opens [review](#transaction-history). The holding and linked cash
   stay unchanged until you apply the comparison.
 - **Save and add another** saves a historical trade and opens a fresh entry
   for the same holding. Choose **Save and review** on the last trade.
-- **Save purchase** or **Save sale** updates the holding immediately. This
-  is the default for new trades after applying your history, entering an
-  opening position and applying it, or starting a new position with a purchase.
-  **Holding after save** shows the current and resulting quantities.
 
 Use **Record as existing history**, **Record as new purchase** or **Record as
 new sale** to switch the preview without saving or losing your inputs. During

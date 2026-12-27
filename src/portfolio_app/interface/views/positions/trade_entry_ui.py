@@ -112,14 +112,14 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
     sections = render_sections(prefix, 'fields', 'preview', 'actions')
     with sections['fields']:
         draft = st.session_state.setdefault(prefix+'draft', {})
+        opening_date = row.get('holdings_confirmed_on', '') if not book.active else ''
         if 'review' not in draft:
-            draft['review'] = reviewing or default_to_history(book)
+            draft['review'] = reviewing or default_to_history(book, opening_date=opening_date)
         if draft.get('setting_opening'):
             _opening_balance(directory, book, prefix, draft, _current_quantity(directory, journal, revision, book), expected)
             return
         event, error = trade_inputs(prefix, journal, kind=kind, draft=draft)
         trade_date = draft['date']
-        opening_date = row.get('holdings_confirmed_on', '') if not book.active else ''
         pending = pending_opening(book)
         covered = bool(trade_date and overlaps_holding(book, trade_date.isoformat(), opening_date))
         review_only = reviewing or covered or pending

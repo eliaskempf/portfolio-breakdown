@@ -182,9 +182,10 @@ Show overwrite confirmation only when a value will actually be replaced.
 
 For new positions and dated holdings, one save creates or updates the holding and its applied
 transaction. New positions start at zero before their first purchase. Default
-to review for summary holdings, automatic opening balances without an accepted
-review and positions with unapplied changes. For established histories, default
-to a direct save. Show the resulting quantity before saving. A secondary action
+to a direct save for trades after a confirmed holding date or an applied opening
+balance, even when the opening was created automatically. Undated holdings and
+positions with unapplied changes default to review. Show the resulting quantity
+before saving. A secondary action
 switches the preview while preserving inputs. Existing summary holdings use a
 dated starting snapshot, retaining unknown costs and prior-history limitations.
 For an undated holding, block the direct trade and explain that the current

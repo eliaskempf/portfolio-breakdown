@@ -9,7 +9,7 @@ from uuid import uuid4
 import pandas as pd
 
 from portfolio_app.ledger.account_journal import Journal, JournalState, load_journal, replay, save_journal
-from portfolio_app.ledger.history_commands import automatic_opening, book_for, proposed_journal, record_reviews
+from portfolio_app.ledger.history_commands import book_for, proposed_journal, record_reviews
 from portfolio_app.ledger.history_publication import publish_positions_and_history
 from portfolio_app.ledger.security_history import (
     SecurityBook, SecurityEvent, append_evidence, cash_postings, current_records, duplicate_candidates, effective_holdings,
@@ -61,24 +61,12 @@ def save_opening_date(directory: Path, position_id: str, balance_date: date, tra
         return file_revision(path)
 
 
-def default_to_history(book: SecurityBook) -> bool:
-    """Choose the initial action only. Date, order and cash checks still apply."""
-    if not book.active:
+def default_to_history(book: SecurityBook, *, opening_date: str = '') -> bool:
+    """A dated summary or applied ledger supports later trades unless evidence is pending."""
+    if not opening_date and not book.active:
         return True
     active = set(book.active_ids)
-    records = current_records(book)
-    if any(event.id not in active for event in records) or all(automatic_opening(e) for e in records):
-        return True
-    # A new position starts at confirmed zero. A recorded opening or a
-    # checkpoint also gives later trades an explicit starting point.
-    boundary = max((event for event in records if event.kind in ('opening', 'checkpoint')),
-                   key=lambda event: (event.date, event.sequence), default=None)
-    if boundary is None or not automatic_opening(boundary):
-        return False
-    # Saving a later trade also records an audit entry ('record'). Only
-    # accepting the history makes an automatic opening a reviewed baseline.
-    return not any(review.resolution == 'accept' and boundary.id in review.active_ids
-                   for review in book.reviews)
+    return any(event.id not in active for event in current_records(book))
 
 
 def current_trade_quantity(journal: Journal, book: SecurityBook) -> Decimal:
