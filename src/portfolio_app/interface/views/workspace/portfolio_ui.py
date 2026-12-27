@@ -5,7 +5,7 @@ import re
 import streamlit as st
 
 from portfolio_app.interface.shared.language import control_labels, format_message, tr
-from portfolio_app.interface.views.workspace.menu_interaction import menu_interaction
+from portfolio_app.interface.shared.command_menu import command_menu
 from portfolio_app.localization import save_choice, show_demo
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.runtime.launcher import request_instance
@@ -86,30 +86,27 @@ def selector(launch, chosen, *, demo, touring, demo_available):
 
     # Old tabs must never turn a delayed choice into a switch on a newer list.
     generation = chosen.generation
-    with st.popover(_literal(labels[current]), key='portfolio_picker', width=200,
-                    help=help_text, disabled=touring, wrap=False):
-        with st.container(key='portfolio_commands', gap=None):
-            for key in choices:
-                if key == 'create':
-                    st.divider()
-                if key in ('create', 'manage'):
-                    st.button(labels[key], key=f'portfolio_{key}_{generation}', width='stretch',
-                              on_click=_open, args=(key,))
-                else:
-                    with st.container(key='portfolio_current' if key == current else None):
-                        st.button(_literal(labels[key]), key=f'portfolio_pick_{generation}_{key}',
-                                  width='stretch', on_click=_select, args=(key, generation))
-            menu_interaction('portfolio_picker', 'portfolio_commands')
+    with command_menu(_literal(labels[current]), key='portfolio_picker', width=200,
+                      help=help_text, disabled=touring, wrap=False):
+        for key in choices:
+            if key == 'create':
+                st.divider()
+            if key in ('create', 'manage'):
+                st.button(labels[key], key=f'portfolio_{key}_{generation}', width='stretch',
+                          on_click=_open, args=(key,))
+            else:
+                with st.container(key='portfolio_current' if key == current else None):
+                    st.button(_literal(labels[key]), key=f'portfolio_pick_{generation}_{key}',
+                              width='stretch', on_click=_select, args=(key, generation))
     return current == DEMO
 
 
 def _row(entry, active):
     token = 'original' if entry.key == 'My portfolio' else entry.key
-    trigger, commands = 'portfolio_actions_' + token, 'portfolio_commands_' + token
     with st.container(horizontal=True, vertical_alignment='center', gap='small'):
         status = f'<span>{escape(tr("Active"))}</span>' if active else ''
         st.html(f'<div class="portfolio-name">{escape(display_name(entry))}{status}</div>')
-        with st.popover(tr('Actions'), key=trigger), st.container(key=commands, gap=None):
+        with command_menu(tr('Actions'), key='portfolio_actions_' + token):
             def command(action, label):
                 st.button(label, key=f'portfolio_{action}_{token}', width='stretch',
                           on_click=_open, args=(action, entry.key))
@@ -125,7 +122,6 @@ def _row(entry, active):
                 command('delete', tr('Delete'))
             else:
                 command('forget', tr('Remove from list'))
-            menu_interaction(trigger, commands)
 
 
 def _list(chosen):
@@ -232,7 +228,7 @@ def render_management(launch, chosen):
                     st.code(str(entry.directory), language=None)
                 elif action == 'delete':
                     st.text(format_message('Permanently delete “{name}”?', name=display_name(entry)))
-                    st.warning(tr('Holdings, history, settings and local document backups will be permanently deleted. This cannot be undone.'))
+                    st.error(tr('Holdings, history, settings and local document backups will be permanently deleted. This cannot be undone.'))
                     st.code(str(entry.directory), language=None)
                 else:
                     st.text(display_name(entry))

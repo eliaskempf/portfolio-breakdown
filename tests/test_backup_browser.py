@@ -14,7 +14,7 @@ from portfolio_app.runtime.launcher import request_instance
 from portfolio_app.portfolio.portfolio_settings import save_settings
 from portfolio_app.workspace.workspace import inventory
 from portfolio_app.workspace.workspace_selection import selection
-from browser_support import open_app, open_app_menu, select_tab, settle, settle_layout
+from browser_support import check_menu_hover, open_app, open_app_menu, select_tab, settle, settle_layout
 
 playwright = pytest.importorskip('playwright.sync_api')
 
@@ -195,6 +195,15 @@ def test_bad_upload_and_dismiss_write_nothing(backup_app):
         browser.close()
 
 
+def check_menu_alignment(menu):
+    label_edges = menu.get_by_role('menuitem').evaluate_all("""items => items.map(item => {
+        const range = document.createRange();
+        range.selectNodeContents(item.querySelector('p') || item);
+        return range.getBoundingClientRect().left;
+    })""")
+    assert max(label_edges) - min(label_edges) <= 1
+
+
 @pytest.mark.parametrize('width', [390, 1440])
 def test_app_menu_groups_actions_and_allows_safe_shutdown_cancel(backup_app, width):
     workspace, start, _ = backup_app
@@ -208,13 +217,10 @@ def test_app_menu_groups_actions_and_allows_safe_shutdown_cancel(backup_app, wid
         page.keyboard.press('Enter')
         body = page.get_by_role('menu', name='App menu', exact=True)
         playwright.expect(body.get_by_role('menuitem', name='Settings')).to_be_focused()
-        label_edges = body.get_by_role('menuitem').evaluate_all("""items => items.map(item => {
-            const range = document.createRange();
-            range.selectNodeContents(item.querySelector('p') || item);
-            return range.getBoundingClientRect().left;
-        })""")
-        assert max(label_edges) - min(label_edges) <= 1
+        check_menu_alignment(body)
         playwright.expect(body.get_by_role('menuitem', name='User guide')).to_be_visible()
+        check_menu_hover(page, body.get_by_role('menuitem', name='User guide'))
+        check_menu_hover(page, body.get_by_role('menuitem', name='Print current view'))
         divider_gaps = body.evaluate("""menu => {
             const elements = [...menu.querySelectorAll('[role=menuitem], hr')];
             return elements.flatMap((element, index) => {
@@ -281,7 +287,10 @@ def test_confirm_stop_ends_the_managed_instance(backup_app):
 def row_action(page, name, action):
     row = page.get_by_test_id('stHorizontalBlock').filter(has=page.locator('.portfolio-name', has_text=name))
     row.get_by_role('button', name='Actions', exact=True).click()
-    page.get_by_role('menuitem', name=action, exact=True).click()
+    item = page.get_by_role('menuitem', name=action, exact=True)
+    if action == 'Duplicate':
+        check_menu_hover(page, item)
+    item.click()
 
 
 def test_manage_personal_portfolios(backup_app):
@@ -325,6 +334,13 @@ def test_manage_personal_portfolios(backup_app):
         menu = page.get_by_role('menu')
         playwright.expect(menu.locator('[aria-current=true]')).to_contain_text('My portfolio')
         playwright.expect(menu.locator('hr')).to_have_count(1)
+        check_menu_hover(page, menu.get_by_role('menuitem', name='Demo portfolio'))
+        check_menu_alignment(menu)
+        check = menu.locator('[aria-current=true]').evaluate('''el => {
+            const mark = getComputedStyle(el, '::after');
+            return [mark.content, parseFloat(mark.right)];
+        }''')
+        assert '✓' in check[0] and 0 <= check[1] < 24
         assert menu.locator('[role=menuitem], hr').evaluate_all(
             "els => els.map(el => el.tagName === 'HR' ? '-' : el.innerText.trim())")[:5] == [
                 'My portfolio', 'Demo portfolio', '-', 'New portfolio', 'Manage portfolios']
@@ -397,6 +413,7 @@ def test_stale_delete_and_last_archived_portfolio(backup_app):
         row_action(page, 'My portfolio', 'Delete')
         confirm = dialog.get_by_role('button', name='Delete permanently')
         confirm.wait_for()
+        playwright.expect(dialog.get_by_test_id('stAlertContentError')).to_contain_text('This cannot be undone.')
         playwright.expect(dialog.get_by_role('button', name='Cancel')).to_be_focused()
         # A concurrent change from the same launcher invalidates this tab's request.
         result = request_instance(original, 'manage', payload=dict(action='rename', generation=0,

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from portfolio_app.interface.shared.command_menu import command_menu
 from portfolio_app.interface.shared.render_sections import render_sections
 
 from portfolio_app.interface.views.positions.position_entry_ui import (holding_amounts, optional_number, physical_pricing,
@@ -156,11 +157,13 @@ def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False,
                 st.session_state.update(position_edit_action='Add position', position_edit_dialog=True)
             st.button(tr('Import'), on_click=_open_position_task, args=('Import',),
                       help=tr('Transaction CSV, statement PDFs or holdings snapshot.'))
-            with st.popover(tr('More actions'), key='positions_actions'):
-                for task in ('Bulk add purchases', 'Update balances', 'Connect live prices', 'Accounts & futures'):
-                    if task in ('Update balances', 'Connect live prices') and snapshot.holdings.empty:
-                        continue
-                    st.button(task, on_click=_open_position_task, args=(task,))
+            with command_menu(tr('More actions'), key='positions_actions'):
+                st.button(tr('Bulk add purchases'), on_click=_open_position_task, args=('Bulk add purchases',), width='stretch')
+                if not snapshot.holdings.empty:
+                    for task in ('Update balances', 'Connect live prices'):
+                        st.button(tr(task), on_click=_open_position_task, args=(task,), width='stretch')
+                st.divider()
+                st.button(tr('Accounts & futures'), on_click=_open_position_task, args=('Accounts & futures',), width='stretch')
         if snapshot.holdings.empty and (valued is None or valued.empty):
             st.caption(tr('No positions'))
         else:

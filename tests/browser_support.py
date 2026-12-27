@@ -19,6 +19,19 @@ _spec.loader.exec_module(_sync)
 StreamlitReruns = _sync.StreamlitReruns
 
 
+def check_menu_hover(page, item):
+    """Hover highlights the whole row without shifting the menu or selecting it."""
+    page.mouse.move(1, 1)
+    expect(item).to_be_visible()
+    background = item.evaluate("el => getComputedStyle(el).backgroundColor")
+    bounds = item.bounding_box()
+    item.hover()
+    expect(item).not_to_have_css('background-color', background)
+    assert item.bounding_box() == bounds
+    page.mouse.move(1, 1)
+    expect(item).to_have_css('background-color', background)
+
+
 def open_app_menu(page, destination=None):
     settle(page)
     trigger = page.get_by_role('button', name='App menu', exact=True)

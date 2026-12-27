@@ -1,45 +1,54 @@
-"""Keyboard and small-screen behavior for shared Streamlit command popovers."""
+"""Shared command popover with keyboard navigation and a small-screen sheet."""
+from contextlib import contextmanager
 from html import escape
+from string import Template
 
 import streamlit as st
 
 from portfolio_app.interface.shared.language import tr
 
 
-def menu_interaction(trigger='app_menu', commands='app_commands'):
-    """Both keys are internal widget identifiers, never display labels."""
-    interaction = _INTERACTION.replace('COMMANDS_KEY', commands).replace('TRIGGER_KEY', trigger)
-    st.html(f'<button type="button" class="menu-close">{escape(tr("Close"))}</button>' + interaction,
-            unsafe_allow_javascript=True)
+@contextmanager
+def command_menu(label: str, *, key: str, **popover_options):
+    """Render a flat list of buttons and links, scoped to this popover's trigger."""
+    if not key.isidentifier():
+        raise ValueError('Menu keys must be identifiers')
+    with st.popover(label, key=key, **popover_options), st.container(key=key+'_commands', gap=None):
+        yield
+        close = f'<button type="button" class="menu-close">{escape(tr("Close"))}</button>'
+        st.html(close + _INTERACTION.substitute(key=key), unsafe_allow_javascript=True)
 
 
-_INTERACTION = r"""
+_INTERACTION = Template(r"""
 <style>
-[data-testid=stPopoverBody]:has(.st-key-COMMANDS_KEY) {padding:.35rem; min-width:14rem}
+[data-testid=stPopoverBody]:has(.st-key-${key}_commands) {padding:.35rem; min-width:14rem}
 /* Streamlit subtracts a paragraph margin even when the markdown contains only a divider. */
-.st-key-COMMANDS_KEY [data-testid=stMarkdownContainer]:has(> hr) {margin-block-end:0}
-.st-key-COMMANDS_KEY hr {margin:.3rem .5rem}
-.st-key-COMMANDS_KEY :is(button,a,button p,a p) {font-size:.94rem}
-.st-key-COMMANDS_KEY :is(button,a) {width:100%; justify-content:flex-start; text-align:left;
+.st-key-${key}_commands [data-testid=stMarkdownContainer]:has(> hr) {margin-block-end:0}
+.st-key-${key}_commands hr {margin:.3rem .5rem}
+.st-key-${key}_commands :is(button,a,button p,a p) {font-size:.94rem}
+.st-key-${key}_commands :is(button,a) {width:100%; justify-content:flex-start; text-align:left;
   min-height:2.2rem; padding:.35rem .7rem; font-family:inherit; font-weight:normal;
   background:transparent; color:inherit; border:0; border-radius:.3rem; cursor:pointer}
 /* Streamlit centers its label inside a full-width flex wrapper. */
-.st-key-COMMANDS_KEY :is(button,a) > div {justify-content:flex-start}
-.st-key-COMMANDS_KEY :is(button,a):is(:hover,:focus-visible) {background:var(--st-secondary-background-color)}
-.st-key-COMMANDS_KEY :is(button,a):focus-visible {outline:2px solid var(--st-primary-color);outline-offset:-2px}
-.st-key-COMMANDS_KEY .menu-close {display:none}
+.st-key-${key}_commands :is(button,a) > div {justify-content:flex-start}
+.st-key-${key}_commands :is(button,a):is(:hover,:focus-visible):not(:disabled) {
+  background:color-mix(in srgb,currentColor 10%,transparent)}
+.st-key-${key}_commands :is(button,a):active:not(:disabled) {
+  background:color-mix(in srgb,currentColor 16%,transparent)}
+.st-key-${key}_commands :is(button,a):focus-visible {outline:2px solid var(--st-primary-color,#5470c6);outline-offset:-2px}
+.st-key-${key}_commands .menu-close {display:none}
 @media (max-width:520px), (max-height:520px) {
-  [data-testid=stPopoverBody]:has(.st-key-COMMANDS_KEY) {inset:auto 0 0!important;transform:none!important;width:100vw;max-width:100vw!important;max-height:90dvh!important;
+  [data-testid=stPopoverBody]:has(.st-key-${key}_commands) {inset:auto 0 0!important;transform:none!important;width:100vw;max-width:100vw!important;max-height:90dvh!important;
     padding:.5rem .75rem max(.5rem,env(safe-area-inset-bottom))}
-  .st-key-COMMANDS_KEY :is(button,a) {min-height:2.75rem}
-  .st-key-COMMANDS_KEY .menu-close {display:block;border-top:1px solid var(--st-border-color)}
+  .st-key-${key}_commands :is(button,a) {min-height:2.75rem}
+  .st-key-${key}_commands .menu-close {display:block;border-top:1px solid var(--st-border-color, color-mix(in srgb,currentColor 16%,transparent))}
 }
-@media print {[data-testid=stPopoverBody]:has(.st-key-COMMANDS_KEY) {display:none!important}}
+@media print {[data-testid=stPopoverBody]:has(.st-key-${key}_commands) {display:none!important}}
 </style>
 <script>
 (() => {
-  const commands = document.querySelector('.st-key-COMMANDS_KEY');
-  const trigger = document.querySelector('.st-key-TRIGGER_KEY button');
+  const commands = document.querySelector('.st-key-${key}_commands');
+  const trigger = document.querySelector('.st-key-$key button');
   if (!commands || !trigger) return;
   const items = () => [...commands.querySelectorAll('button,a')].filter(el => el.checkVisibility() && !el.disabled);
   const popup = commands.closest('[data-testid=stPopoverBody]');
@@ -87,4 +96,4 @@ _INTERACTION = r"""
   });
 })();
 </script>
-"""
+""")

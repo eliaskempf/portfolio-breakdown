@@ -4,7 +4,7 @@ import re
 import pytest
 
 from test_ux_browser import playwright, ux_page  # noqa: F401
-from browser_support import open_app, open_app_menu, select_tab, settle, settle_layout
+from browser_support import check_menu_hover, open_app, open_app_menu, select_tab, settle, settle_layout
 
 
 def add_manually(page, *, purchase=False):
@@ -315,7 +315,9 @@ def test_bulk_purchase_uses_price_source_without_changing_purchase_currency(ux_p
     page, _ = ux_page
     select_tab(page, 'Positions')
     page.get_by_role('button', name='More actions', exact=True).click()
-    page.get_by_role('button', name='Bulk add purchases', exact=True).click()
+    menu = page.get_by_role('menu', name='More actions', exact=True)
+    check_menu_hover(page, menu.get_by_role('menuitem', name='Update balances', exact=True))
+    menu.get_by_role('menuitem', name='Bulk add purchases', exact=True).click()
     search = page.get_by_role('searchbox', name='Find an investment', exact=True)
     search.fill('NVDA')
     choice = page.get_by_role('button', name=re.compile('^Use this investment'))

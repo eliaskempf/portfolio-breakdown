@@ -7,6 +7,7 @@ import threading
 import streamlit as st
 
 from portfolio_app.settings import icon_path
+from portfolio_app.interface.shared.command_menu import command_menu
 from portfolio_app.interface.shared.view_state import reset_workspace
 
 
@@ -47,8 +48,7 @@ def app_header(data_dir: Path, demo_dir: Path | None, *, chosen=None, demo: bool
             if touring:
                 st.button(tr('App menu'), disabled=True, help=tr('Finish or leave the tour to use the app menu.'))
             else:
-                menu = st.popover(tr('App menu'), key='app_menu')
-                with menu, st.container(key='app_commands', gap=None):
+                with command_menu(tr('App menu'), key='app_menu'):
                     _commands(data_dir, demo=demo, recovery=recovery, managed=launcher_directory is not None)
     if not touring and not offline:
         from portfolio_app.interface.shared.update_ui import watch_updates
@@ -80,7 +80,6 @@ def _commands(directory, *, demo, recovery, managed):
     from portfolio_app.interface.shared.language import preferences
     from portfolio_app.interface.views.onboarding.tour import request_tour
     from portfolio_app.interface.views.workspace.backup_ui import backup_controls
-    from portfolio_app.interface.views.workspace.menu_interaction import menu_interaction
 
     st.button(tr('Settings'), on_click=open_menu_dialog, args=('settings',), width='stretch')
     st.html(f'<button class="print-view" type="button">{escape(tr("Print current view"))}</button>')
@@ -100,7 +99,6 @@ def _commands(directory, *, demo, recovery, managed):
     if managed:
         st.divider()
         st.button(tr('Stop application'), on_click=open_menu_dialog, args=('stop',), width='stretch')
-    menu_interaction()
 
 
 def workspace_error(error, directory, *, can_restore):
