@@ -494,7 +494,9 @@ def test_existing_holding_trade_actions_and_share_preview(transaction_page):
     runs.click(page, dialog.get_by_role('button', name='Add buy'))
     for label, value in [('Quantity bought', '1000'), ('Unit price', '94')]:
         runs.commit_text(page, dialog.get_by_role('textbox', name=label, exact=True), value)
-    playwright.expect(dialog.get_by_text('1,500 (unchanged)', exact=False)).to_be_visible()
+    playwright.expect(dialog.get_by_role('button', name='Save and review', exact=True)).to_be_visible()
+    playwright.expect(dialog.get_by_text('Holding after save', exact=False)).to_have_count(0)
+    playwright.expect(dialog.get_by_text('Holdings change only after', exact=False)).to_have_count(0)
     playwright.expect(dialog.get_by_role('button', name='Save purchase')).to_have_count(0)
     playwright.expect(dialog.get_by_text('Trade purpose', exact=True)).to_have_count(0)
     runs.click(page, dialog.get_by_role('button', name='Record as new purchase'))
@@ -502,7 +504,9 @@ def test_existing_holding_trade_actions_and_share_preview(transaction_page):
     playwright.expect(dialog.get_by_role('button', name='Save purchase')).to_be_enabled()
     runs.click(page, dialog.get_by_role('button', name='Record as existing history'))
     assert not load_journal(root)[0].securities
-    playwright.expect(dialog.get_by_text('1,500 (unchanged)', exact=False)).to_be_visible()
+    playwright.expect(dialog.get_by_role('button', name='Save and review', exact=True)).to_be_visible()
+    playwright.expect(dialog.get_by_text('Holding after save', exact=False)).to_have_count(0)
+    playwright.expect(dialog.get_by_text('Holdings change only after', exact=False)).to_have_count(0)
     runs.click(page, dialog.get_by_role('button', name='Save and review', exact=True))
     apply = dialog.get_by_role('button', name='Apply history', exact=True)
     playwright.expect(apply).to_be_enabled()

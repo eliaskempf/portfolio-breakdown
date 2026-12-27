@@ -71,12 +71,6 @@ def _current_quantity(directory, journal, revision, book):
                         lambda: current_trade_quantity(journal, book), immutable=True)
 
 
-def show_history_quantity(directory, journal, revision, book):
-    st.markdown(format_message('**Holding after save** · {quantity:,f} (unchanged)',
-                               quantity=_current_quantity(directory, journal, revision, book)))
-    st.caption(tr('Holdings change only after you apply the reviewed history.'))
-
-
 def render_trade(directory, snapshot, journal, revision, position_id, prefix, *, kind='buy', on_saved=None, on_review=None, reviewing=False):
     from portfolio_app.ledger.history_commands import book_for, save_history
     from portfolio_app.ledger.trade_commands import (
@@ -134,9 +128,7 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
                 review = review_only = True
             except (DataError, ValueError) as exc:
                 error = str(exc)
-        if review:
-            show_history_quantity(directory, journal, revision, book)
-        elif blocked:
+        if blocked:
             st.caption(tr('Enter a holding date before the trade to save it directly.'))
         if error and (draft['quantity'] or draft['price']):
             st.caption(error)

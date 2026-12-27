@@ -227,6 +227,8 @@ def test_manual_fee_defaults_follow_trade_and_explicit_details_survive_edits(tmp
     label(app.text_input, 'Quantity').set_value('1').run()
     label(app.text_input, 'Unit price').set_value('10').run()
     label(app.text_input, 'Fees (GBP)' if explicit_fee else 'Fees').set_value('1').run()
+    assert not any('Holding after save' in m.value for m in app.markdown)
+    assert not any('Holdings change only after' in c.value for c in app.caption)
     label(app.button, 'Save and review').click().run()
     assert not app.exception
     event = load_journal(tmp_path)[0].securities[0].records[-1]

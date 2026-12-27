@@ -10,6 +10,12 @@ from portfolio_app.portfolio.positions import read_snapshot
 from test_ui import by_label
 
 
+def assert_review_entry(app):
+    assert by_label(app.button, 'Save and review').proto.type == 'primary'
+    assert not any('Holding after save' in m.value for m in app.markdown)
+    assert not any('Holdings change only after' in c.value for c in app.caption)
+
+
 def editor(directory):
     app = AppTest.from_string(f'''from pathlib import Path
 from portfolio_app.portfolio.positions import read_snapshot
@@ -347,7 +353,7 @@ def test_backfill_reopens_review_and_applies_once(tmp_path):
     assert any('30 → 28' in m.value for m in app.markdown)
     by_label(app.text_input, 'Taxes paid / withheld').set_value('3').run()
     by_label(app.button, 'Record as existing history').click().run()
-    assert any('30 (unchanged)' in m.value for m in app.markdown)
+    assert_review_entry(app)
     assert by_label(app.text_input, 'Taxes paid / withheld').value == '3'
     by_label(app.button, 'Record as new sale').click().run()
     assert by_label(app.text_input, 'Quantity sold').value == '2'
@@ -458,8 +464,7 @@ def test_today_can_be_existing_history_and_never_implicitly_updates_shares(tmp_p
     app = launch(tmp_path)
     enter_trade(app, 'buy', date.today(), '1000', '94')
     assert not any(r.label == 'Trade purpose' for r in app.radio)
-    assert by_label(app.button, 'Save and review').proto.type == 'primary'
-    assert any('1,500 (unchanged)' in m.value for m in app.markdown)
+    assert_review_entry(app)
     assert not any(b.label == 'Save purchase' for b in app.button)
     by_label(app.button, 'Record as new purchase').click().run()
     assert any('1,500 → 2,500' in m.value for m in app.markdown)
@@ -480,7 +485,7 @@ def test_today_can_be_existing_history_and_never_implicitly_updates_shares(tmp_p
     assert not by_label(app.button, 'Apply history').disabled
     enter_trade(app, 'buy', date(2025, 6, 16), '500', '112')
     assert not any(r.label == 'Trade purpose' for r in app.radio)
-    assert any('1,500 (unchanged)' in m.value for m in app.markdown)
+    assert_review_entry(app)
     by_label(app.button, 'Save and review').click().run()
     assert balance_values(app, 'before') == balance_values(app, 'after')
     assert not by_label(app.button, 'Apply history').disabled
@@ -505,8 +510,7 @@ def test_update_requires_earlier_date_and_is_not_remembered_for_next_trade(tmp_p
     assert not app.exception and not app.error
     enter_trade(app, 'buy', date.today(), '500', '112')
     assert not any(r.label == 'Trade purpose' for r in app.radio)
-    assert by_label(app.button, 'Save and review').proto.type == 'primary'
-    assert any('2,500 (unchanged)' in m.value for m in app.markdown)
+    assert_review_entry(app)
     by_label(app.button, 'Save and review').click().run()
     book, = load_journal(tmp_path)[0].securities
     assert book.records[-1].id not in book.active_ids
@@ -546,7 +550,8 @@ def test_german_trade_actions_and_preview(tmp_path):
     enter_trade(app, 'buy', date.today(), '1000', '94')
     app.session_state['app_presentation'] = PresentationPreferences('de', 'de-DE')
     app.run()
-    assert any('1.500 (unverändert)' in m.value for m in app.markdown)
+    assert not any('Bestand nach dem Speichern' in m.value for m in app.markdown)
+    assert not any('Der Bestand ändert sich erst' in c.value for c in app.caption)
     assert by_label(app.button, 'Speichern und abgleichen')
     by_label(app.button, 'Als neuen Kauf erfassen').click().run()
     assert any('1.500 → 2.500' in m.value for m in app.markdown)

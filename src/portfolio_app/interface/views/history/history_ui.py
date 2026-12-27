@@ -1034,9 +1034,6 @@ def _add_transaction(directory, journal, revision, snapshot, book, history_key, 
         key=key+'destination') if kind == 'transfer' else ''
     feedback = st.empty()
     review = reviewing or kind in ('buy', 'sell')
-    if kind in ('buy', 'sell'):
-        from portfolio_app.interface.views.positions.trade_entry_ui import show_history_quantity
-        show_history_quantity(directory, journal, revision, book)
     save = transaction_actions(tr('Save and review') if review else tr('Save transaction'), key, history_key, revision,
                                snapshot.revision, save_key='evidence', reviewing=reviewing,
                                help=tr('Saved transactions do not change your holding until you review and apply them.'))

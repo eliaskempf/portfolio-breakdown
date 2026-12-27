@@ -37,12 +37,19 @@ def test_partial_import_leaves_other_holdings_available_on_reupload(import_page)
     playwright.expect(page.get_by_role('checkbox', name='Include BRN')).to_be_checked()
     review(page)
     table = page.get_by_role('table', name='Before import → After import')
-    playwright.expect(table.get_by_role('columnheader')).to_have_text(
-        ['Holding', 'Quantity', 'Total cost', 'Avg. buy-in', *(['Before', 'After'] * 3)])
-    for asset, cells in [('AUR', ['—', '2', '—', '€10.00', '—', '€5.00']),
-                         ('BRN', ['—', '1', '—', '€16.00', '—', '€16.00'])]:
-        row = table.get_by_role('row').filter(has_text=asset)
-        playwright.expect(row.locator('td.number')).to_have_text(cells)
+    playwright.expect(table.locator('tbody')).to_have_count(2)
+    for asset, values in [('AUR', ['2', '€10.00', '€5.00']), ('BRN', ['1', '€16.00', '€16.00'])]:
+        group = table.locator('tbody').filter(has_text=asset)
+        playwright.expect(group.locator('.heading th.number')).to_have_text(['Before', 'After', 'Change'])
+        playwright.expect(group.locator('th[scope="row"]')).to_have_text(['Quantity', 'Total cost', 'Avg. buy-in'])
+        playwright.expect(group.locator('td.before')).to_have_text(['—'] * 3)
+        playwright.expect(group.locator('td.after')).to_have_text(values)
+        playwright.expect(group.locator('td.change')).to_have_text(['—'] * 3)
+    original = page.viewport_size
+    for width in (1280, 760, 390):
+        page.set_viewport_size({'width': width, 'height': 850})
+        assert table.evaluate('el => el.closest(".scroll").scrollWidth <= el.closest(".scroll").clientWidth')
+    page.set_viewport_size(original)
     playwright.expect(page.get_by_text(re.compile(r'BRN.*Purchase cost includes an estimated price.*2024-01-03'))).to_be_visible()
     assert table.locator('td.number').first.evaluate("el => getComputedStyle(el).textAlign") == 'right'
     playwright.expect(page.get_by_role('combobox', name='Holding to review')).to_have_count(0)
@@ -76,8 +83,8 @@ def test_partial_import_leaves_other_holdings_available_on_reupload(import_page)
     assert len(read_snapshot(path).holdings) == 1
     upload(page, content)
     review(page)
-    playwright.expect(table.locator('tbody tr')).to_have_count(1)
-    playwright.expect(table.locator('tbody th')).to_contain_text('BRN')
+    playwright.expect(table.locator('tbody tr')).to_have_count(3)
+    playwright.expect(table.locator('thead th').first).to_contain_text('BRN')
     page.get_by_role('button', name='Apply import', exact=True).click(); settle(page)
     states = replay_securities(load_journal(path.parent)[0].securities).positions
     assert sorted(s.quantity for s in states.values()) == [1, 2]
@@ -102,7 +109,8 @@ def test_transaction_exclusions_and_holding_selection_are_independent(import_pag
     playwright.expect(row.get_by_role('checkbox')).to_be_disabled()
     playwright.expect(row.get_by_role('button', name='Undo duplicate decision')).to_be_visible()
     review(page)
-    playwright.expect(table.get_by_role('row').filter(has_text='AUR').locator('td.number').nth(1)).to_have_text('2')
+    playwright.expect(table.locator('thead th').first).to_contain_text('AUR')
+    playwright.expect(table.locator('td.after').first).to_have_text('2')
     playwright.expect(apply).to_be_enabled()
     assert not path.exists()
 
@@ -139,7 +147,7 @@ def test_unchecking_the_fee_holding_defers_the_whole_exchange(import_page):
     review(page)
     table = page.get_by_role('table', name='Before import → After import')
     def amount(asset):
-        return table.get_by_role('row').filter(has_text=asset).locator('td.number').nth(1)
+        return table.locator('tbody').filter(has_text=asset).locator('td.after').first
     playwright.expect(amount('AUR')).to_have_text('8')
     playwright.expect(amount('BRN')).to_have_text('8')
     edit(page)
@@ -178,7 +186,8 @@ def test_choose_transactions_defers_linked_entries_and_allows_later_import(impor
     assert [r.facts['event_id'] for r in load_journal(path.parent)[0].transaction_imports] == ['c']
     upload(page, content)
     review(page)
-    playwright.expect(table.locator('td.number').nth(1)).to_have_text('7+3')
+    playwright.expect(table.locator('td.after').first).to_have_text('7')
+    playwright.expect(table.locator('td.change').first).to_have_text('+3')
     page.get_by_role('button', name='Apply import', exact=True).click(); settle(page)
     saved = load_journal(path.parent)[0]
     assert len(saved.transaction_imports) == 3
@@ -235,5 +244,5 @@ def test_receipt_warning_is_visible_and_follows_the_selection(import_page):
     review(page)
     playwright.expect(warning).to_be_visible()
     balances = page.get_by_role('table', name='Before import → After import')
-    playwright.expect(balances.get_by_role('row').filter(has_text='BRN').locator('td.number').nth(1)).to_have_count(0)
+    playwright.expect(balances.get_by_role('row').filter(has_text='BRN')).to_have_count(0)
     assert not path.exists()

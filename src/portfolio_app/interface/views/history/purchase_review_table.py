@@ -14,24 +14,21 @@ from portfolio_app.portfolio.position_entry import compact_decimal
 CSS = LIST_CSS + """
 .scroll{max-width:70rem;container-type:inline-size}
 th{position:static}
-tbody th{background:transparent;text-align:left;font-weight:500}
-thead th,tbody th,td{padding:9px 14px}
-thead .group{text-align:center}
-.group,.batch .before{border-left:1px solid color-mix(in srgb,currentColor 16%,transparent)}
-.batch thead .number{font-weight:500;font-size:.88em}
-.batch tbody :is(th,td){vertical-align:top}
+th,td{padding:9px 14px}
+th[scope="row"]{background:transparent;font-weight:500}
+tr>th:first-child{white-space:normal;overflow-wrap:anywhere}
 tbody tr:last-child th{border-bottom:0}
-.single tr>th:first-child{white-space:normal;overflow-wrap:anywhere}
+tbody+tbody .heading th{border-top:1px solid color-mix(in srgb,currentColor 16%,transparent)}
+.batch :is(th,td){padding-block:6px}
 .change{font-weight:650}
 td.change[data-empty]{opacity:.5;font-weight:400}
-span.change{display:block;font-size:.9em;margin-top:3px}
 @container(max-width:580px){
-  .single :is(th,td){padding:8px 6px}
-  .single{font-size:13px}
+  th,td{padding:8px 6px}
+  table{font-size:13px}
 }
 @container(max-width:360px){
-  .single :is(th,td){padding:7px 3px}
-  .single{font-size:12px}
+  th,td{padding:7px 3px}
+  table{font-size:12px}
 }
 """
 JS = """
@@ -112,21 +109,11 @@ def holding_balances(comparisons, known_positions, key, *, purchase_costs, label
     if not purchase_costs:
         metrics[1:] = [(tr('Remaining cost basis'), tr('Acquisition cost of all remaining units.')),
                        (tr('Average cost per unit'), tr('Remaining cost basis divided by all units held.'))]
-    single = len(comparisons) == 1 and not purchase_costs
-    if single:
-        name = holding_label(comparisons[0])
-        headings = ''.join(f'<th class="number" scope="col">{escape(title)}</th>'
-                           for title in (tr('Before'), tr('After'), tr('Change')))
-        header = f'<tr><th scope="col">{escape(name)}</th>{headings}</tr>'
-    else:
-        headings = ''.join(f'<th class="group" scope="colgroup" colspan="2" title="{escape(tip)}">{escape(title)}</th>'
-                           for title, tip in metrics)
-        subheads = (f'<th class="number before" scope="col">{escape(tr("Before"))}</th>'
-                    f'<th class="number" scope="col">{escape(tr("After"))}</th>') * len(metrics)
-        header = (f'<tr><th scope="col" rowspan="2">{escape(tr("Holding"))}</th>{headings}</tr>'
-                  f'<tr>{subheads}</tr>')
+    single = len(comparisons) == 1
+    headings = ''.join(f'<th class="number" scope="col">{escape(title)}</th>'
+                       for title in (tr('Before'), tr('After'), tr('Change')))
+    groups = []
     unchanged = False
-    rows = []
     estimate_notes = []
     for item in comparisons:
         known = item['position_id'] in known_positions
@@ -139,7 +126,10 @@ def holding_balances(comparisons, known_positions, key, *, purchase_costs, label
                 period = ' – '.join(dates) if len(dates) <= 2 else f'{dates[0]} – {dates[-1]}'
                 note = format_message('{name} · Purchase cost includes an estimated price.', name=name)
                 estimate_notes.append(' · '.join(filter(None, (note, period))))
-        cells = []
+        # Repeat the column labels with each asset so they stay close to its values in long reviews.
+        scope = 'col' if single else 'rowgroup'
+        header = f'<tr class="heading"><th scope="{scope}">{escape(name)}</th>{headings}</tr>'
+        rows = []
         values = _comparison_values(item, known, purchase_costs)
         unchanged = single and known
         for index, ((title, tip), (before, after, change)) in enumerate(zip(metrics, values, strict=True)):
@@ -149,22 +139,18 @@ def holding_balances(comparisons, known_positions, key, *, purchase_costs, label
             new = escape(after)
             old_title = escape(item['before_quantity']) if known and index == 0 else ''
             new_title = escape(item['after_quantity']) if index == 0 else ''
-            difference = escape(change)
-            if not single and difference:
-                new += f'<span class="change" title="{escape(tr("Change"))}">{difference}</span>'
-            pair = (f'<td class="number before" title="{old_title}">{old}</td>'
-                    f'<td class="number after" title="{new_title}">{new}</td>')
-            if single:
-                empty = '' if difference else ' data-empty="true"'
-                rows.append(f'<tr><th scope="row" title="{escape(tip)}">{escape(title)}</th>'
-                            f'{pair}<td class="number change"{empty}>{difference or "—"}</td></tr>')
-            else:
-                cells.append(pair)
-        if not single:
-            rows.append(f'<tr><th scope="row">{escape(name)}</th>{"".join(cells)}</tr>')
+            empty = '' if change else ' data-empty="true"'
+            rows.append(f'<tr><th scope="row" title="{escape(tip)}">{escape(title)}</th>'
+                        f'<td class="number before" title="{old_title}">{old}</td>'
+                        f'<td class="number after" title="{new_title}">{new}</td>'
+                        f'<td class="number change"{empty}>{escape(change) or "—"}</td></tr>')
+        if single:
+            groups.append(f'<thead>{header}</thead><tbody>{"".join(rows)}</tbody>')
+        else:
+            groups.append(f'<tbody aria-label="{escape(name)}">{header}{"".join(rows)}</tbody>')
     layout = 'single' if single else 'batch'
     table = (f'<div><table class="{layout}" aria-label="{escape(label or tr("Before import → After import"))}">'
-             f'<thead>{header}</thead><tbody>{"".join(rows)}</tbody></table></div>')
+             f'{"".join(groups)}</table></div>')
     component = st.components.v2.component('purchase_review_table', html='<div class="scroll"></div>', css=CSS, js=JS)
     component(key=key, data={'table': table, 'revision': digest(table)})
     for note in estimate_notes:

@@ -13748,9 +13748,6 @@ msgstr "Mit „Transaktionen → Bestand ersetzen“ beginnt ein neuer Zeitraum.
 msgid "Enter a trade date."
 msgstr "Geben Sie den Handelstag ein."
 
-msgid "Holdings change only after you apply the reviewed history."
-msgstr "Der Bestand ändert sich erst, wenn Sie den geprüften Verlauf übernehmen."
-
 msgid "Enter a date before the trade to update this holding directly. Leave blank to review the trade against the portfolio."
 msgstr "Geben Sie einen Stichtag vor dem Geschäft ein, um den Bestand direkt zu aktualisieren. Lassen Sie das Feld für den Abgleich mit dem Portfolio leer."
 
@@ -13816,9 +13813,6 @@ msgstr "Als neuen Verkauf erfassen"
 
 msgid "Switch the preview without saving."
 msgstr "Vorschau wechseln, ohne zu speichern."
-
-msgid "**Holding after save** · {quantity:,f} (unchanged)"
-msgstr "**Bestand nach dem Speichern** · {quantity:,f} (unverändert)"
 
 msgid "**Holding after save** · {before:,f} → {after:,f}"
 msgstr "**Bestand nach dem Speichern** · {before:,f} → {after:,f}"

@@ -65,8 +65,8 @@ The **Transaction** dropdown lets you change the type. Switching between Buy
 and Sell keeps the date, quantity, unit price, currency and fees. Taxes apply
 only to sales.
 
-Check **Holding after save** and the primary button. These are also shown
-when you select an existing **Purchase destination** in **Add position**.
+The same save options appear when you select an existing **Purchase
+destination** in **Add position**.
 
 - **Save and review** is the default when you have only a holding summary,
   an automatic opening balance awaiting review, or unapplied transactions.
@@ -75,6 +75,7 @@ when you select an existing **Purchase destination** in **Add position**.
 - **Save purchase** or **Save sale** updates the holding immediately. This
   is the default for new trades after applying your history, entering an
   opening position and applying it, or starting a new position with a purchase.
+  **Holding after save** shows the current and resulting quantities.
 
 Use **Record as existing history**, **Record as new purchase** or **Record as
 new sale** to switch the preview without saving or losing your inputs. During
@@ -430,10 +431,10 @@ transaction list and **Close position editor** leaves the holding.
 The review compares shares, remaining acquisition cost and average buy-in with
 the current portfolio, and checks linked cash where applicable. **Apply history**
 accepts the displayed holding and linked cash changes, even when the reconstructed
-balance differs from the CSV. For one holding, **Change** shows the difference between
+balance differs from the CSV. **Change** shows the difference between
 **Before** and **After** for each value. A drop from 1,500 to 1,000 shares appears
 as **−500**. A dash means the value is unchanged or the difference is unknown.
-For multiple holdings and CSV imports, differences appear under the new values.
+For multiple holdings, check the three rows under each holding’s name.
 If a purchase is missing, choose **Add buy** and enter it before applying.
 If the data changes while the review is open, review the updated
 comparison before applying.
