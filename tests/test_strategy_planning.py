@@ -536,3 +536,39 @@ def test_optional_upper_bound_preserves_fundable_choices(tmp_path, mode):
     assert result.complete and result.recommendation.quantities['world'] > 5
     assert result.recommendation == exhaustive.recommendation
     assert result.alternative == exhaustive.alternative
+
+
+def test_portfolio_copy_and_restore_preserve_strategy_and_funding_policy(tmp_path):
+    from portfolio_app.ledger.account_journal import load_journal, save_journal
+    from portfolio_app.workspace.backup import create_backup, inspect_backup, commit_restore
+    from portfolio_app.workspace.portfolio_files import duplicate
+
+    original = tmp_path / 'original'
+    original.mkdir()
+    _, standalone = pair(original)
+    standalone = replace(standalone, version=7)
+    save_journal(original, standalone, None)
+    baseline = load_journal(original)
+    clone = tmp_path / 'duplicate'
+    duplicate(original, clone)
+    journal, revision = load_journal(clone)
+    assert journal == standalone and not journal.strategies
+    assert load_policy(clone) == (Policy(), None)
+
+    combined = combine_investments(journal, POOL)
+    assert combined.version == 8 and combined.events == standalone.events
+    save_journal(clone, combined, revision)
+    policy = Policy((Reserve(POOL.id, (BAND,), (Product(FIRST, 1), Product('second'))),),
+                    priority='target')
+    save_policy(clone, policy, None)
+    assert load_journal(original) == baseline and load_policy(original) == (Policy(), None)
+
+    duplicate(clone, tmp_path / 'with-strategy')
+    draft = inspect_backup(create_backup(clone))
+    try:
+        restored = commit_restore(draft, tmp_path / 'restored', clone)
+    finally:
+        draft.close()
+    for directory in (tmp_path / 'with-strategy', restored):
+        assert load_journal(directory)[0] == combined
+        assert load_policy(directory)[0] == policy

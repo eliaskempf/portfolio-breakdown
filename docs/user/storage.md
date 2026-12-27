@@ -1,5 +1,41 @@
 # Storage, privacy and recovery {#storage}
 
+## Manage portfolios {#portfolios}
+
+Use the portfolio selector in the header to switch portfolios or choose
+**New portfolio**. Enter a unique name. The new portfolio opens empty in
+**Positions**. Choose **Set up your portfolio** to start with currency and
+categories, or enter or import holdings directly. The app keeps the original
+folder in place and gives each new portfolio its own folder alongside the
+launch folder.
+
+Save edits before switching or changing the portfolio list. All tabs connected to the same running app share
+one active personal portfolio. A switch closes unsaved forms and invalidates
+earlier save requests. Each shortcut or custom launch path remembers its
+last personal selection across restarts.
+
+Choose **Manage portfolios** in the selector, then **Actions** beside a portfolio.
+
+- **Rename** changes the display name without moving files.
+- **Duplicate** opens an independent copy of the saved holdings, transaction
+  history, categories, targets, fund data and settings. Edits to either
+  portfolio stay separate.
+- **Archive** hides a portfolio without removing its data. Expand **Archived
+  portfolios** and choose **Unarchive** to bring it back.
+- **Delete** asks for confirmation with the name and folder. **Archive instead**
+  keeps the data. **Delete permanently** removes recognized portfolio files,
+  including local document backups. Exported backups and unrelated files
+  remain. The folder itself may remain on disk. If cleanup is interrupted,
+  restart the app to finish it. If the folder is missing, **Remove from list**
+  forgets the entry without deleting files.
+- Clear **Show demo portfolio in selector** to hide the temporary demo across
+  launches. **App menu → Take the tour** remains available.
+
+Archiving or deleting the current portfolio opens another available portfolio.
+If none remain, create one or use **Manage portfolios** to unarchive one.
+Back up each portfolio separately. Names and archive status are local app
+settings. Restoring a backup adds a separate entry you can rename.
+
 ## Locate the workspace {#location}
 
 The persistent default is independent of the launch directory:
@@ -73,7 +109,7 @@ invalid references. See [Futures and leverage](futures.md) for the workflows.
 
 ## Back up and restore {#backup}
 
-Open **App menu → Create backup** while **My portfolio** is selected.
+Select the personal portfolio to save and open **App menu → Create backup**.
 Wait for verification, then choose **Download backup** and save the
 `.portfolio-backup.zip` file. Browser mode uses the browser download flow; the
 Windows window uses its native Save dialog. Canceling the download leaves your
@@ -111,7 +147,7 @@ restore successfully but switching fails, the new folder is preserved and
 folder available for later use.
 
 The same shortcut or launch path, including the same `--data-dir`, remembers the
-confirmed selection after restart. **App & workspace** shows the actual active
+confirmed selection after restart. **App menu → Settings** shows the actual active
 folder. Selection is local application state; it is not embedded in the portable
 archive. Different original launch paths retain independent selections. Previous
 workspace leases remain reserved until this app stops, preventing another app

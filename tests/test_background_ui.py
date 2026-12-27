@@ -155,7 +155,7 @@ def test_refresh_settings_follow_pending_check_and_restore_retry(tmp_path, monke
 from pathlib import Path
 import pandas as pd
 from portfolio_app.interface.views.funds.etf_refresh_ui import render_refresh_controls
-holdings = pd.DataFrame([dict(id='fund', name='Invented ETF', isin='ZZ-FUND', shares=1, instrument_type='etf')])
+holdings = pd.DataFrame([dict(position_id='position-0', id='fund', name='Invented ETF', isin='ZZ-FUND', shares=1, instrument_type='etf')])
 render_refresh_controls(Path({str(tmp_path)!r}), holdings, [])
 """).run()
     def retry():

@@ -14,7 +14,7 @@ from portfolio_app.runtime.launcher import request_instance
 from portfolio_app.portfolio.portfolio_settings import save_settings
 from portfolio_app.workspace.workspace import inventory
 from portfolio_app.workspace.workspace_selection import selection
-from browser_support import open_app, open_app_menu, select_tab, settle, settle_layout
+from browser_support import check_menu_hover, open_app, open_app_menu, select_tab, settle, settle_layout
 
 playwright = pytest.importorskip('playwright.sync_api')
 
@@ -23,6 +23,7 @@ playwright = pytest.importorskip('playwright.sync_api')
 def backup_app(tmp_path):
     workspace = create_demo_data(tmp_path / 'invented original ü')
     save_settings(workspace, 'GBP', None)
+    (tmp_path / 'fixture.json').write_bytes((workspace / 'demo_prices.json').read_bytes())
     # A synthetic harness replaces only providers, retaining the actual launcher,
     # control endpoint, Streamlit UI and durable workspace selection.
     view = tmp_path / 'offline_view.py'
@@ -42,7 +43,7 @@ parser.add_argument('--managed', action='store_true')
 args = parser.parse_args()
 chosen = selection(args.data_dir).directory
 render_app(args.data_dir, demo_dir=args.demo_dir, demo_seed=args.demo_seed, managed=args.managed,
-           price_service=PriceService(StaticProvider(chosen / 'demo_prices.json')))
+           price_service=PriceService(StaticProvider(args.data_dir.parent / 'fixture.json')))
 ''')
     supervisor = tmp_path / 'supervisor.py'
     supervisor.write_text(f'''from pathlib import Path
@@ -194,6 +195,15 @@ def test_bad_upload_and_dismiss_write_nothing(backup_app):
         browser.close()
 
 
+def check_menu_alignment(menu):
+    label_edges = menu.get_by_role('menuitem').evaluate_all("""items => items.map(item => {
+        const range = document.createRange();
+        range.selectNodeContents(item.querySelector('p') || item);
+        return range.getBoundingClientRect().left;
+    })""")
+    assert max(label_edges) - min(label_edges) <= 1
+
+
 @pytest.mark.parametrize('width', [390, 1440])
 def test_app_menu_groups_actions_and_allows_safe_shutdown_cancel(backup_app, width):
     workspace, start, _ = backup_app
@@ -207,13 +217,10 @@ def test_app_menu_groups_actions_and_allows_safe_shutdown_cancel(backup_app, wid
         page.keyboard.press('Enter')
         body = page.get_by_role('menu', name='App menu', exact=True)
         playwright.expect(body.get_by_role('menuitem', name='Settings')).to_be_focused()
-        label_edges = body.get_by_role('menuitem').evaluate_all("""items => items.map(item => {
-            const range = document.createRange();
-            range.selectNodeContents(item.querySelector('p') || item);
-            return range.getBoundingClientRect().left;
-        })""")
-        assert max(label_edges) - min(label_edges) <= 1
+        check_menu_alignment(body)
         playwright.expect(body.get_by_role('menuitem', name='User guide')).to_be_visible()
+        check_menu_hover(page, body.get_by_role('menuitem', name='User guide'))
+        check_menu_hover(page, body.get_by_role('menuitem', name='Print current view'))
         divider_gaps = body.evaluate("""menu => {
             const elements = [...menu.querySelectorAll('[role=menuitem], hr')];
             return elements.flatMap((element, index) => {
@@ -274,4 +281,196 @@ def test_confirm_stop_ends_the_managed_instance(backup_app):
         while request_instance(workspace) and time.monotonic() < deadline:
             time.sleep(.1)
         assert request_instance(workspace) is None
+        browser.close()
+
+
+def row_action(page, name, action):
+    row = page.get_by_test_id('stHorizontalBlock').filter(has=page.locator('.portfolio-name', has_text=name))
+    row.get_by_role('button', name='Actions', exact=True).click()
+    item = page.get_by_role('menuitem', name=action, exact=True)
+    if action == 'Duplicate':
+        check_menu_hover(page, item)
+    item.click()
+
+
+def test_manage_personal_portfolios(backup_app):
+    original, start, stop = backup_app
+    url = start()
+    with browser_session() as runner:
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
+        page = browser.new_page(viewport={'width': 1280, 'height': 850})
+        page.set_default_timeout(12000)
+        open_app(page, url)
+        picker = page.locator('.st-key-portfolio_picker button:visible')
+        dialog = page.get_by_role('dialog')
+
+        def choose(label):
+            settle(page)
+            picker.click()
+            page.get_by_role('menuitem', name=label, exact=True).click()
+
+        def button(label):
+            dialog.get_by_role('button', name=label, exact=True).first.click()
+
+        def named(label, name):
+            field = dialog.get_by_label('Portfolio name')
+            playwright.expect(field).to_be_focused()
+            if label == 'Create portfolio':
+                playwright.expect(dialog).to_have_accessible_name('New portfolio')
+                playwright.expect(field).to_have_value('')
+            else:
+                playwright.expect(dialog).to_have_accessible_name(label + ' portfolio')
+                playwright.expect(field).to_have_value('My portfolio' if label == 'Rename' else 'Copy of Synthetic A')
+            field.fill(name)
+            if label == 'Create portfolio':
+                field.press('Enter')
+            else:
+                button(label)
+            playwright.expect(dialog).not_to_be_visible()
+            playwright.expect(picker).to_contain_text(name)
+            playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+        picker.click()
+        menu = page.get_by_role('menu')
+        playwright.expect(menu.locator('[aria-current=true]')).to_contain_text('My portfolio')
+        playwright.expect(menu.locator('hr')).to_have_count(1)
+        check_menu_hover(page, menu.get_by_role('menuitem', name='Demo portfolio'))
+        check_menu_alignment(menu)
+        check = menu.locator('[aria-current=true]').evaluate('''el => {
+            const mark = getComputedStyle(el, '::after');
+            return [mark.content, parseFloat(mark.right)];
+        }''')
+        assert '✓' in check[0] and 0 <= check[1] < 24
+        assert menu.locator('[role=menuitem], hr').evaluate_all(
+            "els => els.map(el => el.tagName === 'HR' ? '-' : el.innerText.trim())")[:5] == [
+                'My portfolio', 'Demo portfolio', '-', 'New portfolio', 'Manage portfolios']
+        page.keyboard.press('End')
+        playwright.expect(menu.get_by_role('menuitem', name='Manage portfolios')).to_be_focused()
+        page.keyboard.press('Enter')
+        playwright.expect(dialog).to_have_accessible_name('Manage portfolios')
+        dialog.get_by_text('Show demo portfolio in selector', exact=True).click()
+        row_action(page, 'My portfolio', 'Rename')
+        named('Rename', 'Synthetic A')
+        assert selection(original).directory == original
+        picker.click()
+        playwright.expect(page.get_by_role('menuitem', name='New portfolio')).to_be_visible()
+        playwright.expect(page.get_by_role('menuitem', name='Demo portfolio')).to_have_count(0)
+        page.get_by_role('menuitem', name='New portfolio').click()
+        named('Create portfolio', 'Synthetic B')
+        page.get_by_role('tab', name='Positions', exact=True).wait_for()
+        assert not (selection(original).directory / 'holdings.csv').exists()
+        stop()
+        open_app(page, start())
+        playwright.expect(picker).to_contain_text('Synthetic B')
+        picker.click()
+        playwright.expect(page.get_by_role('menuitem', name='Synthetic A')).to_be_visible()
+        playwright.expect(page.get_by_role('menuitem', name='Demo portfolio')).to_have_count(0)
+        page.keyboard.press('Escape')
+        choose('Synthetic A')
+        playwright.expect(picker).to_contain_text('Synthetic A')
+        page.locator('.js-plotly-plot').first.wait_for()
+        choose('Manage portfolios')
+        row_action(page, 'Synthetic A', 'Duplicate')
+        named('Duplicate', 'Synthetic C')
+        copy = selection(original).directory
+        assert copy != original and (copy / 'holdings.csv').read_bytes() == (original / 'holdings.csv').read_bytes()
+        choose('Manage portfolios')
+        row_action(page, 'Synthetic A', 'Delete')
+        button('Archive instead')
+        playwright.expect(dialog).not_to_be_visible()
+        assert selection(original).entries[0].archived
+        choose('Manage portfolios')
+        dialog.get_by_text('Archived portfolios (1)', exact=True).click()
+        row_action(page, 'Synthetic A', 'Unarchive')
+        dialog.get_by_role('button', name='Cancel', exact=True).wait_for()
+        button('Unarchive')
+        playwright.expect(dialog).not_to_be_visible()
+        choose('Manage portfolios')
+        row_action(page, 'Synthetic C', 'Delete')
+        playwright.expect(dialog).to_contain_text('Permanently delete “Synthetic C”?')
+        button('Delete permanently')
+        playwright.expect(dialog).not_to_be_visible()
+        playwright.expect(picker).to_contain_text('Synthetic A')
+        assert not (copy / 'holdings.csv').exists() and (original / 'holdings.csv').exists()
+        playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+        browser.close()
+
+
+def test_stale_delete_and_last_archived_portfolio(backup_app):
+    original, start, stop = backup_app
+    url = start()
+    with browser_session() as runner:
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
+        page = browser.new_page(viewport={'width': 390, 'height': 850})
+        page.set_default_timeout(12000)
+        open_app(page, url)
+        picker = page.locator('.st-key-portfolio_picker button:visible')
+        brand = page.locator('.app-brand').bounding_box()
+        assert picker.bounding_box()['y'] >= brand['y'] + brand['height']
+        picker.click()
+        page.get_by_role('menuitem', name='Manage portfolios').click()
+        dialog = page.get_by_role('dialog')
+        row_action(page, 'My portfolio', 'Delete')
+        confirm = dialog.get_by_role('button', name='Delete permanently')
+        confirm.wait_for()
+        playwright.expect(dialog.get_by_test_id('stAlertContentError')).to_contain_text('This cannot be undone.')
+        playwright.expect(dialog.get_by_role('button', name='Cancel')).to_be_focused()
+        # A concurrent change from the same launcher invalidates this tab's request.
+        result = request_instance(original, 'manage', payload=dict(action='rename', generation=0,
+                                  key='My portfolio', name='Synthetic'))
+        assert not result['error']
+        confirm.click()
+        playwright.expect(dialog).to_contain_text('active portfolio changed')
+        dialog.get_by_role('button', name='Cancel').click()
+        playwright.expect(picker).to_contain_text('Synthetic')
+        picker.click()
+        page.get_by_role('menuitem', name='Manage portfolios').click()
+        row_action(page, 'Synthetic', 'Archive')
+        dialog.get_by_role('button', name='Cancel').wait_for()
+        dialog.get_by_role('button', name='Archive', exact=True).click()
+        page.get_by_text('No active portfolio', exact=True).wait_for()
+        page.get_by_role('button', name='Manage portfolios').click()
+        dialog.get_by_text('Archived portfolios (1)', exact=True).click()
+        row_action(page, 'Synthetic', 'Unarchive')
+        dialog.get_by_role('button', name='Cancel').wait_for()
+        dialog.get_by_role('button', name='Unarchive').click()
+        playwright.expect(picker).to_contain_text('Synthetic')
+        page.locator('.js-plotly-plot').first.wait_for()
+        playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+        assert selection(original).directory == original and (original / 'holdings.csv').exists()
+        browser.close()
+
+
+def test_missing_portfolio_after_restart_can_be_removed_from_list(backup_app, tmp_path):
+    original, start, stop = backup_app
+    start()
+    result = request_instance(original, 'manage', payload=dict(action='duplicate', generation=0,
+                              key='My portfolio', name='Moved'))
+    assert not result['error']
+    stop()
+    saved = selection(original).directory
+    moved = tmp_path / 'new location'
+    saved.rename(moved)
+    before = inventory(moved)
+    url = start()
+    with browser_session() as runner:
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
+        page = browser.new_page()
+        page.set_default_timeout(12000)
+        open_app(page, url)
+        picker = page.locator('.st-key-portfolio_picker button:visible')
+        playwright.expect(picker).to_contain_text('Moved')
+        page.get_by_text('Portfolio folder unavailable. Check its location.', exact=True).wait_for()
+        picker.click()
+        page.get_by_role('menuitem', name='Manage portfolios').click()
+        dialog = page.get_by_role('dialog')
+        remove = dialog.get_by_role('button', name='Remove from list')
+        row_action(page, 'Moved', 'Remove from list')
+        playwright.expect(dialog).to_contain_text('without deleting files?')
+        remove.click()
+        playwright.expect(picker).to_contain_text('My portfolio')
+        page.locator('.js-plotly-plot').first.wait_for()
+        playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+        assert not saved.exists() and inventory(moved) == before
+        assert len(selection(original).entries) == 1
         browser.close()

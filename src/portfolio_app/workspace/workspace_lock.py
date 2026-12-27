@@ -24,17 +24,24 @@ def in_workspace_transaction():
     return bool(getattr(_held, 'keys', ()))
 
 
-def bind_workspace(launch, chosen):
+def bind_workspace(launch, chosen, *, session_context=None):
     context = (launch, chosen)
     write_context.set(context)
     with _mutex:
-        _contexts[str(chosen.directory)] = context
+        _contexts[str(chosen.directory)] = context, session_context
 
 
 def workspace_context(directory: Path):
     """Capture the selection that owns work started in this script or a dialog fragment."""
+    if context := write_context.get():
+        return context
     with _mutex:
-        return write_context.get() or _contexts.get(str(directory))
+        latest, session_context = _contexts.get(str(directory), (None, None))
+    # A second tab may have switched away and back since an old dialog
+    # opened. Its own session generation takes precedence over the new one.
+    if session_context:
+        return session_context() or latest
+    return latest
 
 
 def document_workspace(path: Path) -> Path:
@@ -67,16 +74,18 @@ def workspace_lock(directory: Path, *, check_context=True):
         if key in held:
             yield
             return
+        context = workspace_context(directory) if check_context else None
+        if context and context[1].portfolios is not None and not directory.is_dir():
+            raise DataError('Portfolio folder unavailable. Check its location.')
         directory.mkdir(parents=True, exist_ok=True)
         with write_lock(directory / '.workspace.lock'):
             # Streamlit can run dialog fragments on a new script thread without
             # rerunning render_app. Their old document paths must remain fenced.
-            context = workspace_context(directory)
-            if check_context and context is not None:
+            if context is not None:
                 from portfolio_app.workspace.workspace_selection import selection
                 launch, expected = context
                 current = selection(launch)
-                if current != expected or current.directory != directory:
+                if current != expected or not current.active or current.directory != directory:
                     raise DataError('The active portfolio changed. Reopen this view before saving.')
             _held.keys = held | {key}
             try:

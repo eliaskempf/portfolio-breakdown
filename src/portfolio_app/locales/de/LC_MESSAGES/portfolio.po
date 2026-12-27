@@ -14135,3 +14135,144 @@ msgstr "Splitmengen und Einheiten je Anteil für alle Konten geprüft"
 
 msgid "Enter a nonnegative amount without thousands separators."
 msgstr "Geben Sie einen nicht negativen Betrag ohne Tausendertrennzeichen ein."
+
+msgid "Use the app launcher to create or unarchive a portfolio."
+msgstr "Starten Sie die App über die Verknüpfung, um ein Portfolio anzulegen oder aus dem Archiv zu holen."
+
+msgid "Portfolio folder unavailable. Check its location."
+msgstr "Der Portfolioordner ist nicht verfügbar. Prüfen Sie den Speicherort."
+
+msgid "You can also explore an offline example with App menu → Take the tour, or switch portfolios in the header."
+msgstr "Unter App-Menü → Einführung starten können Sie ein Offline-Beispiel erkunden. In der Kopfzeile können Sie das Portfolio wechseln."
+
+msgid "New portfolio"
+msgstr "Neues Portfolio"
+
+msgid "Show demo portfolio in selector"
+msgstr "Beispielportfolio in der Auswahl anzeigen"
+
+msgid "Manage portfolios"
+msgstr "Portfolios verwalten"
+
+msgid "Portfolios"
+msgstr "Portfolios"
+
+msgid "Active"
+msgstr "Aktiv"
+
+msgid "Rename portfolio"
+msgstr "Portfolio umbenennen"
+
+msgid "Duplicate portfolio"
+msgstr "Portfolio duplizieren"
+
+msgid "Archive portfolio"
+msgstr "Portfolio archivieren"
+
+msgid "Unarchive portfolio"
+msgstr "Portfolio aus Archiv holen"
+
+msgid "Delete portfolio"
+msgstr "Portfolio löschen"
+
+msgid "Could not confirm the change. Reopen the selector."
+msgstr "Die Änderung konnte nicht bestätigt werden. Öffnen Sie die Portfolioauswahl erneut."
+
+msgid "Switching portfolios closes unsaved forms."
+msgstr "Beim Wechsel gehen nicht gespeicherte Eingaben verloren."
+
+msgid "No active portfolio"
+msgstr "Kein aktives Portfolio"
+
+msgid "Create portfolio"
+msgstr "Portfolio erstellen"
+
+msgid "Rename"
+msgstr "Umbenennen"
+
+msgid "Duplicate"
+msgstr "Duplizieren"
+
+msgid "Archive"
+msgstr "Archivieren"
+
+msgid "Unarchive"
+msgstr "Aus Archiv holen"
+
+msgid "Delete permanently"
+msgstr "Endgültig löschen"
+
+msgid "Archived portfolios"
+msgstr "Archivierte Portfolios"
+
+msgid "Delete"
+msgstr "Löschen"
+
+msgid "Could not save this preference."
+msgstr "Die Einstellung konnte nicht gespeichert werden."
+
+msgid "Copy of {name}"
+msgstr "Kopie von {name}"
+
+msgid "Portfolio name"
+msgstr "Portfolioname"
+
+msgid "Permanently delete “{name}”?"
+msgstr "„{name}“ endgültig löschen?"
+
+msgid "Holdings, history, settings and local document backups will be permanently deleted. This cannot be undone."
+msgstr "Bestände, Verlauf, Einstellungen und lokale Sicherungen der Portfoliodateien werden endgültig gelöscht. Dieser Vorgang kann nicht rückgängig gemacht werden."
+
+msgid "Hide this portfolio from the selector and keep all its data."
+msgstr "Das Portfolio wird in der Auswahl ausgeblendet. Alle Daten bleiben erhalten."
+
+msgid "Archive instead"
+msgstr "Stattdessen archivieren"
+
+msgid "Backups are available in personal portfolios."
+msgstr "Sicherungen sind für eigene Portfolios verfügbar."
+
+msgid "Enter a portfolio name of 1 to 80 characters."
+msgstr "Geben Sie einen Portfolionamen mit 1 bis 80 Zeichen ein."
+
+msgid "Choose a different portfolio name."
+msgstr "Wählen Sie einen anderen Portfolionamen."
+
+msgid "Portfolio unavailable. Reopen the selector."
+msgstr "Portfolio nicht verfügbar. Öffnen Sie die Auswahl erneut."
+
+msgid "Choose a folder outside all existing portfolios."
+msgstr "Wählen Sie einen Ordner außerhalb aller vorhandenen Portfolios."
+
+msgid "Confirm the selected portfolio before deleting it."
+msgstr "Bestätigen Sie das ausgewählte Portfolio vor dem Löschen."
+
+msgid "Portfolio changed during duplication. Try again."
+msgstr "Das Portfolio wurde beim Duplizieren geändert. Versuchen Sie es erneut."
+
+msgid "The active portfolio changed. Reopen this view before saving."
+msgstr "Das aktive Portfolio hat sich geändert. Öffnen Sie diese Ansicht vor dem Speichern erneut."
+
+msgid "This workspace is already starting or in use. Retry after it finishes starting."
+msgstr "Dieses Portfolio wird gerade geöffnet oder ist bereits in Gebrauch. Versuchen Sie es später erneut."
+
+msgid "The application is stopping. Relaunch before switching."
+msgstr "Die App wird beendet. Starten Sie sie vor dem Wechsel erneut."
+
+msgid "Workspace selection changed outside this application."
+msgstr "Die Portfolioauswahl wurde außerhalb der App geändert."
+
+msgid "Remove from list"
+msgstr "Aus Liste entfernen"
+
+msgid "Folder missing. Remove this entry from the list without deleting files?"
+msgstr "Ordner nicht gefunden. Diesen Eintrag aus der Liste entfernen, ohne Dateien zu löschen?"
+
+msgid "Portfolio folder changed. Reopen the selector."
+msgstr "Der Portfolioordner hat sich geändert. Öffnen Sie die Portfolioauswahl erneut."
+
+msgid "Portfolio removed. Restart the app to finish deleting its files."
+msgstr "Portfolio entfernt. Starten Sie die App neu, um die Dateien vollständig zu löschen."
+
+msgid "Restart the app to finish the interrupted portfolio deletion."
+msgstr "Starten Sie die App neu, um das Löschen des Portfolios abzuschließen."

@@ -48,8 +48,12 @@ def load_presentation():
     return PresentationPreferences(_read('language', LANGUAGES, 'en'), _read('region', REGIONS, 'current'))
 
 
+def show_demo():
+    return _read('demo', ('show', 'hide'), 'show') == 'show'
+
+
 def save_choice(field, value):
-    choices = {'language': LANGUAGES, 'region': REGIONS}
+    choices = {'language': LANGUAGES, 'region': REGIONS, 'demo': ('show', 'hide')}
     if field not in choices or value not in choices[field]:
         raise ValueError('Invalid presentation preference')
     # Separate atomic files let concurrent language and format choices compose.

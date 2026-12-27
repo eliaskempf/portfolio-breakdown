@@ -3,7 +3,7 @@ import re
 import pytest
 
 from test_ux_browser import playwright, ux_page  # noqa: F401
-from browser_support import open_app, open_app_menu, select_tab, settle, settle_layout
+from browser_support import check_menu_hover, open_app, open_app_menu, select_tab, settle, settle_layout
 
 
 def add_manually(page, *, purchase=False):
@@ -313,6 +313,7 @@ def test_more_actions_omits_bulk_purchases_and_transaction_csv_is_available(ux_p
     items = menu.get_by_role('menuitem')
     playwright.expect(items.first).to_be_focused()
     playwright.expect(items).to_have_text(['Update balances', 'Connect live prices', 'Accounts & futures'])
+    check_menu_hover(page, items.nth(1))
     page.keyboard.press('ArrowDown')
     playwright.expect(items.nth(1)).to_be_focused()
     page.keyboard.press('Escape')

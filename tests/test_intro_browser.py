@@ -25,6 +25,8 @@ playwright = pytest.importorskip('playwright.sync_api')
 def intro_server(tmp_path_factory, request):
     public_demo = getattr(request, 'param', None) == 'public-demo'
     start_in_demo = getattr(request, 'param', False) is True
+    # The package smoke helper expects the launcher's portfolio menu.
+    welcome_poll = getattr(request, 'param', None) == 'welcome-poll'
     directory = tmp_path_factory.mktemp('synthetic-intro')
     if not public_demo:
         create_demo_data(directory / 'demo')
@@ -38,17 +40,17 @@ def intro_server(tmp_path_factory, request):
 from pathlib import Path
 from portfolio_app.interface.ui import render_app
 from portfolio_app.market.prices import PriceService, StaticProvider
-render_app(Path(__file__).parent / 'empty', demo_dir=Path(__file__).parent / 'demo', demo={start_in_demo}, demo_seed={"offline" if public_demo else None!r}, intro={not start_in_demo},
+render_app(Path(__file__).parent / 'empty', demo_dir=Path(__file__).parent / 'demo', demo={start_in_demo}, demo_seed={"offline" if public_demo else None!r}, intro={not start_in_demo}, managed={welcome_poll},
            price_service=None if {public_demo} else PriceService(StaticProvider(Path(__file__).parent / 'demo' / 'demo_prices.json')))
 ''', encoding='utf-8')
-    if getattr(request, 'param', None) == 'welcome-poll':
+    if welcome_poll:
         copyfile(Path(__file__).with_name('poll_overlap_fixture.py'), directory/'poll_overlap_fixture.py')
         with app.open('a', encoding='utf-8') as stream:
             stream.write("""
 import streamlit as st
 from poll_overlap_fixture import overlap_demo_choice_with_poll
 overlap_demo_choice_with_poll(Path(__file__).parent)
-if st.session_state.get('active_portfolio') == 'My portfolio':
+if st.session_state.get('active_portfolio', 'My portfolio') == 'My portfolio':
     @st.fragment(run_every=.6)
     def personal_workspace_timer():
         pass

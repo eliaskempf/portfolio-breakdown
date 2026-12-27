@@ -31,7 +31,8 @@ def render_settings(directory, *, demo, calendar, currency, context):
         appearance_controls()
         language_controls('menu')
         st.divider()
-        st.markdown('**' + tr('Demo portfolio' if demo else 'My portfolio') + '**')
+        from portfolio_app.interface.views.workspace.portfolio_ui import display_name
+        st.text(tr('Demo portfolio') if demo else display_name(st.session_state.active_workspace_selection[1].active))
         if isinstance(calendar, DataError):
             st.error(str(calendar))
         else:
@@ -43,7 +44,7 @@ def render_settings(directory, *, demo, calendar, currency, context):
         st.caption(tr('Temporary demo folder') if demo else tr('Portfolio folder'))
         st.code(str(directory.resolve()), language=None)
         if demo:
-            st.caption(tr('Backups are available in My portfolio.'))
+            st.caption(tr('Backups are available in personal portfolios.'))
         if currency is None:
             return
         st.markdown('**' + tr('Portfolio display') + '**')

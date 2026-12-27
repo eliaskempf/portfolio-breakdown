@@ -32,6 +32,13 @@ from portfolio_app.application import (historical_for, load_leverage_context, pr
     prepare_exposure, select_price_service, valuation_requests)
 
 
+def _session_workspace():
+    from streamlit.runtime.scriptrunner import get_script_run_ctx
+    if get_script_run_ctx(suppress_warning=True):
+        return st.session_state.get('active_workspace_selection')
+    return None
+
+
 def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = None, demo_seed: str | None = None, price_service: PriceService | None = None, intro: bool = False, ignore_selection: bool = False, managed: bool = False) -> None:
     from portfolio_app.settings import ensure_app_theme
     ensure_app_theme()
@@ -48,12 +55,17 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     except DataError as exc:
         st.error(str(exc))
         return
-    context = (str(persistent_data_dir.resolve()), chosen)
+    context = (persistent_data_dir.resolve(), chosen)
     if st.session_state.get('active_workspace_selection', context) != context:
         from portfolio_app.interface.shared.view_state import reset_workspace
         from portfolio_app.interface.views.workspace.backup_ui import clear_backup
         clear_backup()
         reset_workspace()
+        if owner := st.session_state.pop('tour_directory', None):
+            owner.cleanup()
+        for key in ('portfolio_dialog', 'portfolio_switch', 'tour_return', 'tour_step', 'tour_request', 'tour_welcome'):
+            st.session_state.pop(key, None)
+        st.session_state['active_portfolio'] = chosen.active.key if chosen.active else None
         st.session_state['active_workspace_selection'] = context
         st.rerun()
     st.session_state['active_workspace_selection'] = context
@@ -69,11 +81,30 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         from portfolio_app.interface.views.onboarding.intro import render_startup_intro
         if not render_startup_intro():
             return
+    if st.session_state.get('portfolio_cleanup_pending'):
+        st.warning(tr('Portfolio removed. Restart the app to finish deleting its files.'))
+    if not chosen.active:
+        if managed:
+            from portfolio_app.interface.views.workspace.portfolio_ui import render_management
+            render_management(persistent_data_dir, chosen)
+        else:
+            st.info(tr('Use the app launcher to create or unarchive a portfolio.'))
+        mark_view_ready()
+        return
     preserve_view_inputs()
     data_dir, demo, refresh, notifications_slot = app_header(
-        data_dir, demo_dir, demo=demo, demo_seed=demo_seed, launcher_directory=persistent_data_dir if managed else None, recovery=ignore_selection)
+        data_dir, demo_dir, chosen=chosen, demo=demo, demo_seed=demo_seed, launcher_directory=persistent_data_dir if managed else None, recovery=ignore_selection)
+    if managed and not ignore_selection and 'portfolio_dialog' in st.session_state:
+        from portfolio_app.interface.views.workspace.portfolio_ui import render_management
+        render_management(persistent_data_dir, chosen)
+        mark_view_ready()
+        return
     launcher_directory = persistent_data_dir if managed and not demo else None
     can_restore = managed and not demo and not ignore_selection
+    if not demo and chosen.portfolios is not None and (not data_dir.is_dir() or data_dir.resolve() != data_dir):
+        st.error(tr('Portfolio folder unavailable. Check its location.'))
+        mark_view_ready()
+        return
     from portfolio_app.interface.shared.overview_navigation import render_panel, ViewSources
     from portfolio_app.interface.views.onboarding.tour import active as tour_active
     view_sources = None
@@ -88,7 +119,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     calendar = configure_calendar(data_dir, None)
     from portfolio_app.interface.views.workspace.backup_ui import render_backup_dialog
     if not demo and not ignore_selection:
-        bind_workspace(persistent_data_dir, chosen)
+        bind_workspace(persistent_data_dir, chosen, session_context=_session_workspace)
     offline_demo = demo and not (data_dir / '.live-demo').exists()
     app_dialog = not prompting_format and render_app_dialog(persistent_data_dir, demo=demo, offline=offline_demo, managed=managed)
     if not prompting_format and not demo and render_backup_dialog(data_dir, persistent_data_dir, chosen.generation):
@@ -211,7 +242,8 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         if (app_dialog or prompting_format) and not st.session_state.get("onboarding_started"):
             mark_view_ready()
             return
-        if render_welcome(demo_available=demo_dir is not None):
+        from portfolio_app.localization import show_demo
+        if chosen.portfolios is None and render_welcome(demo_available=demo_dir is not None and show_demo()):
             mark_view_ready()
             return
         if render_guided_setup(data_dir, snapshot, allocation):
@@ -271,7 +303,7 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
             else:
                 st.warning(tr('Some prices could not be loaded. Choose Refresh prices to try again.'))
                 st.dataframe(valued.loc[valued.current_value_reporting.isna(), ['name', 'valuation_note']], hide_index=True)
-                st.caption(tr('You can also explore an offline example with App menu → Take the tour, or select My portfolio in the header’s portfolio selector.'))
+                st.caption(tr('You can also explore an offline example with App menu → Take the tour, or switch portfolios in the header.'))
                 mark_view_ready()
         return
     exposure_signature = exposure_result = None
@@ -358,6 +390,10 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
     visible = valued.loc[valued.shares.ne(0)].copy() if hide_empty else valued
     if positions.open:
         with positions:
+            if (chosen.portfolios is not None and not demo and holdings.empty and allocation is None
+                    and not feature_active and not security_active):
+                from portfolio_app.interface.views.onboarding.onboarding_ui import start_setup
+                st.button(tr('Set up your portfolio'), on_click=start_setup, type='tertiary')
             render_position_editor(data_dir / 'holdings.csv', snapshot, funds, demo=offline_demo, embedded=True,
                                    allocation=allocation, valued=display_valued, hide_empty=hide_empty,
                                    account_valued=valued, percent=percent, defer_dialog=True, journal=journal, has_accounts=broker_workspace, account_state=account_state)

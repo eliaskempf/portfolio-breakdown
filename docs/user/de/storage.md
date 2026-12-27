@@ -1,12 +1,44 @@
 # Speicherung und Wiederherstellung {#storage}
 
+## Portfolios verwalten {#portfolios}
+
+Über die Portfolioauswahl in der Kopfzeile können Sie das Portfolio wechseln
+oder mit **Neues Portfolio** ein leeres Portfolio anlegen. Wählen Sie einen
+eindeutigen Namen. Jedes Portfolio hat einen eigenen Ordner. Der bisherige
+Ordner bleibt an seinem Platz.
+
+Speichern Sie Ihre Eingaben vor dem Wechsel oder einer Änderung der Portfolioliste. Alle Tabs derselben laufenden
+App verwenden ein gemeinsames aktives Portfolio. Beim Wechsel gehen
+ungespeicherte Eingaben verloren. Die App merkt sich die letzte Auswahl.
+
+Wählen Sie unter **Portfolios verwalten** neben einem Portfolio **Aktionen** aus.
+
+- **Umbenennen** ändert nur den angezeigten Namen.
+- **Duplizieren** erstellt eine unabhängige Kopie mit den gespeicherten
+  Beständen, Buchungen, Kategorien, Zielen, Fondsdaten und Einstellungen.
+- **Archivieren** blendet das Portfolio aus und erhält alle Daten. Unter
+  **Archivierte Portfolios** können Sie es mit **Aus Archiv holen** wieder einblenden.
+- **Löschen** zeigt vor der Bestätigung den Namen und den Ordner an.
+  **Stattdessen archivieren** erhält die Daten. **Endgültig löschen** entfernt
+  die erkannten Portfoliodateien samt lokalen Dateisicherungen. Exportierte
+  Sicherungen und andere Dateien bleiben erhalten. Der Ordner kann bestehen
+  bleiben. Starten Sie die App nach einer Unterbrechung neu, um den Vorgang
+  abzuschließen. Bei fehlendem Ordner entfernt **Aus Liste entfernen** nur
+  den Eintrag, ohne Dateien zu löschen.
+- Deaktivieren Sie **Beispielportfolio in der Auswahl anzeigen**, um die Demo
+  auszublenden. Die Tour bleibt über das App-Menü verfügbar.
+
+Wenn kein aktives Portfolio mehr vorhanden ist, können Sie ein neues anlegen
+oder eines aus dem Archiv holen. Sichern Sie jedes Portfolio einzeln.
+Beim Wiederherstellen entsteht ein eigenes Portfolio, das Sie umbenennen können.
+
 ## Arbeitsbereich finden {#location}
 
 Unter **App-Menü → Einstellungen** sehen Sie den aktiven Portfolio-Ordner. Die App speichert das Portfolio getrennt von den Programmdateien. Die Demo nutzt einen eigenen Ordner.
 
 ## Sicherung erstellen und wiederherstellen {#backup}
 
-1. Wählen Sie **Mein Portfolio** und öffnen Sie unter **Arbeitsbereich** die Funktion **Sicherung erstellen**.
+1. Wählen Sie das gewünschte Portfolio und öffnen Sie im **App-Menü** die Funktion **Sicherung erstellen**.
 2. Nach der Prüfung laden Sie das Archiv mit der Endung `.portfolio-backup.zip` herunter. Es enthält die gespeicherten Portfolioangaben einschließlich Anschaffungskosten, Einordnungen und Kontoverlauf. Ungespeicherte Formulare werden nicht aufgenommen.
 3. Zur Wiederherstellung wählen Sie **Sicherung wiederherstellen** und prüfen die Angaben zum Archiv. Geben Sie einen neuen Zielordner an, dessen übergeordneter Ordner bereits existiert.
 4. Bestätigen Sie den Wechsel erst nach Prüfung des Ziels. Die App erstellt und prüft den neuen Arbeitsbereich. Der bisherige Ordner bleibt verfügbar.

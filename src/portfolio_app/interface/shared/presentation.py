@@ -36,6 +36,31 @@ CSS = """
 .st-key-header_notifications [data-testid="stIconMaterial"] {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:20px;line-height:1;}
 .st-key-header_notifications [data-testid="stPopoverButton"]::after {content:none;position:absolute;right:7px;top:7px;width:8px;height:8px;border-radius:50%;background:#d04755;box-shadow:0 0 0 2px var(--st-background-color);pointer-events:none;}
 .st-key-app_header [data-testid="stHorizontalBlock"] {flex-wrap:wrap;gap:12px;}
+/* Reserve space for the check mark at the trailing edge of each portfolio row. */
+.st-key-app_header [data-testid=stHorizontalBlock] > div:has(.app-brand) {min-width:215px;}
+.st-key-portfolio_picker [data-testid=stPopoverButton] {text-align:left;background:color-mix(in srgb,currentColor 5%,transparent);border-color:transparent;}
+.st-key-portfolio_picker [data-testid=stPopoverButton]:is(:focus-visible,:hover) {border-color:var(--st-primary-color,#5470c6);background:color-mix(in srgb,currentColor 10%,transparent);}
+.st-key-portfolio_picker [data-testid=stPopoverButton] > div {width:100%;min-width:0;justify-content:space-between;}
+@media (max-width:520px) {
+  .st-key-app_header [data-testid=stHorizontalBlock] > div:has(.app-brand) {flex-basis:100%;}
+  .st-key-app_header .st-key-portfolio_picker {flex:1 1 128px;}
+}
+[data-testid=stForm]:has(.st-key-portfolio_name_input) {padding:0;}
+/* Keep the framework’s English submit hint from covering long names. */
+.st-key-portfolio_name_input [data-testid=InputInstructions] {display:none;}
+.st-key-portfolio_picker [data-testid=stPopoverButton] > div > div {justify-content:flex-start;}
+.st-key-portfolio_picker [data-testid=stMarkdownContainer] p {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+.st-key-portfolio_picker_commands [class*="st-key-portfolio_pick_"] button {padding-inline-end:2rem;position:relative;}
+.st-key-portfolio_picker_commands .st-key-portfolio_current button::after {content:"✓" / "";position:absolute;inset-inline-end:.7rem;color:inherit;font-weight:600;}
+.st-key-portfolio_picker_commands [data-testid=stMarkdownContainer] p,.portfolio-name {overflow-wrap:anywhere;white-space:pre-wrap;}
+.st-key-portfolio_list [data-testid=stMarkdownContainer]:has(> hr) {margin-block-end:0;}
+.st-key-portfolio_list hr {margin:.25rem 0;}
+.st-key-portfolio_list .portfolio-name {font-size:1rem;font-weight:500;line-height:1.4;}
+.st-key-portfolio_list .portfolio-name span {display:inline-block;margin-left:.65rem;font-size:.82rem;
+  font-weight:400;color:var(--st-text-color);opacity:.72;}
+.st-key-portfolio_list [data-testid=stHorizontalBlock]:has(.portfolio-name) {flex-wrap:nowrap;}
+.st-key-portfolio_list [data-testid=stHorizontalBlock]:has(.portfolio-name) [data-testid=stPopoverButton] {white-space:nowrap;}
+.st-key-portfolio_list [data-testid=stHorizontalBlock] > div:has(.portfolio-name) {min-width:0;}
 .stDialog > div:has(.st-key-welcome_personal) {width:min(880px,calc(100vw - 32px))!important;max-width:880px;margin:clamp(24px,12vh,120px) auto!important;}
 .st-key-welcome_demo,.st-key-welcome_personal {padding:24px!important;border-radius:16px!important;min-height:285px;}
 .st-key-welcome_demo {background:color-mix(in srgb,#5470c6 12%,transparent);border-color:#5470c6!important;}

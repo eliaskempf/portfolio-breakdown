@@ -579,14 +579,33 @@ def test_existing_holding_trade_actions_and_share_preview(transaction_page):
     assert not load_journal(root)[0].securities[0].active
     runs.click(page, details.get_by_text('Transactions (2)', exact=True))
     playwright.expect(tables).to_have_count(0)
-    runs.click(page, apply)
-    runs.click(page, dialog.get_by_role('button', name='Add sell'))
-    playwright.expect(dialog.get_by_role('button', name='Save sale')).to_be_visible()
-    for label, value in [('Quantity sold', '10'), ('Unit price', '120')]:
-        runs.commit_text(page, dialog.get_by_role('textbox', name=label, exact=True), value)
+    # After activation, a chart poll can replace a completed dialog's finish
+    # frame with EARLY. Require each distinct server-rendered result instead.
+    apply.click()
+    sell = dialog.get_by_role('button', name='Add sell', exact=True)
+    playwright.expect(apply).to_have_count(0)
+    playwright.expect(sell).to_be_visible()
+    settle(page)
+    sell.click()
+    quantity = dialog.get_by_role('textbox', name='Quantity sold', exact=True)
+    price = dialog.get_by_role('textbox', name='Unit price', exact=True)
+    playwright.expect(quantity).to_be_visible()
+    settle(page)
+    quantity.fill('10')
+    quantity.press('Enter')
+    playwright.expect(dialog.get_by_text('Unit price: enter a value (zero is allowed).', exact=True)).to_be_visible()
+    settle(page)
+    price.fill('120')
+    price.press('Enter')
+    playwright.expect(dialog.get_by_text('Net proceeds: 1,200.00 EUR', exact=True)).to_be_visible()
     playwright.expect(dialog.get_by_text('1,500 → 1,490', exact=False)).to_be_visible()
-    runs.click(page, dialog.get_by_role('button', name='Save sale'))
+    settle(page)
+    dialog.get_by_role('button', name='Save sale', exact=True).click()
+    playwright.expect(sell).to_be_visible()
+    settle(page)
     book, = load_journal(root)[0].securities
+    sale, = [e for e in book.records if e.kind == 'sell']
+    assert sale.id in book.active_ids and sale.quantity == 10 and sale.price == 120
     assert effective_holdings(read_snapshot(root/'holdings.csv').holdings, (book,)).iloc[0].shares == 1490
     assert not page.get_by_test_id('stException').count()
 
