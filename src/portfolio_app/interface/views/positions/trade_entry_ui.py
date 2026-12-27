@@ -1,5 +1,5 @@
 """Compact everyday buy/sell entry shared by new and existing positions."""
-from portfolio_app.interface.shared.language import format_message, option_labels, tr
+from portfolio_app.interface.shared.language import format_message, tr
 from dataclasses import replace
 from datetime import date
 from uuid import uuid4
@@ -80,7 +80,7 @@ def show_history_quantity(directory, journal, revision, book):
 def render_trade(directory, snapshot, journal, revision, position_id, prefix, *, kind='buy', on_saved=None, on_review=None, reviewing=False):
     from portfolio_app.ledger.history_commands import book_for, save_history
     from portfolio_app.ledger.trade_commands import (
-        TradeReviewRequired, overlaps_holding, preview_trade, save_trade,
+        TradeReviewRequired, default_to_history, overlaps_holding, preview_trade, save_trade,
     )
     from portfolio_app.ledger.history_order import OrderReviewRequired
     row = snapshot.holdings.loc[snapshot.holdings.position_id.eq(position_id)].iloc[0]
@@ -91,20 +91,14 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
         return
     sections = render_sections(prefix, 'fields', 'preview', 'actions')
     with sections['fields']:
-        # A trade date can rule out a direct update, but can never opt into one.
         draft = st.session_state.setdefault(prefix+'draft', {})
-        if not reviewing:
-            purposes = ['Record existing history', 'Update holding']
-            draft['purpose'] = st.radio(tr('Trade purpose'), purposes, horizontal=True,
-                index=purposes.index(draft.get('purpose', purposes[0])), format_func=option_labels(),
-                key=prefix+'purpose')
-        review = reviewing or draft['purpose'] != 'Update holding'
+        if 'review' not in draft:
+            draft['review'] = reviewing or default_to_history(book)
         event, error = trade_inputs(prefix, journal, kind=kind, draft=draft)
-        opening_date = ''
-        if not review and not book.active:
-            confirmed = row.get('holdings_confirmed_on', '')
+        confirmed = row.get('holdings_confirmed_on', '')
+        opening_date = confirmed if not book.active else ''
+        if not reviewing and not draft['review'] and not book.active:
             if confirmed:
-                opening_date = confirmed
                 st.caption(format_message('Existing holding: {shares:g} units as of {confirmed}', shares=row.shares, confirmed=confirmed))
             else:
                 stamp = st.date_input(tr('Holding as of'), value=draft.get('opening'), max_value=date.today(), key=prefix+'opening_date',
@@ -113,15 +107,12 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
                 opening_date = stamp.isoformat() if stamp else ''
     with sections['preview']:
         trade_date = draft['date']
-        blocked = None
+        covered = bool(trade_date and overlaps_holding(book, trade_date.isoformat(), opening_date))
+        review_only = reviewing or covered
+        review = review_only or draft['review']
+        blocked = not review and not book.active and not opening_date
         accept_duplicate = False
-        if review:
-            show_history_quantity(directory, journal, revision, book)
-        elif not book.active and not opening_date:
-            blocked = tr('Enter the holding date or choose Record existing history.')
-        elif trade_date and overlaps_holding(book, trade_date.isoformat(), opening_date):
-            blocked = tr('This date is already covered by the holding. Choose Record existing history.')
-        elif event:
+        if not review and not blocked and event:
             candidate = append_evidence(book, (event,))
             candidate = replace(candidate, active_ids=(*book.active_ids, event.id))
             if any(event.id in pair for pair in duplicate_candidates(candidate)):
@@ -140,17 +131,27 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
                             st.caption(format_message('Linked cash ({key}): {description}',
                                 key=key[1], description='Unknown' if key in after.unknown_cash else f'{value:,.2f}'))
             except (TradeReviewRequired, OrderReviewRequired):
-                blocked = tr('This trade needs review. Choose Record existing history.')
+                review = review_only = True
             except (DataError, ValueError) as exc:
                 error = str(exc)
-        if blocked:
-            st.warning(blocked)
-        elif error and (draft['quantity'] or draft['price']):
+        if review:
+            show_history_quantity(directory, journal, revision, book)
+        elif blocked:
+            st.caption(tr('Enter a holding date before the trade to save it directly.'))
+        if error and (draft['quantity'] or draft['price']):
             st.caption(error)
     with sections['actions']:
         label = tr('Save and review') if review else tr('Save purchase') if kind == 'buy' else tr('Save sale')
-        if not st.button(label, type='primary', disabled=bool(blocked),
-                         key=prefix+kind+('_save_review' if review else '_save_trade')) or blocked:
+        with st.container(horizontal=True):
+            save = st.button(label, type='primary', disabled=blocked,
+                             key=prefix+kind+('_save_review' if review else '_save_trade'))
+            if not review_only:
+                alternative = (tr('Record as existing history') if not review else
+                               tr('Record as new purchase') if kind == 'buy' else tr('Record as new sale'))
+                st.button(alternative, key=prefix+kind+('_switch_to_trade' if review else '_switch_to_review'),
+                          help=tr('Switch the preview without saving.'),
+                          on_click=draft.update, args=({'review': not review},))
+        if not save or blocked:
             return
         if error:
             st.error(error)

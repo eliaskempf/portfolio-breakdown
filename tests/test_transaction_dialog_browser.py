@@ -476,7 +476,7 @@ def test_sale_keeps_its_side_and_can_be_completed_from_review(transaction_page):
     assert not page.get_by_test_id('stException').count()
 
 
-def test_existing_holding_trade_purpose_and_share_preview(transaction_page):
+def test_existing_holding_trade_actions_and_share_preview(transaction_page):
     from portfolio_app.ledger.security_history import effective_holdings
     from portfolio_app.portfolio.positions import read_snapshot
     page, root = transaction_page
@@ -494,10 +494,12 @@ def test_existing_holding_trade_purpose_and_share_preview(transaction_page):
         runs.commit_text(page, dialog.get_by_role('textbox', name=label, exact=True), value)
     playwright.expect(dialog.get_by_text('1,500 (unchanged)', exact=False)).to_be_visible()
     playwright.expect(dialog.get_by_role('button', name='Save purchase')).to_have_count(0)
-    runs.click(page, dialog.get_by_text('Update holding', exact=True))
+    playwright.expect(dialog.get_by_text('Trade purpose', exact=True)).to_have_count(0)
+    runs.click(page, dialog.get_by_role('button', name='Record as new purchase'))
     playwright.expect(dialog.get_by_text('1,500 → 2,500', exact=False)).to_be_visible()
     playwright.expect(dialog.get_by_role('button', name='Save purchase')).to_be_enabled()
-    runs.click(page, dialog.get_by_text('Record existing history', exact=True))
+    runs.click(page, dialog.get_by_role('button', name='Record as existing history'))
+    assert not load_journal(root)[0].securities
     playwright.expect(dialog.get_by_text('1,500 (unchanged)', exact=False)).to_be_visible()
     runs.click(page, dialog.get_by_role('button', name='Save and review', exact=True))
     playwright.expect(dialog.get_by_role('button', name='Apply history')).to_be_enabled()
@@ -505,4 +507,22 @@ def test_existing_holding_trade_purpose_and_share_preview(transaction_page):
     book, = load_journal(root)[0].securities
     assert not book.active and book.records[0].quantity == 1000
     assert effective_holdings(read_snapshot(root/'holdings.csv').holdings, (book,)).iloc[0].shares == 1500
+    runs.click(page, dialog.get_by_role('button', name='Add buy'))
+    playwright.expect(dialog.get_by_role('button', name='Save and review')).to_be_visible()
+    runs.click(page, dialog.get_by_role('button', name='Back to transactions'))
+    runs.click(page, dialog.get_by_role('button', name='Review against portfolio'))
+    runs.click(page, dialog.get_by_role('button', name='Add buy'))
+    playwright.expect(dialog.get_by_role('button', name='Record as new purchase')).to_have_count(0)
+    for label, value in [('Quantity bought', '500'), ('Unit price', '112')]:
+        runs.commit_text(page, dialog.get_by_role('textbox', name=label, exact=True), value)
+    runs.click(page, dialog.get_by_role('button', name='Save and review'))
+    runs.click(page, dialog.get_by_role('button', name='Apply history'))
+    runs.click(page, dialog.get_by_role('button', name='Add sell'))
+    playwright.expect(dialog.get_by_role('button', name='Save sale')).to_be_visible()
+    for label, value in [('Quantity sold', '10'), ('Unit price', '120')]:
+        runs.commit_text(page, dialog.get_by_role('textbox', name=label, exact=True), value)
+    playwright.expect(dialog.get_by_text('1,500 → 1,490', exact=False)).to_be_visible()
+    runs.click(page, dialog.get_by_role('button', name='Save sale'))
+    book, = load_journal(root)[0].securities
+    assert effective_holdings(read_snapshot(root/'holdings.csv').holdings, (book,)).iloc[0].shares == 1490
     assert not page.get_by_test_id('stException').count()

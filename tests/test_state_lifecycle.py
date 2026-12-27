@@ -215,3 +215,12 @@ def test_reopening_transaction_history_retains_form_inputs_without_replaying_com
     assert unmounted == set(inputs)
     saved['position_edit_dialog'] = True
     assert set(retained_inputs(saved, returning=unmounted | commands.keys())) == set(inputs)
+
+
+def test_trade_preview_switches_are_never_restored_as_inputs():
+    from portfolio_app.interface.shared.state_lifecycle import retained_inputs
+    for prefix in ('personal_history_invented_trade_buy_', 'position_edit_fields_trade_invented_'):
+        fields = {prefix + 'trade_quantity': '1000'}
+        actions = {prefix + 'buy_' + suffix: False for suffix in (
+            'switch_to_trade', 'switch_to_review', 'save_trade', 'save_review')}
+        assert set(retained_inputs({**fields, **actions})) == set(fields)

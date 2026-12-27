@@ -382,8 +382,9 @@ def test_purchase_first_save_history_and_followup_sale(ux_page):
     playwright.expect(dialog.get_by_role('table', name='Transactions', exact=True)).to_be_visible()
     playwright.expect(dialog.get_by_role('heading', name='Review against portfolio', exact=True)).not_to_be_visible()
     runs.click(page, dialog.get_by_role('button', name='Add sell'))
-    playwright.expect(dialog.get_by_text('Record existing history', exact=True)).to_be_visible()
-    runs.click(page, dialog.get_by_text('Update holding', exact=True))
+    playwright.expect(dialog.get_by_text('Trade purpose', exact=True)).to_have_count(0)
+    playwright.expect(dialog.get_by_role('button', name='Save sale', exact=True)).to_be_visible()
+    playwright.expect(dialog.get_by_role('button', name='Record as existing history')).to_be_visible()
     for label, value in [('Quantity sold', '1'), ('Fees', '1'), ('Taxes paid / withheld', '2')]:
         runs.commit_text(page, dialog.get_by_role('textbox', name=label, exact=True), value)
     for width in (620, 390):

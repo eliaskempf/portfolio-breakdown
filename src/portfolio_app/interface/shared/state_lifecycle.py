@@ -25,6 +25,9 @@ def scalar(value):
 
 
 def trigger(key):
+    if key.startswith(('personal_history_', 'position_edit_fields_trade_')) and key.endswith(
+            ('_switch_to_trade', '_switch_to_review', '_save_trade', '_save_review')):
+        return True
     if key.startswith('planning_futures_') and key.endswith(('_calculate', '_accept', '_keep', '_reopen', '_check', '_preview', '_dismissal',
             '_edit', '_impact', '_compare', '_reset', '_decision')):
         return True

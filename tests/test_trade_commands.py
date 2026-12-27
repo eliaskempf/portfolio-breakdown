@@ -180,3 +180,24 @@ def test_trade_preview_includes_later_split_and_matches_saved_balance(tmp_path):
     assert load_journal(tmp_path)[1] == revision
     save(tmp_path, purchase, position_id=identity)
     assert state(tmp_path)[0].iloc[0].shares == preview.quantity
+
+
+def test_trade_default_distinguishes_recorded_and_accepted_history(tmp_path):
+    from portfolio_app.ledger.history_commands import record_reviews
+    from portfolio_app.ledger.security_history import append_evidence
+    from portfolio_app.ledger.trade_commands import default_to_history
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,shares,holdings_confirmed_on\na,Invented fund,12,2025-01-01\n')
+    identity = read_snapshot(path).holdings.iloc[0].position_id
+    save(tmp_path, trade(), position_id=identity)
+    journal, _ = load_journal(tmp_path)
+    assert default_to_history(journal.securities[0])
+    accepted = record_reviews(journal, {identity}, '2026-01-03')
+    book, = accepted.securities
+    assert not default_to_history(book)
+    pending = trade('backfill', stamp='2024-12-01')
+    assert default_to_history(append_evidence(book, (pending,)))
+    assert not default_to_history(record_reviews(accepted, {identity}, '2026-01-04',
+                                                resolution='record').securities[0])
+    from portfolio_app.ledger.history_commands import remove_transactions
+    assert default_to_history(remove_transactions(book, ('buy-1',)))

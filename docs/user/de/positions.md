@@ -64,9 +64,9 @@ Die Kalenderansicht beginnt standardmäßig am Montag. Den Wochenbeginn können 
 
 Wählen Sie unter **Transaktionen** die Aktion **Kauf hinzufügen** oder **Verkauf hinzufügen**. Über **Transaktion** können Sie die Art wechseln. Beim Wechsel zwischen Kauf und Verkauf bleiben Handelstag, Stückzahl, Preis, Währung und Gebühren erhalten. Die Steuer wird nur beim Verkauf berücksichtigt.
 
-Unter **Zweck der Buchung** ist bei einer bestehenden Position **Verlauf nachtragen** vorausgewählt. **Speichern und abgleichen** öffnet den Vergleich mit dem Portfolio. Ergänzen Sie weitere Käufe oder Verkäufe direkt im Abgleich. Erst **Verlauf übernehmen** ändert den Bestand.
+Prüfen Sie **Bestand nach dem Speichern**. Bei einer Position ohne Verlauf, einem noch nicht bestätigten automatischen Anfangsbestand oder offenen Buchungen öffnet **Speichern und abgleichen** den Vergleich mit dem Portfolio. Erst **Verlauf übernehmen** ändert den Bestand.
 
-Wählen Sie für ein neues Geschäft **Bestand aktualisieren**. Prüfen Sie unter **Bestand nach dem Speichern** die bisherige und die neue Stückzahl. Beim Speichern wird der Bestand sofort aktualisiert. Der Handelstag muss nach dem Bestandsstichtag liegen. Eine Datumsänderung wechselt den Buchungszweck nicht.
+Nach der Übernahme oder bei einer mit einem Kauf angelegten Position aktualisieren **Kauf speichern** und **Verkauf speichern** den Bestand direkt. Mit **Als früheres Geschäft nachtragen**, **Als neuen Kauf erfassen** oder **Als neuen Verkauf erfassen** wechseln Sie die Vorschau. Ihre Eingaben bleiben erhalten. Während des Abgleichs und bei Geschäften bis einschließlich zum Bestandsstichtag steht nur **Speichern und abgleichen** zur Verfügung.
 
 Fehlen die früheren Belege, können Sie unter **Sonstige Transaktion → Einbuchung (Anfangsbestand)** den bekannten Bestand zum Stichtag und die vorhandenen Einstandskosten erfassen. Im Abgleich finden Sie diese Funktion unter **Auswahl bearbeiten → Anfangsbestand einbuchen**. Für einen tatsächlichen Zugang von außen wählen Sie **Einlieferung**.
 

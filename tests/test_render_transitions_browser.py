@@ -72,7 +72,6 @@ elif KIND == 'checklist':
     render_history_status_list(root/'holdings.csv',snapshot,snapshot.holdings)
 elif KIND == 'trade':
     from portfolio_app.interface.views.positions.trade_entry_ui import render_trade
-    st.session_state['synthetic_purpose']='Update holding'
     st.session_state['synthetic_trade_quantity']='1' if expanded else ''
     st.session_state['synthetic_trade_price']='20'
     render_trade(root,snapshot,journal,revision,'position-0','synthetic_',kind='sell')
