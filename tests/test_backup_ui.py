@@ -34,7 +34,7 @@ render_app(Path({str(directory)!r}), demo=True)
     assert not app.exception
     assert not {'Create backup', 'Restore backup'} & {button.label for button in app.button}
     next(b for b in app.button if b.label == 'Settings').click().run()
-    assert any('Backups are available in My portfolio' in caption.value for caption in app.caption)
+    assert any('Backups are available in personal portfolios' in caption.value for caption in app.caption)
 
 
 def test_direct_streamlit_exposes_only_supported_workspace_operations(tmp_path):

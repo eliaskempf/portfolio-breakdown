@@ -1,5 +1,5 @@
 """Small application/workspace controls, separate from portfolio calculations."""
-from portfolio_app.interface.shared.language import format_message, option_labels, tr
+from portfolio_app.interface.shared.language import format_message, tr
 from pathlib import Path
 from base64 import b64encode
 import threading
@@ -10,10 +10,9 @@ from portfolio_app.settings import icon_path
 from portfolio_app.interface.shared.view_state import reset_workspace
 
 
-def app_header(data_dir: Path, demo_dir: Path | None, *, demo: bool, demo_seed: str | None = None, launcher_directory: Path | None = None, recovery=False):
+def app_header(data_dir: Path, demo_dir: Path | None, *, chosen=None, demo: bool, demo_seed: str | None = None, launcher_directory: Path | None = None, recovery=False):
     """Workspace selection and global actions; no persistent portfolio writes."""
     from portfolio_app.interface.views.onboarding.tour import active, demo_directory
-    default_index = int(demo)
     touring = active()
     if touring:
         data_dir, demo = demo_directory(), True
@@ -23,19 +22,13 @@ def app_header(data_dir: Path, demo_dir: Path | None, *, demo: bool, demo_seed: 
                 icon = icon_path('portfolio-breakdown.svg')
                 image = f'<img alt="" src="data:image/svg+xml;base64,{b64encode(icon.read_bytes()).decode()}" />' if icon else ''
                 st.html(f'<div class="app-brand">{image}<span>Breakdown</span></div>')
-            if demo_dir is not None:
-                choices = ['My portfolio', 'Demo portfolio']
-                # Apply the welcome choice after queued timer snapshots, which
-                # may still carry the previous workspace selector value.
-                if st.session_state.pop('welcome_demo_requested', False):
-                    st.session_state['active_portfolio'] = 'Demo portfolio'
-                # The browser's initial value follows the launcher even before a rerun.
-                # Keep it independent of later workspace switches and the guided tour.
-                if 'active_portfolio' in st.session_state and st.session_state.active_portfolio is None:
-                    st.session_state['active_portfolio'] = choices[default_index]
-                workspace = st.selectbox(tr('Portfolio workspace'), choices, format_func=option_labels(), help=tr('Switch between your local portfolio and the separate demonstration workspace.'),
-                    index=default_index, key='active_portfolio', label_visibility='collapsed', width=200, disabled=touring)
-                demo = workspace == 'Demo portfolio'
+            if demo_dir is not None or (launcher_directory and not recovery):
+                from portfolio_app.interface.views.workspace.portfolio_ui import selector
+                if chosen is None:
+                    from portfolio_app.workspace.workspace_selection import Selection
+                    chosen = Selection(data_dir)
+                demo = selector(None if recovery else launcher_directory, chosen, demo=demo,
+                                touring=touring, demo_available=demo_dir is not None)
                 if demo and not touring:
                     data_dir = demo_dir
                     if demo_seed and not (data_dir / '.public-demo').is_file():

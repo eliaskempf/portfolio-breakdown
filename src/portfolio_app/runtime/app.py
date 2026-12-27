@@ -43,7 +43,10 @@ def main(*, presentation: Presentation | None = None) -> None:
     try:
         from portfolio_app.workspace.workspace_selection import selection
         # Stop remains available even if a remembered target is unavailable.
-        effective = directory if args.ignore_workspace_selection or args.stop else selection(directory).directory
+        chosen = None if args.ignore_workspace_selection or args.stop else selection(directory)
+        if chosen and not chosen.active and (args.show_data_dir or args.open_data_dir or args.backup_to or args.fork_futures):
+            raise DataError('No active portfolio. Create or unarchive one in the app.')
+        effective = chosen.directory if chosen else directory
         if args.show_data_dir:
             print(effective)
             return

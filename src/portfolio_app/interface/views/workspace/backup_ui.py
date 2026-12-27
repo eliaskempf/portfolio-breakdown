@@ -101,7 +101,9 @@ def render_backup_dialog(directory: Path, launch: Path, generation: int) -> bool
             valid = True
             if restored is None:
                 try:
-                    restore_destination(Path(target), directory)
+                    from portfolio_app.workspace.portfolio_catalog import check_location
+                    candidate = restore_destination(Path(target), directory)
+                    check_location(st.session_state.active_workspace_selection[1].entries, candidate)
                 except (DataError, OSError) as exc:
                     st.error(str(exc))
                     valid = False
@@ -132,7 +134,6 @@ def render_backup_dialog(directory: Path, launch: Path, generation: int) -> bool
                     if result.get('error'):
                         raise DataError(result['error'])
                     clear_backup()
-                    st.session_state['active_portfolio'] = 'My portfolio'
                     st.rerun()
                 except (DataError, OSError) as exc:
                     st.error(str(exc))

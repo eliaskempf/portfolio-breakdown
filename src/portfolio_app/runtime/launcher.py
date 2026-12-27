@@ -59,8 +59,8 @@ def request_instance(directory: Path, action: str = 'status', *, payload: dict |
         request = Request(f'http://127.0.0.1:{int(info["control_port"])}/{action}',
                           headers={'Authorization': 'Bearer ' + info['token']},
                           data=json.dumps(payload).encode() if payload is not None else None,
-                          method='POST' if action in {'stop', 'focus', 'activate', 'update'} else 'GET')
-        with urlopen(request, timeout=60 if action in {'activate', 'update'} else 2) as response:
+                          method='POST' if action in {'stop', 'focus', 'activate', 'manage', 'update'} else 'GET')
+        with urlopen(request, timeout=60 if action in {'activate', 'manage', 'update'} else 2) as response:
             result = json.load(response)
         return result if result.get('instance') == info['token'] else None
     except (OSError, ValueError, KeyError, TypeError):
@@ -119,7 +119,7 @@ def instance(directory: Path, url: str, stopped: threading.Event, *, demo: bool,
                 return
             actions = {('GET', '/status'), ('POST', '/stop')}
             if activation is not None:
-                actions.add(('POST', '/activate'))
+                actions.update({('POST', '/activate'), ('POST', '/manage')})
             if focus is not None:
                 actions.add(('POST', '/focus'))
             if update is not None:
@@ -145,7 +145,7 @@ def instance(directory: Path, url: str, stopped: threading.Event, *, demo: bool,
                     error = str(exc)
                 except (HTTPException, OSError, ValueError, TypeError):
                     error = 'Could not verify the update. Retry or use View release.'
-            if self.path == '/activate':
+            if self.path in {'/activate', '/manage'}:
                 try:
                     if stopped.is_set() or shutdown_accepted.is_set():
                         raise DataError('The application is stopping. Relaunch before switching.')
@@ -153,9 +153,14 @@ def instance(directory: Path, url: str, stopped: threading.Event, *, demo: bool,
                     if not 0 < length <= 4 * 1024**2:
                         raise DataError('Invalid activation request size.')
                     raw = json.loads(self.rfile.read(length))
-                    if type(raw['generation']) is not int or not isinstance(raw['digests'], dict):
+                    if type(raw['generation']) is not int:
                         raise ValueError
-                    activation.activate(Path(raw['directory']), raw['generation'], raw['digests'])
+                    if self.path == '/manage':
+                        activation.manage(raw['action'], raw['generation'], key=raw.get('key'), name=raw.get('name'))
+                    elif isinstance(raw['digests'], dict):
+                        activation.activate(Path(raw['directory']), raw['generation'], raw['digests'])
+                    else:
+                        raise ValueError
                 except (DataError, OSError, ValueError, KeyError, TypeError) as exc:
                     error = str(exc) or 'Invalid activation request.'
             shutting_down = self.path == '/stop' or (self.path == '/update' and not error)

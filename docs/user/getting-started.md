@@ -113,6 +113,8 @@ For your own portfolio, missing targets or valuations can block a plan.
 
 ## Start your own portfolio {#empty}
 
+For additional portfolios, see [Manage portfolios](storage.md#portfolios).
+
 ### Switch out of the demo
 
 Finish or skip the tour first. In the header's **Portfolio workspace** dropdown,
@@ -150,8 +152,8 @@ To enter a total you already hold, choose **Existing holding**. Search and selec
 the listing that matches your statement. If the investment is missing from search,
 choose **No match? Enter investment details** and enter its name. The ticker is optional.
 Enter the quantity you currently hold and its **Holding as of** date. Buy-in cost
-and allocation targets are optional. **Save position** writes to My portfolio; check the saved row and its
-valuation status. A blank price is unknown, not zero. For an asset without a
+and allocation targets are optional. **Save position** writes to the selected portfolio.
+Check the saved row and its valuation status. A blank price is unknown, not zero. For an asset without a
 quote, provide a dated manual price under **Manual pricing**. For a physical holding,
 choose **Physical asset**. Gold spot is preselected. Choose the metal you own
 and enter its fine weight, or choose **Manual price** for an appraisal. [Physical assets](positions.md#physical-assets)
@@ -171,7 +173,7 @@ New buy-ins default to the reporting currency; original saved costs keep theirs.
 
 ## Make a backup and verify persistence {#first-backup}
 
-1. With **My portfolio** selected, save or cancel open edits. Open **App menu →
+1. With your personal portfolio selected, save or cancel open edits. Open **App menu →
    Create backup** and wait for archive verification.
 2. Choose **Download backup** and save the `.portfolio-backup.zip` file to a
    protected backup location. It contains saved workspace files, including costs,

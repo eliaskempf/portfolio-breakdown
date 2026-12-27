@@ -9,6 +9,10 @@ def _start(choice):
     if choice == 'demo':
         st.session_state['welcome_demo_requested'] = True
         return
+    start_setup()
+
+
+def start_setup():
     st.session_state['onboarding_started'] = True
     st.session_state['onboarding_step'] = 'categories'
     st.session_state['main_tabs'] = 'Positions'

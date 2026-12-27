@@ -74,19 +74,25 @@ def validate_workspace(directory: Path, *, allow_empty: bool = False) -> None:
 
 
 
-def inventory(directory: Path) -> dict[str, str]:
-    result = {}
+def workspace_files(directory: Path):
+    """Enumerate regular persistent files without reading their contents."""
     for path in sorted(directory.rglob('*')):
         if path.is_symlink() or (hasattr(path, 'is_junction') and path.is_junction()):
             raise DataError('Workspace copies do not follow symbolic links. Use ordinary files.')
         if not path.is_file() and not path.is_dir():
             raise DataError('Workspace contains a special file.')
         if path.is_file() and not path.name.endswith(('.lock', '.tmp')):
-            digest = sha256()
-            with path.open('rb') as handle:
-                while chunk := handle.read(1024 * 1024):
-                    digest.update(chunk)
-            result[path.relative_to(directory).as_posix()] = digest.hexdigest()
+            yield path.relative_to(directory).as_posix()
+
+
+def inventory(directory: Path) -> dict[str, str]:
+    result = {}
+    for name in workspace_files(directory):
+        digest = sha256()
+        with (directory / name).open('rb') as handle:
+            while chunk := handle.read(1024 * 1024):
+                digest.update(chunk)
+        result[name] = digest.hexdigest()
     return result
 
 
