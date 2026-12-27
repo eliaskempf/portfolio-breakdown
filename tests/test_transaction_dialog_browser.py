@@ -515,6 +515,9 @@ def test_existing_holding_trade_actions_and_share_preview(transaction_page):
     playwright.expect(table.locator('tbody th')).to_have_text(['Quantity', 'Remaining cost basis', 'Average cost per unit'])
     changes = table.locator('td.change')
     playwright.expect(changes).to_have_text(['-500', '-€56,000.00', '-€6.00'])
+    warning = dialog.get_by_test_id('stAlert').filter(has_text='Quantity mismatch')
+    playwright.expect(warning).to_have_text('Quantity mismatch · 1,500 → 1,000')
+    assert warning.bounding_box()['y'] < table.bounding_box()['y']
     original = page.viewport_size
     for width in (1280, 760, 390):
         page.set_viewport_size({'width': width, 'height': 850})
@@ -535,6 +538,7 @@ def test_existing_holding_trade_actions_and_share_preview(transaction_page):
     runs.click(page, dialog.get_by_role('button', name='Save and review'))
     playwright.expect(table.locator('tbody td').first).to_have_text('1,500')
     playwright.expect(changes).to_have_text(['—', '—', '—'])
+    playwright.expect(warning).to_have_count(0)
     runs.click(page, apply)
     runs.click(page, dialog.get_by_role('button', name='Add sell'))
     playwright.expect(dialog.get_by_role('button', name='Save sale')).to_be_visible()

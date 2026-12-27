@@ -9595,6 +9595,12 @@ msgstr "Stückpreis"
 msgid "Units"
 msgstr "Einheiten"
 
+msgid "Quantity mismatch · {before} → {after}"
+msgstr "Abweichende Stückzahl · {before} → {after}"
+
+msgid "Quantity mismatch · {count} of {total} holdings"
+msgstr "Abweichende Stückzahl · {count} von {total} Positionen"
+
 msgid "Units and cost match"
 msgstr "Stückzahlen und Kosten stimmen überein"
 

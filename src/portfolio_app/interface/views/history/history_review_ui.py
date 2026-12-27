@@ -106,7 +106,7 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, app
     purchase_review = csv_exclusions is not None
     with balances:
         unchanged = holding_balances(preview.comparisons, preview.known_positions, key+'balances',
-                                     purchase_costs=purchase_review)
+                                     purchase_costs=purchase_review, warn_on_quantity_change=not removal)
         if not purchase_review:
             if unchanged:
                 st.caption(tr(comparison_status(preview.comparisons[0])))

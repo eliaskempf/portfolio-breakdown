@@ -286,6 +286,17 @@ def test_fee_confirmation_repairs_old_draft_without_changing_holding(tmp_path):
     assert effective_holdings(read_snapshot(tmp_path/'holdings.csv').holdings,saved.securities).iloc[0].acquisition_price==10.5
 
 
+def test_cost_only_change_has_no_quantity_warning(tmp_path):
+    (tmp_path/'holdings.csv').write_text('id,name,shares,acquisition_price,acquisition_currency\ninvented,Invented,10,10,EUR\n')
+    trade = E('buy', 'buy', '2024-01-02', quantity=D(10), price=D(12), currency='EUR', charges_known=True)
+    book = SecurityBook('position-0', 'invented', ('10', '10', 'EUR'), records=(trade,))
+    save_journal(tmp_path, Journal(version=2, securities=(book,)), None)
+    app = launch(tmp_path)
+    label(app.button, 'Review against portfolio').click().run()
+    assert balance_values(app, 'change') == ['—', '+€20.00', '+€2.00']
+    assert not any('Quantity mismatch' in w.value for w in app.warning)
+
+
 def test_review_cash_names_and_one_explicit_apply_action(tmp_path):
     from portfolio_app.ledger.account_journal import Account, Event, load_journal, replay
     (tmp_path/'holdings.csv').write_text('id,name,shares,acquisition_price,acquisition_currency\ninvented,Invented,10,10,EUR\n')
@@ -706,6 +717,7 @@ def test_history_review_displays_distinct_small_quantities(tmp_path, before, aft
     assert not app.exception
     assert balance_values(app, 'before')[0] == before and balance_values(app, 'after')[0] == after
     assert balance_values(app, 'change')[0] == change
+    assert any('Quantity mismatch' in w.value for w in app.warning) == (change != '—')
 
 
 def test_apply_waits_for_the_selected_similar_transactions_to_be_displayed(tmp_path):

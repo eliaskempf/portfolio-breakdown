@@ -98,7 +98,8 @@ def _comparison_values(item, known, purchase_costs):
             yield before, after, _cost_change(*pair, currency) if known else ''
 
 
-def holding_balances(comparisons, known_positions, key, *, purchase_costs, label=None):
+def holding_balances(comparisons, known_positions, key, *, purchase_costs, label=None,
+                     warn_on_quantity_change=False):
     """Render the review and indicate when a single holding has no numeric differences."""
     from portfolio_app.ingestion.transaction_csv import digest
     metrics = [
@@ -114,6 +115,7 @@ def holding_balances(comparisons, known_positions, key, *, purchase_costs, label
                        for title in (tr('Before'), tr('After'), tr('Change')))
     groups = []
     unchanged = False
+    mismatches = 0
     estimate_notes = []
     for item in comparisons:
         known = item['position_id'] in known_positions
@@ -135,6 +137,11 @@ def holding_balances(comparisons, known_positions, key, *, purchase_costs, label
         for index, ((title, tip), (before, after, change)) in enumerate(zip(metrics, values, strict=True)):
             if change:
                 unchanged = False
+                if index == 0 and warn_on_quantity_change:
+                    mismatches += 1
+                    if single:
+                        st.warning(format_message('Quantity mismatch · {before} → {after}',
+                                                  before=before, after=after))
             old = escape(before) if known else '—'
             new = escape(after)
             old_title = escape(item['before_quantity']) if known and index == 0 else ''
@@ -148,6 +155,9 @@ def holding_balances(comparisons, known_positions, key, *, purchase_costs, label
             groups.append(f'<thead>{header}</thead><tbody>{"".join(rows)}</tbody>')
         else:
             groups.append(f'<tbody aria-label="{escape(name)}">{header}{"".join(rows)}</tbody>')
+    if mismatches and not single:
+        st.warning(format_message('Quantity mismatch · {count} of {total} holdings',
+                                  count=mismatches, total=len(comparisons)))
     layout = 'single' if single else 'batch'
     table = (f'<div><table class="{layout}" aria-label="{escape(label or tr("Before import → After import"))}">'
              f'{"".join(groups)}</table></div>')

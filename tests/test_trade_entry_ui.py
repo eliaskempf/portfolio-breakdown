@@ -482,12 +482,14 @@ def test_today_can_be_existing_history_and_never_implicitly_updates_shares(tmp_p
     assert not app.exception and not app.error
     assert balance_values(app, 'before')[0] == '1,500'
     assert balance_values(app, 'after')[0] == '1,000'
+    assert [w.value for w in app.warning] == ['Quantity mismatch · 1,500 → 1,000']
     assert not by_label(app.button, 'Apply history').disabled
     enter_trade(app, 'buy', date(2025, 6, 16), '500', '112')
     assert not any(r.label == 'Trade purpose' for r in app.radio)
     assert_review_entry(app)
     by_label(app.button, 'Save and review').click().run()
     assert balance_values(app, 'before') == balance_values(app, 'after')
+    assert not any('Quantity mismatch' in w.value for w in app.warning)
     assert not by_label(app.button, 'Apply history').disabled
     by_label(app.button, 'Back to transactions').click().run()
     book, = load_journal(tmp_path)[0].securities
@@ -533,6 +535,7 @@ def test_german_partial_history_shows_exact_replacement_and_applies_once(tmp_pat
         'Vorher', 'Nachher', 'Änderung']
     assert balance_values(app, 'before')[0] == '1.500'
     assert balance_values(app, 'after')[0] == '1.000,125'
+    assert [w.value for w in app.warning] == ['Abweichende Stückzahl · 1.500 → 1.000,125']
     assert balance_values(app, 'change') == ['-499,875', '-55.988,25 €', '-6,00 €']
     by_label(app.button, 'Verlauf übernehmen').click().run()
     assert not app.exception and not app.error
