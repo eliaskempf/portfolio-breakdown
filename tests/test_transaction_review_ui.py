@@ -27,7 +27,7 @@ def purchase_cells(app):
     from xml.etree import ElementTree
     widget = next(item for item in app.get('bidi_component') if item.proto.component_name == 'purchase_review_table')
     table = ElementTree.fromstring(json.loads(widget.proto.json)['table'])
-    values = [cell.text for cell in table.findall('.//tbody/tr/td') if 'number' in cell.get('class', '')]
+    values = [cell.text for cell in table.findall('.//tbody/tr/td') if cell.get('class') in ('number before', 'number after')]
     return [f'{before} → {after}' for before, after in zip(values[::2], values[1::2], strict=True)]
 
 

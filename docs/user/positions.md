@@ -430,11 +430,12 @@ transaction list and **Close position editor** leaves the holding.
 The review compares shares, remaining acquisition cost and average buy-in with
 the current portfolio, and checks linked cash where applicable. **Apply history**
 accepts the displayed holding and linked cash changes, even when the reconstructed
-balance differs from the CSV. When the share count changes, the table
-highlights both quantities and points to the new balance in bold. For example,
-1,500 → **1,000** would leave you with 1,000 units. If a purchase is missing, choose **Add buy**
-and enter it before applying. For multiple holdings, check each row in the
-comparison. If the data changes while the review is open, review the updated
+balance differs from the CSV. For one holding, **Change** shows the difference between
+**Before** and **After** for each value. A drop from 1,500 to 1,000 shares appears
+as **−500**. A dash means the value is unchanged or the difference is unknown.
+For multiple holdings and CSV imports, differences appear under the new values.
+If a purchase is missing, choose **Add buy** and enter it before applying.
+If the data changes while the review is open, review the updated
 comparison before applying.
 No separate acceptance checkbox is needed. Backfilled shares are not added to the
 current holding a second time. Resolve discrepancies by correcting records or

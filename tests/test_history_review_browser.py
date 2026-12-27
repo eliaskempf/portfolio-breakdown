@@ -178,7 +178,7 @@ def test_choose_transactions_defers_linked_entries_and_allows_later_import(impor
     assert [r.facts['event_id'] for r in load_journal(path.parent)[0].transaction_imports] == ['c']
     upload(page, content)
     review(page)
-    playwright.expect(table.locator('td.number').nth(1)).to_have_text('7')
+    playwright.expect(table.locator('td.number').nth(1)).to_have_text('7+3')
     page.get_by_role('button', name='Apply import', exact=True).click(); settle(page)
     saved = load_journal(path.parent)[0]
     assert len(saved.transaction_imports) == 3

@@ -13850,17 +13850,11 @@ msgstr "Nach der Übernahme"
 msgid "{value:,f}"
 msgstr "{value:,f}"
 
-msgid "Units differ"
-msgstr "Stückzahlen weichen ab"
-
 msgid "Units match · cost becomes unknown"
 msgstr "Stückzahlen stimmen überein · Einstandskosten danach unbekannt"
 
 msgid "Units match · cost unavailable"
 msgstr "Stückzahlen stimmen überein · Einstandskosten nicht verfügbar"
-
-msgid "Units match · cost differs"
-msgstr "Stückzahlen stimmen überein · Einstandskosten weichen ab"
 
 msgid "Changing quantity or buy-in replaces the cost basis. Record new purchases in Transactions."
 msgstr "Wenn Sie Stückzahl oder Einstand ändern, ersetzen Sie die bisherigen Einstandskosten. Erfassen Sie neue Käufe unter Transaktionen."

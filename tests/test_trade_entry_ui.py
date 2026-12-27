@@ -515,7 +515,7 @@ def test_update_requires_earlier_date_and_is_not_remembered_for_next_trade(tmp_p
 
 def test_german_partial_history_shows_exact_replacement_and_applies_once(tmp_path):
     from portfolio_app.localization import PresentationPreferences
-    from test_history_ui import launch, balance_table
+    from test_history_ui import launch, balance_table, balance_values
     path = tmp_path / 'holdings.csv'
     path.write_text('id,name,shares,acquisition_price,acquisition_currency,holdings_confirmed_on\n'
                     'sample,Invented fund,1500,100,EUR,2024-02-01\n')
@@ -525,9 +525,11 @@ def test_german_partial_history_shows_exact_replacement_and_applies_once(tmp_pat
     app.session_state['app_presentation'] = PresentationPreferences('de', 'de-DE')
     app.run()
     assert not load_journal(tmp_path)[0].securities[0].active
-    changed = balance_table(app).findall('.//td[@data-quantity-change]')
-    assert [cell.text for cell in changed] == ['1.500', '1.000,125']
-    assert changed[1].get('aria-label') == '1.000,125 · Stückzahlen weichen ab'
+    assert [cell.text for cell in balance_table(app).findall('.//thead/tr/th')][1:] == [
+        'Vorher', 'Nachher', 'Änderung']
+    assert balance_values(app, 'before')[0] == '1.500'
+    assert balance_values(app, 'after')[0] == '1.000,125'
+    assert balance_values(app, 'change') == ['-499,875', '-55.988,25 €', '-6,00 €']
     by_label(app.button, 'Verlauf übernehmen').click().run()
     assert not app.exception and not app.error
     journal = load_journal(tmp_path)[0]

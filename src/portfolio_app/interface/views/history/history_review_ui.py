@@ -1,13 +1,12 @@
 """One reconciliation screen for manual, PDF and CSV transaction histories."""
 from portfolio_app.interface.shared.language import format_message, tr
 from dataclasses import dataclass
-from decimal import Decimal
 
 import pandas as pd
 import streamlit as st
 
 from portfolio_app.interface.shared.import_state import review_control
-from portfolio_app.interface.views.history.purchase_review_table import holding_balances, quantity_changed
+from portfolio_app.interface.views.history.purchase_review_table import holding_balances
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.ingestion.transaction_csv import digest
 
@@ -27,15 +26,11 @@ class ReviewPreview:
 
 
 def comparison_status(item):
-    if quantity_changed(item):
-        return 'Units differ'
     before, after = item['before_cost'], item['after_cost']
     if before is not None and after is None:
         return 'Units match · cost becomes unknown'
     if before is None or after is None:
         return 'Units match · cost unavailable'
-    if abs(Decimal(str(before))-Decimal(str(after))) > Decimal('.01'):
-        return 'Units match · cost differs'
     return 'Units and cost match'
 
 
@@ -110,9 +105,10 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, app
         return preview
     purchase_review = csv_exclusions is not None
     with balances:
-        holding_balances(preview.comparisons, preview.known_positions, key+'balances', purchase_costs=purchase_review)
+        unchanged = holding_balances(preview.comparisons, preview.known_positions, key+'balances',
+                                     purchase_costs=purchase_review)
         if not purchase_review:
-            if len(preview.comparisons) == 1:
+            if unchanged:
                 st.caption(tr(comparison_status(preview.comparisons[0])))
             _match_notes(preview)
         cash_balances(preview.journal, preview.cash)

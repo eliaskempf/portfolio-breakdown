@@ -268,6 +268,7 @@ def test_fee_confirmation_repairs_old_draft_without_changing_holding(tmp_path):
     label(app.button,'Review against portfolio').click().run()
     assert not app.exception
     assert balance_values(app, 'after')==['10','Unknown','Unknown']
+    assert balance_values(app, 'change') == ['—', '—', '—']
     assert not label(app.button,'Apply history').disabled
     assert any(e.value.startswith('Cost unavailable · ') for e in app.caption)
     assert label(app.text_input,'Fees (EUR)').value=='5'
@@ -358,6 +359,7 @@ def test_review_can_supply_missing_historical_fx_before_activation(tmp_path):
     label(app.button,'Review against portfolio').click().run()
     assert not label(app.button,'Apply history').disabled
     assert balance_values(app, 'after')==['10','Unknown','Unknown']
+    assert balance_values(app, 'change') == ['—', '—', '—']
     label(app.text_input,'2024-01-02 · EUR per 1 USD').set_value('0.9').run()
     label(app.button,'Save exchange rate').click().run()
     assert not app.exception
@@ -441,7 +443,7 @@ def test_trade_editor_names_account_and_reviews_only_the_saved_record(tmp_path):
     assert not app.exception
     reviewed = next(item.value for item in app.dataframe if 'Transaction' in item.value)
     assert reviewed[['Holding', 'Shares']].values.tolist() == [['Invented share · Account A', '1']]
-    assert balance_table(app).find('.//tbody/tr/th').text == 'Invented share · Account A'
+    assert balance_table(app).find('.//thead/tr/th').text == 'Invented share · Account A'
     label(app.button, 'Keep transactions').click().run()
     assert load_journal(tmp_path)[1] == revision
 
@@ -685,11 +687,11 @@ def test_apply_uses_the_comparison_visible_before_the_click(tmp_path):
     assert accepted.records[0].quantity == 10
 
 
-@pytest.mark.parametrize('before,after,highlight', [
-    ('0.10000000001', '0.10000000002', False),
-    ('0.0000005', '0.000000501', True),
+@pytest.mark.parametrize('before,after,change', [
+    ('0.10000000001', '0.10000000002', '—'),
+    ('0.0000005', '0.000000501', '+0.000000001'),
 ])
-def test_history_review_displays_distinct_small_quantities(tmp_path, before, after, highlight):
+def test_history_review_displays_distinct_small_quantities(tmp_path, before, after, change):
     from portfolio_app.ledger.history_commands import book_for
     path = tmp_path / 'holdings.csv'
     path.write_text(f'position_key,id,name,shares,acquisition_price,acquisition_currency\np,a,Invented,{before},1,EUR\n')
@@ -701,8 +703,7 @@ def test_history_review_displays_distinct_small_quantities(tmp_path, before, aft
     label(app.button, 'Review against portfolio').click().run()
     assert not app.exception
     assert balance_values(app, 'before')[0] == before and balance_values(app, 'after')[0] == after
-    changed = balance_table(app).findall('.//td[@data-quantity-change]')
-    assert len(changed) == (2 if highlight else 0)
+    assert balance_values(app, 'change')[0] == change
 
 
 def test_apply_waits_for_the_selected_similar_transactions_to_be_displayed(tmp_path):
