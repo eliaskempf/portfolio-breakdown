@@ -222,7 +222,7 @@ Until History is applied, the CSV supplies the position’s quantity and purchas
 costs. Once applied, the journal supplies both. The CSV still identifies the
 position and supplies its metadata. Editing a valid quantity or buy-in in that
 CSV row leaves the journal balance unchanged. To correct the balance, use
-**Replace balance** in History. Back up the entire workspace. Draft evidence, original
+**Edit position → Correct balance**. Back up the entire workspace. Draft evidence, original
 records, observations, coverage reviews and closed positions are included. A
 failed first activation may leave stable position keys, but never a partially
 applied trade or duplicate cash posting.

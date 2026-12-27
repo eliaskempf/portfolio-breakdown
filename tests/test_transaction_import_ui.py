@@ -146,13 +146,13 @@ def test_checkpoint_history_shows_estimates_and_unknown_observation(tmp_path):
     table = _transaction_table(list(book.records), book)
     assert table.iloc[0]['Transaction']=='Balance checkpoint'
     assert table.iloc[0]['Trade value']=='—'
-    from portfolio_app.interface.views.history.history_ui import _key
-    app.session_state[_key(tmp_path, book.position_id)+'details_open'] = True
-    app.run()
-    details = app.dataframe[0].value
-    assert details.iloc[0]['Estimated']
-    assert details.iloc[0]['Observed'] == 'Unknown'
-    assert details.iloc[0]['Acquisition_cost'] == '80.00 EUR'
+    from test_history_ui import open_transaction_editor
+    open_transaction_editor(app, tmp_path)
+    assert not app.exception
+    details = ' '.join(item.value for item in app.text)
+    assert 'Estimated amounts' in details
+    assert 'Observation date · Unknown' in details
+    assert 'Acquisition cost · 80.00 EUR' in details
     assert not any('imported movements' in c.value for c in app.caption)
 
 

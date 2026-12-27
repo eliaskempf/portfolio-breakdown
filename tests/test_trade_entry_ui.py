@@ -342,9 +342,21 @@ def test_backfill_after_new_trade_does_not_double_count_generated_opening(tmp_pa
     app = launch(tmp_path)
     enter_trade(app, 'buy', date(2024, 2, 2), '1', '10')
     by_label(app.button, 'Save purchase').click().run()
+    from test_history_ui import transaction_rows, edit_selection
+    assert list(transaction_rows(tmp_path).Transaction) == ['Buy']
+    by_label(app.button, 'Review against portfolio').click().run()
+    assert balance_values(app, 'after') == ['11', '€110.00', '€10.00']
+    edit_selection(app)
+    assert list(app.dataframe[0].value.Transaction) == ['Buy']
+    by_label(app.button, 'Back to transactions').click().run()
     enter_trade(app, 'buy', date(2024, 2, 1), '10', '10')
     by_label(app.button, 'Save and review').click().run()
     assert balance_values(app, 'before') == balance_values(app, 'after') == ['11', '€110.00', '€10.00']
+    edit_selection(app, omitted=[1])
+    by_label(app.button, 'Review against portfolio').click().run()
+    assert balance_values(app, 'after') == ['11', '€110.00', '€10.00']
+    by_label(app.button, 'Back to transactions').click().run()
+    by_label(app.button, 'Review against portfolio').click().run()
     by_label(app.button, 'Apply history').click().run()
     assert not app.exception and not app.error
     book, = load_journal(tmp_path)[0].securities

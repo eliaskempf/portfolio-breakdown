@@ -269,13 +269,16 @@ or **Add sell** and enter the actual trade date. **Save and review** saves the
 record and opens **Review against portfolio**. The holding stays unchanged.
 Use **Add buy** or **Add sell** in the review to fill in missing trades. Each
 returns to the comparison, including when you enter a sale before its purchases.
-**Back to transactions** keeps the saved entries for later review.
+**Back to transactions** keeps the saved entries for later review. While any
+entries await application, **Review against portfolio** appears above the list.
 
 For example, if you already hold 30 units and enter a purchase of 20, the
 comparison shows 30 current units and 20 reconstructed units. Enter the other
 10 before applying the history. Check the cost as well as the quantity. If the
 app previously created an opening balance for a later trade, the review
 excludes that opening when you reconstruct purchases it already includes.
+Automatic balances stay out of the transaction list and the selection table.
+The comparison shows the existing holding when it supplies the starting quantity.
 
 **Other transaction** supports distributions, splits, transfers, fees and
 detailed trade entry. For holdings you owned before your available records,
@@ -386,8 +389,9 @@ upload order is retained and must be checked in the history review. Cancel/back
 before saving changes no portfolio data. Concurrent portfolio edits reject a stale
 save and preserve the uploaded draft for review.
 
-**Edit transaction** opens a form directly from this list. Choose the transaction,
-change its date, quantity, amount or fees, then **Save changes**. The original
+Choose **Edit** on a transaction to see its source, notes and any import
+reference, estimates or valuation details. Change the date, quantity, amount
+or fees, then choose **Save changes**. The original
 record is retained. Saving a correction to an applied buy or sell updates the
 holding and any linked cash immediately. Other corrections take effect after
 review and application. The list shows the latest version, with pending edits labelled.
@@ -401,7 +405,7 @@ the intended holding. For a separate cash settlement date, a specific same-day
 order or estimated amounts, use **Other transaction**. Under **Different fee
 currency or settlement date**, select **Cash settles later** and enter the
 **Cash settlement date** for the linked account when applicable. Under
-**Transaction details**, copy **Order within date** and **Estimated amounts**
+**Order and estimates**, copy **Order within date** and **Estimated amounts**
 as needed. Choose **Save and review**.
 An existing cash settlement receipt can block removal. In that case the trade
 stays in place while you review the linked account’s activity.
@@ -423,7 +427,7 @@ transactions selected. Adding a starting balance from this review
 saves evidence and returns here with your selection preserved. Back to review
 leaves the opening unsaved. Apply history commits the reviewed balances.
 
-An **Opening position** records a known quantity and optional total acquisition
+An **Opening position** appears in the list and records a known quantity and optional total acquisition
 cost when earlier transactions are unavailable. This starting balance is
 an end-of-day boundary; its acquisition cost is separate from the market value
 used to start performance measurement. Earlier transactions are not inferred.
@@ -440,9 +444,15 @@ review the updated comparison before applying.
 No separate acceptance checkbox is needed. Backfilled shares are not added to the
 current holding a second time. Resolve discrepancies by correcting records or
 explicitly accepting the reconstructed balance; **Back to transactions**
-leaves saved transactions available for later review. **Replace balance** starts
-a new interval for an already active history. Advanced record, lot and fee
-editing opens from **Edit transactions, starting lots and fees** beside the transaction selection;
+leaves saved transactions available for later review.
+
+For an active history, use **Edit position → Correct balance** to set a new
+total quantity and acquisition cost as of a date. Choose **Review correction**
+and check the resulting holding. **Apply correction** starts a new tracking
+interval and keeps earlier transactions. The list identifies the entry as a
+**Balance correction**. To fix a specific trade, edit that trade directly.
+
+Advanced record, lot and fee editing opens from **Edit transactions, starting lots and fees** beside the transaction selection;
 earlier records and corrections remain in its **Retained evidence** view.
 
 Double-click a transaction to edit it directly, or use its **Edit** button.

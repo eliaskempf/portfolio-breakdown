@@ -190,11 +190,14 @@ def save_history(directory, book, *, expected_journal_revision, expected_holding
         return proposed
 
 
+def automatic_opening(event):
+    return event.kind == 'opening' and event.source == 'holding_snapshot' and not event.replaces
+
+
 def covered_snapshots(records):
     """Automatic openings include the trades through their end-of-day date."""
     first_trade = min((e.date for e in records if e.kind in ('buy', 'sell') and e.date), default=None)
-    return {e.id for e in records if e.kind == 'opening' and e.source == 'holding_snapshot'
-            and not e.replaces and first_trade and first_trade <= e.date}
+    return {e.id for e in records if automatic_opening(e) and first_trade and first_trade <= e.date}
 
 
 def reconstruction_candidate(book, selected_ids, *, starts_at_zero=False):

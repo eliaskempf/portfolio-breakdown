@@ -14006,3 +14006,48 @@ msgstr "Gekaufte Stückzahl"
 
 msgid "Quantity sold"
 msgstr "Verkaufte Stückzahl"
+
+msgid "Correct balance"
+msgstr "Bestand korrigieren"
+
+msgid "Balance correction"
+msgstr "Bestandskorrektur"
+
+msgid "Set the total quantity and acquisition cost as of a date. Earlier transactions stay saved."
+msgstr "Gesamtbestand und Anschaffungskosten zum Stichtag festlegen. Frühere Transaktionen bleiben gespeichert."
+
+msgid "Tracking restarts from this date. Earlier transactions stay saved."
+msgstr "Ab diesem Stichtag beginnt ein neuer Zeitraum. Frühere Transaktionen bleiben gespeichert."
+
+msgid "Order and estimates"
+msgstr "Reihenfolge und Schätzungen"
+
+msgid "Observation date"
+msgstr "Beobachtungsdatum"
+
+msgid "Cost source"
+msgstr "Quelle der Anschaffungskosten"
+
+msgid "Valuation source"
+msgstr "Bewertungsquelle"
+
+msgid "Apply correction"
+msgstr "Korrektur übernehmen"
+
+msgid "PDF import"
+msgstr "PDF-Import"
+
+msgid "CSV import"
+msgstr "CSV-Import"
+
+msgid "Manual entry"
+msgstr "Manuelle Eingabe"
+
+msgid "Imported purchase history"
+msgstr "Importierter Kaufverlauf"
+
+msgid "Recorded history"
+msgstr "Erfasster Verlauf"
+
+msgid "Enter the balance date and total quantity."
+msgstr "Geben Sie den Stichtag und die Gesamtstückzahl ein."

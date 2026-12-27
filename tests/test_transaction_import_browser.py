@@ -142,10 +142,12 @@ def test_review_replaces_list_actions_after_history_is_active(transaction_page):
     dialog.get_by_role('radio',name='Transactions',exact=True).click();settle(page)
     dialog.get_by_role('button',name='Review against portfolio',exact=True).click();settle(page)
     dialog.get_by_role('button',name='Apply history',exact=True).click();settle(page)
+    assert dialog.get_by_role('button',name='Correct balance',exact=True).count()==0
+    assert dialog.get_by_text('Transaction details', exact=True).count()==0
     dialog.get_by_role('button',name='Review against portfolio',exact=True).click();settle(page)
     assert dialog.get_by_role('button',name='Apply history',exact=True).count()==1
     assert dialog.get_by_role('button',name='Review against portfolio',exact=True).count()==0
-    assert dialog.get_by_role('button',name='Replace balance',exact=True).count()==0
+    assert dialog.get_by_role('button',name='Correct balance',exact=True).count()==0
     assert not page.get_by_test_id('stException').count()
 
 
@@ -504,7 +506,7 @@ def test_bulk_removal_select_all_previews_and_preserves_originals(transaction_pa
     assert dialog.get_by_role('table', name='Transactions', exact=True).count() == 0
     assert dialog.get_by_role('checkbox', name='Select all transactions', exact=True).count() == 0
     assert dialog.get_by_role('button', name='Review against portfolio', exact=True).count() == 0
-    assert dialog.get_by_role('button', name='Replace balance', exact=True).count() == 0
+    assert dialog.get_by_role('button', name='Correct balance', exact=True).count() == 0
     expect(dialog.get_by_text('No transactions yet.', exact=True)).to_be_visible()
     assert dialog.get_by_role('button', name='Import PDFs', exact=True).is_enabled()
     assert not page.get_by_test_id('stException').count()

@@ -18,7 +18,7 @@ from portfolio_app.interface.shared.render_sections import render_sections
 from portfolio_app.ingestion.transaction_matching import holding_label
 from portfolio_app.ledger.account_journal import load_journal
 from portfolio_app.portfolio.holdings import DataError
-from portfolio_app.ledger.history_commands import book_for, covered_snapshots, preview_activation, save_history, reconstruction_candidate
+from portfolio_app.ledger.history_commands import automatic_opening, book_for, covered_snapshots, preview_activation, save_history, reconstruction_candidate
 from portfolio_app.performance.history_observations import (
     HistoryScope, Observation, add_observation,
     load_observations, save_observations,
@@ -26,7 +26,7 @@ from portfolio_app.performance.history_observations import (
 from portfolio_app.portfolio.positions import read_snapshot
 from portfolio_app.ledger.security_history import (
     Charge, SecurityEvent, SecurityLot, append_evidence,
-    history_holding, opening_defaults, selected_events,
+    current_records, history_holding, opening_defaults, selected_events,
 )
 
 
@@ -154,6 +154,10 @@ def _history_action(key, action):
         for field in list(st.session_state):
             if field.startswith((key+'new_', key+'trade_')):
                 del st.session_state[field]
+    if action == 'replace':
+        for field in list(st.session_state):
+            if field.startswith(key+'replace_'):
+                del st.session_state[field]
     if action not in _REVIEW_EDITORS:
         draft = st.session_state.pop(key+'review_draft', None)
         st.session_state.pop(key+'review_return', None)
@@ -187,8 +191,7 @@ def _capture_submit_revision(key, journal_revision, holdings_revision):
 
 
 def _visible_records(book):
-    from portfolio_app.ledger.security_history import current_records
-    return list(current_records(book))
+    return [event for event in current_records(book) if not automatic_opening(event)]
 
 
 def _recorded_charges(event, *, summarize_zero=False):
@@ -220,15 +223,16 @@ def _distribution_receipt(event):
     return gross + ' · Net ' + _recorded_money(net, event.currency)
 
 
-def _transaction_table(records, book):
+def _transaction_table(records, book, *, owners=None):
     columns = ['Date', 'Transaction', 'Shares', 'Trade value', 'Charges', 'Status']
     entries = []
     for e in records:
+        owner = owners[e.id] if owners is not None else book
         trade_value = _recorded_money(e.amount, e.currency) if e.amount is not None else _money(e.gross, e.currency)
-        entries.append(dict(zip(columns, [e.date or 'Unknown', _KIND_LABELS.get(e.kind,e.kind.title()),
+        entries.append(dict(zip(columns, [e.date or 'Unknown', _transaction_kind(e),
             f'{e.quantity} → {e.received_quantity}' if e.kind == 'swap' else str(e.quantity) if e.quantity or e.kind in ('opening','checkpoint') else '—', '—' if e.kind in ('swap','reward','asset_fee','checkpoint','inventory_in','inventory_out') else trade_value,
             _recorded_charges(e, summarize_zero=True),
-            'Applied' if e.id in book.active_ids else 'Changes saved; not applied' if e.replaces else 'Saved; not applied'])))
+            'Applied' if e.id in owner.active_ids else 'Changes saved; not applied' if e.replaces else 'Saved; not applied'])))
         if e.kind == 'opening':
             entries[-1]['Charges'] = '—'
             if e.costs:
@@ -254,7 +258,6 @@ def _remove_transactions(directory, journal, revision, snapshot, book, row, key)
     if selected_revision != revision:
         st.warning(tr('History changed. Return to the list and select the transactions again.'))
         return
-    from portfolio_app.ledger.security_history import current_records
     candidates, frames = [], []
     for owner in journal.securities:
         records = [e for e in current_records(owner) if e.id in identities]
@@ -288,7 +291,7 @@ def _remove_transactions(directory, journal, revision, snapshot, book, row, key)
         return_key=key)
 
 
-def render_position_history(directory, row):
+def render_position_history(directory, row, *, editing_position=False):
     """Transactions can be entered before a starting balance or reconstruction is known."""
     if row.get('instrument_type') == 'cash':
         st.caption(tr('Cash history is available in Accounts & futures.'))
@@ -304,6 +307,9 @@ def render_position_history(directory, row):
         if error := st.session_state.pop(key+'save_error', None):
             st.error(error)
         screen = st.session_state.get(key+'screen', 'list')
+        if screen == 'replace' and not (editing_position and book.active):
+            _history_action(key, 'list')
+            screen = 'list'
         # Give each screen a fixed slot. Clearing and immediately repopulating
         # one placeholder can be coalesced into a block update by Streamlit,
         # retaining review children inside the shorter transaction-list layout.
@@ -315,6 +321,9 @@ def render_position_history(directory, row):
             if screen in _REVIEW_EDITORS:
                 st.button(tr('Back to review'), icon=':material/arrow_back:', key=key+'back_review',
                           on_click=_history_action, args=(key, 'review'))
+            elif screen == 'replace':
+                st.button(tr('Back to position'), icon=':material/arrow_back:', key=key+'back',
+                          on_click=_history_action, args=(key, 'list'))
             elif screen not in ('list', 'review', 'fix', 'import_pdf'):
                 st.button(tr('Back to transactions'), icon=':material/arrow_back:', key=key+'back',
                     on_click=_history_action, args=(key, 'list'))
@@ -344,14 +353,33 @@ def render_position_history(directory, row):
             elif screen == 'remove':
                 _remove_transactions(directory, journal, revision, snapshot, book, row, key)
             elif screen == 'replace':
-                _replace_balance(directory, journal, revision, snapshot, book, row, key)
+                _correct_balance(directory, journal, revision, snapshot, book, row, key)
             elif screen in ('fix', 'review'):
                 _review_history(directory, journal, revision, snapshot, book, row, key)
             else:
-                from portfolio_app.ledger.security_history import current_records, affected_positions
-                owners = {e.id: owner for owner in journal.securities for e in current_records(owner)
-                          if row.position_id in affected_positions(owner, e)}
-                records = [e for owner in journal.securities for e in current_records(owner) if e.id in owners]
+                from portfolio_app.ledger.security_history import affected_positions
+                entries = [(event, owner) for owner in journal.securities for event in _visible_records(owner)
+                           if row.position_id in affected_positions(owner, event)]
+                records = [event for event, _ in entries]
+                owners = {event.id: owner for event, owner in entries}
+                pending = next((owner for event, owner in entries if event.id not in owner.active_ids), None)
+                review_owner = pending or next((owner for _, owner in entries if owner.position_id == row.position_id), None)
+
+                def review():
+                    owner = (review_owner or owners[records[0].id]).position_id
+                    _history_action(_key(directory, owner), 'review')
+                    if owner != row.position_id:
+                        from portfolio_app.interface.views.positions.position_ui import request_position
+                        request_position(owner, local=False)
+                        st.session_state[f'position_edit_detail_view_{owner}'] = 'Transactions'
+
+                if editing_position and book.active:
+                    st.button(tr('Correct balance'), icon=':material/edit:', type='secondary', key=key+'replace',
+                              help=tr('Set the total quantity and acquisition cost as of a date. Earlier transactions stay saved.'),
+                              on_click=_history_action, args=(key, 'replace'))
+                if pending:
+                    st.button(tr('Review against portfolio'), type='primary', key=key+'review_list', on_click=review,
+                              help=tr('Saved transactions do not change your holding until you review and apply them.'))
                 with st.container(horizontal=True):
                     st.button(tr('Add buy'), icon=':material/add:', key=key+'buy', on_click=_history_action, args=(key,'buy'))
                     st.button(tr('Add sell'), icon=':material/remove:', key=key+'sell', on_click=_history_action, args=(key,'sell'))
@@ -370,39 +398,13 @@ def render_position_history(directory, row):
                             from portfolio_app.interface.views.positions.position_ui import request_position
                             request_position(owner, local=False)
                             st.session_state[f'position_edit_detail_view_{owner}'] = 'Transactions'
-                    frame = pd.concat([_transaction_table([e], owners[e.id]) for e in records], ignore_index=True).fillna('—')
+                    frame = _transaction_table(records, book, owners=owners)
                     render_transaction_list(records, frame, key=key+'transactions_'+str(revision),
                         revision=revision, on_edit=edit, on_remove=lambda ids: _request_removal(key, ids, revision))
-                if records:
-                    section = st.expander(tr('Transaction details'), key=key+'details_open', on_change='rerun')
-                    if section.open:
-                        details = pd.DataFrame([dict(Date=e.date, Note=e.note, Source=_source_label(e.source),
-                            Estimated=e.estimated or e.valuation_quality == 'estimated' or any(p.get('quality') == 'estimated' for p in e.costs),
-                            Charges=_recorded_charges(e) if e.kind != 'opening' else '—',
-                            Acquisition_cost=' + '.join(_recorded_money(_decimal(p.get('amount'), optional=True), p.get('currency', '')) for p in e.costs),
-                            Observed=e.observed_at or ('Unknown' if e.kind == 'checkpoint' else '—'),
-                            Cost_source='; '.join(dict.fromkeys(p.get('source', '') for p in e.costs)),
-                            Valuation_source=e.valuation_source) for e in records])
-                        references = _csv_references(journal, records, owners)
-                        if any(references):
-                            details.insert(3, 'CSV reference', references)
-                        section.dataframe(details, hide_index=True, width='stretch')
+                    if not pending:
+                        st.button(tr('Review against portfolio'), type='secondary', key=key+'review_list', on_click=review)
                 else:
                     st.caption(tr('No transactions yet.'))
-                if any(e.id not in owners[e.id].active_ids for e in records):
-                    st.caption(tr('Saved transactions do not change your holding until you review and apply them.'))
-                with st.container(horizontal=True):
-                    if records:
-                        def review():
-                            owner = book.position_id if _visible_records(book) else owners[records[0].id].position_id
-                            _history_action(_key(directory, owner), 'review')
-                            if owner != row.position_id:
-                                from portfolio_app.interface.views.positions.position_ui import request_position
-                                request_position(owner, local=False)
-                                st.session_state[f'position_edit_detail_view_{owner}'] = 'Transactions'
-                        st.button(tr('Review against portfolio'), type='secondary', key=key+'review_list', on_click=review)
-                    if book.active and records:
-                        st.button(tr('Replace balance'), type='tertiary', key=key+'replace', on_click=_history_action, args=(key,'replace'))
     except (DataError, ValueError, OSError) as exc:
         _show_error(exc)
 
@@ -431,7 +433,7 @@ def _review_history(directory, journal, revision, snapshot, book, row, key):
     from portfolio_app.ledger.security_history import duplicate_candidates
     from portfolio_app.ledger.history_commands import exclude_transactions
 
-    records = _visible_records(book)
+    records = current_records(book)
     by_id = {e.id: e for e in records}
     selection_key = key+'included_'+str(revision)
     account_key = key+'review_account'
@@ -472,14 +474,19 @@ def _review_history(directory, journal, revision, snapshot, book, row, key):
         base = st.session_state.get(base_key)
         if base is None or base[0] != revision:
             base = st.session_state[base_key] = revision, set(selected)
-        table = _transaction_table(records, book)
-        table.insert(0, 'Include', [e.id in base[1] for e in records])
+        visible = [e for e in records if not automatic_opening(e)]
+        table = _transaction_table(visible, book)
+        table.insert(0, 'Include', [e.id in base[1] for e in visible])
         if similar:
-            table['Review note'] = [tr('Possible duplicate') if e.id in similar else '' for e in records]
+            table['Review note'] = [tr('Possible duplicate') if e.id in similar else '' for e in visible]
         grid = st.data_editor(table, key=key+'selection_grid_'+str(revision), hide_index=True,
                               disabled=list(table.columns[1:]), column_config=column_labels(*table.columns),
                               width='stretch')
-        selected = st.session_state[selection_key] = [e.id for e, use in zip(records, grid.Include) if use]
+        # Re-evaluate the hidden opening when an earlier trade is toggled.
+        included = [e for e, use in zip(visible, grid.Include) if use]
+        automatic = [e for e in records if automatic_opening(e)]
+        covered = covered_snapshots(automatic + included)
+        selected = st.session_state[selection_key] = [e.id for e in automatic + included if e.id not in covered]
         previous = st.session_state.get(decision_key, ())
         skipped_matches = similar.difference(selected, book.active_ids)
         remembered = set()
@@ -541,8 +548,9 @@ def _review_history(directory, journal, revision, snapshot, book, row, key):
         if openings:
             if covered_snapshots(events):
                 raise DataError(tr('This balance already includes earlier trades. Use Edit selection to exclude it or the overlapping trades.'))
-            start.caption('Starting balance: '+_event_label(max(openings, key=lambda e: (e.date,e.sequence))))
-        elif any(e.kind in ('opening', 'checkpoint') for e in records):
+            opening = max(openings, key=lambda e: (e.date,e.sequence))
+            start.caption(_event_label(opening))
+        elif any(e.kind in ('opening', 'checkpoint') and not automatic_opening(e) for e in records):
             start.caption(tr('Starts at zero · saved opening balance excluded'))
         else:
             start.caption(tr('Starts at zero'))
@@ -555,30 +563,67 @@ def _review_history(directory, journal, revision, snapshot, book, row, key):
         st.button(tr('Back to transactions'), key=key+'keep', on_click=_history_action, args=(key,'list'))
 
 
-_KIND_LABELS = {'opening':'Starting balance', 'buy':'Buy', 'sell':'Sell', 'distribution':'Distribution',
+_KIND_LABELS = {'opening':'Opening position', 'buy':'Buy', 'sell':'Sell', 'distribution':'Distribution',
     'swap':'Exchange', 'reward':'Income in units', 'asset_fee':'Fee in units', 'fee':'Fee', 'tax':'Tax', 'split':'Share split', 'transfer':'Transfer between holdings',
     'transfer_in':'Transfer in', 'transfer_out':'Transfer out', 'cost':'Remaining acquisition cost', 'note':'Unresolved event'}
 _KIND_LABELS.update(checkpoint='Balance checkpoint', inventory_in='Inventory received', inventory_out='Inventory removed')
 
 
+def _transaction_kind(event):
+    if automatic_opening(event):
+        return 'Existing holding'
+    if event.kind == 'opening' and event.source == 'balance_correction':
+        return 'Balance correction'
+    return _KIND_LABELS.get(event.kind, event.kind.title())
+
+
 def _event_label(event):
     if event.source == 'confirmed_zero_start':
         return 'From first purchase (zero starting shares)'
-    return f'{event.date or "Undated"} · {_KIND_LABELS.get(event.kind,event.kind.title())} · {event.quantity:g} units'
+    return f'{event.date or "Undated"} · {tr(_transaction_kind(event))} · {event.quantity:g} units'
 
 
-def _csv_references(journal, records, owners):
+def _csv_reference(journal, book, event):
     from portfolio_app.ingestion.transaction_csv import source_reference
-    references = {r.id: reference for r in journal.transaction_imports if (reference := source_reference(r.raw))}
-    # Broker references survive manual edits. Use the closest imported receipt
-    # in the replacement chain and visit each relevant book only once.
-    if references:
-        corrected_books = {owners[e.id].position_id: owners[e.id] for e in records if e.replaces and e.id not in references}
-        for book in corrected_books.values():
-            for event in book.records:
-                if event.replaces in references and event.id not in references:
-                    references[event.id] = references[event.replaces]
-    return [references.get(e.id, '') for e in records]
+    if not journal.transaction_imports:
+        return ''
+    # Look up only the selected entry and its predecessors, newest first.
+    lineage = [event.id]
+    previous = event.replaces
+    if previous:
+        for record in reversed(book.records):
+            if record.id == previous:
+                lineage.append(record.id)
+                previous = record.replaces
+                if not previous:
+                    break
+    ids = set(lineage)
+    references = {r.id: source_reference(r.raw) for r in journal.transaction_imports if r.id in ids}
+    return next((references[i] for i in lineage if references.get(i)), '')
+
+
+def _transaction_details(journal, book, event):
+    details = [tr(_source_label(event.source))]
+    if reference := _csv_reference(journal, book, event):
+        details.append(f"{tr('CSV reference')} · {reference}")
+    if event.estimated or event.valuation_quality == 'estimated' or any(p.get('quality') == 'estimated' for p in event.costs):
+        details.append(tr('Estimated amounts'))
+    if event.observed_at or event.kind == 'checkpoint':
+        details.append(f"{tr('Observation date')} · {event.observed_at or tr('Unknown')}")
+    if event.costs:
+        costs = ' + '.join(_recorded_money(_decimal(p.get('amount'), optional=True), p.get('currency', '')) for p in event.costs)
+        details.append(f"{tr('Acquisition cost')} · {costs}")
+        sources = dict.fromkeys(p['source'] for p in event.costs if p.get('source'))
+        if sources:
+            details.append(f"{tr('Cost source')} · {', '.join(sources)}")
+    if event.valuation_source:
+        details.append(f"{tr('Valuation source')} · {event.valuation_source}")
+    if event.charges or event.asset_charges:
+        details.append(f"{tr('Charges')} · {_recorded_charges(event)}")
+    # Imported references and sources are plain text, never Markdown.
+    st.text(' · '.join(details))
+    if event.note:
+        st.text(event.note)
 
 
 def _source_label(source):
@@ -588,7 +633,8 @@ def _source_label(source):
         return 'CSV import'
     if source.startswith('legacy:'):
         return 'Imported purchase history'
-    return {'manual':'Manual entry', 'confirmed_zero_start':'Starting balance'}.get(source, 'Recorded history')
+    return {'manual':'Manual entry', 'confirmed_zero_start':'Starting balance',
+            'balance_correction':'Balance correction'}.get(source, 'Recorded history')
 
 
 def _retain_opening_costs(fields, defaults):
@@ -667,7 +713,7 @@ def _holding_choices(snapshot, book):
 
 def _fix_history(directory, journal, revision, snapshot, book, row, key, *, account=None, review_draft=None):
     st.caption(tr('Use selects the reconstruction to activate. Saving evidence alone leaves balances unchanged.'))
-    included = _review_selection(_visible_records(book), review_draft) if review_draft is not None else book.active_ids
+    included = _review_selection(current_records(book), review_draft) if review_draft is not None else book.active_ids
     rows = _event_rows(book, set(included))
     defaults = None
     if not rows:
@@ -801,7 +847,9 @@ def _activation(directory, journal, revision, snapshot, candidate, row, key, *, 
     signature = sha256(json.dumps([asdict(candidate), *[asdict(b) for b in other_changes]], default=str, sort_keys=True).encode()).hexdigest()
     reviewed = (signature, revision, snapshot.revision, observation_revision, target)
     displayed = st.session_state.get(key+'reviewed')
-    if show_review or (review_container or st).button(tr('Review history'), key=key+'review'):
+    correction = resolution == 'boundary'
+    if show_review or (review_container or st).button(
+            tr('Review correction') if correction else tr('Review history'), key=key+'review'):
         st.session_state[key+'reviewed'] = reviewed
     if st.session_state.get(key+'reviewed') != reviewed:
         return
@@ -857,6 +905,7 @@ def _activation(directory, journal, revision, snapshot, candidate, row, key, *, 
     footer = st.container()
     with review:
         preview = render_history_review(build, key=key, selection_revision=signature, apply=apply, keep=keep, removal=removal,
+            apply_label=tr('Apply correction') if correction else None,
             keep_label=tr('Back to transactions') if balances is not None else tr('Keep portfolio unchanged'),
             balances=balances, footer=footer)
     if preview is None:
@@ -940,7 +989,7 @@ def _add_transaction(directory, journal, revision, snapshot, book, history_key, 
     # switching the selector changes it, never a field edit or an old dialog.
     selected = st.session_state.get(key+'selection', initial or 'buy')
     kind = st.selectbox(tr('Transaction'), choices, index=choices.index(selected),
-        format_func=lambda value: translate('Opening position' if value == 'opening' else _KIND_LABELS[value]),
+        format_func=lambda value: translate(_KIND_LABELS[value]),
         key=key+'kind')
     st.session_state[key+'selection'] = kind
     if initial and kind in ('buy', 'sell'):
@@ -983,7 +1032,7 @@ def _add_transaction(directory, journal, revision, snapshot, book, history_key, 
     with st.expander(tr('Fees paid in units')):
         from portfolio_app.interface.views.history.transaction_fields_ui import asset_fee_fields, parse_asset_fees
         asset_charges = asset_fee_fields(SecurityEvent('draft', kind, stamp.isoformat()), snapshot, key)
-    with st.expander(tr('Transaction details')):
+    with st.expander(tr('Order and estimates')):
         estimated = st.checkbox(tr('Estimated amounts'), key=key+'estimated')
         from portfolio_app.interface.views.history.transaction_fields_ui import order_input, parse_order, transaction_actions
         sequence = order_input(max([e.sequence for b in journal.securities for e in b.records]+[0])+1, key+'sequence')
@@ -1036,6 +1085,7 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
     event = by_id[identity]
     owner = history_holding(snapshot.holdings, book.position_id)
     st.caption(f'{holding_label(owner)} · {_event_label(event)}')
+    _transaction_details(journal, book, event)
     if event.kind in ('buy', 'sell'):
         with st.popover(tr('Wrong holding or account?')):
             st.write(tr('Before removal, note the saved trade date, quantity, price or trade value, currency and charges. '
@@ -1150,17 +1200,23 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
         (preview.error if save else preview.caption)(str(exc))
 
 
-def _replace_balance(directory, journal, revision, snapshot, book, row, key):
+def _correct_balance(directory, journal, revision, snapshot, book, row, key):
+    st.subheader(tr('Correct balance'))
+    st.caption(tr('Tracking restarts from this date. Earlier transactions stay saved.'))
     key += 'replace_'
     defaults = opening_defaults(journal, book, snapshot.holdings)
     stamp = st.date_input(tr('Balance date'), max_value=date.today(), key=key+'date')
     quantity = st.text_input(tr('Total quantity'), value=str(defaults['quantity']), key=key+'quantity')
     cost = st.text_input(tr('Total acquisition cost'), value=str(defaults['amount']) if defaults['amount'] is not None else '', key=key+'cost')
     currency = st.text_input(tr('Cost currency'), value=defaults['currency'], key=key+'currency')
-    st.caption(tr('A replacement starts a new tracking interval. Earlier evidence remains saved.'))
+    if not stamp or not quantity.strip():
+        st.caption(tr('Enter the balance date and total quantity.'))
+        return
     try:
-        fields = dict(kind='opening', date=stamp.isoformat(), sequence=max([e.sequence for e in journal.events]+[e.sequence for b in journal.securities for e in b.records]+[0])+1,
-            quantity=_decimal(quantity), amount=_decimal(cost, optional=True), currency=currency.upper())
+        sequence = max([e.sequence for e in journal.events]+[e.sequence for b in journal.securities for e in b.records]+[0])+1
+        fields = dict(kind='opening', source='balance_correction', date=stamp.isoformat(), sequence=sequence,
+            quantity=_decimal(quantity, field='Total quantity'),
+            amount=_decimal(cost, optional=True, field='Total acquisition cost'), currency=currency.upper())
         _retain_opening_costs(fields, defaults)
         event = SecurityEvent(_record_id(key+str(revision), fields), **fields)
         candidate = replace(append_evidence(book, (event,)), active_ids=(*book.active_ids, event.id))

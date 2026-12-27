@@ -70,7 +70,7 @@ def _cash_balances(preview):
             'Current balance':_money(c['before']), 'After applying':_money(c['after'])} for c in preview.cash]), hide_index=True, border='horizontal')
 
 
-def render_history_review(build_preview, *, key, apply, keep, removal=False, keep_label='Keep portfolio unchanged',
+def render_history_review(build_preview, *, key, apply, keep, removal=False, apply_label=None, keep_label='Keep portfolio unchanged',
                           selection_revision=None, decisions_pending=False, csv_exclusions=None, deferred_transactions=(), balances=None, footer=None):
     """Build from unchanged evidence, then recompute exclusions before final acceptance."""
     if balances is None:
@@ -132,7 +132,7 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, kee
             if st.button(tr('Remove transactions'), key=key+'save_'+selection, disabled=blocked):
                 apply(excluded)
         else:
-            apply_label = tr('Apply import') if purchase_review else tr('Apply history')
+            apply_label = apply_label or (tr('Apply import') if purchase_review else tr('Apply history'))
             if st.button(apply_label, key=key+'save_'+selection, disabled=blocked, type='primary',
                          help=tr('Apply the displayed balances and retain selected similar entries.')) and not blocked:
                 apply(excluded)

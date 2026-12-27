@@ -140,6 +140,7 @@ MONITORING_INPUTS = Keys(names=('monitoring_view', 'monitoring_selected'),
 # value prevents Streamlit from mounting the button when the history reopens.
 _HISTORY_COMMANDS = {
     'buy', 'sell', 'import_pdf', 'add', 'review_buy', 'review_sell', 'review_list', 'replace',
+    'replace_review', 'replace_keep', 'fix_review', 'fix_keep',
     'back', 'back_review', 'advanced', 'review_start', 'keep', 'keep_pending', 'remove_pending', 'legacy_copy',
     'review', 'review_record_removal', 'choose', 'preview_selection', 'new_cancel',
 }

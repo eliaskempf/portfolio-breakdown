@@ -186,8 +186,8 @@ The **CSV reference** on the selection screen and saved imports comes from your 
 For versioned CSVs it shows the transaction’s supplied `event_id`.
 In **Saved imports**, the Import picker shows the date range and can identify
 a versioned source by its supplied name. Other sources use numbered labels.
-After import, **Transactions → Transaction details** shows the same reference,
-including after an edit to the transaction.
+After import, choose **Edit** on the row in **Transactions** to see its CSV
+reference. The reference stays with the transaction after edits.
 
 After import, use the normal **Transactions** list to edit or remove entries,
 regardless of whether they came from CSV, PDF or manual entry. Exchanges, transfers
