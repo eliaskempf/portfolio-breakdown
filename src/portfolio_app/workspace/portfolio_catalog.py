@@ -9,8 +9,8 @@ from portfolio_app.workspace.workspace_selection import Portfolio, Selection, na
 def available_name(entries, name, *, exclude=None):
     if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80 or not name.strip().isprintable():
         raise DataError('Enter a portfolio name of 1 to 80 characters.')
-    reserved = {'Demo portfolio', 'Beispielportfolio', 'New portfolio…', 'Neues Portfolio…',
-                'Manage portfolios…', 'Portfolios verwalten…'}
+    reserved = {'Demo portfolio', 'Beispielportfolio', 'New portfolio', 'Neues Portfolio',
+                'Manage portfolios', 'Portfolios verwalten'}
     for item in entries:
         if item.key != exclude:
             reserved.update([item.name] if item.name else ['My portfolio', 'Mein Portfolio'])

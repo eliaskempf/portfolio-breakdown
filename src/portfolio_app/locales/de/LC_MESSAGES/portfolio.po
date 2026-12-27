@@ -14186,8 +14186,8 @@ msgstr "Der Portfolioordner ist nicht verfügbar. Prüfen Sie den Speicherort."
 msgid "You can also explore an offline example with App menu → Take the tour, or switch portfolios in the header."
 msgstr "Unter App-Menü → Einführung starten können Sie ein Offline-Beispiel erkunden. In der Kopfzeile können Sie das Portfolio wechseln."
 
-msgid "New portfolio…"
-msgstr "Neues Portfolio…"
+msgid "New portfolio"
+msgstr "Neues Portfolio"
 
 msgid "Show demo portfolio in selector"
 msgstr "Beispielportfolio in der Auswahl anzeigen"
@@ -14195,8 +14195,26 @@ msgstr "Beispielportfolio in der Auswahl anzeigen"
 msgid "Manage portfolios"
 msgstr "Portfolios verwalten"
 
-msgid "Manage portfolios…"
-msgstr "Portfolios verwalten…"
+msgid "Portfolios"
+msgstr "Portfolios"
+
+msgid "Active"
+msgstr "Aktiv"
+
+msgid "Rename portfolio"
+msgstr "Portfolio umbenennen"
+
+msgid "Duplicate portfolio"
+msgstr "Portfolio duplizieren"
+
+msgid "Archive portfolio"
+msgstr "Portfolio archivieren"
+
+msgid "Unarchive portfolio"
+msgstr "Portfolio aus Archiv holen"
+
+msgid "Delete portfolio"
+msgstr "Portfolio löschen"
 
 msgid "Could not confirm the change. Reopen the selector."
 msgstr "Die Änderung konnte nicht bestätigt werden. Öffnen Sie die Portfolioauswahl erneut."

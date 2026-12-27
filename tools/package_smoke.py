@@ -102,7 +102,7 @@ def enter_demo_from_welcome(page):
     # A pending update check belongs to the personal workspace. The workspace
     # selector and tour prompt acknowledge the actual result of choosing the demo.
     page.get_by_role('dialog').get_by_role('button', name='Explore demo', exact=True).click()
-    expect(page.get_by_role('combobox', name='Portfolio workspace')).to_have_value('Demo portfolio', timeout=20000)
+    expect(page.locator('.st-key-portfolio_picker button:visible')).to_contain_text('Demo portfolio', timeout=20000)
     expect(page.get_by_role('button', name='Not now', exact=True)).to_be_visible()
 
 
@@ -507,8 +507,8 @@ def _smoke(command, evidence, installation):
                     expect(table.get_by_text('Rainy day savings', exact=True)).to_be_visible()
                     # Exercise the empty persistent workspace and a save with no
                     # provider ticker, so this check needs no market network.
-                    page.get_by_role('combobox', name='Portfolio workspace', exact=True).click()
-                    runs.click(page, page.get_by_role('option', name='My portfolio', exact=True))
+                    page.locator('.st-key-portfolio_picker button:visible').click()
+                    runs.click(page, page.get_by_role('menuitem', name='My portfolio', exact=True))
                     page.wait_for_function("document.querySelector('[data-testid=stApp]')?.getAttribute('data-test-script-state') === 'notRunning'")
                     expect(page.get_by_role('button', name='Explore demo', exact=True)).to_be_visible()
                     runs.click(page, page.get_by_role('button', name='Start my portfolio', exact=True))

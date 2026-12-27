@@ -342,8 +342,8 @@ def native_file_choice(api, callback, owner, path, errors):
 
 
 def file_and_link_checks(page, frame, api, callback, handle, root):
-    frame.get_by_role('combobox', name='Portfolio workspace', exact=True).click()
-    frame.get_by_role('option', name='My portfolio', exact=True).click()
+    frame.locator('.st-key-portfolio_picker button:visible').click()
+    frame.get_by_role('menuitem', name='My portfolio', exact=True).click()
     frame.get_by_role('button', name='Start my portfolio', exact=True).click()
     frame.get_by_role('button', name='Skip setup', exact=True).click()
     frame.get_by_role('tab', name='Positions', exact=True).click()

@@ -37,7 +37,7 @@ def test_catalog_from_remembered_restore_and_restart(tmp_path):
         assert app.current.directory == restored and len(app.current.entries) == 3
 
 
-@pytest.mark.parametrize('bad', [' ', 'Demo portfolio', 'MEIN PORTFOLIO', 'Manage portfolios…',
+@pytest.mark.parametrize('bad', [' ', 'Demo portfolio', 'MEIN PORTFOLIO', 'Manage portfolios',
                                  'a' * 81, 'alpha\nbeta'])
 def test_names_and_archive_reservations(tmp_path, bad):
     with WorkspaceActivation(tmp_path) as app:

@@ -1,7 +1,11 @@
 """Selector and management dialog for personal portfolios in a managed app."""
+from html import escape
+import re
+
 import streamlit as st
 
 from portfolio_app.interface.shared.language import control_labels, format_message, tr
+from portfolio_app.interface.views.workspace.menu_interaction import menu_interaction
 from portfolio_app.localization import save_choice, show_demo
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.runtime.launcher import request_instance
@@ -33,23 +37,20 @@ def _submit(launch, chosen, action, item=None, name=None):
     st.rerun()
 
 
-def _selected(widget, previous, generation):
-    value = st.session_state[widget]
-    if value in {'create', 'manage'}:
-        st.session_state[widget] = previous
-        _open(value)
-    elif value:
-        st.session_state.active_portfolio = value
-        if value != DEMO:
-            st.session_state['portfolio_switch'] = (value, generation)
+def _select(value, generation):
+    st.session_state.active_portfolio = value
+    if value != DEMO:
+        st.session_state['portfolio_switch'] = (value, generation)
+
+
+def _literal(label):
+    # Button and popover labels accept Markdown, but portfolio names are plain text.
+    return re.sub(r'([\\`*_{}\[\]()<>#+.!|~$:=-])', r'\\\1', label)
 
 
 def selector(launch, chosen, *, demo, touring, demo_available):
     state = st.session_state
     active = chosen.active.key
-    # Retire the browser widget together with its generation. A delayed value
-    # for the old list must never become a switch request for the new list.
-    widget = f'portfolio_picker_{chosen.generation}' if launch else 'active_portfolio'
     if request := state.pop('portfolio_switch', None):
         key, generation = request
         if key != active and generation == chosen.generation:
@@ -67,7 +68,7 @@ def selector(launch, chosen, *, demo, touring, demo_available):
     if demo_available and (show_demo() or current == DEMO or touring):
         controls[DEMO] = tr('Demo portfolio')
     if launch:
-        controls.update(create=tr('New portfolio…'), manage=tr('Manage portfolios…'))
+        controls.update(create=tr('New portfolio'), manage=tr('Manage portfolios'))
     names = {p.key: display_name(p) for p in chosen.entries if not p.archived and (launch or p.key == active)}
     labels = control_labels(controls, names)
     choices = [active, *(key for key in names if key != active), *controls]
@@ -76,38 +77,74 @@ def selector(launch, chosen, *, demo, touring, demo_available):
         choices.insert(0, DEMO)
     if current not in (active, DEMO) or current not in choices:
         current = state.active_portfolio = active
-    if launch and state.get(widget) != current:
-        state[widget] = current
-    selected = st.selectbox(tr('Portfolio workspace'), choices, format_func=labels.__getitem__,
-        help=tr('Switching portfolios closes unsaved forms.'), index=0,
-        key=widget, label_visibility='collapsed', width=200, disabled=touring,
-        on_change=_selected, args=(widget, current, chosen.generation))
-    return selected == DEMO
+    help_text = tr('Switching portfolios closes unsaved forms.')
+    if not launch:
+        # Standalone and recovery views have no launcher commands.
+        return st.selectbox(tr('Portfolio workspace'), choices, format_func=labels.__getitem__,
+            help=help_text, index=0, key='active_portfolio', label_visibility='collapsed',
+            width=200, disabled=touring) == DEMO
+
+    # Old tabs must never turn a delayed choice into a switch on a newer list.
+    generation = chosen.generation
+    with st.popover(_literal(labels[current]), key='portfolio_picker', width=200,
+                    help=help_text, disabled=touring, wrap=False):
+        with st.container(key='portfolio_commands', gap=None):
+            for key in choices:
+                if key == 'create':
+                    st.divider()
+                if key in ('create', 'manage'):
+                    st.button(labels[key], key=f'portfolio_{key}_{generation}', width='stretch',
+                              on_click=_open, args=(key,))
+                else:
+                    with st.container(key='portfolio_current' if key == current else None):
+                        st.button(_literal(labels[key]), key=f'portfolio_pick_{generation}_{key}',
+                                  width='stretch', on_click=_select, args=(key, generation))
+            menu_interaction('portfolio_picker', 'portfolio_commands')
+    return current == DEMO
 
 
-def _buttons(entry):
-    with st.container(border=True):
-        st.text(display_name(entry))
-        with st.container(horizontal=True, gap='small'):
-            actions = [('rename', tr('Rename')), ('duplicate', tr('Duplicate')),
-                       ('archive', tr('Archive'))] if not entry.archived else [('unarchive', tr('Unarchive'))]
-            removal = (('forget', tr('Remove from list')) if not entry.directory.exists()
-                       else ('delete', tr('Delete')))
-            for action, label in [*actions, removal]:
-                st.button(label, key=f'portfolio_{action}_{entry.key}', on_click=_open,
-                          args=(action, entry.key), type='tertiary')
+def _row(entry, active):
+    token = 'original' if entry.key == 'My portfolio' else entry.key
+    trigger, commands = 'portfolio_actions_' + token, 'portfolio_commands_' + token
+    with st.container(horizontal=True, vertical_alignment='center', gap='small'):
+        status = f'<span>{escape(tr("Active"))}</span>' if active else ''
+        st.html(f'<div class="portfolio-name">{escape(display_name(entry))}{status}</div>')
+        with st.popover(tr('Actions'), key=trigger), st.container(key=commands, gap=None):
+            def command(action, label):
+                st.button(label, key=f'portfolio_{action}_{token}', width='stretch',
+                          on_click=_open, args=(action, entry.key))
+
+            if entry.archived:
+                command('unarchive', tr('Unarchive'))
+            else:
+                command('rename', tr('Rename'))
+                command('duplicate', tr('Duplicate'))
+                st.divider()
+                command('archive', tr('Archive'))
+            if entry.directory.exists():
+                command('delete', tr('Delete'))
+            else:
+                command('forget', tr('Remove from list'))
+            menu_interaction(trigger, commands)
 
 
 def _list(chosen):
-    for entry in chosen.entries:
-        if not entry.archived:
-            _buttons(entry)
-    archived = [p for p in chosen.entries if p.archived]
-    if archived:
-        with st.expander(tr('Archived portfolios')):
-            for entry in archived:
-                _buttons(entry)
-    st.button(tr('New portfolio…'), on_click=_open, args=('create',))
+    with st.container(key='portfolio_list', gap='small'):
+        with st.container(horizontal=True, vertical_alignment='center'):
+            st.subheader(tr('Portfolios'), anchor=False)
+            st.button(tr('New portfolio'), on_click=_open, args=('create',), icon=':material/add:')
+        st.divider()
+        active = chosen.active
+        for entry in chosen.entries:
+            if not entry.archived:
+                _row(entry, entry == active)
+        archived = [p for p in chosen.entries if p.archived]
+        if archived:
+            with st.expander(f"{tr('Archived portfolios')} ({len(archived)})"):
+                for entry in archived:
+                    _row(entry, False)
+        if chosen.entries:
+            st.divider()
     visible = show_demo()
     value = st.checkbox(tr('Show demo portfolio in selector'), value=visible, key='portfolio_show_demo')
     if value != visible:
@@ -117,18 +154,53 @@ def _list(chosen):
             st.error(tr('Could not save this preference.'))
 
 
+def _focus_dialog_control(selector):
+    # The dialog focus trap can mount a frame after the control. Give the
+    # user precedence as soon as they click or type.
+    st.html("""<script>
+    (() => {
+        let frames = 0;
+        function focus() {
+            const field = document.querySelector('SELECTOR');
+            if (field && field.dataset.initialFocus) return;
+            if (field && !field.disabled && field.getClientRects().length) {
+                const dialog = field.closest('[role=dialog]');
+                if (dialog && dialog.contains(document.activeElement)) {
+                    if (document.activeElement === dialog) {
+                        field.focus();
+                        field.select?.();
+                    }
+                    field.dataset.initialFocus = 'true';
+                    return;
+                }
+            }
+            if (++frames < 30) requestAnimationFrame(focus);
+        }
+        requestAnimationFrame(focus);
+    })();
+    </script>""".replace('SELECTOR', selector), unsafe_allow_javascript=True)
+
+
 def render_management(launch, chosen):
     if not chosen.active:
         st.subheader(tr('No active portfolio'))
         with st.container(horizontal=True):
-            st.button(tr('New portfolio…'), on_click=_open, args=('create',), type='primary')
-            st.button(tr('Manage portfolios…'), on_click=_open, args=('manage',))
+            st.button(tr('New portfolio'), on_click=_open, args=('create',), type='primary')
+            st.button(tr('Manage portfolios'), on_click=_open, args=('manage',))
     if 'portfolio_dialog' not in st.session_state:
         return not chosen.active
 
-    @st.dialog(tr('Manage portfolios'), on_dismiss=_open)
+    action, key = st.session_state.portfolio_dialog
+    headings = {'manage': tr('Manage portfolios'), 'create': tr('New portfolio'),
+                'rename': tr('Rename portfolio'), 'duplicate': tr('Duplicate portfolio'),
+                'archive': tr('Archive portfolio'), 'unarchive': tr('Unarchive portfolio'),
+                'delete': tr('Delete portfolio'), 'forget': tr('Remove from list')}
+
+    @st.dialog(headings[action], on_dismiss=_open)
     def dialog():
-        action, key = st.session_state.portfolio_dialog
+        # A dialog callback runs only its fragment. Remount to change its title.
+        if (action, key) != st.session_state.portfolio_dialog:
+            st.rerun()
         entry = next((p for p in chosen.entries if p.key == key), None)
         if action == 'manage':
             _list(chosen)
@@ -143,14 +215,14 @@ def render_management(launch, chosen):
             if action in {'create', 'rename', 'duplicate'}:
                 default = ''
                 if entry:
-                    st.text(display_name(entry))
                     default = display_name(entry) if action == 'rename' else format_message(
                         'Copy of {name}', name=display_name(entry))
-                with st.form('portfolio_name_' + action + (key or '')):
-                    name = st.text_input(tr('Portfolio name'), value=default, max_chars=80)
+                with st.form('portfolio_name_' + action + (key or ''), border=False):
+                    name = st.text_input(tr('Portfolio name'), value=default, max_chars=80, key='portfolio_name_input')
                     with st.container(horizontal=True):
                         submit = st.form_submit_button(title[action], type='primary')
                         cancel = st.form_submit_button(tr('Cancel'))
+                _focus_dialog_control('.st-key-portfolio_name_input input')
                 if submit:
                     _submit(launch, chosen, action, entry, name)
             else:
@@ -168,13 +240,12 @@ def render_management(launch, chosen):
                         st.caption(tr('Hide this portfolio from the selector and keep all its data.'))
                 with st.container(horizontal=True):
                     cancel = st.button(tr('Cancel'), key='portfolio_cancel')
-                    if action == 'delete':
-                        st.html('''<script>document.querySelector('.st-key-portfolio_cancel button')?.focus()</script>''',
-                                unsafe_allow_javascript=True)
                     if action == 'delete' and not entry.archived and st.button(tr('Archive instead')):
                         _submit(launch, chosen, 'archive', entry)
                     if st.button(title[action], type='primary'):
                         _submit(launch, chosen, action, entry, entry.name)
+                if action == 'delete':
+                    _focus_dialog_control('.st-key-portfolio_cancel button')
             if cancel:
                 _open()
                 st.rerun()

@@ -3,7 +3,7 @@
 ## Portfolios verwalten {#portfolios}
 
 Über die Portfolioauswahl in der Kopfzeile können Sie das Portfolio wechseln
-oder mit **Neues Portfolio…** ein leeres Portfolio anlegen. Wählen Sie einen
+oder mit **Neues Portfolio** ein leeres Portfolio anlegen. Wählen Sie einen
 eindeutigen Namen. Jedes Portfolio hat einen eigenen Ordner. Der bisherige
 Ordner bleibt an seinem Platz.
 
@@ -11,7 +11,7 @@ Speichern Sie Ihre Eingaben vor dem Wechsel oder einer Änderung der Portfolioli
 App verwenden ein gemeinsames aktives Portfolio. Beim Wechsel gehen
 ungespeicherte Eingaben verloren. Die App merkt sich die letzte Auswahl.
 
-Unter **Portfolios verwalten…** finden Sie folgende Aktionen.
+Wählen Sie unter **Portfolios verwalten** neben einem Portfolio **Aktionen** aus.
 
 - **Umbenennen** ändert nur den angezeigten Namen.
 - **Duplizieren** erstellt eine unabhängige Kopie mit den gespeicherten

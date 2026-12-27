@@ -117,7 +117,7 @@ For additional portfolios, see [Manage portfolios](storage.md#portfolios).
 
 ### Switch out of the demo
 
-Finish or skip the tour first. In the header's **Portfolio workspace** dropdown,
+Finish or skip the tour first. In the portfolio selector in the header,
 select **My portfolio**. Demo holdings are not copied. An empty workspace offers
 **Start my portfolio**; an existing workspace loads its saved holdings.
 

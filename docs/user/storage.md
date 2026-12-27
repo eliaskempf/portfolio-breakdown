@@ -3,7 +3,7 @@
 ## Manage portfolios {#portfolios}
 
 Use the portfolio selector in the header to switch portfolios or choose
-**New portfolio…**. Enter a unique name. The new portfolio opens empty in
+**New portfolio**. Enter a unique name. The new portfolio opens empty in
 **Positions**. Choose **Set up your portfolio** to start with currency and
 categories, or enter or import holdings directly. The app keeps the original
 folder in place and gives each new portfolio its own folder alongside the
@@ -14,7 +14,7 @@ one active personal portfolio. A switch closes unsaved forms and invalidates
 earlier save requests. Each shortcut or custom launch path remembers its
 last personal selection across restarts.
 
-Choose **Manage portfolios…** in the selector to manage saved portfolios.
+Choose **Manage portfolios** in the selector, then **Actions** beside a portfolio.
 
 - **Rename** changes the display name without moving files.
 - **Duplicate** opens an independent copy of the saved holdings, transaction
@@ -32,7 +32,7 @@ Choose **Manage portfolios…** in the selector to manage saved portfolios.
   launches. **App menu → Take the tour** remains available.
 
 Archiving or deleting the current portfolio opens another available portfolio.
-If none remain, create one or use **Manage portfolios…** to unarchive one.
+If none remain, create one or use **Manage portfolios** to unarchive one.
 Back up each portfolio separately. Names and archive status are local app
 settings. Restoring a backup adds a separate entry you can rename.
 
