@@ -992,7 +992,7 @@ def _add_transaction(directory, journal, revision, snapshot, book, history_key, 
         key += continuation['id']+'_'
         st.session_state.setdefault(key+'selection', continuation['kind'])
         if initial:
-            st.session_state.setdefault(key+'draft', dict(date=None, currency=continuation['currency']))
+            st.session_state.setdefault(key+'draft', dict(currency=continuation['currency']))
     choices = ['buy', 'sell', 'distribution', 'fee', 'tax', 'split', 'transfer', 'transfer_in',
                'transfer_out', 'swap', 'reward', 'asset_fee', 'opening']
     translate = option_labels()
@@ -1021,8 +1021,7 @@ def _add_transaction(directory, journal, revision, snapshot, book, history_key, 
                             return_key=history_key, reviewing=reviewing)
         return
     repeat_trade = continuation and kind in ('buy', 'sell')
-    stamp = st.date_input(tr('Transaction date'), value=None if repeat_trade else date.today(),
-                          max_value=date.today(), key=key+'date')
+    stamp = st.date_input(tr('Transaction date'), max_value=date.today(), key=key+'date')
     left, right = st.columns([3,1])
     quantity = left.text_input(tr('Quantity') if kind != 'split' else tr('New units per old unit'),
         value='0' if kind in ('distribution','fee','tax') else '', key=key+'quantity')

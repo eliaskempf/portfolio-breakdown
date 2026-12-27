@@ -704,7 +704,7 @@ def test_add_another_saves_two_purchases_with_one_review(tmp_path):
     assert_review_entry(app)
     assert by_label(app.button, 'Review transactions (1)')
     assert not any(b.label in ('Apply history', 'Record as new purchase') for b in app.button)
-    assert by_label(app.date_input, 'Trade date').value is None
+    assert by_label(app.date_input, 'Trade date').value == date.today()
     assert by_label(app.text_input, 'Quantity bought').value == ''
     assert by_label(app.text_input, 'Unit price').value == ''
     book, = load_journal(tmp_path)[0].securities
@@ -744,11 +744,13 @@ def test_add_another_keeps_side_and_currency_but_clears_charges_and_supports_swi
     assert by_label(app.selectbox, 'Transaction').value == 'sell'
     assert by_label(app.selectbox, 'Trade currency').value == 'USD'
     assert by_label(app.text_input, 'Quantity sold').value == ''
+    assert by_label(app.date_input, 'Trade date').value == date.today()
     assert by_label(app.text_input, 'Fees').value == '0'
     assert by_label(app.text_input, 'Taxes paid / withheld').value == '0'
     by_label(app.selectbox, 'Transaction').select('buy').run()
     by_label(app.text_input, 'Quantity bought').set_value('10').run()
     by_label(app.text_input, 'Unit price').set_value('11').run()
+    by_label(app.date_input, 'Trade date').set_value(None).run()
     by_label(app.button, 'Save and add another').click().run()
     assert app.error and by_label(app.text_input, 'Quantity bought').value == '10'
     assert len(load_journal(tmp_path)[0].securities[0].records) == 1
@@ -800,7 +802,7 @@ def test_other_transaction_can_continue_historical_trades(tmp_path):
     assert not app.error and not app.exception
     assert by_label(app.text_input, 'Currency').value == 'USD'
     assert by_label(app.text_input, 'Quantity').value == ''
-    assert by_label(app.date_input, 'Transaction date').value is None
+    assert by_label(app.date_input, 'Transaction date').value == date.today()
     by_label(app.button, 'Review transactions (1)').click().run()
     assert balance_values(app, 'after')[0] == '8'
 

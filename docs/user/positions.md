@@ -270,9 +270,10 @@ choose **Record as existing history**. **Save and review** saves the record and
 opens **Review against portfolio**. The holding stays unchanged.
 
 For several trades, choose **Save and add another** after each one except
-the last. The next entry keeps the transaction type and currency. Enter a
-fresh date, quantity, price and any charges. You can switch between buys
-and sells. Choose **Save and review** to include the last entry, or choose
+the last. The next entry keeps the transaction type and currency. The trade
+date defaults to today. Check the date and enter the quantity, price and
+any charges. You can switch between buys and sells. Choose **Save and
+review** to include the last entry, or choose
 **Review transactions (N)** to review the saved entries without saving the
 current form. For example, enter a purchase of 1,000 shares, choose **Save
 and add another**, enter a purchase of 500 shares and choose **Save and
