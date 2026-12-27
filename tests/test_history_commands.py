@@ -377,6 +377,26 @@ def test_apply_checks_reviewed_conversion_inputs_under_the_workspace_lock(tmp_pa
     assert path.read_bytes() == original
 
 
+def test_preview_shares_security_replays_between_costs_and_cash(tmp_path, monkeypatch):
+    from portfolio_app.ledger import history_commands
+    _, snapshot, book = setup(tmp_path)
+    journal, _ = load_journal(tmp_path)
+    calls = []
+    replay = history_commands.replay_securities
+
+    def counted(books):
+        calls.append(books)
+        return replay(books)
+
+    monkeypatch.setattr(history_commands, 'replay_securities', counted)
+    proposed, (comparison,), changes = history_commands.preview_history_changes(
+        journal, (book,), snapshot.holdings, target='EUR', historical=None)
+    assert calls == [journal.securities, proposed.securities]
+    assert D(comparison['before_quantity']) == D(comparison['after_quantity']) == 12
+    assert comparison['before_cost'] == comparison['after_cost'] == 120
+    assert not changes
+
+
 def test_review_and_guarded_save_use_exact_csv_then_applied_journal_balance(tmp_path):
     from portfolio_app.ledger.history_commands import history_comparisons, preview_activation, proposed_journal
 

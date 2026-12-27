@@ -41,15 +41,16 @@ def book_for(journal, row):
 
 def preview_activation(journal, book, selected_ids, row, *, target='EUR', historical=None, other_changes=()):
     candidate = replace(book, active_ids=tuple(selected_ids))
-    from portfolio_app.ledger.history_order import validate_order
-    merged = {b.position_id: b for b in journal.securities}
-    merged.update({b.position_id: b for b in (candidate, *other_changes)})
-    validate_order(journal, merged.values())
-    proposed = proposed_journal(journal, (candidate, *other_changes))
-    current = replay_securities(journal.securities)
-    reconstructed = replay_securities(proposed.securities)
+    _, current, reconstructed, cash = _preview_states(journal, (candidate, *other_changes))
     comparison = reconcile_balances(row, current.positions.get(book.position_id), reconstructed.positions[book.position_id],
                                     target=target, historical=historical)
+    return candidate, comparison, cash
+
+
+def _preview_states(journal, books):
+    proposed = proposed_journal(journal, books, check_order=True)
+    current = replay_securities(journal.securities)
+    reconstructed = replay_securities(proposed.securities)
     before = replay(journal, _security_postings=cash_postings(journal, security_cash=current.cash))
     after = replay(proposed, _security_postings=cash_postings(proposed, security_cash=reconstructed.cash))
     keys = sorted(set(before.cash) | set(after.cash) | set(before.unknown_cash) | set(after.unknown_cash))
@@ -57,7 +58,19 @@ def preview_activation(journal, book, selected_ids, row, *, target='EUR', histor
              'Before': None if (account, currency) in before.unknown_cash else before.cash.get((account, currency)),
              'After': None if (account, currency) in after.unknown_cash else after.cash.get((account, currency))}
             for account, currency in keys]
-    return candidate, comparison, cash
+    return proposed, current, reconstructed, cash
+
+
+def preview_history_changes(journal, books, holdings, *, target, historical):
+    """Compare every affected holding and its cash using the same before and after states."""
+    primary = books[0]
+    proposed, before, after, cash = _preview_states(journal, books)
+    touched = changed_positions(journal, books) | {primary.position_id}
+    comparisons = _balance_comparisons(journal, holdings, touched, before, after, target, historical)
+    comparisons = tuple(sorted(comparisons, key=lambda c: c['position_id'] != primary.position_id))
+    changes = tuple(dict(account=c['Account'], currency=c['Currency'], before=c['Before'], after=c['After'])
+        for c in cash if c['Before'] != c['After'] or (c['Account'] == primary.account_id and c['After'] is None))
+    return proposed, comparisons, changes
 
 
 def changed_positions(journal, books):
@@ -80,17 +93,24 @@ def changed_positions(journal, books):
     return touched
 
 
-def proposed_journal(journal, books):
-    replacements = {b.position_id: b for b in books}
+def proposed_journal(journal, books, *, check_order=False):
     merged = {b.position_id: b for b in journal.securities}
-    merged.update(replacements)
+    merged.update({b.position_id: b for b in books})
+    if check_order:
+        # Journal construction validates balances, which depend on the resolved order.
+        from portfolio_app.ledger.history_order import validate_order
+        validate_order(journal, merged.values())
     return replace(journal, version=max(5, journal.version), securities=tuple(merged.values()))
 
 
 def history_comparisons(journal, proposed, holdings, positions, *, target='EUR', historical=None, include_activity=False):
     before = replay_securities(journal.securities)
-    current = effective_holdings(holdings, journal.securities, security_state=before).set_index('position_id')
     after = replay_securities(proposed.securities)
+    return _balance_comparisons(journal, holdings, positions, before, after, target, historical, include_activity)
+
+
+def _balance_comparisons(journal, holdings, positions, before, after, target, historical, include_activity=False):
+    current = effective_holdings(holdings, journal.securities, security_state=before).set_index('position_id')
     states = after.positions
     comparisons = []
     for identity in sorted(positions):
@@ -152,12 +172,7 @@ def save_history(directory, book, *, expected_journal_revision, expected_holding
                 candidate = replace(candidate, active_ids=previous.active_ids if previous else (),
                                     reviews=previous.reviews if previous else ())
             books.append(candidate)
-        if activate:
-            from portfolio_app.ledger.history_order import validate_order
-            merged = {b.position_id: b for b in journal.securities}
-            merged.update({b.position_id: b for b in books})
-            validate_order(journal, merged.values())
-        proposed = proposed_journal(journal, books)
+        proposed = proposed_journal(journal, books, check_order=activate)
         if activate:
             from portfolio_app.ledger.security_history import duplicate_candidates
             if not accept_duplicates and any(

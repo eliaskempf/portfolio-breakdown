@@ -18,7 +18,7 @@ from portfolio_app.interface.shared.render_sections import render_sections
 from portfolio_app.ingestion.transaction_matching import holding_label
 from portfolio_app.ledger.account_journal import load_journal
 from portfolio_app.portfolio.holdings import DataError
-from portfolio_app.ledger.history_commands import automatic_opening, book_for, covered_snapshots, preview_activation, save_history, reconstruction_candidate
+from portfolio_app.ledger.history_commands import automatic_opening, book_for, covered_snapshots, preview_history_changes, save_history, reconstruction_candidate
 from portfolio_app.performance.history_observations import (
     HistoryScope, Observation, add_observation,
     load_observations, save_observations,
@@ -164,6 +164,7 @@ def _history_action(key, action):
         if action == 'review' and st.session_state.get(key+'screen') in _REVIEW_EDITORS and draft is not None:
             st.session_state[key+'review_return'] = draft
     if action == 'list':
+        st.session_state.pop(key+'edit_comparison', None)
         for field in list(st.session_state):
             if field.startswith((key+'included_', key+'remembered_')) or field in (key+'selection_base', key+'edit_selection', key+'review_account'):
                 del st.session_state[field]
@@ -853,7 +854,6 @@ def _activation(directory, journal, revision, snapshot, candidate, row, key, *, 
         st.session_state[key+'reviewed'] = reviewed
     if st.session_state.get(key+'reviewed') != reviewed:
         return
-    from portfolio_app.ledger.history_commands import changed_positions, proposed_journal, history_comparisons
     from portfolio_app.interface.views.history.history_review_ui import ReviewPreview, render_history_review
     from portfolio_app.ledger.security_history import duplicate_candidates
     from portfolio_app.ledger.history_order import editable_order_ids
@@ -870,16 +870,9 @@ def _activation(directory, journal, revision, snapshot, candidate, row, key, *, 
         return tuple(sorted(changed, key=lambda b: b.position_id != candidate.position_id))
     def build(excluded):
         selected = chosen()
-        source = history_holding(snapshot.holdings, candidate.position_id)
-        primary, comparison, cash = preview_activation(journal, selected[0], selected[0].active_ids, source,
-            target=target, historical=historical, other_changes=selected[1:])
-        proposed = proposed_journal(journal, selected)
-        touched = changed_positions(journal, selected) | {candidate.position_id}
-        comparisons = history_comparisons(journal, proposed, snapshot.holdings, touched,
+        proposed, comparisons, changes = preview_history_changes(journal, selected, snapshot.holdings,
             target=target, historical=historical)
-        comparisons = tuple(sorted(comparisons, key=lambda c: c['position_id'] != candidate.position_id))
-        changes = tuple(dict(account=c['Account'], currency=c['Currency'], before=c['Before'], after=c['After'])
-            for c in cash if c['Before'] != c['After'] or (c['Account'] == primary.account_id and c['After'] is None))
+        touched = {item['position_id'] for item in comparisons}
         matches = tuple((b.position_id, a, z) for b in selected for a,z in duplicate_candidates(b) if b.position_id in touched)
         return ReviewPreview(proposed, comparisons, cash=changes, matches=matches,
             editable=editable_order_ids(selected, {i for b in originals for i in b.active_ids}-active,
@@ -1073,6 +1066,24 @@ def _add_transaction(directory, journal, revision, snapshot, book, history_key, 
         (feedback.error if save else feedback.caption)(str(exc))
 
 
+def _preview_trade_correction(directory, journal, snapshot, candidate, key):
+    from portfolio_app.interface.shared.currency_display import reporting_currency
+    from portfolio_app.interface.shared.input_cache import observation_snapshot
+    from portfolio_app.interface.views.history.history_review_ui import cash_balances
+    from portfolio_app.interface.views.history.purchase_review_table import holding_balances
+    from portfolio_app.performance.history_observations import ObservationFX
+
+    observations, observation_revision = observation_snapshot(directory)
+    target = reporting_currency()
+    proposed, comparisons, changes = preview_history_changes(journal, (candidate,), snapshot.holdings,
+        target=target, historical=ObservationFX(observations))
+    st.markdown(tr('**Holding after save**'))
+    holding_balances(comparisons, frozenset(snapshot.holdings.position_id), key+'balances',
+                     purchase_costs=False, label=tr('Holding after save'))
+    cash_balances(proposed, changes)
+    return (comparisons, changes), observation_revision, target
+
+
 def _edit_transaction(directory, journal, revision, snapshot, book, key):
     from portfolio_app.ledger.history_commands import correct_transaction
     records = _visible_records(book)
@@ -1104,6 +1115,7 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
         render_noncash_form(directory, journal, revision, snapshot, book, event, field_key,
                             editing=True, return_key=key)
         return
+    history_key = key
     key = field_key
     left, right = st.columns(2)
     stamp = left.date_input(tr('Transaction date'), value=date.fromisoformat(event.date) if event.date else None,
@@ -1145,7 +1157,8 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
         sequence = order_input(event.sequence, key+'sequence')
     preview = st.container()
     direct = identity in book.active_ids and event.kind in ('buy', 'sell')
-    save = transaction_actions('Save changes', key, _key(directory, book.position_id), revision,
+    displayed = st.session_state.pop(history_key+'edit_comparison', None)
+    save = transaction_actions('Save changes', key, history_key, revision,
                                snapshot.revision, help='Updates the holding and any linked cash immediately.' if direct else
                                'Saves the correction for review against the portfolio.')
     try:
@@ -1175,22 +1188,22 @@ def _edit_transaction(directory, journal, revision, snapshot, book, key):
             from portfolio_app.ledger.security_history import duplicate_candidates
             if any(correction.id in pair for pair in duplicate_candidates(candidate)):
                 accept_duplicate = preview.checkbox(tr('This is a separate trade'), key=key+'duplicate')
-            if book.account_id:
-                from portfolio_app.ledger.account_journal import replay
-                from portfolio_app.ledger.history_commands import proposed_journal
-                before, after = replay(journal), replay(proposed_journal(journal, (candidate,)))
-                for cash_key in sorted(set(before.cash) | set(after.cash)):
-                    if before.cash.get(cash_key) != after.cash.get(cash_key):
-                        preview.caption('Linked cash ('+cash_key[1]+'): '+
-                            ('Unknown' if cash_key in after.unknown_cash else _money(after.cash.get(cash_key), cash_key[1])))
+            with preview:
+                comparison, observation_revision, target = _preview_trade_correction(
+                    directory, journal, snapshot, candidate, history_key+'edit_')
+            st.session_state[history_key+'edit_comparison'] = comparison
+            if save and displayed != comparison:
+                preview.warning(tr('The comparison changed. Review the updated balances before saving.'))
+                return
         if save:
             # Build from this submission's widget values. A callback argument
             # prepared on the previous render can silently save stale input.
             expected = st.session_state.pop(key+'submitted_revision')
-            if direct:
+            if direct and candidate != book:
                 save_history(directory, candidate, expected_journal_revision=expected[0],
                     expected_holdings_revision=expected[1], activate=True, resolution='record',
-                    accept_balance_change=True, accept_cash_change=True, accept_duplicates=accept_duplicate)
+                    accept_balance_change=True, accept_cash_change=True, accept_duplicates=accept_duplicate,
+                    expected_observations_revision=observation_revision, expected_reporting_currency=target)
                 _history_action(_key(directory, book.position_id), 'list')
             elif candidate != book or expected != (revision, snapshot.revision):
                 _save_evidence(directory, candidate, *expected, screen='list')

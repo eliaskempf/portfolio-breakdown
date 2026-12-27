@@ -64,7 +64,9 @@ Die Kalenderansicht beginnt standardmäßig am Montag. Den Wochenbeginn können 
 
 Wählen Sie unter **Transaktionen** die Aktion **Kauf hinzufügen** oder **Verkauf hinzufügen**. Über **Transaktion** können Sie die Art wechseln. Beim Wechsel zwischen Kauf und Verkauf bleiben Handelstag, Stückzahl, Preis, Währung und Gebühren erhalten. Die Steuer wird nur beim Verkauf berücksichtigt.
 
-Prüfen Sie **Bestand nach dem Speichern**. Bei einer Position ohne Verlauf, einem noch nicht bestätigten automatischen Anfangsbestand oder offenen Buchungen öffnet **Speichern und abgleichen** den Vergleich mit dem Portfolio. Erst **Verlauf übernehmen** ändert den Bestand.
+Prüfen Sie **Bestand nach dem Speichern**. Bei einer Position ohne Verlauf, einem noch nicht bestätigten automatischen Anfangsbestand oder offenen Buchungen öffnet **Speichern und abgleichen** den Vergleich mit dem Portfolio. Erst **Verlauf übernehmen** ändert den Bestand. Bei einer Abweichung zeigt die Schaltfläche die bisherige und die neue Stückzahl an. **Verlauf übernehmen · 1.500 → 1.000 Stück** würde den Bestand auf 1.000 Stück reduzieren. Fehlt noch ein Kauf, tragen Sie ihn vorher über **Kauf hinzufügen** nach. Bei mehreren Positionen prüfen Sie jede Zeile im Vergleich.
+
+Wenn Sie einen bereits übernommenen Kauf oder Verkauf bearbeiten, zeigt **Bestand nach dem Speichern** die bisherige und die neue Stückzahl sowie die gesamten und durchschnittlichen Einstandskosten. Prüfen Sie auch die Änderungen am verknüpften Verrechnungskonto. Beim Speichern werden die Änderungen sofort wirksam.
 
 Nach der Übernahme oder bei einer mit einem Kauf angelegten Position aktualisieren **Kauf speichern** und **Verkauf speichern** den Bestand direkt. Mit **Als früheres Geschäft nachtragen**, **Als neuen Kauf erfassen** oder **Als neuen Verkauf erfassen** wechseln Sie die Vorschau. Ihre Eingaben bleiben erhalten. Während des Abgleichs und bei Geschäften bis einschließlich zum Bestandsstichtag steht nur **Speichern und abgleichen** zur Verfügung.
 

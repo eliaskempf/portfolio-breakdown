@@ -603,7 +603,7 @@ def test_pdf_preview_shows_all_statements_before_save(transaction_page):
     before = load_journal(root)[0]
     save.click()
     settle(page)
-    expect(dialog.get_by_role('button', name='Apply history', exact=True)).to_be_visible()
+    expect(dialog.get_by_role('button', name='Apply history · 2 → 4 units', exact=True)).to_be_visible()
     saved = load_journal(root)[0].securities[0]
     assert len(saved.records) == len(before.securities[0].records)+2
     assert all(e.charges_known for e in saved.records[-2:])

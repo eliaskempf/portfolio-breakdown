@@ -14075,3 +14075,42 @@ msgstr "Geben Sie den Stichtag dieses Bestands vor dem neuen Geschäft ein."
 
 msgid "Enter a holding date before the trade to save it directly."
 msgstr "Geben Sie einen Bestandsstichtag vor dem Handelstag ein, um direkt zu speichern."
+
+msgid "Apply history · {before:,f} → {after:,f} units"
+msgstr "Verlauf übernehmen · {before:,f} → {after:,f} Stück"
+
+msgid "Apply history · quantities change"
+msgstr "Verlauf übernehmen · Bestände ändern sich"
+
+msgid "**Holding after save**"
+msgstr "**Bestand nach dem Speichern**"
+
+msgid "Holding after save"
+msgstr "Bestand nach dem Speichern"
+
+msgid "The comparison changed. Review the updated balances before saving."
+msgstr "Der Vergleich hat sich geändert. Prüfen Sie die aktualisierten Bestände vor dem Speichern."
+
+msgid "Linked account"
+msgstr "Verknüpftes Konto"
+
+msgid "Current balance"
+msgstr "Aktueller Kontostand"
+
+msgid "After applying"
+msgstr "Nach der Übernahme"
+
+msgid "Units differ"
+msgstr "Stückzahlen weichen ab"
+
+msgid "Units match · cost becomes unknown"
+msgstr "Stückzahlen stimmen überein · Einstandskosten danach unbekannt"
+
+msgid "Units match · cost unavailable"
+msgstr "Stückzahlen stimmen überein · Einstandskosten nicht verfügbar"
+
+msgid "Units match · cost differs"
+msgstr "Stückzahlen stimmen überein · Einstandskosten weichen ab"
+
+msgid "Apply history · {before:,f} → {after:,f} unit"
+msgstr "Verlauf übernehmen · {before:,f} → {after:,f} Stück"

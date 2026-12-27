@@ -25,10 +25,28 @@ class ReviewPreview:
     applied: int = 0
 
 
-def comparison_status(item):
+def _quantity_changed(item):
     old, new = Decimal(item['before_quantity']), Decimal(item['after_quantity'])
     tolerance = min(Decimal('1e-9'), abs(old)*Decimal('1e-9'))
-    if abs(old-new) > tolerance:
+    return abs(old-new) > tolerance
+
+
+def _apply_history_label(comparisons):
+    from portfolio_app.portfolio.position_entry import compact_decimal
+    if not any(map(_quantity_changed, comparisons)):
+        return tr('Apply history')
+    if len(comparisons) > 1:
+        return tr('Apply history · quantities change')
+    item = comparisons[0]
+    before = Decimal(compact_decimal(item['before_quantity']))
+    after = Decimal(compact_decimal(item['after_quantity']))
+    if after == 1:
+        return format_message('Apply history · {before:,f} → {after:,f} unit', before=before, after=after)
+    return format_message('Apply history · {before:,f} → {after:,f} units', before=before, after=after)
+
+
+def comparison_status(item):
+    if _quantity_changed(item):
         return 'Units differ'
     before, after = item['before_cost'], item['after_cost']
     if before is not None and after is None:
@@ -60,14 +78,18 @@ def _match_notes(preview):
                                       records_count=len(ids), name=names[position]))
 
 
-def _cash_balances(preview):
-    if preview.cash:
-        from portfolio_app.interface.views.history.history_ui import _money
+def cash_balances(journal, changes):
+    if not changes:
+        return
 
-        names = {a.id:a.name for a in preview.journal.accounts}
-        st.markdown(tr('**Cash balance changes**'))
-        st.table(pd.DataFrame([{'Account':names.get(c['account'], 'Linked account'), 'Currency':c['currency'],
-            'Current balance':_money(c['before']), 'After applying':_money(c['after'])} for c in preview.cash]), hide_index=True, border='horizontal')
+    def amount(value):
+        return tr('Unknown') if value is None else format_message('{value:.2f}', value=value)
+
+    names = {a.id: a.name for a in journal.accounts}
+    st.markdown(tr('**Cash balance changes**'))
+    rows = [{tr('Account'): names.get(c['account'], tr('Linked account')), tr('Currency'): c['currency'],
+             tr('Current balance'): amount(c['before']), tr('After applying'): amount(c['after'])} for c in changes]
+    st.table(pd.DataFrame(rows), hide_index=True, border='horizontal')
 
 
 def render_history_review(build_preview, *, key, apply, keep, removal=False, apply_label=None, keep_label='Keep portfolio unchanged',
@@ -113,7 +135,7 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, app
             if len(preview.comparisons) == 1:
                 st.caption(tr(comparison_status(preview.comparisons[0])))
             _match_notes(preview)
-        _cash_balances(preview)
+        cash_balances(preview.journal, preview.cash)
     if preview.starting_note:
         st.caption(preview.starting_note)
     checkpoints = True
@@ -132,7 +154,7 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, app
             if st.button(tr('Remove transactions'), key=key+'save_'+selection, disabled=blocked):
                 apply(excluded)
         else:
-            apply_label = apply_label or (tr('Apply import') if purchase_review else tr('Apply history'))
+            apply_label = apply_label or (tr('Apply import') if purchase_review else _apply_history_label(preview.comparisons))
             if st.button(apply_label, key=key+'save_'+selection, disabled=blocked, type='primary',
                          help=tr('Apply the displayed balances and retain selected similar entries.')) and not blocked:
                 apply(excluded)

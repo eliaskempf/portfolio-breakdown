@@ -79,11 +79,11 @@ if (root/'quick-switch').exists() and not hasattr(history, '_test_table'):
         return history._test_table(*args, **kwargs)
     history._transaction_table=delayed_table
 if not hasattr(history, '_test_preview'):
-    history._test_preview=history.preview_activation
+    history._test_preview=history.preview_history_changes
     def delayed(*a, **kw):
         time.sleep(.7)
         return history._test_preview(*a, **kw)
-    history.preview_activation=delayed
+    history.preview_history_changes=delayed
 class InventedHistory:
     def pending(self,*a):return False
     def get(self,*a,**kw):
@@ -228,6 +228,8 @@ def test_edit_and_reconfirm_replaces_review_with_transaction_list(transaction_pa
             table.locator('tr[data-transaction-id="buy"]').get_by_role('button').click(); settle(page)
             price = dialog.get_by_role('textbox', name='Unit price', exact=True)
             price.fill('11'); price.press('Tab'); settle(page)
+            preview = dialog.get_by_role('table', name='Holding after save', exact=True)
+            playwright.expect(preview.locator('tbody td')).to_have_text(['2', '2', '€20.00', '€22.00', '€10.00', '€11.00'])
             dialog.get_by_role('button', name='Save changes', exact=True).click(); settle(page)
         open_review()
         return_to_list(apply)
@@ -290,7 +292,7 @@ def test_save_and_review_keep_dialog_visible(transaction_page, action):
     values = dialog.get_by_test_id('stMetricValue').all_text_contents()
     watch_dialog(page)
     page.streamlit_reruns.click(page, button)
-    next_action = 'Apply history'
+    next_action = 'Apply history · 2 → 3 units' if action == 'save' else 'Apply history'
     playwright.expect(dialog.get_by_role('button', name=next_action, exact=True)).to_be_visible()
     assert page.evaluate('window.missingDialogFrames') == 0
     assert dialog.evaluate('e=>e===window.originalDialog')
@@ -502,7 +504,8 @@ def test_existing_holding_trade_actions_and_share_preview(transaction_page):
     assert not load_journal(root)[0].securities
     playwright.expect(dialog.get_by_text('1,500 (unchanged)', exact=False)).to_be_visible()
     runs.click(page, dialog.get_by_role('button', name='Save and review', exact=True))
-    playwright.expect(dialog.get_by_role('button', name='Apply history')).to_be_enabled()
+    apply_partial = dialog.get_by_role('button', name='Apply history · 1,500 → 1,000 units', exact=True)
+    playwright.expect(apply_partial).to_be_enabled()
     runs.click(page, dialog.get_by_role('button', name='Back to transactions'))
     book, = load_journal(root)[0].securities
     assert not book.active and book.records[0].quantity == 1000
@@ -516,7 +519,7 @@ def test_existing_holding_trade_actions_and_share_preview(transaction_page):
     for label, value in [('Quantity bought', '500'), ('Unit price', '112')]:
         runs.commit_text(page, dialog.get_by_role('textbox', name=label, exact=True), value)
     runs.click(page, dialog.get_by_role('button', name='Save and review'))
-    runs.click(page, dialog.get_by_role('button', name='Apply history'))
+    runs.click(page, dialog.get_by_role('button', name='Apply history', exact=True))
     runs.click(page, dialog.get_by_role('button', name='Add sell'))
     playwright.expect(dialog.get_by_role('button', name='Save sale')).to_be_visible()
     for label, value in [('Quantity sold', '10'), ('Unit price', '120')]:

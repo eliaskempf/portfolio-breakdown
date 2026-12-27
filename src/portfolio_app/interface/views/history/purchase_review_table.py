@@ -49,7 +49,7 @@ def _quantities(item):
     return rounded
 
 
-def holding_balances(comparisons, known_positions, key, *, purchase_costs):
+def holding_balances(comparisons, known_positions, key, *, purchase_costs, label=None):
     from portfolio_app.ingestion.transaction_csv import digest
     metrics = [
         (tr('Quantity'), tr('All units held, including rewards.')),
@@ -96,7 +96,7 @@ def holding_balances(comparisons, known_positions, key, *, purchase_costs):
                 content = escape(value) if shown else '—'
                 cells.append(f'<td class="number {side}" title="{escape(exact) if shown else ""}">{content}</td>')
         rows.append(f'<tr><th scope="row">{escape(name)}</th>{"".join(cells)}</tr>')
-    table = (f'<div><table aria-label="{escape(tr("Before import → After import"))}"><thead>'
+    table = (f'<div><table aria-label="{escape(label or tr("Before import → After import"))}"><thead>'
              f'<tr><th scope="col" rowspan="2">{escape(tr("Holding"))}</th>{headings}</tr>'
              f'<tr>{subheads}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>')
     component = st.components.v2.component('purchase_review_table', html='<div class="scroll"></div>', css=CSS, js=JS)

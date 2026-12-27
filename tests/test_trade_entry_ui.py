@@ -131,7 +131,7 @@ def test_new_trade_rejects_changed_journal(tmp_path):
 def test_applied_trade_correction_updates_holding_with_one_save(tmp_path):
     from portfolio_app.ledger.trade_commands import save_trade
     from test_trade_commands import trade
-    from test_history_ui import launch
+    from test_history_ui import launch, balance_values
     identity = save_trade(tmp_path, trade(), fields=dict(name='Invented correction'),
         expected_holdings_revision=None, expected_journal_revision=None)
     app = launch(tmp_path)
@@ -140,20 +140,50 @@ def test_applied_trade_correction_updates_holding_with_one_save(tmp_path):
     app.session_state[key+'screen'] = 'edit'
     app.session_state[key+'edit_record'] = 'buy-1'
     app.run()
+    original = load_journal(tmp_path)
+    assert not any(w.proto.component_name == 'purchase_review_table' for w in app.get('bidi_component'))
     by_label(app.text_input, 'Unit price').set_value('120').run()
+    assert balance_values(app, 'before') == ['2.5', '€253.00', '€101.20']
+    assert balance_values(app, 'after') == ['2.5', '€303.00', '€121.20']
+    by_label(app.text_input, 'Quantity').set_value('4').run()
+    assert balance_values(app, 'after') == ['4', '€483.00', '€120.75']
+    assert load_journal(tmp_path) == original
     by_label(app.button, 'Save changes').click().run()
     assert not app.exception and not app.error
     journal = load_journal(tmp_path)[0]
     row = effective_holdings(read_snapshot(tmp_path/'holdings.csv').holdings, journal.securities).iloc[0]
-    assert row.shares == 2.5 and row.acquisition_price == 121.2
+    assert row.shares == 4 and row.acquisition_price == 120.75
     assert 'buy-1' not in journal.securities[0].active_ids
     assert len(journal.securities[0].records) == 3
+
+
+def test_edit_does_not_save_unseen_or_invalid_balances(tmp_path):
+    from test_history_ui import launch, open_transaction_editor, balance_values
+    from test_trade_commands import trade, save
+    save(tmp_path, trade(), fields=dict(name='Invented purchase'))
+    original = load_journal(tmp_path)
+    app = launch(tmp_path)
+    open_transaction_editor(app, tmp_path)
+    by_label(app.text_input, 'Quantity').set_value('4').run()
+    assert balance_values(app, 'after')[0] == '4'
+    # The field blur and Save click can be delivered together.
+    by_label(app.text_input, 'Quantity').set_value('5')
+    by_label(app.button, 'Save changes').click().run()
+    assert balance_values(app, 'after')[0] == '5'
+    assert any('Review the updated balances' in warning.value for warning in app.warning)
+    assert load_journal(tmp_path) == original
+    by_label(app.text_input, 'Quantity').set_value('-1').run()
+    assert not any(w.proto.component_name == 'purchase_review_table' for w in app.get('bidi_component'))
+    by_label(app.button, 'Save changes').click().run()
+    assert app.error and not app.exception
+    by_label(app.button, 'Cancel').click().run()
+    assert load_journal(tmp_path) == original
 
 
 def test_first_purchase_date_correction_moves_only_synthetic_boundary(tmp_path):
     from portfolio_app.ledger.trade_commands import save_trade
     from test_trade_commands import trade
-    from test_history_ui import launch
+    from test_history_ui import launch, balance_values
     identity = save_trade(tmp_path, trade(), fields=dict(name='Invented dated purchase'),
         expected_holdings_revision=None, expected_journal_revision=None)
     app = launch(tmp_path)
@@ -163,6 +193,7 @@ def test_first_purchase_date_correction_moves_only_synthetic_boundary(tmp_path):
     app.session_state[key+'edit_record'] = 'buy-1'
     app.run()
     by_label(app.date_input, 'Transaction date').set_value(date(2025, 12, 10)).run()
+    assert balance_values(app, 'before') == balance_values(app, 'after')
     by_label(app.button, 'Save changes').click().run()
     assert not app.exception and not app.error
     from portfolio_app.ledger.security_history import selected_events
@@ -176,7 +207,7 @@ def test_sale_taxes_reduce_linked_cash_once_and_remain_editable(tmp_path):
     from portfolio_app.ledger.account_journal import Account, Event, replay, save_journal
     from portfolio_app.ledger.security_history import selected_events
     from portfolio_app.interface.views.history.history_ui import _key
-    from test_history_ui import launch
+    from test_history_ui import launch, balance_values
     from test_trade_commands import trade, save
 
     save(tmp_path, trade(stamp='2024-01-02', quantity='10', price='10', fee='0'),
@@ -211,7 +242,14 @@ def test_sale_taxes_reduce_linked_cash_once_and_remain_editable(tmp_path):
     app.session_state[key+'screen'] = 'edit'
     app.session_state[key+'edit_record'] = sale.id
     app.run()
+    by_label(app.text_input, 'Quantity').set_value('3').run()
+    assert balance_values(app, 'before') == ['8', '€80.00', '€10.00']
+    assert balance_values(app, 'after') == ['7', '€70.00', '€10.00']
+    assert app.table[0].value.values.tolist() == [['Invented cash account', 'EUR', '935.00', '955.00']]
+    by_label(app.text_input, 'Quantity').set_value('2')
     by_label(app.text_input, 'Tax 2').set_value('5').run()
+    assert app.table[0].value.values.tolist() == [['Invented cash account', 'EUR', '935.00', '934.00']]
+    assert load_journal(tmp_path)[0] == journal
     by_label(app.button, 'Save changes').click().run()
     assert not app.exception and not app.error
     assert replay(load_journal(tmp_path)[0]).cash['cash', 'EUR'] == D(934)
@@ -344,7 +382,7 @@ def test_sell_side_survives_other_widget_cleanup_and_review(tmp_path):
     sale, = book.records
     assert not book.active and sale.kind == 'sell'
     assert [(charge.kind, charge.amount) for charge in sale.charges] == [('fee', 1), ('tax', 2)]
-    assert not any(b.label == 'Apply history' for b in app.button)
+    assert not any(b.label.startswith('Apply history') for b in app.button)
     enter_trade(app, 'buy', date(2024, 1, 2), '10', '10')
     by_label(app.button, 'Save and review').click().run()
     assert balance_values(app, 'after') == ['8', '€80.00', '€10.00']
@@ -439,11 +477,13 @@ def test_today_can_be_existing_history_and_never_implicitly_updates_shares(tmp_p
     assert not app.exception and not app.error
     assert balance_values(app, 'before')[0] == '1500'
     assert balance_values(app, 'after')[0] == '1000'
+    assert not by_label(app.button, 'Apply history · 1,500 → 1,000 units').disabled
     enter_trade(app, 'buy', date(2025, 6, 16), '500', '112')
     assert not any(r.label == 'Trade purpose' for r in app.radio)
     assert any('1,500 (unchanged)' in m.value for m in app.markdown)
     by_label(app.button, 'Save and review').click().run()
     assert balance_values(app, 'before') == balance_values(app, 'after')
+    assert not by_label(app.button, 'Apply history').disabled
     by_label(app.button, 'Back to transactions').click().run()
     book, = load_journal(tmp_path)[0].securities
     assert not book.active and len(book.records) == 2
@@ -471,6 +511,24 @@ def test_update_requires_earlier_date_and_is_not_remembered_for_next_trade(tmp_p
     book, = load_journal(tmp_path)[0].securities
     assert book.records[-1].id not in book.active_ids
     assert effective_holdings(read_snapshot(path).holdings, (book,)).iloc[0].shares == 2500
+
+
+def test_german_partial_history_shows_exact_replacement_and_applies_once(tmp_path):
+    from portfolio_app.localization import PresentationPreferences
+    from test_history_ui import launch
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,shares,acquisition_price,acquisition_currency,holdings_confirmed_on\n'
+                    'sample,Invented fund,1500,100,EUR,2024-02-01\n')
+    app = launch(tmp_path)
+    enter_trade(app, 'buy', date(2024, 1, 15), '1000.125', '94')
+    by_label(app.button, 'Save and review').click().run()
+    app.session_state['app_presentation'] = PresentationPreferences('de', 'de-DE')
+    app.run()
+    assert not load_journal(tmp_path)[0].securities[0].active
+    by_label(app.button, 'Verlauf übernehmen · 1.500 → 1.000,125 Stück').click().run()
+    assert not app.exception and not app.error
+    journal = load_journal(tmp_path)[0]
+    assert effective_holdings(read_snapshot(path).holdings, journal.securities).iloc[0].shares == 1000.125
 
 
 def test_german_trade_actions_and_preview(tmp_path):

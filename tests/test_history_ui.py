@@ -114,7 +114,7 @@ def test_history_views_and_incomplete_new_transaction_render(tmp_path):
     assert len(book.records)==2 and book.active_ids==('opening',)
     assert any(h.value == 'Review against portfolio' for h in app.subheader)
     assert not app.exception
-    assert any(e.label=='Apply history' for e in app.button)
+    assert any(e.label=='Apply history · 10 → 11 units' for e in app.button)
 
 
 def test_snapshot_only_history_has_no_empty_chart(tmp_path):
@@ -300,7 +300,7 @@ def test_review_cash_names_and_one_explicit_apply_action(tmp_path):
     cash=app.table[0].value
     assert cash.Account.tolist()==['Invented brokerage']
     assert cash['After applying'].tolist()==['940.00']
-    label(app.button,'Apply history').click().run()
+    label(app.button,'Apply history · 10 → 5 units').click().run()
     assert not app.exception
     saved,_=load_journal(tmp_path)
     assert replay(saved).cash[account,'EUR']==940
@@ -678,7 +678,7 @@ def test_apply_uses_the_comparison_visible_before_the_click(tmp_path):
     assert load_journal(tmp_path) == (draft, revision)
 
     # After seeing the new balance the user can accept the original ten units.
-    label(app.button, 'Apply history').click().run()
+    label(app.button, 'Apply history · 15 → 10 units').click().run()
     assert not app.exception
     accepted = load_journal(tmp_path)[0].securities[0]
     assert accepted.active and D(accepted.source_summary[0]) == 15
@@ -713,12 +713,12 @@ def test_apply_waits_for_the_selected_similar_transactions_to_be_displayed(tmp_p
     old_apply = label(app.button, 'Apply history').proto.id
     edit_selection(app, omitted=(1,))
     next(item for item in app.checkbox if item.label.startswith('Remember entry 2')).check().run()
-    assert not any(b.label == 'Apply history' for b in app.button)
+    assert not any(b.label.startswith('Apply history') for b in app.button)
     label(app.button, 'Review against portfolio').click().run()
     assert balance_values(app, 'after')[0] == '1'
-    assert label(app.button, 'Apply history').proto.id != old_apply
+    assert label(app.button, 'Apply history · 2 → 1 unit').proto.id != old_apply
     assert not load_journal(tmp_path)[0].securities[0].active
-    label(app.button, 'Apply history').click().run()
+    label(app.button, 'Apply history · 2 → 1 unit').click().run()
     saved = load_journal(tmp_path)[0].securities[0]
     assert 'one' in saved.active_ids and 'two' not in saved.active_ids
 
@@ -743,7 +743,7 @@ def test_deferring_opening_correction_keeps_accepted_balance_and_prior_removal(t
     label(app.button, 'Review against portfolio').click().run()
     assert balance_values(app, 'after')[0] == '11'
     assert any('Opening position' in item.value and '10 units' in item.value for item in app.caption)
-    label(app.button, 'Apply history').click().run()
+    label(app.button, 'Apply history · 10 → 11 units').click().run()
     saved, = load_journal(tmp_path)[0].securities
     assert set(saved.active_ids) == {opening.id, purchase.id, void.id}
 
@@ -940,7 +940,7 @@ def test_starting_balance_detour_restores_selection_and_does_not_apply(tmp_path)
     label(app.selectbox, 'Linked cash account').set_value('cash').run()
     label(app.button, 'Edit transactions, starting lots and fees').click().run()
     assert not app.exception
-    assert not any(b.label == 'Apply history' for b in app.button)
+    assert not any(b.label.startswith('Apply history') for b in app.button)
     label(app.button, 'Back to review').click().run()
     assert app.dataframe[0].value.Date.tolist() == ['2024-01-02', '2024-02-02']
     assert app.dataframe[0].value.Include.tolist() == [True, False]
@@ -981,10 +981,10 @@ def test_detour_rechecks_new_records_and_missing_cash_destination(tmp_path):
     assert not app.exception
     assert app.dataframe[0].value.Include.tolist() == [False, True]
     cash = label(app.selectbox, 'Linked cash account')
-    assert cash.value is None and not any(b.label == 'Apply history' for b in app.button)
+    assert cash.value is None and not any(b.label.startswith('Apply history') for b in app.button)
     cash.set_value('').run()
     label(app.button, 'Review against portfolio').click().run()
-    assert not label(app.button, 'Apply history').disabled
+    assert not label(app.button, 'Apply history · 2 → 1 unit').disabled
 
 
 def test_advanced_review_applies_the_selection_carried_from_the_holding(tmp_path):
@@ -1004,7 +1004,7 @@ def test_advanced_review_applies_the_selection_carried_from_the_holding(tmp_path
     assert grid.loc[grid.Use, 'record'].tolist() == [pending.id]
     assert load_journal(tmp_path)[0].securities[0].active_ids == book.active_ids
     label(app.button, 'Review history').click().run()
-    label(app.button, 'Apply history').click().run()
+    label(app.button, 'Apply history · 10 → 1 unit').click().run()
     assert not app.exception
     saved, = load_journal(tmp_path)[0].securities
     active = [event for event in saved.records if event.id in saved.active_ids]

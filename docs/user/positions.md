@@ -406,9 +406,10 @@ save and preserve the uploaded draft for review.
 
 Choose **Edit** on a transaction to see its source, notes and any import
 reference, estimates or valuation details. Change the date, quantity, amount
-or fees, then choose **Save changes**. The original
-record is retained. Saving a correction to an applied buy or sell updates the
-holding and any linked cash immediately. Other corrections take effect after
+or fees. For an applied buy or sell, **Holding after save** compares the current
+and proposed quantity, remaining cost basis and average cost per unit. Check
+any linked cash changes below it. **Save changes** updates those balances
+immediately and retains the original record. Other corrections take effect after
 review and application. The list shows the latest version, with pending edits labelled.
 
 If a buy or sell belongs to another holding or account, open its editor and
@@ -454,8 +455,12 @@ transaction list and **Close position editor** leaves the holding.
 The review compares shares, remaining acquisition cost and average buy-in with
 the current portfolio, and checks linked cash where applicable. **Apply history**
 accepts the displayed holding and linked cash changes, even when the reconstructed
-balance differs from the CSV. If the data changes while the review is open,
-review the updated comparison before applying.
+balance differs from the CSV. When the share count changes, the button shows
+the old and new quantities. For example, **Apply history · 1,500 → 1,000 units**
+would leave you with 1,000 units. If a purchase is missing, choose **Add buy**
+and enter it before applying. For multiple holdings, check each row in the
+comparison. If the data changes while the review is open, review the updated
+comparison before applying.
 No separate acceptance checkbox is needed. Backfilled shares are not added to the
 current holding a second time. Resolve discrepancies by correcting records or
 explicitly accepting the reconstructed balance; **Back to transactions**
