@@ -1,5 +1,5 @@
 """Ordinary trades publish holdings and history together, without reconciliation."""
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from io import StringIO
@@ -8,11 +8,12 @@ from uuid import uuid4
 
 import pandas as pd
 
-from portfolio_app.ledger.account_journal import Journal, load_journal, replay, save_journal
+from portfolio_app.ledger.account_journal import Journal, JournalState, load_journal, replay, save_journal
 from portfolio_app.ledger.history_commands import book_for, proposed_journal, record_reviews
 from portfolio_app.ledger.history_publication import publish_positions_and_history
 from portfolio_app.ledger.security_history import (
-    SecurityBook, SecurityEvent, append_evidence, duplicate_candidates, effective_holdings, opening_costs, selected_events,
+    SecurityBook, SecurityEvent, append_evidence, cash_postings, duplicate_candidates, effective_holdings,
+    opening_costs, replay_securities, selected_events,
 )
 from portfolio_app.performance.cost_basis import opening_cost_row
 from portfolio_app.portfolio.holdings import DataError, parse_holdings
@@ -32,9 +33,23 @@ def overlaps_holding(book: SecurityBook, trade_date: str, opening_date: str) -> 
                for e in selected_events(book))
 
 
-def prepare_trade(journal: Journal, holdings: pd.DataFrame, position_id: str, event: SecurityEvent, *,
-                  opening_date='', new_position=False, accept_duplicate=False, opening_row=None) -> Journal:
-    """Keep pending historical evidence separate from this explicitly saved trade."""
+def current_trade_quantity(journal: Journal, book: SecurityBook) -> Decimal:
+    """Use the accepted ledger when active, otherwise the exact holding summary."""
+    if book.active:
+        return replay_securities(journal.securities).positions[book.position_id].quantity
+    return Decimal(book.source_summary[0])
+
+
+@dataclass(frozen=True)
+class TradePreview:
+    journal: Journal
+    quantity: Decimal
+    accounts: JournalState
+
+
+def preview_trade(journal: Journal, holdings: pd.DataFrame, position_id: str, event: SecurityEvent, *,
+                  opening_date='', new_position=False, accept_duplicate=False, opening_row=None) -> TradePreview:
+    """Validate the direct save and return the actual result, including later splits and cash flows."""
     if event.kind not in ('buy', 'sell') or not event.date or event.quantity <= 0 or event.replaces:
         raise DataError('Supply a dated buy or sell with a positive quantity.')
     row = holdings.loc[holdings.position_id.eq(position_id)]
@@ -89,9 +104,17 @@ def prepare_trade(journal: Journal, holdings: pd.DataFrame, position_id: str, ev
     proposed = proposed_journal(journal, (candidate,))
     from portfolio_app.ledger.history_order import validate_order
     validate_order(journal, proposed.securities)
-    effective_holdings(holdings, proposed.securities)
-    replay(proposed)  # Includes linked cash coverage and overselling validation.
-    return proposed
+    state = replay_securities(proposed.securities)
+    effective_holdings(holdings, proposed.securities, security_state=state)
+    accounts = replay(proposed, _security_postings=cash_postings(proposed, security_cash=state.cash))
+    return TradePreview(proposed, state.positions[position_id].quantity, accounts)
+
+
+def prepare_trade(journal: Journal, holdings: pd.DataFrame, position_id: str, event: SecurityEvent, *,
+                  opening_date='', new_position=False, accept_duplicate=False, opening_row=None) -> Journal:
+    """Keep pending historical evidence separate from this explicitly saved trade."""
+    return preview_trade(journal, holdings, position_id, event, opening_date=opening_date,
+                         new_position=new_position, accept_duplicate=accept_duplicate, opening_row=opening_row).journal
 
 
 def save_trade(directory: Path, event: SecurityEvent, *, expected_holdings_revision, expected_journal_revision,

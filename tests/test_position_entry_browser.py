@@ -382,6 +382,8 @@ def test_purchase_first_save_history_and_followup_sale(ux_page):
     playwright.expect(dialog.get_by_role('table', name='Transactions', exact=True)).to_be_visible()
     playwright.expect(dialog.get_by_role('heading', name='Review against portfolio', exact=True)).not_to_be_visible()
     runs.click(page, dialog.get_by_role('button', name='Add sell'))
+    playwright.expect(dialog.get_by_text('Record existing history', exact=True)).to_be_visible()
+    runs.click(page, dialog.get_by_text('Update holding', exact=True))
     for label, value in [('Quantity sold', '1'), ('Fees', '1'), ('Taxes paid / withheld', '2')]:
         runs.commit_text(page, dialog.get_by_role('textbox', name=label, exact=True), value)
     for width in (620, 390):
@@ -431,7 +433,11 @@ def test_purchase_ticker_selection_preserves_draft_and_single_action_row(ux_page
     assert counts and max(counts) <= 1, f'Duplicate Save purchase actions during selection: {max(counts)}'
     for label, value in [('Quantity bought', '2.5'), ('Unit price', '100'), ('Fees', '3')]:
         playwright.expect(dialog.get_by_role('textbox', name=label, exact=True)).to_have_value(value)
-    playwright.expect(dialog.get_by_role('button', name='Save purchase', exact=True)).to_have_count(1)
+    if request.node.callspec.params['ux_page'].endswith('_existing'):
+        playwright.expect(dialog.get_by_role('button', name='Save and review', exact=True)).to_have_count(1)
+        playwright.expect(dialog.get_by_role('button', name='Save purchase', exact=True)).to_have_count(0)
+    else:
+        playwright.expect(dialog.get_by_role('button', name='Save purchase', exact=True)).to_have_count(1)
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 

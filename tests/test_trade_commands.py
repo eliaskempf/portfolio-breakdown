@@ -161,3 +161,22 @@ def test_new_trade_cannot_be_silently_absorbed_by_cash_snapshot(tmp_path):
     with pytest.raises(DataError, match='linked cash snapshot'):
         save(tmp_path, trade(), position_id='position-0')
     assert load_journal(tmp_path)[1] == revision
+
+
+def test_trade_preview_includes_later_split_and_matches_saved_balance(tmp_path):
+    from portfolio_app.ledger.trade_commands import current_trade_quantity, preview_trade
+    identity = save(tmp_path, trade(quantity='10', stamp='2024-01-02'), fields=dict(name='Invented split'))
+    journal, revision = load_journal(tmp_path)
+    book, = journal.securities
+    split = SecurityEvent('split', 'split', '2024-03-01', quantity=D(2))
+    book = replace(book, records=(*book.records, split), active_ids=(*book.active_ids, split.id))
+    save_journal(tmp_path, replace(journal, securities=(book,)), revision)
+    journal, revision = load_journal(tmp_path)
+    holdings = read_snapshot(tmp_path/'holdings.csv').holdings
+    purchase = trade('extra', stamp='2024-02-01', quantity='3', sequence=2)
+    assert current_trade_quantity(journal, book) == 20
+    preview = preview_trade(journal, holdings, identity, purchase)
+    assert preview.quantity == 26
+    assert load_journal(tmp_path)[1] == revision
+    save(tmp_path, purchase, position_id=identity)
+    assert state(tmp_path)[0].iloc[0].shares == preview.quantity

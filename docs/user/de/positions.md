@@ -64,7 +64,9 @@ Die Kalenderansicht beginnt standardmäßig am Montag. Den Wochenbeginn können 
 
 Wählen Sie unter **Transaktionen** die Aktion **Kauf hinzufügen** oder **Verkauf hinzufügen**. Über **Transaktion** können Sie die Art wechseln. Beim Wechsel zwischen Kauf und Verkauf bleiben Handelstag, Stückzahl, Preis, Währung und Gebühren erhalten. Die Steuer wird nur beim Verkauf berücksichtigt.
 
-Für Geschäfte bis einschließlich zum Bestandsstichtag öffnet **Speichern und abgleichen** den Vergleich mit dem Portfolio. Auch bei einem unbekannten Stichtag können Sie den Abgleich nutzen. Ergänzen Sie weitere Käufe oder Verkäufe direkt im Abgleich. Erst **Verlauf übernehmen** ändert den Bestand. Prüfen Sie vorher Stückzahl und Einstandskosten. Spätere Geschäfte können Sie in der Regel direkt speichern.
+Unter **Zweck der Buchung** ist bei einer bestehenden Position **Verlauf nachtragen** vorausgewählt. **Speichern und abgleichen** öffnet den Vergleich mit dem Portfolio. Ergänzen Sie weitere Käufe oder Verkäufe direkt im Abgleich. Erst **Verlauf übernehmen** ändert den Bestand.
+
+Wählen Sie für ein neues Geschäft **Bestand aktualisieren**. Prüfen Sie unter **Bestand nach dem Speichern** die bisherige und die neue Stückzahl. Beim Speichern wird der Bestand sofort aktualisiert. Der Handelstag muss nach dem Bestandsstichtag liegen. Eine Datumsänderung wechselt den Buchungszweck nicht.
 
 Fehlen die früheren Belege, können Sie unter **Sonstige Transaktion → Einbuchung (Anfangsbestand)** den bekannten Bestand zum Stichtag und die vorhandenen Einstandskosten erfassen. Im Abgleich finden Sie diese Funktion unter **Auswahl bearbeiten → Anfangsbestand einbuchen**. Für einen tatsächlichen Zugang von außen wählen Sie **Einlieferung**.
 

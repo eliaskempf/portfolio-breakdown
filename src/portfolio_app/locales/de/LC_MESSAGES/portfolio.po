@@ -14051,3 +14051,30 @@ msgstr "Erfasster Verlauf"
 
 msgid "Enter the balance date and total quantity."
 msgstr "Geben Sie den Stichtag und die Gesamtstückzahl ein."
+
+msgid "Trade purpose"
+msgstr "Zweck der Buchung"
+
+msgid "Record existing history"
+msgstr "Verlauf nachtragen"
+
+msgid "Update holding"
+msgstr "Bestand aktualisieren"
+
+msgid "**Holding after save** · {quantity:,f} (unchanged)"
+msgstr "**Bestand nach dem Speichern** · {quantity:,f} (unverändert)"
+
+msgid "**Holding after save** · {before:,f} → {after:,f}"
+msgstr "**Bestand nach dem Speichern** · {before:,f} → {after:,f}"
+
+msgid "Enter the date you held this quantity, before the new trade."
+msgstr "Geben Sie den Stichtag dieses Bestands vor dem neuen Geschäft ein."
+
+msgid "Enter the holding date or choose Record existing history."
+msgstr "Geben Sie den Bestandsstichtag ein oder wählen Sie „Verlauf nachtragen“."
+
+msgid "This date is already covered by the holding. Choose Record existing history."
+msgstr "Dieser Tag ist bereits im Bestand berücksichtigt. Wählen Sie „Verlauf nachtragen“."
+
+msgid "This trade needs review. Choose Record existing history."
+msgstr "Dieses Geschäft erfordert einen Abgleich. Wählen Sie „Verlauf nachtragen“."

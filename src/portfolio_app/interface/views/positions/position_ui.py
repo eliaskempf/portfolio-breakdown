@@ -3,6 +3,7 @@
 from portfolio_app.interface.shared.language import control_labels, format_message, option_labels, tr
 from portfolio_app.interface.shared.currency_display import reporting_currency
 
+from decimal import Decimal
 from pathlib import Path
 
 import streamlit as st
@@ -730,6 +731,9 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             if purchase:
                 from portfolio_app.interface.views.positions.trade_entry_ui import trade_inputs
                 trade_event, trade_error = trade_inputs(prefix, trade_journal)
+                if trade_event:
+                    st.markdown(format_message('**Holding after save** · {before:,f} → {after:,f}',
+                                               before=Decimal(0), after=trade_event.quantity))
                 shares, buy_in, currency = 0, None, ''
                 amount_errors = [trade_error] if trade_error else []
                 if trade_error:

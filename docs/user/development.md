@@ -181,10 +181,12 @@ view, never in the normal import or transaction-review workflow.
 Show overwrite confirmation only when a value will actually be replaced.
 
 Everyday purchases use one save to create or update a holding and its applied
-transaction. New positions start at zero before their first purchase. Existing
-summary holdings use a dated starting snapshot, retaining unknown costs and
-prior-history limitations. Trades overlapping that boundary use the secondary
-historical reconstruction workflow. Pending evidence is never implicitly applied
+transaction. New positions start at zero before their first purchase. For an
+existing holding, default to recording history for review. Require an explicit
+choice to update the balance directly and show the resulting quantity before
+saving. The trade date can prevent a direct update but never select it.
+Existing summary holdings use a dated starting snapshot, retaining unknown costs
+and prior-history limitations. Trades overlapping that boundary require review. Pending evidence is never implicitly applied
 by a new trade. Keep revision checks, duplicate acknowledgment, ordering checks,
 linked-cash validation and recoverable position/journal publication on this path.
 The normal buy/sell form must not require a separate history activation step.

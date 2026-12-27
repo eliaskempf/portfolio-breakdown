@@ -474,3 +474,35 @@ def test_sale_keeps_its_side_and_can_be_completed_from_review(transaction_page):
     playwright.expect(dialog.get_by_role('table', name='Transactions', exact=True)).to_be_visible()
     assert load_journal(root)[0].securities[0].active
     assert not page.get_by_test_id('stException').count()
+
+
+def test_existing_holding_trade_purpose_and_share_preview(transaction_page):
+    from portfolio_app.ledger.security_history import effective_holdings
+    from portfolio_app.portfolio.positions import read_snapshot
+    page, root = transaction_page
+    (root/'holdings.csv').write_text(
+        'id,name,ticker,shares,acquisition_price,acquisition_currency,holdings_confirmed_on\n'
+        'invented,Invented holding,SYNTH,1500,100,EUR,2024-01-01\n')
+    save_journal(root, Journal(version=5), load_journal(root)[1])
+    page.reload()
+    runs = page.streamlit_reruns
+    runs.click(page, page.get_by_role('button', name='Open position', exact=True))
+    dialog = page.get_by_role('dialog')
+    runs.click(page, dialog.get_by_role('radio', name='Transactions', exact=True))
+    runs.click(page, dialog.get_by_role('button', name='Add buy'))
+    for label, value in [('Quantity bought', '1000'), ('Unit price', '94')]:
+        runs.commit_text(page, dialog.get_by_role('textbox', name=label, exact=True), value)
+    playwright.expect(dialog.get_by_text('1,500 (unchanged)', exact=False)).to_be_visible()
+    playwright.expect(dialog.get_by_role('button', name='Save purchase')).to_have_count(0)
+    runs.click(page, dialog.get_by_text('Update holding', exact=True))
+    playwright.expect(dialog.get_by_text('1,500 → 2,500', exact=False)).to_be_visible()
+    playwright.expect(dialog.get_by_role('button', name='Save purchase')).to_be_enabled()
+    runs.click(page, dialog.get_by_text('Record existing history', exact=True))
+    playwright.expect(dialog.get_by_text('1,500 (unchanged)', exact=False)).to_be_visible()
+    runs.click(page, dialog.get_by_role('button', name='Save and review', exact=True))
+    playwright.expect(dialog.get_by_role('button', name='Apply history')).to_be_enabled()
+    runs.click(page, dialog.get_by_role('button', name='Back to transactions'))
+    book, = load_journal(root)[0].securities
+    assert not book.active and book.records[0].quantity == 1000
+    assert effective_holdings(read_snapshot(root/'holdings.csv').holdings, (book,)).iloc[0].shares == 1500
+    assert not page.get_by_test_id('stException').count()

@@ -63,8 +63,20 @@ trade to an existing position.
 In a position's **Transactions** view, choose **Add buy** or **Add sell**.
 The **Transaction** dropdown lets you change the type. Switching between Buy
 and Sell keeps the date, quantity, unit price, currency and fees. Taxes apply
-only to sales. Trades after the holding date normally update the position
-immediately. Earlier trades open [review](#transaction-history).
+only to sales.
+
+For an existing position, choose **Trade purpose**. This also applies when you
+select an existing **Purchase destination** in **Add position**.
+
+- **Record existing history** is the default. **Save and review** records the
+  trade and opens [review](#transaction-history). The current holding and
+  linked cash stay unchanged until you apply the comparison.
+- **Update holding** is for a new trade. Check **Holding after save**, then
+  choose **Save purchase** or **Save sale** to update the position immediately.
+  A trade already covered by the holding date requires review.
+
+Changing the date keeps your choice. Each new trade starts in history mode.
+
 **Add sell** includes separate
 **Fees** and **Taxes paid / withheld** fields in the trade currency, each defaulting
 to zero. Net proceeds subtract both once; taxes are recorded separately from fees
@@ -111,12 +123,10 @@ visible together, followed by category and its target side by side. **Account / 
 appears beside the instrument identity. **Manual pricing** groups the quantity unit, price, currency and date.
 Physical assets using manual valuation keep their current price visible.
 
-**Holding as of** dates the current total, not its original purchases. Later
-buys and sells can be recorded directly after that date, without reconstructing
-earlier trades. If the existing total has no date, enter its date to
-record a later trade directly. Leave it blank for **Save and review**.
-Trades on or before that date also go to review. Earlier returns
-remain unavailable unless supported by historical evidence.
+**Holding as of** dates the current total. If the holding has no date, enter
+one before the new trade to use **Update holding**. You can always choose
+**Record existing history** without a holding date. Earlier returns remain
+unavailable unless supported by historical evidence.
 
 Buy-in and targets are optional. A successful save writes to the active private
 workspace. A stale form is rejected; reload it before saving again.
@@ -265,7 +275,8 @@ interior price gaps do not themselves make a position incomplete.
 
 Total quantity and average buy-in remain sufficient for current portfolio analysis.
 To enter trades already included in the holding, choose **Transactions → Add buy**
-or **Add sell** and enter the actual trade date. **Save and review** saves the
+or **Add sell**, keep **Record existing history** selected and enter the actual
+trade date. **Save and review** saves the
 record and opens **Review against portfolio**. The holding stays unchanged.
 Use **Add buy** or **Add sell** in the review to fill in missing trades. Each
 returns to the comparison, including when you enter a sale before its purchases.
