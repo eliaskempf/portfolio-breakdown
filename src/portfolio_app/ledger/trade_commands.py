@@ -21,6 +21,17 @@ from portfolio_app.workspace.storage import revision as file_revision
 from portfolio_app.workspace.workspace_lock import workspace_lock
 
 
+class TradeReviewRequired(DataError):
+    """The trade needs reconciliation before it can affect balances."""
+
+
+def overlaps_holding(book: SecurityBook, trade_date: str, opening_date: str) -> bool:
+    if not book.active:
+        return bool(opening_date and trade_date <= opening_date)
+    return any(e.kind in ('opening', 'checkpoint') and trade_date <= e.date
+               for e in selected_events(book))
+
+
 def prepare_trade(journal: Journal, holdings: pd.DataFrame, position_id: str, event: SecurityEvent, *,
                   opening_date='', new_position=False, accept_duplicate=False, opening_row=None) -> Journal:
     """Keep pending historical evidence separate from this explicitly saved trade."""
@@ -35,6 +46,15 @@ def prepare_trade(journal: Journal, holdings: pd.DataFrame, position_id: str, ev
     book = book_for(journal, row)
     if any(e.id == event.id for b in journal.securities for e in b.records):
         raise DataError('This trade has already been saved. Reopen the position for another trade.')
+    if not book.active and not new_position:
+        confirmed = row.get('holdings_confirmed_on', '')
+        if confirmed and opening_date and confirmed != opening_date:
+            raise DataError('Use the saved holding snapshot date.')
+        opening_date = confirmed or opening_date
+        if not opening_date:
+            raise DataError('Enter when the existing holding was measured, before this trade.')
+    if overlaps_holding(book, event.date, opening_date):
+        raise TradeReviewRequired('This trade overlaps the holding snapshot. Review it against the portfolio.')
     if not book.active:
         if new_position:
             if event.kind != 'buy':
@@ -43,15 +63,6 @@ def prepare_trade(journal: Journal, holdings: pd.DataFrame, position_id: str, ev
                 opening_date = (date.fromisoformat(event.date) - timedelta(days=1)).isoformat()
             except OverflowError:
                 raise DataError('The purchase date needs a preceding day.') from None
-        else:
-            confirmed = row.get('holdings_confirmed_on', '')
-            if confirmed and opening_date and confirmed != opening_date:
-                raise DataError('Use the saved holding snapshot date. Add earlier history for overlapping trades.')
-            opening_date = confirmed or opening_date
-            if not opening_date:
-                raise DataError('Enter when the existing holding was measured, before this trade.')
-        if opening_date >= event.date:
-            raise DataError('This trade overlaps the holding snapshot. Use Add earlier history to reconcile it.')
         source = opening_cost_row(opening_row if opening_row is not None else row)
         quantity = Decimal(str(source['shares']))
         opening = SecurityEvent(uuid4().hex, 'opening', opening_date,
@@ -60,9 +71,6 @@ def prepare_trade(journal: Journal, holdings: pd.DataFrame, position_id: str, ev
             note='Zero units before the first purchase.' if new_position else 'Existing holding before new trades.')
         book = append_evidence(book, (opening,))
         book = replace(book, active_ids=(opening.id,))
-    boundaries = [e.date for e in selected_events(book) if e.kind in ('opening', 'checkpoint')]
-    if boundaries and event.date <= max(boundaries):
-        raise DataError('This trade overlaps the holding snapshot. Use Add earlier history to reconcile it.')
     if book.account_id:
         from portfolio_app.ledger.account_journal import effective_events
         openings = {e.currency: e for e in effective_events(journal)
@@ -73,7 +81,7 @@ def prepare_trade(journal: Journal, holdings: pd.DataFrame, position_id: str, ev
             boundary = openings.get(currency)
             if boundary and (stamp < boundary.date or stamp == boundary.date and
                     not (boundary.amount == 0 and boundary.source == 'confirmed_zero_start')):
-                raise DataError('This trade overlaps the linked cash snapshot. Use Add earlier history to reconcile it.')
+                raise TradeReviewRequired('This trade overlaps the linked cash snapshot. Review it against the portfolio.')
     candidate = append_evidence(book, (event,))
     candidate = replace(candidate, active_ids=(*book.active_ids, event.id))
     if not accept_duplicate and any(event.id in pair for pair in duplicate_candidates(candidate)):

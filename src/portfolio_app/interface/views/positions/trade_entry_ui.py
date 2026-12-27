@@ -1,5 +1,6 @@
 """Compact everyday buy/sell entry shared by new and existing positions."""
 from portfolio_app.interface.shared.language import format_message, tr
+from dataclasses import replace
 from datetime import date
 from uuid import uuid4
 
@@ -9,27 +10,40 @@ from portfolio_app.interface.shared.render_sections import render_sections
 
 from portfolio_app.interface.shared.currency_display import reporting_currency
 from portfolio_app.ledger.account_journal import replay
-from portfolio_app.ledger.security_history import Charge, SecurityEvent, duplicate_candidates
+from portfolio_app.ledger.security_history import Charge, SecurityEvent, append_evidence, duplicate_candidates
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.portfolio.position_entry import decimal_input
 from portfolio_app.portfolio.portfolio_settings import REPORTING_CURRENCIES
 
 
-def trade_inputs(prefix, journal, *, kind='buy'):
+def trade_inputs(prefix, journal, *, kind='buy', draft=None):
+    # Widgets that disappear during a type switch lose their frontend state.
+    # Retain form values separately, including sale-only charges.
+    if draft is None:
+        draft = {}
     left, right = st.columns(2)
-    stamp = left.date_input(tr('Trade date'), value=date.today(), max_value=date.today(), key=prefix+'trade_date')
-    currency = right.selectbox(tr('Trade currency'), REPORTING_CURRENCIES, accept_new_options=True,
-        index=REPORTING_CURRENCIES.index(reporting_currency()), key=prefix+'trade_currency').strip().upper()
+    stamp = left.date_input(tr('Trade date'), value=draft.get('date', date.today()), max_value=date.today(), key=prefix+'trade_date')
+    default_currency = draft.get('currency') or reporting_currency()
+    currencies = list(REPORTING_CURRENCIES)
+    if default_currency not in currencies:
+        currencies.append(default_currency)
+    currency = right.selectbox(tr('Trade currency'), currencies, accept_new_options=True,
+        index=currencies.index(default_currency), key=prefix+'trade_currency').strip().upper()
     amounts = st.columns(4 if kind == 'sell' else 3)
     left, middle, right = amounts[:3]
     quantity_label = 'Quantity bought' if kind == 'buy' else 'Quantity sold'
-    quantity = left.text_input(quantity_label, key=prefix+'trade_quantity')
-    price = middle.text_input(tr('Unit price'), key=prefix+'trade_price')
-    fees = right.text_input(tr('Fees'), value='0', key=prefix+'trade_fees',
+    quantity = left.text_input(tr(quantity_label), value=draft.get('quantity', ''), key=prefix+'trade_quantity')
+    price = middle.text_input(tr('Unit price'), value=draft.get('price', ''), key=prefix+'trade_price')
+    fees = right.text_input(tr('Fees'), value=draft.get('fees', '0'), key=prefix+'trade_fees',
         help=tr('Total fees in the trade currency, entered separately from the unit price.'))
-    taxes = amounts[3].text_input(tr('Taxes paid / withheld'), value='0', key=prefix+'trade_taxes',
+    taxes = amounts[3].text_input(tr('Taxes paid / withheld'), value=draft.get('taxes', '0'), key=prefix+'trade_taxes',
         help=tr('Actual taxes deducted from this sale in the trade currency. Enter 0 if none. Recorded separately from fees.')) if kind == 'sell' else '0'
+    draft.update(date=stamp, quantity=quantity, price=price, fees=fees, currency=currency)
+    if kind == 'sell':
+        draft['taxes'] = taxes
     try:
+        if stamp is None:
+            raise DataError(tr('Enter a trade date.'))
         qty = decimal_input(quantity, quantity_label, positive=True)
         unit_price = decimal_input(price, 'Unit price')
         charge = decimal_input(fees, 'Fees')
@@ -48,9 +62,10 @@ def trade_inputs(prefix, journal, *, kind='buy'):
         return None, str(exc)
 
 
-def render_trade(directory, snapshot, journal, revision, position_id, prefix, *, kind='buy', on_saved=None):
-    from portfolio_app.ledger.history_commands import book_for
-    from portfolio_app.ledger.trade_commands import prepare_trade, save_trade
+def render_trade(directory, snapshot, journal, revision, position_id, prefix, *, kind='buy', on_saved=None, on_review=None, reviewing=False):
+    from portfolio_app.ledger.history_commands import book_for, save_history
+    from portfolio_app.ledger.trade_commands import TradeReviewRequired, overlaps_holding, prepare_trade, save_trade
+    from portfolio_app.ledger.history_order import OrderReviewRequired
     row = snapshot.holdings.loc[snapshot.holdings.position_id.eq(position_id)].iloc[0]
     book = book_for(journal, row)
     expected = st.session_state.setdefault(prefix+'trade_revisions', (snapshot.revision, revision))
@@ -59,26 +74,29 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
         return
     sections = render_sections(prefix, 'fields', 'preview', 'actions')
     with sections['fields']:
-        event, error = trade_inputs(prefix, journal, kind=kind)
+        draft = st.session_state.setdefault(prefix+'draft', {})
+        event, error = trade_inputs(prefix, journal, kind=kind, draft=draft)
         opening_date = ''
-        if not book.active:
+        if not reviewing and not book.active:
             confirmed = row.get('holdings_confirmed_on', '')
             if confirmed:
                 opening_date = confirmed
                 st.caption(format_message('Existing holding: {shares:g} units as of {confirmed}', shares=row.shares, confirmed=confirmed))
             else:
-                stamp = st.date_input(tr('Holding as of'), value=None, max_value=date.today(), key=prefix+'opening_date',
-                    help=tr('Date of the existing total, before this trade. The trade adds to or subtracts from that total. Earlier history stays unknown.'))
+                stamp = st.date_input(tr('Holding as of'), value=draft.get('opening'), max_value=date.today(), key=prefix+'opening_date',
+                    help=tr('Enter a date before the trade to update this holding directly. Leave blank to review the trade against the portfolio.'))
+                draft['opening'] = stamp
                 opening_date = stamp.isoformat() if stamp else ''
     with sections['preview']:
+        trade_date = draft['date']
+        review = (reviewing or (not book.active and not opening_date)
+                  or (trade_date is not None and overlaps_holding(book, trade_date.isoformat(), opening_date)))
         accept_duplicate = False
-        if event:
-            from dataclasses import replace
-            from portfolio_app.ledger.security_history import append_evidence
+        if event and not review:
             candidate = append_evidence(book, (event,))
             candidate = replace(candidate, active_ids=(*book.active_ids, event.id))
             if any(event.id in pair for pair in duplicate_candidates(candidate)):
-                accept_duplicate = st.checkbox(tr('This is a separate trade'), key=prefix+'duplicate')
+                accept_duplicate = st.checkbox(tr('This is a separate trade'), key=prefix+kind+'_duplicate')
             try:
                 proposed = prepare_trade(journal, snapshot.holdings, position_id, event,
                     opening_date=opening_date, accept_duplicate=accept_duplicate)
@@ -89,25 +107,40 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
                             value = after.cash.get(key)
                             st.caption(format_message('Linked cash ({key}): {description}',
                                 key=key[1], description='Unknown' if key in after.unknown_cash else f'{value:,.2f}'))
+            except (TradeReviewRequired, OrderReviewRequired):
+                review = True
             except (DataError, ValueError) as exc:
                 error = str(exc)
-        if error:
+        if review:
+            st.caption(tr('Holdings change only after you apply the reviewed history.'))
+        if error and (draft['quantity'] or draft['price']):
             st.caption(error)
     with sections['actions']:
-        if st.button(tr('Save purchase') if kind == 'buy' else tr('Save sale'), type='primary', key=prefix+'save_trade'):
-            if error:
-                st.error(error)
+        label = tr('Save and review') if review else tr('Save purchase') if kind == 'buy' else tr('Save sale')
+        if not st.button(label, type='primary', key=prefix+kind+('_save_review' if review else '_save_trade')):
+            return
+        if error:
+            st.error(error)
+            return
+        revisions = dict(expected_holdings_revision=expected[0], expected_journal_revision=expected[1])
+        try:
+            if review:
+                save_history(directory, append_evidence(book, (event,)), **revisions)
             else:
-                try:
-                    save_trade(directory, event, position_id=position_id,
-                        expected_holdings_revision=expected[0], expected_journal_revision=expected[1],
-                        opening_date=opening_date, accept_duplicate=accept_duplicate)
-                except (DataError, OSError, ValueError) as exc:
-                    st.error(str(exc))
-                else:
-                    for key in list(st.session_state):
-                        if key.startswith(prefix):
-                            del st.session_state[key]
-                    if on_saved:
-                        on_saved()
-                    st.rerun()
+                save_trade(directory, event, position_id=position_id, opening_date=opening_date,
+                           accept_duplicate=accept_duplicate, **revisions)
+        except (DataError, OSError, ValueError) as exc:
+            st.error(str(exc))
+            return
+        for key in list(st.session_state):
+            if key.startswith(prefix):
+                del st.session_state[key]
+        if review:
+            from portfolio_app.interface.shared.dialog_runtime import rerun_after_dialog_edit
+            if on_review:
+                on_review()
+            rerun_after_dialog_edit()
+        else:
+            if on_saved:
+                on_saved()
+            st.rerun()

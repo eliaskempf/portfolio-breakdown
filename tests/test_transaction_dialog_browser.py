@@ -1,5 +1,4 @@
 """Transaction workflows keep their dialog mounted using invented holdings only."""
-from browser_support import reveal_earlier_history
 from browser_support import open_app
 from browser_runtime import browser_session, start_server
 import os
@@ -175,7 +174,6 @@ def test_apply_history_with_a_pending_timer_keeps_the_dialog_mounted(transaction
     page, root = transaction_page
     dialog = page.get_by_role('dialog')
     dialog.get_by_role('radio', name='Transactions', exact=True).click()
-    reveal_earlier_history(page)
     dialog.get_by_role('button', name='Review against portfolio', exact=True).click()
     apply = dialog.get_by_role('button', name='Apply history', exact=True)
     playwright.expect(apply).to_be_visible()
@@ -199,7 +197,6 @@ def test_edit_and_reconfirm_replaces_review_with_transaction_list(transaction_pa
     table = dialog.get_by_role('table', name='Transactions', exact=True)
 
     def open_review():
-        reveal_earlier_history(page)
         review.click()
         playwright.expect(apply).to_be_visible()
         settle(page)
@@ -282,19 +279,18 @@ def test_save_and_review_keep_dialog_visible(transaction_page, action):
     dialog.get_by_role('radio', name='Transactions', exact=True).click(); settle(page)
     original, revision = load_journal(root)
     if action == 'save':
-        reveal_earlier_history(page)
-        dialog.get_by_role('button', name='Enter earlier transactions', exact=False).click(); settle(page)
+        dialog.get_by_role('button', name='Other transaction', exact=False).click(); settle(page)
         for name, value in [('Quantity', '1'), ('Unit price', '12'), ('Fees', '0')]:
             dialog.get_by_role('textbox', name=name, exact=True).fill(value)
             dialog.get_by_role('textbox', name=name, exact=True).press('Tab'); settle(page)
-        button = dialog.get_by_role('button', name='Save transaction', exact=True)
+        button = dialog.get_by_role('button', name='Save and review', exact=True)
     else:
         button = dialog.get_by_role('button', name='Review against portfolio', exact=True)
     runs = page.locator('#page-runs').inner_text()
     values = dialog.get_by_test_id('stMetricValue').all_text_contents()
     watch_dialog(page)
     page.streamlit_reruns.click(page, button)
-    next_action = 'Review against portfolio' if action == 'save' else 'Apply history'
+    next_action = 'Apply history'
     playwright.expect(dialog.get_by_role('button', name=next_action, exact=True)).to_be_visible()
     assert page.evaluate('window.missingDialogFrames') == 0
     assert dialog.evaluate('e=>e===window.originalDialog')
@@ -328,15 +324,12 @@ def test_first_history_preserves_tabs_selection_and_valuation(ux_page):
     dialog.get_by_role('radio', name='Transactions', exact=True).click(); settle(page)
     values = dialog.get_by_test_id('stMetricValue').all_text_contents()
     watch_dialog(page)
-    reveal_earlier_history(page)
-    dialog.get_by_role('button', name='Enter earlier transactions', exact=False).click(); settle(page)
+    dialog.get_by_role('button', name='Other transaction', exact=False).click(); settle(page)
     for name, value in [('Quantity', '2'), ('Unit price', '80'), ('Fees', '0')]:
         field = dialog.get_by_role('textbox', name=name, exact=True)
         field.fill(value); field.press('Tab'); settle(page)
-    dialog.get_by_role('button', name='Save transaction', exact=True).click(); settle(page)
+    dialog.get_by_role('button', name='Save and review', exact=True).click(); settle(page)
     assert dialog.get_by_test_id('stMetricValue').all_text_contents() == values
-    reveal_earlier_history(page)
-    dialog.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
     assert page.evaluate('window.missingDialogFrames') == 0
     assert dialog.evaluate('e=>e===window.originalDialog')
     dialog.get_by_role('button', name='Apply history', exact=True).click(); settle(page)
@@ -416,7 +409,6 @@ def test_review_repairs_and_apply_share_dialog_refresh_boundary(transaction_page
     dialog = page.get_by_role('dialog')
     dialog.get_by_role('radio', name='Transactions', exact=True).click(); settle(page)
     watch_dialog(page)
-    reveal_earlier_history(page)
     dialog.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
     if original.securities[0].records[0].currency == 'USD':
         field, value, action = '2024-01-02 · EUR per 1 USD', '0.9', 'Save exchange rate'
@@ -428,7 +420,6 @@ def test_review_repairs_and_apply_share_dialog_refresh_boundary(transaction_page
     dialog.get_by_role('button', name='Apply history', exact=True).click(); settle(page)
     assert load_journal(root)[0].securities[0].active
     assert load_journal(root)[0].securities[0].records[0] == original.securities[0].records[0]
-    reveal_earlier_history(page)
     dialog.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
     assert not dialog.get_by_role('button', name='Confirm complete history', exact=True).count()
     from portfolio_app.performance.history_observations import HistoryScope
@@ -446,3 +437,40 @@ def test_review_repairs_and_apply_share_dialog_refresh_boundary(transaction_page
     dialog.get_by_role('button', name='Close', exact=True).first.click(); settle(page)
     playwright.expect(dialog).to_have_count(0)
     playwright.expect(page.locator('#page-runs')).to_have_text('2')
+
+
+def test_sale_keeps_its_side_and_can_be_completed_from_review(transaction_page):
+    page, root = transaction_page
+    page.set_viewport_size({'width': 760, 'height': 850})
+    dialog = page.get_by_role('dialog')
+    runs = page.streamlit_reruns
+    runs.click(page, dialog.get_by_role('radio', name='Transactions', exact=True))
+    runs.click(page, dialog.get_by_role('button', name='Other transaction'))
+    runs.click(page, dialog.get_by_role('button', name='Back to transactions'))
+    runs.click(page, dialog.get_by_role('button', name='Add sell'))
+    for field, value in [('Quantity sold', '1'), ('Unit price', '14'), ('Fees', '1'), ('Taxes paid / withheld', '2')]:
+        runs.commit_text(page, dialog.get_by_role('textbox', name=field, exact=True), value)
+        playwright.expect(dialog.get_by_role('textbox', name='Quantity sold')).to_have_value('1')
+        playwright.expect(dialog.get_by_role('textbox', name='Quantity bought')).to_have_count(0)
+    picker = dialog.get_by_role('combobox', name='Transaction', exact=True)
+    for choice in ('Buy', 'Share split', 'Sell'):
+        picker.click()
+        runs.click(page, page.get_by_role('option', name=choice, exact=True))
+        if choice == 'Buy':
+            playwright.expect(dialog.get_by_role('textbox', name='Quantity bought')).to_have_value('1')
+            playwright.expect(dialog.get_by_role('textbox', name='Taxes paid / withheld')).to_have_count(0)
+    playwright.expect(dialog.get_by_role('textbox', name='Taxes paid / withheld')).to_have_value('2')
+    playwright.expect(dialog.get_by_role('textbox', name='Unit price')).to_have_value('14')
+    runs.click(page, dialog.get_by_role('button', name='Save and review', exact=True))
+    playwright.expect(dialog.get_by_text('Units differ', exact=True)).to_be_visible()
+    runs.click(page, dialog.get_by_role('button', name='Add buy'))
+    for field, value in [('Quantity bought', '1'), ('Unit price', '10')]:
+        runs.commit_text(page, dialog.get_by_role('textbox', name=field, exact=True), value)
+    runs.click(page, dialog.get_by_role('button', name='Save and review', exact=True))
+    playwright.expect(dialog.get_by_text('Units and cost match', exact=True)).to_be_visible()
+    book, = load_journal(root)[0].securities
+    assert not book.active and [e.kind for e in book.records] == ['buy', 'sell', 'buy']
+    runs.click(page, dialog.get_by_role('button', name='Apply history', exact=True))
+    playwright.expect(dialog.get_by_role('table', name='Transactions', exact=True)).to_be_visible()
+    assert load_journal(root)[0].securities[0].active
+    assert not page.get_by_test_id('stException').count()

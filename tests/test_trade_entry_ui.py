@@ -66,7 +66,7 @@ def test_snapshot_then_new_trade_is_one_save_without_history_review(tmp_path):
     assert holdings.iloc[0].acquisition_price == 1101/12
 
 
-def test_existing_transactions_have_direct_buy_sell_and_secondary_backfill(tmp_path):
+def test_existing_transactions_have_direct_buy_sell_and_review(tmp_path):
     from test_history_ui import fixture, launch
     fixture(tmp_path)
     app = launch(tmp_path)
@@ -84,8 +84,8 @@ def test_existing_transactions_have_direct_buy_sell_and_secondary_backfill(tmp_p
     assert not app.exception and not app.error
     journal = load_journal(tmp_path)[0]
     assert effective_holdings(read_snapshot(tmp_path/'holdings.csv').holdings, journal.securities).iloc[0].shares == 11
-    by_label(app.button, 'Enter earlier transactions').click().run()
-    assert any(b.label == 'Save transaction' for b in app.button)
+    assert by_label(app.button, 'Review against portfolio')
+    assert all(b.label not in {'Enter earlier transactions', 'Add starting balance'} for b in app.button)
 
 
 @pytest.mark.parametrize('action,quantity_label,save', [
@@ -266,3 +266,117 @@ def test_update_physical_appraisal_after_purchase(tmp_path):
     assert load_journal(tmp_path)[1] == revision
     saved = effective_holdings(read_snapshot(tmp_path / 'holdings.csv').holdings, journal.securities).iloc[0]
     assert (saved.quantity_unit, saved.shares, saved.acquisition_price, saved.manual_price) == ('units', 1, 100, 120)
+
+
+def enter_trade(app, kind, day, quantity, price):
+    by_label(app.button, 'Add '+kind).click().run()
+    by_label(app.date_input, 'Trade date').set_value(day).run()
+    by_label(app.text_input, 'Quantity bought' if kind == 'buy' else 'Quantity sold').set_value(quantity).run()
+    by_label(app.text_input, 'Unit price').set_value(price).run()
+
+
+def test_backfill_reopens_review_and_applies_once(tmp_path):
+    from test_history_ui import launch, balance_values
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,shares,acquisition_price,acquisition_currency,holdings_confirmed_on\n'
+                    'sample,Invented fund,30,10,EUR,2025-02-01\n')
+    app = launch(tmp_path)
+    enter_trade(app, 'buy', date(2024, 1, 2), '20', '9')
+    assert not app.error and not load_journal(tmp_path)[0].securities
+    by_label(app.button, 'Save and review').click().run()
+    assert not app.exception and not app.error
+    assert balance_values(app, 'before') == ['30', '€300.00', '€10.00']
+    assert balance_values(app, 'after')[0] == '20'
+    by_label(app.button, 'Add sell').click().run()
+    by_label(app.button, 'Back to review').click().run()
+    assert balance_values(app, 'after')[0] == '20'
+    enter_trade(app, 'buy', date(2025, 2, 1), '10', '12')
+    by_label(app.button, 'Save and review').click().run()
+    assert balance_values(app, 'before') == balance_values(app, 'after')
+    book, = load_journal(tmp_path)[0].securities
+    assert not book.active and len(book.records) == 2
+    by_label(app.button, 'Apply history').click().run()
+    assert not app.error and not app.exception
+    book, = load_journal(tmp_path)[0].securities
+    row = effective_holdings(read_snapshot(path).holdings, (book,)).iloc[0]
+    assert (row.shares, row.acquisition_price) == (30, 10)
+    assert len(book.active_ids) == 3
+
+
+def test_sell_side_survives_other_widget_cleanup_and_review(tmp_path):
+    from portfolio_app.interface.views.history.history_ui import _key
+    from test_history_ui import launch, balance_values
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,shares,acquisition_price,acquisition_currency,holdings_confirmed_on\n'
+                    'sample,Invented fund,8,10,EUR,2025-02-01\n')
+    app = launch(tmp_path)
+    by_label(app.button, 'Other transaction').click().run()
+    other_key = by_label(app.selectbox, 'Transaction').key
+    by_label(app.button, 'Back to transactions').click().run()
+    by_label(app.button, 'Add sell').click().run()
+    assert other_key == _key(tmp_path, 'position-0') + 'new_kind'
+    # Removing a detached dropdown's state must not change the open trade.
+    if other_key in app.session_state:
+        del app.session_state[other_key]
+    by_label(app.date_input, 'Trade date').set_value(date(2025, 2, 1)).run()
+    for field, value in [('Quantity sold', '2'), ('Unit price', '14'), ('Fees', '1'), ('Taxes paid / withheld', '2')]:
+        by_label(app.text_input, field).set_value(value).run()
+        assert not any(t.label == 'Quantity bought' for t in app.text_input)
+    by_label(app.button, 'Save and review').click().run()
+    book, = load_journal(tmp_path)[0].securities
+    sale, = book.records
+    assert not book.active and sale.kind == 'sell'
+    assert [(charge.kind, charge.amount) for charge in sale.charges] == [('fee', 1), ('tax', 2)]
+    assert not any(b.label == 'Apply history' for b in app.button)
+    enter_trade(app, 'buy', date(2024, 1, 2), '10', '10')
+    by_label(app.button, 'Save and review').click().run()
+    assert balance_values(app, 'after') == ['8', '€80.00', '€10.00']
+    assert not app.exception
+
+
+def test_backfill_after_new_trade_does_not_double_count_generated_opening(tmp_path):
+    from test_history_ui import launch, balance_values
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,shares,acquisition_price,acquisition_currency,holdings_confirmed_on\n'
+                    'sample,Invented fund,10,10,EUR,2024-02-01\n')
+    app = launch(tmp_path)
+    enter_trade(app, 'buy', date(2024, 2, 2), '1', '10')
+    by_label(app.button, 'Save purchase').click().run()
+    enter_trade(app, 'buy', date(2024, 2, 1), '10', '10')
+    by_label(app.button, 'Save and review').click().run()
+    assert balance_values(app, 'before') == balance_values(app, 'after') == ['11', '€110.00', '€10.00']
+    by_label(app.button, 'Apply history').click().run()
+    assert not app.exception and not app.error
+    book, = load_journal(tmp_path)[0].securities
+    from portfolio_app.ledger.security_history import current_records
+    assert {e.kind for e in current_records(book)} == {'buy'}
+    assert all(e.id not in book.active_ids for e in book.records if e.source == 'holding_snapshot')
+    by_label(app.button, 'Review against portfolio').click().run()
+    assert balance_values(app, 'after')[0] == '11'
+
+
+def test_explicit_trade_type_switch_keeps_inputs_and_only_taxes_sales(tmp_path):
+    from test_history_ui import launch, fixture
+    from portfolio_app.ledger.security_history import selected_events
+    fixture(tmp_path)
+    app = launch(tmp_path)
+    enter_trade(app, 'buy', date(2024, 4, 3), '2', '16')
+    by_label(app.text_input, 'Fees').set_value('1').run()
+    by_label(app.selectbox, 'Transaction').select('sell').run()
+    by_label(app.text_input, 'Taxes paid / withheld').set_value('3').run()
+    assert any('28.00 EUR' in c.value for c in app.caption)
+    by_label(app.selectbox, 'Transaction').select('buy').run()
+    assert not any(t.label == 'Taxes paid / withheld' for t in app.text_input)
+    assert any('33.00 EUR' in c.value for c in app.caption)
+    by_label(app.selectbox, 'Transaction').select('split').run()
+    assert by_label(app.text_input, 'New units per old unit').value == ''
+    by_label(app.selectbox, 'Transaction').select('sell').run()
+    assert by_label(app.date_input, 'Trade date').value == date(2024, 4, 3)
+    assert by_label(app.text_input, 'Taxes paid / withheld').value == '3'
+    assert by_label(app.text_input, 'Quantity sold').value == '2'
+    by_label(app.selectbox, 'Transaction').select('buy').run()
+    by_label(app.button, 'Save purchase').click().run()
+    assert not app.exception and not app.error
+    trade = selected_events(load_journal(tmp_path)[0].securities[0])[-1]
+    assert trade.kind == 'buy' and trade.gross == 32
+    assert [(c.kind, c.amount) for c in trade.charges] == [('fee', 1)]

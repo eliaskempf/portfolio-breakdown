@@ -15,12 +15,12 @@ KINDS = {'swap', 'reward', 'asset_fee', 'transfer', 'transfer_in', 'transfer_out
          'inventory_in', 'inventory_out', 'checkpoint'}
 
 
-def transaction_actions(label, key, return_key, revision, holdings_revision, *, help=None, save_key='save'):
+def transaction_actions(label, key, return_key, revision, holdings_revision, *, help=None, save_key='save', reviewing=False):
     from portfolio_app.interface.views.history.history_ui import _capture_submit_revision, _history_action
     with st.container(horizontal=True):
         save = st.button(label, type='primary', key=key+save_key, help=help,
                          on_click=_capture_submit_revision, args=(key, revision, holdings_revision))
-        st.button(tr('Cancel'), key=key+'cancel', on_click=_history_action, args=(return_key, 'list'))
+        st.button(tr('Cancel'), key=key+'cancel', on_click=_history_action, args=(return_key, 'review' if reviewing else 'list'))
     return save
 
 
@@ -144,15 +144,15 @@ def parse_asset_fees(inputs):
     return tuple(charges)
 
 
-def render_noncash_form(directory, journal, revision, snapshot, book, event, key, *, editing, return_key):
+def render_noncash_form(directory, journal, revision, snapshot, book, event, key, *, editing, return_key, reviewing=False):
     from dataclasses import replace
     from uuid import uuid4
     from portfolio_app.ledger.history_commands import correct_transaction, save_history
     from portfolio_app.ledger.security_history import append_evidence
     from portfolio_app.interface.views.history.history_ui import _history_action
     form = st.container()
-    save = transaction_actions('Save changes' if editing else 'Save transaction', key, return_key,
-                               revision, snapshot.revision)
+    label = tr('Save and review') if reviewing else tr('Save changes') if editing else tr('Save transaction')
+    save = transaction_actions(label, key, return_key, revision, snapshot.revision, reviewing=reviewing)
     try:
         with form:
             fields = noncash_fields(event, snapshot, book, key)
@@ -161,7 +161,7 @@ def render_noncash_form(directory, journal, revision, snapshot, book, event, key
         if save:
             expected = st.session_state.pop(key+'submitted_revision')
             save_history(directory, candidate, expected_journal_revision=expected[0], expected_holdings_revision=expected[1])
-            _history_action(return_key, 'list')
+            _history_action(return_key, 'review' if reviewing else 'list')
             rerun_after_dialog_edit()
     except (DataError, ValueError) as exc:
         (form.error if save else form.caption)(str(exc))

@@ -208,7 +208,7 @@ def test_policy_ownership_is_unambiguous_for_declared_names_and_representative_p
 def test_reopening_transaction_history_retains_form_inputs_without_replaying_commands():
     prefix = 'personal_history_invented_'
     inputs = {prefix + 'quantity': '4', prefix + 'estimated': True}
-    commands = {prefix + action: False for action in ('buy', 'sell', 'import_pdf', 'add', 'starting', 'review_list')}
+    commands = {prefix + action: False for action in ('buy', 'sell', 'import_pdf', 'add', 'review_buy', 'review_sell', 'review_list', 'choose', 'preview_selection')}
     saved = dict(main_tabs='Positions', position_edit_dialog=False, **inputs, **commands)
     unmounted = set(retained_inputs(saved))
     assert unmounted == set(inputs)

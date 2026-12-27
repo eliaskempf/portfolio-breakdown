@@ -153,7 +153,7 @@ def render_pdf_import(directory, row, book, journal, revision, snapshot, key, *,
         if problems[focus]:
             for problem in problems[focus]:
                 st.error(problem)
-            st.caption(tr('Use Add earlier history → Enter earlier transactions for unsupported statements. No transaction will be saved from this file.'))
+            st.caption(tr('Enter this trade with Add buy or Add sell. No transaction will be saved from this file.'))
         else:
             _review_statement(files[focus], draft, focus, review_key, complete(focus), decisions,
                               similar=focus in similar, distinct=draft.fingerprint in distinct)
@@ -161,7 +161,7 @@ def render_pdf_import(directory, row, book, journal, revision, snapshot, key, *,
         st.caption(tr('All selected statements are ready.'))
     _statement_details(files, drafts, review_key)
     if not any(not p for p in problems.values()):
-        st.info(tr('No importable transactions. Use Add earlier history → Enter earlier transactions for unsupported statements or missing fields.'))
+        st.info(tr('No importable transactions. Enter missing trades with Add buy or Add sell.'))
         return
     identity_confirmed = False
     if any(identity_review_required(drafts[i], row) for i in included):

@@ -380,7 +380,7 @@ def test_purchase_first_save_history_and_followup_sale(ux_page):
     runs.click(page, page.get_by_role('table', name='Positions', exact=True).locator(f'tr[data-position-id="{identity}"]'))
     runs.click(page, dialog.get_by_text('Transactions', exact=True))
     playwright.expect(dialog.get_by_role('table', name='Transactions', exact=True)).to_be_visible()
-    playwright.expect(dialog.get_by_role('button', name='Review against portfolio', exact=True)).not_to_be_visible()
+    playwright.expect(dialog.get_by_role('heading', name='Review against portfolio', exact=True)).not_to_be_visible()
     runs.click(page, dialog.get_by_role('button', name='Add sell'))
     for label, value in [('Quantity sold', '1'), ('Fees', '1'), ('Taxes paid / withheld', '2')]:
         runs.commit_text(page, dialog.get_by_role('textbox', name=label, exact=True), value)
@@ -433,3 +433,22 @@ def test_purchase_ticker_selection_preserves_draft_and_single_action_row(ux_page
         playwright.expect(dialog.get_by_role('textbox', name=label, exact=True)).to_have_value(value)
     playwright.expect(dialog.get_by_role('button', name='Save purchase', exact=True)).to_have_count(1)
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_existing_destination_backfill_opens_the_same_review(ux_page):
+    from portfolio_app.ledger.account_journal import load_journal
+    page, root = ux_page
+    select_tab(page, 'Positions')
+    runs = page.streamlit_reruns
+    runs.click(page, page.get_by_role('button', name='Add position', exact=True))
+    dialog = page.get_by_role('dialog')
+    dialog.get_by_role('combobox', name='Existing instrument', exact=True).click()
+    runs.click(page, page.get_by_role('option', name='Invented Satellite (SYNTH-C)', exact=True))
+    for label, value in [('Quantity bought', '1'), ('Unit price', '80')]:
+        runs.commit_text(page, dialog.get_by_role('textbox', name=label, exact=True), value)
+    runs.click(page, dialog.get_by_role('button', name='Save and review', exact=True))
+    playwright.expect(dialog.get_by_role('heading', name='Review against portfolio')).to_be_visible()
+    playwright.expect(dialog.get_by_role('button', name='Apply history')).to_be_enabled()
+    book, = load_journal(root)[0].securities
+    assert not book.active and book.position_id == 'stock-c'
+    assert not page.get_by_test_id('stException').count()

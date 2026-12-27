@@ -312,8 +312,12 @@ def latest_records(book, *, ignore=()):
 
 def current_records(book):
     """Latest retained versions, excluding removed entries and internal boundaries."""
+    active = set(book.active_ids)
+    # Once replaced by reviewed trades, the automatic holding snapshot is audit
+    # evidence only. Keep explicit corrections visible until separately resolved.
     return tuple(event for event in latest_records(book)[1].values()
-                 if event.kind != 'void' and event.source != 'confirmed_zero_start')
+                 if event.kind != 'void' and event.source != 'confirmed_zero_start'
+                 and not (event.source == 'holding_snapshot' and not event.replaces and event.id not in active))
 
 
 def selected_events(book):

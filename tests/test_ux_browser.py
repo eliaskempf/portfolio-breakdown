@@ -1,5 +1,5 @@
 """Full app regressions with invented positions and offline prices only."""
-from browser_support import choose_appearance, open_app_menu, reveal_earlier_history
+from browser_support import choose_appearance, open_app_menu
 from browser_runtime import browser_session, start_server
 import json
 import os
@@ -895,8 +895,7 @@ def test_transaction_review_defaults_to_first_purchase_and_applies_once(ux_page)
     runs.click(page, page.get_by_role('table', name='Positions', exact=True).locator('tr[data-position-id="fund-a"]'))
     dialog = page.get_by_role('dialog')
     runs.click(page, dialog.get_by_text('Transactions', exact=True))
-    reveal_earlier_history(page)
-    runs.click(page, dialog.get_by_role('button', name='Enter earlier transactions'))
+    runs.click(page, dialog.get_by_role('button', name='Other transaction'))
     # Each blur starts a rerender; finish it before editing the next field.
     inputs = [('Quantity', '2'), ('Unit price', '80'), ('Fees', '0')]
     for label, value in inputs:
@@ -905,13 +904,11 @@ def test_transaction_review_defaults_to_first_purchase_and_applies_once(ux_page)
     for label, value in inputs:
         playwright.expect(dialog.get_by_role('textbox', name=label, exact=True)).to_have_value(value)
     assert not dialog.get_by_text('Charges complete (blank means no charge)', exact=True).count()
-    runs.click(page, dialog.get_by_role('button', name='Save transaction', exact=True))
+    runs.click(page, dialog.get_by_role('button', name='Save and review', exact=True))
     settle(page)
     buy = next(event for event in load_journal(directory)[0].securities[0].records if event.kind == 'buy')
     assert buy.quantity == 2 and buy.price == 80
     assert buy.charges_known and buy.charges[0].amount == 0
-    reveal_earlier_history(page)
-    runs.click(page, dialog.get_by_role('button', name='Review against portfolio', exact=True))
     apply = dialog.get_by_role('button', name='Apply history', exact=True)
     playwright.expect(apply).to_be_enabled()
     playwright.expect(dialog.get_by_text('Units and cost match', exact=True)).to_be_visible()
@@ -933,7 +930,6 @@ def test_transaction_review_defaults_to_first_purchase_and_applies_once(ux_page)
     assert len(journal.securities[0].records) == 3  # Original buy, internal boundary and retained correction.
     current = effective_holdings(read_snapshot(directory/'holdings.csv').holdings, journal.securities).set_index('position_id').loc['fund-a']
     assert current.acquisition_price == 81.125
-    reveal_earlier_history(page)
     dialog.get_by_role('button', name='Review against portfolio', exact=True).click()
     dialog.get_by_role('button', name='Edit selection').click()
     playwright.expect(dialog.get_by_test_id('stDataFrame')).to_be_visible()

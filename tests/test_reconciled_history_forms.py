@@ -7,7 +7,7 @@ from streamlit.testing.v1 import AppTest
 
 from portfolio_app.ledger.account_journal import load_journal, save_journal
 from portfolio_app.ledger.security_history import SecurityEvent, replay_securities
-from test_history_ui import label, launch
+from test_history_ui import label, launch, open_initial_position
 from test_legacy_purchase_recovery import content, opening, purchase, v1_batch
 
 
@@ -34,10 +34,10 @@ _fix_history(path, journal, revision, snapshot, book_for(journal, row), row, 'gr
         label(app.button, 'Save evidence').click().run()
     else:
         app = launch(tmp_path)
-        label(app.button, 'Add starting balance').click().run()
+        open_initial_position(app)
         assert label(app.text_input, 'Units held').value == q
         assert D(label(app.text_input, 'Total acquisition cost').value) == 20
-        label(app.button, 'Save starting balance').click().run()
+        label(app.button, 'Save and review').click().run()
     assert not app.exception and path.read_bytes() == before
     journal, revision = load_journal(tmp_path)
     book, = journal.securities
@@ -101,17 +101,17 @@ def test_opening_form_keeps_cost_denominations_and_dated_evidence(tmp_path, curr
         writer.writerow(holding)
     before = path.read_bytes()
     app = launch(tmp_path)
-    label(app.button, 'Add starting balance').click().run()
+    open_initial_position(app)
     assert label(app.text_input, 'Currency').value == ('' if confirm else expected_currency)
     assert label(app.text_input, 'Total acquisition cost').value == total
     if len(currencies) > 1:
         label(app.text_input, 'Currency').set_value('USD').run()
-        assert not any(button.label == 'Save starting balance' for button in app.button)
+        assert not any(button.label == 'Save and review' for button in app.button)
         assert any('Enter a total cost' in notice.value for notice in app.caption)
         label(app.text_input, 'Currency').set_value('').run()
     if confirm:
         label(app.text_input, 'Currency').set_value(confirm).run()
-    label(app.button, 'Save starting balance').click().run()
+    label(app.button, 'Save and review').click().run()
     assert not app.exception and path.read_bytes() == before
     event, = load_journal(tmp_path)[0].securities[0].records
     assert event.currency == expected_currency and event.amount == (D(total) if total else None)

@@ -529,7 +529,7 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             from portfolio_app.interface.views.history.history_ui import discard_position_history_draft, render_position_history
             current = effective_holdings(holdings, history_journal.securities)
             st.caption(tr('Correct acquisition cost on the starting balance or transaction that records it.'),
-                       help=tr('Add earlier history → Replace balance starts a new tracking interval. Edit categories and targets in Rebalance.'))
+                       help=tr('Transactions → Replace balance starts a new tracking interval. Edit categories and targets in Rebalance.'))
             render_position_history(path.parent, current.loc[current.position_id == position_id].iloc[0])
             if st.button(tr('Close position editor'), help=tr('Close without saving this transaction.'),
                          on_click=discard_position_history_draft, args=(path.parent, position_id)):
@@ -591,8 +591,14 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             def saved_trade():
                 _clear_editor()
                 st.session_state['position_saved_notice'] = 'Purchase saved.'
+            def review_trade():
+                from portfolio_app.interface.views.history.history_ui import _history_action, _key
+                _clear_editor()
+                request_position(destination, local=False)
+                st.session_state[f'position_edit_detail_view_{destination}'] = 'Transactions'
+                _history_action(_key(path.parent, destination), 'review')
             render_trade(path.parent, snapshot, journal, revision, destination,
-                trade_prefix, on_saved=saved_trade)
+                trade_prefix, on_saved=saved_trade, on_review=review_trade)
             if st.button(tr('Cancel')):
                 _clear_editor()
                 st.rerun()

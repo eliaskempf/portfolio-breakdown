@@ -71,6 +71,11 @@ def label(elements,value):
     return next(e for e in elements if e.label==value)
 
 
+def open_initial_position(app):
+    label(app.button, 'Other transaction').click().run()
+    label(app.selectbox, 'Transaction').select('opening').run()
+
+
 def transaction_rows(directory):
     from portfolio_app.ledger.account_journal import load_journal
     from portfolio_app.interface.views.history.history_ui import _transaction_table, _visible_records
@@ -97,15 +102,15 @@ def test_history_views_and_incomplete_new_transaction_render(tmp_path):
     fixture(tmp_path)
     app=launch(tmp_path)
     assert not app.exception
-    label(app.button,'Enter earlier transactions').click().run()
+    label(app.button,'Other transaction').click().run()
     assert not app.exception
     label(app.text_input,'Quantity').set_value('1').run()
-    label(app.button,'Save transaction').click().run()
+    label(app.button,'Save and review').click().run()
     assert not app.exception
     from portfolio_app.ledger.account_journal import load_journal
     book=load_journal(tmp_path)[0].securities[0]
     assert len(book.records)==2 and book.active_ids==('opening',)
-    label(app.button,'Review against portfolio').click().run()
+    assert any(h.value == 'Review against portfolio' for h in app.subheader)
     assert not app.exception
     assert any(e.label=='Apply history' for e in app.button)
 
@@ -115,9 +120,9 @@ def test_snapshot_only_history_has_no_empty_chart(tmp_path):
     app=launch(tmp_path)
     assert not app.exception
     assert not app.get('plotly_chart')
-    label(app.button,'Add starting balance').click().run()
+    open_initial_position(app)
     assert not app.exception
-    assert any(e.label=='Save starting balance' for e in app.button)
+    assert any(e.label=='Save and review' for e in app.button)
     assert not app.get('data_editor')
     assert not app.toggle
 
@@ -126,14 +131,14 @@ def test_save_rejects_concurrent_history_change_and_retains_draft(tmp_path):
     from portfolio_app.ledger.account_journal import load_journal
     fixture(tmp_path)
     app = launch(tmp_path)
-    label(app.button, 'Enter earlier transactions').click().run()
+    label(app.button, 'Other transaction').click().run()
     label(app.text_input, 'Quantity').set_value('3').run()
     label(app.text_input, 'Unit price').set_value('12').run()
     journal, revision = load_journal(tmp_path)
     other = E('concurrent-buy', 'buy', '2024-02-01', quantity=D(1), price=D(11), currency='EUR')
     changed = replace(journal, securities=(replace(journal.securities[0], records=(*journal.securities[0].records, other)),))
     save_journal(tmp_path, changed, revision)
-    label(app.button, 'Save transaction').click().run()
+    label(app.button, 'Save and review').click().run()
     assert not app.exception
     assert any('History or holdings changed' in error.value for error in app.error)
     assert label(app.text_input, 'Quantity').value == '3'
@@ -144,13 +149,13 @@ def test_save_rejects_concurrent_history_change_and_retains_draft(tmp_path):
 def test_opening_form_saves_evidence_without_changing_balances(tmp_path):
     (tmp_path/'holdings.csv').write_text('id,name,shares,acquisition_price,acquisition_currency\ninvented,Invented,10,10,EUR\n')
     app=launch(tmp_path)
-    label(app.button,'Add starting balance').click().run()
-    label(app.button,'Save starting balance').click().run()
+    open_initial_position(app)
+    label(app.button,'Save and review').click().run()
     assert not app.exception
     from portfolio_app.ledger.account_journal import load_journal
     book=load_journal(tmp_path)[0].securities[0]
     assert not book.active and book.records[0].quantity == 10
-    label(app.button,'Review against portfolio').click().run()
+    assert any(h.value == 'Review against portfolio' for h in app.subheader)
     assert balance_values(app, 'after')[0] == '10'
     label(app.button,'Apply history').click().run()
     assert not app.exception
@@ -169,7 +174,7 @@ def test_buys_and_sells_save_before_starting_balance_and_review_from_zero(tmp_pa
     for kind,quantity,price,fee,stamp in [('buy','10','10','10',date(2024,1,2)),
                                         ('buy','5','20','',date(2024,2,1)),
                                         ('sell','5','22','',date(2024,3,1))]:
-        label(app.button,'Enter earlier transactions').click().run()
+        label(app.button,'Other transaction').click().run()
         label(app.selectbox,'Transaction').select(kind).run()
         assert label(app.selectbox,'Transaction').value == kind
         assert label(app.text_input,'Quantity').value == ''
@@ -177,7 +182,8 @@ def test_buys_and_sells_save_before_starting_balance_and_review_from_zero(tmp_pa
         label(app.text_input,'Quantity').set_value(quantity).run()
         label(app.text_input,'Unit price').set_value(price).run()
         label(app.text_input,'Fees').set_value(fee or '0').run()
-        label(app.button,'Save transaction').click().run()
+        label(app.button,'Save and review').click().run()
+        label(app.button, 'Back to transactions').click().run()
         assert not app.exception
     journal,revision=load_journal(tmp_path)
     assert [e.kind for e in journal.securities[0].records] == ['buy','buy','sell']
@@ -208,7 +214,7 @@ def test_manual_fee_defaults_follow_trade_and_explicit_details_survive_edits(tmp
     from portfolio_app.ledger.security_history import Charge
     fixture(tmp_path)
     app = launch(tmp_path)
-    label(app.button, 'Enter earlier transactions').click().run()
+    label(app.button, 'Other transaction').click().run()
     label(app.selectbox, 'Transaction').select(kind).run()
     if explicit_fee:
         label(app.text_input, 'Fee currency').set_value('GBP').run()
@@ -219,7 +225,7 @@ def test_manual_fee_defaults_follow_trade_and_explicit_details_survive_edits(tmp
     label(app.text_input, 'Quantity').set_value('1').run()
     label(app.text_input, 'Unit price').set_value('10').run()
     label(app.text_input, 'Fees (GBP)' if explicit_fee else 'Fees').set_value('1').run()
-    label(app.button, 'Save transaction').click().run()
+    label(app.button, 'Save and review').click().run()
     assert not app.exception
     event = load_journal(tmp_path)[0].securities[0].records[-1]
     expected = Charge(D(1), 'GBP', '2024-02-05') if explicit_fee else Charge(D(1), 'USD')
@@ -304,12 +310,12 @@ def test_unknown_fees_stay_unknown_until_explicit_zero(tmp_path):
     from portfolio_app.ledger.account_journal import load_journal
     (tmp_path/'holdings.csv').write_text('id,name,shares,acquisition_price,acquisition_currency\ninvented,Invented,1,10,EUR\n')
     app=launch(tmp_path)
-    label(app.button,'Enter earlier transactions').click().run()
+    label(app.button,'Other transaction').click().run()
     label(app.text_input,'Quantity').set_value('1').run()
     label(app.text_input,'Unit price').set_value('10').run()
-    label(app.button,'Save transaction').click().run()
+    label(app.button,'Save and review').click().run()
     assert not load_journal(tmp_path)[0].securities[0].records[0].charges_known
-    label(app.button,'Review against portfolio').click().run()
+    assert any(h.value == 'Review against portfolio' for h in app.subheader)
     assert not label(app.button,'Apply history').disabled
     assert label(app.button,'Save fees').disabled
     label(app.text_input,'Fees (EUR)').set_value('0').run()
@@ -328,13 +334,13 @@ def test_gross_and_cash_total_entry_do_not_double_count_fees(tmp_path):
         directory=tmp_path/(kind+str(amount));directory.mkdir()
         (directory/'holdings.csv').write_text('id,name,shares\ninvented,Invented,1\n')
         app=launch(directory)
-        label(app.button,'Enter earlier transactions').click().run()
+        label(app.button,'Other transaction').click().run()
         label(app.selectbox,'Transaction').select(kind).run()
         label(app.text_input,'Quantity').set_value('10').run()
         label(app.selectbox,'Amount entry').select(mode).run()
         label(app.text_input,mode).set_value(amount).run()
         label(app.text_input,'Fees').set_value('5').run()
-        label(app.button,'Save transaction').click().run()
+        label(app.button,'Save and review').click().run()
         assert not app.exception
         event=load_journal(directory)[0].securities[0].records[0]
         assert event.gross==100 and event.charges[0].amount==5 and event.charges_known
@@ -657,10 +663,10 @@ def test_apply_uses_the_comparison_visible_before_the_click(tmp_path):
     path = tmp_path / 'holdings.csv'
     path.write_text('id,name,shares,acquisition_price,acquisition_currency\ninvented,Invented,10,10,EUR\n')
     app = launch(tmp_path)
-    label(app.button, 'Add starting balance').click().run()
-    label(app.button, 'Save starting balance').click().run()
+    open_initial_position(app)
+    label(app.button, 'Save and review').click().run()
     draft, revision = load_journal(tmp_path)
-    label(app.button, 'Review against portfolio').click().run()
+    assert any(h.value == 'Review against portfolio' for h in app.subheader)
     assert balance_values(app, 'after')[0] == '10'
 
     # A second writer changes the source after the user has seen the comparison.
@@ -773,11 +779,11 @@ def test_invalid_transaction_retains_inputs_and_can_be_corrected_or_cancelled(tm
     label(app.text_input, 'Quantity').set_value('oops').run()
     assert label(app.text_input, value_label).value == '123.45'
     assert any('Quantity' in item.value for item in app.caption)
-    label(app.button, 'Save transaction').click().run()
+    label(app.button, 'Save and review' if kind == 'buy' else 'Save transaction').click().run()
     assert any('Quantity' in item.value for item in app.error)
     assert load_journal(tmp_path)[1] == original_revision
     label(app.text_input, 'Quantity').set_value('2').run()
-    label(app.button, 'Save transaction').click().run()
+    label(app.button, 'Save and review' if kind == 'buy' else 'Save transaction').click().run()
     journal, saved_revision = load_journal(tmp_path)
     record = journal.securities[0].records[-1]
     assert record.quantity == D(2)
@@ -904,15 +910,15 @@ def test_starting_balance_detour_restores_selection_and_does_not_apply(tmp_path)
     assert app.dataframe[0].value.Date.tolist() == ['2024-01-02', '2024-02-02']
     assert app.dataframe[0].value.Include.tolist() == [True, False]
     assert label(app.selectbox, 'Linked cash account').value == 'cash'
-    label(app.button, 'Add starting balance').click().run()
+    label(app.button, 'Record opening position').click().run()
     label(app.button, 'Back to review').click().run()
     assert app.dataframe[0].value.Date.tolist() == ['2024-01-02', '2024-02-02']
     assert app.dataframe[0].value.Include.tolist() == [True, False]
     assert label(app.selectbox, 'Linked cash account').value == 'cash'
     assert len(load_journal(tmp_path)[0].securities[0].records) == 2
-    label(app.button, 'Add starting balance').click().run()
+    label(app.button, 'Record opening position').click().run()
     label(app.date_input, 'Balance date').set_value(date(2024, 1, 1)).run()
-    label(app.button, 'Save starting balance').click().run()
+    label(app.button, 'Save and review').click().run()
     assert not app.exception
     saved = load_journal(tmp_path)[0].securities[0]
     opening, = (event for event in saved.records if event.kind == 'opening')
@@ -932,7 +938,7 @@ def test_detour_rechecks_new_records_and_missing_cash_destination(tmp_path):
     label(app.button, 'Review against portfolio').click().run()
     edit_selection(app, omitted=(0,))
     label(app.selectbox, 'Linked cash account').set_value('old').run()
-    label(app.button, 'Add starting balance').click().run()
+    label(app.button, 'Record opening position').click().run()
     journal, revision = load_journal(tmp_path)
     later = replace(trade, id='new', date='2024-02-02')
     save_journal(tmp_path, replace(journal, accounts=(), securities=(replace(book, records=(trade, later)),)), revision)

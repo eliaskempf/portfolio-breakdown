@@ -139,16 +139,3 @@ def select_tab(page, name):
     expect(tab).to_have_attribute('aria-selected', 'true')
     settle(page)
     expect(tab).to_have_attribute('aria-selected', 'true')
-
-
-def reveal_earlier_history(page):
-    """Legacy reconstruction is a secondary expander in the transaction list."""
-    summary = page.locator('summary').filter(has=page.get_by_text('Add earlier history', exact=True))
-    if summary.count():
-        section = summary.locator('..')
-        if section.get_attribute('open') is None:
-            summary.click()
-        expect(section).to_have_attribute('open', '')
-        # Streamlit clips this section while animating its height. The review
-        # button can already be visible before the panel releases that clip.
-        expect(section).to_have_css('overflow-y', 'visible')

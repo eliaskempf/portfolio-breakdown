@@ -60,8 +60,12 @@ belongs in a different account or portfolio. Enter the broker in **Account / bro
 above the trade fields. Existing categories and targets are preserved when adding a
 trade to an existing position.
 
-Open a position's **Transactions** view for **Add buy** or **Add sell**. These
-also update the holding immediately when saved. **Add sell** includes separate
+In a position's **Transactions** view, choose **Add buy** or **Add sell**.
+The **Transaction** dropdown lets you change the type. Switching between Buy
+and Sell keeps the date, quantity, unit price, currency and fees. Taxes apply
+only to sales. Trades after the holding date normally update the position
+immediately. Earlier trades open [review](#transaction-history).
+**Add sell** includes separate
 **Fees** and **Taxes paid / withheld** fields in the trade currency, each defaulting
 to zero. Net proceeds subtract both once; taxes are recorded separately from fees
 and do not change the remaining holding's acquisition cost. Enter actual paid or
@@ -109,9 +113,9 @@ Physical assets using manual valuation keep their current price visible.
 
 **Holding as of** dates the current total, not its original purchases. Later
 buys and sells can be recorded directly after that date, without reconstructing
-earlier trades. For older undated holdings, the first new trade asks for this
-snapshot date. Trades on or before the snapshot date require **Add earlier
-history**, because they may already be included in the total. Earlier returns
+earlier trades. If the existing total has no date, enter its date to
+record a later trade directly. Leave it blank for **Save and review**.
+Trades on or before that date also go to review. Earlier returns
 remain unavailable unless supported by historical evidence.
 
 Buy-in and targets are optional. A successful save writes to the active private
@@ -260,13 +264,22 @@ matching balances alone cannot prove that no transactions are missing. Ordinary
 interior price gaps do not themselves make a position incomplete.
 
 Total quantity and average buy-in remain sufficient for current portfolio analysis.
-For transactions already included in a holding snapshot, open the position's
-**Transactions → Add earlier history → Enter earlier transactions**. This
-secondary workflow retains evidence before applying reconstructed balances, so
-old purchases do not count twice. **Save transaction** can retain incomplete
-historical work without changing the current holding. **Review against portfolio**
-and **Add starting balance** are under **Add earlier history**.
-**Other transaction** also supports distributions, splits, transfers and fees.
+To enter trades already included in the holding, choose **Transactions → Add buy**
+or **Add sell** and enter the actual trade date. **Save and review** saves the
+record and opens **Review against portfolio**. The holding stays unchanged.
+Use **Add buy** or **Add sell** in the review to fill in missing trades. Each
+returns to the comparison, including when you enter a sale before its purchases.
+**Back to transactions** keeps the saved entries for later review.
+
+For example, if you already hold 30 units and enter a purchase of 20, the
+comparison shows 30 current units and 20 reconstructed units. Enter the other
+10 before applying the history. Check the cost as well as the quantity. If the
+app previously created an opening balance for a later trade, the review
+excludes that opening when you reconstruct purchases it already includes.
+
+**Other transaction** supports distributions, splits, transfers, fees and
+detailed trade entry. For holdings you owned before your available records,
+select **Opening position**. Use **Transfer in** for an actual incoming transfer.
 
 **Import PDFs** accepts a batch of Consorsbank stock/ETF buy and sale statements
 for the selected position and account (up to 100 PDFs / 100 MB per batch,
@@ -389,7 +402,7 @@ order or estimated amounts, use **Other transaction**. Under **Different fee
 currency or settlement date**, select **Cash settles later** and enter the
 **Cash settlement date** for the linked account when applicable. Under
 **Transaction details**, copy **Order within date** and **Estimated amounts**
-as needed. Choose **Save transaction**, then **Review against portfolio**.
+as needed. Choose **Save and review**.
 An existing cash settlement receipt can block removal. In that case the trade
 stays in place while you review the linked account’s activity.
 
@@ -398,7 +411,7 @@ full saved precision. Complex starting lots remain available in the advanced edi
 
 When ready, choose **Review against portfolio**. By default, the selected records
 start with your first purchase and zero shares beforehand. This assumption is
-shown in the review. Choose **Edit selection → Add starting balance** if you already
+shown in the review. Choose **Edit selection → Record opening position** if you already
 owned shares before the earliest recorded transaction. Applying history records
 the zero boundary at the end of the day before the earliest transaction or fee;
 merely opening the review saves nothing and does not invent a purchase. The
@@ -410,9 +423,8 @@ transactions selected. Adding a starting balance from this review
 saves evidence and returns here with your selection preserved. Back to review
 leaves the opening unsaved. Apply history commits the reviewed balances.
 
-Alternatively, **Add starting balance** records a dated, known quantity and optional
-total acquisition cost when earlier transactions are unavailable. It is optional,
-and saving it also leaves the current holding unchanged. A starting balance is
+An **Opening position** records a known quantity and optional total acquisition
+cost when earlier transactions are unavailable. This starting balance is
 an end-of-day boundary; its acquisition cost is separate from the market value
 used to start performance measurement. Earlier transactions are not inferred.
 To supply a cost for an existing starting balance, open **Edit position**, choose

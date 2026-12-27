@@ -139,9 +139,9 @@ MONITORING_INPUTS = Keys(names=('monitoring_view', 'monitoring_selected'),
 # Transaction commands are button triggers. Restoring even their inactive False
 # value prevents Streamlit from mounting the button when the history reopens.
 _HISTORY_COMMANDS = {
-    'buy', 'sell', 'import_pdf', 'add', 'earlier', 'review_list', 'starting', 'replace',
+    'buy', 'sell', 'import_pdf', 'add', 'review_buy', 'review_sell', 'review_list', 'replace',
     'back', 'back_review', 'advanced', 'review_start', 'keep', 'keep_pending', 'remove_pending', 'legacy_copy',
-    'review', 'review_record_removal',
+    'review', 'review_record_removal', 'choose', 'preview_selection', 'new_cancel',
 }
 
 
@@ -149,7 +149,7 @@ def history_input(key):
     if not key.startswith('personal_history_'):
         return False
     field = key.removeprefix('personal_history_').partition('_')[2]
-    return field not in _HISTORY_COMMANDS and not any(
+    return field not in _HISTORY_COMMANDS and not field.endswith('_cancel') and not any(
         token in field for token in ('save', 'reviewed', 'evidence', 'lots_', 'fetch', 'coverage'))
 
 
