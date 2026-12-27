@@ -449,6 +449,32 @@ def test_purchase_ticker_selection_preserves_draft_and_single_action_row(ux_page
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
+def test_resume_opening_balance_step_keeps_trade_inputs_without_replaying_actions(ux_page):
+    from portfolio_app.ledger.account_journal import load_journal
+    page, root = ux_page
+    original = load_journal(root)
+    select_tab(page, 'Positions')
+    runs = page.streamlit_reruns
+    runs.click(page, page.get_by_role('button', name='Add position', exact=True))
+    dialog = page.get_by_role('dialog')
+    dialog.get_by_role('combobox', name='Existing instrument', exact=True).click()
+    runs.click(page, page.get_by_role('option', name='Invented Satellite (SYNTH-C)', exact=True))
+    quantity = dialog.get_by_role('textbox', name='Quantity bought')
+    runs.commit_text(page, quantity, '3')
+    runs.click(page, dialog.get_by_role('button', name='Record as new purchase'))
+    opening = dialog.get_by_role('button', name='Set opening balance')
+    runs.click(page, opening)
+    page.keyboard.press('Escape')
+    playwright.expect(dialog).to_have_count(0)
+    runs.click(page, page.get_by_role('button', name='Resume unsaved edit'))
+    playwright.expect(dialog.get_by_role('button', name='Save opening balance')).to_be_disabled()
+    runs.click(page, dialog.get_by_role('button', name='Back to trade'))
+    playwright.expect(quantity).to_have_value('3')
+    playwright.expect(opening).to_be_enabled()
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+    assert load_journal(root) == original
+
+
 @pytest.mark.parametrize('another', [False, True])
 def test_existing_destination_backfill_opens_the_same_review(ux_page, another):
     from portfolio_app.ledger.account_journal import load_journal

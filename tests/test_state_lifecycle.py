@@ -223,4 +223,5 @@ def test_trade_preview_switches_are_never_restored_as_inputs():
         fields = {prefix + 'trade_quantity': '1000'}
         actions = {prefix + 'buy_' + suffix: False for suffix in (
             'switch_to_trade', 'switch_to_review', 'save_trade', 'save_review', 'save_another')}
+        actions.update({prefix + suffix: False for suffix in ('set_opening', 'save_opening', 'back_to_trade')})
         assert set(retained_inputs({**fields, **actions})) == set(fields)

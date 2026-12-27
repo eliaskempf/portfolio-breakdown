@@ -896,6 +896,7 @@ def test_balance_correction_requires_review_and_explicit_application(tmp_path):
     label(app.button, 'Review correction').click().run()
     assert not app.exception and not app.error
     assert balance_values(app, 'after') == ['12', '€144.00', '€12.00']
+    assert not any('Quantity mismatch' in w.value for w in app.warning)
     label(app.button, 'Keep portfolio unchanged').click().run()
     assert load_journal(tmp_path)[1] == revision
     label(app.button, 'Correct balance').click().run()

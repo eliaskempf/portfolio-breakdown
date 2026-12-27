@@ -909,7 +909,7 @@ def _activation(directory, journal, revision, snapshot, candidate, row, key, *, 
     footer = st.container()
     with review:
         preview = render_history_review(build, key=key, selection_revision=signature, apply=apply, keep=keep, removal=removal,
-            show_transactions=not correction, apply_label=tr('Apply correction') if correction else None,
+            correction=correction, apply_label=tr('Apply correction') if correction else None,
             keep_label=tr('Back to transactions') if balances is not None else tr('Keep portfolio unchanged'),
             balances=balances, footer=footer)
     if preview is None:

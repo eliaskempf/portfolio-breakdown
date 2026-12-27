@@ -9,6 +9,7 @@ from pathlib import Path
 import streamlit as st
 
 from portfolio_app.interface.shared.command_menu import command_menu
+from portfolio_app.interface.shared.state_lifecycle import trigger
 from portfolio_app.interface.shared.render_sections import render_sections
 
 from portfolio_app.interface.views.positions.position_entry_ui import (holding_amounts, optional_number, physical_pricing,
@@ -171,7 +172,7 @@ def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False,
 def _remember_draft():
     if st.session_state.get('position_edit_action') in {'Edit position', 'Add position'}:
         fields = {k: v for k, v in st.session_state.items()
-                  if k.startswith('position_edit_fields_') or k == 'position_edit_instrument'}
+                  if (k.startswith('position_edit_fields_') or k == 'position_edit_instrument') and not trigger(k)}
         # On a dismiss callback Streamlit may already have detached the dialog's
         # widget state. Don't replace its last complete draft with an empty one.
         if fields:

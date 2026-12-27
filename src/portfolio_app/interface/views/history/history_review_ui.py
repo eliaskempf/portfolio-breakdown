@@ -79,7 +79,7 @@ def cash_balances(journal, changes):
 
 
 def render_history_review(build_preview, *, key, apply, keep, removal=False, apply_label=None, keep_label='Keep portfolio unchanged',
-                          show_transactions=True, selection_revision=None, decisions_pending=False, csv_exclusions=None, deferred_transactions=(), balances=None, footer=None):
+                          correction=False, selection_revision=None, decisions_pending=False, csv_exclusions=None, deferred_transactions=(), balances=None, footer=None):
     """Build from unchanged evidence, then recompute exclusions before final acceptance."""
     if balances is None:
         balances = st.container()
@@ -117,12 +117,11 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, app
     with balances:
         unchanged, quantity_warning = holding_balances(
             preview.comparisons, preview.known_positions, key+'balances', purchase_costs=purchase_review)
-        if not removal:
+        if not removal and not correction:
             if quantity_warning:
                 st.warning(quantity_warning)
             else:
                 _show_quantity_match(preview, unchanged=unchanged, purchase_review=purchase_review)
-        if show_transactions and not removal:
             from portfolio_app.interface.views.history.review_transactions import render_review_transactions
             render_review_transactions(preview, key)
         if not purchase_review:
