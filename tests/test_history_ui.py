@@ -295,6 +295,8 @@ def test_fee_confirmation_repairs_old_draft_without_changing_holding(tmp_path):
     assert balance_values(app, 'change') == ['', '', '']
     assert not label(app.button,'Apply history').disabled
     assert any(e.value.startswith('Cost unavailable · ') for e in app.caption)
+    assert any(w.value == 'Units match · cost becomes unknown' for w in app.warning)
+    assert not app.success
     assert label(app.text_input,'Fees (EUR)').value=='5'
     label(app.button,'Save fees').click().run()
     assert not app.exception
@@ -318,6 +320,8 @@ def test_cost_only_change_has_no_quantity_warning(tmp_path):
     assert [''.join(cell.itertext()) for cell in balance_table(app).findall('.//tbody/tr/td')] == [
         '10', '€100.00 → €120.00 (+€20.00)', '€10.00 → €12.00 (+€2.00)']
     assert not any('Quantity mismatch' in w.value for w in app.warning)
+    assert any(i.value == 'Units match · cost changes' for i in app.info)
+    assert not app.success
 
 
 def test_review_cash_names_and_one_explicit_apply_action(tmp_path):

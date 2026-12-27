@@ -23,8 +23,7 @@ def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edi
     .stDialog:has(.st-key-position_detail_header) {padding:0;}
     .stDialog > div:has(.st-key-position_detail_header) {margin:24px auto;}
     [role="dialog"]:has(.st-key-position_detail_header) {
-        height:min(860px,calc(100dvh - 48px));
-        max-height:calc(100dvh - 48px);
+        height:calc(100dvh - 48px);
         display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;
     }
     [role="dialog"]:has(.st-key-position_detail_header) > div:last-child {

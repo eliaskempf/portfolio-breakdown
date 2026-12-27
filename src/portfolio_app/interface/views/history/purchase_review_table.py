@@ -12,7 +12,7 @@ from portfolio_app.portfolio.position_entry import compact_decimal
 
 
 CSS = LIST_CSS + """
-.scroll{max-width:70rem;container-type:inline-size}
+.scroll{container-type:inline-size}
 th{position:static;overflow-wrap:anywhere}
 th,td{padding:8px 12px;white-space:normal}
 th[scope="row"]{background:transparent;max-width:16rem}

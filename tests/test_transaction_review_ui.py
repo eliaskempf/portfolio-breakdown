@@ -163,6 +163,7 @@ def test_matching_holdings_preview_then_confirm_without_blanket_checkboxes(tmp_p
     button(app, 'Review against portfolio').click().run()
     assert not app.exception
     assert purchase_cells(app) == ['2', 'Unknown → €100.00', 'Unknown → €50.00']
+    assert any(message.value == 'Quantities match' for message in app.info)
     assert not any(s.label.startswith('Holding ·') for s in app.get('dialog')[0].selectbox)
     assert not button(app, 'Apply import').disabled
     assert (tmp_path/'holdings.csv').read_bytes() == original
@@ -448,7 +449,7 @@ def test_new_holding_zero_is_not_reconciliation_evidence(tmp_path):
     button(app, 'Review against portfolio').click().run()
     assert not app.exception
     assert purchase_cells(app) == ['— → 0', '— → €0.00', '—']
-    assert not any(c.value == 'All entries: units reconcile' for c in app.caption)
+    assert not any(message.value == 'Quantities match' for message in app.info)
     assert any('Possible duplicate' in c.value for c in app.caption)
 
 

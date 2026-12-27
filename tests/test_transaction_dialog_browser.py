@@ -29,8 +29,13 @@ def transaction_page(tmp_path, request):
         'invented,Invented holding,SYNTH,2,10,EUR\n')
     event = SecurityEvent('buy', 'buy', '2024-01-02', quantity=Decimal(2),
                           price=Decimal(10), currency='USD' if scenario == 'fx' else 'EUR', charges_known=scenario != 'fees')
+    records = (event,)
+    if scenario == 'long-list':
+        from dataclasses import replace
+        records = tuple(replace(event, id=f'buy-{i}', date=f'2024-01-{i:02}', quantity=Decimal('0.2'))
+                        for i in range(1, 11))
     save_journal(tmp_path, Journal(version=2, securities=(SecurityBook(
-        'position-0', 'invented', ('2', '10', 'EUR'), records=(event,)),)), None)
+        'position-0', 'invented', ('2', '10', 'EUR'), records=records),)), None)
     (tmp_path/'demo_prices.json').write_text(json.dumps({'prices': {'SYNTH': {'price': 12, 'currency': 'EUR', 'observed_at': '2026-10-18T12:00:00+00:00'}}, 'fx': {}}))
     if scenario in ('quick-switch', 'poll-during-apply'):
         (tmp_path/scenario).touch()
@@ -124,6 +129,20 @@ render_position_dialog(root/'holdings.csv',inputs.snapshot,{},demo=False,valued=
             browser.close()
     finally:
         process.terminate(); process.wait(timeout=10)
+
+
+@pytest.mark.parametrize('transaction_page', ['long-list'], indirect=True)
+def test_transaction_list_uses_extra_dialog_height(transaction_page):
+    page, _ = transaction_page
+    dialog = page.get_by_role('dialog')
+    page.streamlit_reruns.click(page, dialog.get_by_role('radio', name='Transactions', exact=True))
+    table = dialog.get_by_role('table', name='Transactions', exact=True)
+    playwright.expect(table.locator('tbody tr')).to_have_count(10)
+    overflow = 'e => {const s=e.closest(".scroll"); return s.scrollHeight - s.clientHeight;}'
+    assert table.evaluate(overflow) > 0
+    page.set_viewport_size({'width': 1920, 'height': 1440})
+    assert table.evaluate(overflow) == 0
+    assert dialog.evaluate('e => e.lastElementChild.scrollHeight <= e.lastElementChild.clientHeight')
 
 
 @pytest.mark.parametrize('transaction_page', ['quick-switch'], indirect=True)
@@ -544,8 +563,17 @@ def test_existing_holding_trade_actions_and_share_preview(transaction_page):
     playwright.expect(table.locator('tbody td')).to_have_text(['1,500', '€150,000.00', '€100.00'])
     playwright.expect(warning).to_have_count(0)
     details = dialog.get_by_test_id('stExpander').filter(has_text='Transactions (2)')
+    page.set_viewport_size({'width': 1920, 'height': 1200})
+    match = dialog.get_by_test_id('stAlert').filter(has_text='Units and cost match')
+    playwright.expect(match).to_be_visible()
+    assert table.bounding_box()['y'] < match.bounding_box()['y'] < details.bounding_box()['y']
+    frame = table.evaluate('el => el.closest(".scroll").getBoundingClientRect().toJSON()')
+    for axis in ('x', 'width'):
+        assert frame[axis] == pytest.approx(details.bounding_box()[axis], abs=1)
     playwright.expect(details.get_by_role('table')).to_have_count(0)
     runs.click(page, details.get_by_text('Transactions (2)', exact=True))
+    playwright.expect(details.get_by_text('Net change', exact=True)).to_be_visible()
+    assert dialog.evaluate('e => e.lastElementChild.scrollHeight <= e.lastElementChild.clientHeight')
     tables = details.get_by_role('table')
     playwright.expect(tables).to_have_count(2)
     playwright.expect(tables.first.locator('tbody tr')).to_have_count(2)

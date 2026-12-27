@@ -24,13 +24,24 @@ class ReviewPreview:
     applied: int = 0
 
 
-def comparison_status(item):
+def _show_quantity_match(preview, *, unchanged, purchase_review):
+    if any(item['position_id'] not in preview.known_positions for item in preview.comparisons):
+        return
+    if purchase_review or len(preview.comparisons) > 1:
+        st.info(tr('Quantities match'))
+        return
+    item = preview.comparisons[0]
     before, after = item['before_cost'], item['after_cost']
     if before is not None and after is None:
-        return 'Units match · cost becomes unknown'
-    if before is None or after is None:
-        return 'Units match · cost unavailable'
-    return 'Units and cost match'
+        st.warning(tr('Units match · cost becomes unknown'))
+    elif after is None:
+        st.info(tr('Units match · cost unavailable'))
+    elif before is None:
+        st.info(tr('Units match · cost added'))
+    elif not unchanged:
+        st.info(tr('Units match · cost changes'))
+    else:
+        st.success(tr('Units and cost match'), icon=':material/check_circle:')
 
 
 def _groups(matches):
@@ -106,14 +117,15 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, app
     with balances:
         unchanged, quantity_warning = holding_balances(
             preview.comparisons, preview.known_positions, key+'balances', purchase_costs=purchase_review)
-        if quantity_warning and not removal:
-            st.warning(quantity_warning)
+        if not removal:
+            if quantity_warning:
+                st.warning(quantity_warning)
+            else:
+                _show_quantity_match(preview, unchanged=unchanged, purchase_review=purchase_review)
         if show_transactions and not removal:
             from portfolio_app.interface.views.history.review_transactions import render_review_transactions
             render_review_transactions(preview, key)
         if not purchase_review:
-            if unchanged:
-                st.caption(tr(comparison_status(preview.comparisons[0])))
             _match_notes(preview)
         cash_balances(preview.journal, preview.cash)
     checkpoints = True

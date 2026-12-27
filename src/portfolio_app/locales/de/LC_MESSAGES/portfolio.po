@@ -9601,6 +9601,15 @@ msgstr "Abweichende Stückzahl · {before} → {after}"
 msgid "Quantity mismatch · {count} of {total} holdings"
 msgstr "Abweichende Stückzahl · {count} von {total} Positionen"
 
+msgid "Quantities match"
+msgstr "Stückzahlen stimmen überein"
+
+msgid "Units match · cost added"
+msgstr "Stückzahlen stimmen überein · Einstandskosten ergänzt"
+
+msgid "Units match · cost changes"
+msgstr "Stückzahlen stimmen überein · Einstandskosten ändern sich"
+
 msgid "Units and cost match"
 msgstr "Stückzahlen und Kosten stimmen überein"
 

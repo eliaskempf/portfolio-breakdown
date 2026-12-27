@@ -8,7 +8,9 @@ HTML = '''<section><div class="scroll"><table>
 <thead></thead><tbody></tbody></table></div>
 <button class="remove" disabled></button></section>'''
 CSS = LIST_CSS + '''
-.scroll{max-height:440px;overflow:auto}
+/* Keep headers and selection controls close on long lists, but use the extra
+   height on tall screens after allowing for the position summary and actions. */
+.scroll{max-height:max(440px, calc(100dvh - 40rem));overflow:auto}
 input[type=checkbox]{
   appearance:none;display:inline-grid;place-items:center;vertical-align:middle;
   width:16px;height:16px;padding:0;margin:0;cursor:pointer;border-radius:4px;
