@@ -18,16 +18,16 @@ def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edi
                            input_revisions=None, checked_journal=None, qualified_name=None):
     # Keep the native accessible dialog name; put visible actions alongside the
     # same asset heading, rather than in a separate, widely spaced metadata row.
-    st.html('''<style>\n    [role="dialog"]:has(.st-key-position_detail_header) > h2[slot="title"] {display:none;}\n    [role="dialog"] .st-key-position_detail_header {padding-right:40px;}\n    /* Keep the window fixed while loading or switching differently sized views.
-       Long forms scroll inside it; the native close button remains reachable. */
+    st.html('''<style>\n    [role="dialog"]:has(.st-key-position_detail_header) > h2[slot="title"] {display:none;}\n    [role="dialog"] .st-key-position_detail_header {padding-right:40px;}\n    /* Keep the top edge fixed as the content changes height.
+       Only the body scrolls when the window reaches the viewport limit. */
     .stDialog:has(.st-key-position_detail_header) {padding:0;}
     .stDialog > div:has(.st-key-position_detail_header) {margin:24px auto;}
     [role="dialog"]:has(.st-key-position_detail_header) {
-        height:calc(100dvh - 48px);
+        max-height:calc(100dvh - 48px);
         display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;
     }
     [role="dialog"]:has(.st-key-position_detail_header) > div:last-child {
-        flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain;
+        flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain;
     }
     .st-key-position_summary [data-testid="stMetric"] {min-height:104px;}
     </style>''')

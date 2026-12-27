@@ -84,7 +84,7 @@ render_position_dialog(root/'holdings.csv',read_snapshot(root/'holdings.csv'),{}
                 const sample=()=>{
                     if(!e.isConnected)return;
                     const r=e.getBoundingClientRect();
-                    window.dialogBounds.push({height:r.height,top:r.top,bottom:r.bottom});
+                    window.dialogBounds.push({top:r.top,bottom:r.bottom});
                     window.dialogFrame=requestAnimationFrame(sample);
                 };
                 sample();
@@ -140,15 +140,18 @@ render_position_dialog(root/'holdings.csv',read_snapshot(root/'holdings.csv'),{}
             settle(page)
             playwright.expect(dialog.get_by_role('checkbox')).to_have_count(0)
             playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
-            # A long review remains scrollable without growing the outer window.
+            # Short reviews fit their content. Long ones scroll inside the dialog.
             assert dialog.evaluate('e=>{const s=e.lastElementChild; return s.scrollHeight>=s.clientHeight && getComputedStyle(s).overflowY==="auto";}')
             if viewport['height'] == 720:
                 assert dialog.evaluate('e=>e.lastElementChild.scrollHeight>e.lastElementChild.clientHeight')
+                assert dialog.bounding_box()['height'] == pytest.approx(viewport['height'] - 48, abs=1)
+            else:
+                assert dialog.bounding_box()['height'] < viewport['height'] - 48
+                assert dialog.evaluate('e=>e.lastElementChild.scrollHeight===e.lastElementChild.clientHeight')
             apply_history.scroll_into_view_if_needed()
             bounds = page.evaluate('cancelAnimationFrame(window.dialogFrame); window.dialogBounds')
-            assert max(b['height'] for b in bounds)-min(b['height'] for b in bounds) <= 1
-            assert max(b['top'] for b in bounds)-min(b['top'] for b in bounds) <= 1
-            assert all(b['top'] >= 0 and b['bottom'] <= viewport['height'] for b in bounds), bounds
+            assert bounds and all(abs(b['top'] - 24) <= 1 for b in bounds), bounds
+            assert all(b['bottom'] <= viewport['height'] - 23 for b in bounds), bounds
             # Evidence arriving while Price is selected updates the shared row
             # without a chart switch or a whole-dialog remount.
             from dataclasses import replace
