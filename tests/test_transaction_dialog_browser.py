@@ -518,7 +518,8 @@ def test_existing_holding_trade_actions_and_share_preview(transaction_page):
         ['1,500 → 1,000 (-500)', '€150,000.00 → €94,000.00 (-€56,000.00)', '€100.00 → €94.00 (-€6.00)'])
     warning = dialog.get_by_test_id('stAlert').filter(has_text='Quantity mismatch')
     playwright.expect(warning).to_have_text('Quantity mismatch · 1,500 → 1,000')
-    assert warning.bounding_box()['y'] < table.bounding_box()['y']
+    assert table.bounding_box()['y'] < warning.bounding_box()['y'] < apply.bounding_box()['y']
+    assert dialog.get_by_role('button', name='Edit selection').bounding_box()['y'] < warning.bounding_box()['y']
     original = page.viewport_size
     for width in (1280, 760, 390):
         page.set_viewport_size({'width': width, 'height': 850})

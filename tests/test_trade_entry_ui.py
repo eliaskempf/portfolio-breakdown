@@ -497,7 +497,7 @@ def test_today_can_be_existing_history_and_never_implicitly_updates_shares(tmp_p
     assert effective_holdings(read_snapshot(path).holdings, (book,)).iloc[0].shares == 1500
 
 
-def test_update_requires_earlier_date_and_is_not_remembered_for_next_trade(tmp_path):
+def test_direct_trade_reuses_opening_date_but_does_not_change_default_action(tmp_path):
     from test_history_ui import launch
     path = tmp_path / 'holdings.csv'
     path.write_text('id,name,shares,acquisition_price,acquisition_currency\n'
@@ -513,6 +513,12 @@ def test_update_requires_earlier_date_and_is_not_remembered_for_next_trade(tmp_p
     enter_trade(app, 'buy', date.today(), '500', '112')
     assert not any(r.label == 'Trade purpose' for r in app.radio)
     assert_review_entry(app)
+    assert not any(field.label == 'Holding as of' for field in app.date_input)
+    by_label(app.button, 'Record as new purchase').click().run()
+    assert not any(field.label == 'Holding as of' for field in app.date_input)
+    assert not by_label(app.button, 'Save purchase').disabled
+    assert any('2,500 → 3,000' in m.value for m in app.markdown)
+    by_label(app.button, 'Record as existing history').click().run()
     by_label(app.button, 'Save and review').click().run()
     book, = load_journal(tmp_path)[0].securities
     assert book.records[-1].id not in book.active_ids

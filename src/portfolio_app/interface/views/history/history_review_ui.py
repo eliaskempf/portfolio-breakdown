@@ -105,8 +105,8 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, app
         return preview
     purchase_review = csv_exclusions is not None
     with balances:
-        unchanged = holding_balances(preview.comparisons, preview.known_positions, key+'balances',
-                                     purchase_costs=purchase_review, warn_on_quantity_change=not removal)
+        unchanged, quantity_warning = holding_balances(
+            preview.comparisons, preview.known_positions, key+'balances', purchase_costs=purchase_review)
         if not purchase_review:
             if unchanged:
                 st.caption(tr(comparison_status(preview.comparisons[0])))
@@ -124,6 +124,8 @@ def render_history_review(build_preview, *, key, apply, keep, removal=False, app
     blocked = not checkpoints or any(c['after'] is None for c in preview.cash)
     if blocked:
         st.caption(tr('Confirm replacement balances') if not checkpoints else tr('Cash amounts missing'))
+    if quantity_warning and not removal:
+        footer.warning(quantity_warning)
     with footer.container(horizontal=True, key=key+'actions'):
         if removal:
             st.button(tr('Keep transactions'), key=key+'keep', on_click=keep)

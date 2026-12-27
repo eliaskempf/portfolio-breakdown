@@ -106,9 +106,8 @@ def _comparison_cell(before, after, change, *, old_title='', new_title=''):
     return f'<td class="number">{content}</td>'
 
 
-def holding_balances(comparisons, known_positions, key, *, purchase_costs, label=None,
-                     warn_on_quantity_change=False):
-    """Render the review and indicate when a single holding has no numeric differences."""
+def holding_balances(comparisons, known_positions, key, *, purchase_costs, label=None) -> tuple[bool, str]:
+    """Render the table and return single-holding match status and any quantity warning."""
     from portfolio_app.ingestion.transaction_csv import digest
     metrics = [
         (tr('Quantity'), tr('All units held, including rewards.')),
@@ -124,6 +123,7 @@ def holding_balances(comparisons, known_positions, key, *, purchase_costs, label
     rows = []
     unchanged = False
     mismatches = 0
+    quantity_warning = ''
     estimate_notes = []
     for item in comparisons:
         known = item['position_id'] in known_positions
@@ -141,18 +141,18 @@ def holding_balances(comparisons, known_positions, key, *, purchase_costs, label
         for index, (before, after, change) in enumerate(_comparison_values(item, known, purchase_costs)):
             if change:
                 unchanged = False
-            if index == 0 and change and warn_on_quantity_change:
+            if index == 0 and change:
                 mismatches += 1
                 if single:
-                    st.warning(format_message('Quantity mismatch · {before} → {after}',
-                                              before=before, after=after))
+                    quantity_warning = format_message('Quantity mismatch · {before} → {after}',
+                                                      before=before, after=after)
             cells.append(_comparison_cell(before if known else '—', after, change,
                                           old_title=item['before_quantity'] if known and index == 0 else '',
                                           new_title=item['after_quantity'] if index == 0 else ''))
         rows.append(f'<tr><th scope="row">{escape(name)}</th>{"".join(cells)}</tr>')
     if mismatches and not single:
-        st.warning(format_message('Quantity mismatch · {count} of {total} holdings',
-                                  count=mismatches, total=len(comparisons)))
+        quantity_warning = format_message('Quantity mismatch · {count} of {total} holdings',
+                                          count=mismatches, total=len(comparisons))
     table = (f'<div><table aria-label="{escape(label or tr("Before import → After import"))}"><thead>'
              f'<tr><th scope="col">{escape(tr("Holding"))}</th>{headings}</tr></thead>'
              f'<tbody>{"".join(rows)}</tbody></table></div>')
@@ -160,4 +160,4 @@ def holding_balances(comparisons, known_positions, key, *, purchase_costs, label
     component(key=key, data={'table': table, 'revision': digest(table)})
     for note in estimate_notes:
         st.caption(note)
-    return unchanged
+    return unchanged, quantity_warning

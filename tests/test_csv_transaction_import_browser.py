@@ -694,7 +694,9 @@ def test_two_cost_metrics_for_new_and_existing_holdings(import_page):
     review.click(); settle(page)
     playwright.expect(cells).to_have_text(
         ['10 → 11.75 (+1.75)', '€80.00 → €97.00 (+€17.00)', '€8.00 → €9.02 (+€1.02)'])
-    playwright.expect(page.get_by_text('Quantity mismatch · 10 → 11.75', exact=True)).to_be_visible()
+    warning = page.get_by_test_id('stAlert').filter(has_text='Quantity mismatch')
+    playwright.expect(warning).to_have_text('Quantity mismatch · 10 → 11.75')
+    assert table.bounding_box()['y'] < warning.bounding_box()['y'] < apply.bounding_box()['y']
     apply.click(); settle(page)
     journal, _ = load_journal(path.parent)
     assert len(journal.transaction_imports) == 5
