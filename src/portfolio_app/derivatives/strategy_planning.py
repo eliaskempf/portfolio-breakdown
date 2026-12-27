@@ -3,7 +3,7 @@ from collections import defaultdict
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from itertools import product
-from math import prod
+from math import ceil, floor, inf, nextafter, prod
 from time import monotonic
 
 from portfolio_app.derivatives.strategy_cash import cents, coverage, planned_releases
@@ -243,6 +243,52 @@ class Planner:
                 ranges[p.id] = [q for q in range(p.lower, high + 1) if not q or abs(q) >= p.minimum_size]
         return ranges
 
+    def _dynamic_candidates(self, ranges, deadline):
+        """Bound the first two ranking criteria before solving purchase splits."""
+        base = sum(self.base.values())
+        fees = {leg.spec.id: cents(leg.spec.fee) for leg in self.legs}
+        # A purchase can also be zero. Unknown factors add no exposure in
+        # evaluate() and still disqualify an actual purchase there.
+        low = min(0., min(self.factors.values(), default=0.))
+        high = max(0., max(self.factors.values(), default=0.))
+        # Each purchase is rounded independently. Allow a cent per factor
+        # and round the floating point products outwards.
+        padding = len(self.factors)
+        releases = planned_releases(self.pools, self.accounts, self.held, self.policy.priority)
+        by_account = defaultdict(int)
+        for pool in self.pools:
+            by_account[pool.account] += releases[pool.reserve.id]
+        candidates = []
+        for values in product(*ranges.values()):
+            if monotonic() > deadline:
+                return None
+            quantities = dict(zip(ranges, values))
+            if not self._rules(quantities):
+                continue
+            equity = self.equity
+            exposure = base
+            changed = set()
+            for pool in self.pools:
+                for leg in pool.legs:
+                    q = quantities[leg.spec.id]
+                    exposure += q * leg.unit
+                    if q != leg.quantity:
+                        changed.add(pool.account)
+                        equity -= abs(q - leg.quantity) * fees[leg.spec.id]
+            if equity <= 0:
+                continue
+            # A change blocks all releases in that account. The entire
+            # remaining cash is an upper bound before collateral additions.
+            cash = self.amount + sum(v for k, v in by_account.items() if k not in changed)
+            lower = (exposure + floor(nextafter(low * cash, -inf)) - padding) / equity
+            upper = (exposure + ceil(nextafter(high * cash, inf)) + padding) / equity
+            if self.maximum is not None and lower > self.maximum + 1e-10:
+                continue
+            outside = lower > self.policy.upper or upper < self.policy.lower
+            distance = max(0., lower - self.preferred, self.preferred - upper)
+            candidates.append(((outside, distance), values))
+        return sorted(candidates)
+
     def compare(self, *, limit=20000, seconds=8):
         ordinary = self.ordinary.buy(self.amount, self.equity, False, self.equity)
         baseline = sum(self.base.values()) + sum(round(v * self.factors.get(k, 0))
@@ -266,15 +312,26 @@ class Planner:
             return result(False)
         if any(leg.spec.eligible and not leg.unit for leg in self.legs):
             return result(False)
-        for values in product(*ranges.values()):
+        if fixed is None:
+            candidates = self._dynamic_candidates(ranges, deadline)
+            if candidates is None:
+                return result(False)
+        else:
+            candidates = ((None, values) for values in product(*ranges.values()))
+        for bound, values in candidates:
             if monotonic() > deadline:
                 return result(False)
+            # Strictly worse than both feasible finalists also means worse
+            # than the unconstrained ideal. Always evaluate ties in full.
+            if bound is not None and len(best) == 2 and bound > best[1].score[:2]:
+                break
             quantities = dict(zip(ranges, values))
-            if not self._rules(quantities):
-                continue
-            if sum(abs(quantities[l.spec.id] - l.quantity) * cents(l.spec.fee) for l in self.legs) >= self.equity:
-                continue
-            plan = self.evaluate(quantities, fixed=fixed)
+            if fixed is not None:
+                if not self._rules(quantities):
+                    continue
+                if sum(abs(quantities[l.spec.id] - l.quantity) * cents(l.spec.fee) for l in self.legs) >= self.equity:
+                    continue
+            plan = saved if fixed is None and quantities == self.saved else self.evaluate(quantities, fixed=fixed)
             if self.maximum is not None and plan.multiple > self.maximum + 1e-10:
                 continue
             if ideal is None or plan.score < ideal.score:

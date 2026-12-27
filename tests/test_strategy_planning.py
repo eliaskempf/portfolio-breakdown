@@ -189,6 +189,51 @@ def test_saved_residual_budget_and_dynamic_reference():
     assert internal.additions == plan.additions
 
 
+@pytest.mark.parametrize('priority', ['release', 'target', 'proportional', 'off'])
+@pytest.mark.parametrize('factors', [(1., 1.), (-1.75, .35), (0., 2.5)])
+@pytest.mark.parametrize('ceiling', [False, True])
+def test_dynamic_bounds_match_exhaustive_search(priority, factors, ceiling):
+    extra = Product('other', margin=200, fee=3, eligible=True, lower=-2, upper=4)
+    first = replace(PRODUCT, fee=5, upper=4)
+    reserve = replace(RESERVE, products=(first, extra))
+    pool = replace(FUND, reserve=reserve, cash=2900000, equity=2900000,
+                   legs=(replace(FUND.legs[0], spec=first), Leg(extra, 'Other', 'b', 0, 1300000)))
+    policy = replace(POLICY, reserves=(reserve,), priority=priority, ceiling=ceiling,
+                     rules=(Rule(('world', 'other'), 1),))
+    engine = planner(policy, pool=pool, amount=513789)
+    engine.factors = dict(zip(('a', 'b'), factors))
+    result = engine.compare()
+    assert result.complete
+    plans = []
+    for q, r in product(range(5), range(-2, 5)):
+        quantities = {'world': q, 'other': r}
+        if engine._rules(quantities):
+            plan = engine.evaluate(quantities)
+            if not ceiling or plan.multiple <= policy.multiple + 1e-10:
+                plans.append(plan)
+    plans.sort(key=lambda plan: plan.score)
+    assert result.ideal == plans[0]
+    feasible = [plan for plan in plans if not plan.issues]
+    assert [result.recommendation, result.alternative] == (feasible + [None, None])[:2]
+
+
+def test_dynamic_skips_provably_worse_splits_and_retains_ties(monkeypatch):
+    engine = planner(replace(POLICY, multiple=1.4, lower=1., upper=2.), amount=0,
+                     pool=replace(FUND, cash=5000000))
+    seen = []
+    evaluate = engine.evaluate
+
+    def track(quantities, **kwargs):
+        seen.append(quantities['world'])
+        return evaluate(quantities, **kwargs)
+
+    monkeypatch.setattr(engine, 'evaluate', track)
+    result = engine.compare()
+    assert result.complete and result.recommendation and result.alternative
+    assert len(seen) < 6 and seen.count(2) == 1
+    assert not engine.compare(seconds=0).complete
+
+
 def test_advisory_trigger_equality_and_unfunded_ideal():
     for op, minimum in [('>', 0), ('>=', 1)]:
         policy = replace(POLICY, sizing='advisory', rules=(Rule(('world',), 1, op, 64000),))
