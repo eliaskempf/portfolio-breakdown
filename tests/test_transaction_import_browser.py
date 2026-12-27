@@ -112,7 +112,7 @@ def test_bulk_pdf_save_review_and_apply_keep_position_dialog(transaction_page):
     assert page.evaluate('window.missingDialogFrames')==0
     assert dialog.evaluate('e=>e===window.originalDialog')
     comparison = dialog.get_by_role('table', name='Before import → After import')
-    expect(comparison.locator('tbody tr')).to_have_count(3)
+    expect(comparison.locator('tbody tr')).to_have_count(1)
     expect(dialog.get_by_role('combobox')).to_have_count(0)
     dialog.get_by_role('button', name='Edit selection').click(); settle(page)
     expect(comparison).to_have_count(0)
@@ -484,7 +484,7 @@ def test_bulk_removal_select_all_previews_and_preserves_originals(transaction_pa
     dialog.get_by_role('button', name='Remove selected (2)', exact=True).click(); settle(page)
     before = load_journal(root)[1]
     if applied:
-        assert dialog.locator('td.change').first.inner_text().startswith('-')
+        assert dialog.locator('td .change').first.inner_text().startswith('(-')
     else:
         assert dialog.get_by_text('These entries are not applied. Your portfolio balances stay unchanged.', exact=True).count() == 1
     keep = dialog.get_by_role('button', name='Keep transactions', exact=True)

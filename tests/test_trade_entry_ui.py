@@ -531,12 +531,12 @@ def test_german_partial_history_shows_exact_replacement_and_applies_once(tmp_pat
     app.session_state['app_presentation'] = PresentationPreferences('de', 'de-DE')
     app.run()
     assert not load_journal(tmp_path)[0].securities[0].active
-    assert [cell.text for cell in balance_table(app).findall('.//thead/tr/th')][1:] == [
-        'Vorher', 'Nachher', 'Änderung']
+    assert [cell.text for cell in balance_table(app).findall('.//thead/tr/th')] == [
+        'Position', 'Stückzahl', 'Verbleibende Anschaffungskosten', 'Durchschnittskosten je Einheit']
     assert balance_values(app, 'before')[0] == '1.500'
     assert balance_values(app, 'after')[0] == '1.000,125'
     assert [w.value for w in app.warning] == ['Abweichende Stückzahl · 1.500 → 1.000,125']
-    assert balance_values(app, 'change') == ['-499,875', '-55.988,25 €', '-6,00 €']
+    assert balance_values(app, 'change') == ['(-499,875)', '(-55.988,25 €)', '(-6,00 €)']
     by_label(app.button, 'Verlauf übernehmen').click().run()
     assert not app.exception and not app.error
     journal = load_journal(tmp_path)[0]

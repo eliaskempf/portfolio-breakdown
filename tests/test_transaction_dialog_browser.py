@@ -229,8 +229,8 @@ def test_edit_and_reconfirm_replaces_review_with_transaction_list(transaction_pa
             price = dialog.get_by_role('textbox', name='Unit price', exact=True)
             price.fill('11'); price.press('Tab'); settle(page)
             preview = dialog.get_by_role('table', name='Holding after save', exact=True)
-            playwright.expect(preview.locator('td.before, td.after')).to_have_text(['2', '2', '€20.00', '€22.00', '€10.00', '€11.00'])
-            playwright.expect(preview.locator('td.change')).to_have_text(['—', '+€2.00', '+€1.00'])
+            playwright.expect(preview.locator('tbody td')).to_have_text(
+                ['2', '€20.00 → €22.00 (+€2.00)', '€10.00 → €11.00 (+€1.00)'])
             dialog.get_by_role('button', name='Save changes', exact=True).click(); settle(page)
         open_review()
         return_to_list(apply)
@@ -464,7 +464,7 @@ def test_sale_keeps_its_side_and_can_be_completed_from_review(transaction_page):
     playwright.expect(dialog.get_by_role('textbox', name='Taxes paid / withheld')).to_have_value('2')
     playwright.expect(dialog.get_by_role('textbox', name='Unit price')).to_have_value('14')
     runs.click(page, dialog.get_by_role('button', name='Save and review', exact=True))
-    playwright.expect(dialog.locator('td.change').first).to_have_text('-1')
+    playwright.expect(dialog.locator('td .change').first).to_have_text('(-1)')
     runs.click(page, dialog.get_by_role('button', name='Add buy'))
     for field, value in [('Quantity bought', '1'), ('Unit price', '10')]:
         runs.commit_text(page, dialog.get_by_role('textbox', name=field, exact=True), value)
@@ -511,10 +511,11 @@ def test_existing_holding_trade_actions_and_share_preview(transaction_page):
     apply = dialog.get_by_role('button', name='Apply history', exact=True)
     playwright.expect(apply).to_be_enabled()
     table = dialog.get_by_role('table', name='Before import → After import')
-    playwright.expect(table.locator('thead th.number')).to_have_text(['Before', 'After', 'Change'])
-    playwright.expect(table.locator('tbody th')).to_have_text(['Quantity', 'Remaining cost basis', 'Average cost per unit'])
-    changes = table.locator('td.change')
-    playwright.expect(changes).to_have_text(['-500', '-€56,000.00', '-€6.00'])
+    playwright.expect(table.locator('thead th')).to_have_text(
+        ['Holding', 'Quantity', 'Remaining cost basis', 'Average cost per unit'])
+    playwright.expect(table.locator('tbody tr')).to_have_count(1)
+    playwright.expect(table.locator('tbody td')).to_have_text(
+        ['1,500 → 1,000 (-500)', '€150,000.00 → €94,000.00 (-€56,000.00)', '€100.00 → €94.00 (-€6.00)'])
     warning = dialog.get_by_test_id('stAlert').filter(has_text='Quantity mismatch')
     playwright.expect(warning).to_have_text('Quantity mismatch · 1,500 → 1,000')
     assert warning.bounding_box()['y'] < table.bounding_box()['y']
@@ -536,8 +537,7 @@ def test_existing_holding_trade_actions_and_share_preview(transaction_page):
     for label, value in [('Quantity bought', '500'), ('Unit price', '112')]:
         runs.commit_text(page, dialog.get_by_role('textbox', name=label, exact=True), value)
     runs.click(page, dialog.get_by_role('button', name='Save and review'))
-    playwright.expect(table.locator('tbody td').first).to_have_text('1,500')
-    playwright.expect(changes).to_have_text(['—', '—', '—'])
+    playwright.expect(table.locator('tbody td')).to_have_text(['1,500', '€150,000.00', '€100.00'])
     playwright.expect(warning).to_have_count(0)
     runs.click(page, apply)
     runs.click(page, dialog.get_by_role('button', name='Add sell'))

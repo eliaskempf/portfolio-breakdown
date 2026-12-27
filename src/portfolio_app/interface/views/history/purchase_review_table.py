@@ -13,20 +13,19 @@ from portfolio_app.portfolio.position_entry import compact_decimal
 
 CSS = LIST_CSS + """
 .scroll{max-width:70rem;container-type:inline-size}
-th{position:static}
-th,td{padding:9px 14px}
-th[scope="row"]{background:transparent;font-weight:500}
-tr>th:first-child{white-space:normal;overflow-wrap:anywhere}
+th{position:static;overflow-wrap:anywhere}
+th,td{padding:8px 12px;white-space:normal}
+th[scope="row"]{background:transparent;max-width:16rem}
 tbody tr:last-child th{border-bottom:0}
-tbody+tbody .heading th{border-top:1px solid color-mix(in srgb,currentColor 16%,transparent)}
-.batch :is(th,td){padding-block:6px}
-.change{font-weight:650}
-td.change[data-empty]{opacity:.5;font-weight:400}
-@container(max-width:580px){
+.number{border-left:1px solid color-mix(in srgb,currentColor 14%,transparent)}
+.number span{white-space:nowrap}
+.before{opacity:.8}
+.change{font-size:.92em;font-weight:600}
+@container(max-width:800px){
   th,td{padding:8px 6px}
   table{font-size:13px}
 }
-@container(max-width:360px){
+@container(max-width:420px){
   th,td{padding:7px 3px}
   table{font-size:12px}
 }
@@ -98,6 +97,15 @@ def _comparison_values(item, known, purchase_costs):
             yield before, after, _cost_change(*pair, currency) if known else ''
 
 
+def _comparison_cell(before, after, change, *, old_title='', new_title=''):
+    content = f'<span class="after" title="{escape(new_title)}">{escape(after)}</span>'
+    if before != after:
+        content = f'<span class="before" title="{escape(old_title)}">{escape(before)}</span> → ' + content
+    if change:
+        content += f' <span class="change">({escape(change)})</span>'
+    return f'<td class="number">{content}</td>'
+
+
 def holding_balances(comparisons, known_positions, key, *, purchase_costs, label=None,
                      warn_on_quantity_change=False):
     """Render the review and indicate when a single holding has no numeric differences."""
@@ -111,9 +119,9 @@ def holding_balances(comparisons, known_positions, key, *, purchase_costs, label
         metrics[1:] = [(tr('Remaining cost basis'), tr('Acquisition cost of all remaining units.')),
                        (tr('Average cost per unit'), tr('Remaining cost basis divided by all units held.'))]
     single = len(comparisons) == 1
-    headings = ''.join(f'<th class="number" scope="col">{escape(title)}</th>'
-                       for title in (tr('Before'), tr('After'), tr('Change')))
-    groups = []
+    headings = ''.join(f'<th class="number" scope="col" title="{escape(tip)}">{escape(title)}</th>'
+                       for title, tip in metrics)
+    rows = []
     unchanged = False
     mismatches = 0
     estimate_notes = []
@@ -128,39 +136,26 @@ def holding_balances(comparisons, known_positions, key, *, purchase_costs, label
                 period = ' – '.join(dates) if len(dates) <= 2 else f'{dates[0]} – {dates[-1]}'
                 note = format_message('{name} · Purchase cost includes an estimated price.', name=name)
                 estimate_notes.append(' · '.join(filter(None, (note, period))))
-        # Repeat the column labels with each asset so they stay close to its values in long reviews.
-        scope = 'col' if single else 'rowgroup'
-        header = f'<tr class="heading"><th scope="{scope}">{escape(name)}</th>{headings}</tr>'
-        rows = []
-        values = _comparison_values(item, known, purchase_costs)
+        cells = []
         unchanged = single and known
-        for index, ((title, tip), (before, after, change)) in enumerate(zip(metrics, values, strict=True)):
+        for index, (before, after, change) in enumerate(_comparison_values(item, known, purchase_costs)):
             if change:
                 unchanged = False
-                if index == 0 and warn_on_quantity_change:
-                    mismatches += 1
-                    if single:
-                        st.warning(format_message('Quantity mismatch · {before} → {after}',
-                                                  before=before, after=after))
-            old = escape(before) if known else '—'
-            new = escape(after)
-            old_title = escape(item['before_quantity']) if known and index == 0 else ''
-            new_title = escape(item['after_quantity']) if index == 0 else ''
-            empty = '' if change else ' data-empty="true"'
-            rows.append(f'<tr><th scope="row" title="{escape(tip)}">{escape(title)}</th>'
-                        f'<td class="number before" title="{old_title}">{old}</td>'
-                        f'<td class="number after" title="{new_title}">{new}</td>'
-                        f'<td class="number change"{empty}>{escape(change) or "—"}</td></tr>')
-        if single:
-            groups.append(f'<thead>{header}</thead><tbody>{"".join(rows)}</tbody>')
-        else:
-            groups.append(f'<tbody aria-label="{escape(name)}">{header}{"".join(rows)}</tbody>')
+            if index == 0 and change and warn_on_quantity_change:
+                mismatches += 1
+                if single:
+                    st.warning(format_message('Quantity mismatch · {before} → {after}',
+                                              before=before, after=after))
+            cells.append(_comparison_cell(before if known else '—', after, change,
+                                          old_title=item['before_quantity'] if known and index == 0 else '',
+                                          new_title=item['after_quantity'] if index == 0 else ''))
+        rows.append(f'<tr><th scope="row">{escape(name)}</th>{"".join(cells)}</tr>')
     if mismatches and not single:
         st.warning(format_message('Quantity mismatch · {count} of {total} holdings',
                                   count=mismatches, total=len(comparisons)))
-    layout = 'single' if single else 'batch'
-    table = (f'<div><table class="{layout}" aria-label="{escape(label or tr("Before import → After import"))}">'
-             f'{"".join(groups)}</table></div>')
+    table = (f'<div><table aria-label="{escape(label or tr("Before import → After import"))}"><thead>'
+             f'<tr><th scope="col">{escape(tr("Holding"))}</th>{headings}</tr></thead>'
+             f'<tbody>{"".join(rows)}</tbody></table></div>')
     component = st.components.v2.component('purchase_review_table', html='<div class="scroll"></div>', css=CSS, js=JS)
     component(key=key, data={'table': table, 'revision': digest(table)})
     for note in estimate_notes:

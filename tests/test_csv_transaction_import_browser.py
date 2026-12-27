@@ -106,16 +106,16 @@ def listing_field(page, asset):
 
 def apply_reviewed_batch(page):
     table = page.get_by_role('table', name='Before import → After import')
-    playwright.expect(table.locator('tbody')).to_have_count(2)
-    playwright.expect(table.locator('.heading .number')).to_have_text(['Before', 'After', 'Change'] * 2)
-    playwright.expect(table.locator('th[scope="row"]')).to_have_text(
-        ['Quantity', 'Remaining cost basis', 'Average cost per unit'] * 2)
+    playwright.expect(table.locator('tbody tr')).to_have_count(2)
+    playwright.expect(table.locator('thead th')).to_have_text(
+        ['Holding', 'Quantity', 'Remaining cost basis', 'Average cost per unit'])
     playwright.expect(page.get_by_role('combobox', name='Holding to review')).to_have_count(0)
     playwright.expect(page.get_by_test_id('stAlert').filter(has_text='Quantity mismatch')).to_have_text(
         'Quantity mismatch · 1 of 2 holdings')
-    changed = table.locator('tbody').filter(has_text=re.compile('orb', re.I))
-    playwright.expect(changed.locator('td.change').first).to_have_text('+1')
-    playwright.expect(table.locator('tbody').filter(has_text=re.compile('aur', re.I)).locator('td.change').first).to_have_text('—')
+    changed = table.locator('tbody tr').filter(has_text=re.compile('orb', re.I))
+    playwright.expect(changed.locator('td').first).to_have_text('4 → 5 (+1)')
+    unchanged = table.locator('tbody tr').filter(has_text=re.compile('aur', re.I))
+    playwright.expect(unchanged.locator('td').first).to_have_text('8')
     page.get_by_role('button', name='Apply history', exact=True).click(); settle(page)
 
 
@@ -682,9 +682,8 @@ def test_two_cost_metrics_for_new_and_existing_holdings(import_page):
     apply = page.get_by_role('button', name='Apply import', exact=True)
     review.click(); settle(page)
     table = page.get_by_role('table', name='Before import → After import')
-    cells = table.locator('td.before, td.after')
-    playwright.expect(cells).to_have_text(['—', '10', '—', '€80.00', '—', '€8.00'])
-    playwright.expect(table.locator('td.change')).to_have_text(['—'] * 3)
+    cells = table.locator('tbody td')
+    playwright.expect(cells).to_have_text(['— → 10', '— → €80.00', '— → €8.00'])
     playwright.expect(page.get_by_text('Quantity mismatch', exact=False)).to_have_count(0)
     apply.click(); settle(page)
 
@@ -693,8 +692,8 @@ def test_two_cost_metrics_for_new_and_existing_holdings(import_page):
            b'f,2024-02-04,fee,AUR,.25,,,0,no\n'
            b's,2024-02-05,sell,AUR,2,40,EUR,0,no\n')
     review.click(); settle(page)
-    playwright.expect(cells).to_have_text(['10', '11.75', '€80.00', '€97.00', '€8.00', '€9.02'])
-    playwright.expect(table.locator('td.change')).to_have_text(['+1.75', '+€17.00', '+€1.02'])
+    playwright.expect(cells).to_have_text(
+        ['10 → 11.75 (+1.75)', '€80.00 → €97.00 (+€17.00)', '€8.00 → €9.02 (+€1.02)'])
     playwright.expect(page.get_by_text('Quantity mismatch · 10 → 11.75', exact=True)).to_be_visible()
     apply.click(); settle(page)
     journal, _ = load_journal(path.parent)

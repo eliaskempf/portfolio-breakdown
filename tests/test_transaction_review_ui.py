@@ -27,8 +27,7 @@ def purchase_cells(app):
     from xml.etree import ElementTree
     widget = next(item for item in app.get('bidi_component') if item.proto.component_name == 'purchase_review_table')
     table = ElementTree.fromstring(json.loads(widget.proto.json)['table'])
-    values = [cell.text for cell in table.findall('.//tbody/tr/td') if cell.get('class') in ('number before', 'number after')]
-    return [f'{before} → {after}' for before, after in zip(values[::2], values[1::2], strict=True)]
+    return [''.join(cell.itertext()) for cell in table.findall('.//tbody/tr/td')]
 
 
 
@@ -163,7 +162,7 @@ def test_matching_holdings_preview_then_confirm_without_blanket_checkboxes(tmp_p
     assert not any(b.label.startswith('Apply') for b in app.button)
     button(app, 'Review against portfolio').click().run()
     assert not app.exception
-    assert [cell.split(' → ')[1] for cell in purchase_cells(app)] == ['2', '€100.00', '€50.00']
+    assert purchase_cells(app) == ['2', 'Unknown → €100.00', 'Unknown → €50.00']
     assert not any(s.label.startswith('Holding ·') for s in app.get('dialog')[0].selectbox)
     assert not button(app, 'Apply import').disabled
     assert (tmp_path/'holdings.csv').read_bytes() == original
@@ -448,7 +447,7 @@ def test_new_holding_zero_is_not_reconciliation_evidence(tmp_path):
     app = launch(tmp_path, content)
     button(app, 'Review against portfolio').click().run()
     assert not app.exception
-    assert all(cell.startswith('— → ') for cell in purchase_cells(app))
+    assert purchase_cells(app) == ['— → 0', '— → €0.00', '—']
     assert not any(c.value == 'All entries: units reconcile' for c in app.caption)
     assert any('Possible duplicate' in c.value for c in app.caption)
 
