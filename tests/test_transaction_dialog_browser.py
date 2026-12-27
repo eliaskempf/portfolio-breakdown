@@ -550,3 +550,39 @@ def test_existing_holding_trade_actions_and_share_preview(transaction_page):
     book, = load_journal(root)[0].securities
     assert effective_holdings(read_snapshot(root/'holdings.csv').holdings, (book,)).iloc[0].shares == 1490
     assert not page.get_by_test_id('stException').count()
+
+
+def test_undated_holding_requires_explicit_opening_for_new_purchase(transaction_page):
+    page, root = transaction_page
+    (root/'holdings.csv').write_text(
+        'id,name,ticker,shares,acquisition_price,acquisition_currency\n'
+        'invented,Invented holding,SYNTH,1500,100,EUR\n')
+    save_journal(root, Journal(version=5), load_journal(root)[1])
+    page.reload()
+    runs = page.streamlit_reruns
+    runs.click(page, page.get_by_role('button', name='Open position', exact=True))
+    dialog = page.get_by_role('dialog')
+    runs.click(page, dialog.get_by_role('radio', name='Transactions', exact=True))
+    runs.click(page, dialog.get_by_role('button', name='Add buy'))
+    for label, value in [('Quantity bought', '100'), ('Unit price', '94')]:
+        runs.commit_text(page, dialog.get_by_role('textbox', name=label, exact=True), value)
+    dates = dialog.get_by_test_id('stDateInput')
+    playwright.expect(dates).to_have_count(1)
+    runs.click(page, dialog.get_by_role('button', name='Record as new purchase'))
+    save = dialog.get_by_role('button', name='Save opening balance and purchase', exact=True)
+    playwright.expect(save).to_be_disabled()
+    playwright.expect(dialog.get_by_text('1,500 units', exact=False)).to_be_visible()
+    playwright.expect(dates).to_have_count(2)
+    dates.last.get_by_role('spinbutton').first.press('Alt+ArrowDown')
+    playwright.expect(page.get_by_role('grid')).to_be_visible()
+    page.keyboard.press('ArrowLeft')
+    page.keyboard.press('Enter')
+    settle(page)
+    playwright.expect(dialog.get_by_text('1,500 → 1,600', exact=False)).to_be_visible()
+    playwright.expect(save).to_be_enabled()
+    assert not load_journal(root)[0].securities
+    runs.click(page, save)
+    opening, purchase = load_journal(root)[0].securities[0].records
+    assert opening.kind == 'opening' and opening.date < purchase.date
+    assert purchase.kind == 'buy' and purchase.quantity == 100
+    assert not page.get_by_test_id('stException').count()

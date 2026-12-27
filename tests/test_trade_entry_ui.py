@@ -505,17 +505,23 @@ def test_direct_trade_reuses_opening_date_but_does_not_change_default_action(tmp
     app = launch(tmp_path)
     enter_trade(app, 'buy', date.today(), '1000', '94')
     by_label(app.button, 'Record as new purchase').click().run()
-    assert by_label(app.button, 'Save purchase').disabled
-    by_label(app.date_input, 'Holding as of').set_value(date(2024, 2, 1)).run()
+    assert any('**Opening balance** · 1,500 units' in m.value for m in app.markdown)
+    assert by_label(app.button, 'Save opening balance and purchase').disabled
+    by_label(app.date_input, 'Balance date (before trade)').set_value(date(2024, 2, 1)).run()
     assert any('1,500 → 2,500' in m.value for m in app.markdown)
-    by_label(app.button, 'Save purchase').click().run()
+    by_label(app.button, 'Save opening balance and purchase').click().run()
     assert not app.exception and not app.error
+    book, = load_journal(tmp_path)[0].securities
+    opening, purchase = book.records
+    assert (opening.kind, opening.date, opening.quantity) == ('opening', '2024-02-01', 1500)
+    assert purchase.kind == 'buy' and book.active_ids == (opening.id, purchase.id)
+    assert effective_holdings(read_snapshot(path).holdings, (book,)).iloc[0].acquisition_price == 97.6
     enter_trade(app, 'buy', date.today(), '500', '112')
     assert not any(r.label == 'Trade purpose' for r in app.radio)
     assert_review_entry(app)
-    assert not any(field.label == 'Holding as of' for field in app.date_input)
+    assert not any(field.label == 'Balance date (before trade)' for field in app.date_input)
     by_label(app.button, 'Record as new purchase').click().run()
-    assert not any(field.label == 'Holding as of' for field in app.date_input)
+    assert not any(field.label == 'Balance date (before trade)' for field in app.date_input)
     assert not by_label(app.button, 'Save purchase').disabled
     assert any('2,500 → 3,000' in m.value for m in app.markdown)
     by_label(app.button, 'Record as existing history').click().run()
@@ -523,6 +529,66 @@ def test_direct_trade_reuses_opening_date_but_does_not_change_default_action(tmp
     book, = load_journal(tmp_path)[0].securities
     assert book.records[-1].id not in book.active_ids
     assert effective_holdings(read_snapshot(path).holdings, (book,)).iloc[0].shares == 2500
+
+
+def test_opening_must_precede_sale_without_switching_to_history(tmp_path):
+    from test_history_ui import launch
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,shares,acquisition_price,acquisition_currency\n'
+                    'sample,Invented fund,1500,100,EUR\n')
+    app = launch(tmp_path)
+    enter_trade(app, 'sell', date(2024, 2, 1), '100', '125')
+    by_label(app.text_input, 'Fees').set_value('2').run()
+    by_label(app.text_input, 'Taxes paid / withheld').set_value('5').run()
+    assert [field.label for field in app.date_input] == ['Trade date']
+    by_label(app.button, 'Record as new sale').click().run()
+    action = 'Save opening balance and sale'
+    balance = 'Balance date (before trade)'
+    for day in (date(2024, 2, 1), date(2024, 2, 2)):
+        by_label(app.date_input, balance).set_value(day).run()
+        assert by_label(app.button, action).disabled
+        assert not any(b.label == 'Save and review' for b in app.button)
+        assert [e.value for e in app.error] == ['Choose a balance date before the trade date.']
+    by_label(app.date_input, 'Trade date').set_value(date(2024, 2, 3)).run()
+    assert any('1,500 → 1,400' in m.value for m in app.markdown)
+    by_label(app.button, 'Record as existing history').click().run()
+    assert_review_entry(app)
+    assert len(app.date_input) == 1
+    by_label(app.button, 'Record as new sale').click().run()
+    assert by_label(app.date_input, balance).value == date(2024, 2, 2)
+    assert not load_journal(tmp_path)[0].securities
+    by_label(app.button, action).click().run()
+    assert not app.exception and not app.error
+    book, = load_journal(tmp_path)[0].securities
+    opening, sale = book.records
+    assert opening.date == '2024-02-02' and sale.kind == 'sell'
+    assert [charge.amount for charge in sale.charges] == [2, 5]
+    assert effective_holdings(read_snapshot(path).holdings, (book,)).iloc[0].shares == 1400
+
+
+def test_pending_opening_is_reviewed_with_purchase_without_second_opening(tmp_path):
+    from test_history_ui import launch, open_initial_position, balance_values
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,shares,acquisition_price,acquisition_currency\n'
+                    'sample,Invented fund,1500,100,EUR\n')
+    app = launch(tmp_path)
+    open_initial_position(app)
+    by_label(app.date_input, 'Balance date').set_value(date(2024, 1, 1)).run()
+    by_label(app.button, 'Save and review').click().run()
+    by_label(app.button, 'Back to transactions').click().run()
+    enter_trade(app, 'buy', date(2024, 2, 1), '100', '125')
+    assert [field.label for field in app.date_input] == ['Trade date']
+    assert any(c.value == 'Opening balance pending review' for c in app.caption)
+    assert not any(b.label == 'Record as new purchase' for b in app.button)
+    by_label(app.button, 'Save and review').click().run()
+    assert balance_values(app, 'after')[0] == '1,600'
+    assert not load_journal(tmp_path)[0].securities[0].active
+    by_label(app.button, 'Apply history').click().run()
+    assert not app.exception and not app.error
+    book, = load_journal(tmp_path)[0].securities
+    assert [e.kind for e in book.records] == ['opening', 'buy']
+    assert book.records[0].date == '2024-01-01'
+    assert effective_holdings(read_snapshot(path).holdings, (book,)).iloc[0].shares == 1600
 
 
 def test_german_partial_history_shows_exact_replacement_and_applies_once(tmp_path):
@@ -549,12 +615,13 @@ def test_german_partial_history_shows_exact_replacement_and_applies_once(tmp_pat
     assert effective_holdings(read_snapshot(path).holdings, journal.securities).iloc[0].shares == 1000.125
 
 
-def test_german_trade_actions_and_preview(tmp_path):
+@pytest.mark.parametrize('confirmed', ['', '2024-02-01'])
+def test_german_trade_actions_and_preview(tmp_path, confirmed):
     from portfolio_app.localization import PresentationPreferences
     from test_history_ui import launch
     path = tmp_path / 'holdings.csv'
     path.write_text('id,name,shares,acquisition_price,acquisition_currency,holdings_confirmed_on\n'
-                    'sample,Invented fund,1500,100,EUR,2024-02-01\n')
+                    f'sample,Invented fund,1500,100,EUR,{confirmed}\n')
     app = launch(tmp_path)
     enter_trade(app, 'buy', date.today(), '1000', '94')
     app.session_state['app_presentation'] = PresentationPreferences('de', 'de-DE')
@@ -563,8 +630,14 @@ def test_german_trade_actions_and_preview(tmp_path):
     assert not any('Der Bestand ändert sich erst' in c.value for c in app.caption)
     assert by_label(app.button, 'Speichern und abgleichen')
     by_label(app.button, 'Als neuen Kauf erfassen').click().run()
+    action = 'Kauf speichern'
+    if not confirmed:
+        action = 'Anfangsbestand und Kauf speichern'
+        assert by_label(app.button, action).disabled
+        assert any('**Anfangsbestand** · 1.500 Stück' in m.value for m in app.markdown)
+        by_label(app.date_input, 'Bestandsstichtag (vor dem Handelstag)').set_value(date(2024, 2, 1)).run()
     assert any('1.500 → 2.500' in m.value for m in app.markdown)
-    by_label(app.button, 'Kauf speichern').click().run()
+    by_label(app.button, action).click().run()
     assert not app.exception and not app.error
     journal = load_journal(tmp_path)[0]
     assert effective_holdings(read_snapshot(path).holdings, journal.securities).iloc[0].shares == 2500

@@ -13826,8 +13826,23 @@ msgstr "**Bestand nach dem Speichern** · {before:,f} → {after:,f}"
 msgid "Enter the date you held this quantity, before the new trade."
 msgstr "Geben Sie den Stichtag dieses Bestands vor dem neuen Geschäft ein."
 
-msgid "Enter a holding date before the trade to save it directly."
-msgstr "Geben Sie einen Bestandsstichtag vor dem Handelstag ein, um direkt zu speichern."
+msgid "**Opening balance** · {quantity:,f} units"
+msgstr "**Anfangsbestand** · {quantity:,f} Stück"
+
+msgid "Balance date (before trade)"
+msgstr "Bestandsstichtag (vor dem Handelstag)"
+
+msgid "Choose a balance date before the trade date."
+msgstr "Wählen Sie einen Bestandsstichtag vor dem Handelstag."
+
+msgid "Opening balance pending review"
+msgstr "Abgleich des Anfangsbestands ausstehend"
+
+msgid "Save opening balance and purchase"
+msgstr "Anfangsbestand und Kauf speichern"
+
+msgid "Save opening balance and sale"
+msgstr "Anfangsbestand und Verkauf speichern"
 
 msgid "**Holding after save**"
 msgstr "**Bestand nach dem Speichern**"

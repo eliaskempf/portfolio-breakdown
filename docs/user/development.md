@@ -187,7 +187,10 @@ review and positions with unapplied changes. For established histories, default
 to a direct save. Show the resulting quantity before saving. A secondary action
 switches the preview while preserving inputs. Existing summary holdings use a
 dated starting snapshot, retaining unknown costs and prior-history limitations.
-Trades overlapping that boundary require review. Pending evidence is never implicitly applied
+For an undated holding, show the opening quantity, require a date before
+the trade and name both records in the save action. Keep invalid dates in
+the form for correction. Review pending opening entries with the trade.
+Trades overlapping a saved boundary require review. Pending evidence is never implicitly applied
 by a new trade. Keep revision checks, duplicate acknowledgment, ordering checks,
 linked-cash validation and recoverable position/journal publication on this path.
 The normal buy/sell form must not require a separate history activation step.

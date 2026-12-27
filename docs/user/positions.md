@@ -82,6 +82,14 @@ new sale** to switch the preview without saving or losing your inputs. During
 review and for trades already covered by the holding date, only **Save and
 review** is available.
 
+If you record a new purchase or sale against an undated holding, **Opening
+balance** shows the units you already own. Choose a date before the trade
+when you held those units. **Save opening balance and purchase** or **Save
+opening balance and sale** saves both together and keeps the existing cost
+basis for the opening units. Later trades reuse the saved balance. If you
+already entered an opening balance that awaits review, **Save and review**
+lets you check both entries together before applying them.
+
 **Add sell** includes separate
 **Fees** and **Taxes paid / withheld** fields in the trade currency, each defaulting
 to zero. Net proceeds subtract both once; taxes are recorded separately from fees
@@ -128,10 +136,9 @@ visible together, followed by category and its target side by side. **Account / 
 appears beside the instrument identity. **Manual pricing** groups the quantity unit, price, currency and date.
 Physical assets using manual valuation keep their current price visible.
 
-**Holding as of** dates the current total. If the holding has no date, enter
-one before the new trade to save it directly. **Save and review** also works
-without a holding date. Earlier returns remain
-unavailable unless supported by historical evidence.
+**Holding as of** dates the current total. You can add earlier transactions
+through **Save and review** without dating the current total. Earlier returns
+remain unavailable unless supported by historical evidence.
 
 Buy-in and targets are optional. A successful save writes to the active private
 workspace. A stale form is rejected; reload it before saving again.
