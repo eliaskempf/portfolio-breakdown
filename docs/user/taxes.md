@@ -30,31 +30,54 @@ combining accounts; allocation sleeves are not separate tax depots.
 Year-start and year-end **redemption prices** are the legally preferred fund
 prices. Market prices are the statutory fallback when no redemption price is set
 (or it is not set continuously at least monthly). Otherwise the app's market
-prices are an explicitly labelled approximation. **Review inputs** accepts EUR
-per-share price overrides and an evidence source or assumption. **Save tax inputs**
-applies fund inputs to that fund and year across all accounts, including accounts
-outside the filter. Reviewed acquisition lots apply only to the account named in
-**Acquisition lots** for that year. **Cancel** discards the edits.
+prices are an explicitly labelled approximation.
+
+**Review inputs** shows the values used for the selected fund, account and
+year. The preview updates when you change a selection, press Enter in a field
+or leave it. It shows the tax for that account before the allowance. **Save tax
+inputs** applies fund inputs across all accounts, including accounts outside the
+filter. **Cancel** discards your edits.
+
+Edit the EUR prices per share directly. When you enter both prices, you can
+also select their basis. A reset beside a manual entry restores the available
+data. Changing one field leaves other detected values automatic. You can save
+edits without supplying a source. Previously saved notes remain visible.
+
 Foreign-currency market observations are converted using dated ECB reference rates, with the last
 published rate on or before non-publication days (at most seven days old).
 
 Distributions mean the fund's whole-year gross distributions per share, including
 payments before you acquired shares. They are not just your personal net cash
-receipts. **Automatic** uses downloaded gross payouts for distributing funds and
-zero payouts for a verified accumulating share class. The calculator reuses the
-app's existing issuer metadata and private verified income-policy overrides by
-exact share class. The verification date records when metadata was checked, not
-when the share-class policy began. Calculations use that known policy across the
-selected history; supply a year-specific override if the policy changed. Its
-source and verification date are shown under **Review inputs → Inputs used in this estimate**. Conflicting payout
-observations require review.
+receipts. The estimator uses recorded positive gross payouts or sets payouts
+to zero for an identified accumulating share class. An empty download alone
+cannot establish zero. If the policy is unknown, the row asks you to identify it.
+A known distributing fund needs an amount. Conflicting policies or payments for
+an accumulating share class require review.
 
-Downloaded fund observations remain separate from transactions. An empty download
-without a known accumulating policy does not prove zero. The **Status** column identifies missing evidence for each fund/account.
-Use **Review inputs** on that row. Select **Accumulating / no distributions** when applicable,
-enter a **Manual total**, or explicitly select **Market history** to use the observed
-amount as an assumption. Manual overrides take precedence. For a forecast, a manual total is
-observed distributions so far; additional expected distributions are added once.
+For an ETF with an exact ISIN, the app reads the payout attribute of the ETF
+classification code in [ESMA FIRDS](https://registers.esma.europa.eu/publication/searchRegister?core=esma_registers_firds_files).
+It downloads a public weekly file by date and matches the ISIN locally. The
+parsed index is cached by year. The estimator checks the last scheduled Saturday
+of the selected year through today and can use the preceding week if publication
+is late. **Refresh** retries the lookup. A single snapshot cannot establish
+whether the policy changed during the year.
+
+The app also reuses issuer facts and verified income policies on file. Evidence
+from the chosen year takes precedence. If only a different year's policy is
+available, the estimate labels the assumption. In **Review inputs**, open the help
+beside a detected value for its source and check date. A check date records when a
+policy was observed. It does not establish when the policy took effect.
+
+Automatic detection works for earlier years without rewriting saved inputs.
+The **Distribution policy** dropdown shows the detected policy when available.
+Choosing **Accumulating** or **Distributing** sets it manually for the selected
+year. **Reset policy** resumes detection. A distributing fund's editable gross
+payout field uses available payments. Entering a different amount leaves
+automatic policy detection active. **Reset payouts** restores the reported
+amount. For a forecast, enter the total so far and additional expected payouts
+separately. **Manual total** lets you supply an amount without classifying the
+fund. **Market history** explicitly accepts a downloaded total, including zero.
+
 Market distributions use provider event dates, which may differ from payment
 dates. Supply the annual EUR total for a more precise calculation. A quote in
 subunits such as pence does not establish dividend units; ambiguous downloaded
@@ -67,8 +90,11 @@ balance replacements or unsupported events leave the affected result unavailable
 An applied confirmation that ownership began with the first recorded purchase
 establishes zero holdings before that purchase. An ordinary later balance snapshot
 does not establish earlier ownership, even when its recorded balance is zero.
-Reviewed remaining lots can supply a calculator-only assumption without changing
-history; changing the history requires another review. Historical selection
+**Complete acquisition history** appears when the account needs review or has
+saved corrections. Enter the remaining shares and original acquisition dates
+for this account only. The acquisition month affects the share of the annual
+amount. These entries leave portfolio history unchanged. A change to history
+requires another review before saved lots can be used. Historical selection
 includes zero-share and retained closed positions. Unlinked histories need their
 fund status reviewed and may lack a usable name or price listing.
 
@@ -79,11 +105,22 @@ establish tax classification.
 
 ## Optional tax settings
 
-Teilfreistellung defaults to **None / not applied**. Select the applicable rate
-per fund/year; it is shared across that share class's depots. The ordinary private
-investor rates are 30% for equity funds, 15% for mixed funds, 60% for property funds
-and 80% for foreign property funds. These are legal fund classifications, not
-allocation categories or the industries represented by an ETF.
+**Teilfreistellung** is independent of payouts. Automatic selection requires an
+explicit German investment tax category for the exact share class in the saved
+issuer data. Availability is limited. For example, the app can retain the category
+when checking a WKN against German Xtrackers data. The ETF name, index, portfolio
+category and holdings mix do not establish eligibility. A classification checked
+in a different year is marked as an assumption.
+
+Without a reliable classification, **None · 0% assumed** means the estimate uses the
+full amount. Check the fund documents for that year and choose a rate in
+**Review inputs**. A confirmed **None / not applied** keeps zero even if new
+evidence appears. Older versions could save zero by default. **Saved 0% · review**
+keeps that value until you confirm it, select a rate or choose **Reset rate**.
+The ordinary private investor rates are 30% for equity funds, 15% for mixed
+funds, 60% for property funds and 80% for foreign property funds. The rate
+applies across accounts for that fund and year. The fund CSV includes
+assumptions and review flags in **Status**.
 
 Church tax defaults to zero; 8% and 9% are available. Its deduction reduces the
 capital gains tax base rate through the statutory formula. Solidarity surcharge

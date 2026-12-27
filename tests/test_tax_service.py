@@ -96,3 +96,63 @@ def test_policy_verification_date_does_not_gate_calculation_year(tmp_path, monke
     other = replace(item, instrument='SYNTHETIC-UNCLASSIFIED')
     unknown = distribution_evidence(other, {'start_price': '100', 'end_price': '110'})
     assert result_for(other, year, {}, unknown)[1].gross is None
+
+
+def test_year_evidence_overrides_assumptions_but_never_explicit_payout_modes(tmp_path):
+    from datetime import date
+    from portfolio_app.taxes.firds import Snapshot
+    from portfolio_app.taxes.tax_service import distribution_evidence
+    rows, journal = create_tax_sample(tmp_path)
+    item = candidates(rows, journal, '2025-12-31')[0]
+    prices = {'start_price': '100', 'end_price': '110', 'distributions': '0', 'distribution_count': 0}
+    profile = dict(as_of='2026-01-01', policy='Accumulating', source='https://example.invalid/profile')
+    assumed = distribution_evidence(item, prices, year=2025, profile=profile)
+    assert assumed['policy_assumed'] and result_for(item, 2025, {}, assumed)[0].distributions == 0
+    history = Snapshot(date(2025, 12, 27), {item.instrument: 'Distributing'})
+    market = distribution_evidence(item, prices, year=2025, reference=history, profile=profile)
+    assert not market['policy_assumed']
+    assert result_for(item, 2025, {}, market)[1].issues == ('Distributing fund · annual distributions missing',)
+    for mode, value in [('Unknown', None), ('Market history', 0), ('Manual total', 2),
+                        ('Accumulating / no distributions', 0), ('Distributing', 2)]:
+        manual = {'distribution_mode': mode, 'distributions': '2'}
+        assert result_for(item, 2025, manual, market)[0].distributions == value
+    profile['as_of'] = '2025-06-01'
+    conflict = distribution_evidence(item, prices, year=2025, reference=history, profile=profile)
+    assert len(conflict['conflicting_sources']) == 2
+    assert result_for(item, 2025, {}, conflict)[1].issues == ('Conflicting payout policies · review share class',)
+    paid = dict(conflict, distribution_count=1, distributions='1')
+    assert result_for(item, 2025, {}, paid)[1].gross is None
+    assert result_for(item, 2025, {'distribution_mode': 'Distributing'}, paid)[0].distributions == 1
+
+
+def test_listing_match_and_exact_german_class_only(tmp_path):
+    from datetime import date
+    from dataclasses import replace
+    from portfolio_app.funds.etf import FundSnapshot
+    from portfolio_app.funds.etf_discovery import share_class_summary
+    from portfolio_app.taxes.tax_service import distribution_evidence, issuer_profiles
+    from test_etf_discovery import invented_isin
+    rows, journal = create_tax_sample(tmp_path)
+    rows['isin'] = ''
+    rows['name'] = 'Invented equity ETF (Acc)'
+    isin = invented_isin(111)
+    summary = share_class_summary(isin, 'https://example.invalid', 'Distributing', 'Aktienfonds')
+    fund = FundSnapshot('invented', 'Invented', isin, ('SYN-A',), date(2025, 1, 1), '',
+                        rows, provider='Xtrackers', asset_class='equity', summaries=summary)
+    def alpha(*funds):
+        return next(c for c in candidates(rows, journal, '2025-12-31', funds) if c.ticker == 'SYN-A')
+    item = alpha(fund)
+    assert item.isin == isin and item.key == alpha().key
+    assert not alpha(fund, replace(fund, isin=invented_isin(112))).isin
+    assert not distribution_evidence(item, {}, year=2025)
+    for other in (replace(fund, proxy_source='proxy'), replace(fund, provider='manual'),
+                  replace(fund, isin=invented_isin(112))):
+        assert not issuer_profiles([other])
+    profile = issuer_profiles([fund])[isin]
+    market = distribution_evidence(item, {}, year=2025, profile=profile)
+    assert market['distribution_policy'] == 'Distributing' and market['exemption'] == D('.3')
+    assert result_for(item, 2025, {'exemption': '0'}, market)[0].exemption == 0
+    assert result_for(item, 2025, {'distribution_mode': 'Unknown'}, market)[0].exemption == D('.3')
+    for category in ('equity', None, 'Unknown'):
+        other = dict(profile, german_tax_category=category)
+        assert 'exemption' not in distribution_evidence(item, {}, year=2025, profile=other)

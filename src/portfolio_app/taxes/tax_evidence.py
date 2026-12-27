@@ -38,10 +38,12 @@ def validate_inputs(raw):
     for value in raw['funds'].values():
         if not isinstance(value, dict):
             raise ValueError('Invalid fund evidence')
-        for field in ('start_price', 'end_price', 'distributions', 'expected_distributions', 'exemption'):
+        for field in ('start_price', 'end_price', 'distributions', 'payout_override', 'expected_distributions', 'exemption'):
             if value.get(field) not in (None, ''):
                 number(value[field], field)
-        if value.get('distribution_mode', 'Automatic') not in ('Automatic', 'Unknown', 'Accumulating / no distributions', 'Market history', 'Manual total'):
+        if not isinstance(value.get('exemption_confirmed', False), bool):
+            raise ValueError('Invalid exemption confirmation')
+        if value.get('distribution_mode', 'Automatic') not in ('Automatic', 'Unknown', 'Accumulating / no distributions', 'Distributing', 'Market history', 'Manual total'):
             raise ValueError('Invalid distributions')
         if value.get('price_basis', 'Market-price estimate') not in ('Market-price estimate', 'Redemption prices', 'Statutory market-price fallback'):
             raise ValueError('Invalid price basis')
@@ -175,12 +177,13 @@ def download_market(ticker, year, *, today=None, factory=None, fx_loader=ecb_his
     return dict(result, ticker=ticker, fetched_on=today.isoformat())
 
 
-def request_market(directory, year, instrument, ticker, *, force=False, download=download_market, jobs=None):
+def request_market(directory, year, instrument, ticker, *, force=False, download=download_market, jobs=None, cached=None):
     from portfolio_app.market.market_data import coordinator
     jobs = jobs or coordinator
     directory = Path(directory).resolve()
     key = ('tax', year, instrument)
-    cached = read_market(directory, year, instrument)
+    if cached is None:
+        cached = read_market(directory, year, instrument)
     today = date.today().isoformat()
     fresh = cached.get('fetched_on') == today or (year < date.today().year and cached.get('end_price') is not None)
     if not ticker or (fresh and not force) or jobs.pending(directory, key):
@@ -194,8 +197,7 @@ def request_market(directory, year, instrument, ticker, *, force=False, download
             data = dict(cached, error='Market evidence unavailable. Retry or enter inputs.', fetched_on=today)
         data.update(year=year, instrument=instrument)
         save_document(path, json.dumps(data, indent=2)+'\n', expected)
-    jobs.request(directory, key, work)
-    return jobs.pending(directory, key)
+    return jobs.request(directory, key, work) or jobs.pending(directory, key)
 
 
 def prepare_inputs(year, manual, market, *, forecast=False, current_price=None):
@@ -207,14 +209,27 @@ def prepare_inputs(year, manual, market, *, forecast=False, current_price=None):
     mode = manual.get('distribution_mode', 'Automatic')
     distributions = None
     issues = ()
-    if mode == 'Automatic':
-        if market.get('distribution_policy') == 'Accumulating':
+    policy = market.get('distribution_policy') if mode == 'Automatic' else mode
+    # Older editors could leave an unused 'distributions' value in Automatic.
+    # Only a deliberate, independent amount override can replace observations.
+    if mode == 'Automatic' and manual.get('payout_override') not in ('', None):
+        amount = number(manual['payout_override'])
+        if policy == 'Accumulating' and (amount or market.get('distribution_count')):
+            issues = ('Payout observations conflict with accumulating share class',)
+        elif policy != 'Conflict':
+            distributions = amount
+    elif mode == 'Distributing' and manual.get('distributions') not in ('', None):
+        distributions = number(manual['distributions'])
+    elif mode in ('Automatic', 'Distributing'):
+        if policy == 'Accumulating':
             if market.get('distribution_count', 0):
                 issues = ('Payout observations conflict with accumulating share class',)
             else:
                 distributions = ZERO
-        elif market.get('distribution_count', 0) and market.get('distributions') is not None:
-            distributions = number(market['distributions'])
+        elif policy != 'Conflict' and market.get('distribution_count', 0) and market.get('distributions') is not None:
+            amount = number(market['distributions'])
+            if amount > 0:
+                distributions = amount
     elif mode == 'Accumulating / no distributions':
         distributions = ZERO
     elif mode == 'Manual total' and manual.get('distributions') not in (None, ''):
@@ -223,11 +238,34 @@ def prepare_inputs(year, manual, market, *, forecast=False, current_price=None):
         # Explicitly selecting this mode also permits an assumed zero result.
         distributions = number(market['distributions'])
     if forecast and distributions is not None:
-        distributions += number(manual.get('expected_distributions') or '0')
+        expected = number(manual.get('expected_distributions') or '0')
+        if expected and (mode == 'Accumulating / no distributions' or
+                         (mode == 'Automatic' and market.get('distribution_policy') == 'Accumulating')):
+            issues = ('Set expected payouts to zero or choose a different payout method.',)
+        else:
+            distributions += expected
     end_price = chosen('end_price')
     if forecast and manual.get('end_price') in ('', None) and current_price is not None:
         end_price = number(current_price)
     explicit_prices = all(manual.get(f) not in (None, '') for f in ('start_price', 'end_price'))
     basis = manual.get('price_basis', 'Market-price estimate') if explicit_prices else 'Market-price estimate'
+    # Defer missing-input messages until the calculation requires payouts
+    # (zero holdings and nonpositive basis rates need no market evidence).
+    if mode == 'Manual total':
+        payout_issue = 'Enter gross payouts per share'
+    elif mode == 'Unknown':
+        payout_issue = 'Choose a payout method'
+    elif policy == 'Conflict':
+        payout_issue = 'Conflicting payout policies · review share class'
+    elif market.get('distribution_note'):
+        payout_issue = market['distribution_note']
+    elif policy == 'Distributing':
+        payout_issue = 'Distributing fund · annual distributions missing'
+    elif policy == 'Mixed':
+        payout_issue = 'Mixed payout policy · check gross payouts'
+    elif mode == 'Market history':
+        payout_issue = 'Market history unavailable · choose another payout method'
+    else:
+        payout_issue = 'Check whether the fund accumulates or distributes'
     return FundInputs(year, chosen('start_price'), end_price, distributions,
-                      manual.get('exemption', '0'), basis, issues)
+                      manual.get('exemption', market.get('exemption', ZERO)), basis, issues, payout_issue)

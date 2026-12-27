@@ -74,6 +74,7 @@ class FundInputs:
     exemption: Decimal = ZERO
     basis: str = 'Market-price estimate'
     issues: tuple[str, ...] = ()
+    payout_issue: str = 'Check whether the fund accumulates or distributes'
 
     def __post_init__(self):
         if self.year not in RULES:
@@ -106,10 +107,11 @@ def calculate_fund(inputs: FundInputs, lots: tuple[TaxLot, ...], *, ownership_is
         rule = RULES[inputs.year]
         if not sum((lot.quantity for lot in lots), ZERO) or rule.basis_rate <= 0:
             return FundResult(ZERO, ZERO, ZERO, ZERO, ZERO)
-        for field, label in (('start_price', 'Year-start price'), ('end_price', 'Year-end price'),
-                             ('distributions', 'Annual distributions')):
+        for field, label in (('start_price', 'Year-start price'), ('end_price', 'Year-end price')):
             if getattr(inputs, field) is None:
                 issues.append(label + ' missing')
+        if inputs.distributions is None:
+            issues.append(inputs.payout_issue)
         for lot in lots:
             if lot.quantity and not lot.acquired:
                 issues.append('Original acquisition month missing')

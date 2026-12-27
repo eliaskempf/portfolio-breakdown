@@ -10,11 +10,27 @@ Für die zeitanteilige Berücksichtigung benötigt die App Erwerbsmonate und ver
 
 Prüfen Sie Rücknahmepreise, Bruttoausschüttungen je Anteil, Teilfreistellung und gegebenenfalls Ersatzkurse. Ausschüttungen beziehen sich auf das ganze Jahr je Anteil und können von Ihren persönlichen Gutschriften abweichen. Eine als Näherung gekennzeichnete Kursgrundlage bleibt in der Auswertung sichtbar. Fondsbezogene Korrekturen für ein Jahr gelten auch für Konten außerhalb des aktuellen Filters.
 
+Unter **Eingaben prüfen** sehen Sie die ermittelten Werte. Sie können die Kurse je Anteil in Euro direkt ändern. Wenn Sie beide Kurse selbst eingeben, können Sie auch die Preisgrundlage wählen. Bereits gespeicherte Notizen bleiben erhalten. Sie müssen keine Quelle angeben. Über das Hilfesymbol am jeweiligen Feld finden Sie die verfügbaren Quellen.
+
+Die Vorschau aktualisiert sich nach einer Auswahl, mit der Eingabetaste oder beim Verlassen eines Feldes. Sie zeigt die Steuer für das angezeigte Konto vor dem Freibetrag. Erst beim Speichern werden die Änderungen übernommen. Über **Zurücksetzen** am jeweiligen Feld verwenden Sie wieder die verfügbaren Daten.
+
+**Erwerbsdaten ergänzen** erscheint bei fehlenden Angaben oder gespeicherten Korrekturen. Der Erwerbsmonat bestimmt, für welchen Teil des Jahres die Anteile zählen. Die Ergänzungen gelten nur für das angezeigte Konto und Jahr und ändern keine Transaktionen. Nach Änderungen des Verlaufs prüfen Sie die gespeicherten Erwerbsdaten erneut.
+
 ## Annahmen und Steuerparameter
 
-Unter den Eingaben für einen Fonds können Sie die Preisgrundlage und die Ausschüttungen prüfen. Für eine bestätigte thesaurierende Anteilklasse setzt die automatische Ermittlung die Ausschüttung auf null. Bei einem ausschüttenden Fonds sind Bruttobeträge je Anteil erforderlich. Ein leerer Abruf belegt keine Ausschüttung von null. Tragen Sie bei abweichenden Angaben einen Jahreswert und die Quelle ein. Bei der Prognose für das laufende Jahr werden erwartete zusätzliche Ausschüttungen einmal hinzugerechnet.
+**Ertragsverwendung.** Die Automatik übernimmt positive Bruttoausschüttungen oder setzt bei einer als thesaurierend erkannten Anteilklasse null an. Ein leerer Abruf allein belegt keine Ausschüttung von null. Bei unbekannter Ertragsverwendung fragt die App nach der Ausschüttungsart. Bei einem ausschüttenden Fonds benötigt sie den Betrag. Prüfen Sie widersprüchliche Angaben oder Zahlungen bei einer thesaurierenden Anteilklasse.
 
-Die Teilfreistellung ist eine eigene Einstellung je Fonds. Ohne ausgewählte Teilfreistellung wird zunächst der volle Betrag angesetzt. Der verfügbare Freibetrag gehört zum Zuflussjahr nach dem Berechnungsjahr. Er wird einmal auf die zusammengefasste steuerpflichtige Summe der Auswahl angewandt. Wenn Sie das Jahr oder die Auswahl ändern, prüfen Sie den verfügbaren Betrag erneut. Die Einzelzeilen zeigen die Steuer vor dem Freibetrag. Bei unvollständigen Eingaben ist die Überschrift als Teilsumme gekennzeichnet.
+Bei eindeutiger ISIN wertet die App den ETF-Klassifizierungscode aus [ESMA FIRDS](https://registers.esma.europa.eu/publication/searchRegister?core=esma_registers_firds_files) aus. Sie lädt die öffentliche Wochendatei nach Datum, ordnet die ISIN lokal zu und speichert das Ergebnis je Jahr zwischen. Maßgeblich ist der letzte Samstag im gewählten Jahr bis heute. Bei verspäteter Veröffentlichung kann die App die Vorwoche heranziehen. Über **Aktualisieren** starten Sie einen neuen Abruf. Änderungen innerhalb eines Jahres sind aus einem einzelnen Stichtag nicht ersichtlich.
+
+Die App nutzt auch bereits geprüfte Angaben zur Anteilklasse. Angaben aus dem Berechnungsjahr haben Vorrang. Eine Übernahme aus einem anderen Jahr wird als Annahme gekennzeichnet. Die Eingaben zum Fonds zeigen Quelle und Prüfdatum. Das Prüfdatum sagt nichts über den Beginn der Gültigkeit aus.
+
+Die erkannte Ertragsverwendung ist bereits ausgewählt. Die Automatik gilt auch rückwirkend. Ihre ausdrückliche Auswahl je Fonds und Jahr bleibt erhalten, bis Sie sie ändern. Wählen Sie bei Bedarf **Thesaurierend** oder **Ausschüttend**. Bei **Ausschüttend** übernimmt die App bei leerem Betragsfeld verfügbare Ausschüttungen aus Marktdaten. Ein geänderter Betrag lässt die automatische Erkennung der Ertragsverwendung aktiv. Alternativ können Sie einen Gesamtbetrag eingeben oder den abgerufenen Betrag einschließlich null ausdrücklich übernehmen. Bei der Prognose für das laufende Jahr werden erwartete zusätzliche Ausschüttungen einmal hinzugerechnet.
+
+**Teilfreistellung.** Für die automatische Auswahl benötigt die App eine ausdrückliche deutsche steuerliche Einstufung der Anteilklasse aus gespeicherten Anbieterangaben. Diese ist nur vereinzelt verfügbar, etwa bei der Prüfung einer WKN anhand deutscher Xtrackers-Daten. Fondsname, Index und Portfolioaufteilung reichen dafür nicht aus. Eine Einstufung aus einem anderen Jahr wird als Annahme gekennzeichnet.
+
+**0 % angenommen** bedeutet, dass die App zunächst den vollen Betrag ansetzt. Prüfen Sie die Fondsunterlagen für das Jahr und wählen Sie den passenden Satz. Eine bestätigte Auswahl von 0 % bleibt erhalten. Ältere Versionen konnten 0 % als Vorgabe speichern. **0 % gespeichert · prüfen** bleibt bestehen, bis Sie den Wert bestätigen, einen anderen Satz wählen oder **Satz zurücksetzen** wählen. Die CSV-Datei enthält Hinweise zu Annahmen und offenen Prüfungen in der Statusspalte.
+
+Der verfügbare Freibetrag gehört zum Zuflussjahr nach dem Berechnungsjahr. Er wird einmal auf die zusammengefasste steuerpflichtige Summe der Auswahl angewandt. Wenn Sie das Jahr oder die Auswahl ändern, prüfen Sie den verfügbaren Betrag erneut. Die Einzelzeilen zeigen die Steuer vor dem Freibetrag. Bei unvollständigen Eingaben ist die Überschrift als Teilsumme gekennzeichnet.
 
 ## Rechenweg
 
