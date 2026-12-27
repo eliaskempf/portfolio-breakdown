@@ -608,3 +608,54 @@ def test_undated_holding_requires_explicit_opening_for_new_purchase(transaction_
     assert opening.kind == 'opening' and opening.date < purchase.date
     assert purchase.kind == 'buy' and purchase.quantity == 100
     assert not page.get_by_test_id('stException').count()
+
+
+def test_save_and_add_another_skips_intermediate_review(transaction_page):
+    page, root = transaction_page
+    (root/'holdings.csv').write_text(
+        'id,name,ticker,shares,acquisition_price,acquisition_currency\n'
+        'invented,Invented holding,SYNTH,1500,100,EUR\n')
+    save_journal(root, Journal(version=5), load_journal(root)[1])
+    page.reload()
+    runs = page.streamlit_reruns
+    runs.click(page, page.get_by_role('button', name='Open position', exact=True))
+    dialog = page.get_by_role('dialog')
+
+    def button(name):
+        return dialog.get_by_role('button', name=name, exact=True)
+
+    def purchase(quantity, price):
+        for label, value in [('Quantity bought', quantity), ('Unit price', price)]:
+            runs.commit_text(page, dialog.get_by_role('textbox', name=label, exact=True), value)
+
+    runs.click(page, dialog.get_by_role('radio', name='Transactions', exact=True))
+    runs.click(page, button('Add buy'))
+    purchase('1000', '94')
+    another = button('Save and add another')
+    playwright.expect(another).to_be_visible()
+    assert button('Save and review').bounding_box()['x'] < another.bounding_box()['x']
+    runs.click(page, another)
+    playwright.expect(button('Review transactions (1)')).to_be_visible()
+    playwright.expect(button('Apply history')).to_have_count(0)
+    playwright.expect(dialog.get_by_test_id('stAlert')).to_have_count(0)
+    playwright.expect(dialog.get_by_role('textbox', name='Quantity bought')).to_have_value('')
+    playwright.expect(dialog.get_by_role('textbox', name='Unit price')).to_have_value('')
+    assert not load_journal(root)[0].securities[0].active
+    field = dialog.get_by_test_id('stDateInput').get_by_role('spinbutton').first
+    field.press('Alt+ArrowDown')
+    playwright.expect(page.get_by_role('grid')).to_be_visible()
+    page.keyboard.press('ArrowLeft')
+    page.keyboard.press('Enter')
+    settle(page)
+    purchase('500', '112')
+    runs.click(page, button('Save and review'))
+    table = dialog.get_by_role('table', name='Before import → After import')
+    playwright.expect(table.locator('tbody td')).to_have_text(['1,500', '€150,000.00', '€100.00'])
+    playwright.expect(dialog.get_by_text('Transactions (2)', exact=True)).to_be_visible()
+    book, = load_journal(root)[0].securities
+    assert not book.active and len(book.records) == 2
+    runs.click(page, button('Apply history'))
+    runs.click(page, button('Add sell'))
+    playwright.expect(button('Save sale')).to_be_visible()
+    playwright.expect(another).to_have_count(0)
+    assert not page.get_by_test_id('stException').count()

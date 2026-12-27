@@ -97,7 +97,7 @@ def _opening_balance(directory, book, prefix, draft, quantity, expected):
         st.rerun()
 
 
-def render_trade(directory, snapshot, journal, revision, position_id, prefix, *, kind='buy', on_saved=None, on_review=None, reviewing=False):
+def render_trade(directory, snapshot, journal, revision, position_id, prefix, *, kind='buy', on_saved=None, on_review=None, on_another=None, reviewing=False):
     from portfolio_app.ledger.history_commands import book_for, save_history
     from portfolio_app.ledger.trade_commands import (
         TradeReviewRequired, default_to_history, overlaps_holding, pending_opening, preview_trade, save_trade,
@@ -161,6 +161,7 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
             st.caption(error)
     with sections['actions']:
         with st.container(horizontal=True):
+            another = False
             if needs_opening:
                 st.button(tr('Set opening balance'), type='primary', disabled=not trade_date,
                           key=prefix+'set_opening', on_click=draft.update, args=({'setting_opening': True},))
@@ -168,13 +169,15 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
             else:
                 label = tr('Save and review') if review else tr('Save purchase') if kind == 'buy' else tr('Save sale')
                 save = st.button(label, type='primary', key=prefix+kind+('_save_review' if review else '_save_trade'))
+            if review and on_another:
+                another = st.button(tr('Save and add another'), key=prefix+kind+'_save_another')
             if not review_only:
                 alternative = (tr('Record as existing history') if not review else
                                tr('Record as new purchase') if kind == 'buy' else tr('Record as new sale'))
                 st.button(alternative, key=prefix+kind+('_switch_to_trade' if review else '_switch_to_review'),
                           help=tr('Switch the preview without saving.'),
                           on_click=draft.update, args=({'review': not review},))
-        if not save:
+        if not (save or another):
             return
         if error:
             st.error(error)
@@ -182,7 +185,8 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
         revisions = dict(expected_holdings_revision=expected[0], expected_journal_revision=expected[1])
         try:
             if review:
-                save_history(directory, append_evidence(book, (event,)), **revisions)
+                candidate = append_evidence(book, (event,))
+                save_history(directory, candidate, **revisions)
             else:
                 save_trade(directory, event, position_id=position_id, opening_date=opening_date,
                            accept_duplicate=accept_duplicate, **revisions)
@@ -194,7 +198,9 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
                 del st.session_state[key]
         if review:
             from portfolio_app.interface.shared.dialog_runtime import rerun_after_dialog_edit
-            if on_review:
+            if another:
+                on_another(candidate, event)
+            elif on_review:
                 on_review()
             rerun_after_dialog_edit()
         else:

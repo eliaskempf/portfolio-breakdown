@@ -579,14 +579,18 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             def saved_trade():
                 _clear_editor()
                 st.session_state['position_saved_notice'] = 'Purchase saved.'
-            def review_trade():
-                from portfolio_app.interface.views.history.history_ui import _history_action, _key
+            def review_trade(candidate=None, event=None):
+                from portfolio_app.interface.views.history.history_ui import _history_action, _key, _next_trade
                 _clear_editor()
                 request_position(destination, local=False)
                 st.session_state[f'position_edit_detail_view_{destination}'] = 'Transactions'
-                _history_action(_key(path.parent, destination), 'review')
+                history_key = _key(path.parent, destination)
+                if event is None:
+                    _history_action(history_key, 'review')
+                else:
+                    _next_trade(history_key, candidate, event)
             render_trade(path.parent, snapshot, journal, revision, destination,
-                trade_prefix, on_saved=saved_trade, on_review=review_trade)
+                trade_prefix, on_saved=saved_trade, on_review=review_trade, on_another=review_trade)
             if st.button(tr('Cancel')):
                 _clear_editor()
                 st.rerun()

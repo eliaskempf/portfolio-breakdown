@@ -196,6 +196,10 @@ Trades overlapping a saved boundary require review. Pending evidence is never im
 by a new trade. Keep revision checks, duplicate acknowledgment, ordering checks,
 linked-cash validation and recoverable position/journal publication on this path.
 The normal buy/sell form must not require a separate history activation step.
+For historical buys and sales, **Save and add another** saves pending evidence
+and opens a fresh entry for the same holding, side and currency. Keep previous
+review selections and the linked account. Offer a shortcut to review the saved
+entries without submitting an extra trade.
 
 CSV, PDF and manual history reviews show all affected holdings in one before-and-after
 table. Place quantity warnings immediately beneath that table, before other controls.

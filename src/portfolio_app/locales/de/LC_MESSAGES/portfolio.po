@@ -13733,6 +13733,15 @@ msgstr "Anfangsbestand einbuchen"
 msgid "Opening position"
 msgstr "Einbuchung (Anfangsbestand)"
 
+msgid "Save and add another"
+msgstr "Speichern und weitere erfassen"
+
+msgid "Review transactions ({count})"
+msgstr "Transaktionen abgleichen ({count})"
+
+msgid "Review saved transactions without saving this entry."
+msgstr "Gespeicherte Transaktionen abgleichen, ohne diesen Eintrag zu speichern."
+
 msgid "Save and review"
 msgstr "Speichern und abgleichen"
 

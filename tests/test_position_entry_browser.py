@@ -434,7 +434,8 @@ def test_purchase_ticker_selection_preserves_draft_and_single_action_row(ux_page
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
-def test_existing_destination_backfill_opens_the_same_review(ux_page):
+@pytest.mark.parametrize('another', [False, True])
+def test_existing_destination_backfill_opens_the_same_review(ux_page, another):
     from portfolio_app.ledger.account_journal import load_journal
     page, root = ux_page
     select_tab(page, 'Positions')
@@ -445,7 +446,12 @@ def test_existing_destination_backfill_opens_the_same_review(ux_page):
     runs.click(page, page.get_by_role('option', name='Invented Satellite (SYNTH-C)', exact=True))
     for label, value in [('Quantity bought', '1'), ('Unit price', '80')]:
         runs.commit_text(page, dialog.get_by_role('textbox', name=label, exact=True), value)
-    runs.click(page, dialog.get_by_role('button', name='Save and review', exact=True))
+    if another:
+        runs.click(page, dialog.get_by_role('button', name='Save and add another', exact=True))
+        playwright.expect(dialog.get_by_role('textbox', name='Quantity bought')).to_have_value('')
+        runs.click(page, dialog.get_by_role('button', name='Review transactions (1)', exact=True))
+    else:
+        runs.click(page, dialog.get_by_role('button', name='Save and review', exact=True))
     playwright.expect(dialog.get_by_role('heading', name='Review against portfolio')).to_be_visible()
     playwright.expect(dialog.get_by_role('button', name='Apply history')).to_be_enabled()
     book, = load_journal(root)[0].securities

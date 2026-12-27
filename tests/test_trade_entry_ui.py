@@ -688,3 +688,143 @@ def test_established_history_cannot_directly_save_before_its_start(tmp_path):
     assert by_label(app.button, 'Save and review').proto.type == 'primary'
     assert by_label(app.button, 'Record as new sale')
     assert not app.exception and not app.error
+
+
+def test_add_another_saves_two_purchases_with_one_review(tmp_path):
+    from test_history_ui import launch, balance_values, expand_transactions
+    path = tmp_path/'holdings.csv'
+    path.write_text('id,name,shares,acquisition_price,acquisition_currency\n'
+                    'sample,Invented fund,1500,100,EUR\n')
+    app = launch(tmp_path)
+    enter_trade(app, 'buy', date(2024, 1, 12), '1000', '94')
+    another = by_label(app.button, 'Save and add another')
+    assert another.proto.type == 'secondary'
+    another.click().run()
+    assert not app.exception and not app.error and not app.warning
+    assert_review_entry(app)
+    assert by_label(app.button, 'Review transactions (1)')
+    assert not any(b.label in ('Apply history', 'Record as new purchase') for b in app.button)
+    assert by_label(app.date_input, 'Trade date').value is None
+    assert by_label(app.text_input, 'Quantity bought').value == ''
+    assert by_label(app.text_input, 'Unit price').value == ''
+    book, = load_journal(tmp_path)[0].securities
+    assert not book.active and len(book.records) == 1
+    assert effective_holdings(read_snapshot(path).holdings, (book,)).iloc[0].shares == 1500
+    by_label(app.date_input, 'Trade date').set_value(date(2025, 6, 15)).run()
+    by_label(app.text_input, 'Quantity bought').set_value('500').run()
+    by_label(app.text_input, 'Unit price').set_value('112').run()
+    by_label(app.button, 'Save and review').click().run()
+    assert not app.exception and not app.error and not app.warning
+    assert balance_values(app, 'before') == balance_values(app, 'after')
+    entries, summary = expand_transactions(app, 2)
+    assert entries.Shares.tolist() == ['+1,000', '+500']
+    assert summary.values.tolist() == [['0', '+1,500', '1,500']]
+    book, = load_journal(tmp_path)[0].securities
+    assert not book.active and len({e.id for e in book.records}) == 2
+    by_label(app.button, 'Apply history').click().run()
+    book, = load_journal(tmp_path)[0].securities
+    assert len(book.active_ids) == 3
+    assert effective_holdings(read_snapshot(path).holdings, (book,)).iloc[0].shares == 1500
+    by_label(app.button, 'Add buy').click().run()
+    assert by_label(app.button, 'Save purchase')
+    assert not any(b.label == 'Save and add another' for b in app.button)
+
+
+def test_add_another_keeps_side_and_currency_but_clears_charges_and_supports_switching(tmp_path):
+    from test_history_ui import launch, balance_values
+    path = tmp_path/'holdings.csv'
+    path.write_text('id,name,shares\nsample,Invented fund,8\n')
+    app = launch(tmp_path)
+    enter_trade(app, 'sell', date(2024, 1, 3), '2', '15')
+    by_label(app.selectbox, 'Trade currency').set_value('USD').run()
+    by_label(app.text_input, 'Fees').set_value('1').run()
+    by_label(app.text_input, 'Taxes paid / withheld').set_value('2').run()
+    by_label(app.button, 'Save and add another').click().run()
+    assert not app.error and not app.exception
+    assert by_label(app.selectbox, 'Transaction').value == 'sell'
+    assert by_label(app.selectbox, 'Trade currency').value == 'USD'
+    assert by_label(app.text_input, 'Quantity sold').value == ''
+    assert by_label(app.text_input, 'Fees').value == '0'
+    assert by_label(app.text_input, 'Taxes paid / withheld').value == '0'
+    by_label(app.selectbox, 'Transaction').select('buy').run()
+    by_label(app.text_input, 'Quantity bought').set_value('10').run()
+    by_label(app.text_input, 'Unit price').set_value('11').run()
+    by_label(app.button, 'Save and add another').click().run()
+    assert app.error and by_label(app.text_input, 'Quantity bought').value == '10'
+    assert len(load_journal(tmp_path)[0].securities[0].records) == 1
+    by_label(app.date_input, 'Trade date').set_value(date(2024, 1, 2)).run()
+    by_label(app.button, 'Save and add another').click().run()
+    assert not app.exception and not app.error
+    assert by_label(app.selectbox, 'Transaction').value == 'buy'
+    assert by_label(app.selectbox, 'Trade currency').value == 'USD'
+    saved = load_journal(tmp_path)
+    sale, buy = saved[0].securities[0].records
+    assert sale.kind == 'sell' and [c.amount for c in sale.charges] == [1, 2]
+    assert buy.kind == 'buy' and not buy.charges and buy.currency == 'USD'
+    by_label(app.button, 'Review transactions (2)').click().run()
+    assert not app.error and not app.exception
+    assert balance_values(app, 'after')[0] == '8'
+    assert load_journal(tmp_path) == saved
+
+
+def test_add_another_retains_review_selection(tmp_path):
+    from test_history_ui import launch, edit_selection, expand_transactions
+    path = tmp_path/'holdings.csv'
+    path.write_text('id,name,shares\nsample,Invented fund,8\n')
+    app = launch(tmp_path)
+    for count in ('8', '4'):
+        enter_trade(app, 'buy', date(2024, 1, 1), count, '12')
+        by_label(app.button, 'Save and review').click().run()
+    edit_selection(app, omitted=(0,))
+    by_label(app.button, 'Review against portfolio').click().run()
+    enter_trade(app, 'buy', date(2024, 1, 2), '4', '20')
+    by_label(app.button, 'Save and add another').click().run()
+    by_label(app.button, 'Review transactions (2)').click().run()
+    entries, summary = expand_transactions(app, 2)
+    assert entries.Shares.tolist() == ['+4', '+4']
+    assert summary.values.tolist() == [['0', '+8', '8']]
+    assert not load_journal(tmp_path)[0].securities[0].active
+
+
+def test_other_transaction_can_continue_historical_trades(tmp_path):
+    from test_history_ui import launch, balance_values
+    path = tmp_path/'holdings.csv'
+    path.write_text('id,name,shares\nsample,Invented fund,8\n')
+    app = launch(tmp_path)
+    by_label(app.button, 'Other transaction').click().run()
+    by_label(app.date_input, 'Transaction date').set_value(date(2024, 1, 1)).run()
+    by_label(app.text_input, 'Quantity').set_value('8').run()
+    by_label(app.text_input, 'Unit price').set_value('20').run()
+    by_label(app.text_input, 'Currency').set_value('USD').run()
+    by_label(app.button, 'Save and add another').click().run()
+    assert not app.error and not app.exception
+    assert by_label(app.text_input, 'Currency').value == 'USD'
+    assert by_label(app.text_input, 'Quantity').value == ''
+    assert by_label(app.date_input, 'Transaction date').value is None
+    by_label(app.button, 'Review transactions (1)').click().run()
+    assert balance_values(app, 'after')[0] == '8'
+
+
+def test_add_another_in_german_leaves_applied_balance_unchanged(tmp_path):
+    from test_history_ui import launch, fixture
+    from portfolio_app.localization import PresentationPreferences
+
+    fixture(tmp_path)
+    book, = load_journal(tmp_path)[0].securities
+    app = launch(tmp_path)
+    enter_trade(app, 'buy', date(2024, 1, 2), '2', '15')
+    assert not any(b.label == 'Save and add another' for b in app.button)
+    by_label(app.button, 'Record as existing history').click().run()
+    app.session_state['app_presentation'] = PresentationPreferences('de', 'de-DE')
+    app.run()
+    by_label(app.button, 'Speichern und weitere erfassen').click().run()
+    assert not app.exception and not app.error
+    assert by_label(app.button, 'Speichern und abgleichen').proto.type == 'primary'
+    saved, revision = load_journal(tmp_path)
+    assert saved.securities[0].active_ids == book.active_ids
+    assert len(saved.securities[0].records) == 2
+    assert effective_holdings(read_snapshot(tmp_path/'holdings.csv').holdings, saved.securities).iloc[0].shares == 10
+    by_label(app.button, 'Transaktionen abgleichen (1)').click().run()
+    assert not app.exception and not app.error
+    assert by_label(app.button, 'Verlauf übernehmen')
+    assert load_journal(tmp_path)[1] == revision

@@ -72,6 +72,8 @@ destination** in **Add position**.
   an automatic opening balance awaiting review, or unapplied transactions.
   Saving opens [review](#transaction-history). The holding and linked cash
   stay unchanged until you apply the comparison.
+- **Save and add another** saves a historical trade and opens a fresh entry
+  for the same holding. Choose **Save and review** on the last trade.
 - **Save purchase** or **Save sale** updates the holding immediately. This
   is the default for new trades after applying your history, entering an
   opening position and applying it, or starting a new position with a purchase.
@@ -79,8 +81,8 @@ destination** in **Add position**.
 
 Use **Record as existing history**, **Record as new purchase** or **Record as
 new sale** to switch the preview without saving or losing your inputs. During
-review and for trades already covered by the holding date, only **Save and
-review** is available.
+review and for trades already covered by the holding date, both save options
+keep the trade pending until you apply the history.
 
 If your holding has no date, the app cannot tell whether its quantity
 already includes the trade. To record a new purchase or sale, choose **Set
@@ -266,8 +268,18 @@ To enter trades already included in the holding, choose **Transactions → Add b
 or **Add sell** and enter the actual trade date. If the preview shows a change,
 choose **Record as existing history**. **Save and review** saves the record and
 opens **Review against portfolio**. The holding stays unchanged.
-Use **Add buy** or **Add sell** in the review to fill in missing trades. Each
-returns to the comparison, including when you enter a sale before its purchases.
+
+For several trades, choose **Save and add another** after each one except
+the last. The next entry keeps the transaction type and currency. Enter a
+fresh date, quantity, price and any charges. You can switch between buys
+and sells. Choose **Save and review** to include the last entry, or choose
+**Review transactions (N)** to review the saved entries without saving the
+current form. For example, enter a purchase of 1,000 shares, choose **Save
+and add another**, enter a purchase of 500 shares and choose **Save and
+review** to compare all 1,500 shares at once.
+
+Use **Add buy** or **Add sell** in the review to fill in missing trades.
+You can enter a sale before its purchases and review them together.
 **Back to transactions** keeps the saved entries for later review. While any
 entries await application, **Review against portfolio** appears above the list.
 

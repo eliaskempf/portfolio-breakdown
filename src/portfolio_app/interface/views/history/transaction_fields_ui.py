@@ -15,13 +15,15 @@ KINDS = {'swap', 'reward', 'asset_fee', 'transfer', 'transfer_in', 'transfer_out
          'inventory_in', 'inventory_out', 'checkpoint'}
 
 
-def transaction_actions(label, key, return_key, revision, holdings_revision, *, help=None, save_key='save', reviewing=False):
+def transaction_actions(label, key, return_key, revision, holdings_revision, *, help=None, save_key='save', reviewing=False, allow_another=False):
     from portfolio_app.interface.views.history.history_ui import _capture_submit_revision, _history_action
     with st.container(horizontal=True):
         save = st.button(label, type='primary', key=key+save_key, help=help,
                          on_click=_capture_submit_revision, args=(key, revision, holdings_revision))
+        another = allow_another and st.button(tr('Save and add another'), key=key+'save_another',
+            on_click=_capture_submit_revision, args=(key, revision, holdings_revision))
         st.button(tr('Cancel'), key=key+'cancel', on_click=_history_action, args=(return_key, 'review' if reviewing else 'list'))
-    return save
+    return save or another
 
 
 def order_input(value, key):
