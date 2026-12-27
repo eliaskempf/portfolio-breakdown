@@ -411,3 +411,26 @@ def test_registered_emerging_fund_retains_json_country_metadata(tmp_path):
     assert restored.constituents.weight.sum() == pytest.approx(1)
     updated = refresh_snapshot(restored, fetch=provider)
     pd.testing.assert_frame_equal(updated.constituents, fund.constituents)
+
+
+def test_reuse_explicit_share_class_facts_from_existing_provider_calls():
+    provider = Provider()
+    doc = json.loads(provider.facts)
+    facts = doc['componentsByNameMap']['keyFundFacts']['dataPointsByNameMap']
+    facts['useOfProfitsCode'] = point('Accumulating', name='useOfProfitsCode')
+    provider.facts = json.dumps(doc).encode()
+    _, source = source_from_url(PRODUCT, provider, expected_isin=FUND)
+    profile = source.summaries['share_class']
+    assert profile['policy'] == 'Accumulating' and profile['isin'] == FUND
+    assert not profile['german_tax_category']
+    german = {'ISIN': FUND, 'WKN': '000999', 'Ertragsverwendung': 'Ausschüttend',
+              'Klassifizierung Investmentsteuergesetz (Teilfreistellung)': 'Aktienfonds'}
+    def lookup(url):
+        assert '/de-de/' in url
+        return json.dumps([dict(key=k, value=v) for k, v in german.items()]).encode()
+    dws = Source('invented', 'Invented', (), 'Xtrackers', 'https://etf.dws.com/api/pdp/en-gb/etf/1/holdings', None)
+    discovery = Discovery(lookup)
+    assert discovery._confirm_wkn(FUND, dws, '000998') is None
+    confirmed = discovery._confirm_wkn(FUND, dws, '000999')
+    profile = confirmed.summaries['share_class']
+    assert profile['policy'] == 'Distributing' and profile['german_tax_category'] == 'Aktienfonds'

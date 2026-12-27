@@ -40,21 +40,33 @@ published rate on or before non-publication days (at most seven days old).
 
 Distributions mean the fund's whole-year gross distributions per share, including
 payments before you acquired shares. They are not just your personal net cash
-receipts. **Automatic** uses downloaded gross payouts for distributing funds and
-zero payouts for a verified accumulating share class. The calculator reuses the
-app's existing issuer metadata and private verified income-policy overrides by
-exact share class. The verification date records when metadata was checked, not
-when the share-class policy began. Calculations use that known policy across the
-selected history; supply a year-specific override if the policy changed. Its
-source and verification date are shown under **Review inputs → Inputs used in this estimate**. Conflicting payout
-observations require review.
+receipts. **Automatic** uses recorded positive gross payouts or sets payouts
+to zero for an identified accumulating share class. An empty download alone
+cannot establish zero. If the policy is unknown, the row asks you to identify it.
+A known distributing fund needs an amount. Conflicting policies or payments for
+an accumulating share class require review.
 
-Downloaded fund observations remain separate from transactions. An empty download
-without a known accumulating policy does not prove zero. The **Status** column identifies missing evidence for each fund/account.
-Use **Review inputs** on that row. Select **Accumulating / no distributions** when applicable,
-enter a **Manual total**, or explicitly select **Market history** to use the observed
-amount as an assumption. Manual overrides take precedence. For a forecast, a manual total is
-observed distributions so far; additional expected distributions are added once.
+For an ETF with an exact ISIN, the app reads the payout attribute of the ETF
+classification code in [ESMA FIRDS](https://registers.esma.europa.eu/publication/searchRegister?core=esma_registers_firds_files).
+It downloads a public weekly file by date and matches the ISIN locally. The
+parsed index is cached by year. The estimator checks the last scheduled Saturday
+of the selected year through today and can use the preceding week if publication
+is late. **Refresh** retries the lookup. A single snapshot cannot establish
+whether the policy changed during the year.
+
+The app also reuses issuer facts and verified income policies on file. Evidence
+from the chosen year takes precedence. If only a different year's policy is
+available, the estimate labels the assumption. See **Review inputs → Inputs used
+in this estimate** for the source and check date. A check date records when a
+policy was observed. It does not establish when the policy took effect.
+
+Automatic detection works for earlier years without rewriting saved inputs.
+An explicit choice for a fund and year stays in effect until changed. Under
+**Review inputs**, choose **Accumulating / no distributions** or **Distributing**.
+For the latter, leave the amount blank to use observed payouts. **Manual total**
+requires an amount. Select **Market history** to explicitly use a downloaded
+total, including zero. Choose **Automatic** to resume detection. For a forecast,
+enter the total so far and any expected additional payouts separately.
 Market distributions use provider event dates, which may differ from payment
 dates. Supply the annual EUR total for a more precise calculation. A quote in
 subunits such as pence does not establish dividend units; ambiguous downloaded
@@ -79,11 +91,22 @@ establish tax classification.
 
 ## Optional tax settings
 
-Teilfreistellung defaults to **None / not applied**. Select the applicable rate
-per fund/year; it is shared across that share class's depots. The ordinary private
-investor rates are 30% for equity funds, 15% for mixed funds, 60% for property funds
-and 80% for foreign property funds. These are legal fund classifications, not
-allocation categories or the industries represented by an ETF.
+**Teilfreistellung** is independent of payouts. Automatic selection requires an
+explicit German investment tax category for the exact share class in the saved
+issuer data. Availability is limited. For example, the app can retain the category
+when checking a WKN against German Xtrackers data. The ETF name, index, portfolio
+category and holdings mix do not establish eligibility. A classification checked
+in a different year is marked as an assumption.
+
+Without a reliable classification, **0% assumed** means the estimate uses the
+full amount. Check the fund documents for that year and choose a rate in
+**Review inputs**. A confirmed **None / not applied** keeps zero even if new
+evidence appears. Older versions could save zero by default. **Saved 0% · review**
+keeps that value until you confirm it, select a rate or choose **Automatic**.
+The ordinary private investor rates are 30% for equity funds, 15% for mixed
+funds, 60% for property funds and 80% for foreign property funds. The rate
+applies across accounts for that fund and year. The fund CSV includes
+assumptions and review flags in **Status**.
 
 Church tax defaults to zero; 8% and 9% are available. Its deduction reduces the
 capital gains tax base rate through the statutory formula. Solidarity surcharge

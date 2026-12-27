@@ -164,7 +164,7 @@ def test_save_review_and_forecast(tmp_path):
     before = (tmp_path/'account-journal.json').read_bytes()
     by_label(app.selectbox, 'Calculation year').set_value(2026).run()
     assert by_label(app.metric, 'Vorabpauschale').value == '€560.00'
-    by_label(app.selectbox, 'Church tax').set_value(D('.09')).run()
+    by_label(app.radio, 'Church tax').set_value(D('.09')).run()
     review_inputs(app)
     by_label(app.text_input, 'Year-start price override').set_value('120')
     by_label(app.text_input, 'Evidence / assumption').set_value('Invented edited assumption')
@@ -342,3 +342,89 @@ def test_year_change_keeps_selected_accounts_and_funds_and_resets_allowance(tmp_
     year().set_value(2025).run()
     assert not funds().value and accounts().value == ['Invented broker A']
     assert not app.exception and not app.error
+
+
+def test_unknown_policy_recovery_and_exemption_reset(tmp_path, monkeypatch):
+    from portfolio_app.taxes.tax_evidence import save_inputs
+
+    app = launch(tmp_path)
+    raw, revision = load_inputs(tmp_path)
+    for fund in raw['funds'].values():
+        del fund['exemption']
+        del fund['distribution_mode']
+    save_inputs(tmp_path, raw, revision)
+    by_label(app.selectbox, 'Calculation year').set_value(2025).run()
+    assert set(list_frame(app, 'Fund tax estimates').Status) == {'Check whether the fund accumulates or distributes'}
+    review_inputs(app)
+    assert not any('payouts' in field.label for field in app.text_input)
+    by_label(app.radio, 'Payouts (Ausschüttungen)').set_value('Accumulating / no distributions').run()
+    by_label(app.button, 'Save tax inputs').click().run()
+    assert not app.exception and not app.error
+    assert 'exemption' not in load_inputs(tmp_path)[0]['funds']['2025:SYNTHETIC001']
+    assert any('0% Teilfreistellung applied' in c.value for c in app.caption)
+    assert by_label(app.metric, 'Taxable amount').value == '€265.65'
+    monkeypatch.setattr('portfolio_app.interface.views.taxes.tax_ui.issuer_profiles', lambda _: {
+        'SYNTHETIC001': dict(source='https://example.invalid/invented', as_of='2025-01-02',
+                             policy='Accumulating', german_tax_category='Aktienfonds')})
+    app.run()
+    assert by_label(app.metric, 'Taxable amount').value == '€185.96'
+    review_inputs(app)
+    by_label(app.radio, 'Teilfreistellung').set_value(D(0))
+    by_label(app.button, 'Save tax inputs').click().run()
+    assert not app.exception and by_label(app.metric, 'Taxable amount').value == '€265.65'
+    assert load_inputs(tmp_path)[0]['funds']['2025:SYNTHETIC001']['exemption'] == '0'
+    review_inputs(app)
+    by_label(app.radio, 'Teilfreistellung').set_value('Automatic')
+    by_label(app.button, 'Save tax inputs').click().run()
+    assert by_label(app.metric, 'Taxable amount').value == '€185.96'
+    assert not any('0% Teilfreistellung applied' in c.value for c in app.caption)
+
+
+def test_legacy_zero_is_preserved_and_flagged_until_reviewed(tmp_path, monkeypatch):
+    from portfolio_app.taxes.tax_evidence import save_inputs
+
+    monkeypatch.setattr('portfolio_app.interface.views.taxes.tax_ui.issuer_profiles', lambda _: {
+        'SYNTHETIC001': dict(source='https://example.invalid/invented', as_of='2025-01-02',
+                             policy='Accumulating', german_tax_category='Aktienfonds')})
+    app = launch(tmp_path)
+    raw, revision = load_inputs(tmp_path)
+    raw['funds']['2025:SYNTHETIC001']['exemption'] = '0'
+    save_inputs(tmp_path, raw, revision)
+    by_label(app.selectbox, 'Calculation year').set_value(2025).run()
+    assert any('0% Teilfreistellung applied' in c.value for c in app.caption)
+    review_inputs(app)
+    assert by_label(app.radio, 'Teilfreistellung').value == 'Saved'
+    by_label(app.button, 'Save tax inputs').click().run()
+    assert any('0% Teilfreistellung applied' in c.value for c in app.caption)
+    review_inputs(app)
+    by_label(app.radio, 'Teilfreistellung').set_value(D(0))
+    by_label(app.button, 'Save tax inputs').click().run()
+    assert not any('0% Teilfreistellung applied' in c.value for c in app.caption)
+    assert load_inputs(tmp_path)[0]['funds']['2025:SYNTHETIC001']['exemption_confirmed']
+
+
+def test_reference_fallback_only_for_unknown_and_no_repeated_work_on_failed_write(tmp_path, monkeypatch):
+    from datetime import date
+    from types import SimpleNamespace
+    from portfolio_app.interface.views.taxes import tax_ui
+    from portfolio_app.taxes import firds
+    year = date.today().year - 2
+    latest = firds.publication(date.today().year, date.today()).year
+    isins = {'invented-1', 'invented-2', 'invented-3'}
+    history = firds.Snapshot(date(year, 12, 1), dict(zip(sorted(isins), ['Conflict', 'Mixed', 'Unknown'])))
+    current = firds.Snapshot(date(latest, 1, 1), dict.fromkeys(isins, 'Accumulating'))
+    monkeypatch.setattr(tax_ui, 'st', SimpleNamespace(session_state={}))
+    monkeypatch.setattr(tax_ui, 'cached_input', lambda key, stamp, load, **kwargs: load())
+    monkeypatch.setattr(firds, 'read_snapshot', lambda directory, period: history if period == year else current)
+    requests = []
+    def queue(directory, period, cached, *, force):
+        requests.append(period)
+        return period == latest
+    monkeypatch.setattr(firds, 'request_snapshot', queue)
+    assert tax_ui._references(tmp_path, year, isins, demo=True, retry=False) == ({}, set())
+    assert tax_ui._references(tmp_path, year, set(), demo=False, retry=False) == ({}, set())
+    assert not requests
+    for retry, count in [(False, 1), (False, 1), (True, 2)]:
+        result, jobs = tax_ui._references(tmp_path, year, isins, demo=False, retry=retry)
+        assert result == {'invented-1': history, 'invented-2': history, 'invented-3': current}
+        assert requests.count(latest) == count

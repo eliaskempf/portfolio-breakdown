@@ -123,3 +123,23 @@ def test_accumulation_conflict_requires_review_and_manual_overrides_win():
     manual = {'distribution_mode': 'Manual total', 'distributions': '2'}
     inputs = prepare_inputs(2025, manual, market)
     assert inputs.distributions == 2 and not inputs.issues
+
+
+def test_unknown_policy_does_not_claim_missing_distributions_or_mask_other_gaps():
+    from portfolio_app.taxes.vorabpauschale import TaxLot, calculate_fund
+    lots = (TaxLot(D(10), '2020-03-03'),)
+    inputs = prepare_inputs(2025, {}, {'distribution_count': 0, 'distributions': '0'})
+    assert calculate_fund(inputs, lots).issues == (
+        'Year-start price missing', 'Year-end price missing', 'Check whether the fund accumulates or distributes')
+    assert calculate_fund(inputs, ()).gross == 0
+    assert calculate_fund(prepare_inputs(2022, {}, {}), lots).gross == 0
+    units = prepare_inputs(2025, {}, {'distribution_count': 1, 'distribution_note': 'Distribution currency unit needs review'})
+    assert calculate_fund(units, lots).issues[-1] == 'Distribution currency unit needs review'
+
+
+def test_unexpected_forecast_payout_on_accumulating_class_needs_review():
+    evidence = {'distribution_policy': 'Accumulating'}
+    inputs = prepare_inputs(2026, {'expected_distributions': '1'}, evidence, forecast=True)
+    assert inputs.issues == ('Set expected payouts to zero or choose a different payout method.',)
+    override = {'expected_distributions': '1', 'distribution_mode': 'Manual total', 'distributions': '2'}
+    assert prepare_inputs(2026, override, evidence, forecast=True).distributions == 3

@@ -497,6 +497,7 @@ export default function({parentElement:root,data,setTriggerValue,setStateValue})
           const name=element('span','');name.className='wide-row-name';name.append(...td.childNodes);
           const compact=openButton(row,row[column.key]);compact.className='compact-open';
           td.append(name,compact);
+          const secondary=name.querySelector('.secondary');if(secondary)td.append(secondary);
         }
         if(data.children && column===columns[0]){
           const label=element('span','');label.append(...td.childNodes);

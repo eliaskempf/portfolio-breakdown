@@ -13967,3 +13967,140 @@ msgstr "Exposure-Ziele verwenden"
 
 msgid "Disable exposure planning"
 msgstr "Exposure-Planung deaktivieren"
+
+
+msgid "Distributing"
+msgstr "Ausschüttend"
+
+msgid "0% assumed"
+msgstr "0 % angenommen"
+
+msgid "Automatic · {rate:.0%}"
+msgstr "Automatisch · {rate:.0%}"
+
+msgid "Automatic · 0% assumed"
+msgstr "Automatisch · 0 % angenommen"
+
+msgid "Saved 0% · review"
+msgstr "0 % gespeichert · prüfen"
+
+msgid "Use the German tax classification for this share class and year. Automatic uses the latest recorded classification if available."
+msgstr "Maßgeblich ist die deutsche steuerliche Einstufung der Anteilklasse im gewählten Jahr. Die Automatik verwendet die letzte bekannte Einstufung, sofern vorhanden."
+
+msgid "Gross payouts so far per share (€)"
+msgstr "Bisherige Bruttoausschüttungen je Anteil (€)"
+
+msgid "Gross payouts per share (€)"
+msgstr "Bruttoausschüttungen je Anteil (€)"
+
+msgid "Missing"
+msgstr "Fehlt"
+
+msgid "Enter gross payouts per share"
+msgstr "Bruttoausschüttungen je Anteil eingeben"
+
+msgid "Set expected payouts to zero or choose a different payout method."
+msgstr "Setzen Sie die erwarteten Ausschüttungen auf null oder ändern Sie die Ausschüttungsart."
+
+
+msgid "[Share class and Teilfreistellung]({source}) · checked {day}"
+msgstr "[Anteilklasse und Teilfreistellung]({source}) · geprüft am {day}"
+
+msgid "0% Teilfreistellung applied · check marked funds"
+msgstr "0 % Teilfreistellung angesetzt · markierte Fonds prüfen"
+
+msgid "Teilfreistellung {rate:.0%}"
+msgstr "Teilfreistellung {rate:.0%}"
+
+msgid "Teilfreistellung · saved 0% · review"
+msgstr "Teilfreistellung · 0 % gespeichert · prüfen"
+
+msgid "Teilfreistellung {rate:.0%} · {year} profile"
+msgstr "Teilfreistellung {rate:.0%} · Stand {year}"
+
+msgid "Teilfreistellung · 0% assumed"
+msgstr "Teilfreistellung · 0 % angenommen"
+
+msgid "Payout observations conflict with accumulating share class"
+msgstr "Erfasste Ausschüttungen widersprechen der thesaurierenden Anteilklasse"
+
+msgid "Choose a payout method"
+msgstr "Ausschüttungsart auswählen"
+
+msgid "Distribution currency unit needs review"
+msgstr "Währungseinheit der Ausschüttungen prüfen"
+
+msgid "Distributing fund · annual distributions missing"
+msgstr "Ausschüttender Fonds · Jahresausschüttungen fehlen"
+
+msgid "Market history unavailable · choose another payout method"
+msgstr "Marktdaten nicht verfügbar · andere Ausschüttungsart wählen"
+
+msgid "Check whether the fund accumulates or distributes"
+msgstr "Unbekannte Ertragsverwendung · thesaurierend oder ausschüttend?"
+
+msgid "Add the evidence source or an explicit assumption."
+msgstr "Geben Sie die Quelle oder eine ausdrückliche Annahme an."
+
+msgid "Supply an acquisition date on or before the calculation boundary."
+msgstr "Geben Sie ein Erwerbsdatum bis einschließlich zum Stichtag an."
+
+msgid "Market evidence unavailable. Retry or enter inputs."
+msgstr "Keine Marktdaten verfügbar. Versuchen Sie es erneut oder ergänzen Sie die Eingaben."
+
+msgid "Broker / account"
+msgstr "Broker / Konto"
+
+
+msgid "Demo prices and payouts are fixed."
+msgstr "Kurse und Ausschüttungen sind in der Demo fest vorgegeben."
+
+
+msgid "Market history · assume zero payouts"
+msgstr "Historische Marktdaten · null Ausschüttungen annehmen"
+
+
+msgid "Conflicting payout policies · review share class"
+msgstr "Widersprüchliche Angaben zur Ertragsverwendung · Anteilklasse prüfen"
+
+msgid "Mixed payout policy · check gross payouts"
+msgstr "Gemischte Ertragsverwendung · Bruttoausschüttungen prüfen"
+
+msgid "Mixed"
+msgstr "Gemischt"
+
+msgid "Conflict"
+msgstr "Widerspruch"
+
+msgid " · {year} policy assumed"
+msgstr " · Ertragsverwendung von {year} angenommen"
+
+msgid "Distributing uses available market payouts when left blank. Manual total requires an amount."
+msgstr "Bei „Ausschüttend“ übernimmt die App bei leerem Feld die verfügbaren Ausschüttungen aus Marktdaten. Bei „Manueller Gesamtbetrag“ ist ein Betrag erforderlich."
+
+msgid "Check Teilfreistellung · 0% assumed until you choose a rate"
+msgstr "Teilfreistellung prüfen · bis zur Auswahl eines Satzes werden 0 % angenommen"
+
+msgid "Teilfreistellung {rate:.0%} assumed · {year} profile"
+msgstr "Teilfreistellung {rate:.0%} angenommen · Stand {year}"
+
+msgid "Policy assumed from another year"
+msgstr "Ertragsverwendung aus anderem Jahr angenommen"
+
+msgid "Zero payouts assumed"
+msgstr "Keine Ausschüttungen angenommen"
+
+msgid "Select a fund with a linked ticker or ISIN in Filter to refresh tax data."
+msgstr "Wählen Sie unter Filter einen Fonds mit zugeordnetem Ticker oder ISIN, um die Steuerdaten zu aktualisieren."
+
+msgid "Refresh prices, payouts and fund policies."
+msgstr "Kurse, Ausschüttungen und Ertragsverwendung aktualisieren."
+
+msgid "[ESMA FIRDS]({url}) · payout policy derived from ETF classification codes"
+msgstr "[ESMA FIRDS]({url}) · Ertragsverwendung aus ETF-Klassifizierungscodes abgeleitet"
+
+msgid "Policy refresh failed · using available evidence"
+msgstr "Ertragsverwendung konnte nicht aktualisiert werden · vorhandene Angaben verwendet"
+
+msgid "Assumed from {year} profile"
+msgstr "Annahme anhand der Angaben von {year}"

@@ -1,6 +1,7 @@
 """Prepare tax candidates and results without Streamlit or portfolio mutations."""
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from hashlib import sha256
 from types import MappingProxyType
@@ -22,6 +23,7 @@ class Candidate:
     is_fund: bool
     current_price: Decimal | None = None
     quote_date: str = ''
+    isin: str = ''
 
     @property
     def key(self):
@@ -34,7 +36,7 @@ class Candidate:
 
 def candidates(holdings, journal, as_of, funds=(), valued=None):
     """Include zero/closed positions. Current-value filters never define tax scope."""
-    from portfolio_app.market.instruments import CATALOG_BY_TICKER
+    from portfolio_app.market.instruments import CATALOG_BY_TICKER, valid_isin
     rows = holdings.to_dict('records')
     identities = {r['id']: r.get('isin') or r['id'] for r in rows}
     by_position = {r['position_id']: r for r in rows}
@@ -57,6 +59,15 @@ def candidates(holdings, journal, as_of, funds=(), valued=None):
             grouped[key] = replace(old, positions=(*old.positions, row['position_id']),
                                    issues=(*old.issues, 'Applied ownership history missing'))
     known_isins = {f.isin for f in funds}
+    # Resolve a missing ISIN only via an unambiguous exact listing. Do not
+    # change depot grouping or the keys of existing year-specific overrides.
+    listing_ids = {}
+    for fund in funds:
+        if fund.proxy_source or fund.provider == 'manual':
+            continue
+        for ticker in fund.tickers:
+            if ticker:
+                listing_ids.setdefault(ticker, set()).add(fund.isin)
     values = {} if valued is None else {r['position_id']: r for r in valued.to_dict('records')}
     result = []
     for (instrument, depot), holding in grouped.items():
@@ -64,7 +75,12 @@ def candidates(holdings, journal, as_of, funds=(), valued=None):
         row = members[0] if members else {}
         listing = CATALOG_BY_TICKER.get(row.get('ticker', ''))
         kind = row.get('instrument_type', '')
-        is_fund = kind == 'etf' or instrument in known_isins or bool(listing and listing.kind == 'ETF')
+        ids = set(listing_ids.get(row.get('ticker'), ()))
+        if listing and listing.isin:
+            ids.add(listing.isin)
+        explicit = row.get('isin') if row else instrument
+        isin = valid_isin(explicit or (next(iter(ids)) if len(ids) == 1 else ''))
+        is_fund = kind == 'etf' or instrument in known_isins or isin in known_isins or bool(listing and listing.kind == 'ETF')
         if kind in ('crypto', 'etc', 'physical', 'future'):
             continue
         book = next((owners[p] for p in holding.positions if p in owners), None)
@@ -82,7 +98,7 @@ def candidates(holdings, journal, as_of, funds=(), valued=None):
                 pass
         result.append(Candidate(instrument, depot, row.get('name') or 'Unlinked investment fund', account,
                                 row.get('ticker', ''), holding, is_fund, current_price,
-                                str(current.get('price_observed_at', ''))[:10]))
+                                str(current.get('price_observed_at', ''))[:10], isin))
     return tuple(result)
 
 
@@ -110,7 +126,6 @@ def observation_market(candidate, observations, year, as_of):
                 amount /= ratio
         return str(amount)
     first, last = prices[0], prices[-1]
-    from datetime import date
     return {'start_price': normalized(first) if first.date <= f'{year}-01-10' else None,
             'end_price': normalized(last) if (date.fromisoformat(as_of)-date.fromisoformat(last.date)).days <= 10 else None,
             'start_date': first.date, 'end_date': last.date,
@@ -141,21 +156,61 @@ def result_for(candidate, year, manual, market, *, forecast=False, override=None
     return inputs, calculate_fund(inputs, lots, ownership_issues=issues), lots
 
 
-def distribution_evidence(candidate, market, overrides=None):
-    """Reuse exact-share-class income policy already verified by the app.
+# Explicit German tax categories only. A holdings snapshot's asset_class,
+# including its default 'equity', is never evidence of Teilfreistellung.
+_TAX_RATES = {'Aktienfonds': Decimal('.30'), 'Mischfonds': Decimal('.15'),
+              'Immobilienfonds': Decimal('.60'), 'Auslands-Immobilienfonds': Decimal('.80'),
+              'Keine Teilfreistellung': ZERO}
 
-    verified_on records when metadata was checked, not when the policy began.
-    Use the known share-class policy across history; year-specific manual inputs
-    take precedence if that policy changed. Empty payout downloads prove nothing.
-    """
+
+def issuer_profiles(funds):
+    profiles = {}
+    for fund in funds:
+        if fund.proxy_source or fund.provider == 'manual':
+            continue
+        entry = fund.summaries.get('share_class')
+        if not isinstance(entry, dict) or entry.get('isin') != fund.isin:
+            continue
+        try:
+            checked = date.fromisoformat(entry['as_of'])
+        except (KeyError, ValueError, TypeError):
+            continue
+        if checked <= date.today() and str(entry.get('source')).startswith('https://'):
+            profiles[fund.isin] = entry
+    return profiles
+
+
+def distribution_evidence(candidate, market, overrides=None, *, year=None, reference=None, profile=None):
+    """Resolve policy and tax class independently. Manual tax modes win in prepare_inputs."""
     from portfolio_app.analytics.fundamentals import PUBLIC_FEES
+    from portfolio_app.taxes.firds import archive_url
     overrides = overrides or {}
-    policy = overrides.get('isin:'+candidate.instrument) or overrides.get('ticker:'+candidate.ticker)
-    policy = policy or PUBLIC_FEES.get(candidate.instrument)
-    if policy and policy.accumulating:
-        return dict(market, distribution_policy='Accumulating',
-                    distribution_source=policy.source, distribution_verified_on=policy.verified_on)
-    return market
+    isin = candidate.isin or candidate.instrument
+    fee = overrides.get('isin:'+isin) or overrides.get('ticker:'+candidate.ticker) or PUBLIC_FEES.get(isin)
+    profile = profile or {}
+    category = profile.get('german_tax_category')
+    if isinstance(category, str) and category in _TAX_RATES:
+        market = dict(market, exemption=_TAX_RATES[category], exemption_source=profile['source'],
+                      exemption_checked=profile['as_of'])
+    sources = []
+    if fee and fee.accumulating:
+        sources.append(('Accumulating', fee.verified_on, fee.source))
+    if profile.get('policy') in ('Accumulating', 'Distributing'):
+        sources.append((profile['policy'], profile['as_of'], profile['source']))
+    if reference and reference.as_of:
+        policy = reference.policies.get(isin)
+        if policy and policy != 'Unknown':
+            sources.append((policy, reference.as_of.isoformat(), archive_url(reference.as_of)))
+    if not sources:
+        return market
+    # Same-year observations take precedence over a later or older profile.
+    # A mixed class can pay out. Only an unambiguous accumulating class gives zero.
+    applicable = [s for s in sources if s[1][:4] == str(year)] or sources
+    policy, checked, source = applicable[0]
+    if policy == 'Conflict' or any(s[0] != policy for s in applicable):
+        return dict(market, distribution_policy='Conflict', conflicting_sources=applicable)
+    return dict(market, distribution_policy=policy, distribution_source=source,
+                distribution_verified_on=checked, policy_assumed=bool(year and checked[:4] != str(year)))
 
 
 def combined(results, allowance=ZERO, church_rate=ZERO):

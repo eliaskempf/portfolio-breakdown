@@ -1,7 +1,7 @@
 """Exact-identity discovery using official provider catalogues and product metadata."""
 from dataclasses import replace
 from functools import partial
-from datetime import datetime
+from datetime import date, datetime
 import json
 import math
 import re
@@ -34,6 +34,17 @@ def public_date(value):
         return ''
 
 
+def share_class_summary(isin, url, income, tax_category=None):
+    """Retain explicit facts already supplied by an issuer, independent of asset class."""
+    policy = {'accumulating': 'Accumulating', 'capitalizing': 'Accumulating',
+              'thesaurierend': 'Accumulating', 'distributing': 'Distributing',
+              'ausschüttend': 'Distributing'}.get(str(income).strip().lower())
+    if not policy and not tax_category:
+        return {}
+    return {'share_class': {'isin': isin, 'as_of': date.today().isoformat(), 'source': url,
+                            'policy': policy, 'german_tax_category': tax_category}}
+
+
 def ishares_metadata(product_id, fetch, *, german=False):
     url = ('https://www.blackrock.com/varnish-api/uk-retail01-product-data/product-data/api/v2/get-product-data'
            '?appSubType=ISHARES&appType=PRODUCT_PAGE&component=keyFundFacts,fundamentalsAndRisk,exposureBreakdowns,listings'
@@ -54,7 +65,7 @@ def ishares_metadata(product_id, fetch, *, german=False):
     from portfolio_app.market.instruments import CATALOG
     facts['listing_tickers'] = list(dict.fromkeys([
         *facts['listing_tickers'], *(item.ticker for item in CATALOG if item.isin == facts.get('isin'))]))
-    summaries = {}
+    summaries = share_class_summary(facts.get('isin'), url, facts.get('useOfProfitsCode') or facts.get('useOfProfits'))
     for item in walk(components.get('fundamentalsAndRisk', {})):
         if item.get('name') in {'effectiveDuration', 'weightedAverageMaturity', 'weightedAverageYieldToMaturity',
                                 'weightedAverageCoupon', 'yieldToWorst', 'modelOad', 'weightedAvgLife', 'weightedAvgCoupon'} and isinstance(item.get('value'), (int, float)):
@@ -123,7 +134,8 @@ def source_from_url(url, fetch, *, expected_isin=''):
             raise DataError('Economic breakdown is not yet supported for this replication method; fund stays whole.')
         source = Source('isin_' + isin.lower(), name, (), 'Xtrackers', base + 'holdings', partial(dws.parse_holdings, allow_signed=basis == 'economic'),
                         asset_class=asset_class, replication=replication, breakdown_basis=basis, product_url=url,
-                        wkn=str(facts.get('WKN', '')))
+                        wkn=str(facts.get('WKN', '')),
+                        summaries=share_class_summary(isin, url, facts.get('Income treatment')))
     elif parsed.hostname in {'www.amundietf.lu', 'www.amundietf.com', 'www.amundietf.de', 'www.amundietf.co.uk'}:
         candidate = parsed.path.rstrip('/').split('/')[-1].upper()
         if not re.fullmatch('[A-Z]{2}[A-Z0-9]{9}[0-9]', candidate):
@@ -165,7 +177,9 @@ class Discovery:
             url = source.url.rsplit('/', 1)[0].replace('/en-gb/', '/de-de/') + '/pdpMetaTagsTealium'
             facts = {x['key']: x['value'] for x in walk(json.loads(self.fetch(url))) if 'key' in x and 'value' in x}
             if facts.get('ISIN') == isin and facts.get('WKN') == wkn:
-                return replace(source, wkn=wkn)
+                summary = share_class_summary(isin, url, facts.get('Ertragsverwendung'),
+                    facts.get('Klassifizierung Investmentsteuergesetz (Teilfreistellung)'))
+                return replace(source, wkn=wkn, summaries=source.summaries | summary)
         elif source.wkn and source.wkn == wkn:
             return source
         return None
@@ -233,7 +247,8 @@ class Discovery:
             row = matches[0]
             result_isin, source = source_from_url('https://www.ishares.com' + row['productPageUrl'], self.fetch,
                                                   expected_isin=isin or row['isin'])
-            return result_isin, replace(source, wkn=row.get('wkn', ''))
+            summary = share_class_summary(result_isin, source.product_url, row.get('useOfProfits'))
+            return result_isin, replace(source, wkn=row.get('wkn', ''), summaries=summary | source.summaries)
         if len(matches) > 1:
             raise DataError('Ambiguous provider identity. Select an exact product page.')
         if not isin:

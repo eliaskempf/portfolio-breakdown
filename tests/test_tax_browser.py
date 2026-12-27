@@ -18,12 +18,49 @@ playwright = pytest.importorskip('playwright.sync_api')
 
 
 @contextmanager
-def tax_server(tmp_path):
+def tax_server(tmp_path, *, simulate_lookup=False):
     data = tmp_path/'synthetic-tax-data'
     create_tax_sample(data)
     app = tmp_path/'app.py'
-    app.write_text('from pathlib import Path\nfrom portfolio_app.interface.ui import render_app\n'
-                   f'render_app(Path({str(data)!r}), demo=True, ignore_selection=True)\n')
+    setup = f"""from pathlib import Path
+from portfolio_app.interface.ui import render_app
+directory = Path({str(data)!r})
+"""
+    if simulate_lookup:
+        from test_etf_discovery import invented_isin
+        from portfolio_app.taxes.tax_evidence import save_inputs
+        isin = invented_isin(121)
+        holdings = data/'holdings.csv'
+        holdings.write_text(holdings.read_text().replace('SYNTHETIC001', isin))
+        raw, revision = load_inputs(data)
+        for year in (2025, 2026):
+            row = raw['funds'].pop(f'{year}:SYNTHETIC001')
+            if year == 2025:
+                del row['distribution_mode'], row['exemption']
+            raw['funds'][f'{year}:{isin}'] = row
+        save_inputs(data, raw, revision)
+        setup += f"""
+from unittest.mock import patch
+from functools import partial
+from time import sleep
+from portfolio_app.interface.views.taxes import tax_ui
+from portfolio_app.taxes import firds
+def fetch(day):
+    with (directory/'requests').open('a') as log:
+        print(day, file=log)
+    sleep(1.5)
+    return {{{isin!r}: 'Accumulating'}}
+render = partial(tax_ui.render_taxes)
+def online(*args, **kwargs):
+    return render(*args, **dict(kwargs, demo=False))
+with (patch.object(tax_ui, 'request_market', return_value=False),
+      patch.object(tax_ui, 'render_taxes', online),
+      patch.object(firds, 'request_snapshot', partial(firds.request_snapshot, fetch=fetch))):
+    render_app(directory, demo=True, ignore_selection=True)
+"""
+    else:
+        setup += 'render_app(directory, demo=True, ignore_selection=True)\n'
+    app.write_text(setup)
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
@@ -74,7 +111,7 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             dialog = page.get_by_role('dialog', name='Fund tax inputs')
             playwright.expect(dialog.get_by_text('Invented broker B · 2025', exact=False)).to_be_visible()
             dialog.get_by_text('Inputs used in this estimate', exact=True).click()
-            playwright.expect(dialog.get_by_test_id('stDataFrame').first).to_be_visible()
+            playwright.expect(dialog.get_by_test_id('stDataFrame').last).to_be_visible()
             dialog.get_by_role('button', name='Cancel').click()
             playwright.expect(dialog).to_have_count(0)
             playwright.expect(alpha_b).to_be_focused()
@@ -224,4 +261,77 @@ def test_tax_component_grid_download_preserves_english_csv_across_display_modes(
                     grid.get_by_role('button', name=translate('Close fullscreen'), exact=True).click()
                     playwright.expect(fullscreen).to_be_visible()
                 page.close()
+        browser.close()
+
+
+@pytest.mark.parametrize('language,width', [('en', 1366), ('de', 390)])
+def test_resolve_unknown_payouts_and_exemption_in_one_review(tmp_path, language, width):
+    from portfolio_app.localization import catalog, save_choice
+    from portfolio_app.taxes.tax_evidence import save_inputs
+
+    save_choice('language', language)
+    tr = catalog(language).gettext
+    with tax_server(tmp_path) as (url, data), browser_session() as runner:
+        raw, revision = load_inputs(data)
+        for value in raw['funds'].values():
+            value.pop('exemption')
+            value.pop('distribution_mode')
+        save_inputs(data, raw, revision)
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
+        page = browser.new_page(viewport={'width': width, 'height': 850})
+        open_app(page, url)
+        select_tab(page, tr('Taxes'))
+        table = page.get_by_role('table', name=tr('Fund tax estimates'))
+        row = table.get_by_role('button', name=tr('Review inputs for {holding}').format(holding='Invented Alpha · Invented broker A'))
+        playwright.expect(table).to_contain_text(tr('Check whether the fund accumulates or distributes'))
+        playwright.expect(table.get_by_text(tr('Teilfreistellung · 0% assumed'), exact=True).first).to_be_visible()
+        row.click()
+        dialog = page.get_by_role('dialog')
+        dialog.get_by_text(tr('Equity fund · 30%'), exact=True).click()
+        dialog.get_by_text(tr('Manual total'), exact=True).click()
+        payouts = dialog.get_by_role('textbox', name=tr('Gross payouts so far per share (€)'), exact=True)
+        playwright.expect(payouts).to_be_visible()
+        dialog.get_by_role('button', name=tr('Save tax inputs')).click()
+        playwright.expect(dialog).to_contain_text(tr('Enter gross payouts per share'))
+        assert load_inputs(data)[0] == raw
+        dialog.get_by_text(tr('Accumulating / no distributions'), exact=True).click()
+        playwright.expect(payouts).to_have_count(0)
+        playwright.expect(dialog.get_by_role('radio', name=tr('Equity fund · 30%'), exact=True)).to_be_checked()
+        dialog.get_by_role('button', name=tr('Save tax inputs')).click()
+        playwright.expect(dialog).to_have_count(0)
+        saved = load_inputs(data)[0]['funds']['2026:SYNTHETIC001']
+        assert saved['distribution_mode'] == 'Accumulating / no distributions'
+        assert saved['exemption'] == '0.30'
+        playwright.expect(table).to_contain_text(tr('Teilfreistellung {rate:.0%}').format(rate=.30))
+        playwright.expect(row).to_be_focused()
+        assert not page.get_by_test_id('stException').count()
+        browser.close()
+
+
+def test_automatic_history_refresh_reuses_one_snapshot_without_changing_saved_inputs(tmp_path):
+    with tax_server(tmp_path, simulate_lookup=True) as (url, data), browser_session() as runner:
+        before = (data/'tax-inputs.json').read_bytes()
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
+        page = browser.new_page(viewport={'width': 1440, 'height': 1050})
+        page.goto(url)
+        page.get_by_role('tab', name='Taxes', exact=True).click()
+        page.get_by_role('combobox', name='Calculation year', exact=True).click()
+        page.get_by_role('option', name='2025', exact=True).click()
+        table = page.get_by_role('table', name='Fund tax estimates')
+        playwright.expect(table.get_by_text('Accumulating', exact=True)).to_have_count(2, timeout=15000)
+        playwright.expect(page.get_by_text('€442.75', exact=True)).to_be_visible()
+        playwright.expect(table.get_by_text('Teilfreistellung · 0% assumed', exact=True)).to_have_count(2)
+        playwright.expect(page.get_by_text('0% Teilfreistellung applied · check marked funds')).to_be_visible()
+        assert (data/'requests').read_text().splitlines() == ['2025-12-27']
+        assert (data/'tax-inputs.json').read_bytes() == before
+        table.get_by_role('button', name='Review inputs for Invented Alpha · Invented broker A').click()
+        dialog = page.get_by_role('dialog')
+        playwright.expect(dialog.get_by_text('Automatic · Accumulating', exact=True)).to_be_visible()
+        dialog.get_by_text('Distributing', exact=True).click()
+        playwright.expect(dialog.get_by_role('textbox', name='Gross payouts per share (€)')).to_be_visible()
+        dialog.get_by_text('Equity fund · 30%', exact=True).click()
+        dialog.get_by_role('button', name='Save tax inputs').click()
+        playwright.expect(table.get_by_text('Distributing fund · annual distributions missing', exact=True)).to_have_count(2)
+        assert (data/'requests').read_text().splitlines() == ['2025-12-27']
+        assert not page.get_by_test_id('stException').count()
         browser.close()
