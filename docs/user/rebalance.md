@@ -51,11 +51,11 @@ Planned futures trades appear above **Contribution breakdown** in all three mode
 
 - **Manual** uses the saved quantities or follows holdings where the target is blank. It still checks quantity limits and group rules. Optimizer settings are retained for the other modes.
 - **Advisory** estimates ordinary purchases before reserving cash. When the recommendation differs from the target, **Review futures allocation** opens automatically. Compare contract quantities, leverage, net collateral transfer and purchase budget. Choose **Save as target** or **Keep target**. You can reopen the review from the plan.
-- **Dynamic** calculates purchases and leverage for each combination and applies the recommendation directly to the preview. Under **Futures trades**, **Use saved target** switches back to the saved quantities and their budget. **Use recommendation** restores the suggestion.
+- **Dynamic** calculates purchases and leverage for each combination and applies the recommendation directly to the preview. Under **Futures allocation**, compare final leverage and trade counts before choosing a plan. Select **Saved target** to preview your saved quantities and budget or **Recommended** to return to the suggestion.
 
 **Closest leverage** is the usual recommendation. Advisory ranks combinations using estimated purchases. The figures shown include actual planned funding, so the final leverage can differ from the estimate. Two further choices are possible within the leverage range after funding.
 
-- **Fewest trades** minimizes the number of futures positions whose quantities change from current holdings. Changing several contracts of one position counts as one trade.
+- **Fewest trades** minimizes the number of futures positions whose quantities change from current holdings. Changing several contracts of one position counts as one trade. If keeping current holdings meets the leverage range after funding, zero trades can win. The contribution and planned purchases can still change leverage.
 - **Lowest collateral** minimizes the total target reserve. Each strategy contributes the higher of its target collateral and initial margin. This can differ from the cash transfer needed today.
 
 Ties follow the usual ranking. An alternative appears only when it improves its objective over the recommendation. Identical choices appear once. If the recommendation matches your saved target, Advisory offers **Compare alternatives** when available and skips the automatic popup.

@@ -10,6 +10,11 @@ from test_futures_freshness_browser import futures_page, playwright  # noqa: F40
 from test_futures_strategies import POOL, pair
 
 
+def _allocation(page, name):
+    selector = page.get_by_test_id('stRadio').filter(has_text='Futures allocation')
+    return selector.locator('label').filter(has=page.get_by_text(name, exact=True))
+
+
 def test_strategy_expansion_is_separate_from_opening_details(futures_page, tmp_path):
     page, root, _, _ = futures_page
     fixture = tmp_path / 'pair'
@@ -69,15 +74,19 @@ def test_combined_plan_roundtrip_and_return(futures_page, mode):
     page.reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
     dialog = page.get_by_role('dialog')
     if mode == 'dynamic':
-        playwright.expect(page.get_by_text('Dynamic preview', exact=True)).to_be_visible()
+        playwright.expect(_allocation(page, 'Recommended').locator('input')).to_be_checked()
         playwright.expect(dialog).to_have_count(0)
         playwright.expect(page.get_by_text('Review futures allocation', exact=True)).to_have_count(0)
         trades = page.get_by_role('table', name='Futures trades', exact=True)
         playwright.expect(trades).to_have_count(1)
-        revert = page.get_by_role('button', name='Use saved target', exact=True)
+        revert = _allocation(page, 'Saved target')
         heading = page.get_by_role('heading', name='Contribution breakdown', exact=True)
-        assert trades.bounding_box()['y'] < revert.bounding_box()['y'] < heading.bounding_box()['y']
+        assert revert.bounding_box()['y'] < trades.bounding_box()['y'] < heading.bounding_box()['y']
+        save = page.get_by_role('button', name='Save as target', exact=True)
+        position = save.bounding_box()
         page.reruns.click(page, revert)
+        playwright.expect(save).to_be_disabled()
+        assert save.bounding_box() == position
     else:
         playwright.expect(dialog.get_by_text('Purchase budget', exact=True)).to_be_visible()
         playwright.expect(dialog.get_by_text('Allocation details', exact=True)).to_have_count(0)
@@ -91,11 +100,11 @@ def test_combined_plan_roundtrip_and_return(futures_page, mode):
     assert load_policy(root)[0].reserves[0].products[0].target == 1
     page.reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
     playwright.expect(dialog).to_have_count(0)
-    playwright.expect(page.get_by_text('Dynamic preview', exact=True)).to_have_count(0)
     playwright.expect(page.get_by_text('Final leverage', exact=True)).to_be_visible()
     leverage = page.get_by_test_id('stMetric').filter(has_text='Final leverage').get_by_test_id('stMetricValue')
     if mode == 'dynamic':
-        page.reruns.click(page, page.get_by_role('button', name='Use recommendation', exact=True))
+        playwright.expect(_allocation(page, 'Saved target').locator('input')).to_be_checked()
+        page.reruns.click(page, _allocation(page, 'Recommended'))
         playwright.expect(dialog).to_have_count(0)
         expected = leverage.inner_text()
     else:
@@ -111,7 +120,7 @@ def test_combined_plan_roundtrip_and_return(futures_page, mode):
         playwright.expect(leverage).to_have_text(expected)
         assert float(contribution.input_value().replace(',', '')) == 2500
         playwright.expect(page.get_by_text('Review futures allocation', exact=True)).to_have_count(0)
-        playwright.expect(page.get_by_text('Dynamic preview', exact=True)).to_have_count(0)
+        playwright.expect(page.get_by_role('button', name='Save as target', disabled=False)).to_have_count(0)
         playwright.expect(dialog).to_have_count(0)
     select_tab(page, 'Overview')
     select_tab(page, 'Rebalance')
@@ -137,7 +146,7 @@ def test_lower_collateral_survives_save_and_identical_calculation(futures_page, 
     dialog = page.get_by_role('dialog')
     if mode == 'dynamic':
         first = leverage.inner_text()
-        page.reruns.click(page, page.get_by_role('button', name='Lowest collateral', exact=True))
+        page.reruns.click(page, _allocation(page, 'Lowest collateral'))
         playwright.expect(dialog).to_have_count(0)
         expected = leverage.inner_text()
     else:
@@ -152,13 +161,13 @@ def test_lower_collateral_survives_save_and_identical_calculation(futures_page, 
     playwright.expect(leverage).to_have_text(expected)
     page.reruns.click(page, calculate)
     playwright.expect(leverage).to_have_text(expected)
-    playwright.expect(page.get_by_text('Dynamic preview', exact=True)).to_have_count(0)
+    playwright.expect(page.get_by_role('button', name='Save as target', disabled=False)).to_have_count(0)
     contribution.fill('6000')
     contribution.press('Enter')
     playwright.expect(leverage).to_have_count(0)
     page.reruns.click(page, calculate)
     if mode == 'dynamic':
-        playwright.expect(page.get_by_text('Dynamic preview', exact=True)).to_be_visible()
+        playwright.expect(_allocation(page, 'Recommended').locator('input')).to_be_checked()
     else:
         playwright.expect(dialog).to_be_visible()
     assert load_policy(root)[0].reserves[0].products[0].target == 0
@@ -243,3 +252,37 @@ def test_coverage_separates_strategies_and_opens_the_selected_contract(futures_p
     expect(dialog.get_by_text('Other index', exact=True)).to_be_visible()
     expect(dialog.get_by_role('button', name='Roll contracts')).to_be_visible()
     expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_dynamic_fewest_trades_can_keep_holdings_instead_of_saved_target(futures_page):
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy, load_policy
+    page, root, journal, _ = futures_page
+    product = Product(journal.investments[0].id, target=0, margin=1500, eligible=True, upper=2)
+    reserve = Reserve(product.id, (Band('2026-01-03', .01, .02, .03),), (product,))
+    policy = Policy((reserve,), priority='target', sizing='dynamic', lower=0, multiple=3.5, upper=9)
+    save_policy(root, policy, None)
+    before = load_journal(root)[1]
+    select_tab(page, 'Rebalance')
+    contribution = page.get_by_role('spinbutton', name='Contribution (EUR)')
+    contribution.fill('5000')
+    contribution.press('Enter')
+    settle(page)
+    page.reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
+    leverage = page.get_by_test_id('stMetric').filter(has_text='Final leverage').get_by_test_id('stMetricValue')
+    fewest = _allocation(page, 'Fewest trades')
+    playwright.expect(fewest.locator('..')).to_contain_text('No trades')
+    recommended = _allocation(page, 'Recommended')
+    playwright.expect(recommended.locator('..')).to_contain_text(leverage.inner_text())
+    first = leverage.inner_text()
+    position = recommended.bounding_box()
+    page.reruns.click(page, fewest)
+    playwright.expect(fewest.locator('input')).to_be_checked()
+    playwright.expect(fewest.locator('..')).to_contain_text(leverage.inner_text())
+    assert leverage.inner_text() != first
+    playwright.expect(page.get_by_text('No futures trades. The plan keeps your current contract quantities.')).to_be_visible()
+    playwright.expect(page.get_by_role('table', name='Futures trades')).to_have_count(0)
+    assert recommended.bounding_box() == position
+    page.reruns.click(page, recommended)
+    playwright.expect(leverage).to_have_text(first)
+    assert load_policy(root)[0] == policy
+    assert load_journal(root)[1] == before

@@ -13047,8 +13047,18 @@ msgstr "Gewünschter Futures-Nominalwert"
 msgid "Dynamic"
 msgstr "Dynamisch"
 
-msgid "Dynamic preview"
-msgstr "Dynamische Vorschau"
+msgid "Futures allocation"
+msgstr "Futures-Aufteilung"
+
+msgid "No trades"
+msgstr "Keine Trades"
+
+msgid "1 trade"
+msgstr "1 Trade"
+
+#, python-brace-format
+msgid "{count} trades"
+msgstr "{count} Trades"
 
 msgid "Closest leverage"
 msgstr "Nahe am Zielhebel"
@@ -13078,11 +13088,11 @@ msgstr "Keine Futures-Trades"
 msgid "Purchase budget"
 msgstr "Kaufbudget"
 
-msgid "Use saved target"
-msgstr "Gespeichertes Ziel verwenden"
+msgid "Each option shows final leverage and the number of futures positions changed from current holdings. Switching resets temporary purchase edits."
+msgstr "Jede Option zeigt den Hebel nach der Planung und die Anzahl der geänderten Futures-Positionen gegenüber dem Bestand. Ein Wechsel setzt vorübergehende Kaufänderungen zurück."
 
-msgid "Use recommendation"
-msgstr "Empfehlung verwenden"
+msgid "No futures trades. The plan keeps your current contract quantities."
+msgstr "Keine Futures-Trades. Die aktuellen Kontraktmengen bleiben erhalten."
 
 msgid "Edit futures targets"
 msgstr "Futures-Ziele bearbeiten"

@@ -26,11 +26,11 @@ Geplante Futures-Trades stehen in allen drei Modi über den Beitragszielen.
 
 **Mit Empfehlung** öffnet bei einem abweichenden Vorschlag automatisch **Futures-Aufteilung prüfen**. Vergleichen Sie Kontraktzahlen, Hebel, Umbuchung der Sicherheiten und Kaufbudget. Wählen Sie **Als Ziel speichern** oder **Ziel beibehalten**. Sie können die Prüfung im Plan erneut öffnen.
 
-**Dynamisch** berechnet die Käufe und den Hebel für jede Kombination neu und übernimmt die Empfehlung direkt in die Vorschau. Mit **Gespeichertes Ziel verwenden** kehren Sie zu den gespeicherten Mengen und dem zugehörigen Budget zurück. **Empfehlung verwenden** stellt den Vorschlag wieder her.
+**Dynamisch** berechnet die Käufe und den Hebel für jede Kombination neu und übernimmt die Empfehlung direkt in die Vorschau. Unter **Futures-Aufteilung** sehen Sie den geplanten Hebel und die Zahl der Trades für jede Variante. Mit **Gespeichertes Ziel** kehren Sie zu den gespeicherten Mengen und dem zugehörigen Budget zurück. **Empfohlen** stellt den Vorschlag wieder her.
 
 **Nahe am Zielhebel** ist die reguläre Empfehlung. Im Modus **Mit Empfehlung** zählt für die Rangfolge der geschätzte Hebel vor der Finanzierung. Die angezeigten Werte berücksichtigen die geplante Finanzierung.
 
-- **Wenigste Trades** minimiert die Zahl der Futures-Positionen, deren Menge sich gegenüber dem Bestand ändert. Mehrere Kontrakte derselben Position zählen als ein Trade.
+- **Wenigste Trades** minimiert die Zahl der Futures-Positionen, deren Menge sich gegenüber dem Bestand ändert. Mehrere Kontrakte derselben Position zählen als ein Trade. Liegt der Hebel mit dem aktuellen Bestand nach der Finanzierung im Zielbereich, kann die Variante ohne Futures-Trades gewinnen. Der Beitrag und die geplanten Käufe können den Hebel trotzdem verändern.
 - **Geringste Sicherheiten** minimiert die gesamte Zielreserve. Je Strategie zählt der höhere Betrag aus Zielsicherheiten und Initial Margin.
 
 Alternativen müssen nach der Finanzierung innerhalb der Hebelbandbreite liegen und das jeweilige Kriterium verbessern. Identische Aufteilungen erscheinen nur einmal. Bei Gleichstand entscheidet die übliche Rangfolge. Entspricht die Empfehlung dem gespeicherten Ziel, können Sie verfügbare **Alternativen vergleichen**, ohne dass sich automatisch ein Dialog öffnet.

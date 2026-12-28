@@ -151,8 +151,8 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
                      help=tr('Purchases and collateral additions, including any amounts funded by released collateral.'))
     unallocated.metric(tr('Unallocated'), format_money(active.remainder/100, unit))
     release_summary(allocated, active, pools, amount, unit)
-    leverage.metric(tr('Final leverage'), f'{active.multiple:.3f}×',
-                    help=tr('Current')+f' {current:.3f}× · '+tr('Preferred leverage')+f' {preferred:.3f}×')
+    leverage.metric(tr('Final leverage'), f'{active.multiple:.3f}×')
+    leverage.caption(tr('Current')+f' {current:.3f}× · '+tr('Preferred leverage')+f' {preferred:.3f}×')
     just_saved = st.session_state.pop(key+'accepted', None) == scope
     if inline:
         dynamic_trades(pools, active, saved, selected, candidates, key, scope, just_saved, unit)

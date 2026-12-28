@@ -76,7 +76,7 @@ def test_saving_recommendation_keeps_reviewed_purchases_until_inputs_change(tmp_
         if recalculate:
             by_label(app.button, 'Calculate plan').click().run()
         assert by_label(app.metric, 'Final leverage').value == f'{reviewed.multiple:.3f}×'
-        assert not any(c.value == 'Dynamic preview' for c in app.caption)
+        assert all(r.value == 'Saved target' for r in app.radio if r.label == 'Futures allocation')
     by_label(app.button, 'Edit purchases').click().run()
     purchase = by_label(app.number_input, 'Invented stock · Example (EUR)')
     assert purchase.value == sum(reviewed.purchases.amounts.values()) / 100
@@ -84,7 +84,7 @@ def test_saving_recommendation_keeps_reviewed_purchases_until_inputs_change(tmp_
     assert not any(m.label == 'Final leverage' for m in app.metric)
     by_label(app.button, 'Calculate plan').click().run()
     assert comparisons[-1].recommendation.quantities != reviewed.quantities
-    assert any(c.value == 'Dynamic preview' for c in app.caption)
+    assert by_label(app.radio, 'Futures allocation').value == 'Recommended'
     assert load_journal(tmp_path)[0] == journal
 
 
@@ -337,7 +337,7 @@ def test_dynamic_cash_and_ordinary_purchases_share_one_budget(tmp_path):
     purchase.set_value(500.).run()
     assert by_label(app.metric, 'Allocated').value == '€1,508.00'
     assert by_label(app.metric, 'Unallocated').value == '€492.00'
-    by_label(app.button, 'Use saved target').click().run()
+    by_label(app.radio, 'Futures allocation').set_value('Saved target').run()
     assert not app.exception
     assert by_label(app.metric, 'Allocated').value == '€2,000.00'
     assert by_label(app.metric, 'Unallocated').value == '€0.00'

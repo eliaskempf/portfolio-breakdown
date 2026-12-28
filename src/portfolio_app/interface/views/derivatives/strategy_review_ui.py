@@ -177,7 +177,7 @@ def impact_dialog(*args):
 
 def _save_target(key, decision, selected, plan):
     return st.button(tr('Save as target'), key=key+'accept', type='primary',
-                     disabled=bool(plan.issues),
+                     disabled=selected == 'Saved target' or bool(plan.issues),
                      on_click=st.session_state.__setitem__, args=(decision, (key, selected)),
                      help=tr('Save contract quantities only. No trades are posted. Purchase edits will reset.'))
 
@@ -205,31 +205,37 @@ def _objective_summary(plan, unit):
                           count=plan.trades, reserve=format_money(plan.reserve/100, unit))
 
 
+def _choice_caption(plan):
+    count = plan.trades
+    trades = (tr('No trades') if count == 0 else tr('1 trade') if count == 1
+              else format_message('{count} trades', count=count))
+    return f'{plan.multiple:.3f}× · {trades}'
+
+
 def dynamic_trades(pools, active, saved, selected, candidates, key, scope, just_saved, unit):
-    """Switch between already funded plans without saving a policy or opening a dialog."""
-    def use(choice):
-        st.session_state[key+'selection'] = (scope, choice)
+    """Keep the selector and save action fixed above the variable-length trades."""
+    widget = scope+'allocation'
+    choices = {**candidates, 'Saved target': saved}
+    choices[selected] = active
+
+    def use():
+        st.session_state[key+'selection'] = (scope, st.session_state[widget])
         st.session_state.pop(key+'editing', None)
 
-    preview = selected != 'Saved target'
-    contracts(pools, active, scope, saved=saved if preview else None, inline=True)
-    with st.container(horizontal=True, vertical_alignment='center'):
-        if preview:
-            _save_target(scope, key+'decision', selected, active)
-            st.button(tr('Use saved target'), key=scope+'keep', on_click=use, args=('Saved target',))
-        if 'Recommended' in candidates and selected != 'Recommended':
-            st.button(tr('Use recommendation'), key=scope+'restore', on_click=use, args=('Recommended',))
-        for i, (name, plan) in enumerate(candidates.items()):
-            if name not in (selected, 'Recommended'):
-                st.button(tr(name), key=scope+str(i)+'_alternative', type='tertiary',
-                          help=_objective_summary(plan, unit), on_click=use, args=(name,))
-        if just_saved:
-            st.caption(tr('Futures target saved'))
-        elif preview:
-            st.caption(tr('Dynamic preview') if selected == 'Recommended' else tr(selected),
-                       help=_objective_summary(active, unit))
-        else:
-            st.caption(tr('Using saved target'))
+    selector, action = st.columns([5, 1], vertical_alignment='center')
+    selector.radio(tr('Futures allocation'), list(choices), horizontal=True, key=widget,
+                   index=list(choices).index(selected), format_func=tr, on_change=use,
+                   captions=[_choice_caption(p) for p in choices.values()],
+                   help=tr('Each option shows final leverage and the number of futures positions changed from current holdings. Switching resets temporary purchase edits.'))
+    with action:
+        _save_target(scope, key+'decision', selected, active)
+    if just_saved:
+        st.caption(tr('Futures target saved'))
+    if not active.trades:
+        st.caption(tr('No futures trades. The plan keeps your current contract quantities.'))
+    else:
+        contracts(pools, active, scope, saved=saved, inline=True)
+    st.caption(tr('Target reserve')+' · '+format_money(active.reserve/100, unit))
 
 
 @localized_dialog('Review futures allocation', width='large')
