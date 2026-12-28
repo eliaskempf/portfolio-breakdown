@@ -213,12 +213,15 @@ def render_management(launch, chosen):
                 if entry:
                     default = display_name(entry) if action == 'rename' else format_message(
                         'Copy of {name}', name=display_name(entry))
+                # A new dialog can mount before Streamlit retires the previous widget.
+                token = 'original' if key == 'My portfolio' else key or ''
+                name_key = f'portfolio_name_input_{action}_{chosen.generation}_{token}'
                 with st.form('portfolio_name_' + action + (key or ''), border=False):
-                    name = st.text_input(tr('Portfolio name'), value=default, max_chars=80, key='portfolio_name_input')
+                    name = st.text_input(tr('Portfolio name'), value=default, max_chars=80, key=name_key)
                     with st.container(horizontal=True):
                         submit = st.form_submit_button(title[action], type='primary')
                         cancel = st.form_submit_button(tr('Cancel'))
-                _focus_dialog_control('.st-key-portfolio_name_input input')
+                _focus_dialog_control(f'.st-key-{name_key} input')
                 if submit:
                     _submit(launch, chosen, action, entry, name)
             else:

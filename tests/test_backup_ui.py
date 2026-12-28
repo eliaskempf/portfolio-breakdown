@@ -69,3 +69,25 @@ render_app(Path({str(personal)!r}), demo_dir=Path({str(demo)!r}), demo=True)
     assert not app.exception
     assert opened == [demo]
     assert not personal.exists()
+
+
+def test_portfolio_names_do_not_carry_over_between_dialogs(tmp_path):
+    def script(directory):
+        from pathlib import Path
+        import streamlit as st
+        from portfolio_app.interface.views.workspace.portfolio_ui import render_management
+        from portfolio_app.workspace.workspace_selection import Selection
+
+        launch = Path(directory)
+        st.session_state.setdefault('portfolio_dialog', ('rename', 'My portfolio'))
+        render_management(launch, Selection(launch))
+
+    app = AppTest.from_function(script, args=(str(tmp_path),)).run()
+    assert not app.exception
+    app.session_state[app.text_input[0].key] = 'Synthetic A'
+    # A new command can arrive before Streamlit cleans up the previous input.
+    for action, key, expected in [('create', None, ''), ('duplicate', 'My portfolio', 'Copy of My portfolio')]:
+        app.session_state['portfolio_dialog'] = (action, key)
+        app.run()
+        assert not app.exception
+        assert app.text_input[0].value == expected

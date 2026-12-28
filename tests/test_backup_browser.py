@@ -10,7 +10,7 @@ import time
 import pytest
 
 from portfolio_app.demo_data.demo import create_demo_data
-from portfolio_app.runtime.launcher import request_instance
+from portfolio_app.runtime.launcher import choose_port, request_instance
 from portfolio_app.portfolio.portfolio_settings import save_settings
 from portfolio_app.workspace.workspace import inventory
 from portfolio_app.workspace.workspace_selection import selection
@@ -59,6 +59,7 @@ app.main()
     children = []
     def start():
         child = start_server([sys.executable, str(supervisor), '--data-dir', str(workspace),
+                                  '--server.port', str(choose_port(0)),
                                   '--foreground', '--no-browser', '--offline-demo', '--skip-intro'],
                                  stdout=log, stderr=log)
         children.append(child)

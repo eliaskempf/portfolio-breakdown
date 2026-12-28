@@ -45,9 +45,9 @@ CSS = """
   .st-key-app_header [data-testid=stHorizontalBlock] > div:has(.app-brand) {flex-basis:100%;}
   .st-key-app_header .st-key-portfolio_picker {flex:1 1 128px;}
 }
-[data-testid=stForm]:has(.st-key-portfolio_name_input) {padding:0;}
+[data-testid=stForm]:has([class*="st-key-portfolio_name_input_"]) {padding:0;}
 /* Keep the framework’s English submit hint from covering long names. */
-.st-key-portfolio_name_input [data-testid=InputInstructions] {display:none;}
+[class*="st-key-portfolio_name_input_"] [data-testid=InputInstructions] {display:none;}
 .st-key-portfolio_picker [data-testid=stPopoverButton] > div > div {justify-content:flex-start;}
 .st-key-portfolio_picker [data-testid=stMarkdownContainer] p {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
 .st-key-portfolio_picker_commands [class*="st-key-portfolio_pick_"] button {padding-inline-end:2rem;position:relative;}
