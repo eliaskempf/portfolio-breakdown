@@ -1,4 +1,5 @@
 """Application release controls shared by Help and the notification bell."""
+from portfolio_app.interface.shared.background_ui import status_fragment
 from portfolio_app.interface.shared.language import format_message, tr
 from datetime import datetime, timezone
 
@@ -28,10 +29,15 @@ def watch_updates():
         return
 
     # While idle, check the daily deadline without rerunning the portfolio views.
-    @st.fragment(run_every=1 if pending else 60)
-    def poll():
+    @status_fragment(run_every=1 if pending else 60)
+    def poll(set_interval):
         current = _read(service)
         if service.pending() != pending or current != raw:
+            # A full redraw closes the Welcome language menu. The result is
+            # already saved and the next user-driven render will pick it up.
+            if 'app_language_welcome' in st.session_state:
+                set_interval(None)
+                return
             st.rerun()
         if current is not None and not pending and enabled and service.schedule(snapshot=current):
             st.rerun()

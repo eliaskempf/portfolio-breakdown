@@ -44,7 +44,8 @@ def update_service():
 update_ui.updates_for = update_service
 update_ui.app_version = lambda: '0.2.0'
 coordinator.schedule = lambda *args, **kwargs: False
-launch = root/'synthetic'
+welcome = (root/'empty').exists()
+launch = root/'empty' if welcome else root/'synthetic'
 managed = (root/'windows').exists()
 if managed:
     from portfolio_app.runtime import launcher, windows_update
@@ -73,7 +74,8 @@ if managed:
         record.write_text('verification failed' if failed else 'installer requested')
         return {'error': 'Invented verification failure.' if failed else ''}
     launcher.request_instance = handoff
-render_app(launch, managed=managed, ignore_selection=not managed,
+render_app(launch, managed=managed or welcome, ignore_selection=not (managed or welcome),
+           intro=welcome, demo_dir=root/'synthetic' if welcome else None,
            price_service=PriceService(StaticProvider(root/'synthetic'/'demo_prices.json')))
 ''')
     with socket.socket() as sock:
@@ -102,6 +104,41 @@ render_app(launch, managed=managed, ignore_selection=not managed,
         finally:
             process.terminate()
             process.wait(timeout=10)
+
+
+def test_update_completion_keeps_welcome_language_menu_open(update_page):
+    from streamlit.proto.ForwardMsg_pb2 import ForwardMsg
+
+    page, url, root, store = update_page
+    (root.parent / 'empty').mkdir()
+    with page.expect_websocket(predicate=lambda ws: '/_stcore/stream' in ws.url) as socket:
+        page.goto(url)
+    dialog = page.get_by_role('dialog')
+    dialog.get_by_role('combobox', name='Language', exact=True).wait_for()
+    settle(page)
+    dialog.get_by_role('combobox', name='Language', exact=True).click()
+    german = page.get_by_role('option', name='Deutsch', exact=True)
+    playwright.expect(german).to_be_visible()
+    assert store.read()['checks']['linux-x64']['pending']
+    (root.parent / 'release-ready').write_text('v0.2.0')
+
+    def completed(payload):
+        message = ForwardMsg.FromString(payload)
+        return (message.WhichOneof('type') == 'script_finished'
+                and message.script_finished in (ForwardMsg.FINISHED_FRAGMENT_RUN_SUCCESSFULLY,
+                                                ForwardMsg.FINISHED_SUCCESSFULLY)
+                and not store.read()['checks']['linux-x64']['pending'])
+
+    socket.value.wait_for_event('framereceived', predicate=completed)
+    settle(page)
+    playwright.expect(german).to_be_visible()
+    german.click()
+    dialog.get_by_role('button', name='Deutsches Format verwenden', exact=True).click()
+    playwright.expect(dialog.get_by_role('combobox', name='Sprache', exact=True)).to_have_value('Deutsch')
+    presentation = root.parent / 'app-state' / 'presentation'
+    assert (presentation / 'language').read_text().strip() == 'de'
+    assert (presentation / 'region').read_text().strip() == 'de-DE'
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
 def test_upgrade_notification_and_manual_check_after_optout(update_page):
