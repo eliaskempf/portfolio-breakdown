@@ -45,7 +45,7 @@ def _product(p, key, held, state, allocation, currency, *, manual, adding, categ
         if adding and not categories:
             raise DataError('Save categories before adding a planning product.')
         if p.listed:
-            data = listings({p.product}, wait_for_margin=adding)
+            data = listings({p.product}, wait_for_margin=adding, key=key)
             if data is None:
                 return None
         key += p.product

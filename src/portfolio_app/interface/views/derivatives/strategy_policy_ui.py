@@ -356,17 +356,20 @@ def render_editor(directory, journal, state, allocation, journal_revision, *, se
         targets, target_rev = load_exposure_targets(directory, allocation) if section == 'Portfolio leverage' else (None, None)
         key = _editor_key(directory, rev, journal_revision, target_rev, section)
         initial = policy if rev else replace(policy, currency=reporting_currency(), priority='minimum', sizing='advisory')
+        # Every editor validates the complete policy, including newly opened products.
+        initial = bind_recorded(initial, strategy_members(journal), state)
         if section == 'Portfolio leverage':
             candidate = _leverage(targets, initial, key)
         else:
-            if section == 'Futures targets':
-                initial = bind_recorded(initial, strategy_members(journal), state)
             candidate = _editor(directory, journal, journal_revision, state, allocation, initial, rev, key, section)
         if not rev and not candidate.reserves and section == 'Futures targets':
             return
         candidate = candidate.preserve_history(policy)
         _validate_targets(candidate, journal, state)
-        if candidate == policy or not rev and candidate == initial:
+        # Futures targets can save the new link itself. Other editors only
+        # offer to save when their own settings have changed.
+        baseline = policy if rev and section == 'Futures targets' else initial
+        if candidate == baseline or candidate == policy:
             return
         label = {'Funding': 'Save funding settings', 'Portfolio leverage': 'Save leverage',
                  'Futures targets': 'Save futures targets'}[section]

@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import date
+from time import monotonic
 
 import streamlit as st
 
@@ -22,12 +23,23 @@ def _request(code):
     return _workers().submit(planning_listing, code)
 
 
-def listings(codes, *, wait_for_margin=False):
+def _retry(codes):
+    failures = st.session_state['planning_listing_failures']
+    for code in codes:
+        failures[code] = 0.
+
+
+def listings(codes, *, wait_for_margin=False, key='planning'):
     if not codes:
         return {}
     if not st.session_state.get('live_margin_data'):
         return st.session_state.get('offline_planning_listings', {})
-    tasks = {code: _request(code) for code in codes if code in CATALOG}
+    # Keep successful lookups shared. A transient failure only backs off this
+    # session briefly, and the user can retry immediately without losing inputs.
+    failures = st.session_state.setdefault('planning_listing_failures', {})
+    now = monotonic()
+    products = codes.intersection(CATALOG)
+    tasks = {code: _request(code) for code in products if failures.get(code, 0.) <= now}
 
     def pending():
         from portfolio_app.interface.views.derivatives.margin_ui import _overnight
@@ -42,13 +54,29 @@ def listings(codes, *, wait_for_margin=False):
             st.caption(tr('Loading Eurex maturities and settlements…'))
             poll(.5)
         waiting()
-        return None
+        # A retry keeps the manual maturity and price fields mounted.
+        if not products.intersection(failures) or any(
+                code not in failures and not task.done() for code, task in tasks.items()):
+            return None
     results = {}
-    for code, task in tasks.items():
-        try:
-            results[code] = task.result()
-        except (DataError, OSError):
-            results[code] = Listing(code, '', {})
+    failed = []
+    for code in sorted(products):
+        task = tasks.get(code)
+        results[code] = Listing(code, '', {})
+        if task is None:
+            failed.append(code)
+        elif task.done():
+            try:
+                results[code] = task.result()
+            except (DataError, OSError):
+                _request.clear(code)
+                failures[code] = monotonic() + 30
+                failed.append(code)
+            else:
+                failures.pop(code, None)
+    if failed:
+        st.button(tr('Retry Eurex data')+' · '+', '.join(failed), key=key+'_retry_listings',
+                  icon=':material/refresh:', on_click=_retry, args=(tuple(failed),))
     return results
 
 

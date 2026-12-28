@@ -319,14 +319,8 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
         from portfolio_app.interface.views.studies.collateral_stress_ui import render_stress
         if render_stress(directory, journal, state, valued, key):
             return
-        from portfolio_app.interface.views.studies.generalized_studies_ui import render_generalized_studies
-        from portfolio_app.derivatives.futures_valuation import load_valuations
-        from portfolio_app.interface.shared.currency_display import reporting_currency
-        valuations, _ = load_valuations(directory, journal)
-        marks = {pid: value.observation for pid, value in valuations.items() if value.observation}
-        positions = [dict(id=p.spec.id, name=f'{p.contract.product} {p.contract.expiry}', contract=p.contract,
-            quantity=p.quantity, last_price=marks[p.spec.id].price if p.spec.id in marks else p.last_price) for p in state.positions.values()]
-        render_generalized_studies(directory, positions=positions, reporting_currency=reporting_currency())
+        from portfolio_app.interface.views.studies.study_start_ui import render_strategy_study
+        render_strategy_study(directory, journal, state, valued, key)
         return
     if view == 'Settlement history':
         from portfolio_app.interface.views.derivatives.settlement_archive_ui import render_history_checks

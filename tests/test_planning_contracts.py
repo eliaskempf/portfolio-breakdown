@@ -293,3 +293,95 @@ def test_contract_dialog_preserves_automatic_expiry_and_validates_removal(tmp_pa
     saved = load_policy(tmp_path)[0]
     assert saved.rules == policy.rules
     assert saved.reserves[0].products[-1] == replace(pending, margin=600.)
+
+
+@pytest.mark.parametrize('section', ['Funding', 'Portfolio leverage', 'Futures targets'])
+def test_newly_opened_quarterly_product_is_matched_across_editors(tmp_path, section):
+    from portfolio_app.ledger.account_journal import load_journal, save_journal
+
+    _, journal = pair(tmp_path)
+    contract = make_contract('FMEU', '2034-03-17')
+    journal = replace(journal, contracts=(journal.contracts[0], contract),
+                      positions=(journal.positions[0], replace(journal.positions[1], contract_id=contract.id)))
+    journal = combine_investments(journal, POOL)
+    save_journal(tmp_path, journal, None)
+    pending = replace(AUTO, fee=1.5, lower=-3, target=2)
+    policy = Policy((Reserve(POOL.id, (BAND,), (Product(FIRST), pending)),), rules=(Rule((pending.id,), 1),))
+    save_policy(tmp_path, policy, None)
+    app = launch_actual(tmp_path)
+    activate(app, 'Futures')
+    by_label(app.get('button_group'), 'Account workspace').set_value('Studies').run()
+    by_label(app.get('button_group'), 'Study type').set_value('Advanced studies').run()
+    by_label(app.selectbox, 'Study position').set_value('q').run()
+    assert by_label(app.number_input, 'Initial / contract').value == pending.margin
+    assert next(n for n in app.number_input if n.key.endswith('_fee')).value == pending.fee
+    assert load_policy(tmp_path)[0] == policy
+    activate(app, 'Rebalance', 'Targets')
+    if section == 'Futures targets':
+        by_label(app.get('button_group'), 'Targets to edit').set_value(section).run()
+        by_label(app.button, 'Save futures targets').click().run()
+    elif section == 'Funding':
+        by_label(app.get('button_group'), 'Targets to edit').set_value('Funding').run()
+        by_label(app.selectbox, 'Contribution priority').set_value('minimum').run()
+        by_label(app.button, 'Save funding settings').click().run()
+    else:
+        by_label(app.get('button_group'), 'Targets to edit').set_value('Exposure targets').run()
+        by_label(app.get('button_group'), 'Exposure settings').set_value(section).run()
+        by_label(app.number_input, 'Upper leverage').set_value(1.6).run()
+        by_label(app.button, 'Save leverage').click().run()
+    assert not app.exception
+    saved = load_policy(tmp_path)[0]
+    assert saved.rules[0].products == ('second',)
+    assert saved.reserves[0].products[1] == Product('second', margin=1200, fee=1.5, eligible=True, lower=-3, target=2)
+    assert saved.priority == ('minimum' if section == 'Funding' else policy.priority)
+    assert saved.upper == (1.6 if section == 'Portfolio leverage' else policy.upper)
+    assert load_journal(tmp_path)[0] == journal
+
+
+def test_failed_listing_can_retry_without_refetching_successes(monkeypatch):
+    from concurrent.futures import Future
+    from streamlit.testing.v1 import AppTest
+    from portfolio_app.interface.views.derivatives import planning_listing_ui as ui
+
+    requests = []
+    waiting = Future()
+
+    class Worker:
+        def submit(self, fetch, code):
+            requests.append(code)
+            task = Future()
+            if code == 'FMEU':
+                if requests.count(code) == 1:
+                    task.set_exception(OSError('Synthetic outage'))
+                else:
+                    return waiting
+            else:
+                task.set_result(Listing(code, SERIES.day, SERIES.prices))
+            return task
+
+    monkeypatch.setattr(ui, '_workers', Worker)
+    ui._request.clear()
+    app = AppTest.from_string("""
+import streamlit as st
+from portfolio_app.interface.views.derivatives.planning_listing_ui import listings
+st.session_state.live_margin_data = True
+data = listings({'FMEU', 'FMWN'})
+if data is not None:
+    st.number_input('Manual input', key='manual')
+    st.session_state.series = data
+""")
+    try:
+        app.run()
+        assert not app.session_state.series['FMEU'].prices
+        by_label(app.number_input, 'Manual input').set_value(42.).run()
+        assert requests.count('FMEU') == 1
+        by_label(app.button, 'Retry Eurex data · FMEU').click().run()
+        assert by_label(app.number_input, 'Manual input').value == 42.
+        waiting.set_result(SERIES)
+        app.run()
+        assert not app.exception and not app.button
+        assert app.session_state.series['FMEU'] == SERIES
+        assert requests.count('FMEU') == 2 and requests.count('FMWN') == 1
+        assert by_label(app.number_input, 'Manual input').value == 42.
+    finally:
+        ui._request.clear()
