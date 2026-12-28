@@ -62,6 +62,19 @@ def test_alias_discovery_verifies_issuer_and_matches_saved_snapshot(tmp_path, is
         resolver.resolve({'ticker': ticker})
 
 
+def test_dax_proxy_resolves_offline_but_unknown_listing_needs_issuer_confirmation():
+    isin = 'DE0005933931'
+    provider = AliasProvider(isin)
+    resolver = Discovery(provider, identity_lookup=lambda _: [isin])
+    _, proxy = resolver.resolve({'isin': isin, 'ticker': 'UNRELATED.DE'})
+    assert proxy.fund_id == 'ishares_dax' and not provider.calls
+    with pytest.raises(DataError, match='No unique'):
+        resolver.resolve({'ticker': 'UNRELATED.DE'})
+    assert any('component=keyFundFacts' in url for url in provider.calls)
+    assert resolver.resolve({'ticker': 'EXS1.DE'})[0] == isin
+    assert resolver.resolve({'isin': isin})[1] is proxy
+
+
 def bond_payload(*, consistent=False):
     # Twelve invented bonds; each carries 2% of whole-fund NAV. The partial
     # export's own market-value sum must never become the NAV denominator.

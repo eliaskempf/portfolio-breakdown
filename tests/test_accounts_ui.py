@@ -49,7 +49,9 @@ def test_add_future_from_normal_position_dialog(tmp_path):
     assert 'Actual cash' in by_label(app.text_input,'Cash balance (cash only, not account net liquidation value)').proto.help
     by_label(app.text_input,'Account name').set_value('Invented futures account').run()
     assert 'fixed return denominator' in by_label(app.text_input,'Initial allocated capital (EUR)').proto.help
-    assert 'not futures prices or P&L' in by_label(app.selectbox,'Index holdings proxy (optional)').proto.help
+    proxy_help = by_label(app.selectbox, 'Index holdings proxy (optional)').proto.help
+    assert 'overrides the product setting' in proxy_help
+    assert 'leaves prices and P&L unchanged' in proxy_help
     by_label(app.selectbox,'Cash source').set_value('position-0').run()
     by_label(app.button,'Review changes').click().run()
     assert not app.exception
