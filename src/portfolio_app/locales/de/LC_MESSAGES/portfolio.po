@@ -13090,9 +13090,6 @@ msgstr "Beim Übernehmen oder Speichern einer Aufteilung werden vorübergehende 
 msgid "Advisory ranks leverage using estimated purchases. Alternatives must finish within the range after funding."
 msgstr "Für die Empfehlung zählt der Hebel bei geschätzten Käufen. Alternativen müssen nach der Finanzierung innerhalb der Bandbreite liegen."
 
-msgid "No futures trades"
-msgstr "Keine Futures-Trades"
-
 msgid "Purchase budget"
 msgstr "Kaufbudget"
 

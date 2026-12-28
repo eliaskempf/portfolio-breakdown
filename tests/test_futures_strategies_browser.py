@@ -82,12 +82,18 @@ def test_combined_plan_roundtrip_and_return(futures_page, mode):
         playwright.expect(trades).to_have_count(1)
         revert = page.get_by_role('button', name='Use saved target', exact=True)
         heading = page.get_by_role('heading', name='Contribution breakdown', exact=True)
-        assert revert.bounding_box()['y'] < trades.bounding_box()['y'] < heading.bounding_box()['y']
+        title = page.get_by_role('heading', name='Futures trades', exact=True)
+        assert title.bounding_box()['y'] < trades.bounding_box()['y']
         save = page.get_by_role('button', name='Save as target', exact=True)
-        position = save.bounding_box()
+        compare = page.get_by_role('button', name='Compare alternatives', exact=True)
+        table = trades.bounding_box()
+        for action in (save, revert, compare):
+            box = action.bounding_box()
+            assert table['y'] + table['height'] <= box['y'] < heading.bounding_box()['y']
+        position = save.bounding_box()['x']
         page.reruns.click(page, revert)
         playwright.expect(save).to_be_disabled()
-        assert save.bounding_box() == position
+        assert save.bounding_box()['x'] == position
     else:
         playwright.expect(dialog.get_by_text('Purchase budget', exact=True)).to_be_visible()
         playwright.expect(dialog.get_by_text('Allocation details', exact=True)).to_have_count(0)
@@ -102,6 +108,9 @@ def test_combined_plan_roundtrip_and_return(futures_page, mode):
     page.reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
     playwright.expect(dialog).to_have_count(0)
     playwright.expect(page.get_by_text('Final leverage', exact=True)).to_be_visible()
+    metric = page.get_by_test_id('stMetric').filter(has_text='Final leverage')
+    playwright.expect(metric.get_by_test_id('stTooltipIcon')).to_be_visible()
+    playwright.expect(page.get_by_test_id('stCaptionContainer').filter(has_text='Preferred leverage')).to_have_count(0)
     leverage = page.get_by_test_id('stMetric').filter(has_text='Final leverage').get_by_test_id('stMetricValue')
     if mode == 'dynamic':
         playwright.expect(page.get_by_role('button', name='Use saved target')).to_be_disabled()
@@ -300,7 +309,10 @@ def test_dynamic_fewest_trades_can_keep_holdings_instead_of_saved_target(futures
     page.reruns.click(page, dialog.get_by_role('button', name='Apply to plan'))
     dialog.wait_for(state='hidden')
     playwright.expect(leverage).to_have_text(expected)
-    playwright.expect(page.get_by_text('No futures trades. The plan keeps your current contract quantities.')).to_be_visible()
+    notice = page.get_by_text('No futures trades. The plan keeps your current contract quantities.')
+    playwright.expect(notice).to_be_visible()
+    title = page.get_by_role('heading', name='Futures trades', exact=True)
+    assert title.bounding_box()['y'] < notice.bounding_box()['y'] < compare.bounding_box()['y']
     playwright.expect(page.get_by_role('table', name='Futures trades')).to_have_count(0)
     page.reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
     playwright.expect(leverage).to_have_text(expected)

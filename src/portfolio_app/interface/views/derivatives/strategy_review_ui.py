@@ -24,10 +24,11 @@ def contracts(pools, plan, key, *, saved=None, inline=False):
             rows.append(dict(id=i, name=leg.name, pool=pool.name, held=leg.quantity, plan=q,
                              saved=saved.quantities[i] if saved else None, change=q-leg.quantity))
     if not rows:
-        if inline:
-            st.caption(tr('No futures trades'))
         return
-    st.markdown('**'+tr('Futures trades' if inline or saved is None else 'Contracts')+'**')
+    if saved is None:
+        st.subheader(tr('Futures trades'))
+    elif not inline:
+        st.markdown('**'+tr('Contracts')+'**')
     columns = [ListColumn('name', tr('Product'), secondary='pool'),
                ListColumn('held', tr('Current quantity'), numeric=True, decimals=0)]
     if saved is not None:
@@ -217,15 +218,16 @@ def _use_saved(scope, decision, *, in_dialog=False, disabled=False):
 def dynamic_trades(pools, active, saved, selected, key, scope, just_saved):
     """Show the applied choice and the everyday actions without opening a review."""
     with st.container(horizontal=True, vertical_alignment='center'):
-        _save_target(scope, key+'decision', selected, active)
-        _use_saved(scope, key+'decision', disabled=selected == 'Saved target')
-        inspect = st.button(tr('Compare alternatives'), key=key+'compare')
+        st.subheader(tr('Futures trades'), width='content')
         st.caption(tr('Futures target saved') if just_saved else tr(selected))
     if not active.trades:
         st.caption(tr('No futures trades. The plan keeps your current contract quantities.'))
     else:
         contracts(pools, active, scope, saved=saved, inline=True)
-    return inspect
+    with st.container(horizontal=True):
+        _save_target(scope, key+'decision', selected, active)
+        _use_saved(scope, key+'decision', disabled=selected == 'Saved target')
+        return st.button(tr('Compare alternatives'), key=key+'compare')
 
 
 @localized_dialog('Review futures allocation', width='large')
