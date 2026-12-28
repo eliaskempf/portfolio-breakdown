@@ -310,6 +310,28 @@ def test_manual_review_is_frozen_and_rechecks_caps():
         engine.evaluate(prior.quantities, manual={'a': 100000})
 
 
+@pytest.mark.parametrize('priority', ['minimum', 'proportional', 'target'])
+def test_reviewed_purchases_keep_the_original_collateral_and_budget(priority, monkeypatch):
+    engine = planner(replace(POLICY, priority=priority))
+    plan = engine.compare().saved
+    draft = plan.purchases.draft
+    assert draft.purchases() == plan.purchases.amounts
+    assert 0 < draft.cents < engine.amount
+    assert draft.cents + sum(plan.additions.values()) == engine.amount
+    monkeypatch.setattr(engine.ordinary, 'buy', lambda *args: pytest.fail('Reran automatic purchases'))
+    monkeypatch.setattr('portfolio_app.derivatives.strategy_planning.route_cash',
+                        lambda *args: pytest.fail('Rerouted collateral'))
+    cleared = engine.with_purchase_draft(plan, replace(draft, splits={}), {})
+    assert cleared.additions == plan.additions
+    assert cleared.released == plan.released
+    assert cleared.quantities == plan.quantities
+    assert cleared.remainder == draft.cents
+    assert cleared.allocated + cleared.remainder == engine.amount
+    assert cleared.exposure == plan.exposure - sum(draft.purchases().values())
+    with pytest.raises(DataError):
+        engine.with_purchase_draft(plan, replace(draft, cents=draft.cents+1), {})
+
+
 def test_pausing_a_strategy_keeps_its_dated_rates(tmp_path):
     old = Policy().preserve_history(POLICY)
     save_policy(tmp_path, old, None)

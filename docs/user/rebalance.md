@@ -53,10 +53,12 @@ Planned futures trades appear above **Contribution breakdown** in all three mode
 - **Advisory** estimates ordinary purchases before reserving cash. When the recommendation differs from the target, **Review futures allocation** opens automatically. Compare contract quantities, leverage, net collateral transfer and purchase budget. Choose **Save as target** or **Keep target**. You can reopen the review from the plan.
 - **Dynamic** calculates purchases and leverage for each combination and applies the recommendation directly to the preview. Choose **Use saved target** to revert the preview. **Compare alternatives** opens the same review as Advisory, starting with the allocation in the plan. Compare final leverage and trade counts, then choose **Apply to plan** to preview a choice without saving it. Closing the review without applying or saving leaves the plan unchanged.
 
+**Contribution breakdown** uses the same split editor and row actions with futures included. Collateral additions are fixed while you edit the remaining purchase budget. **Skip and redistribute**, **Skip purchase** and **Undo last skip** update the purchases, remaining cash, leverage and impact preview. Use **Compare alternatives** or change the funding settings to change the futures allocation.
+
 **Closest leverage** is the usual recommendation. Advisory ranks combinations using estimated purchases. The figures shown include actual planned funding, so the final leverage can differ from the estimate. Two further choices are possible within the leverage range after funding.
 
 - **Fewest trades** minimizes the number of futures positions whose quantities change from current holdings. Changing several contracts of one position counts as one trade. If keeping current holdings meets the leverage range after funding, zero trades can win. The contribution and planned purchases can still change leverage.
-- **Lowest collateral** minimizes the total target reserve. Each strategy contributes the higher of its target collateral and initial margin. This can differ from the cash transfer needed today.
+- **Lowest collateral** minimizes **Total target collateral**. Each strategy contributes the higher of its target collateral and initial margin. This includes collateral already held. **Collateral transfer** shows the net amount the plan moves into or out of the pools.
 
 Ties follow the usual ranking. An alternative appears only when it improves its objective over the recommendation. Identical choices appear once. If the recommendation matches your saved target, Advisory offers **Compare alternatives** when available and skips the automatic popup.
 

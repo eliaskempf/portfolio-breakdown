@@ -13102,9 +13102,6 @@ msgstr "Keine Futures-Trades. Die aktuellen Kontraktmengen bleiben erhalten."
 msgid "Edit futures targets"
 msgstr "Futures-Ziele bearbeiten"
 
-msgid "Edit purchases"
-msgstr "Käufe bearbeiten"
-
 msgid "Excess cash"
 msgstr "Überschüssiges Guthaben"
 
@@ -13246,9 +13243,6 @@ msgstr "Produkt"
 msgid "Proportional"
 msgstr "Proportional"
 
-msgid "Purchase amounts"
-msgstr "Kaufbeträge"
-
 msgid "Purchases"
 msgstr "Käufe"
 
@@ -13360,8 +13354,14 @@ msgstr "Zielkontrakte"
 msgid "Target first"
 msgstr "Zuerst Ziel"
 
-msgid "Target reserve"
-msgstr "Zielreserve"
+msgid "Total target collateral"
+msgstr "Zielsicherheiten insgesamt"
+
+msgid "Includes collateral already held. Each strategy uses the higher of its target collateral and initial margin."
+msgstr "Enthält bereits hinterlegte Sicherheiten. Für jede Strategie zählt der höhere Betrag aus Zielsicherheiten und Initial Margin."
+
+msgid "Shares include purchases and collateral additions."
+msgstr "Die Anteile berücksichtigen Käufe und zusätzliche Sicherheiten."
 
 msgid "To minimum"
 msgstr "Bis zum Minimum"
@@ -13719,9 +13719,6 @@ msgstr "Geplanten Kontrakt entfernen"
 
 msgid "Remove rule"
 msgstr "Regel entfernen"
-
-msgid "Reset purchases"
-msgstr "Käufe zurücksetzen"
 
 msgid "Review futures allocation"
 msgstr "Futures-Aufteilung prüfen"

@@ -1,10 +1,10 @@
 """Cent-exact cash routing and the ordinary part of a combined contribution."""
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import isfinite
 
 from portfolio_app.derivatives.strategy_cash import cents
-from portfolio_app.portfolio.level_planning import LevelPlanner, LevelRules
+from portfolio_app.portfolio.level_planning import LevelDraft, LevelPlanner, LevelRules
 from portfolio_app.portfolio.rebalancing import PlanMessage, RebalanceError
 
 
@@ -60,6 +60,14 @@ def route_cash(pools, levels, priority, budget, ordinary_gap):
 class Purchases:
     amounts: dict
     issues: tuple = ()
+    draft: LevelDraft | None = field(default=None, compare=False, repr=False)
+    problems: dict = field(default_factory=dict, compare=False, repr=False)
+
+    @classmethod
+    def from_draft(cls, draft, problems):
+        messages = tuple(PlanMessage(v.template, **v.values) if isinstance(v, RebalanceError) else v
+                         for v in problems.values())
+        return cls(draft.purchases(), messages, draft, problems)
 
 
 class Ordinary:
@@ -129,6 +137,12 @@ class Ordinary:
                 result['position', pid] = gap // len(group) + int(i < gap % len(group))
         return result
 
+    def level_planner(self, budget, equity):
+        if self._planner is None:
+            self._planner = LevelPlanner(self.rows, self.allocation, '', budget / 100,
+                                         purchase_ids=tuple(self.rows.position_id), **self.options)
+        return self._planner.with_budget(budget / 100, portfolio_final=equity / 100)
+
     def buy(self, budget, capital, proportional, equity):
         if not budget or not self.options['eligible_ids']:
             return Purchases({})
@@ -136,10 +150,7 @@ class Ordinary:
         if key in self.cache:
             return self.cache[key]
         try:
-            if self._planner is None:
-                self._planner = LevelPlanner(self.rows, self.allocation, '', budget / 100,
-                                             purchase_ids=tuple(self.rows.position_id), **self.options)
-            planner = self._planner.with_budget(budget / 100, portfolio_final=equity / 100)
+            planner = self.level_planner(budget, equity)
             draft = planner.empty
             if proportional:
                 gaps = self.deficits(capital)
@@ -150,10 +161,12 @@ class Ordinary:
                     except RebalanceError:
                         draft = planner.empty
             draft, issues = planner.distribute_ready(draft)
-            result = Purchases(draft.purchases(), tuple(
-                PlanMessage(v.template, **v.values) if isinstance(v, RebalanceError) else v for v in issues.values()))
+            result = Purchases.from_draft(draft, issues)
         except RebalanceError as error:
             result = Purchases({}, (PlanMessage(error.template, **error.values),))
+        # Drafts include every funded branch. Keep a bounded set during large searches.
+        if len(self.cache) >= 128:
+            self.cache.pop(next(iter(self.cache)))
         self.cache[key] = result
         return result
 

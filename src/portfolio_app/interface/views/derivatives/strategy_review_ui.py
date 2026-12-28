@@ -1,11 +1,8 @@
 """One futures allocation decision, with inspectable cash and portfolio effects."""
-from collections import defaultdict
-
 import streamlit as st
 
 from portfolio_app.derivatives.strategy_planning import CollateralShortfall
 from portfolio_app.interface.shared.planning_ui import plan_message, priority_help
-from portfolio_app.interface.shared.display_names import ambiguous_position_labels, instrument_name
 from portfolio_app.interface.shared.language import format_message, localized_dialog, tr
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.shared.money import format_money
@@ -109,47 +106,7 @@ def release_summary(column, plan, pools, contribution, unit):
                    help='  \n'.join(sources))
 
 
-def breakdown(plan, pools, positions, allocation, unit, key):
-    """Keep sources out of destinations and collapse the funded category tree."""
-    rows = []
-    children = defaultdict(list)
-    for p in pools:
-        added = plan.additions[p.reserve.id]
-        if added:
-            rows.append(dict(id=p.reserve.id, name=p.name, detail=tr('Collateral'), amount=added/100))
-    groups = defaultdict(list)
-    labels = defaultdict(list)
-    for row in positions.itertuples():
-        purchase = plan.purchases.amounts.get(row.position_id, 0)
-        if purchase:
-            account = getattr(row, 'account', '')
-            name = instrument_name(row)
-            labels[row.bucket_id, account].append((row.position_id, name, row.name, ''))
-            groups[row.bucket_id].append(dict(id=row.position_id, name=name, detail=account, amount=purchase/100))
-    # Category and account are already visible. Distinguish share classes within each.
-    qualified = {i: name for group in labels.values() for i, name in ambiguous_position_labels(group).items()}
-    for group in groups.values():
-        for item in group:
-            item['name'] = qualified.get(item['id'], item['name'])
-
-    def branch(parent):
-        entries = list(groups[parent])
-        for child in allocation.children(parent) if allocation else ():
-            items = branch(child.id)
-            if items:
-                identity = 'category:'+child.id
-                children[identity] = items
-                entries.append(dict(id=identity, name=child.name, amount=sum(i['amount'] for i in items)))
-        return entries
-
-    rows.extend(branch(''))
-    if rows:
-        render_list(rows, [ListColumn('name', tr('Destination'), secondary='detail'),
-                           ListColumn('amount', unit, numeric=True)], key=key+'breakdown',
-                    context=key, children=dict(children), default_sort='amount', sort_children_only=True,
-                    title=tr('Contribution breakdown'))
-    elif not plan.issues:
-        st.caption(tr('No purchases or collateral additions.'))
+def funding_notes(plan, pools, unit):
     for p in pools:
         level = plan.levels[p.reserve.id]
         if level.fees:
@@ -157,11 +114,15 @@ def breakdown(plan, pools, positions, allocation, unit, key):
     plan_notices(plan, pools, unit)
 
 
+def _collateral_help():
+    return tr('Includes collateral already held. Each strategy uses the higher of its target collateral and initial margin.')
+
+
 def impact(plan, display, allocation, amount, source, current, unit, key):
     from portfolio_app.interface.views.portfolio.rebalance_results_ui import impact_body
     left, right = st.columns(2)
     left.metric(tr('Leverage'), f'{current:.3f}× → {plan.multiple:.3f}×')
-    right.metric(tr('Target reserve'), format_money(plan.reserve/100, unit))
+    right.metric(tr('Total target collateral'), format_money(plan.reserve/100, unit), help=_collateral_help())
     if allocation and allocation.buckets:
         try:
             after, cash = projected_capital(display, plan, amount, source)
@@ -249,7 +210,7 @@ def review(candidates, saved, pools, unit, key, decision, preferred, *, applied=
     if not plan.trades:
         st.caption(tr('No futures trades. The plan keeps your current contract quantities.'))
     if len(choices) > 1 or selected != 'Recommended':
-        st.caption(tr('Target reserve')+' · '+format_money(plan.reserve/100, unit))
+        st.caption(tr('Total target collateral')+' · '+format_money(plan.reserve/100, unit), help=_collateral_help())
     metrics = st.columns(3)
     for column, label, value in zip(metrics, ('Leverage', 'Collateral transfer', 'Purchase budget'),
                                    (lambda p: p.multiple,

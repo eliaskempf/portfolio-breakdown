@@ -28,10 +28,12 @@ Geplante Futures-Trades stehen in allen drei Modi über den Beitragszielen.
 
 **Dynamisch** berechnet die Käufe und den Hebel für jede Kombination neu und übernimmt die Empfehlung direkt in die Vorschau. Mit **Gespeichertes Ziel verwenden** kehren Sie zu den gespeicherten Mengen zurück. **Alternativen vergleichen** öffnet die gleiche Prüfung wie im Modus **Mit Empfehlung**. Die aktuelle Aufteilung des Plans ist vorausgewählt. Vergleichen Sie den geplanten Hebel und die Zahl der Trades. Mit **In den Plan übernehmen** ändern Sie nur die Vorschau. Wenn Sie die Prüfung ohne Übernehmen oder Speichern schließen, bleibt der Plan unverändert.
 
+Auch mit Futures können Sie die Aufteilung bearbeiten und einzelne Kategorien oder Käufe überspringen. Die geplanten Sicherheiten bleiben dabei unverändert. Die App aktualisiert Käufe, Restbetrag, Hebel und die Vorschau der Portfolioauswirkungen. Die letzte übersprungene Zuteilung können Sie rückgängig machen.
+
 **Nahe am Zielhebel** ist die reguläre Empfehlung. Im Modus **Mit Empfehlung** zählt für die Rangfolge der geschätzte Hebel vor der Finanzierung. Die angezeigten Werte berücksichtigen die geplante Finanzierung.
 
 - **Wenigste Trades** minimiert die Zahl der Futures-Positionen, deren Menge sich gegenüber dem Bestand ändert. Mehrere Kontrakte derselben Position zählen als ein Trade. Liegt der Hebel mit dem aktuellen Bestand nach der Finanzierung im Zielbereich, kann die Variante ohne Futures-Trades gewinnen. Der Beitrag und die geplanten Käufe können den Hebel trotzdem verändern.
-- **Geringste Sicherheiten** minimiert die gesamte Zielreserve. Je Strategie zählt der höhere Betrag aus Zielsicherheiten und Initial Margin.
+- **Geringste Sicherheiten** minimiert die **Zielsicherheiten insgesamt**. Je Strategie zählt der höhere Betrag aus Zielsicherheiten und Initial Margin. Bereits hinterlegte Sicherheiten sind enthalten. Die Umbuchung zeigt, wie viel der Plan zusätzlich einzahlt oder freigibt.
 
 Alternativen müssen nach der Finanzierung innerhalb der Hebelbandbreite liegen und das jeweilige Kriterium verbessern. Identische Aufteilungen erscheinen nur einmal. Bei Gleichstand entscheidet die übliche Rangfolge. Entspricht die Empfehlung dem gespeicherten Ziel, können Sie verfügbare **Alternativen vergleichen**, ohne dass sich automatisch ein Dialog öffnet.
 

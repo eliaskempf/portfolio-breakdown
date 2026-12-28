@@ -324,3 +324,82 @@ def test_dynamic_fewest_trades_can_keep_holdings_instead_of_saved_target(futures
     playwright.expect(leverage).to_have_text(expected)
     assert load_policy(root)[0] == policy
     assert load_journal(root)[1] == before
+
+
+def test_combined_plan_edits_use_the_category_tree_and_keep_collateral(futures_page):
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy, load_policy
+    from portfolio_app.portfolio.allocation import Allocation, Bucket, save_allocation
+    from portfolio_app.portfolio.positions import read_snapshot
+
+    page, root, journal, _ = futures_page
+    path = root/'holdings.csv'
+    path.write_text(path.read_text().replace('quantity_unit\n', 'quantity_unit,bucket_id,within_bucket_target\n')
+                    .replace('units\n', 'units,core,\n') +
+                    'a,Example A,,50,equity,equity,100,EUR,2026-01-02,Example,units,core,.5\n'
+                    'b,Example B,,50,equity,equity,100,EUR,2026-01-02,Example,units,core,.5\n'
+                    'c,Example C,,100,equity,equity,100,EUR,2026-01-02,Example,units,extra,1\n')
+    config = Allocation((Bucket('core', 'Core', target=.5), Bucket('extra', 'Satellites', target=.5)))
+    save_allocation(root/'allocation.yaml', config, read_snapshot(path).holdings, None)
+    product = Product(journal.investments[0].id, margin=500)
+    reserve = Reserve(product.id, (Band('2026-01-03', .10, .12, .15),), (product,))
+    save_policy(root, Policy((reserve,), priority='target'), None)
+    original = load_policy(root), load_journal(root)[1]
+    page.reload()
+    select_tab(page, 'Rebalance')
+    amount = page.get_by_role('spinbutton', name='Contribution (EUR)')
+    amount.fill('10000')
+    amount.press('Enter')
+    settle(page)
+
+    def click(name, within=page):
+        page.reruns.click(page, within.get_by_role('button', name=name, exact=True))
+
+    click('Calculate plan')
+    table = page.get_by_role('table', name='Contribution breakdown')
+    dialog = page.get_by_role('dialog')
+    # Keeping cash adds a column. Compare the collateral amount independently.
+    collateral = table.locator('tr[data-position-id^="collateral:"]').locator('td').nth(1)
+    baseline = collateral.inner_text()
+    leverage = page.get_by_test_id('stMetric').filter(has_text='Final leverage').get_by_test_id('stMetricValue')
+    initial = leverage.inner_text()
+    playwright.expect(page.get_by_role('button', name='Edit purchases', exact=True)).to_have_count(0)
+    click('Edit split')
+    playwright.expect(dialog.get_by_text('Portfolio', exact=True)).to_be_visible()
+    page.keyboard.press('Escape')
+    dialog.wait_for(state='hidden')
+    click('Skip and redistribute · Satellites')
+    playwright.expect(collateral).to_have_text(baseline, use_inner_text=True)
+    playwright.expect(leverage).to_have_text(initial)
+    click('Undo last skip')
+    click('Edit split · Satellites')
+    click('Skip and keep as cash', dialog)
+    playwright.expect(leverage).not_to_have_text(initial)
+    playwright.expect(collateral).to_have_text(baseline, use_inner_text=True)
+    click('Undo last skip')
+    playwright.expect(leverage).to_have_text(initial)
+    click('Skip purchase · Example A')
+    playwright.expect(collateral).to_have_text(baseline, use_inner_text=True)
+    playwright.expect(leverage).to_have_text(initial)
+    click('Undo last skip')
+    click('Edit purchase · Example A')
+    playwright.expect(dialog.get_by_text('Core', exact=True)).to_be_visible()
+    playwright.expect(dialog.get_by_text('Satellites', exact=True)).to_have_count(0)
+    field = dialog.get_by_role('spinbutton', name='Example A · Example (EUR)', exact=True)
+    field.fill('100')
+    click('Apply amounts', dialog)
+    dialog.wait_for(state='hidden')
+    playwright.expect(leverage).not_to_have_text(initial)
+    playwright.expect(collateral).to_have_text(baseline, use_inner_text=True)
+    click('View impact')
+    playwright.expect(dialog.get_by_text('Total target collateral', exact=True)).to_be_visible()
+    playwright.expect(dialog.get_by_test_id('stMetricValue').first).to_contain_text(leverage.inner_text())
+    page.keyboard.press('Escape')
+    dialog.wait_for(state='hidden')
+    click('Edit split')
+    click('Clear allocations', dialog)
+    playwright.expect(collateral).to_have_text(baseline, use_inner_text=True)
+    playwright.expect(table.locator('tr[data-position-id^="position:"]')).to_have_count(0)
+    click('Calculate plan')
+    playwright.expect(leverage).to_have_text(initial)
+    assert (load_policy(root), load_journal(root)[1]) == original
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)

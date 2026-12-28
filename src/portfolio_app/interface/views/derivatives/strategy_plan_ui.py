@@ -1,6 +1,7 @@
 """Read-only combined previews. Accepting persists only product quantities."""
 from dataclasses import replace
 from datetime import date
+from functools import cache
 from hashlib import sha256
 
 import streamlit as st
@@ -11,10 +12,14 @@ from portfolio_app.derivatives.strategy_policy import load_policy, save_policy
 from portfolio_app.exposure.exposure_targets import load_exposure_targets
 from portfolio_app.interface.shared.language import tr
 from portfolio_app.interface.views.derivatives.strategy_review_ui import (
-    allocation_choices, breakdown, contracts, dynamic_trades, excluded_allocation, impact_dialog, release_summary, review,
+    allocation_choices, contracts, dynamic_trades, excluded_allocation, funding_notes, impact_dialog, release_summary, review,
 )
 from portfolio_app.interface.shared.money import format_money
-from portfolio_app.interface.shared.planning_ui import contribution_submit, plan_preview, planning_inputs
+from portfolio_app.interface.shared.planning_ui import contribution_submit, plan_message, plan_preview, planning_inputs
+from portfolio_app.interface.shared.input_cache import cached_input
+from portfolio_app.interface.views.portfolio.level_plan_ui import (
+    apply_split_submission, level_actions, level_breakdown, render_contribution_table,
+)
 from portfolio_app.ledger.bank_accounts import bank_position_ids
 from portfolio_app.portfolio.actual_portfolio import capital_plan_positions
 from portfolio_app.portfolio.holdings import DataError
@@ -26,6 +31,36 @@ def _review_scope(key, evidence, comparison):
     plans = comparison.recommendation, comparison.fewest_trades, comparison.lowest_collateral
     identity = (evidence, comparison.saved.quantities, tuple(p.quantities if p else None for p in plans))
     return key + sha256(repr(identity).encode()).hexdigest()[:16] + '_'
+
+
+def _review_purchases(active, ordinary, engine, trigger, split_key, split_signature, requested, event, submission):
+    """Retain the funded split, including unresolved budgets, for just this allocation."""
+    draft = active.purchases.draft
+    if draft is None:
+        return active, None, None, False
+    planner = cached_input('futures_purchase_planner', split_signature,
+                           lambda: ordinary().level_planner(draft.cents, active.equity), immutable=True)
+    previous = st.session_state.get(split_key+'_result')
+    if not previous or previous[0] != split_signature or (requested and previous[1] == planner.empty):
+        st.session_state[split_key+'_result'] = (split_signature, draft)
+        st.session_state[split_key+'_issues'] = active.purchases.problems
+        st.session_state.pop(split_key+'_skip_history', None)
+        st.session_state.pop(split_key+'_edit_error', None)
+        event = None
+    else:
+        draft = previous[1]
+    if submission and submission[0] != split_signature:
+        st.warning(tr('Portfolio inputs changed. Reopen the split to review the updated plan.'))
+        submission = None
+    draft, event = apply_split_submission(planner, draft, split_signature, split_key, event, submission)
+    editing = draft != active.purchases.draft
+    if editing:
+        def reprice():
+            reviewed = engine()
+            reviewed.trigger = trigger
+            return reviewed.with_purchase_draft(active, draft, st.session_state[split_key+'_issues'])
+        active = cached_input('futures_purchase_preview', (split_signature, draft), reprice, immutable=True)
+    return active, planner, event, editing
 
 
 def _render(directory, journal, state, allocation, valued, result, signature, policy, rev, journal_revision, display):
@@ -52,9 +87,14 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
         st.caption(tr('Save category targets to include ordinary purchases.'))
     if source and any(p.account_id == banks[source].id and p.amount < 0 for p in state.pending.values()):
         raise DataError('Settle pending account payments before using internal funding.')
+
+    @cache
+    def ordinary():
+        return Ordinary(rows, allocation, options, source=source, amount=amount)
+
+    @cache
     def engine():
-        ordinary = Ordinary(rows, allocation, options, source=source, amount=amount)
-        return Planner(policy, pools, accounts, result, ordinary, amount, targets)
+        return Planner(policy, pools, accounts, result, ordinary(), amount, targets)
     from portfolio_app.interface.shared.input_cache import file_stamp
     def sources():
         return tuple(file_stamp(directory/name) for name in ('holdings.csv', 'allocation.yaml',
@@ -71,8 +111,12 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
     finally:
         finish()
     decision = st.session_state.pop(key+'decision', None)
+    split_key = key+'purchases'
+    event = st.session_state.pop(split_key+'_action', None)
+    submission = st.session_state.pop(split_key+'_split_submission', None)
     if not comparison:
-        if decision:
+        st.session_state.pop(split_key+'_result', None)
+        if decision or submission:
             st.warning(tr('The plan changed. Calculate it again.'))
         return
     proposed = comparison.recommendation
@@ -130,25 +174,17 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
             accepted_scope = _review_scope(key, updated_evidence, accepted)
             st.session_state[key+'selection'] = (accepted_scope, 'Saved target')
             st.session_state[key+'accepted'] = accepted_scope
-        st.session_state.pop(key+'editing', None)
+        st.session_state.pop(split_key+'_result', None)
         st.rerun()
 
-    editing = st.session_state.get(key+'editing') == scope
-    if editing and options['eligible_ids']:
-        from portfolio_app.interface.shared.planning_labels import planning_position_labels
-        names = planning_position_labels(rows[rows.position_id.isin(options['eligible_ids'])])
-        with st.expander(tr('Purchase amounts'), expanded=True):
-            manual = {i: cents(st.number_input(names[i]+f' ({unit})', min_value=0.,
-                      value=active.purchases.amounts.get(i, 0)/100, key=scope+'edit'+i))
-                      for i in options['eligible_ids']}
-            st.button(tr('Reset purchases'), key=key+'reset', on_click=st.session_state.pop,
-                      args=(key+'editing', None))
-            reviewed = engine()
-            reviewed.trigger = comparison.trigger
-            active = reviewed.evaluate(active.quantities, manual=manual)
+    split_signature = (scope, selected)
+    active, planner, event, editing = _review_purchases(
+        active, ordinary, engine, comparison.trigger, split_key, split_signature, requested, event, submission)
+    draft = active.purchases.draft
+    pending = planner.pending(draft) if planner else []
 
     allocated, unallocated, leverage = st.columns(3)
-    allocated.metric(tr('Allocated'), format_money(active.allocated/100, unit),
+    allocated.metric(tr('Provisionally allocated') if pending else tr('Allocated'), format_money(active.allocated/100, unit),
                      help=tr('Purchases and collateral additions, including any amounts funded by released collateral.'))
     unallocated.metric(tr('Unallocated'), format_money(active.remainder/100, unit))
     release_summary(allocated, active, pools, amount, unit)
@@ -160,12 +196,15 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
         inspect = dynamic_trades(pools, active, saved, selected, key, scope, just_saved)
     else:
         contracts(pools, active, scope)
+    for reason in pending:
+        st.info(plan_message(reason))
     st.subheader(tr('Contribution breakdown'))
     with st.container(horizontal=True, vertical_alignment='center'):
-        show_impact = st.button(tr('View impact'), key=key+'impact')
-        if options['eligible_ids'] and not editing:
-            st.button(tr('Edit purchases'), key=key+'edit', on_click=st.session_state.__setitem__,
-                      args=(key+'editing', scope))
+        if draft is not None:
+            level_actions(planner, draft, split_signature, split_key, pending)
+            show_impact = event == ('impact', '') and not pending
+        else:
+            show_impact = st.button(tr('View impact'), key=key+'impact')
         if not inline:
             inspect = policy.sizing == 'advisory' and bool(candidates) and st.button(
                 tr('Review futures allocation') if changed else tr('Compare alternatives'), key=key+'compare')
@@ -173,7 +212,14 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
                 st.caption(tr('Futures target saved'))
             elif proposed:
                 st.caption(tr('Using saved target') if changed else tr('No futures change recommended'))
-    breakdown(active, pools, rows, allocation, unit, scope)
+    collateral = [(p.reserve.id, p.name, active.additions[p.reserve.id]) for p in pools if active.additions[p.reserve.id]]
+    if draft is not None:
+        level_breakdown(planner, draft, split_signature, split_key, event, collateral=collateral)
+    elif collateral:
+        render_contribution_table([], split_key, collateral, active.allocated + active.remainder)
+    elif not active.issues:
+        st.caption(tr('No purchases or collateral additions.'))
+    funding_notes(active, pools, unit)
     if changed:
         excluded_allocation(comparison.ideal, active, saved, pools, unit, scope)
     if show_impact:

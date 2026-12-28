@@ -6,6 +6,15 @@ from test_futures_investments import grouped
 from test_ui import activate, by_label
 
 
+def _purchase_action(app, action, item):
+    from list_helpers import list_data
+    key = list_data(app, 'Contribution breakdown')['context']
+    app.session_state[key+'_action'] = (action, item)
+    app.run()
+    assert not app.exception
+    return key
+
+
 def test_review_targets_and_preview_does_not_post(tmp_path):
     _, journal, _ = grouped(tmp_path, capital=10000)
     save_journal(tmp_path, journal, None)
@@ -78,7 +87,7 @@ def test_saving_recommendation_keeps_reviewed_purchases_until_inputs_change(tmp_
         assert by_label(app.metric, 'Final leverage').value == f'{reviewed.multiple:.3f}×'
         assert not any(r.label == 'Futures allocation' for r in app.radio)
         assert not any(b.label == 'Save as target' and not b.disabled for b in app.button)
-    by_label(app.button, 'Edit purchases').click().run()
+    _purchase_action(app, 'edit', 'core')
     purchase = by_label(app.number_input, 'Invented stock · Example (EUR)')
     assert purchase.value == sum(reviewed.purchases.amounts.values()) / 100
     by_label(app.number_input, 'Contribution (EUR)').set_value(0.).run()
@@ -227,7 +236,7 @@ def test_allocation_warns_once_with_reason_and_optional_funding_change(tmp_path)
     assert by_label(app.metric, 'Unallocated').value == '€0.00'
     assert not any('collateral minimum' in m.value for m in app.warning)
     from list_helpers import list_frame
-    assert list_frame(app, 'Contribution breakdown').amount.tolist() == [5000.]
+    assert list_frame(app, 'Contribution breakdown').purchase.tolist() == [5000.]
 
     for partial, rule in [('minimum', 'Require minimum'), ('target', 'Require target')]:
         policy = Policy((replace(reserve, partial=partial),), priority='proportional')
@@ -236,7 +245,7 @@ def test_allocation_warns_once_with_reason_and_optional_funding_change(tmp_path)
         assert not app.exception
         assert by_label(app.metric, 'Allocated').value == '€5,000.00'
         assert by_label(app.metric, 'Unallocated').value == '€0.00'
-        assert pid not in list_frame(app, 'Contribution breakdown').id.tolist()
+        assert 'collateral:'+pid not in list_frame(app, 'Contribution breakdown').id.tolist()
         notice, = app.warning
         assert 'No collateral added' in notice.value
         assert 'Invented index investment' in notice.value and 'proposed' in notice.value
@@ -311,7 +320,7 @@ def test_combined_plan_disambiguates_share_classes_and_uses_short_names(tmp_path
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception
     breakdown = list_data(app, 'Contribution breakdown')
-    assert breakdown['defaultSort'] == 'amount'
+    assert breakdown['defaultSort'] == 'purchase'
     assert breakdown['sortChildrenOnly']
     leaves = breakdown['children']['category:core']
     assert {row['name'] for row in leaves} == {'Invented stock UCITS ETF-A', 'Invented stock UCITS ETF-C', 'My fund'}
@@ -332,13 +341,18 @@ def test_dynamic_cash_and_ordinary_purchases_share_one_budget(tmp_path):
     assert any(m.label == 'Final leverage' for m in app.metric), [i.value for i in app.info]
     from list_helpers import list_data
     leaf, = list_data(app, 'Contribution breakdown')['children']['category:core']
-    assert (leaf['name'], leaf['detail']) == ('Invented stock', 'Example')
+    assert (leaf['name'], leaf['note']) == ('Invented stock', 'Example')
     assert by_label(app.metric, 'Allocated').value == '€2,000.00'
-    by_label(app.button, 'Edit purchases').click().run()
+    assert leaf['actions'] == {'edit': 'Edit purchase', 'skip': 'Skip purchase'}
+    position = leaf['id'].removeprefix('position:')
+    key = _purchase_action(app, 'edit_position', position)
     assert not app.exception
     purchase = by_label(app.number_input, 'Invented stock · Example (EUR)')
     assert purchase.value == 992
-    purchase.set_value(500.).run()
+    app.session_state[key+'_action'] = ('edit_position', position)
+    purchase.set_value(500.)
+    by_label(app.button, 'Apply amounts').click().run()
+    assert not app.exception
     assert by_label(app.metric, 'Allocated').value == '€1,508.00'
     assert by_label(app.metric, 'Unallocated').value == '€492.00'
     by_label(app.button, 'Use saved target').click().run()

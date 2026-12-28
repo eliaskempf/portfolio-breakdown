@@ -189,6 +189,19 @@ class Planner:
             buys = self.ordinary.buy(budget, investable, proportional, equity)
         if manual is not None:
             buys = self.ordinary.manual(budget, manual, equity)
+        return self._priced(quantities, levels, added, released, rejected, buys, budget, fees, equity, reserve)
+
+    def with_purchase_draft(self, plan, draft, problems):
+        """Reprice a reviewed split without rerouting its collateral or resizing contracts."""
+        budget = sum(plan.purchases.amounts.values()) + plan.remainder
+        if draft.cents != budget or draft.root or draft.cents < sum(draft.purchases().values()):
+            raise DataError('The plan changed. Calculate it again.')
+        return self._priced(plan.quantities, plan.levels, plan.additions, plan.released, plan.rejected,
+                            Purchases.from_draft(draft, problems), budget, plan.fees, plan.equity, plan.reserve)
+
+    def _priced(self, quantities, levels, added, released, rejected, buys, budget, fees, equity, reserve):
+        policy = self.policy
+        investable = max(0, equity - reserve)
         issues = self._checks(levels, added, released, quantities)
         cells = self.base.copy()
         for pid, amount in buys.amounts.items():
