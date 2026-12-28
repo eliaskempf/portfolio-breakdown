@@ -28,7 +28,9 @@ Geplante Futures-Trades stehen in allen drei Modi über den Beitragszielen.
 
 **Dynamisch** berechnet die Käufe und den Hebel für jede Kombination neu und übernimmt die Empfehlung direkt in die Vorschau. Mit **Gespeichertes Ziel verwenden** kehren Sie zu den gespeicherten Mengen zurück. **Alternativen vergleichen** öffnet die gleiche Prüfung wie im Modus **Mit Empfehlung**. Die aktuelle Aufteilung des Plans ist vorausgewählt. Vergleichen Sie den geplanten Hebel und die Zahl der Trades. Mit **In den Plan übernehmen** ändern Sie nur die Vorschau. Wenn Sie die Prüfung ohne Übernehmen oder Speichern schließen, bleibt der Plan unverändert.
 
-Auch mit Futures können Sie die Aufteilung bearbeiten und einzelne Kategorien oder Käufe überspringen. Die geplanten Sicherheiten bleiben dabei unverändert. Die App aktualisiert Käufe, Restbetrag, Hebel und die Vorschau der Portfolioauswirkungen. Die letzte übersprungene Zuteilung können Sie rückgängig machen.
+Auch mit Futures können Sie die Aufteilung bearbeiten und einzelne Kategorien oder Käufe überspringen. Die geplanten Sicherheiten bleiben dabei unverändert. In einer Sicherheitenzeile legen Sie mit **Sicherheiten bearbeiten** eine vorübergehende Zuzahlung fest. **Überspringen und neu verteilen** setzt sie auf null. Die App berechnet die Käufe neu und behält übersprungene Kategorien und Anlagen sowie zurückbehaltene Beträge bei. Andere Umbuchungen, Freigaben und Kontraktmengen bleiben unverändert. Die übersprungene Zeile bleibt zum Bearbeiten und Rückgängigmachen sichtbar.
+
+Der Plan zeigt Fehlbeträge bei den Mindestsicherheiten oder der Initial Margin an. Die Änderungen gelten nur für die Vorschau. Wenn Sie den Beitrag ändern oder eine Futures-Aufteilung übernehmen oder speichern, werden die Änderungen zurückgesetzt.
 
 **Nahe am Zielhebel** ist die reguläre Empfehlung. Im Modus **Mit Empfehlung** zählt für die Rangfolge der geschätzte Hebel vor der Finanzierung. Die angezeigten Werte berücksichtigen die geplante Finanzierung.
 

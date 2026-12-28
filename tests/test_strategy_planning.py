@@ -644,3 +644,76 @@ def test_optional_upper_bound_preserves_fundable_choices(tmp_path, mode):
     assert result.recommendation == exhaustive.recommendation
     assert result.fewest_trades == exhaustive.fewest_trades
     assert result.lowest_collateral == exhaustive.lowest_collateral
+
+
+@pytest.mark.parametrize('priority', ['minimum', 'proportional', 'target'])
+def test_collateral_override_preserves_contracts_and_reprices_purchases(priority, monkeypatch):
+    from portfolio_app.derivatives.strategy_planning import CollateralShortfall
+    engine = planner(replace(POLICY, priority=priority))
+    plan = engine.compare().saved
+    monkeypatch.setattr(engine, 'compare', lambda: pytest.fail('Reran sizing'))
+    monkeypatch.setattr('portfolio_app.derivatives.strategy_planning.route_cash',
+                        lambda *args: pytest.fail('Rerouted a fixed top-up'))
+    for amount in (0, 123456, 400000, 1000000):
+        edited = engine.with_collateral(plan, {'fund': amount})
+        assert edited.quantities == plan.quantities and edited.levels == plan.levels
+        assert edited.reserve == plan.reserve and edited.released == plan.released
+        assert edited.fees == plan.fees and edited.equity == plan.equity
+        assert edited.additions == {'fund': amount}
+        assert sum(edited.purchases.amounts.values()) == engine.amount - amount
+        assert edited.allocated + edited.remainder == engine.amount
+        assert edited.exposure - plan.exposure == plan.additions['fund'] - amount
+        assert any(isinstance(i, CollateralShortfall) for i in edited.issues) == (amount < 200000)
+    assert plan.additions['fund'] > 0
+    for changes in ({'fund': -1}, {'fund': 1.5}, {'fund': engine.amount+1}, {'invalid': 0}):
+        with pytest.raises(DataError):
+            engine.with_collateral(plan, changes)
+
+
+def test_collateral_change_respects_purchase_exclusions_and_protected_cash():
+    engine = planner()
+    plan = engine.compare().saved
+    draft = plan.purchases.draft
+    level = engine.ordinary.level_planner(draft.cents, plan.equity)
+    protected = level.skip_category(draft, '', 'b', redistribute=False)
+    held = sum(protected.held_cash.values())
+    assert held > 0
+    adjusted = engine.with_collateral(plan, {'fund': 0}, draft=protected)
+    assert adjusted.remainder == held
+    assert adjusted.purchases.amounts == {'a': engine.amount-held}
+    with pytest.raises(DataError):
+        engine.with_collateral(plan, {'fund': engine.amount}, draft=protected)
+    skipped = level.skip_position(draft, 'b')
+    assert engine.with_collateral(plan, {'fund': 0}, draft=skipped).purchases.amounts == {'a': engine.amount}
+
+
+def test_override_only_changes_the_selected_strategy_and_uses_released_cash_once():
+    from portfolio_app.derivatives.strategy_planning import CollateralShortfall
+
+    def pool(name, cash):
+        spec = replace(PRODUCT, id=name+'-leg', margin=9000 if name == 'second' else 2000)
+        reserve = replace(RESERVE, id=name, products=(spec,))
+        return replace(FUND, reserve=reserve, cash=cash, equity=cash,
+                       legs=(replace(FUND.legs[0], spec=spec),))
+
+    pools = (pool('first', 1400000), pool('second', 1400000), pool('third', 2600000))
+    policy = replace(POLICY, reserves=tuple(p.reserve for p in pools), sizing='manual')
+    ordinary = planner().ordinary
+    rows = ordinary.rows.assign(instrument_type='equity', exposure_kind='equity')
+    rows.attrs['reporting_currency'] = 'EUR'
+    result = calculate_portfolio_exposure(rows, allocation=ordinary.allocation)
+    cash = sum(p.cash for p in pools)
+    result = replace(result, net_equity=76000+cash/100)
+    engine = Planner(policy, pools, {KEY: Account(cash, 0, 0, False)}, result, ordinary, 1000000)
+    base = engine.compare().saved
+    assert base.additions == {'first': 600000, 'second': 600000, 'third': 0}
+    assert base.released['third'] == 600000
+    edited = engine.with_collateral(base, {'second': 0})
+    assert edited.released == base.released
+    assert edited.additions == {'first': 600000, 'second': 0, 'third': 0}
+    assert edited.allocated + edited.remainder == 1600000
+    assert CollateralShortfall('second', 200000, 400000) in edited.issues
+    with pytest.raises(DataError):
+        engine.with_collateral(base, {'third': 1})
+    with pytest.raises(DataError):
+        engine.with_collateral(base, {'first': 1000001})

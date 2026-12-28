@@ -13084,8 +13084,35 @@ msgstr "In den Plan übernehmen"
 msgid "Preview this allocation without changing your saved target."
 msgstr "Diese Aufteilung für die Vorschau übernehmen. Das gespeicherte Ziel bleibt unverändert."
 
-msgid "Applying or saving an allocation resets temporary purchase edits."
-msgstr "Beim Übernehmen oder Speichern einer Aufteilung werden vorübergehende Kaufänderungen zurückgesetzt."
+msgid "Applying or saving an allocation resets temporary purchase and collateral edits."
+msgstr "Beim Übernehmen oder Speichern werden vorübergehende Änderungen an Käufen und Sicherheiten zurückgesetzt."
+
+msgid "Edit collateral"
+msgstr "Sicherheiten bearbeiten"
+
+msgid "Restore proposed amount"
+msgstr "Vorgeschlagenen Betrag wiederherstellen"
+
+msgid "Collateral contribution"
+msgstr "Zuzahlung zu den Sicherheiten"
+
+msgid "The minimum includes the initial margin requirement."
+msgstr "Der Mindestbetrag berücksichtigt die Initial Margin."
+
+msgid "Changing collateral recalculates purchase amounts. Skipped investments and cash set aside stay protected."
+msgstr "Wenn Sie die Sicherheiten ändern, werden die Kaufbeträge neu berechnet. Übersprungene Anlagen und zurückbehaltene Beträge bleiben ausgenommen."
+
+msgid "Below initial margin"
+msgstr "Initial Margin nicht gedeckt"
+
+msgid "Below minimum collateral"
+msgstr "Mindestsicherheiten nicht gedeckt"
+
+msgid "Edit collateral to adjust this contribution."
+msgstr "Unter „Sicherheiten bearbeiten“ können Sie die Zuzahlung ändern."
+
+msgid "The collateral contribution exceeds the available budget."
+msgstr "Die Zuzahlung zu den Sicherheiten übersteigt das verfügbare Budget."
 
 msgid "Advisory ranks leverage using estimated purchases. Alternatives must finish within the range after funding."
 msgstr "Für die Empfehlung zählt der Hebel bei geschätzten Käufen. Alternativen müssen nach der Finanzierung innerhalb der Bandbreite liegen."
@@ -13723,8 +13750,8 @@ msgstr "Regel entfernen"
 msgid "Review futures allocation"
 msgstr "Futures-Aufteilung prüfen"
 
-msgid "Save contract quantities only. No trades are posted. Purchase edits will reset."
-msgstr "Speichert ausschließlich die Zielanzahl. Keine Buchung. Manuelle Kaufbeträge werden zurückgesetzt."
+msgid "Save contract quantities only. No trades are posted. Purchase and collateral edits will reset."
+msgstr "Speichert ausschließlich die Zielanzahl. Keine Buchung. Änderungen an Käufen und Sicherheiten werden zurückgesetzt."
 
 msgid "Save funding settings"
 msgstr "Finanzierung speichern"

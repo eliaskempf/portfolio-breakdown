@@ -414,3 +414,39 @@ def test_contract_limits_show_allowed_quantities():
     assert _quantity_limits(replace(product, minimum_size=2)) == '0 or 2 to 3'
     assert _quantity_limits(replace(product, lower=-3, upper=0, minimum_size=3)) == '-3 or 0'
     assert _quantity_limits(replace(product, minimum_size=4)) == '0'
+
+
+def test_skip_collateral_from_fully_reserved_plan_shows_shortfalls_and_resets(tmp_path):
+    from list_helpers import list_frame
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
+
+    journal = _contribution_workspace(tmp_path)
+    pid = journal.investments[0].id
+    reserve = Reserve(pid, (Band('2026-01-03', .4, .5, .6),), (Product(pid, margin=4400),))
+    save_policy(tmp_path, Policy((reserve,), priority='target'), None)
+    original = load_policy(tmp_path), load_journal(tmp_path)[1]
+    app = launch_actual(tmp_path)
+    activate(app, 'Rebalance', 'Plan')
+    by_label(app.number_input, 'Contribution (EUR)').set_value(5000.).run()
+    by_label(app.button, 'Calculate plan').click().run()
+
+    def collateral():
+        table = list_frame(app, 'Contribution breakdown')
+        return table.loc[table.id.eq('collateral:'+pid)].iloc[0]
+
+    assert collateral().purchase == 5000
+    assert collateral().actions == {'edit': 'Edit collateral', 'skip': 'Skip and redistribute'}
+    _purchase_action(app, 'skip_collateral', pid)
+    assert collateral().purchase == 0
+    assert by_label(app.metric, 'Allocated').value == '€5,000.00'
+    assert any('short of initial margin' in w.value and 'below its collateral minimum' in w.value
+               and 'Edit collateral' in w.value for w in app.warning)
+    by_label(app.button, 'Undo last skip').click().run()
+    assert collateral().purchase == 5000
+    assert not app.warning
+    _purchase_action(app, 'skip_collateral', pid)
+    by_label(app.number_input, 'Contribution (EUR)').set_value(5500.).run()
+    by_label(app.button, 'Calculate plan').click().run()
+    assert collateral().purchase == 5500
+    assert not any(b.label == 'Undo last skip' for b in app.button)
+    assert (load_policy(tmp_path), load_journal(tmp_path)[1]) == original

@@ -75,11 +75,21 @@ def _funding_notice(pool, skipped, gap, unit, *, excluded):
         st.warning(f'{message} {help_text}')
 
 
-def plan_notices(plan, pools, unit, *, excluded=False):
+def plan_notices(plan, pools, unit, *, excluded=False, overrides=()):
     shortfalls = {issue.strategy_id: issue for issue in plan.issues if isinstance(issue, CollateralShortfall)}
     for pool in pools:
         key = pool.reserve.id
-        if key in shortfalls or (key in plan.rejected and not excluded):
+        if key in shortfalls and key in overrides:
+            gap = shortfalls[key]
+            messages = []
+            if gap.margin_gap:
+                messages.append(format_message('The plan leaves {strategy} {amount} short of initial margin.',
+                                               strategy=pool.name, amount=format_money(gap.margin_gap/100, unit)))
+            if gap.minimum_gap:
+                messages.append(format_message('{strategy} is {amount} below its collateral minimum.',
+                                               strategy=pool.name, amount=format_money(gap.minimum_gap/100, unit)))
+            st.warning(' '.join(messages + [tr('Edit collateral to adjust this contribution.')]))
+        elif key in shortfalls or (key in plan.rejected and not excluded):
             _funding_notice(pool, plan.rejected.get(key), shortfalls.get(key), unit, excluded=excluded)
     reasons = plan.issues if excluded else (*plan.issues, *plan.purchases.issues)
     for reason in dict.fromkeys(reasons):
@@ -106,12 +116,12 @@ def release_summary(column, plan, pools, contribution, unit):
                    help='  \n'.join(sources))
 
 
-def funding_notes(plan, pools, unit):
+def funding_notes(plan, pools, unit, overrides):
     for p in pools:
         level = plan.levels[p.reserve.id]
         if level.fees:
             st.caption(p.name+' · '+tr('Fees from pool')+' '+format_money(level.fees/100, unit))
-    plan_notices(plan, pools, unit)
+    plan_notices(plan, pools, unit, overrides=overrides)
 
 
 def _collateral_help():
@@ -142,7 +152,7 @@ def _save_target(scope, decision, selected, plan, *, in_dialog=False, primary=Tr
                      type='primary' if primary else 'secondary',
                      disabled=selected == 'Saved target' or bool(plan.issues),
                      on_click=st.session_state.__setitem__, args=(decision, (scope, 'save', selected)),
-                     help=tr('Save contract quantities only. No trades are posted. Purchase edits will reset.'))
+                     help=tr('Save contract quantities only. No trades are posted. Purchase and collateral edits will reset.'))
 
 
 def allocation_choices(comparison):
@@ -222,7 +232,7 @@ def review(candidates, saved, pools, unit, key, decision, preferred, *, applied=
         column.metric(tr(label), show(plan), help=(tr('Preferred leverage')+f' {preferred:.3f}×' if multiple else None))
         column.caption(tr('Saved target')+' · '+show(saved))
     if editing:
-        st.caption(tr('Applying or saving an allocation resets temporary purchase edits.'))
+        st.caption(tr('Applying or saving an allocation resets temporary purchase and collateral edits.'))
     with st.container(horizontal=True):
         apply = dynamic and st.button(tr('Apply to plan'), key=key+'apply', type='primary',
             on_click=st.session_state.__setitem__, args=(decision, (key, 'apply', selected)),

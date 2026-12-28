@@ -191,6 +191,25 @@ class Planner:
             buys = self.ordinary.manual(budget, manual, equity)
         return self._priced(quantities, levels, added, released, rejected, buys, budget, fees, equity, reserve)
 
+    def with_collateral(self, plan, overrides, *, draft=None):
+        """Review one or more proposed top-ups in cents against the original funded plan."""
+        if any(not plan.additions.get(key) or type(value) is not int or value < 0
+               for key, value in overrides.items()):
+            raise DataError('The plan changed. Calculate it again.')
+        additions = {**plan.additions, **overrides}
+        budget = self.amount + sum(plan.released.values()) - sum(additions.values())
+        if budget < (sum(draft.held_cash.values()) if draft else 0):
+            raise DataError('The collateral contribution exceeds the available budget.')
+        restrictions = draft if draft and (draft.exclusions or draft.skipped_positions or
+                                           draft.held_cash or draft.category_rules) else None
+        if not overrides and not restrictions:
+            return plan
+        buys = self.ordinary.buy(budget, max(0, plan.equity - plan.reserve),
+                                 self.policy.priority in ('minimum', 'proportional'), plan.equity,
+                                 restrictions=restrictions)
+        return self._priced(plan.quantities, plan.levels, additions, plan.released, plan.rejected,
+                            buys, budget, plan.fees, plan.equity, plan.reserve)
+
     def with_purchase_draft(self, plan, draft, problems):
         """Reprice a reviewed split without rerouting its collateral or resizing contracts."""
         budget = sum(plan.purchases.amounts.values()) + plan.remainder

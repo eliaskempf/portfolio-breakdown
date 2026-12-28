@@ -326,7 +326,7 @@ def test_dynamic_fewest_trades_can_keep_holdings_instead_of_saved_target(futures
     assert load_journal(root)[1] == before
 
 
-def test_combined_plan_edits_use_the_category_tree_and_keep_collateral(futures_page):
+def _combined_plan(futures_page):
     from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy, load_policy
     from portfolio_app.portfolio.allocation import Allocation, Bucket, save_allocation
     from portfolio_app.portfolio.positions import read_snapshot
@@ -350,6 +350,13 @@ def test_combined_plan_edits_use_the_category_tree_and_keep_collateral(futures_p
     amount.fill('10000')
     amount.press('Enter')
     settle(page)
+
+    return page, root, original
+
+
+def test_combined_plan_edits_use_the_category_tree_and_keep_collateral(futures_page):
+    from portfolio_app.derivatives.strategy_policy import load_policy
+    page, root, original = _combined_plan(futures_page)
 
     def click(name, within=page):
         page.reruns.click(page, within.get_by_role('button', name=name, exact=True))
@@ -401,5 +408,76 @@ def test_combined_plan_edits_use_the_category_tree_and_keep_collateral(futures_p
     playwright.expect(table.locator('tr[data-position-id^="position:"]')).to_have_count(0)
     click('Calculate plan')
     playwright.expect(leverage).to_have_text(initial)
+    assert (load_policy(root), load_journal(root)[1]) == original
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_edit_skip_and_restore_collateral_in_browser(futures_page):
+    from portfolio_app.derivatives.strategy_policy import load_policy
+    page, root, original = _combined_plan(futures_page)
+    dialog = page.get_by_role('dialog')
+
+    def click(label, within=page):
+        page.reruns.click(page, within.get_by_role('button', name=label, exact=True))
+
+    click('Calculate plan')
+    table = page.get_by_role('table', name='Contribution breakdown')
+    row = table.locator('tr[data-position-id^="collateral:"]')
+    amount = row.locator('td').nth(1)
+    original_amount = amount.inner_text()
+    leverage = page.get_by_test_id('stMetric').filter(has_text='Final leverage').get_by_test_id('stMetricValue')
+    original_leverage = leverage.inner_text()
+    name = ' · Invented index investment'
+    click('Edit collateral'+name)
+    field = dialog.get_by_role('spinbutton', name='Collateral contribution (EUR)')
+    assert float(field.input_value().replace(',', '')) == 4488
+    field.fill('2000')
+    click('Apply', dialog)
+    dialog.wait_for(state='hidden')
+    playwright.expect(amount).to_contain_text('2,000.00')
+    playwright.expect(leverage).not_to_have_text(original_leverage)
+    adjusted = leverage.inner_text()
+    click('Calculate plan')
+    playwright.expect(leverage).to_have_text(adjusted)
+    click('Skip and redistribute'+name)
+    playwright.expect(row).to_contain_text('Skipped')
+    playwright.expect(leverage).not_to_have_text(adjusted)
+    playwright.expect(page.get_by_text('Edit collateral to adjust this contribution.', exact=False)).to_be_visible()
+    click('Undo last skip')
+    playwright.expect(leverage).to_have_text(adjusted)
+    click('Restore proposed amount'+name)
+    playwright.expect(amount).to_have_text(original_amount)
+    playwright.expect(leverage).to_have_text(original_leverage)
+    click('Edit collateral'+name)
+    field.fill('10000')
+    click('Apply', dialog)
+    dialog.wait_for(state='hidden')
+    playwright.expect(amount).to_contain_text('10,000.00')
+    playwright.expect(table.locator('tr[data-position-id^="category:"]')).to_have_count(0)
+    click('Skip and redistribute'+name)
+    playwright.expect(table.get_by_role('button', name='Skip and redistribute · Satellites')).to_be_visible()
+    click('Undo'+name)
+    playwright.expect(amount).to_contain_text('10,000.00')
+    click('Edit collateral'+name)
+    field.fill('1')
+    click('Cancel', dialog)
+    dialog.wait_for(state='hidden')
+    playwright.expect(amount).to_contain_text('10,000.00')
+    click('Edit collateral'+name)
+    assert float(field.input_value().replace(',', '')) == 10000
+    click('Cancel', dialog)
+    dialog.wait_for(state='hidden')
+    click('Restore proposed amount'+name)
+    click('Skip and redistribute · Satellites')
+    click('Edit collateral'+name)
+    field.fill('10000')
+    click('Apply', dialog)
+    dialog.wait_for(state='hidden')
+    click('Skip and redistribute'+name)
+    playwright.expect(table.locator('tr[data-position-id="category:extra"]')).to_contain_text('Skipped')
+    click('Undo last skip')
+    playwright.expect(amount).to_contain_text('10,000.00')
+    click('Restore proposed amount'+name)
+    playwright.expect(table.locator('tr[data-position-id="category:extra"]')).to_contain_text('Skipped')
     assert (load_policy(root), load_journal(root)[1]) == original
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)

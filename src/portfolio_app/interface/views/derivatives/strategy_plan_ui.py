@@ -11,6 +11,7 @@ from portfolio_app.derivatives.strategy_planning import Planner
 from portfolio_app.derivatives.strategy_policy import load_policy, save_policy
 from portfolio_app.exposure.exposure_targets import load_exposure_targets
 from portfolio_app.interface.shared.language import tr
+from portfolio_app.interface.views.derivatives.collateral_edit_ui import collateral_rows, review_collateral
 from portfolio_app.interface.views.derivatives.strategy_review_ui import (
     allocation_choices, contracts, dynamic_trades, excluded_allocation, funding_notes, impact_dialog, release_summary, review,
 )
@@ -116,7 +117,10 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
     submission = st.session_state.pop(split_key+'_split_submission', None)
     if not comparison:
         st.session_state.pop(split_key+'_result', None)
-        if decision or submission:
+        st.session_state.pop(split_key+'_funding', None)
+        st.session_state.pop(split_key+'_funding_context', None)
+        top_up = st.session_state.pop(split_key+'_top_up', None)
+        if decision or submission or top_up:
             st.warning(tr('The plan changed. Calculate it again.'))
         return
     proposed = comparison.recommendation
@@ -175,11 +179,16 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
             st.session_state[key+'selection'] = (accepted_scope, 'Saved target')
             st.session_state[key+'accepted'] = accepted_scope
         st.session_state.pop(split_key+'_result', None)
+        st.session_state.pop(split_key+'_funding', None)
+        st.session_state.pop(split_key+'_funding_context', None)
         st.rerun()
 
-    split_signature = (scope, selected)
+    proposed_additions = active.additions
+    active, split_signature, event, undo = review_collateral(
+        active, pools, unit, (scope, selected), split_key, engine, comparison.trigger, event)
     active, planner, event, editing = _review_purchases(
         active, ordinary, engine, comparison.trigger, split_key, split_signature, requested, event, submission)
+    overrides = {k for k, value in active.additions.items() if value != proposed_additions[k]}
     draft = active.purchases.draft
     pending = planner.pending(draft) if planner else []
 
@@ -205,6 +214,9 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
             show_impact = event == ('impact', '') and not pending
         else:
             show_impact = st.button(tr('View impact'), key=key+'impact')
+        if undo and not (draft and st.session_state.get(split_key+'_skip_history')):
+            st.button(tr('Undo last skip'), key=split_key+'_collateral_undo_skip',
+                      on_click=st.session_state.__setitem__, args=(split_key+'_action', ('undo_collateral', undo)))
         if not inline:
             inspect = policy.sizing == 'advisory' and bool(candidates) and st.button(
                 tr('Review futures allocation') if changed else tr('Compare alternatives'), key=key+'compare')
@@ -212,14 +224,14 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
                 st.caption(tr('Futures target saved'))
             elif proposed:
                 st.caption(tr('Using saved target') if changed else tr('No futures change recommended'))
-    collateral = [(p.reserve.id, p.name, active.additions[p.reserve.id]) for p in pools if active.additions[p.reserve.id]]
+    collateral = list(collateral_rows(pools, active, proposed_additions, undo))
     if draft is not None:
         level_breakdown(planner, draft, split_signature, split_key, event, collateral=collateral)
     elif collateral:
         render_contribution_table([], split_key, collateral, active.allocated + active.remainder)
     elif not active.issues:
         st.caption(tr('No purchases or collateral additions.'))
-    funding_notes(active, pools, unit)
+    funding_notes(active, pools, unit, overrides)
     if changed:
         excluded_allocation(comparison.ideal, active, saved, pools, unit, scope)
     if show_impact:
@@ -228,7 +240,7 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
         # A previous dialog can have been dismissed with Escape after browsing.
         st.session_state[scope+'allocation'] = selected if inline else next(iter(candidates))
         review(candidates, saved, pools, unit, scope, key+'decision', preferred,
-               applied=selected if inline else None, editing=editing)
+               applied=selected if inline else None, editing=editing or bool(overrides))
 
 
 def render_strategy_plan(directory, journal, state, allocation, valued, result, signature, journal_revision,

@@ -1,6 +1,6 @@
 """Cent-exact cash routing and the ordinary part of a combined contribution."""
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import isfinite
 
 from portfolio_app.derivatives.strategy_cash import cents
@@ -143,9 +143,16 @@ class Ordinary:
                                          purchase_ids=tuple(self.rows.position_id), **self.options)
         return self._planner.with_budget(budget / 100, portfolio_final=equity / 100)
 
-    def buy(self, budget, capital, proportional, equity):
+    def buy(self, budget, capital, proportional, equity, *, restrictions=None):
         if not budget or not self.options['eligible_ids']:
             return Purchases({})
+        if restrictions is not None:
+            # A changed budget replaces the split, but never spends cash explicitly
+            # held back or reintroduces a category or investment the user skipped.
+            planner = self.level_planner(budget, equity)
+            draft = replace(restrictions, cents=budget, splits={})
+            draft, issues = planner.distribute_ready(draft)
+            return Purchases.from_draft(draft, issues)
         key = budget, capital if proportional else None, equity if self.options.get('max_allocations') else None
         if key in self.cache:
             return self.cache[key]

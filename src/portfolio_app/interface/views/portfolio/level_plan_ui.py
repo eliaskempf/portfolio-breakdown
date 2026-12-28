@@ -270,7 +270,7 @@ def _apply_skip(planner, draft, issues, key, signature, child, action):
 def _show_breakdown(planner, draft, issues, key, undo_child, collateral):
     config, root = planner.config, draft.root
     budgets = draft.budgets()
-    total = draft.cents + sum(cents for _, _, cents in collateral)
+    total = draft.cents + sum(row['cents'] for row in collateral)
     skipped = {child for ids in draft.exclusions.values() for child in ids}
     unfunded = config.descendants(root) - budgets.keys() - skipped
     show_all = bool(unfunded) and st.checkbox(format_message('Show unfunded ({unfunded_count})', unfunded_count=len(unfunded)), key=key+'_unfunded')
@@ -362,9 +362,10 @@ def _show_breakdown(planner, draft, issues, key, undo_child, collateral):
 
 
 def render_contribution_table(top, key, collateral, total, *, children=None, expanded=(), show_kept=False):
-    """Fixed collateral participates in totals but never in purchase redistribution."""
-    reserved = [dict(id='collateral:'+ident, name=name, note=tr('Collateral'), purchase=value/100,
-                     share=value/total, unassigned=None, actions={}) for ident, name, value in collateral]
+    """Collateral participates in totals but has separate actions from category splits."""
+    reserved = [dict(id='collateral:'+row['id'], name=row['name'], note=row['note'],
+                     purchase=row['cents']/100, share=row['cents']/total, unassigned=None,
+                     actions=row['actions']) for row in collateral]
     columns = [ListColumn('name', tr('Category / investment'), secondary='note'),
                ListColumn('purchase', money_label(tr('Allocated') if collateral else tr('To buy')),
                           numeric=True, share_bar='share',
@@ -376,6 +377,9 @@ def render_contribution_table(top, key, collateral, total, *, children=None, exp
     event_key = key+'_action'
 
     def on_action(event):
+        if event['id'].startswith('collateral:'):
+            st.session_state[event_key] = event['action']+'_collateral', event['id'].removeprefix('collateral:')
+            return
         if event['id'].startswith('position:'):
             st.session_state[event_key] = event['action']+'_position', event['id'].removeprefix('position:')
             return
