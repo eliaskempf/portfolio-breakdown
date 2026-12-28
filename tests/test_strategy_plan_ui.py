@@ -139,7 +139,15 @@ def test_manual_sizing_preserves_optimizer_settings_without_offering_management(
     assert by_label(app.number_input, 'Target contracts').value == 1
     assert by_label(app.number_input, 'Highest quantity').value == 4
     assert not any(w.label in ('Quantity management', 'Preference rank') for w in [*app.radio, *app.number_input])
-    by_label(app.number_input, 'Target contracts').set_value(2).run()
+    previous = by_label(app.number_input, 'Target contracts')
+    previous.set_value(3).run()
+    by_label(app.button, 'Cancel').click().run()
+    assert load_policy(tmp_path)[1] == policy_rev
+    app.session_state[key+product.id+'selection'] = product.id
+    app.run()
+    reopened = by_label(app.number_input, 'Target contracts')
+    assert reopened.key != previous.key and reopened.value == 1
+    reopened.set_value(2).run()
     by_label(app.button, 'Save contract').click().run()
     assert not app.exception
     policy, _ = load_policy(tmp_path)

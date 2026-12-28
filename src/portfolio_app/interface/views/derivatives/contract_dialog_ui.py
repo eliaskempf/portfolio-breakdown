@@ -139,19 +139,22 @@ def _product(p, key, held, state, allocation, currency, *, manual, adding, categ
 def contract_dialog(reserve, state, allocation, currency, select, scope, commit, *, manual, category, starting, embedded):
     selected = st.session_state[select]
     adding = selected is None
+    # A fast reopen can deliver the previous editor's widget state after Cancel.
+    draft = st.session_state.setdefault(select+'_draft', uuid4().hex)
     if adding:
-        product = Product(st.session_state.setdefault(select+'_new', 'candidate:'+uuid4().hex), eligible=not manual)
+        product = Product('candidate:'+draft, eligible=not manual)
     else:
         product = next((p for p in reserve.products if p.id == selected), None)
         if not product:
             st.session_state.pop(select)
+            st.session_state.pop(select+'_draft', None)
             return
-    key = select+'_'+product.id
+    key = select+'_'+product.id+'_'+draft
     positions = [i for i, b in state.positions.items() if b.spec.investment_id == product.id]
     held = [i for i in positions if state.positions[i].quantity]
 
     def close():
-        for field in (select, select+'_new', key+'confirm'):
+        for field in (select, select+'_draft', key+'confirm'):
             st.session_state.pop(field, None)
 
     def show():
