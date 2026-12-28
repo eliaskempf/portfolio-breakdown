@@ -406,6 +406,8 @@ class Planner:
                               complete and alternatives_complete)
         if self.policy.sizing == 'manual':
             return result(True)
+        if seconds <= 0:
+            return result(False)
         ranges = self._ranges()
         if prod(map(len, ranges.values())) > limit:
             return result(False)

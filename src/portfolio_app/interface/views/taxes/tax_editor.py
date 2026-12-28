@@ -32,19 +32,32 @@ def legacy_zero(manual):
 def close_edit():
     st.session_state.pop('tax_edit_target', None)
     st.session_state.pop('tax_edit_draft', None)
+    st.session_state.pop('tax_edit_prefix', None)
     st.session_state['tax_edit_generation'] = st.session_state.get('tax_edit_generation', 0) + 1
 
 
+def _active_draft(key):
+    # A queued widget event can outlive Cancel or arrive after a new review opens.
+    prefix = st.session_state.get('tax_edit_prefix')
+    if prefix and key.startswith(prefix):
+        return st.session_state.get('tax_edit_draft')
+    return None
+
+
 def _reset(key, automatic):
-    st.session_state[key] = automatic
-    st.session_state.tax_edit_draft[key] = None
+    draft = _active_draft(key)
+    if draft is not None:
+        st.session_state[key] = automatic
+        draft[key] = None
 
 
 def _remember(key):
     # A conditional input can unmount while switching policy. Keep the
     # actual draft so a remount never turns a market value into an override.
-    value = st.session_state[key]
-    st.session_state.tax_edit_draft[key] = None if value in ('', None) else value
+    draft = _active_draft(key)
+    if draft is not None and key in st.session_state:
+        value = st.session_state[key]
+        draft[key] = None if value in ('', None) else value
 
 
 def _status(key, manual, automatic, label, status):
@@ -251,6 +264,7 @@ def edit_inputs(directory, raw, revision, entry, year, forecast, fingerprint, la
     ownership_key = evidence_key(year, item.key)
     token = sha256((fund_key+item.key+str(revision)).encode()).hexdigest()[:16]
     prefix = f'tax_review_{token}_{st.session_state.get("tax_edit_generation", 0)}_'
+    st.session_state['tax_edit_prefix'] = prefix
     st.session_state.setdefault('tax_edit_draft', {})
     st.markdown(f'**{label}** · {item.account} · {year}')
     st.caption(tr('Fund inputs apply across all accounts. Prices and payouts are in EUR per share.'))

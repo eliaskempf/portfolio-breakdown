@@ -27,6 +27,23 @@ def review_inputs(app, account='Invented broker A'):
     app.run()
 
 
+def test_late_price_and_reset_callbacks_cannot_change_a_closed_or_reopened_review(monkeypatch):
+    from types import SimpleNamespace
+    from portfolio_app.interface.views.taxes import tax_editor
+
+    key = 'tax_review_invented_0_start'
+    state = {'tax_edit_prefix': 'tax_review_invented_0_', 'tax_edit_draft': {}, key: '123'}
+    monkeypatch.setattr(tax_editor, 'st', SimpleNamespace(session_state=state))
+    tax_editor.close_edit()
+    tax_editor._remember(key)
+    tax_editor._reset(key, '99')
+    assert 'tax_edit_draft' not in state and state[key] == '123'
+    state.update(tax_edit_prefix='tax_review_invented_1_', tax_edit_draft={})
+    tax_editor._remember(key)
+    tax_editor._reset(key, '99')
+    assert state['tax_edit_draft'] == {} and state[key] == '123'
+
+
 def test_broker_selection_and_allowance_reset(tmp_path):
     app = launch(tmp_path)
     by_label(app.selectbox, 'Calculation year').set_value(2025).run()

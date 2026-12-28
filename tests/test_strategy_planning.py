@@ -255,7 +255,12 @@ def test_dynamic_skips_provably_worse_splits_and_retains_ties(monkeypatch):
     result = engine.compare()
     assert result.complete and result.recommendation and result.fewest_trades and result.lowest_collateral
     assert len(seen) < 6 and seen.count(2) == 1
-    assert not engine.compare(seconds=0).complete
+    # A short search can fit within one tick on Windows.
+    monkeypatch.setattr('portfolio_app.derivatives.strategy_planning.monotonic', lambda: 10.)
+    seen.clear()
+    stopped = engine.compare(seconds=0)
+    assert not stopped.complete and stopped.saved == result.saved
+    assert stopped.recommendation is None and seen == [2]
 
 
 def test_advisory_trigger_equality_and_unfunded_ideal():

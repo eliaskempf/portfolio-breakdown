@@ -294,6 +294,24 @@ def row_action(page, name, action):
     item.click()
 
 
+def test_portfolio_dialog_focus_after_previous_dialog_unmounts(monkeypatch):
+    from portfolio_app.interface.views.workspace import portfolio_ui
+
+    with browser_session() as runner:
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
+        page = browser.new_page()
+        page.set_content('<div role="dialog"><input id="name"><button>Cancel</button></div>')
+        monkeypatch.setattr(portfolio_ui.st, 'html', lambda html, **kwargs: page.add_script_tag(
+            content=html.removeprefix('<script>').strip().removesuffix('</script>')))
+        portfolio_ui._focus_dialog_control('#name')
+        playwright.expect(page.locator('#name')).to_be_focused()
+        page.get_by_role('button').focus()
+        portfolio_ui._focus_dialog_control('#name')
+        page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => resolve()))')
+        playwright.expect(page.get_by_role('button')).to_be_focused()
+        browser.close()
+
+
 def test_manage_personal_portfolios(backup_app):
     original, start, stop = backup_app
     url = start()

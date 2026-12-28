@@ -161,13 +161,17 @@ def _focus_dialog_control(selector):
             if (field && field.dataset.initialFocus) return;
             if (field && !field.disabled && field.getClientRects().length) {
                 const dialog = field.closest('[role=dialog]');
-                if (dialog && dialog.contains(document.activeElement)) {
-                    if (document.activeElement === dialog) {
+                if (dialog && !dialog.closest('[inert]')) {
+                    // Switching dialogs can leave focus on the document or
+                    // the old menu. Preserve focus the user chose inside.
+                    if (document.activeElement === dialog || !dialog.contains(document.activeElement)) {
                         field.focus();
-                        field.select?.();
+                        if (document.activeElement === field) field.select?.();
                     }
-                    field.dataset.initialFocus = 'true';
-                    return;
+                    if (dialog.contains(document.activeElement) && document.activeElement !== dialog) {
+                        field.dataset.initialFocus = 'true';
+                        return;
+                    }
                 }
             }
             if (++frames < 30) requestAnimationFrame(focus);
