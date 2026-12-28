@@ -1739,7 +1739,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.4.2 · source <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
+<p><strong>Development documentation</strong> · app 0.5.0 · source <code>9a438d36afbd639793c146706ab4692684a2db9a</code></p>
 </blockquote>
 <h1 id="source-development">Source development</h1>
 <p>This page is for contributors working in a source checkout. Installed-app users
@@ -1906,16 +1906,34 @@ readable names and transaction facts instead. If internal identifiers are needed
 for debugging, expose them only inside an explicitly opened internal diagnostics
 view, never in the normal import or transaction-review workflow.
 Show overwrite confirmation only when a value will actually be replaced.</p>
-<p>Everyday purchases use one save to create or update a holding and its applied
-transaction. New positions start at zero before their first purchase. Existing
-summary holdings use a dated starting snapshot, retaining unknown costs and
-prior-history limitations. Trades overlapping that boundary use the secondary
-historical reconstruction workflow. Pending evidence is never implicitly applied
+<p>For new positions and dated holdings, one save creates or updates the holding and its applied
+transaction. New positions start at zero before their first purchase. Default
+to a direct save for trades after a confirmed holding date or an applied opening
+balance, even when the opening was created automatically. Undated holdings and
+positions with unapplied changes default to review. Show the resulting quantity
+before saving. A secondary action
+switches the preview while preserving inputs. Existing summary holdings use a
+dated starting snapshot, retaining unknown costs and prior-history limitations.
+For an undated holding, block the direct trade and explain that the current
+quantity might already include it. A separate opening balance step dates
+only the existing holding. Require a day before the trade, retain the trade
+draft and preview it again before the user saves it. Review pending opening
+entries with the trade.
+Trades overlapping a saved boundary require review. Pending evidence is never implicitly applied
 by a new trade. Keep revision checks, duplicate acknowledgment, ordering checks,
 linked-cash validation and recoverable position/journal publication on this path.
-The normal buy/sell form must not require a separate history activation step.</p>
+The normal buy/sell form must not require a separate history activation step.
+For historical buys and sales, <strong>Save and add another</strong> saves pending evidence
+and opens a fresh entry for the same holding, side and currency. Keep previous
+review selections and the linked account. Offer a shortcut to review the saved
+entries without submitting an extra trade.</p>
 <p>CSV, PDF and manual history reviews show all affected holdings in one before-and-after
-table. Put inclusion choices on the selection screen. Show possible duplicates and linked
+table. Place quantity warnings immediately beneath that table, before other controls.
+Keep the read-only transaction breakdown collapsed below the comparison and
+warnings. Use the proposed history for each holding, counting linked events
+once. Measure net units from the latest included opening or checkpoint to
+the reviewed result. Keep an excluded opening warning visible when starting
+at zero. Put inclusion choices on the selection screen. Show possible duplicates and linked
 cash changes during review. Use one <strong>Apply import</strong> or <strong>Apply history</strong> action for
 the displayed balances. Revalidate the comparison before saving.
 Applying makes the selected ledger authoritative for the resulting holdings,
@@ -2160,7 +2178,7 @@ revision/duplicate guards, page/row provenance and masked-output sentinels.</p>
 <p>They cover valuation, persistent cache fallback, parent/child conservation,
 multi-path classifications, filtering, denominators, targets, ETF residuals,
 company exposure merging, snapshot refresh failure recovery, position saves,
-backups, stale-edit rejection, bulk purchase averaging and historical cost entry,
+backups, stale-edit rejection, legacy purchase recovery and historical cost entry,
 listing search, minimum-trade and minimum-cash rebalancing, trade-count tradeoffs,
 empty-position redistribution, Git privacy guards, and Streamlit controls. The server health
 endpoint is <code>/_stcore/health</code>.</p>

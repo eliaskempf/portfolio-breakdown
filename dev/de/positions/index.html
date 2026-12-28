@@ -470,6 +470,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#futures-strategies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Futures-Strategien
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1009,6 +1020,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#futures-strategies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Futures-Strategien
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1027,9 +1049,10 @@
 
 
 <blockquote>
-<p><strong>Entwicklungsversion</strong> · App 0.4.2 · Quellstand <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
+<p><strong>Entwicklungsversion</strong> · App 0.5.0 · Quellstand <code>9a438d36afbd639793c146706ab4692684a2db9a</code></p>
 </blockquote>
 <h1 id="positions">Positionen</h1>
+<p>Listen, Ziele und Handelsvorschläge zeigen den hinterlegten Kurznamen. Andernfalls kürzt die App gängige Firmen- und Fondsnamen. Bei ähnlichen Namen helfen Anteilsklassen, Konten oder Ticker bei der Unterscheidung. Der vollständige Name bleibt im Instrumenteneditor erhalten.</p>
 <h2 id="cash-accounts">Bankkonten</h2>
 <p>Wählen Sie <strong>Positionen → Position hinzufügen → Bankkonto</strong>. Geben Sie einen eigenen Kontonamen ein, wählen Sie die Kontoart und die Kontowährung und erfassen Sie den <strong>Anfangssaldo</strong> mit seinem Stichtag. Bei Festgeld können Sie die Fälligkeit ergänzen. Ist dasselbe Guthaben bereits als Position erfasst, wählen Sie diese als Quelle des Anfangssaldos. So wird das Guthaben einmal berücksichtigt.</p>
 <p>Eine vorhandene Kategorie mit dem Namen „Cash“ wird vorausgewählt, wenn sie eindeutig ist. Sie können auch eine andere Kategorie auswählen oder das Konto ohne Zuordnung speichern. Die vorgeschlagene neue Kategorie „Cash“ wird erst zusammen mit dem Konto angelegt.</p>
@@ -1041,7 +1064,8 @@
 <p>Geben Sie den durchschnittlichen Einstandspreis je Stück oder die gesamten Einstandskosten und die Erwerbswährung ein. Die App berechnet das jeweils andere Feld. Ändert sich die Stückzahl, legt das zuletzt bearbeitete Kostenfeld fest, welcher Betrag bestehen bleibt. Kaufgebühren gehören zu den Einstandskosten. Bei einem Teilverkauf beziehen sich die gesamten Einstandskosten auf den verbleibenden Bestand.</p>
 <p>Lassen Sie unbekannte Kosten leer. Die Position zählt bei verfügbarem Kurs weiterhin zur Aufteilung. Für die Berechnung eines Gewinns in Portfoliowährung benötigt die App vergleichbare Anschaffungskosten.</p>
 <h2 id="purchases">Mehrere Käufe erfassen</h2>
-<p>Wählen Sie für die Sammelerfassung das Wertpapier und das zugehörige Konto und Portfolio. Übernehmen Sie die Zeilen aus einer Tabellenkalkulation oder laden Sie eine UTF-8-Datei mit den Spalten <code>date</code>, <code>shares</code>, <code>price</code> und <code>fees</code> hoch. Prüfen Sie Datum, Stückzahl, Preis und Gebühren in der Vorschau. Die Spaltennamen und Eingabekonventionen gelten in jeder Oberflächensprache.</p>
+<p>Erfassen Sie einzelne Käufe unter <strong>Transaktionen → Kauf hinzufügen</strong>. Für mehrere Käufe aus einer Tabelle wählen Sie <strong>Positionen → Importieren → Transaktions-CSV → CSV-Vorlage herunterladen</strong>. Füllen Sie die Vorlage aus und speichern Sie sie als CSV-Datei. Prüfen Sie beim Import die Stückzahl und die Einstandskosten, bevor Sie die Buchungen übernehmen.</p>
+<p>Kennen Sie nur den Bestand, geben Sie die Stückzahl und wahlweise die durchschnittlichen oder gesamten Einstandskosten an. Unter <strong>Gespeicherte Kaufserien</strong> bleiben Einträge früherer Versionen sichtbar. Mehrere Serien können dieselben Stücke enthalten. Die App übernimmt sie nicht automatisch in den Transaktionsverlauf.</p>
 <h2 id="balances">Bestände aktualisieren</h2>
 <p>Unter <strong>Positionen</strong> können Sie über die weiteren Aktionen mehrere Bestände aktualisieren. Tragen Sie die Stückzahlen und gegebenenfalls Einstandskosten ein. In der Vorschau sehen Sie die Abweichungen vom gespeicherten Bestand. Das Speichern ersetzt die eingegebenen Bestände. Für einen Kauf mit eigener Buchung verwenden Sie die Transaktionserfassung. Bei einem verknüpften Konto führt die Bestandsverwaltung zum zuständigen Kontoauszug oder Verlauf.</p>
 <h2 id="purchases-single">Kauf oder Verkauf buchen</h2>
@@ -1050,7 +1074,6 @@
 <h2 id="edit">Vorhandenen Bestand erfassen</h2>
 <p>Wenn Sie den heutigen Bestand kennen, die Käufe aber noch nicht rekonstruieren möchten, erfassen Sie eine bestehende Position mit Stückzahl und Stichtag. Prüfen Sie die Börsennotierung, auch wenn der Name des Suchergebnisses bereits passt. Sie können einen eigenen Anzeigenamen, das Depot und die Zuordnung zur Kategorie festlegen. Fehlt eine passende Kursquelle, bleiben die erfassten Bestandsdaten nutzbar.</p>
 <p>Für Einstandskosten in einer anderen Währung benötigt die App das passende Kaufdatum, einen Umrechnungskurs oder den bereits umgerechneten Gesamtbetrag. Der Kurs ist in Einheiten der Berichtswährung je Einheit der Erwerbswährung angegeben. Liegen nur ein aktueller Kurs oder unvollständige Angaben vor, sehen Sie dies an der Kennzeichnung bzw. am fehlenden Ergebnis. Bei mehreren Kauftagen können Sie einzelne Käufe oder die Summe ihrer umgerechneten Kosten erfassen.</p>
-<p>Unter den weiteren Angaben einer neuen Position können Sie Stückzahl und Einstandskosten aus einer Kaufliste berechnen. Bei einer bestehenden Position wählen Sie vorab, ob die Käufe den Bestand erhöhen oder nur die Einstandskosten bereits enthaltener Stücke belegen. Im zweiten Fall müssen die Käufe den gesamten aktuellen Bestand erklären. Prüfen Sie Verkäufe und Splits separat. Für einen Kauf mit unbekanntem Preis kann die Stückzahl feststehen, obwohl die Kosten offenbleiben.</p>
 <h2 id="physical-assets">Sachwerte</h2>
 <p>Erfassen Sie unter <strong>Position hinzufügen</strong> einen physischen Vermögenswert. Entscheiden Sie, ob der reine Metallwert oder ein individuell ermittelter Stückpreis den Wert am besten beschreibt.</p>
 <h3 id="physical-gold">Edelmetalle zum Kassakurs</h3>
@@ -1060,9 +1083,21 @@
 <h2 id="kalender">Kalender</h2>
 <p>Die Kalenderansicht beginnt standardmäßig am Montag. Den Wochenbeginn können Sie in den Einstellungen des Portfolios ändern. Gespeicherte Datumswerte und das Regionalformat haben eigene Einstellungen.</p>
 <h2 id="transaction-history">Frühere Transaktionen rekonstruieren</h2>
-<p>Öffnen Sie in den Positionsdetails die Transaktionen und ergänzen Sie den früheren Verlauf. Wenn Sie mit einem bereits vorhandenen Bestand beginnen, geben Sie Stückzahl und gegebenenfalls die gesamten Anschaffungskosten zum Stichtag an. Tragen Sie Käufe, Verkäufe, Splits, Erträge und Überträge in zeitlicher Reihenfolge ein. Stimmen Bestand und Kosten mit Ihren Unterlagen überein, prüfen Sie den rekonstruierten Verlauf gegen das Portfolio und übernehmen ihn. Ein unvollständiger Entwurf kann gespeichert werden, bevor Sie den aktiven Bestand ändern.</p>
+<p>Wählen Sie unter <strong>Transaktionen</strong> die Aktion <strong>Kauf hinzufügen</strong> oder <strong>Verkauf hinzufügen</strong>. Über <strong>Transaktion</strong> können Sie die Art wechseln. Beim Wechsel zwischen Kauf und Verkauf bleiben Handelstag, Stückzahl, Preis, Währung und Gebühren erhalten. Die Steuer wird nur beim Verkauf berücksichtigt.</p>
+<p>Bei einem Bestand ohne Stichtag, bei Geschäften bis einschließlich zum Bestandsstichtag oder bei offenen Buchungen ist <strong>Speichern und abgleichen</strong> voreingestellt. Damit öffnen Sie den Vergleich mit dem Portfolio. Erst <strong>Verlauf übernehmen</strong> ändert den Bestand. Jede Position steht in einer Zeile. Bei Änderungen sehen Sie den bisherigen und den neuen Wert sowie die Differenz, zum Beispiel <strong>1.500 → 1.000 (−500)</strong>. Unveränderte Werte erscheinen nur einmal. Bei unbekannten oder unvollständigen Kosten entfällt die Differenz. Die gelbe Warnung <strong>Abweichende Stückzahl</strong> direkt unter der Tabelle zeigt die bisherige und die neue Stückzahl. Bei mehreren Positionen zeigt sie, wie viele davon abweichen. Fehlt noch ein Kauf, tragen Sie ihn vor dem Übernehmen über <strong>Kauf hinzufügen</strong> nach.</p>
+<p>Für mehrere Geschäfte wählen Sie <strong>Speichern und weitere erfassen</strong>. Die nächste Eingabe übernimmt die Transaktionsart und die Währung. Als Datum ist der heutige Tag voreingestellt. Prüfen Sie das Handelsdatum und geben Sie Stückzahl, Preis und anfallende Gebühren neu ein. Sie können zwischen Kauf und Verkauf wechseln. Wählen Sie beim letzten Geschäft <strong>Speichern und abgleichen</strong>. Über <strong>Transaktionen abgleichen (N)</strong> prüfen Sie nur die gespeicherten Geschäfte, ohne die aktuelle Eingabe zu speichern.</p>
+<p>Die Vergleichstabelle zeigt die Stückzahl, die verbleibenden Anschaffungskosten und den Durchschnitt je Einheit für den gesamten Bestand einschließlich Rewards. Schätzwerte sind gekennzeichnet. Bei abweichender Stückzahl können Sie die belegten Käufe unter <strong>Nur gekaufte Einheiten</strong> separat prüfen.</p>
+<p>Unter der Vergleichstabelle zeigt <strong>Transaktionen</strong> die berücksichtigten Buchungen in zeitlicher Reihenfolge. Für jede Position sehen Sie den Anfangsbestand, die Nettoänderung und den Endbestand. Zwei Käufe von 1.000 und 500 Stück ab einem Bestand von null ergeben +1.500 Stück. Stehen bereits 1.500 Stück im Portfolio, bleibt die Stückzahl bei der Übernahme unverändert. Nach einem späteren Bestandsabgleich zählt die Nettoänderung ab dessen Stichtag. Anfangsbestände und Bestandsabgleiche zählen nicht als Geschäfte. Ein Tausch zählt einmal und erscheint bei beiden Positionen. Beginnt der Verlauf bei null, weil ein gespeicherter Anfangsbestand ausgeschlossen ist, bleibt eine Warnung sichtbar.</p>
+<p>Wenn Sie einen bereits übernommenen Kauf oder Verkauf bearbeiten, zeigt <strong>Bestand nach dem Speichern</strong> die bisherige und die neue Stückzahl sowie die gesamten und durchschnittlichen Einstandskosten. Prüfen Sie auch die Änderungen am verknüpften Verrechnungskonto. Beim Speichern werden die Änderungen sofort wirksam.</p>
+<p>Für Geschäfte nach dem Bestandsstichtag sind <strong>Kauf speichern</strong> und <strong>Verkauf speichern</strong> auch ohne frühere Buchungen voreingestellt, sofern keine Buchungen offen sind. Sie aktualisieren den Bestand direkt. Das gilt auch für neue Geschäfte nach der Übernahme des Verlaufs. Mit <strong>Als früheres Geschäft nachtragen</strong>, <strong>Als neuen Kauf erfassen</strong> oder <strong>Als neuen Verkauf erfassen</strong> wechseln Sie die Vorschau. Ihre Eingaben bleiben erhalten. Während des Abgleichs und bei Geschäften bis einschließlich zum Bestandsstichtag ändert sich der Bestand erst mit <strong>Verlauf übernehmen</strong>.</p>
+<p>Ohne Stichtag ist unklar, ob das Geschäft bereits im Bestand enthalten ist. Wählen Sie für einen neuen Kauf oder Verkauf <strong>Anfangsbestand festlegen</strong> und geben Sie einen Tag vor dem Handelstag an, an dem Sie die angezeigte Stückzahl hielten. <strong>Anfangsbestand speichern</strong> speichert nur den Stichtag. Stückzahl und Anschaffungskosten bleiben unverändert. Prüfen Sie anschließend Ihren Entwurf und wählen Sie <strong>Kauf speichern</strong> oder <strong>Verkauf speichern</strong>. Der Stichtag bleibt auch dann gespeichert, wenn Sie das Geschäft abbrechen. Steht der Abgleich eines Anfangsbestands noch aus, können Sie unter <strong>Speichern und abgleichen</strong> beide Buchungen gemeinsam prüfen.</p>
+<p>Fehlen die früheren Belege, können Sie unter <strong>Sonstige Transaktion → Einbuchung (Anfangsbestand)</strong> den bekannten Bestand zum Stichtag und die vorhandenen Einstandskosten erfassen. Im Abgleich finden Sie diese Funktion unter <strong>Auswahl bearbeiten → Anfangsbestand einbuchen</strong>. Für einen tatsächlichen Zugang von außen wählen Sie <strong>Einlieferung</strong>.</p>
 <p>Bei einem PDF-Import von Consorsbank-Kauf- und Verkaufsabrechnungen wählen Sie die konkrete Position und das Depot. Die Vorschau zeigt zunächst alle Abrechnungen, zuerst Probleme und prüfbedürftige Belege, innerhalb jeder Gruppe die neuesten zuerst. Wählen Sie eine Zeile, um Wertpapierkennung, Handelstag, Stückzahl, Handelswert, Gebühren, Steuern und Abrechnungssumme vor dem Speichern zu prüfen. Deaktivieren Sie <strong>Importbereite Abrechnungen anzeigen</strong>, um die bereits abgeglichenen Zeilen auszublenden. Die Auswahl für den Import und die Gesamtzahlen für den Stapel bleiben dabei erhalten. Ungültige und identische Belege lassen sich nicht erneut übernehmen. Ähnliche Vorgänge sind zunächst abgewählt und müssen einzeln als eigener Handel bestätigt werden. Bei fehlender Vergleichskennung ist eine ausdrückliche Prüfung erforderlich. Eine abweichende bekannte Kennung kann nicht übergangen werden. Die App verarbeitet die PDF-Dateien lokal. Nach dem Speichern der Belege zeigt der Abgleich alle betroffenen Positionen in einer Vorher-Nachher-Tabelle. Über <strong>Auswahl bearbeiten</strong> können Sie einzelne Buchungen ein- oder ausschließen. Die Übernahme speichert die geprüften Bestände und die Änderungen am verknüpften Verrechnungskonto gemeinsam.</p>
-<p>Korrigieren Sie einen angewandten Vorgang über dessen Transaktionsdetails. Bei Verkäufen ermittelt die App die Kosten der abgegangenen Stücke nach FIFO. Umbuchungen zwischen Depots können den bisherigen Einstand erhalten. Ein Anfangsbestand ohne bekannte Kosten lässt daher die betreffenden monetären Gewinne offen. Zahlungsdatum, Ausführungstag und die Reihenfolge mehrerer Vorgänge am selben Tag sind unterschiedliche Angaben.</p>
+<p>Automatisch übernommene Bestände bleiben in der Transaktionsliste und bei der Auswahl ausgeblendet. Eine selbst erfasste <strong>Einbuchung (Anfangsbestand)</strong> erscheint in der Liste. Solange gespeicherte Transaktionen auf die Übernahme warten, steht <strong>Mit dem Portfolio abgleichen</strong> über der Liste.</p>
+<p>Für eine Bestandskorrektur bei aktivem Verlauf wählen Sie <strong>Position bearbeiten → Bestand korrigieren</strong>. Geben Sie Stichtag, Gesamtmenge und Anschaffungskosten ein. Mit <strong>Korrektur prüfen</strong> sehen Sie den neuen Bestand. Erst <strong>Korrektur übernehmen</strong> beginnt einen neuen Zeitraum. Frühere Transaktionen bleiben gespeichert.</p>
+<p>Wählen Sie bei einer einzelnen Transaktion <strong>Bearbeiten</strong>, um die Quelle, eine vorhandene CSV-Referenz und weitere Angaben zu sehen oder die Buchung zu korrigieren. Bei Verkäufen ermittelt die App die Kosten der abgegangenen Stücke nach FIFO. Umbuchungen zwischen Depots können den bisherigen Einstand erhalten. Ein Anfangsbestand ohne bekannte Kosten lässt daher die betreffenden monetären Gewinne offen. Zahlungsdatum, Ausführungstag und die Reihenfolge mehrerer Vorgänge am selben Tag sind unterschiedliche Angaben.</p>
+<h2 id="futures-strategies">Futures-Strategien</h2>
+<p>Wählen Sie bei einem neuen Future <strong>Kapital teilen mit</strong> für eine vorhandene Strategie desselben Kontos und derselben Währung. <strong>Separate Strategie</strong> führt Kapital und Rendite unabhängig. Der Pfeil zeigt einzelne Produkte. Öffnen Sie die Strategie für Verlauf, Kennzahlen, Transaktionen und Details.</p>
 
 
 

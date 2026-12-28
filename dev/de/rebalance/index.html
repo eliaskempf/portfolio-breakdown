@@ -560,6 +560,45 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#plan-a-contribution-with-futures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Einen Beitrag mit Futures planen
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Einen Beitrag mit Futures planen">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cash-priorities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verteilung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#choose-the-contract-quantities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Kontraktzahlen wählen
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#plan-a-contribution-by-level" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -817,6 +856,45 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#plan-a-contribution-with-futures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Einen Beitrag mit Futures planen
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Einen Beitrag mit Futures planen">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cash-priorities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Verteilung
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#choose-the-contract-quantities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Kontraktzahlen wählen
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#plan-a-contribution-by-level" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -895,15 +973,42 @@
 
 
 <blockquote>
-<p><strong>Entwicklungsversion</strong> · App 0.4.2 · Quellstand <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
+<p><strong>Entwicklungsversion</strong> · App 0.5.0 · Quellstand <code>9a438d36afbd639793c146706ab4692684a2db9a</code></p>
 </blockquote>
 <h1 id="planning">Rebalancing</h1>
-<p>Unter <strong>Rebalancing → Ziele</strong> sehen Sie, welche Zielgewichtungen für die Planung gelten. Kategorieziele verteilen das Kapital innerhalb der gewählten Hierarchie. Exposure-Ziele beziehen sich auf das konfigurierte Anlageuniversum. Über <strong>Planungsregel ändern</strong> wählen Sie die Grundlage für den Plan. Die Zieltabelle zeigt die höchsten Gewichte zuerst. Leere Ziele stehen unter ausdrücklich erfassten Nullwerten. Bei gleichem Gewicht bleibt die ursprüngliche Reihenfolge erhalten.</p>
+<p>Unter <strong>Rebalancing → Ziele</strong> sehen Sie, welche Zielgewichtungen für die Planung gelten. Kategorieziele verteilen das Kapital innerhalb der gewählten Hierarchie. Exposure-Ziele beziehen sich auf das konfigurierte Anlageuniversum. Mit <strong>Exposure-Ziele verwenden</strong> oder <strong>Kategorieziele verwenden</strong> wechseln Sie direkt zwischen den gespeicherten Zielen. Die Zieltabelle zeigt die höchsten Gewichte zuerst. Leere Ziele stehen unter ausdrücklich erfassten Nullwerten. Bei gleichem Gewicht bleibt die ursprüngliche Reihenfolge erhalten.</p>
+<h2 id="plan-a-contribution-with-futures">Einen Beitrag mit Futures planen</h2>
+<p>Unter <strong>Ziele → Exposure-Ziele → Portfoliohebel</strong> legen Sie die gewünschte Bandbreite fest. Eine <strong>Feste Obergrenze</strong> schließt höhere Vorschläge aus. Bei gespeicherter <strong>Exposure-Verteilung</strong> ändern Sie den Zielhebel dort. Der Hebel gilt für das Portfolio. Der Optimierer ändert nur freigegebene Futures.</p>
+<p>Wählen Sie unter <strong>Ziele → Futures-Ziele</strong> die Strategien und die Planungsart. Öffnen Sie eine Kontraktzeile, um die Anzahl mit Vorzeichen, die Initial Margin und die Gebühr festzulegen. Ein leeres Ziel folgt dem Bestand. <strong>Kontrakt speichern</strong> übernimmt die Änderung sofort. Die Strategieauswahl und die Planungsart speichern Sie separat mit <strong>Futures-Ziele speichern</strong>. Stellen Sie unter <strong>Sicherheiten</strong> die datierten Prozentsätze ein. Unter <strong>Ziele → Finanzierung</strong> regeln Sie Priorität, Teilbeträge und Freigaben. Die private Datei <code>futures-policy.json</code> enthält die Einstellungen. Das Journal bleibt unverändert.</p>
+<p>Unter <strong>Futures → Sicherheiten → Strategiedeckung</strong> öffnen Sie die <strong>Kontrakteinstellungen</strong> bei geplanten Produkten direkt über die Zeile, bei gehaltenen Produkten über die Positionsdetails. Nur geplante Produkte lassen sich nach Bestätigung entfernen. Wenn Sie den ersten Kontrakt einer neu ausgewählten Strategie speichern, wird die Strategie in die Planung aufgenommen.</p>
+<p>Neue Produkte übernehmen die Kategorie der Strategie. Bei einer Einzelanlage gilt die gemeinsame Kategorie der offenen Kontrakte. Fehlt eine eindeutige Kategorie, wählen Sie diese direkt im Formular. Unter <strong>Erweiterte Einstellungen → Kategorie</strong> können Sie das geplante Marktexposure einer anderen Kategorie zuordnen. Das Kapital der Strategie bleibt in seiner bisherigen Kategorie. Dort finden Sie auch Verfall, Preis, Gebühren und Optimierungseinstellungen.</p>
+<p>Bei neuen Produkten folgt <strong>Nächster Quartalsverfall</strong> dem nächsten gelisteten März-, Juni-, September- oder Dezembertermin nach dem heutigen Tag. Ein fest gewählter Termin bleibt erhalten. Ohne eigenen Planungspreis gilt der Eurex-Abrechnungspreis für diesen Verfall, sofern er höchstens sieben Tage alt ist. Ein manueller Preis gilt nur für den gewählten Termin. Prüfen Sie die vorbelegte Initial Margin. Bei einem eindeutigen neuen Bestand in derselben Strategie übernimmt die Planung dessen Laufzeit und behält die Regeln bei. Die Handelsbuchung erfordert weiterhin den genauen Kontrakt.</p>
+<p>Unter <strong>Planung → Gesamtes Portfolio</strong> können Sie Futures einbeziehen. Ein externer Beitrag erhöht das Eigenkapital. Bei interner Finanzierung sinkt das Guthaben auf dem gewählten Konto. <strong>Zugeteilt</strong> umfasst Käufe und zugeführte Sicherheiten. Zusammen mit <strong>Nicht zugeteilt</strong> ergibt sich der Beitrag zuzüglich freigegebener Sicherheiten. Unter <strong>Zugeteilt</strong> sehen Sie die freigegebenen Sicherheiten. Die Hilfe dazu zeigt den Betrag je Strategie und die insgesamt verfügbaren Mittel. Gebühren mindern Strategie und Eigenkapital. Die Vorschau vergleicht Hebel und Kategoriegewichte vor und nach der Planung. Prüfen Sie vor dem Handel die Abrechnung und die Margin.</p>
+<h3 id="cash-priorities">Verteilung</h3>
+<p><strong>Aus</strong> belässt die bisherige Planung und deaktiviert Zuweisungen und Freigaben. <strong>Zuerst Minimum</strong> deckt zuerst die Mindestbeträge und verteilt dann proportional zu den offenen Beträgen. <strong>Zuerst Ziel</strong> deckt nach den Mindestbeträgen die Zielbeträge vor weiteren Käufen. <strong>Proportional</strong> verteilt ab dem ersten Cent. <strong>Nur Freigaben</strong> ermöglicht Käufe aus Überschüssen ohne weitere Zuweisungen an Strategien.</p>
+<p>Bei <strong>Proportional</strong> und <strong>Zuerst Minimum</strong> erhält jede flexible Kategorie ein gemeinsames Budget. Für Käufe innerhalb der Kategorie gilt die gespeicherte Kaufreihenfolge. Rang 1 allein genügt. Wenn Sie alle Kaufprioritäten leer lassen, können Sie die Beträge über <strong>Käufe bearbeiten</strong> selbst zuweisen.</p>
+<p>Bei <strong>Minimum erforderlich</strong> oder <strong>Ziel erforderlich</strong> entfällt ein unzureichender Anteil. Warnungen unter der Aufteilung erklären ausgelassene Zuweisungen oder Transaktionen und nennen die zugehörigen Einstellungen. Bei ungedeckter Initial Margin zeigt die Warnung den Fehlbetrag. Der Plan verteilt das Geld neu. Wenn nur eine Schwelle erreichbar ist, gilt die kleinere Reihenfolgenummer, bei Gleichstand die Auswahlreihenfolge. Die Initial Margin kann den erforderlichen Betrag erhöhen. <strong>Käufe bearbeiten</strong> lässt die Kontraktzahlen unverändert und prüft die Handelsregeln.</p>
+<h3 id="choose-the-contract-quantities">Kontraktzahlen wählen</h3>
+<p>Geplante Futures-Trades stehen in allen drei Modi über den Beitragszielen.</p>
+<p><strong>Manuell</strong> verwendet das gespeicherte Ziel oder bei leerem Feld den Bestand. Mengenlimits und Gruppenregeln gelten weiterhin. Die Einstellungen des Optimierers bleiben für die anderen Modi gespeichert.</p>
+<p><strong>Mit Empfehlung</strong> öffnet bei einem abweichenden Vorschlag automatisch <strong>Futures-Aufteilung prüfen</strong>. Vergleichen Sie Kontraktzahlen, Hebel, Umbuchung der Sicherheiten und Kaufbudget. Wählen Sie <strong>Als Ziel speichern</strong> oder <strong>Ziel beibehalten</strong>. Sie können die Prüfung im Plan erneut öffnen.</p>
+<p><strong>Dynamisch</strong> berechnet die Käufe und den Hebel für jede Kombination neu und übernimmt die Empfehlung direkt in die Vorschau. Mit <strong>Gespeichertes Ziel verwenden</strong> kehren Sie zu den gespeicherten Mengen zurück. <strong>Alternativen vergleichen</strong> öffnet die gleiche Prüfung wie im Modus <strong>Mit Empfehlung</strong>. Die aktuelle Aufteilung des Plans ist vorausgewählt. Vergleichen Sie den geplanten Hebel und die Zahl der Trades. Mit <strong>In den Plan übernehmen</strong> ändern Sie nur die Vorschau. Wenn Sie die Prüfung ohne Übernehmen oder Speichern schließen, bleibt der Plan unverändert.</p>
+<p>Auch mit Futures können Sie die Aufteilung bearbeiten und einzelne Kategorien oder Käufe überspringen. Die geplanten Sicherheiten bleiben dabei unverändert. In einer Sicherheitenzeile legen Sie mit <strong>Sicherheiten bearbeiten</strong> eine vorübergehende Zuzahlung fest. <strong>Überspringen und neu verteilen</strong> setzt sie auf null. Die App berechnet die Käufe neu und behält übersprungene Kategorien und Anlagen sowie zurückbehaltene Beträge bei. Andere Umbuchungen, Freigaben und Kontraktmengen bleiben unverändert. Die übersprungene Zeile bleibt zum Bearbeiten und Rückgängigmachen sichtbar.</p>
+<p>Der Plan zeigt Fehlbeträge bei den Mindestsicherheiten oder der Initial Margin an. Die Änderungen gelten nur für die Vorschau. Wenn Sie den Beitrag ändern oder eine Futures-Aufteilung übernehmen oder speichern, werden die Änderungen zurückgesetzt.</p>
+<p><strong>Nahe am Zielhebel</strong> ist die reguläre Empfehlung. Im Modus <strong>Mit Empfehlung</strong> zählt für die Rangfolge der geschätzte Hebel vor der Finanzierung. Die angezeigten Werte berücksichtigen die geplante Finanzierung.</p>
+<ul>
+<li><strong>Wenigste Trades</strong> minimiert die Zahl der Futures-Positionen, deren Menge sich gegenüber dem Bestand ändert. Mehrere Kontrakte derselben Position zählen als ein Trade. Liegt der Hebel mit dem aktuellen Bestand nach der Finanzierung im Zielbereich, kann die Variante ohne Futures-Trades gewinnen. Der Beitrag und die geplanten Käufe können den Hebel trotzdem verändern.</li>
+<li><strong>Geringste Sicherheiten</strong> minimiert die <strong>Zielsicherheiten insgesamt</strong>. Je Strategie zählt der höhere Betrag aus Zielsicherheiten und Initial Margin. Bereits hinterlegte Sicherheiten sind enthalten. Die Umbuchung zeigt, wie viel der Plan zusätzlich einzahlt oder freigibt.</li>
+</ul>
+<p>Alternativen müssen nach der Finanzierung innerhalb der Hebelbandbreite liegen und das jeweilige Kriterium verbessern. Identische Aufteilungen erscheinen nur einmal. Bei Gleichstand entscheidet die übliche Rangfolge. Entspricht die Empfehlung dem gespeicherten Ziel, können Sie verfügbare <strong>Alternativen vergleichen</strong>, ohne dass sich automatisch ein Dialog öffnet.</p>
+<p><strong>Als Ziel speichern</strong> sichert die gewählten Kontraktzahlen. Es werden keine Trades gebucht. Beim Übernehmen oder Speichern einer Aufteilung werden vorübergehende Kaufänderungen zurückgesetzt. Bei unveränderten Eingaben bleibt die Auswahl erhalten. Bei geänderten Beiträgen, Kursen oder Einstellungen kann eine neue Empfehlung erscheinen. Käufe und Portfolioauswirkungen sehen Sie im Plan. Das Kaufbudget enthält auch noch nicht zugewiesene Beträge.</p>
+<p>Mit <strong>Optimierte Anzahl</strong> lassen sich Grenzen mit Vorzeichen und Mindestgrößen festlegen. Unter <strong>Erweiterte Regeln</strong> legen Sie Mindestmengen für Gruppen fest. Bedingungen vergleichen die positive Long-Exposure-Lücke nach geschätzten Käufen und festen Futures vor der Rundung. Bei Gleichheit gilt nur ≥. Für ungeöffnete Produkte benötigen Sie Kurs, Multiplikator, Fälligkeit, Kategorie und Margin. Ersetzen Sie nach der Eröffnung den Planungseintrag durch die erfasste Anlage.</p>
+<p>Der Hebel bezieht sich auf das gespeicherte Exposure-Universum oder das Marktexposure mit Vorzeichen, geteilt durch das Eigenkapital nach externen Beiträgen und Gebühren. Beide Modi bevorzugen Kombinationen innerhalb der Bandbreite, auch wenn das gespeicherte Ziel darin liegt. Danach entscheiden Zielabstand, Zusammensetzung, Kapitallücken, Handelsaufwand und Produktpräferenz. Eine feste Grenze kann Überschreitungen ausschließen. Die Suche prüft höchstens 20.000 Kombinationen innerhalb eines Zeitlimits. Bei unvollständiger Suche bleibt das gespeicherte Ziel ohne Empfehlung verfügbar. Nach der Prüfung der Empfehlung vergleicht der Modus <strong>Mit Empfehlung</strong> innerhalb des Zeitlimits noch höchstens eine Sekunde lang Alternativen. Bei einer Zeitüberschreitung bleibt die geprüfte Empfehlung erhalten und die Alternativen entfallen.</p>
 <h2 id="plan-a-contribution-by-level">Einen Beitrag auf Kategorien und Positionen verteilen</h2>
 <ol>
 <li>Öffnen Sie <strong>Rebalancing → Planung</strong>. Wählen Sie unter <strong>Investieren in</strong> <strong>Gesamtes Portfolio</strong> oder eine gespeicherte Kategorie. Aus der <strong>Übersicht → Kapitalaufteilung</strong> gelangen Sie über <strong>In diese Kategorie investieren</strong> mit vorausgewählter Kategorie zur selben Planung.</li>
 <li>Geben Sie unter <strong>Beitrag</strong> den Betrag in der Berichtswährung ein und wählen Sie <strong>Plan berechnen</strong>. Bei aktiven Kategoriezielen verteilt die App das Geld von Ebene zu Ebene anhand der gespeicherten Ziele oder Kaufprioritäten.</li>
-<li>Öffnen Sie in der <strong>Aufschlüsselung des Beitrags</strong> die gewünschte Kategorie. Übergeordnete Zeilen zeigen Zwischensummen. Darunter sehen Sie vorgeschlagene Käufe und unter <strong>Noch zuzuordnen</strong> den offenen Betrag. Bei einer unvollständigen Aufteilung bleibt das Geld in der betreffenden Kategorie. <strong>Ohne Zuweisung anzeigen</strong> blendet auch Kategorien ein, die kein Geld erhalten.</li>
+<li>Öffnen Sie in der <strong>Aufschlüsselung des Beitrags</strong> die gewünschte Kategorie. Die obersten Kategorien behalten ihre gespeicherte Reihenfolge. Innerhalb jeder Kategorie stehen Anlagen und Untergruppen mit den größten Beiträgen zuerst. Darunter sehen Sie vorgeschlagene Käufe und unter <strong>Noch zuzuordnen</strong> den offenen Betrag. Bei einer unvollständigen Aufteilung bleibt das Geld in der betreffenden Kategorie. <strong>Ohne Zuweisung anzeigen</strong> blendet auch Kategorien ein, die kein Geld erhalten.</li>
 <li>Über <strong>Auswirkungen ansehen</strong> vergleichen Sie aktuelle und geplante Gewichte sowie die jeweilige Abweichung vom Ziel in Prozentpunkten. Die Ansicht beginnt beim gewählten Anlageziel. Unter <strong>Anteil an</strong> wechseln Sie die Bezugsgröße.</li>
 </ol>
 <p>Bei gleichen Toleranzen in Prozentpunkten und ohne weitere Beschränkungen erhält zunächst die Kategorie mit der größten Untergewichtung Geld. Maßgeblich sind die Zielbeträge <strong>nach</strong> dem Beitrag. Sobald eine weitere Kategorie dieselbe Lücke aufweist, teilen sich die Kategorien das zusätzliche Geld. Unter <strong>Details zur Allokation</strong> sehen Sie Ist-, Ziel- und geplante Gewichtung sowie den reservierten Betrag. Die Schwelle für die gemeinsame Zuteilung bezieht sich auf den gesamten Beitrag zur übergeordneten Kategorie vor der Rundung auf Cent. Der Betrag, mit dem die erste Kategorie ihr Ziel genau erreicht, setzt voraus, dass sie den gesamten Beitrag erhält.</p>

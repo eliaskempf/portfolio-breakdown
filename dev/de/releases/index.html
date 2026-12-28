@@ -720,6 +720,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#version-050" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mehrere Portfolios, Transaktionsverlauf und Futures-Planung in Version 0.5.0
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Mehrere Portfolios, Transaktionsverlauf und Futures-Planung in Version 0.5.0">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-050" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Von Version 0.4.2 aktualisieren
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#version-042" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -899,6 +927,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#version-050" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mehrere Portfolios, Transaktionsverlauf und Futures-Planung in Version 0.5.0
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Mehrere Portfolios, Transaktionsverlauf und Futures-Planung in Version 0.5.0">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-050" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Von Version 0.4.2 aktualisieren
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#version-042" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1061,9 +1117,21 @@
 
 
 <blockquote>
-<p><strong>Entwicklungsversion</strong> · App 0.4.2 · Quellstand <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
+<p><strong>Entwicklungsversion</strong> · App 0.5.0 · Quellstand <code>9a438d36afbd639793c146706ab4692684a2db9a</code></p>
 </blockquote>
 <h1 id="releases">Versionen und Aktualisierung</h1>
+<h2 id="version-050">Mehrere Portfolios, Transaktionsverlauf und Futures-Planung in Version 0.5.0</h2>
+<ul>
+<li>Über die Kopfzeile können Sie <strong><a href="../storage/#portfolios">Portfolios verwalten</a></strong>. Legen Sie ein leeres Portfolio an oder duplizieren Sie ein bestehendes, um eine andere Planung auszuprobieren. Unter <strong>Aktionen</strong> können Sie Portfolios umbenennen, archivieren oder löschen. Speichern Sie Änderungen vor dem Wechsel. Alle Tabs derselben laufenden App verwenden das aktive Portfolio.</li>
+<li>Unter <strong><a href="../positions/#transaction-history">Transaktionen</a></strong> können Sie mit <strong>Speichern und weitere erfassen</strong> mehrere frühere Geschäfte eingeben und gemeinsam abgleichen. Geschäfte nach dem bestätigten Stichtag aktualisieren den Bestand in der Regel direkt. Ist ein Geschäft bereits im Bestand enthalten, erfassen Sie es als früheres Geschäft. Für Tabellen verwenden Sie <strong>Importieren → Transaktions-CSV</strong>. Gespeicherte Kaufserien bleiben verfügbar.</li>
+<li><strong>Mit dem Portfolio abgleichen</strong> zeigt bei CSV-, PDF- und manuellen Eingaben die Stückzahl, die verbleibenden Anschaffungskosten und die Durchschnittskosten des gesamten Bestands. Achten Sie auf Hinweise zu Schätzwerten. Bei abweichender Stückzahl können Sie <strong>Nur gekaufte Einheiten</strong> aufklappen.</li>
+<li>Prüfen Sie unter <strong><a href="../taxes/">Vorabpauschale</a></strong> die für das gewählte Jahr erkannte Ausschüttungspolitik und die Vorschau vor dem Speichern. Ändern Sie eine Angabe, bleiben die übrigen Werte automatisch ermittelt.</li>
+<li><strong><a href="../futures/#strategy-collateral">Futures-Strategien</a></strong> können gemeinsame Sicherheiten verwenden. <a href="../rebalance/#plan-a-contribution-with-futures">Planen Sie einen Beitrag</a> für Käufe und Futures, vergleichen Sie Vorschläge nach Anzahl der Geschäfte oder benötigten Sicherheiten und passen Sie einzelne Zuführungen an. Freigegebene Produkte können dem nächsten Quartalsverfall folgen. Fest gewählte Termine bleiben erhalten.</li>
+<li>Das <strong><a href="../exposure/">Marktexposure</a></strong> kann die Zusammensetzung unterstützter Index-Futures wie FMEU anhand eines ETFs aufschlüsseln, auch wenn Sie den ETF nicht besitzen. In den <strong><a href="../futures/">erweiterten Studien</a></strong> vergleichen Sie Finanzierungsregeln an einem Beispiel oder für eine einzelne Fälligkeit aus Ihrem Bestand.</li>
+</ul>
+<h3 id="upgrade-050">Von Version 0.4.2 aktualisieren</h3>
+<p>Speichern Sie offene Änderungen und <a href="../storage/#backup">erstellen Sie eine Sicherung</a>. Bei einer Windows-Setup-Installation wählen Sie <strong>App-Menü → Info und Updates</strong>. Für die portable Version, Ubuntu und macOS folgen Sie der <a href="../install/#update">Anleitung für Ihre Plattform</a>. Das bisherige Portfolio bleibt in seinem Ordner. Sichern Sie jedes neue Portfolio separat.</p>
+<p>Beim Zusammenfassen von Futures-Anlagen zu einer Strategie erhält das Journal Version 8. Auch nach dem Trennen bleibt diese Version erhalten. Beim Speichern der Hebel- oder Futures-Einstellungen können Felder hinzukommen, die Version 0.4.2 nicht lesen kann. Für die Rückkehr zu Version 0.4.2 stellen Sie die vollständige Sicherung vor dem Update in einem separaten Ordner wieder her.</p>
 <h2 id="version-042">Transaktionen vor dem Abgleich auswählen in Version 0.4.2</h2>
 <ul>
 <li>Das <strong>App-Menü</strong> zeigt die Befehle direkt an. Öffnen Sie es mit der Eingabetaste, wechseln Sie mit den Pfeiltasten zwischen den Befehlen und kehren Sie mit Escape zur Menüschaltfläche zurück.</li>

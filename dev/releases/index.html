@@ -399,6 +399,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#version-050" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multiple portfolios, transaction history and futures planning in 0.5.0
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Multiple portfolios, transaction history and futures planning in 0.5.0">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-050" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade from 0.4.2
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#version-042" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1523,6 +1551,34 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#version-050" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Multiple portfolios, transaction history and futures planning in 0.5.0
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Multiple portfolios, transaction history and futures planning in 0.5.0">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-050" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade from 0.4.2
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#version-042" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1841,9 +1897,21 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.4.2 · source <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
+<p><strong>Development documentation</strong> · app 0.5.0 · source <code>9a438d36afbd639793c146706ab4692684a2db9a</code></p>
 </blockquote>
 <h1 id="releases">Release and upgrade notes</h1>
+<h2 id="version-050">Multiple portfolios, transaction history and futures planning in 0.5.0</h2>
+<ul>
+<li><strong><a href="../storage/#portfolios">Manage portfolios</a></strong> from the header. Create an empty portfolio or duplicate one to try a different plan. Rename, archive or delete portfolios from <strong>Actions</strong>. Save edits before switching. All tabs in the same running app share the active portfolio.</li>
+<li><strong><a href="../positions/#transaction-history">Transactions</a></strong> lets you enter several historical trades with <strong>Save and add another</strong>, then review them together. A trade after a confirmed holding date normally updates the holding directly. Choose <strong>Record as existing history</strong> when the trade is already reflected in your balance. For a spreadsheet, use <strong>Import → Transaction CSV</strong>. Existing saved purchase batches remain available.</li>
+<li><strong>Review against portfolio</strong> now compares the full holding’s quantity, remaining cost basis and average unit cost across CSV, PDF and manual entry. Check estimate notes and expand <strong>Purchased units only</strong> for a separate breakdown when the quantities differ.</li>
+<li>In <strong><a href="../taxes/">Vorabpauschale</a></strong>, check the detected distribution policy for the selected year and preview edits before saving. Changing one input leaves other detected values automatic.</li>
+<li><strong><a href="../futures/#strategy-collateral">Futures strategies</a></strong> can share collateral. <a href="../rebalance/#plan-a-contribution-with-futures">Plan a contribution</a> across ordinary purchases and futures, compare allocations by trade count or collateral, and adjust individual top-ups. Eligible products can follow the next quarterly expiry. Existing fixed maturities stay fixed.</li>
+<li><strong><a href="../exposure/#futures-and-exposure-measures">Market exposure</a></strong> can use an ETF’s holdings to show the constituents of a supported index future, including FMEU, even if you do not own the ETF. <strong><a href="../futures/#studies-in-the-normal-workspace">Advanced studies</a></strong> lets you compare funding policies using an example or a single maturity from a holding.</li>
+</ul>
+<h3 id="upgrade-050">Upgrade from 0.4.2</h3>
+<p>Save edits and <a href="../storage/#backup">export a backup</a> before updating. For Windows Setup, choose <strong>App menu → About &amp; updates</strong>. For portable, Ubuntu and macOS installations, follow the <a href="../install/#update">platform update steps</a>. The original portfolio stays in its current folder. Back up each new portfolio separately.</p>
+<p>Combining futures investments upgrades the account journal to version 8. Splitting a strategy keeps that version. Saving leverage or futures settings can also add fields that 0.4.2 cannot read. To return to 0.4.2, restore the complete pre-upgrade backup into a separate folder.</p>
 <h2 id="version-042">Select transactions before review in 0.4.2</h2>
 <ul>
 <li><strong>App menu</strong> now lists commands directly. Open it with Enter, move between commands with the arrow keys and press Escape to return to the menu button.</li>

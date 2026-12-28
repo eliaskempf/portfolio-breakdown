@@ -890,6 +890,56 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#plan-a-contribution-with-futures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plan a contribution with futures
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Plan a contribution with futures">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cash-priorities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cash priorities
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#choose-the-contract-quantities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose the contract quantities
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#eligible-futures-products" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Eligible futures products
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#plan-a-contribution-by-level" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1288,6 +1338,56 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#plan-a-contribution-with-futures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Plan a contribution with futures
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Plan a contribution with futures">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cash-priorities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cash priorities
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#choose-the-contract-quantities" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choose the contract quantities
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#eligible-futures-products" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Eligible futures products
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#plan-a-contribution-by-level" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1371,7 +1471,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.4.2 · source <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
+<p><strong>Development documentation</strong> · app 0.5.0 · source <code>9a438d36afbd639793c146706ab4692684a2db9a</code></p>
 </blockquote>
 <h1 id="planning">Rebalance</h1>
 <p>Under <strong>Rebalance → Targets</strong>, the status shows which targets the plan uses.
@@ -1381,7 +1481,10 @@ organize categories and move positions. The target table shows the largest targe
 with blank targets below explicit zeros. Equal targets keep their original order.</p>
 <p>When exposure planning is available, <strong>Targets to edit</strong> lets you inspect
 either set of targets. Editing the active set updates the targets used by the
-plan. To switch which set the plan uses, open <strong>Change planning policy</strong>, choose <strong>Targets used by plan</strong>, and save. <strong>Configure exposure targets</strong> sets the universe and weight
+plan. If needed, choose <strong>Enable exposure planning</strong> to create your first exposure mix.
+Once both sets are saved, choose <strong>Use exposure targets</strong> or <strong>Use category targets</strong>
+(<strong>Use position targets</strong> without categories) beside the active plan. The change takes
+effect immediately. <strong>Configure exposure targets</strong> sets the universe and weight
 convention for an exposure policy. See <a href="../allocation/#targets">Categories and targets</a>.</p>
 <p>Open <strong>Rebalance → Plan</strong> to calculate a plan.
 Choose <strong>Invest in → Whole portfolio</strong> or a saved category. Enter a <strong>Contribution</strong>
@@ -1391,10 +1494,80 @@ fewest-trades and minimum-new-money objectives inside a category. Legacy portfol
 without categories show the mode selector directly. Source instrument/account rows are the tradable units;
 Overview/Exposure filters and ETF display groups do not alter this scope.
 A calculated exposure plan stays visible across reruns while its prices, policy and planning inputs still match.</p>
+<h2 id="plan-a-contribution-with-futures">Plan a contribution with futures</h2>
+<ol>
+<li>In <strong>Targets → Exposure targets → Portfolio leverage</strong>, set the preferred range. An optional <strong>Hard maximum</strong> excludes recommendations above it. If you have saved an <strong>Exposure mix</strong>, edit its multiple there. The goal applies to the portfolio. The optimizer adjusts only eligible futures.</li>
+<li>In <strong>Targets → Futures targets</strong>, choose managed strategies and a sizing mode. Open a row under <strong>Contracts</strong> to edit quantities, margin and fees in settlement currency. <strong>Follow holdings</strong> uses the current quantity until you fill in or accept a target. Clear the target to follow holdings again. <strong>Save contract</strong> applies that contract immediately. <strong>Save futures targets</strong> applies changes to strategy selection and sizing separately.</li>
+<li>Set dated minimum, target and optional upper percentages under <strong>Collateral</strong>. Use <strong>Targets → Funding</strong> for contribution priority, partial funding and releases. Settings are saved in the private <code>futures-policy.json</code>. The journal stays unchanged.</li>
+<li>Choose <strong>Plan → Whole portfolio → Include futures</strong>. Enter an outside contribution or draw from a tracked cash account in the same currency. An internal draw reduces the account balance and leaves equity unchanged before fees. A category-specific contribution stays in that category.</li>
+<li>Select <strong>Calculate plan</strong>. When the plan releases collateral, <strong>Released collateral</strong> appears below <strong>Allocated</strong>. Open its help for the amount from each strategy and the total available. <strong>Allocated</strong> combines purchases and collateral additions. <strong>Unallocated</strong> shows the amount left over. Together they equal <strong>Available to allocate</strong>. Fees reduce strategy cash and equity. <strong>View impact</strong> compares leverage and category weights before and after the plan. Check settlement and margin before trading.</li>
+</ol>
+<h3 id="cash-priorities">Cash priorities</h3>
+<table>
+<thead>
+<tr>
+<th>Priority</th>
+<th>Allocation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Off</td>
+<td>Keep the ordinary planner by default. A futures preview makes no additions or releases.</td>
+</tr>
+<tr>
+<td>Minimum first</td>
+<td>Cover minimums, then share remaining money across strategy and ordinary purchase gaps.</td>
+</tr>
+<tr>
+<td>Target first</td>
+<td>Cover minimums across strategies, then targets, then ordinary purchases.</td>
+</tr>
+<tr>
+<td>Proportional</td>
+<td>Share the available cash by positive monetary gaps from the first cent.</td>
+</tr>
+<tr>
+<td>Releases only</td>
+<td>Allow eligible excess to fund purchases without adding cash to strategies.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Proportional</strong> and <strong>Minimum first</strong> give each flexible category a single budget. The saved buy order guides purchases within that budget. Rank 1 alone is enough. If you leave all buy priorities blank, you can still assign amounts with <strong>Edit purchases</strong>.</p>
+<p><strong>Require minimum</strong> and <strong>Require target</strong> reject a partial share below that threshold. Warnings below the breakdown explain skipped top-ups or trades and where to change the relevant settings. If initial margin is uncovered, the warning shows the shortfall. A lower <strong>Funding order</strong> takes priority when competing thresholds cannot both be met. Equal ranks use the selection order. The initial margin can raise the required reserve above the policy target. Trade rules, eligible positions and purchase limits still apply. Use <strong>Edit purchases</strong> to change amounts with the contract quantities fixed.</p>
+<h3 id="choose-the-contract-quantities">Choose the contract quantities</h3>
+<p>Planned futures trades appear above <strong>Contribution breakdown</strong> in all three modes.</p>
+<ul>
+<li><strong>Manual</strong> uses the saved quantities or follows holdings where the target is blank. It still checks quantity limits and group rules. Optimizer settings are retained for the other modes.</li>
+<li><strong>Advisory</strong> estimates ordinary purchases before reserving cash. When the recommendation differs from the target, <strong>Review futures allocation</strong> opens automatically. Compare contract quantities, leverage, net collateral transfer and purchase budget. Choose <strong>Save as target</strong> or <strong>Keep target</strong>. You can reopen the review from the plan.</li>
+<li><strong>Dynamic</strong> calculates purchases and leverage for each combination and applies the recommendation directly to the preview. Choose <strong>Use saved target</strong> to revert the preview. <strong>Compare alternatives</strong> opens the same review as Advisory, starting with the allocation in the plan. Compare final leverage and trade counts, then choose <strong>Apply to plan</strong> to preview a choice without saving it. Closing the review without applying or saving leaves the plan unchanged.</li>
+</ul>
+<p><strong>Contribution breakdown</strong> uses the same split editor and row actions with futures included. Editing purchases keeps collateral fixed. On a collateral row, <strong>Edit collateral</strong> sets a temporary contribution and <strong>Skip and redistribute</strong> sets it to zero. The plan recalculates purchase amounts while preserving skipped categories, skipped investments and cash set aside. Other strategies’ transfers, releases and contract quantities stay fixed. A skipped row remains available for editing or undo.</p>
+<p>The plan flags any shortfall against minimum collateral or initial margin. These edits affect the preview only. Changing the contribution or applying or saving another futures allocation resets them. Use <strong>Targets → Funding</strong> to change the saved policy.</p>
+<p><strong>Closest leverage</strong> is the usual recommendation. Advisory ranks combinations using estimated purchases. The figures shown include actual planned funding, so the final leverage can differ from the estimate. Two further choices are possible within the leverage range after funding.</p>
+<ul>
+<li><strong>Fewest trades</strong> minimizes the number of futures positions whose quantities change from current holdings. Changing several contracts of one position counts as one trade. If keeping current holdings meets the leverage range after funding, zero trades can win. The contribution and planned purchases can still change leverage.</li>
+<li><strong>Lowest collateral</strong> minimizes <strong>Total target collateral</strong>. Each strategy contributes the higher of its target collateral and initial margin. This includes collateral already held. <strong>Collateral transfer</strong> shows the net amount the plan moves into or out of the pools.</li>
+</ul>
+<p>Ties follow the usual ranking. An alternative appears only when it improves its objective over the recommendation. Identical choices appear once. If the recommendation matches your saved target, Advisory offers <strong>Compare alternatives</strong> when available and skips the automatic popup.</p>
+<p><strong>Save as target</strong> stores the selected contract quantities. No trades are posted. Applying or saving an allocation resets temporary purchase edits. The choice holds for unchanged inputs. A different contribution, valuation or policy can produce a new recommendation. Check <strong>Contribution breakdown</strong> and <strong>View impact</strong> for the selected allocation’s purchases and portfolio effects. The purchase budget includes amounts left unallocated.</p>
+<ul>
+<li><strong>Optimizer managed</strong> makes a product adjustable. <strong>Fixed quantity</strong> keeps its target or follows holdings if blank. Use signed limits to allow shorts or require a minimum holding. Leave <strong>Highest quantity</strong> blank for an automatic upper bound based on available funding, initial margin and minimum collateral. Saved caps remain in force until cleared. Quantities are limited to 10,000 per direction. A broad search can still require tighter limits. <strong>Minimum nonzero quantity</strong> is optional. For example, with a lower limit of zero and a minimum nonzero quantity of two, the optimizer may choose zero or two or more contracts. <strong>Advanced rules</strong> can require one or more long, short or absolute contracts across a group. Its condition compares the positive long exposure gap before rounding, after the estimated ordinary purchases and fixed futures. At equality only ≥ triggers.</li>
+<li>Sizing uses the saved exposure universe and multiple when present. Otherwise it uses signed market exposure and the preferred leverage. The denominator is portfolio equity after external contributions and fees. Advisory and Dynamic favor combinations inside the range, even when the saved quantities are already inside it. Within the range they prioritize distance to the preferred multiple, followed by exposure composition, remaining capital gaps, trading activity and product preference.</li>
+<li>Search covers up to 20,000 combinations with a time limit. If the primary search times out, the saved plan remains and no recommendation is shown. Once Advisory verifies the winning allocation, it spends up to one more second within the overall time limit comparing alternatives. If that comparison times out, the verified recommendation remains available and the alternatives are hidden.</li>
+</ul>
+<h3 id="eligible-futures-products">Eligible futures products</h3>
+<p>Open <strong>Contract settings</strong> by selecting a row under <strong>Futures targets → Contracts</strong>. In <strong>Futures → Collateral → Strategy coverage</strong>, a planning-only row opens the same dialog. For a held product, choose <strong>Contract settings</strong> in its position details. <strong>Remove</strong> is available only for planning-only products and requires confirmation.</p>
+<p>Under <strong>Futures targets → Contracts</strong>, choose <strong>Add eligible contract</strong> and select a product. Check the initial margin and quantity limits before saving. For a newly selected strategy, the first contract save also starts managing that strategy. A fresh public IBKR estimate fills the margin field when available for all permitted directions.</p>
+<p>A new product starts in the strategy’s category. For a standalone investment, the app uses the category of its active contracts when they agree. If the category is missing or ambiguous, choose one in the form. Under <strong>Advanced settings → Category</strong>, you can assign the contract’s planned market exposure to another category without moving the strategy’s capital. Saved choices stay in place when you edit a product.</p>
+<p><strong>Advanced settings</strong> also contains the maturity, price, fees, quantity management and optimizer preferences. If an automatic maturity or price is unavailable, the form shows the required field directly.</p>
+<p><strong>Next quarterly expiry</strong> follows the earliest standard Eurex listing in March, June, September or December strictly after today. The plan shows the exact date. Choose a specific planning maturity to keep it fixed. Previously saved dates stay fixed until changed.</p>
+<p>An empty <strong>Planning price</strong> uses the dated Eurex settlement for that expiry, up to seven days old. A manual price only applies to that expiry. With no usable data, optional unopened products are excluded with a warning. A required quantity needs a verified maturity and price. Manual products always require a date, multiplier and price.</p>
+<p>Recording a trade still requires an exact contract. When a new holding uniquely matches an automatic product in the same strategy, the planner uses the holding and retains its rules. During an overlapping roll, choose the adjustable expiry. Planning never rolls a holding or posts trades.</p>
 <h2 id="plan-a-contribution-by-level">Plan a contribution by level</h2>
 <p>Under <strong>Rebalance → Plan</strong>, enter the contribution and select <strong>Calculate plan</strong>.
 With category targets active, the planner distributes the contribution through every
-funded category as far as the saved targets or buy priorities allow. <strong>Contribution breakdown</strong> starts with funded categories. A category with multiple proposed purchases opens down to those
+funded category as far as the saved targets or buy priorities allow. <strong>Contribution breakdown</strong> keeps top-level categories in their saved order. Within each category, positions and subgroups start in descending order of contribution. Column sorting applies within categories. A category with multiple proposed purchases opens down to those
 positions. You can expand or collapse each branch. Parent rows are
 subtotals. <strong>To assign</strong> shows unused category budgets, including a branch with
 missing targets. <strong>Show unfunded</strong> includes categories receiving zero. <strong>View impact</strong>

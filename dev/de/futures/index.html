@@ -642,6 +642,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#gemeinsames-kapital-fur-mehrere-produkte" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Gemeinsames Kapital für mehrere Produkte
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#strategy-collateral" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sicherheiten der Strategie
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#kurse-abrechnungen-und-sicherheiten" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -888,6 +910,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#gemeinsames-kapital-fur-mehrere-produkte" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Gemeinsames Kapital für mehrere Produkte
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#strategy-collateral" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sicherheiten der Strategie
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#kurse-abrechnungen-und-sicherheiten" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -927,7 +971,7 @@
 
 
 <blockquote>
-<p><strong>Entwicklungsversion</strong> · App 0.4.2 · Quellstand <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
+<p><strong>Entwicklungsversion</strong> · App 0.5.0 · Quellstand <code>9a438d36afbd639793c146706ab4692684a2db9a</code></p>
 </blockquote>
 <h1 id="futures-and-leverage-development">Futures und Hebel</h1>
 <p>Für eine Futures-Position benötigen Sie das zugehörige Konto und den konkreten Kontrakt mit seiner Fälligkeit. Prüfen Sie Produkt, Multiplikator, Währung und Vorzeichen der Kontraktzahl. Ein negativer Bestand bezeichnet eine Short-Position.</p>
@@ -943,11 +987,30 @@
 <h2 id="gebundenes-kapital-und-rendite">Gebundenes Kapital und Rendite</h2>
 <p>Das anfangs zugewiesene Kapital ordnet bereits vorhandenes Kontoguthaben der Futures-Anlage zu. Es entsteht keine weitere Einzahlung. Der Wert der Anlage setzt sich aus zugeordnetem Kapital und kumuliertem Nettoergebnis zusammen. Darin können realisierte und offene Handelsergebnisse, Kosten, erfasste Steuern und ausdrücklich zugeordnete Zinsen enthalten sein. Eine prozentuale Rendite benötigt positives Anfangskapital. Eine Sicherheitsleistung wird nicht noch einmal zum Anlagewert addiert.</p>
 <p>Öffnen Sie die Kontoansicht für Buchungen und ausstehende Zahlungen in ihrer jeweiligen Währung. Eine Abrechnung kann einen zuvor offenen Gewinn in Guthaben überführen, ohne denselben Gewinn ein zweites Mal zu erzeugen. Beachten Sie im Portfolio die Grenze zwischen Geldbewegungen innerhalb des erfassten Bereichs und Zahlungen von außen.</p>
+<h2 id="gemeinsames-kapital-fur-mehrere-produkte">Gemeinsames Kapital für mehrere Produkte</h2>
+<p>Wählen Sie unter <strong>Futures</strong> eine Anlage und <strong>Anlagen zusammenfassen</strong>. Sie können weitere Anlagen desselben Kontos mit derselben Abrechnungswährung auswählen. Legen Sie den Strategienamen, den Starttag und gegebenenfalls die Kapitalkategorie fest. Prüfen Sie die Beträge und speichern Sie die Strategie. Wenn das Geld für ein neues Produkt bereits einer anderen Anlage zugeordnet ist, erfassen Sie das neue Produkt vor der Zusammenfassung mit einem Anfangskapital von null.</p>
+<p>In der Positionsliste steht das Kapital einmal bei der Strategie. Der Pfeil zeigt einzelne Produkte und deren Ergebnisse. Im Marktexposure behalten die Produkte ihre Kategorien. Über <strong>Strategie bearbeiten</strong> können Sie vorhandenes Guthaben zuordnen oder freigeben. Tatsächliche Ein- und Auszahlungen erfassen Sie getrennt. Über <strong>Positionen trennen</strong> verteilen Sie das verbleibende Kapital auf die Produkte. Dafür muss das zugeordnete Kapital mindestens null betragen. Frühere Vergleiche bleiben unter <strong>Frühere Strategien</strong> verfügbar.</p>
+<p>Öffnen Sie eine Produktzeile für die Einzelansicht. Über die Zurück-Schaltfläche gelangen Sie wieder zur Strategie. <strong>Wertentwicklung</strong> verwendet die gewählten Schlusswerte und historische Wechselkurse in Berichtswährung. Der Währungseffekt auf gemeinsames Kapital steht separat. Sie können zur Abrechnungswährung wechseln und einzelne Fälligkeiten vergleichen. Der Gesamtgewinn der Produkte kann auch Zeiträume vor dem Strategiestart umfassen. Die zeitgewichtete Rendite berücksichtigt spätere Zuflüsse am Tagesanfang und Abflüsse am Tagesende. Der annualisierte XIRR berücksichtigt deren Zeitpunkt und Höhe. Die Beiträge in Prozentpunkten ergeben zusammen die kumulierte Strategierendite.</p>
+<p><strong>GuV / Zielbetrag</strong> vergleicht den Gewinn im Zeitraum mit dem mittleren täglichen Höchstbetrag der rechnerischen Sicherheit an aktiven Tagen. Maßgeblich sind der Bruttonominalwert zum Eröffnungswert und die Ausführungskurse neuer Einheiten. Ein Wechsel der Laufzeit ersetzt die alte Position. Der Vergleichssatz ändert keine Buchungen. Fehlende Kurse können einzelne Kennzahlen einschränken.</p>
+<p>Mit <strong>Finanzierung korrigieren</strong> ersetzen Sie einen datierten Betrag. Null hebt den Eintrag auf. Der ursprüngliche Betrag bleibt im Journal. <strong>Kapital zwischen Strategien verschieben</strong> erfasst beide Seiten der Umbuchung innerhalb desselben Kontos und derselben Währung. Eine Gegenbuchung macht die Umbuchung rückgängig.</p>
+<h2 id="strategy-collateral">Sicherheiten der Strategie</h2>
+<p>Unter <strong>Futures → Sicherheiten → Strategiedeckung</strong> gelten Minimum, Ziel und Obergrenze für die Summe der absoluten Nominalwerte. Offene Verluste und ausstehende Belastungen reduzieren die <strong>Barsicherheiten</strong>. Der <strong>Puffer zur Maintenance Margin</strong> zieht davon die geschätzte Maintenance Margin über Nacht für die aktuell gehaltenen Kontrakte ab. Negative Werte zeigen eine Unterdeckung. Fehlt für einen offenen Kontrakt ein Wert, ist der Puffer nicht verfügbar. Ungebuchte Gewinne und erwartete Eingänge stehen noch nicht zur Verfügung. Reservierungen und Kontogrenzen beschränken die Freigabe. Bei unbekannter Margin kann die Lücke sichtbar bleiben, obwohl keine Empfehlung möglich ist.</p>
+<p><strong>Verfügbar zur Freigabe</strong> zeigt den möglichen Betrag vor Anwendung der Freigaberegeln. Die <strong>Geplante Freigabe</strong> berücksichtigt die gespeicherten Kontraktziele und die Finanzierungseinstellungen. Bei <strong>Behalten</strong> oder ausgeschalteter Finanzierung bleibt sie null. Über <strong>Finanzierungseinstellungen</strong> können Sie die Regel ändern. Eine andere Kontraktaufteilung im Plan kann den Betrag ändern.</p>
+<p>Bei 20 %, 25 % und 30 % von 80.000 € fehlen mit 14.000 € noch 2.000 € zum Minimum und 6.000 € zum Ziel. Mit 26.000 € liegt das Guthaben 2.000 € über der Obergrenze. Vor weiteren Einschränkungen wären bis zum Ziel 6.000 € freigebbar. Automatische Freigaben erfordern übereinstimmende Kontraktzahlen und abgeschlossene Zahlungen. Bei der Obergrenze zählt nur eine Überschreitung. Nach Trades ausgewiesene Freigaben bleiben bedingt. Prüfen Sie vollständig geschlossene Strategien manuell.</p>
+<p>Die Einstellungen unter <a href="../rebalance/#plan-a-contribution-with-futures">Rebalancing → Ziele → Finanzierung</a> regeln die Verteilung. Für die gemeinsame Planung müssen Berichts- und Abrechnungswährung übereinstimmen. Der historische Vergleich verwendet die am jeweiligen Tag gültigen Zielsätze oder ein ausdrücklich gewähltes Szenario.</p>
 <h2 id="kurse-abrechnungen-und-sicherheiten">Kurse, Abrechnungen und Sicherheiten</h2>
+<p>Die Suche unterstützt ausgewählte Eurex-Indexfutures, darunter MSCI World und STOXX Europe 600 (FXXP). Chartreferenzen und Handelszeiten sind nur für einen Teil der Produkte verfügbar.</p>
 <p>Die gespeicherten täglichen Abrechnungskurse gehören zur konkreten Kontraktfälligkeit. In den Verlaufsdetails können Sie Beobachtungen vergleichen und fehlende Abrechnungstage abrufen. Eine spätere Fälligkeit oder der Kurs eines fortlaufenden Referenzkontrakts ersetzt keinen fehlenden Abrechnungskurs. Ein Geldsaldo darf nicht aus einer bloßen Kursschätzung rekonstruiert werden. Bei einer Korrektur bleiben frühere Beobachtungen nachvollziehbar.</p>
-<p>Für eine Marginprüfung benötigt die App die einschlägigen Anforderungen des Kontos, eigene Mittel, berücksichtigte Verbindlichkeiten und anrechenbare Sicherheiten. Reservierte Wertpapiere bleiben dieselben gehaltenen Einheiten. Prüfen Sie den Bewertungsabschlag und die Währung. Die App platziert keine Orders. Eine modellierte Deckung ersetzt die Auskunft des Brokers über die tatsächlich verfügbare Margin.</p>
+<p>Unter <strong>Futures → Sicherheiten → Kontraktmargin</strong> sehen Sie für offene Positionen die geschätzte Initial und Maintenance Margin je Kontrakt und für die gehaltene Stückzahl. Die Schätzung verwendet die Overnight-Margin von IBKR für die jeweilige Richtung. Der Abruf der öffentlichen Tabelle übermittelt keine Bestände. Der Zeitstempel gibt den Abrufzeitpunkt an. Ein Strich kennzeichnet fehlende Werte. Der Planer übernimmt die Initial Margin auf Wunsch in den Entwurf. Veraltete Werte lassen sich nicht übernehmen.</p>
+<p>Für <strong>IBKR-Margin importieren</strong> melden Sie sich am lokalen Client Portal Gateway über HTTPS auf Port 5000 an. Verwenden Sie ein vertrauenswürdiges Zertifikat für localhost. Bei Bedarf verweist <code>IBKR_GATEWAY_CA</code> auf die PEM-Datei Ihrer Zertifizierungsstelle. Wählen Sie unter <strong>Kontomargin</strong> das Zielkonto und anschließend das IBKR-Konto aus. Prüfen Sie Datum und Währung vor dem Speichern der Gesamtbeträge. Eine manuelle Eingabe bleibt möglich.</p>
+<p>Unter <strong>Sicherheiten → Kontomargin</strong> prüfen Sie das gesamte Konto. Für eine Marginprüfung benötigt die App die einschlägigen Anforderungen des Kontos, eigene Mittel, berücksichtigte Verbindlichkeiten und anrechenbare Sicherheiten. Reservierte Wertpapiere bleiben dieselben gehaltenen Einheiten. Prüfen Sie den Bewertungsabschlag und die Währung. Die App platziert keine Orders. Eine modellierte Deckung ersetzt die Auskunft des Brokers über die tatsächlich verfügbare Margin.</p>
 <h2 id="szenarien-und-vergleiche">Szenarien und Vergleiche</h2>
-<p>In den Studien können Sie hypothetische Finanzierungsstrategien und historische Zeiträume vergleichen. Prüfen Sie Startguthaben, Finanzierungssätze, angenommene Indexentwicklung, Cash-Verzinsung und Regeln für Nachschüsse. Diese Eingaben gehören zum Szenario. Änderungen am tatsächlichen Konto erfassen Sie in dessen Journal. Ältere EUR-Modellpositionen können andere Ausgangsannahmen haben als ein Konto mit nachgewiesenen Transaktionen.</p>
+<p>Bei offenen Anlagen zeigt der <strong>Stresstest für Sicherheiten</strong> die Auswirkungen einer gemeinsamen Marktbewegung auf alle offenen Fälligkeiten der gewählten Strategie. Beide Guthaben unterstellen eine einmalige Abrechnung zum jeweiligen Kurs einschließlich ausstehender Belastungen und ohne ausstehende Gutschriften. Zusätzliches Guthaben zählt nur im Szenario. Die Sicherheitsziele beziehen sich auf den neuen Bruttonominalwert. Die geschätzte Maintenance Margin bleibt konstant und berücksichtigt keine Kontoverrechnung oder Zwangsschließung.</p>
+<p>Unter <strong>Erweiterte Studien</strong> können Sie mit <strong>Beispiel ausprobieren</strong> und <strong>Studie starten</strong> zwei Finanzierungsregeln auf denselben fiktiven Kurspfaden vergleichen. Ändern Sie die Bankreserve oder öffnen Sie <strong>Finanzierungsregeln</strong>, um Auslöser, Zielbetrag und Überweisungsdauer anzupassen.</p>
+<p>Wählen Sie für ein eigenes Szenario die Strategie oder Anlage und eine Fälligkeit. Die Studie simuliert nur diese Position. Bei einer offenen Fälligkeit übernimmt sie das zugeordnete Guthaben nach Abrechnung zum angezeigten Kurs und Abzug ausstehender Belastungen. Bei mehreren offenen Fälligkeiten dient das gemeinsame Guthaben nur zum Vergleich. Geben Sie das Brokerguthaben für die gewählte Position separat ein. Kontoweite Sicherheiten und Marginausgleich bleiben außen vor.</p>
+<p>Prüfen Sie Menge, Kurs und Margin je Kontrakt. Positionsbezogene Marginbeträge werden durch die absolute Kontraktzahl geteilt. Alternativ kann die Studie passende Übernachtschätzungen oder die geplante Initial Margin übernehmen. Ergänzen Sie fehlende Annahmen. Die Bankreserve beginnt bei null. Der vorgeschlagene Nachschuss verwendet die Mindest- und Zielquoten für das Nominalvolumen der gewählten Position. Ohne diese Vorgaben füllt er das Brokerguthaben bei Unterschreiten von 90 % auf den Anfangsbetrag auf.</p>
+<p><strong>Liquidation</strong> zeigt den Anteil der Pfade mit Zwangsschließung. Fehlgeschlagene Eröffnungen erscheinen separat. Der größte Fehlbetrag ist der höchste einzelne Zuschuss, der bei einer Prüfung für Margin und Abrechnungsguthaben zusammen nötig wäre. Das Endvermögen umfasst auch Zahlungen unterwegs und separate Sachsicherheiten. Vergleichen Sie im <strong>Beispielpfad</strong> den ersten Pfad für jede Regel. Historische Verfahren finden Sie im <strong>Untersuchungsmodus</strong>. Die Studie ändert keine Kontobuchungen.</p>
+<p>Ältere EUR-Modellpositionen können andere Ausgangsannahmen haben als ein Konto mit nachgewiesenen Transaktionen.</p>
 
 
 

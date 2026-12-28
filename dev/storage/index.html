@@ -979,6 +979,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#portfolios" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Manage portfolios
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#location" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1317,6 +1328,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#portfolios" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Manage portfolios
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#location" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1429,9 +1451,41 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.4.2 · source <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
+<p><strong>Development documentation</strong> · app 0.5.0 · source <code>9a438d36afbd639793c146706ab4692684a2db9a</code></p>
 </blockquote>
 <h1 id="storage">Storage, privacy and recovery</h1>
+<h2 id="portfolios">Manage portfolios</h2>
+<p>Use the portfolio selector in the header to switch portfolios or choose
+<strong>New portfolio</strong>. Enter a unique name. The new portfolio opens empty in
+<strong>Positions</strong>. Choose <strong>Set up your portfolio</strong> to start with currency and
+categories, or enter or import holdings directly. The app keeps the original
+folder in place and gives each new portfolio its own folder alongside the
+launch folder.</p>
+<p>Save edits before switching or changing the portfolio list. All tabs connected to the same running app share
+one active personal portfolio. A switch closes unsaved forms and invalidates
+earlier save requests. Each shortcut or custom launch path remembers its
+last personal selection across restarts.</p>
+<p>Choose <strong>Manage portfolios</strong> in the selector, then <strong>Actions</strong> beside a portfolio.</p>
+<ul>
+<li><strong>Rename</strong> changes the display name without moving files.</li>
+<li><strong>Duplicate</strong> opens an independent copy of the saved holdings, transaction
+  history, categories, targets, fund data and settings. Edits to either
+  portfolio stay separate.</li>
+<li><strong>Archive</strong> hides a portfolio without removing its data. Expand <strong>Archived
+  portfolios</strong> and choose <strong>Unarchive</strong> to bring it back.</li>
+<li><strong>Delete</strong> asks for confirmation with the name and folder. <strong>Archive instead</strong>
+  keeps the data. <strong>Delete permanently</strong> removes recognized portfolio files,
+  including local document backups. Exported backups and unrelated files
+  remain. The folder itself may remain on disk. If cleanup is interrupted,
+  restart the app to finish it. If the folder is missing, <strong>Remove from list</strong>
+  forgets the entry without deleting files.</li>
+<li>Clear <strong>Show demo portfolio in selector</strong> to hide the temporary demo across
+  launches. <strong>App menu → Take the tour</strong> remains available.</li>
+</ul>
+<p>Archiving or deleting the current portfolio opens another available portfolio.
+If none remain, create one or use <strong>Manage portfolios</strong> to unarchive one.
+Back up each portfolio separately. Names and archive status are local app
+settings. Restoring a backup adds a separate entry you can rename.</p>
 <h2 id="location">Locate the workspace</h2>
 <p>The persistent default is independent of the launch directory:</p>
 <table>
@@ -1541,7 +1595,7 @@ duplicate debt. Use the app's reviewed saves to preserve these relationships;
 copying individual account files between unrelated holdings workspaces can leave
 invalid references. See <a href="../futures/">Futures and leverage</a> for the workflows.</p>
 <h2 id="backup">Back up and restore</h2>
-<p>Open <strong>App menu → Create backup</strong> while <strong>My portfolio</strong> is selected.
+<p>Select the personal portfolio to save and open <strong>App menu → Create backup</strong>.
 Wait for verification, then choose <strong>Download backup</strong> and save the
 <code>.portfolio-backup.zip</code> file. Browser mode uses the browser download flow; the
 Windows window uses its native Save dialog. Canceling the download leaves your
@@ -1576,7 +1630,7 @@ restore successfully but switching fails, the new folder is preserved and
 <strong>Retry switch</strong> retries activation. Cancel at that point leaves that verified
 folder available for later use.</p>
 <p>The same shortcut or launch path, including the same <code>--data-dir</code>, remembers the
-confirmed selection after restart. <strong>App &amp; workspace</strong> shows the actual active
+confirmed selection after restart. <strong>App menu → Settings</strong> shows the actual active
 folder. Selection is local application state; it is not embedded in the portable
 archive. Different original launch paths retain independent selections. Previous
 workspace leases remain reserved until this app stops, preventing another app
@@ -1653,8 +1707,9 @@ journal. Securities history uses version 5 of the account journal. Saving <stron
 current</strong> for a changed CSV transaction upgrades the journal to version 6 to
 retain those source facts and the comparison receipt. Dated allocations require
 at least version 2. Creating a named checking, savings or term-deposit account
-saves journal version 7. It stores the account currency, type, category and
-optional maturity alongside its dated cash entries. Saves retain a private backup. Versions 1–7 remain readable,
+requires at least journal version 7. It stores the account currency, type, category and
+optional maturity alongside its dated cash entries. Combining futures investments into a strategy saves journal version 8. Splitting the strategy preserves its history and version. Collateral targets and funding rules live separately in <code>futures-policy.json</code>.
+Saves retain a private backup. Versions 1–8 remain readable,
 and existing native futures events preserve their meaning. Older
 application versions may not read the current journal;
 use a compatible application or restore the complete pre-upgrade backup into a
@@ -1663,7 +1718,7 @@ separate workspace. Do not replace only the journal while retaining newer histor
 costs. Once applied, the journal supplies both. The CSV still identifies the
 position and supplies its metadata. Editing a valid quantity or buy-in in that
 CSV row leaves the journal balance unchanged. To correct the balance, use
-<strong>Replace balance</strong> in History. Back up the entire workspace. Draft evidence, original
+<strong>Edit position → Correct balance</strong>. Back up the entire workspace. Draft evidence, original
 records, observations, coverage reviews and closed positions are included. A
 failed first activation may leave stable position keys, but never a partially
 applied trade or duplicate cash posting.</p>

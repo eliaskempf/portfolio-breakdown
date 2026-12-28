@@ -1339,7 +1339,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.4.2 · source <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
+<p><strong>Development documentation</strong> · app 0.5.0 · source <code>9a438d36afbd639793c146706ab4692684a2db9a</code></p>
 </blockquote>
 <h1 id="import">Import holdings and transactions</h1>
 <p>Open <strong>Positions → Import</strong> and choose the file you have. <strong>Transaction CSV</strong> reviews dated transactions. <strong>Statement PDFs</strong> asks for the existing holding and opens its Consorsbank buy/sale statement review. <strong>Holdings snapshot</strong> initializes an empty portfolio from a current holdings report. The same PDF review is available in the holding's <strong>Transactions</strong> view.</p>
@@ -1391,7 +1391,10 @@ ticker is not a guarantee that quotes will be available.</p>
 <a href="../exposure/#sources">breakdown</a>; import review itself stays offline.</p>
 <h2 id="transactions">Import transactions</h2>
 <h3 id="transaction-csv">Transaction CSV</h3>
-<p>Choose <strong>Positions → Import</strong>; <strong>Transactions</strong> is selected by default. Upload a CSV, map its
+<p>Choose <strong>Positions → Import → Transaction CSV</strong>. To prepare trades in a
+spreadsheet, choose <strong>Download CSV template</strong>, fill in the rows and export a
+UTF-8 CSV with commas between columns. Excel workbooks are supported only
+for holdings snapshots. Upload the transaction CSV, map its
 assets to existing holdings or new positions, then review the transactions and
 forward-reconstructed balances. New positions are created only when you apply.
 An optional price listing connects normal current and historical market data.
@@ -1505,13 +1508,18 @@ confirms that starting point. If the export begins after you already held assets
 choose <strong>Earlier holdings</strong> under the named starting balance and supply an opening balance in
 the CSV or the holding's History before applying.
 The ending reference is only a comparison; it never supplies a balancing opening.</p>
-<p>The CSV review shows every affected holding in one table. <strong>Quantity</strong>, <strong>Total cost</strong>
-and <strong>Avg. buy-in</strong> compare the whole holding before and after the import.
-Total cost covers the remaining purchased units, including units bought with
-another asset. Avg. buy-in divides that cost by those units. Rewards increase
-quantity only. Disposals and fees paid in units remove units in FIFO order.
-A partial value covers documented purchases when the origin of other units is
-unknown. Unknown purchase amounts remain unknown.</p>
+<p><strong>Review against portfolio</strong> shows the same figures whether you review the CSV
+now or save it for later and open <strong>Transactions</strong>. <strong>Quantity</strong> includes all
+remaining units. <strong>Remaining cost basis</strong> includes their acquisition costs and
+purchase fees. <strong>Average cost per unit</strong> divides that basis by the full quantity.
+For example, 10 units bought for €100 and 2 reward units with a recorded basis
+of €30 give a total basis of €130 and an average of €10.83.</p>
+<p>When the purchased units differ from the full holding, expand <strong>Purchased units
+only</strong> to see their quantity, total cost and average buy-in (€10 in this example).
+This includes units bought with another asset. Disposals and fees paid in units
+remove the oldest units first. A partial value covers documented purchases when
+the origin of other units is unknown. A summary cost alone cannot establish
+which units were purchased. Unknown purchase amounts remain unknown.</p>
 <p>For versioned CSVs that record only the incoming side of an exchange, use
 <code>exchange_receipt</code> with the incoming lot's acquisition cost. If the exchange
 already appears as a two-sided swap, it already supplies the purchased lot.
@@ -1526,15 +1534,15 @@ When either entry has only a date, matching economic details still appear in the
 similar-transactions group.</p>
 <p><strong>Apply import</strong> makes the reviewed ledger authoritative for the resulting
 holdings in a single save. The <strong>Transactions to import</strong> checklist controls the After columns. Clear a transaction to defer it. Linked source rows share one checkbox. <strong>Include by holding</strong> changes those same checkboxes in bulk, including any exchange or fee involving the holding. A mixed checkbox means some selectable rows are included. Bulk selection skips remembered duplicates. Use <strong>Undo duplicate decision</strong> to make those rows selectable again. Selecting <strong>CSV row</strong> opens the exact source fields. Estimates appear beside the affected amount. Missing values and their effects are visible during review. You can return to mapping and resume the same selection. Upload the original file again to import deferred rows.
-A note below the comparison names each holding whose purchase cost includes an estimated price and lists the relevant date or date range when available.
+A note below the comparison names each holding whose cost basis includes an estimate and lists the relevant date or date range when available.
 Missing prices or amounts still limit their dependent metrics. Application replaces the managed balance; it does not add the same
 trades to the existing snapshot again.</p>
 <p>The <strong>CSV reference</strong> on the selection screen and saved imports comes from your file.
 For versioned CSVs it shows the transaction’s supplied <code>event_id</code>.
 In <strong>Saved imports</strong>, the Import picker shows the date range and can identify
 a versioned source by its supplied name. Other sources use numbered labels.
-After import, <strong>Transactions → Transaction details</strong> shows the same reference,
-including after an edit to the transaction.</p>
+After import, choose <strong>Edit</strong> on the row in <strong>Transactions</strong> to see its CSV
+reference. The reference stays with the transaction after edits.</p>
 <p>After import, use the normal <strong>Transactions</strong> list to edit or remove entries,
 regardless of whether they came from CSV, PDF or manual entry. Exchanges, transfers
 and fees paid from another asset are reviewed with all affected holdings. Original

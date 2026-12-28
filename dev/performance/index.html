@@ -715,6 +715,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#futures-strategies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Futures strategies
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1331,6 +1342,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#futures-strategies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Futures strategies
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1349,7 +1371,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.4.2 · source <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
+<p><strong>Development documentation</strong> · app 0.5.0 · source <code>9a438d36afbd639793c146706ab4692684a2db9a</code></p>
 </blockquote>
 <h1 id="prices">Prices and performance</h1>
 <h2 id="valuation">Valuation and freshness</h2>
@@ -1525,8 +1547,9 @@ Removed closed positions with no current assignment remain in <strong>Unassigned
 the portfolio total, including the category comparison.
 Accounts include cash, debt, pending claims and actual futures. An account whose
 components span categories needs dated allocations before category history can
-be shown; it is never silently counted in full or omitted. Allocated futures
-strategy capital is also unavailable at category level without that support.
+be shown; it is never silently counted in full or omitted. A category that includes every cash, debt and futures component of a broker,
+including prior strategy assignments, can count that account once. Partial
+account histories remain unavailable without dated category allocations.
 Unadopted legacy liabilities and simulations cannot silently disappear from a
 whole-portfolio result.</p>
 <p><strong>All</strong> means total known gain, not necessarily the full ownership period. Missing
@@ -1747,6 +1770,8 @@ transfers and swaps cancel before valuing whole-portfolio flows. A selected subs
 may still need a transfer-date price or swap valuation. Thus portfolio gain can
 be supported while a particular lot cost, gain component or subset return remains
 unknown. See <a href="../import/#transactions">transaction import</a> for evidence and review.</p>
+<h2 id="futures-strategies">Futures strategies</h2>
+<p>A strategy withdrawal changes the base for subsequent returns. For example, €10,000 grows to €11,000, then a €9,000 contribution brings the balance to €20,000. A further 10% gain produces €22,000. A €2,000 withdrawal at the close leaves €20,000, €3,000 of gain and a cumulative TWR of 21%. Product P&amp;L divided by average target collateral is a separate comparison.</p>
 
 
 

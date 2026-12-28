@@ -641,6 +641,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#portfolios" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Portfolios verwalten
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#location" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -828,6 +839,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#portfolios" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Portfolios verwalten
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#location" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -917,14 +939,42 @@
 
 
 <blockquote>
-<p><strong>Entwicklungsversion</strong> · App 0.4.2 · Quellstand <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
+<p><strong>Entwicklungsversion</strong> · App 0.5.0 · Quellstand <code>9a438d36afbd639793c146706ab4692684a2db9a</code></p>
 </blockquote>
 <h1 id="storage">Speicherung und Wiederherstellung</h1>
+<h2 id="portfolios">Portfolios verwalten</h2>
+<p>Über die Portfolioauswahl in der Kopfzeile können Sie das Portfolio wechseln
+oder mit <strong>Neues Portfolio</strong> ein leeres Portfolio anlegen. Wählen Sie einen
+eindeutigen Namen. Jedes Portfolio hat einen eigenen Ordner. Der bisherige
+Ordner bleibt an seinem Platz.</p>
+<p>Speichern Sie Ihre Eingaben vor dem Wechsel oder einer Änderung der Portfolioliste. Alle Tabs derselben laufenden
+App verwenden ein gemeinsames aktives Portfolio. Beim Wechsel gehen
+ungespeicherte Eingaben verloren. Die App merkt sich die letzte Auswahl.</p>
+<p>Wählen Sie unter <strong>Portfolios verwalten</strong> neben einem Portfolio <strong>Aktionen</strong> aus.</p>
+<ul>
+<li><strong>Umbenennen</strong> ändert nur den angezeigten Namen.</li>
+<li><strong>Duplizieren</strong> erstellt eine unabhängige Kopie mit den gespeicherten
+  Beständen, Buchungen, Kategorien, Zielen, Fondsdaten und Einstellungen.</li>
+<li><strong>Archivieren</strong> blendet das Portfolio aus und erhält alle Daten. Unter
+  <strong>Archivierte Portfolios</strong> können Sie es mit <strong>Aus Archiv holen</strong> wieder einblenden.</li>
+<li><strong>Löschen</strong> zeigt vor der Bestätigung den Namen und den Ordner an.
+  <strong>Stattdessen archivieren</strong> erhält die Daten. <strong>Endgültig löschen</strong> entfernt
+  die erkannten Portfoliodateien samt lokalen Dateisicherungen. Exportierte
+  Sicherungen und andere Dateien bleiben erhalten. Der Ordner kann bestehen
+  bleiben. Starten Sie die App nach einer Unterbrechung neu, um den Vorgang
+  abzuschließen. Bei fehlendem Ordner entfernt <strong>Aus Liste entfernen</strong> nur
+  den Eintrag, ohne Dateien zu löschen.</li>
+<li>Deaktivieren Sie <strong>Beispielportfolio in der Auswahl anzeigen</strong>, um die Demo
+  auszublenden. Die Tour bleibt über das App-Menü verfügbar.</li>
+</ul>
+<p>Wenn kein aktives Portfolio mehr vorhanden ist, können Sie ein neues anlegen
+oder eines aus dem Archiv holen. Sichern Sie jedes Portfolio einzeln.
+Beim Wiederherstellen entsteht ein eigenes Portfolio, das Sie umbenennen können.</p>
 <h2 id="location">Arbeitsbereich finden</h2>
 <p>Unter <strong>App-Menü → Einstellungen</strong> sehen Sie den aktiven Portfolio-Ordner. Die App speichert das Portfolio getrennt von den Programmdateien. Die Demo nutzt einen eigenen Ordner.</p>
 <h2 id="backup">Sicherung erstellen und wiederherstellen</h2>
 <ol>
-<li>Wählen Sie <strong>Mein Portfolio</strong> und öffnen Sie unter <strong>Arbeitsbereich</strong> die Funktion <strong>Sicherung erstellen</strong>.</li>
+<li>Wählen Sie das gewünschte Portfolio und öffnen Sie im <strong>App-Menü</strong> die Funktion <strong>Sicherung erstellen</strong>.</li>
 <li>Nach der Prüfung laden Sie das Archiv mit der Endung <code>.portfolio-backup.zip</code> herunter. Es enthält die gespeicherten Portfolioangaben einschließlich Anschaffungskosten, Einordnungen und Kontoverlauf. Ungespeicherte Formulare werden nicht aufgenommen.</li>
 <li>Zur Wiederherstellung wählen Sie <strong>Sicherung wiederherstellen</strong> und prüfen die Angaben zum Archiv. Geben Sie einen neuen Zielordner an, dessen übergeordneter Ordner bereits existiert.</li>
 <li>Bestätigen Sie den Wechsel erst nach Prüfung des Ziels. Die App erstellt und prüft den neuen Arbeitsbereich. Der bisherige Ordner bleibt verfügbar.</li>
@@ -937,6 +987,7 @@
 <h3 id="futures-and-account-records-development">Verlauf, Futures und Konten</h3>
 <p>Die Positionsübersicht in <code>holdings.csv</code> enthält den aktuellen Bestand. Je nach genutzter Funktion gehören weitere Dateien zum selben Arbeitsbereich. Das Kontojournal enthält unter anderem Kontrakte, Buchungen, Korrekturen und die Zuordnung von Guthaben. Historische Marktbeobachtungen und die gesondert archivierten Abrechnungskurse gehören ebenfalls zur Sicherung. Ein gerollter oder geschlossener Kontrakt kann weiterhin für die vergangene Wertentwicklung erforderlich sein.</p>
 <h3 id="transaction-history-compatibility">Kompatibilität historischer Buchungen</h3>
+<p>Wenn Sie Futures-Anlagen zu einer Strategie zusammenfassen, wird das Journal in Version 8 gespeichert. Die Trennung einer Strategie erhält den Verlauf und die Journalversion. Ziele für Sicherheiten und Finanzierungsregeln stehen separat in <code>futures-policy.json</code>.</p>
 <p>Bei einem überführten Guthaben verweist das Konto auf den ursprünglichen Bestand. Spätere Änderungen erfassen Sie beim zuständigen Konto. Ursprüngliche Währungen und Beträge bleiben erhalten. Eine Korrektur oder Stornierung kann die Auswertung verändern und zugleich den ursprünglichen Vorgang als Nachweis bewahren. Kopieren Sie für eine Wiederherstellung daher den vollständigen Arbeitsbereich zusammen mit den Verlaufsdateien.</p>
 <p>Bei einer Sicherung über die Kommandozeile verwendet der Starter <code>--backup-to</code> für das Sicherungsziel und <code>--restore-from</code> für die Quelle einer Wiederherstellung. Prüfen Sie vor der Wiederherstellung den mit <code>--data-dir</code> gewählten Zielpfad.</p>
 

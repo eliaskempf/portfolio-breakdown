@@ -795,6 +795,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#share-capital-across-products" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Share capital across products
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Share capital across products">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#compare-products" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare products
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#strategy-collateral" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Strategy collateral
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#account-history" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -896,6 +935,34 @@
       
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Margin accounts and collateral">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#contract-estimates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Contract estimates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#recorded-account-requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recorded account requirements
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1404,6 +1471,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#share-capital-across-products" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Share capital across products
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Share capital across products">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#compare-products" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare products
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#strategy-collateral" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Strategy collateral
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#account-history" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1506,6 +1612,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Margin accounts and collateral">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#contract-estimates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Contract estimates
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#recorded-account-requirements" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Recorded account requirements
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1559,7 +1693,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.4.2 · source <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
+<p><strong>Development documentation</strong> · app 0.5.0 · source <code>9a438d36afbd639793c146706ab4692684a2db9a</code></p>
 </blockquote>
 <h1 id="futures-and-leverage-development">Futures and leverage</h1>
 <p>Record futures trades and account balances in your portfolio workspace. You can
@@ -1631,8 +1765,7 @@ Overview <strong>Market exposure</strong> view. Switching between market exposur
 allocation changes the chart and category summary; the positions list always
 keeps actual investment values and capital percentages. A roll retains the investment's name,
 initial capital and cumulative performance. Separate investments can use the same
-account; each has its own capital attribution. Shared capital pools across
-investments are not currently modeled.</p>
+account. Each keeps its own capital allocation until you combine investments.</p>
 <p>Under <strong>Futures → Positions &amp; transactions</strong>, <strong>Edit investment allocation</strong>
 changes total allocated principal, excluding gains and losses. Its difference
 from initial capital is net funding, not profit. The initial reference stays fixed;
@@ -1647,6 +1780,84 @@ rolls join the same investment. For an already-open snapshot, its opening cash
 already includes earlier settlements; performance before the snapshot stays
 unknown. EUR, USD and GBP amounts are converted at current reporting FX. These
 investment gains do not reconstruct historical FX gains on allocated capital.</p>
+<h2 id="share-capital-across-products">Share capital across products</h2>
+<p>Under <strong>Futures → Positions &amp; transactions</strong>, select a futures investment and
+choose <strong>Combine investments</strong>. Choose other investments in the same broker
+account and settlement currency, a strategy name, its start and a capital
+category if available. Use a start at or after the last member allocation.
+Review the combined principal and save. This groups existing allocations without
+posting cash. If a new product uses cash already assigned to another investment,
+choose <strong>Share capital with</strong> on the opening form or enter zero additional
+initial capital before grouping.</p>
+<p>In <strong>Overview → Positions</strong> and the <strong>Positions</strong> list, the strategy holds the
+combined capital value. Use the arrow to see product quantities and gains.
+The <strong>Positions</strong> tab also shows exposure. Open the strategy name for its comparison or open a product for its
+contracts, transactions and rolls. <strong>Market exposure</strong> retains the products'
+own categories. Independent investments at the same broker can stay separate.</p>
+<p><strong>Edit strategy</strong> changes the shared allocation. A positive funding change uses
+unallocated account cash. A negative change returns attributed cash to the
+account. Record a real deposit or withdrawal separately. This does not change
+the broker's margin requirements or release any reserved collateral.</p>
+<p>Use <strong>Correct funding</strong> to replace a dated amount, including zero to cancel
+an entry. The original amount remains in the journal. <strong>Move capital between
+strategies</strong> records paired funding changes within the same account and currency.
+Reverse a transfer with a transfer in the opposite direction.</p>
+<p><strong>Separate positions</strong> lets you distribute remaining principal back to the
+members. Their individual recorded gains stay with them. Allocations must be
+nonnegative and total the strategy principal. If you have withdrawn more than
+the original principal from settled profits, restore nonnegative principal
+before separating. Find earlier comparisons under <strong>Previous strategies</strong>.</p>
+<h3 id="compare-products">Compare products</h3>
+<p>The strategy's headline gain combines the recorded product histories, including
+earlier trading before grouping. Open a product row to inspect its investment and use the back button to return.
+For returns since grouping, choose <strong>Performance</strong>, an opening close, a closing date and <strong>Calculate performance</strong>.
+The comparison uses dated closing FX in the reporting currency. Switch to
+settlement currency to see native figures. FX on shared principal is separate.
+<strong>Compare by → Expiry</strong> includes closed contracts active in the period. Funding on the start date is included in opening capital.
+Later inflows enter at the start of the day and withdrawals leave at the end.
+Cumulative TWR links periods between funding changes. Annualized XIRR reflects
+the timing of all amounts invested since grouping through the selected close. Each product's contribution in percentage
+points includes the growth accumulated before each period.</p>
+<p><strong>P&amp;L / target</strong> divides each product's period gain by its average hypothetical
+target collateral on active calendar days. Use the target rate effective on each day or an explicit constant
+scenario rate. Both use gross held notional. Gaps before the first dated rate
+remain unknown in the historical comparison. The calculation uses each day's peak concurrent amount at opening
+marks plus execution prices for added units. A linked roll replaces its earlier
+leg. Changing the comparison rate leaves balances and actual returns unchanged.
+Missing marks can prevent a daily average or TWR even when the period gain is
+known. Cross-currency costs or a snapshot introduced after the opening can
+limit the comparison. Use recorded closing prices or settlements for the
+affected expiries. Today's indicative quote cannot establish a past close.</p>
+<h2 id="strategy-collateral">Strategy collateral</h2>
+<p><strong>Futures → Collateral → Strategy coverage</strong> groups contracts by managed strategy and account.
+<strong>Current holdings</strong> uses open quantities. <strong>After trades</strong> appears when the target differs
+and includes estimated trading fees. Each contract row shows its expiry, signed quantities,
+change and gross notional in settlement currency. Open a row for the investment and
+its contract history. A <strong>Planning only</strong> row opens its sizing assumptions.
+Strategies sharing an account draw on the same release capacity in funding order.</p>
+<p><strong>Cash collateral</strong> is the allocated cash after pending debits and open losses.
+<strong>Maintenance buffer</strong> subtracts estimated overnight maintenance for the contracts
+currently held. Negative values show a shortfall. A missing rate for any open
+contract makes the estimate unavailable. The buffer excludes account offsets.
+<strong>Releasable</strong> shows how much could be moved out before applying release rules.
+<strong>Planned release</strong> uses the saved contract quantities and funding settings.
+With <strong>Excess cash → Keep</strong> or funding turned off, it stays at zero even when cash is available.
+Open <strong>Funding settings</strong> to change the rule. A different contract allocation in the plan can change the release.</p>
+<p><strong>Account margin</strong> shows pledges and requirements across the account. It opens first when no strategy targets are active.
+The minimum, target and upper threshold use absolute contract quantities times
+price and multiplier, summed across expiries. Opposite directions add. Pending receipts
+and unposted gains remain unavailable. A pledge can count toward coverage
+while restricting release. Missing margins can block a recommendation even
+when the policy gaps are known.</p>
+<p>For example, at 20%, 25% and 30% of €80,000, €14,000 needs €2,000 to reach
+minimum and €6,000 to reach target. With €26,000 the excess over the upper
+limit is €2,000 and restoring target would release €6,000 before restrictions.
+Automatic release requires matching quantities, settled payments and room above
+the account floors. The upper trigger is strict. A release shown <strong>After trades</strong>
+is conditional. A fully closed strategy requires manual review. Keep cash by
+default or enable a release rule under <a href="../rebalance/#plan-a-contribution-with-futures">Rebalance → Targets → Funding</a>.
+Combined contributions require matching reporting and settlement currency.
+Changing a funding allocation leaves bank cash and pledges unchanged.</p>
 <h2 id="account-history">Account history</h2>
 <p>Recorded opening balances, contracts, trades, rolls, cash movements, income, fees
 and taxes determine account history, including closed contracts. There is no
@@ -1657,7 +1868,13 @@ checked separately; downloading prices does not settle cash or change transactio
 <p>Open a futures investment and click <strong>Roll contracts</strong>. Select the current
 contract, roll date and number of contracts. Under <strong>Close the current contract</strong>,
 enter its executed closing price. Under <strong>Open the new maturity</strong>, enter the exact
-later maturity and its executed opening price. Enter the total roll fees once.</p>
+later maturity and its executed opening price. Enter the total roll fees once.
+Leave <strong>Closing fees</strong> blank to share the total equally between the two expiries.
+Any odd cent goes to the closing leg. If your broker gives separate amounts,
+enter the closing charge and the remainder goes to the opening leg.
+Contract history and performance also split earlier combined fees from this
+roll form when the original group is intact. The original journal stays unchanged.
+Separate broker charges and corrected entries keep their recorded attribution.</p>
 <p><strong>Review roll</strong> shows both contract legs and resulting account cash. <strong>Save roll</strong>
 records both legs together. The same signed quantity opens in the new maturity;
 a partial roll leaves the remaining contracts in the old one. The price difference
@@ -1805,30 +2022,45 @@ any of those wealth totals.</p>
 <p>While the normal app is open, held curated contracts refresh from the free,
 15-minute-delayed quote service behind Eurex's public product pages. Refreshes
 run every five minutes during the weekday trading window and hourly outside it.
-Failures back off for 5, 15 and then 60 minutes. <strong>Refresh prices</strong> retries now.
+The same schedule applies when the feed supplies a price without trade volume.
+Connection failures and invalid responses trigger retries after 5, 15 and then
+60 minutes. Quote failure notifications cover open contracts only.
+<strong>Refresh prices</strong> retries now.
 Collection does not run while the app is closed.</p>
-<p>A timestamped exact-contract trade changes unsettled P&amp;L, investment capital
-value and signed exposure. It never posts cash or changes the clearing basis.
+<p>A timestamped exact-contract price changes unsettled P&amp;L, investment capital
+value and signed exposure. A valuation update never posts cash or changes the clearing basis.
 When the corresponding daily settlement posts, settled and unsettled amounts
 change location without creating a second gain. A newer market quote remains
 selected when an earlier settlement arrives late.</p>
-<p>The supported lookup covers FMWN (EUR), FMWO (USD), FMWB (GBP), FESX, FDAX,
-FDXM, FDXS (EUR) and FTUK (GBP). Each request verifies the product, monthly series,
+<p>The lookup covers selected Eurex equity index futures, including MSCI World,
+DAX, EURO STOXX 50, FTSE 100 and <a href="https://www.eurex.com/ex-en/markets/idx/stx/stoxx-europe-600/products/STOXX-Europe-600-Index-Futures-41978">STOXX Europe 600 (FXXP)</a>.
+The catalog uses product specifications and the <a href="https://www.eurex.com/resource/blob/140534/c11ebe28386d05c6ac9a32ed7521d3d1/data/msci-specs-vendor-codes.xlsx">Eurex MSCI workbook</a>.
+Chart references and trading schedules have separate coverage. Each request verifies the product, monthly series,
 canonical expiry, currency and multiplier. MSCI quote-feed maturity labels use a
 different date from the statistics listing; the adapter verifies their unique
 monthly series without altering the recorded contract expiry. It never substitutes
 an index, ETF, daily contract or nearby maturity.</p>
-<p>Availability depends on actual trading in that maturity. The website sometimes
-returns settlement-like last prices without trade volume; those do not qualify
-as intraday quotes. Deferred maturities and thinly traded products can therefore
-remain at a dated settlement or recorded price. This public website is not a
-guaranteed API or a promise of real-time data.</p>
+<p>The app treats a delayed price as a trade only when both the latest trade and
+the session have positive volume. Otherwise it can use a validated price as an
+estimate for that exact maturity.</p>
+<ul>
+<li><strong>Provisional settlement</strong> means both price and timestamp match the contract
+  feed’s settlement fields. A trade after the settlement reference time takes
+  precedence even if the feed published the provisional price later.</li>
+<li><strong>Indicative</strong> means the feed supplied a timestamped price without verified
+  volume or a matching settlement. A newer trade supersedes it.</li>
+</ul>
+<p>The official daily settlement replaces estimates for that business date, even
+when the confirmed price differs. A verified trade after the reference time
+still determines current value. Only confirmed settlements enter the automatic
+settlement archive and posting process. Existing transactions stay intact.
+The feed can lag or be unavailable. The app retains the original timestamps.</p>
 <p>Routine delayed quotes show no age label; their source time and delay remain in
 the value/P&amp;L help. Settlement and market-closed details use a small <strong>ⓘ</strong> beside
 the position name; click it or use the keyboard to see the date and market status.
 Technical source details remain in the position view. Other affected
 values retain <strong>Stale</strong>, <strong>Manual</strong>, <strong>Recorded</strong>, <strong>Revised</strong>, or <strong>No price</strong> labels. Conflicting prices at the
-same quote time retain the first observation with neutral styling until a newer
+same quote time retain the first observation and show <strong>Revised</strong> until a newer
 quote or manual mark resolves valuation. Quotes become stale after 30 minutes
 of scheduled trading time: closed overnight hours, weekends and published exchange
 holidays do not age a recent closing quote. While the market is closed, the latest
@@ -1837,20 +2069,21 @@ details instead of a stale warning, even if the last trade preceded the close by
 more than 30 minutes. Its timestamp remains available; it is not presented as an
 official closing price. Quotes from an earlier session, conflicting prices and
 failed refreshes retain their qualifications. The trading-age rule resumes at reopening.
-The latest session's official settlement also retains normal gain coloring while
-the market is closed; it is qualified again when trading reopens. Manual marks
-and execution-price fallbacks remain qualified.</p>
+The latest session's official settlement shows <strong>Market closed</strong> in its details
+until trading reopens. Manual marks and execution-price fallbacks keep their labels.</p>
 <p>The exemption uses the curated Eurex product schedules and published 2026–2030
 common holidays (FTSE 100-specific closures are verified for 2026 only). Currency
 payment holidays are not exchange closures. Unknown schedules and expiry days
 fall back to the strict wall-clock rule. See the
 <a href="https://www.eurex.com/ex-en/trade/trading-calendar/holiday-regulations">Eurex calendar</a>.
-Date-only marks and recorded prices always disclose their business date. Stale/fallback-dependent P&amp;L retains its value and sign with neutral styling.
-Portfolio and category summaries indicate affected futures; closed contract legs
+Date-only marks and recorded prices always disclose their business date.
+Gains stay green and losses stay red even when a futures price is dated.
+Check the valuation label for price freshness. Portfolio and category summaries
+indicate affected futures. Closed contract legs
 do not make an open investment stale. Expand a row's freshness label, or open its
 help, for source time, retrieval time, declared delay and any refresh failure.
 Downloading the same observation again never makes its price time newer.
-Freshness labels and gain coloring update in place as time passes. Background
+Freshness labels update in place as time passes. Background
 checks leave the selected view and open position dialog intact. New prices and
 settlements update portfolio amounts after the dialog closes; its displayed
 observation continues to age while it is open. Source failures and recovery
@@ -1968,7 +2201,36 @@ through this account workflow.</p>
 retrieval of earlier missing settlements. Older untyped cash adjustments retain
 their original records and are conservatively treated as reconciliations when
 checking settlement eligibility.</p>
-<p>Under <strong>Collateral</strong>, link an existing security holding to its owning account,
+<h3 id="contract-estimates">Contract estimates</h3>
+<p>Open <strong>Futures → Collateral → Contract margins</strong> for all open positions, or
+<strong>Contract history</strong> inside one product. The table shows initial and maintenance
+estimates per contract and for the absolute number held, in settlement currency.
+The app matches the <a href="https://www.interactivebrokers.ie/en/trading/margin-futures-fops.php?ex=eu&amp;hm=eu&amp;pm=0&amp;rgt=0&amp;rsk=1&amp;rst=040404040404040104">IBKR overnight table</a>
+by exchange, trading class, currency and direction after checking the product
+specification. The public rates apply to a product across its maturities.
+A dash means no verified estimate. The totals ignore offsets across positions.</p>
+<p>The first live view requests the public table in the background without sending
+holdings. Views share a snapshot for an hour. <strong>Refresh margins</strong> requests a new
+one. The timestamp shows retrieval time. A failed refresh or a snapshot older
+than 24 hours marks the display stale and disables copying into the planner.
+An offline workspace can show a supplied snapshot.</p>
+<p>In <strong>Rebalance → Targets → Futures targets</strong>, open a contract and choose
+<strong>Use initial margin</strong>. Where both directions are relevant, <strong>Use higher initial margin</strong>
+takes the larger estimate. You can edit the amount before saving. Later refreshes
+leave the saved planning assumption alone. Maintenance is a separate comparison.</p>
+<h3 id="recorded-account-requirements">Recorded account requirements</h3>
+<p>To read whole-account figures from IBKR, sign in to the local
+<a href="https://www.interactivebrokers.com/docs/web-api/v1/endpoints/introduction">Client Portal Gateway</a>
+on HTTPS port 5000. Use a certificate trusted for localhost. If needed, set
+<code>IBKR_GATEWAY_CA</code> to a PEM file for your issuing authority before launching the app.
+Under <strong>Collateral → Account margin</strong>, choose the destination account, then
+<strong>Collateral action → Import IBKR margin → Load IBKR accounts</strong>. Select the source
+account, fetch the summary and check the timestamp and currency. Review and save
+to replace a single compatible account total. Resolve conflicting requirements
+before importing. Only the amounts, currency, date and source timestamp are saved
+with the local account. The app never asks for broker credentials or submits orders.
+You can also use <strong>Record margin requirement</strong> to enter totals manually.</p>
+<p>Under <strong>Collateral → Account margin</strong>, link an existing security holding to its owning account,
 reserve shares/units or native cash, and enter a haircut. Security reservations
 retain fractional quantities and cannot exceed the units owned. Their eligibility
 uses current valuation after the haircut. The security itself remains an ordinary
@@ -1984,7 +2246,8 @@ journal as existing debt, with no cash deposit. Its original settings remain
 preserved and are excluded from duplicate portfolio totals. Adopt remaining
 legacy liabilities before switching their workspace to non-EUR reporting.</p>
 <h2 id="exposure-risk-and-planning">Exposure, risk and planning</h2>
-<p>Capital targets retain their existing meaning. Exposure targets specify their
+<p>The ordinary planner uses saved capital targets. The combined futures preview
+applies these weights after deducting the desired reserve. Exposure targets specify their
 basis, category composition and overall multiple. Futures contribute signed
 notional; gross exposure is calculated before long/short netting. An explicitly
 linked ETF can approximate underlying index holdings, with unresolved weights
@@ -2005,7 +2268,7 @@ that position and shows a labelled estimate for covered holdings with the same
 whole-portfolio net-equity denominator. Exclusions are shown beside the estimate;
 another index is never silently substituted. Missing positions can increase or
 decrease actual risk, so this is not a complete portfolio-risk estimate.</p>
-<p>Actual-futures plans require permitted positions, integer limits, categories,
+<p>The account-only exposure planner requires permitted positions, integer limits, categories,
 initial-margin assumptions and fees. Funding is checked separately by account and
 currency. Unsettled losses and pending debits reserve cash; unposted gains and
 pending receipts are unavailable. Recorded account totals remain a fixed
@@ -2014,13 +2277,53 @@ declared margin coverage. The planner shows remaining gaps or infeasibility and 
 transfer funds, convert currencies, borrow or execute trades. Funded holdings
 continue to use the capital planner.</p>
 <h2 id="studies-in-the-normal-workspace">Studies in the normal workspace</h2>
-<p>Open <strong>Futures → Studies</strong> and select a recorded position or a manual scenario
-contract. This copies inputs into a hypothetical experiment. Enter scenario bank
-and broker cash by EUR/USD/GBP, opening FX, optional dedicated noncash collateral,
-margin, credit/debit interest, execution costs and manually scheduled payments.
-Do not include the same scenario asset in both cash and noncash collateral.
-Running a study never changes actual holdings or account transactions.</p>
-<p>Choose a position and <strong>Study mode</strong>, then <strong>Run study</strong>. The mode determines
+<p>With an open investment, <strong>Futures → Studies</strong> starts on <strong>Collateral stress test</strong>.
+Choose an investment or shared strategy and change <strong>Market move</strong>. Try a 10% drop,
+then adjust <strong>Extra cash</strong> to see how much it takes to close a projected shortfall.
+Each open maturity moves by the same percentage. A short position gains when
+the price falls. Both cash figures assume a single settlement, using current
+marks for the baseline and shocked marks for the scenario. Pending debits reduce
+cash. Pending receipts stay excluded. Only the scenario includes extra cash.</p>
+<p>The minimum and target use the saved percentages and shocked gross notional.
+Estimated maintenance holds today's overnight rates constant and needs a rate
+for every open maturity. A negative buffer is a scenario shortfall. Account
+offsets, collateral haircuts and forced liquidation are outside this calculation.</p>
+<p>For a simulated path, historical replay or comparison of funding policies, choose
+<strong>Advanced studies</strong>. This opens directly if there is no open investment.
+Select <strong>Try example</strong> for an editable synthetic comparison. Choose <strong>Run study</strong>
+to compare no transfers with a delayed bank top-up on the same simulated paths.
+Change <strong>Bank reserve</strong> or expand <strong>Funding policies</strong> to try another trigger,
+target or delay. Resetting the example restores the invented inputs.</p>
+<p>For your own scenario, select a strategy or investment and check <strong>Study position</strong>.
+The study models <strong>one contract maturity</strong> at a time. With one open maturity,
+broker cash starts at the strategy's attributed cash after settling open P&amp;L at
+the displayed mark and deducting pending debits. With several open maturities,
+the table shows all holdings and the strategy cash is for reference only. Enter
+the amount you want to test for the selected contract. Other positions, account
+margin offsets and account-wide pledges are excluded.</p>
+<p>The recorded quantity, mark and available margin inputs appear alongside the
+editable scenario. Position margin totals are divided by the absolute number
+of contracts. Otherwise a matching overnight estimate for the held direction
+can supply both margins, or the plan can supply initial margin alone. Check
+the date and direction before using those values. Fill in missing assumptions
+and review any saved overrides. Use <strong>Manual contract</strong> for a separate experiment.</p>
+<p>Bank reserves start at zero. The suggested top-up uses the saved minimum and
+target percentages of the selected holding's gross notional when available.
+Otherwise it restores starting broker cash when the balance falls below 90%
+of that amount. These are editable scenario rules. Clearing the Transfers checkbox
+keeps the row as a comparison without transfers. <strong>Cash, collateral and currency</strong>
+contains other currencies, FX, haircuts, noncash collateral and interest rates.
+Keep each asset in just one place. Running a study never changes holdings or
+account transactions.</p>
+<p><strong>Liquidation</strong> shows the share of paths with a forced close. <strong>Opening failed</strong>
+shows the share of paths where entry requirements prevented opening. <strong>Worst shortfall</strong>
+is the largest single cash deposit needed to satisfy both margin and settlement
+cash at an opening, maintenance or roll check, converted at that observation's FX.
+The largest unfunded transfer is separate under <strong>Policy components</strong>.
+Ending wealth includes bank cash, broker cash, transfers in transit and dedicated
+noncash collateral. Switch policies under <strong>Sample path</strong> to inspect the same
+first path and open <strong>Path accounting details</strong> for the individual checks.</p>
+<p>Choose <strong>Study mode</strong>, then <strong>Run study</strong>. The mode determines
 which dates, assumptions and historical inputs are shown. Monte Carlo studies
 use growth, volatility and a path count. Rolling Monte Carlo also needs a roll
 calendar. <strong>Historical settlements</strong> uses observed contract prices and recorded

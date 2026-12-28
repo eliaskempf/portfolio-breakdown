@@ -905,6 +905,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#futures-strategies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Futures strategies
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1309,6 +1320,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#futures-strategies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Futures strategies
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1327,7 +1349,7 @@
 
 
 <blockquote>
-<p><strong>Development documentation</strong> · app 0.4.2 · source <code>555158ab37c0c23adebebada63080abd5528f815</code></p>
+<p><strong>Development documentation</strong> · app 0.5.0 · source <code>9a438d36afbd639793c146706ab4692684a2db9a</code></p>
 </blockquote>
 <h1 id="categories">Categories and targets</h1>
 <h2 id="targets">Build the strategic tree</h2>
@@ -1363,8 +1385,12 @@ The investments retain their quantities, costs and histories.</p>
 <p>A category containing investments directly can use <strong>Flexible</strong> internal
 allocation. Only its combined target matters; differing member weights do not
 trigger internal rebalancing. Set <strong>Buy priority</strong> and <strong>Sell priority</strong> separately,
-using rank 1 for the first choice. Before planning a direction, rank every member
-or leave all ranks blank until ready. A single member needs no ordering.</p>
+using rank 1 for the first choice. You can stop there or give further choices
+consecutive ranks 2, 3 and so on. Unranked investments, including new members,
+share the lowest priority. The planner can use any of them if higher-ranked
+choices are unavailable or limited. With multiple tradable members and no
+rank for a direction, category planning skips those trades. A single member
+needs no ordering.</p>
 <p>Select a category and open <strong>Manage categories → Allocation method</strong> to change its mode
 or priorities. <strong>Save priorities</strong> applies flexible allocation and the chosen order.
 <strong>Review member targets</strong> opens the percentage editor before switching back to
@@ -1443,8 +1469,8 @@ Their shares must total 100% within each parent. Flexible categories retain one 
 exposure target. For other categories without subcategories, <strong>Categories with individual
 exposure targets</strong> optionally enables a member split. Exposure targets remain independent
 of capital targets; changing a chart measure does not activate a planning policy.
-If the plan uses exposure targets, open <strong>Change planning policy</strong>, choose
-<strong>Category targets</strong> under <strong>Targets used by plan</strong>, and save. To remove the
+If the plan uses exposure targets, choose <strong>Use category targets</strong>
+under <strong>Rebalance → Targets</strong>. To remove the
 saved exposure policy, open <strong>Configure exposure targets → Clear exposure targets</strong>
 and review the confirmation.</p>
 <p>Existing leaf and category-only policies retain their saved meaning. If grouping or moving
@@ -1488,6 +1514,8 @@ targets in <code>target_allocation</code>. <strong>Edit targets</strong> opens t
 from Overview or Rebalance. Editing it keeps the workspace in its legacy format.
 Filtered legacy targets retain their original portfolio basis. Review migration in Targets before relying on category-relative
 planning. See <a href="../exposure/#filters">Exposure</a> for analytical filtering.</p>
+<h2 id="futures-strategies">Futures strategies</h2>
+<p>A shared futures strategy has one capital category. Products retain their own exposure categories. With <a href="../rebalance/#plan-a-contribution-with-futures">futures targets</a> enabled, a 70/30 split on €100,000 equity after a €20,000 reserve targets €56,000 and €24,000.</p>
 
 
 
