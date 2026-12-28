@@ -230,3 +230,35 @@ def test_saved_category_is_preserved_and_missing_values_are_primary(tmp_path):
         by_label(app.number_input, 'Planning price').set_value(99.).run()
         assert app.session_state.draft.bucket == 'other'
         assert app.session_state.draft.mark == 99.
+
+
+def test_eligible_list_omits_maturities_even_during_a_roll():
+    from streamlit.testing.v1 import AppTest
+    from list_helpers import list_frame
+
+    app = AppTest.from_string("""
+from types import SimpleNamespace
+import streamlit as st
+from portfolio_app.derivatives.derivative_market import make_contract
+from portfolio_app.derivatives.strategy_policy import Product, Reserve
+from portfolio_app.interface.views.derivatives.strategy_policy_ui import _contracts
+
+def held(expiry, quantity):
+    return SimpleNamespace(spec=SimpleNamespace(investment_id='rolling'),
+                           contract=make_contract('FMWN', expiry), quantity=quantity)
+
+state = SimpleNamespace(positions={'old': held('2034-03-17', 2), 'new': held('2034-06-16', 3)})
+products = (Product('rolling', position='new'),
+            Product('auto', product='FMEU', listed=True),
+            Product('pinned', product='FDXS', listed=True, expiry='2034-06-16'),
+            Product('custom', product='INV', expiry='2034-03-17'))
+_contracts(Reserve('group', (), products), {'rolling': 'FMWN · MSCI World EUR'}, state,
+           None, 'EUR', 'example', manual=False, category='', actions=st.container())
+""").run()
+    assert not app.exception
+    rows = list_frame(app, 'Contracts').set_index('id')
+    assert rows.name.to_dict() == {
+        'rolling': 'FMWN · MSCI World EUR', 'auto': 'FMEU · MSCI Europe EUR NTR',
+        'pinned': 'FDXS · Micro-DAX', 'custom': 'INV',
+    }
+    assert rows.loc['rolling', 'held'] == 3

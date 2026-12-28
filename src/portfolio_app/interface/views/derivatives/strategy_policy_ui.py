@@ -223,12 +223,8 @@ def _planning_label(p):
 def _contracts(reserve, names, state, allocation, currency, key, *, manual, category, actions):
     held = {p.id: [i for i, v in state.positions.items() if v.spec.investment_id == p.id and v.quantity]
             for p in reserve.products}
-    labels = {p.id: (_planning_label(p) if p.product else names[p.id])
+    labels = {p.id: product_label(p.product, listed=p.listed) if p.product else names[p.id]
               for p in reserve.products}
-    # A target on an overlapping roll applies only to its adjustable expiry.
-    for p in reserve.products:
-        if len(held[p.id]) > 1 and p.position in held[p.id]:
-            labels[p.id] += ' · ' + state.positions[p.position].contract.expiry
 
     def current(p):
         if len(held[p.id]) > 1:
