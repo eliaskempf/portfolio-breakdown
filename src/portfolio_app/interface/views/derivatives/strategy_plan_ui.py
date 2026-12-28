@@ -100,11 +100,12 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
         st.caption(tr('No fundable combination meets the current constraints.'))
 
     if decision:
-        reviewed_scope, selection = decision
-        if scope != reviewed_scope:
+        reviewed_scope, action, selection = decision
+        if (scope != reviewed_scope or action not in ('apply', 'save') or
+                (selection not in candidates and selection != 'Saved target')):
             raise DataError('The plan changed. Review the current allocation before saving.')
-        if selection == 'keep':
-            st.session_state[key+'selection'] = (scope, 'Saved target')
+        if action == 'apply':
+            st.session_state[key+'selection'] = (scope, selection)
         else:
             plan = candidates.get(selection)
             if (not plan or plan.issues or sources() != stamps or
@@ -154,8 +155,9 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
     leverage.metric(tr('Final leverage'), f'{active.multiple:.3f}×')
     leverage.caption(tr('Current')+f' {current:.3f}× · '+tr('Preferred leverage')+f' {preferred:.3f}×')
     just_saved = st.session_state.pop(key+'accepted', None) == scope
+    inspect = False
     if inline:
-        dynamic_trades(pools, active, saved, selected, candidates, key, scope, just_saved, unit)
+        inspect = dynamic_trades(pools, active, saved, selected, key, scope, just_saved)
     else:
         contracts(pools, active, scope)
     st.subheader(tr('Contribution breakdown'))
@@ -164,9 +166,9 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
         if options['eligible_ids'] and not editing:
             st.button(tr('Edit purchases'), key=key+'edit', on_click=st.session_state.__setitem__,
                       args=(key+'editing', scope))
-        inspect = policy.sizing == 'advisory' and bool(candidates) and st.button(
-            tr('Review futures allocation') if changed else tr('Compare alternatives'), key=key+'compare')
         if not inline:
+            inspect = policy.sizing == 'advisory' and bool(candidates) and st.button(
+                tr('Review futures allocation') if changed else tr('Compare alternatives'), key=key+'compare')
             if just_saved:
                 st.caption(tr('Futures target saved'))
             elif proposed:
@@ -177,7 +179,10 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
     if show_impact:
         impact_dialog(active, *impact_args, scope)
     elif inspect or (requested and changed and policy.sizing == 'advisory' and not dismissed):
-        review(candidates, saved, pools, unit, scope, key+'decision', preferred)
+        # A previous dialog can have been dismissed with Escape after browsing.
+        st.session_state[scope+'allocation'] = selected if inline else next(iter(candidates))
+        review(candidates, saved, pools, unit, scope, key+'decision', preferred,
+               applied=selected if inline else None, editing=editing)
 
 
 def render_strategy_plan(directory, journal, state, allocation, valued, result, signature, journal_revision,

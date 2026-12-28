@@ -175,10 +175,11 @@ def impact_dialog(*args):
     impact(*args)
 
 
-def _save_target(key, decision, selected, plan):
-    return st.button(tr('Save as target'), key=key+'accept', type='primary',
+def _save_target(scope, decision, selected, plan, *, in_dialog=False, primary=True):
+    return st.button(tr('Save as target'), key=scope+('review_accept' if in_dialog else 'accept'),
+                     type='primary' if primary else 'secondary',
                      disabled=selected == 'Saved target' or bool(plan.issues),
-                     on_click=st.session_state.__setitem__, args=(decision, (key, selected)),
+                     on_click=st.session_state.__setitem__, args=(decision, (scope, 'save', selected)),
                      help=tr('Save contract quantities only. No trades are posted. Purchase edits will reset.'))
 
 
@@ -200,11 +201,6 @@ def allocation_choices(comparison):
     return {name: p for name, p in choices.items() if p.quantities != comparison.saved.quantities}
 
 
-def _objective_summary(plan, unit):
-    return format_message('Trades · {count}   |   Target reserve · {reserve}',
-                          count=plan.trades, reserve=format_money(plan.reserve/100, unit))
-
-
 def _choice_caption(plan):
     count = plan.trades
     trades = (tr('No trades') if count == 0 else tr('1 trade') if count == 1
@@ -212,46 +208,46 @@ def _choice_caption(plan):
     return f'{plan.multiple:.3f}× · {trades}'
 
 
-def dynamic_trades(pools, active, saved, selected, candidates, key, scope, just_saved, unit):
-    """Keep the selector and save action fixed above the variable-length trades."""
-    widget = scope+'allocation'
-    choices = {**candidates, 'Saved target': saved}
-    choices[selected] = active
+def _use_saved(scope, decision, *, in_dialog=False, disabled=False):
+    return st.button(tr('Keep target') if in_dialog else tr('Use saved target'),
+                     key=scope+('review_keep' if in_dialog else 'keep'), disabled=disabled,
+                     on_click=st.session_state.__setitem__, args=(decision, (scope, 'apply', 'Saved target')))
 
-    def use():
-        st.session_state[key+'selection'] = (scope, st.session_state[widget])
-        st.session_state.pop(key+'editing', None)
 
-    selector, action = st.columns([5, 1], vertical_alignment='center')
-    selector.radio(tr('Futures allocation'), list(choices), horizontal=True, key=widget,
-                   index=list(choices).index(selected), format_func=tr, on_change=use,
-                   captions=[_choice_caption(p) for p in choices.values()],
-                   help=tr('Each option shows final leverage and the number of futures positions changed from current holdings. Switching resets temporary purchase edits.'))
-    with action:
+def dynamic_trades(pools, active, saved, selected, key, scope, just_saved):
+    """Show the applied choice and the everyday actions without opening a review."""
+    with st.container(horizontal=True, vertical_alignment='center'):
         _save_target(scope, key+'decision', selected, active)
-    if just_saved:
-        st.caption(tr('Futures target saved'))
+        _use_saved(scope, key+'decision', disabled=selected == 'Saved target')
+        inspect = st.button(tr('Compare alternatives'), key=key+'compare')
+        st.caption(tr('Futures target saved') if just_saved else tr(selected))
     if not active.trades:
         st.caption(tr('No futures trades. The plan keeps your current contract quantities.'))
     else:
         contracts(pools, active, scope, saved=saved, inline=True)
-    st.caption(tr('Target reserve')+' · '+format_money(active.reserve/100, unit))
+    return inspect
 
 
 @localized_dialog('Review futures allocation', width='large')
-def review(candidates, saved, pools, unit, key, decision, preferred):
-    selected = next(iter(candidates))
-    if len(candidates) > 1:
-        selected = st.segmented_control(tr('Allocation'), list(candidates), required=True,
-            format_func=lambda name: tr('Closest leverage') if name == 'Recommended' else tr(name),
-            default=selected, key=key+'choice',
-            help=tr('Advisory ranks leverage using estimated purchases. Alternatives must finish within the range after funding.'))
+def review(candidates, saved, pools, unit, key, decision, preferred, *, applied=None, editing=False):
+    """Only explicit actions propagate a dialog choice to the full plan."""
+    dynamic = applied is not None
+    choices = {**candidates, 'Saved target': saved} if dynamic else candidates
+    selected = applied if dynamic else next(iter(choices))
+    if len(choices) > 1:
+        selected = st.radio(tr('Futures allocation'), list(choices), horizontal=True, key=key+'allocation',
+            format_func=lambda name: tr('Closest leverage') if not dynamic and name == 'Recommended' else tr(name),
+            captions=[_choice_caption(p) for p in choices.values()],
+            help=(tr('Each option shows final leverage and the number of futures positions changed from current holdings.')
+                  if dynamic else tr('Advisory ranks leverage using estimated purchases. Alternatives must finish within the range after funding.')))
     elif selected != 'Recommended':
         st.markdown('**'+tr(selected)+'**')
-    plan = candidates[selected]
+    plan = choices[selected]
     contracts(pools, plan, key+'review', saved=saved)
-    if len(candidates) > 1 or selected != 'Recommended':
-        st.caption(_objective_summary(plan, unit))
+    if not plan.trades:
+        st.caption(tr('No futures trades. The plan keeps your current contract quantities.'))
+    if len(choices) > 1 or selected != 'Recommended':
+        st.caption(tr('Target reserve')+' · '+format_money(plan.reserve/100, unit))
     metrics = st.columns(3)
     for column, label, value in zip(metrics, ('Leverage', 'Collateral transfer', 'Purchase budget'),
                                    (lambda p: p.multiple,
@@ -262,11 +258,16 @@ def review(candidates, saved, pools, unit, key, decision, preferred):
             return f'{value(p):.3f}×' if multiple else format_money(value(p), unit)
         column.metric(tr(label), show(plan), help=(tr('Preferred leverage')+f' {preferred:.3f}×' if multiple else None))
         column.caption(tr('Saved target')+' · '+show(saved))
+    if editing:
+        st.caption(tr('Applying or saving an allocation resets temporary purchase edits.'))
     with st.container(horizontal=True):
-        accept = _save_target(key, decision, selected, plan)
-        stay = st.button(tr('Keep target'), key=key+'keep', on_click=st.session_state.__setitem__,
-                         args=(decision, (key, 'keep')))
-    if accept or stay:
+        apply = dynamic and st.button(tr('Apply to plan'), key=key+'apply', type='primary',
+            on_click=st.session_state.__setitem__, args=(decision, (key, 'apply', selected)),
+            help=tr('Preview this allocation without changing your saved target.'))
+        accept = _save_target(key, decision, selected, plan, in_dialog=True, primary=not dynamic)
+        close = (st.button(tr('Cancel'), key=key+'cancel') if dynamic else
+                 _use_saved(key, decision, in_dialog=True))
+    if apply or accept or close:
         st.rerun()
 
 

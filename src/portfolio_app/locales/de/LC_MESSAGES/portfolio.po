@@ -13075,9 +13075,17 @@ msgstr "Wenigste Trades und geringste Sicherheiten"
 msgid "Compare alternatives"
 msgstr "Alternativen vergleichen"
 
-#, python-brace-format
-msgid "Trades · {count}   |   Target reserve · {reserve}"
-msgstr "Trades · {count}   |   Zielreserve · {reserve}"
+msgid "Use saved target"
+msgstr "Gespeichertes Ziel verwenden"
+
+msgid "Apply to plan"
+msgstr "In den Plan übernehmen"
+
+msgid "Preview this allocation without changing your saved target."
+msgstr "Diese Aufteilung für die Vorschau übernehmen. Das gespeicherte Ziel bleibt unverändert."
+
+msgid "Applying or saving an allocation resets temporary purchase edits."
+msgstr "Beim Übernehmen oder Speichern einer Aufteilung werden vorübergehende Kaufänderungen zurückgesetzt."
 
 msgid "Advisory ranks leverage using estimated purchases. Alternatives must finish within the range after funding."
 msgstr "Für die Empfehlung zählt der Hebel bei geschätzten Käufen. Alternativen müssen nach der Finanzierung innerhalb der Bandbreite liegen."
@@ -13088,8 +13096,8 @@ msgstr "Keine Futures-Trades"
 msgid "Purchase budget"
 msgstr "Kaufbudget"
 
-msgid "Each option shows final leverage and the number of futures positions changed from current holdings. Switching resets temporary purchase edits."
-msgstr "Jede Option zeigt den Hebel nach der Planung und die Anzahl der geänderten Futures-Positionen gegenüber dem Bestand. Ein Wechsel setzt vorübergehende Kaufänderungen zurück."
+msgid "Each option shows final leverage and the number of futures positions changed from current holdings."
+msgstr "Jede Option zeigt den Hebel nach der Planung und die Anzahl der geänderten Futures-Positionen gegenüber dem Bestand."
 
 msgid "No futures trades. The plan keeps your current contract quantities."
 msgstr "Keine Futures-Trades. Die aktuellen Kontraktmengen bleiben erhalten."
