@@ -300,11 +300,17 @@ def test_portfolio_dialog_focus_after_previous_dialog_unmounts(monkeypatch):
     with browser_session() as runner:
         browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
         page = browser.new_page()
-        page.set_content('<div role="dialog"><input id="name"><button>Cancel</button></div>')
+        page.set_content('<div role="dialog"><input disabled id="name"><button>Cancel</button></div>')
         monkeypatch.setattr(portfolio_ui.st, 'html', lambda html, **kwargs: page.add_script_tag(
             content=html.removeprefix('<script>').strip().removesuffix('</script>')))
         portfolio_ui._focus_dialog_control('#name')
+        # Keep the field disabled beyond the old 30-frame focus window.
+        page.evaluate('''async () => {
+            for (let i = 0; i < 35; i++) await new Promise(requestAnimationFrame);
+            document.querySelector('#name').disabled = false;
+        }''')
         playwright.expect(page.locator('#name')).to_be_focused()
+        page.set_content('<div role="dialog"><input id="name"><button>Cancel</button></div>')
         page.get_by_role('button').focus()
         portfolio_ui._focus_dialog_control('#name')
         page.evaluate('() => new Promise(resolve => requestAnimationFrame(() => resolve()))')
@@ -367,7 +373,7 @@ def test_manage_personal_portfolios(backup_app):
         playwright.expect(menu.get_by_role('menuitem', name='Manage portfolios')).to_be_focused()
         page.keyboard.press('Enter')
         playwright.expect(dialog).to_have_accessible_name('Manage portfolios')
-        dialog.get_by_text('Show demo portfolio in selector', exact=True).click()
+        page.streamlit_reruns.click(page, dialog.get_by_text('Show demo portfolio in selector', exact=True))
         row_action(page, 'My portfolio', 'Rename')
         named('Rename', 'Synthetic A')
         assert selection(original).directory == original

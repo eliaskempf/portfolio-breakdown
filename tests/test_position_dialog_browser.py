@@ -111,11 +111,11 @@ root = Path(__file__).parent
 st.session_state.runs = st.session_state.get('runs', 0) + 1
 configure_widget_language()
 st.html(CSS)
-st.text(f'Page renders: {st.session_state.runs}')
 render_position_dialog(root/'holdings.csv', read_snapshot(root/'holdings.csv'), {}, demo=True)
 st.button('Open position', on_click=request_position, args=('position-0',))
 if st.button('Confirm main page action'):
     st.text('Main page action received')
+st.text(f'Page renders: {st.session_state.runs}')
 """)
     with history_page(script) as page:
         queued_messages = []
@@ -200,7 +200,10 @@ if st.button('Confirm main page action'):
             page.get_by_text('Page renders: 2', exact=True).click()
         for payload in stale_refresh:
             browser_socket.send(payload)
-        settle(page)
+        # Newer responses, including the idle signal, are still withheld.
+        # Wait for the last element of the stale render itself.
+        playwright.expect(page.get_by_text('Page renders: 3', exact=True)).to_be_attached()
+        playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
         playwright.expect(dialog).to_have_count(0)
         if dismiss_with != 'reopen':
             page.get_by_role('button', name='Confirm main page action').click(timeout=5000)

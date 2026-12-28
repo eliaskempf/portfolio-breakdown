@@ -116,8 +116,8 @@ def apply_reviewed_batch(page):
     playwright.expect(changed.locator('td').first).to_have_text('4 → 5 (+1)')
     unchanged = table.locator('tbody tr').filter(has_text=re.compile('aur', re.I))
     playwright.expect(unchanged.locator('td').first).to_have_text('8')
-    page.get_by_role('button', name='Apply history', exact=True).click(); settle(page)
-
+    page.streamlit_reruns.click(page, page.get_by_role('button', name='Apply history', exact=True))
+    playwright.expect(page.get_by_role('table', name='Transactions', exact=True)).to_be_visible()
 
 
 def open_transactions(page, name):
@@ -398,19 +398,20 @@ def test_saved_keep_can_be_reconsidered_after_removal_without_reupload(import_pa
 
 def test_simple_upload_apply_edit_and_remove_in_normal_transactions(import_page):
     page, path = import_page
+    runs = page.streamlit_reruns
     content = (b'reference,date,type,asset,quantity,amount,currency,received_asset,received_quantity\n'
                b'b,2024-01-02,buy,AUR,10,100,EUR,,\n'
                b'x,2024-01-03,exchange,AUR,2,25,EUR,ORB,4\n')
     upload(page, content)
     playwright.expect(page.get_by_role('combobox', name='Show transactions for')).to_have_count(0)
     assert not path.exists()
-    page.get_by_role('button', name='Save upload for later', exact=True).click(); settle(page)
+    runs.click(page, page.get_by_role('button', name='Save upload for later', exact=True))
     assert len(load_journal(path.parent)[0].transaction_imports) == 2
     assert not path.exists()
     page.get_by_role('tab', name='Overview', exact=True).click(); settle(page)
     page.get_by_role('tab', name='Positions', exact=True).click(); settle(page)
-    page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
-    page.get_by_role('button', name='Apply import', exact=True).click(); settle(page)
+    runs.click(page, page.get_by_role('button', name='Review against portfolio', exact=True))
+    runs.click(page, page.get_by_role('button', name='Apply import', exact=True))
     open_transactions(page, 'Aur')
     table = page.get_by_role('table', name='Transactions', exact=True)
     playwright.expect(table).to_be_visible()
@@ -419,16 +420,16 @@ def test_simple_upload_apply_edit_and_remove_in_normal_transactions(import_page)
     # Both legs use the normal list. Correction is saved as evidence first.
     table.get_by_role('button', name=re.compile('Edit .*Exchange')).click(); settle(page)
     value = page.get_by_role('textbox', name='Received quantity', exact=True)
-    value.fill('5'); value.press('Tab'); settle(page)
-    page.get_by_role('button', name='Save changes', exact=True).click(); settle(page)
+    runs.commit_text(page, value, '5')
+    runs.click(page, page.get_by_role('button', name='Save changes', exact=True))
     assert sorted(s.quantity for s in replay_securities(load_journal(path.parent)[0].securities).positions.values()) == [4,8]
-    page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
+    runs.click(page, page.get_by_role('button', name='Review against portfolio', exact=True))
     apply_reviewed_batch(page)
     assert sorted(s.quantity for s in replay_securities(load_journal(path.parent)[0].securities).positions.values()) == [5,8]
     table = page.get_by_role('table', name='Transactions', exact=True)
     table.get_by_role('checkbox', name=re.compile('Select .*Exchange')).check()
-    page.get_by_role('button', name='Remove selected (1)', exact=True).click(); settle(page)
-    page.get_by_role('button', name='Remove transactions', exact=True).click(); settle(page)
+    runs.click(page, page.get_by_role('button', name='Remove selected (1)', exact=True))
+    runs.click(page, page.get_by_role('button', name='Remove transactions', exact=True))
     assert sorted(s.quantity for s in replay_securities(load_journal(path.parent)[0].securities).positions.values()) == [0,10]
     assert not page.get_by_test_id('stException').count()
 

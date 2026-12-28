@@ -151,32 +151,40 @@ def _list(chosen):
 
 
 def _focus_dialog_control(selector):
-    # The dialog focus trap can mount a frame after the control. Give the
-    # user precedence as soon as they click or type.
+    # Streamlit can replace or disable the field during a full dialog switch.
+    # Wait for the settled control and respect focus already chosen inside.
     st.html("""<script>
     (() => {
-        let frames = 0;
-        function focus() {
-            const field = document.querySelector('SELECTOR');
-            if (field && field.dataset.initialFocus) return;
-            if (field && !field.disabled && field.getClientRects().length) {
-                const dialog = field.closest('[role=dialog]');
-                if (dialog && !dialog.closest('[inert]')) {
-                    // Switching dialogs can leave focus on the document or
-                    // the old menu. Preserve focus the user chose inside.
-                    if (document.activeElement === dialog || !dialog.contains(document.activeElement)) {
-                        field.focus();
-                        if (document.activeElement === field) field.select?.();
-                    }
-                    if (dialog.contains(document.activeElement) && document.activeElement !== dialog) {
-                        field.dataset.initialFocus = 'true';
-                        return;
-                    }
-                }
-            }
-            if (++frames < 30) requestAnimationFrame(focus);
+        let frame;
+        const observer = new MutationObserver(schedule);
+        const timeout = setTimeout(stop, 5000);
+        function stop() {
+            observer.disconnect();
+            cancelAnimationFrame(frame);
+            clearTimeout(timeout);
         }
-        requestAnimationFrame(focus);
+        function schedule() {
+            if (!frame) frame = requestAnimationFrame(focus);
+        }
+        function focus() {
+            frame = null;
+            const app = document.querySelector('[data-testid=stApp]');
+            if (app && app.dataset.testScriptState !== 'notRunning') return;
+            const field = document.querySelector('SELECTOR');
+            if (field?.dataset.initialFocus) return stop();
+            const dialog = field?.closest('[role=dialog]');
+            if (!dialog || dialog.closest('[inert]') || field.disabled || !field.getClientRects().length) return;
+            if (document.activeElement === dialog || !dialog.contains(document.activeElement)) {
+                field.focus();
+                if (document.activeElement !== field) return schedule();
+                field.select?.();
+            }
+            field.dataset.initialFocus = 'true';
+            stop();
+        }
+        observer.observe(document.body, {subtree: true, childList: true,
+            attributeFilter: ['disabled', 'inert', 'data-test-script-state', 'style', 'class']});
+        schedule();
     })();
     </script>""".replace('SELECTOR', selector), unsafe_allow_javascript=True)
 
