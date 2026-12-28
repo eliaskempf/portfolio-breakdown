@@ -13050,8 +13050,27 @@ msgstr "Dynamisch"
 msgid "Dynamic preview"
 msgstr "Dynamische Vorschau"
 
-msgid "Alternative preview"
-msgstr "Alternative in der Vorschau"
+msgid "Closest leverage"
+msgstr "Nahe am Zielhebel"
+
+msgid "Fewest trades"
+msgstr "Wenigste Trades"
+
+msgid "Lowest collateral"
+msgstr "Geringste Sicherheiten"
+
+msgid "Fewest trades & lowest collateral"
+msgstr "Wenigste Trades und geringste Sicherheiten"
+
+msgid "Compare alternatives"
+msgstr "Alternativen vergleichen"
+
+#, python-brace-format
+msgid "Trades · {count}   |   Target reserve · {reserve}"
+msgstr "Trades · {count}   |   Zielreserve · {reserve}"
+
+msgid "Advisory ranks leverage using estimated purchases. Alternatives must finish within the range after funding."
+msgstr "Für die Empfehlung zählt der Hebel bei geschätzten Käufen. Alternativen müssen nach der Finanzierung innerhalb der Bandbreite liegen."
 
 msgid "No futures trades"
 msgstr "Keine Futures-Trades"
@@ -13064,9 +13083,6 @@ msgstr "Gespeichertes Ziel verwenden"
 
 msgid "Use recommendation"
 msgstr "Empfehlung verwenden"
-
-msgid "Use alternative"
-msgstr "Alternative verwenden"
 
 msgid "Edit futures targets"
 msgstr "Futures-Ziele bearbeiten"

@@ -182,7 +182,30 @@ def _save_target(key, decision, selected, plan):
                      help=tr('Save contract quantities only. No trades are posted. Purchase edits will reset.'))
 
 
-def dynamic_trades(pools, active, saved, selected, candidates, key, scope, just_saved):
+def allocation_choices(comparison):
+    """Offer only strict improvements, with one action per distinct allocation."""
+    best = comparison.recommendation
+    if not best:
+        return {}
+    choices = {'Recommended': best}
+    fewest, lowest = comparison.fewest_trades, comparison.lowest_collateral
+    if fewest and fewest.trades < best.trades:
+        choices['Fewest trades'] = fewest
+    if lowest and lowest.reserve < best.reserve:
+        if 'Fewest trades' in choices and lowest.quantities == fewest.quantities:
+            del choices['Fewest trades']
+            choices['Fewest trades & lowest collateral'] = lowest
+        else:
+            choices['Lowest collateral'] = lowest
+    return {name: p for name, p in choices.items() if p.quantities != comparison.saved.quantities}
+
+
+def _objective_summary(plan, unit):
+    return format_message('Trades · {count}   |   Target reserve · {reserve}',
+                          count=plan.trades, reserve=format_money(plan.reserve/100, unit))
+
+
+def dynamic_trades(pools, active, saved, selected, candidates, key, scope, just_saved, unit):
     """Switch between already funded plans without saving a policy or opening a dialog."""
     def use(choice):
         st.session_state[key+'selection'] = (scope, choice)
@@ -194,27 +217,35 @@ def dynamic_trades(pools, active, saved, selected, candidates, key, scope, just_
         if preview:
             _save_target(scope, key+'decision', selected, active)
             st.button(tr('Use saved target'), key=scope+'keep', on_click=use, args=('Saved target',))
-        if selected != 'Recommended':
+        if 'Recommended' in candidates and selected != 'Recommended':
             st.button(tr('Use recommendation'), key=scope+'restore', on_click=use, args=('Recommended',))
-        if 'Alternative' in candidates and selected != 'Alternative':
-            st.button(tr('Use alternative'), key=scope+'alternative', type='tertiary',
-                      on_click=use, args=('Alternative',))
+        for i, (name, plan) in enumerate(candidates.items()):
+            if name not in (selected, 'Recommended'):
+                st.button(tr(name), key=scope+str(i)+'_alternative', type='tertiary',
+                          help=_objective_summary(plan, unit), on_click=use, args=(name,))
         if just_saved:
             st.caption(tr('Futures target saved'))
         elif preview:
-            st.caption(tr('Dynamic preview') if selected == 'Recommended' else tr('Alternative preview'))
+            st.caption(tr('Dynamic preview') if selected == 'Recommended' else tr(selected),
+                       help=_objective_summary(active, unit))
         else:
             st.caption(tr('Using saved target'))
 
 
 @localized_dialog('Review futures allocation', width='large')
 def review(candidates, saved, pools, unit, key, decision, preferred):
-    selected = 'Recommended'
+    selected = next(iter(candidates))
     if len(candidates) > 1:
-        selected = st.segmented_control(tr('Allocation'), list(candidates), required=True, format_func=tr,
-                                        default=selected, key=key+'choice')
+        selected = st.segmented_control(tr('Allocation'), list(candidates), required=True,
+            format_func=lambda name: tr('Closest leverage') if name == 'Recommended' else tr(name),
+            default=selected, key=key+'choice',
+            help=tr('Advisory ranks leverage using estimated purchases. Alternatives must finish within the range after funding.'))
+    elif selected != 'Recommended':
+        st.markdown('**'+tr(selected)+'**')
     plan = candidates[selected]
     contracts(pools, plan, key+'review', saved=saved)
+    if len(candidates) > 1 or selected != 'Recommended':
+        st.caption(_objective_summary(plan, unit))
     metrics = st.columns(3)
     for column, label, value in zip(metrics, ('Leverage', 'Collateral transfer', 'Purchase budget'),
                                    (lambda p: p.multiple,

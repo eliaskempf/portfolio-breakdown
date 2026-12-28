@@ -46,13 +46,19 @@ class Plan:
     def multiple(self):
         return self.exposure / self.equity
 
+    @property
+    def trades(self):
+        """One order per futures leg whose quantity changes."""
+        return self.score[4]
+
 
 @dataclass(frozen=True)
 class Comparison:
     saved: Plan
     ideal: Plan | None
     recommendation: Plan | None
-    alternative: Plan | None
+    fewest_trades: Plan | None
+    lowest_collateral: Plan | None
     trigger: int
     complete: bool
     baseline: int
@@ -243,7 +249,7 @@ class Planner:
                 ranges[p.id] = [q for q in range(p.lower, high + 1) if not q or abs(q) >= p.minimum_size]
         return ranges
 
-    def _dynamic_candidates(self, ranges, deadline):
+    def _bounded_candidates(self, ranges, deadline):
         """Bound the first two ranking criteria before solving purchase splits."""
         base = sum(self.base.values())
         fees = {leg.spec.id: cents(leg.spec.fee) for leg in self.legs}
@@ -282,9 +288,10 @@ class Planner:
             cash = self.amount + sum(v for k, v in by_account.items() if k not in changed)
             lower = (exposure + floor(nextafter(low * cash, -inf)) - padding) / equity
             upper = (exposure + ceil(nextafter(high * cash, inf)) + padding) / equity
-            if self.maximum is not None and lower > self.maximum + 1e-10:
+            above_cap = self.maximum is not None and lower > self.maximum + 1e-10
+            if above_cap and self.policy.sizing == 'dynamic':
                 continue
-            outside = lower > self.policy.upper or upper < self.policy.lower
+            outside = above_cap or lower > self.policy.upper or upper < self.policy.lower
             distance = max(0., lower - self.preferred, self.preferred - upper)
             candidates.append(((outside, distance), values))
         return sorted(candidates)
@@ -296,15 +303,15 @@ class Planner:
         frozen = sum(leg.saved * leg.unit for leg in self.legs if not leg.spec.eligible)
         self.trigger = max(0, Decimal(str(self.preferred)) * self.equity - baseline - frozen)
         saved = self.evaluate(self.saved)
-        def result(complete, ideal=None, best=None, second=None):
-            return Comparison(saved, ideal, best, second, self.trigger, complete, baseline)
+        def result(complete, ideal=None, best=None, fewest=None, lowest=None):
+            return Comparison(saved, ideal, best, fewest, lowest, self.trigger, complete, baseline)
         if self.policy.sizing == 'manual':
             return result(True)
         ranges = self._ranges()
         if prod(map(len, ranges.values())) > limit:
             return result(False)
         deadline = monotonic() + seconds
-        best = []
+        best = fewest = lowest = None
         ranked = []
         ideal = None
         fixed = ordinary if self.policy.sizing == 'advisory' else None
@@ -312,25 +319,24 @@ class Planner:
             return result(False)
         if any(leg.spec.eligible and not leg.unit for leg in self.legs):
             return result(False)
-        if fixed is None:
-            candidates = self._dynamic_candidates(ranges, deadline)
-            if candidates is None:
-                return result(False)
-        else:
-            candidates = ((None, values) for values in product(*ranges.values()))
+        candidates = self._bounded_candidates(ranges, deadline)
+        if candidates is None:
+            return result(False)
         for bound, values in candidates:
             if monotonic() > deadline:
                 return result(False)
-            # Strictly worse than both feasible finalists also means worse
-            # than the unconstrained ideal. Always evaluate ties in full.
-            if bound is not None and len(best) == 2 and bound > best[1].score[:2]:
-                break
             quantities = dict(zip(ranges, values))
-            if fixed is not None:
-                if not self._rules(quantities):
-                    continue
-                if sum(abs(quantities[l.spec.id] - l.quantity) * cents(l.spec.fee) for l in self.legs) >= self.equity:
-                    continue
+            if fixed is None and best and bound > best.score[:2]:
+                # The leverage winner is settled. Only candidates that can
+                # reach the band and improve another objective need purchases.
+                if bound[0]:
+                    break
+                trades = sum(quantities[leg.spec.id] != leg.quantity for leg in self.legs)
+                if (trades, bound) > (fewest.trades, fewest.score[:2]):
+                    reserve = sum(max(c.target, c.margin) for c in
+                                  (coverage(pool, quantities) for pool in self.pools))
+                    if (reserve, bound) > (lowest.reserve, lowest.score[:2]):
+                        continue
             plan = saved if fixed is None and quantities == self.saved else self.evaluate(quantities, fixed=fixed)
             if self.maximum is not None and plan.multiple > self.maximum + 1e-10:
                 continue
@@ -339,9 +345,15 @@ class Planner:
             if plan.issues:
                 continue
             if fixed is not None:
-                ranked.append((plan.score, values))
+                ranked.append((plan.score, values, bound[0], plan.trades, plan.reserve))
             else:
-                best = sorted([*best, plan], key=lambda p: p.score)[:2]
+                if best is None or plan.score < best.score:
+                    best = plan
+                if not plan.score[0]:
+                    if fewest is None or (plan.trades, plan.score) < (fewest.trades, fewest.score):
+                        fewest = plan
+                    if lowest is None or (plan.reserve, plan.score) < (lowest.reserve, lowest.score):
+                        lowest = plan
 
         if fixed is not None and ideal is not None:
             # Advisory ranks by the frozen purchase estimate. Funding can veto a
@@ -350,9 +362,13 @@ class Planner:
                 return result(False)
             ideal = saved if ideal.quantities == self.saved else self.evaluate(ideal.quantities)
             ranked.sort(key=lambda item: item[0])
-            for _, values in ranked:
+            for _, values, outside, trades, reserve in ranked:
                 if monotonic() > deadline:
                     return result(False)
+                # Frozen scores already order ties. Check the actual funded
+                # leverage before allowing either secondary objective to win.
+                if best and (outside or (fewest and trades >= fewest.trades and reserve >= lowest.reserve)):
+                    continue
                 quantities = dict(zip(ranges, values))
                 if quantities == self.saved:
                     actual = saved
@@ -360,10 +376,15 @@ class Planner:
                     actual = ideal
                 else:
                     actual = self.evaluate(quantities)
-                if not actual.issues:
-                    best.append(actual)
-                    if len(best) == 2:
-                        break
+                if actual.issues:
+                    continue
+                if best is None:
+                    best = actual
+                if not actual.score[0]:
+                    if fewest is None or actual.trades < fewest.trades:
+                        fewest = actual
+                    if lowest is None or actual.reserve < lowest.reserve:
+                        lowest = actual
         if monotonic() > deadline:
             return result(False)
-        return result(True, ideal, *best)
+        return result(True, ideal, best, fewest, lowest)

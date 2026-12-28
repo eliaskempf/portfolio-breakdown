@@ -88,6 +88,25 @@ def test_saving_recommendation_keeps_reviewed_purchases_until_inputs_change(tmp_
     assert load_journal(tmp_path)[0] == journal
 
 
+def test_objective_choices_combine_identical_winners_and_omit_saved_quantities():
+    from dataclasses import replace
+    from portfolio_app.interface.views.derivatives.strategy_review_ui import allocation_choices
+    from test_strategy_planning import FUND, POLICY, PRODUCT, RESERVE, planner
+
+    spec = replace(PRODUCT, target=4)
+    reserve = replace(RESERVE, products=(spec,), release='keep')
+    pool = replace(FUND, reserve=reserve, legs=(replace(FUND.legs[0], spec=spec, unit=1000000),))
+    policy = replace(POLICY, reserves=(reserve,), lower=.94, multiple=1.18, upper=1.4)
+    result = planner(policy, pool=pool, amount=0).compare()
+    assert list(allocation_choices(result)) == ['Recommended', 'Fewest trades', 'Lowest collateral']
+    assert list(allocation_choices(replace(result, saved=result.fewest_trades))) == ['Recommended', 'Lowest collateral']
+    assert list(allocation_choices(replace(result, saved=result.recommendation))) == ['Fewest trades', 'Lowest collateral']
+    combined = planner(replace(policy, lower=1.05), pool=pool, amount=0).compare()
+    assert list(allocation_choices(combined)) == ['Recommended', 'Fewest trades & lowest collateral']
+    assert list(allocation_choices(replace(combined, saved=combined.lowest_collateral))) == ['Recommended']
+    assert not allocation_choices(replace(combined, recommendation=None))
+
+
 def test_manual_sizing_preserves_optimizer_settings_without_offering_management(tmp_path):
     from hashlib import sha256
     from portfolio_app.derivatives.strategy_policy import Band, Policy, Product, Reserve, save_policy

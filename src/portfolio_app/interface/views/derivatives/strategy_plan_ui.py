@@ -11,7 +11,7 @@ from portfolio_app.derivatives.strategy_policy import load_policy, save_policy
 from portfolio_app.exposure.exposure_targets import load_exposure_targets
 from portfolio_app.interface.shared.language import tr
 from portfolio_app.interface.views.derivatives.strategy_review_ui import (
-    breakdown, contracts, dynamic_trades, excluded_allocation, impact_dialog, release_summary, review,
+    allocation_choices, breakdown, contracts, dynamic_trades, excluded_allocation, impact_dialog, release_summary, review,
 )
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.shared.planning_ui import contribution_submit, plan_preview, planning_inputs
@@ -23,8 +23,8 @@ from portfolio_app.workspace.storage import revision
 
 
 def _review_scope(key, evidence, comparison):
-    identity = (evidence, comparison.saved.quantities,
-                *(plan.quantities if plan else None for plan in (comparison.recommendation, comparison.alternative)))
+    plans = comparison.recommendation, comparison.fewest_trades, comparison.lowest_collateral
+    identity = (evidence, comparison.saved.quantities, tuple(p.quantities if p else None for p in plans))
     return key + sha256(repr(identity).encode()).hexdigest()[:16] + '_'
 
 
@@ -78,17 +78,18 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
     proposed = comparison.recommendation
     saved = comparison.saved
     changed = proposed and proposed.quantities != saved.quantities
-    candidates = {label: plan for label, plan in (
-        ('Recommended', proposed), ('Alternative', comparison.alternative))
-        if plan and plan.quantities != saved.quantities}
+    candidates = allocation_choices(comparison)
     # Keep decisions and purchase edits scoped to exactly this preview.
     scope = _review_scope(key, evidence, comparison)
     prior_scope, choice = st.session_state.get(key+'selection', (None, None))
     dismissed = prior_scope == scope and choice == 'Saved target'
-    inline = policy.sizing == 'dynamic' and changed
+    inline = policy.sizing == 'dynamic' and bool(candidates)
     selected = 'Saved target'
     if inline and not dismissed:
-        selected = choice if prior_scope == scope and choice in candidates else 'Recommended'
+        if prior_scope == scope and choice in candidates:
+            selected = choice
+        elif changed:
+            selected = 'Recommended'
     active = candidates.get(selected, saved)
     preferred = targets.multiple if targets else policy.multiple
     current = result.net_multiple if targets and targets.universe == 'equity' else result.net_market_multiple
@@ -154,8 +155,8 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
                     help=tr('Current')+f' {current:.3f}× · '+tr('Preferred leverage')+f' {preferred:.3f}×')
     just_saved = st.session_state.pop(key+'accepted', None) == scope
     if inline:
-        dynamic_trades(pools, active, saved, selected, candidates, key, scope, just_saved)
-    elif policy.sizing == 'dynamic':
+        dynamic_trades(pools, active, saved, selected, candidates, key, scope, just_saved, unit)
+    else:
         contracts(pools, active, scope)
     st.subheader(tr('Contribution breakdown'))
     with st.container(horizontal=True, vertical_alignment='center'):
@@ -163,15 +164,14 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
         if options['eligible_ids'] and not editing:
             st.button(tr('Edit purchases'), key=key+'edit', on_click=st.session_state.__setitem__,
                       args=(key+'editing', scope))
-        inspect = policy.sizing == 'advisory' and changed and st.button(tr('Review futures allocation'), key=key+'compare')
+        inspect = policy.sizing == 'advisory' and bool(candidates) and st.button(
+            tr('Review futures allocation') if changed else tr('Compare alternatives'), key=key+'compare')
         if not inline:
             if just_saved:
                 st.caption(tr('Futures target saved'))
             elif proposed:
                 st.caption(tr('Using saved target') if changed else tr('No futures change recommended'))
     breakdown(active, pools, rows, allocation, unit, scope)
-    if policy.sizing != 'dynamic':
-        contracts(pools, active, scope)
     if changed:
         excluded_allocation(comparison.ideal, active, saved, pools, unit, scope)
     if show_impact:

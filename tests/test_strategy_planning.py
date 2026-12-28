@@ -214,7 +214,31 @@ def test_dynamic_bounds_match_exhaustive_search(priority, factors, ceiling):
     plans.sort(key=lambda plan: plan.score)
     assert result.ideal == plans[0]
     feasible = [plan for plan in plans if not plan.issues]
-    assert [result.recommendation, result.alternative] == (feasible + [None, None])[:2]
+    assert_objectives(result, feasible, policy)
+
+
+def assert_objectives(result, ranked, policy):
+    assert result.recommendation == next(iter(ranked), None)
+    in_band = [p for p in ranked if policy.lower <= p.multiple <= policy.upper]
+    assert result.fewest_trades == min(in_band, key=lambda p: p.trades, default=None)
+    assert result.lowest_collateral == min(in_band, key=lambda p: p.reserve, default=None)
+
+
+@pytest.mark.parametrize('mode', ['dynamic', 'advisory'])
+def test_distinct_objectives_use_held_contracts_and_funded_leverage(mode):
+    spec = replace(PRODUCT, target=4)
+    reserve = replace(RESERVE, products=(spec,), release='keep')
+    pool = replace(FUND, reserve=reserve, legs=(replace(FUND.legs[0], spec=spec, unit=1000000),))
+    policy = replace(POLICY, reserves=(reserve,), sizing=mode, lower=.94, multiple=1.18, upper=1.4)
+    result = planner(policy, pool=pool, amount=0).compare()
+    assert result.saved.quantities == {'world': 4}
+    assert result.recommendation.quantities == {'world': 3}
+    assert result.fewest_trades.quantities == {'world': 2}
+    assert result.fewest_trades.trades == 0
+    assert result.lowest_collateral.quantities == {'world': 1}
+    assert result.lowest_collateral.reserve == 250000
+    narrow = planner(replace(policy, lower=1.15, upper=1.2), pool=pool, amount=0).compare()
+    assert narrow.recommendation == narrow.fewest_trades == narrow.lowest_collateral
 
 
 def test_dynamic_skips_provably_worse_splits_and_retains_ties(monkeypatch):
@@ -229,7 +253,7 @@ def test_dynamic_skips_provably_worse_splits_and_retains_ties(monkeypatch):
 
     monkeypatch.setattr(engine, 'evaluate', track)
     result = engine.compare()
-    assert result.complete and result.recommendation and result.alternative
+    assert result.complete and result.recommendation and result.fewest_trades and result.lowest_collateral
     assert len(seen) < 6 and seen.count(2) == 1
     assert not engine.compare(seconds=0).complete
 
@@ -397,8 +421,7 @@ def test_category_with_whole_broker_includes_account_once(tmp_path):
 
 
 def test_advisory_only_funds_finalists_and_unfunded_ideal(monkeypatch):
-    # Low-to-high enumeration keeps improving on earlier candidates. None of
-    # those provisional leaders needs a purchase plan after two better fits.
+    # No feasible candidate reaches the range. No need to fund a runner-up.
     spec = replace(PRODUCT, upper=35, fee=2)
     reserve = replace(RESERVE, products=(spec,))
     pool = replace(FUND, reserve=reserve, legs=(replace(FUND.legs[0], spec=spec, unit=240000),), cash=200000)
@@ -416,10 +439,10 @@ def test_advisory_only_funds_finalists_and_unfunded_ideal(monkeypatch):
     monkeypatch.setattr(engine, 'evaluate', track)
     result = engine.compare()
     assert result.complete
-    assert funded == [2, 33, 9, 8]
+    assert funded == [2, 33, 9]
     assert result.ideal.issues
     assert result.recommendation == evaluate({'world': 9})
-    assert result.alternative == evaluate({'world': 8})
+    assert result.fewest_trades is result.lowest_collateral is None
 
 
 @pytest.mark.parametrize('ceiling', [False, True])
@@ -435,7 +458,7 @@ def test_advisory_matches_exhaustive_funding(ceiling, amount):
     result = engine.compare()
     assert result.complete
     assert result.ideal == engine.evaluate(ranked[0].quantities)
-    assert [result.recommendation, result.alternative] == (feasible + [None, None])[:2]
+    assert_objectives(result, feasible, engine.policy)
 
 
 def test_advisory_rechecks_funding_and_honors_deadline(monkeypatch):
@@ -457,11 +480,11 @@ def test_advisory_rechecks_funding_and_honors_deadline(monkeypatch):
     result = engine.compare()
     assert result.ideal == result.saved
     assert result.recommendation.quantities == {'world': 1}
-    assert result.alternative.quantities == {'world': 3}
-    timed_out = engine.compare(seconds=1.5)
+    assert result.fewest_trades is result.lowest_collateral is None
+    timed_out = engine.compare(seconds=.5)
     assert not timed_out.complete
     assert timed_out.saved == result.saved
-    assert timed_out.recommendation is timed_out.alternative is None
+    assert timed_out.recommendation is timed_out.fewest_trades is timed_out.lowest_collateral is None
 
 
 def test_dynamic_reuses_tree_but_rechecks_budgets_and_caps(monkeypatch):
@@ -597,4 +620,5 @@ def test_optional_upper_bound_preserves_fundable_choices(tmp_path, mode):
     result, exhaustive = auto.compare(), explicit.compare()
     assert result.complete and result.recommendation.quantities['world'] > 5
     assert result.recommendation == exhaustive.recommendation
-    assert result.alternative == exhaustive.alternative
+    assert result.fewest_trades == exhaustive.fewest_trades
+    assert result.lowest_collateral == exhaustive.lowest_collateral
