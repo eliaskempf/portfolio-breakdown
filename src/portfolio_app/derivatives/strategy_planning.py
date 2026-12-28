@@ -62,6 +62,16 @@ class Comparison:
     trigger: int
     complete: bool
     baseline: int
+    alternatives_complete: bool = True
+
+
+@dataclass(frozen=True)
+class _AdvisoryCandidate:
+    score: tuple
+    quantities: tuple
+    outside: bool
+    trades: int
+    reserve: int
 
 
 class Planner:
@@ -328,15 +338,72 @@ class Planner:
             candidates.append(((outside, distance), values))
         return sorted(candidates)
 
+    def _advisory(self, ranked, ranges, saved, ideal, deadline, result):
+        # The first fundable candidate in frozen score order wins. Only once
+        # this ranking is final can we time out without losing the winner.
+        if monotonic() > deadline:
+            return result(False)
+        ideal = saved if ideal.quantities == self.saved else self.evaluate(ideal.quantities)
+
+        def fund(values):
+            quantities = dict(zip(ranges, values))
+            if quantities == self.saved:
+                return saved
+            if quantities == ideal.quantities:
+                return ideal
+            return self.evaluate(quantities)
+
+        ranked.sort(key=lambda item: item.score)
+        for index, candidate in enumerate(ranked):
+            if monotonic() > deadline:
+                return result(False)
+            best = fund(candidate.quantities)
+            now = monotonic()
+            if now > deadline:
+                return result(False)
+            if not best.issues:
+                break
+        else:
+            return result(True, ideal) if monotonic() <= deadline else result(False)
+
+        # Only the optional comparisons remain. Each stable sort preserves
+        # frozen rank for ties. Never publish a partially searched alternative.
+        deadline = min(deadline, now + 1.)
+        remaining = [entry for entry in ranked[index+1:] if not entry.outside]
+        rejected = set()
+
+        def alternative(objective):
+            for entry in sorted(remaining, key=objective):
+                if monotonic() > deadline:
+                    break
+                if not best.score[0] and objective(entry) >= objective(best):
+                    return best
+                values = entry.quantities
+                if values in rejected:
+                    continue
+                actual = fund(values)
+                if not actual.issues and not actual.score[0]:
+                    return actual
+                rejected.add(values)
+            return None if best.score[0] else best
+
+        fewest = alternative(lambda plan: plan.trades)
+        lowest = alternative(lambda plan: plan.reserve)
+        if monotonic() > deadline:
+            return result(True, ideal, best, alternatives_complete=False)
+        return result(True, ideal, best, fewest, lowest)
+
     def compare(self, *, limit=20000, seconds=8):
         ordinary = self.ordinary.buy(self.amount, self.equity, False, self.equity)
-        baseline = sum(self.base.values()) + sum(round(v * self.factors.get(k, 0))
-                                                  for k, v in ordinary.amounts.items())
+        purchases = sum(round(v * self.factors.get(k, 0)) for k, v in ordinary.amounts.items())
+        baseline = sum(self.base.values()) + purchases
+        max_factor = max(0., max(self.factors.values(), default=0.))
         frozen = sum(leg.saved * leg.unit for leg in self.legs if not leg.spec.eligible)
         self.trigger = max(0, Decimal(str(self.preferred)) * self.equity - baseline - frozen)
         saved = self.evaluate(self.saved)
-        def result(complete, ideal=None, best=None, fewest=None, lowest=None):
-            return Comparison(saved, ideal, best, fewest, lowest, self.trigger, complete, baseline)
+        def result(complete, ideal=None, best=None, fewest=None, lowest=None, *, alternatives_complete=True):
+            return Comparison(saved, ideal, best, fewest, lowest, self.trigger, complete, baseline,
+                              complete and alternatives_complete)
         if self.policy.sizing == 'manual':
             return result(True)
         ranges = self._ranges()
@@ -377,7 +444,19 @@ class Planner:
             if plan.issues:
                 continue
             if fixed is not None:
-                ranked.append((plan.score, values, bound[0], plan.trades, plan.reserve))
+                outside = bound[0]
+                if not outside:
+                    # Tighten the optimistic leverage bound after collateral routing.
+                    # Proportional routing can change, but a feasible plan must
+                    # still fund every pool's minimum and initial margin.
+                    budget = self.amount + sum(plan.released.values())
+                    if self.policy.priority in ('minimum', 'proportional'):
+                        budget -= sum(max(0, max(c.minimum, c.margin) - c.usable) for c in plan.levels.values())
+                    else:
+                        budget -= sum(plan.additions.values())
+                    upper = plan.exposure - purchases + ceil(nextafter(max_factor * budget, inf)) + len(self.factors)
+                    outside = upper / plan.equity < self.policy.lower
+                ranked.append(_AdvisoryCandidate(plan.score, values, outside, plan.trades, plan.reserve))
             else:
                 if best is None or plan.score < best.score:
                     best = plan
@@ -388,35 +467,7 @@ class Planner:
                         lowest = plan
 
         if fixed is not None and ideal is not None:
-            # Advisory ranks by the frozen purchase estimate. Funding can veto a
-            # candidate but cannot improve its rank. Dynamic scores depend on buys.
-            if monotonic() > deadline:
-                return result(False)
-            ideal = saved if ideal.quantities == self.saved else self.evaluate(ideal.quantities)
-            ranked.sort(key=lambda item: item[0])
-            for _, values, outside, trades, reserve in ranked:
-                if monotonic() > deadline:
-                    return result(False)
-                # Frozen scores already order ties. Check the actual funded
-                # leverage before allowing either secondary objective to win.
-                if best and (outside or (fewest and trades >= fewest.trades and reserve >= lowest.reserve)):
-                    continue
-                quantities = dict(zip(ranges, values))
-                if quantities == self.saved:
-                    actual = saved
-                elif quantities == ideal.quantities:
-                    actual = ideal
-                else:
-                    actual = self.evaluate(quantities)
-                if actual.issues:
-                    continue
-                if best is None:
-                    best = actual
-                if not actual.score[0]:
-                    if fewest is None or actual.trades < fewest.trades:
-                        fewest = actual
-                    if lowest is None or actual.reserve < lowest.reserve:
-                        lowest = actual
+            return self._advisory(ranked, ranges, saved, ideal, deadline, result)
         if monotonic() > deadline:
             return result(False)
         return result(True, ideal, best, fewest, lowest)

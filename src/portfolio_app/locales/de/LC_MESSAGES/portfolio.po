@@ -14148,3 +14148,6 @@ msgstr "Kontrakt speichern"
 
 msgid "This contract is still used in Advanced rules."
 msgstr "Dieser Kontrakt wird noch in den erweiterten Regeln verwendet."
+
+msgid "Alternative allocations timed out. The recommendation was verified."
+msgstr "Das Zeitlimit für den Vergleich der Alternativen ist abgelaufen. Die Empfehlung wurde geprüft."

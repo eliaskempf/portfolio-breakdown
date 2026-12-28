@@ -717,3 +717,75 @@ def test_override_only_changes_the_selected_strategy_and_uses_released_cash_once
         engine.with_collateral(base, {'third': 1})
     with pytest.raises(DataError):
         engine.with_collateral(base, {'first': 1000001})
+
+
+def test_advisory_alternative_timeout_preserves_only_the_verified_winner(monkeypatch):
+    spec = replace(PRODUCT, target=4)
+    reserve = replace(RESERVE, products=(spec,), release='keep')
+    pool = replace(FUND, reserve=reserve, legs=(replace(FUND.legs[0], spec=spec, unit=1000000),))
+    policy = replace(POLICY, sizing='advisory', reserves=(reserve,), lower=.94, multiple=1.18, upper=1.4)
+    engine = planner(policy, pool=pool, amount=0)
+    reference = engine.compare()
+    assert reference.alternatives_complete and reference.fewest_trades != reference.recommendation
+    original = engine.evaluate
+    now = 0
+
+    def slow_alternative(quantities, *, fixed=None):
+        nonlocal now
+        if fixed is None and quantities == reference.fewest_trades.quantities:
+            now += 2
+        return original(quantities, fixed=fixed)
+
+    monkeypatch.setattr(engine, 'evaluate', slow_alternative)
+    monkeypatch.setattr('portfolio_app.derivatives.strategy_planning.monotonic', lambda: now)
+    timed = engine.compare()
+    assert timed.complete and not timed.alternatives_complete
+    assert timed.recommendation == reference.recommendation
+    assert timed.saved == reference.saved
+    assert timed.lowest_collateral is timed.fewest_trades is None
+
+
+def test_advisory_orders_alternatives_before_solving_purchase_splits(monkeypatch):
+    products = tuple(replace(PRODUCT, id=str(i), margin=200, upper=24, fee=1) for i in range(3))
+    reserve = replace(RESERVE, products=products)
+    pool = replace(FUND, reserve=reserve, legs=tuple(
+        Leg(spec, spec.id, 'a', 2, unit) for spec, unit in zip(products, (251700, 194300, 219900))))
+    policy = replace(POLICY, reserves=(reserve,), sizing='advisory', multiple=1.500013,
+                     lower=1.450013, upper=1.550013)
+    engine = planner(policy, pool=pool, amount=5000000)
+    original = engine.evaluate
+    funded = []
+
+    def track(quantities, *, fixed=None):
+        if fixed is None:
+            funded.append(quantities)
+        return original(quantities, fixed=fixed)
+
+    monkeypatch.setattr(engine, 'evaluate', track)
+    monkeypatch.setattr('portfolio_app.derivatives.strategy_planning.monotonic', lambda: 0.)
+    result = engine.compare()
+    assert result.complete and result.alternatives_complete
+    assert len(funded) < 10
+    assert [tuple(p.quantities.values()) for p in (result.recommendation, result.fewest_trades,
+                                                   result.lowest_collateral)] == [(8, 17, 14), (2, 18, 20), (20, 6, 10)]
+
+
+@pytest.mark.parametrize('priority', ['minimum', 'target', 'proportional', 'release'])
+@pytest.mark.parametrize('factors', [(1., 1.), (-1.75, .35), (0., 2.5)])
+def test_advisory_alternatives_match_exhaustive_mixed_purchases(priority, factors):
+    extra = Product('other', margin=200, fee=3, eligible=True, lower=-2, upper=4)
+    first = replace(PRODUCT, fee=5, upper=4)
+    reserve = replace(RESERVE, products=(first, extra))
+    pool = replace(FUND, reserve=reserve, cash=2900000, equity=2900000,
+                   legs=(replace(FUND.legs[0], spec=first), Leg(extra, 'Other', 'b', 0, 1300000)))
+    policy = replace(POLICY, reserves=(reserve,), priority=priority, sizing='advisory', lower=1.2, upper=1.7)
+    engine = planner(policy, pool=pool, amount=513789)
+    engine.factors = dict(zip(('a', 'b'), factors))
+    result = engine.compare()
+    frozen = engine.ordinary.buy(engine.amount, engine.equity, False, engine.equity)
+    estimates = [engine.evaluate({'world': q, 'other': r}, fixed=frozen)
+                 for q, r in product(range(5), range(-2, 5))]
+    ranked = sorted((p for p in estimates if not p.issues), key=lambda p: p.score)
+    funded = [engine.evaluate(p.quantities) for p in ranked]
+    assert result.complete and result.alternatives_complete
+    assert_objectives(result, [plan for plan in funded if not plan.issues], policy)

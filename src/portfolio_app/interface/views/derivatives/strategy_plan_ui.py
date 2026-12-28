@@ -154,6 +154,8 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
     impact_args = display, allocation, amount, source, current, unit
     if not comparison.complete:
         st.warning(tr('Search incomplete. Narrow the contract limits.'))
+    elif not comparison.alternatives_complete:
+        st.caption(tr('Alternative allocations timed out. The recommendation was verified.'))
     elif policy.sizing != 'manual' and not proposed:
         st.caption(tr('No fundable combination meets the current constraints.'))
 
@@ -250,7 +252,8 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
         # A previous dialog can have been dismissed with Escape after browsing.
         st.session_state[scope+'allocation'] = selected if inline else next(iter(candidates))
         review(candidates, saved, pools, unit, scope, key+'decision', preferred,
-               applied=selected if inline else None, editing=editing or bool(overrides))
+               applied=selected if inline else None, editing=editing or bool(overrides),
+               alternatives_complete=comparison.alternatives_complete)
 
 
 def render_strategy_plan(directory, journal, state, allocation, valued, result, signature, journal_revision,

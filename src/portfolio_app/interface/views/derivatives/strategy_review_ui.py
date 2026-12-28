@@ -205,8 +205,11 @@ def dynamic_trades(pools, active, saved, selected, key, scope, just_saved):
 
 
 @localized_dialog('Review futures allocation', width='large')
-def review(candidates, saved, pools, unit, key, decision, preferred, *, applied=None, editing=False):
+def review(candidates, saved, pools, unit, key, decision, preferred, *, applied=None, editing=False,
+           alternatives_complete=True):
     """Only explicit actions propagate a dialog choice to the full plan."""
+    if not alternatives_complete:
+        st.caption(tr('Alternative allocations timed out. The recommendation was verified.'))
     dynamic = applied is not None
     choices = {**candidates, 'Saved target': saved} if dynamic else candidates
     selected = applied if dynamic else next(iter(choices))
