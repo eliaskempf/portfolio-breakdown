@@ -6,6 +6,7 @@ from portfolio_app.portfolio.holdings import DataError
 # Exact index matches only. Related sector, style and ESG indices need their own weights.
 DEFAULT_PROXIES = {
     **dict.fromkeys(('FMWN', 'FMWO', 'FMWB'), 'IE00BJ0KDQ92'),
+    'FMEU': 'IE00B4K48X80',
     'FXXP': 'DE0002635307',
     **dict.fromkeys(('FESX', 'FSXE'), 'IE0008471009'),
     **dict.fromkeys(('FDAX', 'FDXM', 'FDXS'), 'DE0005933931'),

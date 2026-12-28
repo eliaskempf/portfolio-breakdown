@@ -32,7 +32,7 @@ Fehlt eine vollständige Bestandsliste, behalten bekannte Anleihen ihren veröff
 
 Das Marktexposure eines Futures folgt der Richtung und Größe der Kontraktposition. Für die wirtschaftliche Aufteilung kann ein festgelegter ETF die Indexzusammensetzung annähern. In den Quellen sehen Sie getrennt, aus welchen gehaltenen Anlagen und welchen Futures die Beiträge stammen. Die Summe der Marktpositionen und der Netto Portfoliowert haben unterschiedliche Bezugsgrößen. Eine Short-Position kann einen negativen Beitrag liefern.
 
-Unter **Vergleichs-ETFs für Futures** in den Dateneinstellungen sehen Sie den ETF, die ISIN und den Stand der Bestandsdaten. Verknüpfte ETFs haben Vorrang. Für MSCI World, STOXX Europe 600, EURO STOXX 50, DAX und FTSE 100 stehen Standardquellen zur Verfügung. Sie benötigen weder eigene ETF-Anteile noch einen API-Schlüssel.
+Unter **Vergleichs-ETFs für Futures** in den Dateneinstellungen sehen Sie den ETF, die ISIN und den Stand der Bestandsdaten. Verknüpfte ETFs haben Vorrang. Für FMEU wird der iShares Core MSCI Europe (IE00B4K48X80) verwendet. Für MSCI World, STOXX Europe 600, EURO STOXX 50, DAX und FTSE 100 stehen Standardquellen zur Verfügung. Sie benötigen weder eigene ETF-Anteile noch einen API-Schlüssel.
 
 Für andere gelistete Produkte können Sie die ISIN eines physisch replizierenden ETF ohne Hebel hinterlegen. Prüfen Sie selbst, ob der Index übereinstimmt. Leeren Sie das Feld, um die Standardquelle wiederherzustellen. Ohne geeignete Bestandsdaten bleibt das Exposure auf Indexebene sichtbar. Geschlossene Kontrakte verschwinden aus der Aufschlüsselung, sobald Nominalwert und offene Zahlungsansprüche nachweislich null sind. Die Historie bleibt erhalten.
 

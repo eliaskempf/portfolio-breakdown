@@ -42,6 +42,8 @@ class Source:
 
 
 SOURCES = {
+    'IE00B4K48X80': Source('ishares_core_msci_europe', 'iShares Core MSCI Europe UCITS ETF EUR (Acc)', (),
+                          'iShares', ishares.holdings_url('251861'), ishares.parse_holdings_json),
     'DE0002635307': Source('ishares_stoxx_europe_600', 'iShares STOXX Europe 600 UCITS ETF (DE)', (),
                           'iShares', ishares.holdings_url('251931', site='ch', locale='en_CH'), ishares.parse_holdings_json),
     'IE0008471009': Source('ishares_euro_stoxx_50', 'iShares Core EURO STOXX 50 UCITS ETF EUR (Dist)', (),

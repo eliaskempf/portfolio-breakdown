@@ -39,10 +39,13 @@ def test_automatic_sources_are_exact_listed_products_and_resolve_offline(product
     assert key == isin and source.replication == 'physical' and source.asset_class == 'equity'
 
 
+@pytest.mark.parametrize('product,isin,multiplier', [
+    ('FXXP', 'DE0002635307', 50),
+    ('FMEU', 'IE00B4K48X80', 100),
+])
 @pytest.mark.parametrize('direction', [1, -1])
-def test_unowned_fund_expands_only_market_exposure_and_preserves_residual(tmp_path, direction):
-    valued = projected(tmp_path)
-    isin = 'DE0002635307'
+def test_unowned_fund_expands_only_market_exposure_and_preserves_residual(tmp_path, product, isin, multiplier, direction):
+    valued = projected(tmp_path, product)
     assert proxy_isins(valued) == {isin}
     assert discovery_candidates(valued, [], proxy_isins={isin}) == {isin: {'isin': isin}}
     assert not valued.instrument_type.eq('etf').any()
@@ -52,17 +55,19 @@ def test_unowned_fund_expands_only_market_exposure_and_preserves_residual(tmp_pa
     valued['signed_notional_reporting'] *= direction
     result = calculate_portfolio_exposure(valued, [fund])
     sources = analysis_sources(valued, result)
-    assert result.net_equity == 20992
-    assert result.gross_exposure == pytest.approx(101000)
-    assert result.net_exposure == pytest.approx(direction * 101000)
+    notional = 2 * 1010 * multiplier
+    gain = 2 * (1010 - 1000) * multiplier
+    assert result.net_equity == 20000 - 8 + gain
+    assert result.gross_exposure == pytest.approx(notional)
+    assert result.net_exposure == pytest.approx(direction * notional)
     def contributions(measure='Market exposure', expanded=(fund,)):
         return analysis_contributions(result, sources, [fund], ['p'], measure=measure, expanded_funds=expanded)
     rows = contributions()
-    assert rows.value.tolist() == pytest.approx([direction * x for x in (40400, 40400, 20200)])
+    assert rows.value.tolist() == pytest.approx([direction * notional * weight for weight in (.4, .4, .2)])
     assert set(rows.source_channel) == {'Futures proxy'}
     assert rows.status.str.contains('residual').sum() == 1
-    assert contributions(expanded=()).value.item() == pytest.approx(direction * 101000)
-    assert contributions('Funded value').value.item() == 1000
+    assert contributions(expanded=()).value.item() == pytest.approx(direction * notional)
+    assert contributions('Funded value').value.item() == gain
 
 
 def test_product_choices_and_unavailable_links_never_fall_back_to_another_index(tmp_path):

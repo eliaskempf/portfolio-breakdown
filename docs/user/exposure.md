@@ -63,10 +63,11 @@ future when its companion ETF is outside the source scope.
 
 Open **Data & settings → Futures proxies** to see each active product's ETF,
 ISIN and holdings date. A link on the contract takes precedence. Otherwise
-FMWN, FMWO and FMWB use Xtrackers MSCI World. FXXP uses iShares STOXX Europe
-600. FESX and FSXE use EURO STOXX 50, FDAX, FDXM and FDXS use DAX, and FTUK
-uses FTSE 100. These holdings snapshots follow the ETF refresh settings and
-require neither an API key nor an ETF position.
+FMWN, FMWO and FMWB use Xtrackers MSCI World. FMEU uses iShares Core MSCI
+Europe (IE00B4K48X80). FXXP uses iShares STOXX Europe 600. FESX and FSXE
+use EURO STOXX 50. FDAX, FDXM and FDXS use DAX. FTUK uses FTSE 100.
+These holdings snapshots follow the ETF refresh settings and require neither
+an API key nor an ETF position.
 
 For other listed products or a different source, enter the ISIN of a physical,
 unleveraged ETF. Check that it tracks the same index. The app checks available
