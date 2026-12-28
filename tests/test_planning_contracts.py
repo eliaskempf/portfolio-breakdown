@@ -108,7 +108,7 @@ def test_add_eligible_product_and_plan_without_pinning_expiry(tmp_path):
     by_label(app.selectbox, 'Planning maturity').set_value('').run()
     by_label(app.number_input, 'Planning price').set_value(None).run()
     by_label(app.number_input, 'Target contracts').set_value(1).run()
-    by_label(app.button, 'Save futures targets').click().run()
+    by_label(app.button, 'Save contract').click().run()
     assert not app.exception
     saved, revision = load_policy(tmp_path)
     candidate = saved.reserves[0].products[-1]
@@ -178,7 +178,7 @@ def _product_form(tmp_path, *, category='core', saved='', quote=80., german=Fals
     app = AppTest.from_string("""
 import streamlit as st
 from portfolio_app.derivatives.strategy_policy import Product
-from portfolio_app.interface.views.derivatives.strategy_policy_ui import _product
+from portfolio_app.interface.views.derivatives.contract_dialog_ui import _product
 from portfolio_app.portfolio.allocation import Allocation, Bucket
 from portfolio_app.portfolio.holdings import DataError
 config = Allocation((Bucket('other', 'Other'), Bucket('parent', 'Parent'), Bucket('core', 'Core', parent='parent')))
@@ -253,7 +253,7 @@ products = (Product('rolling', position='new'),
             Product('pinned', product='FDXS', listed=True, expiry='2034-06-16'),
             Product('custom', product='INV', expiry='2034-03-17'))
 _contracts(Reserve('group', (), products), {'rolling': 'FMWN · MSCI World EUR'}, state,
-           None, 'EUR', 'example', manual=False, category='', actions=st.container())
+           'example', manual=False)
 """).run()
     assert not app.exception
     rows = list_frame(app, 'Contracts').set_index('id')
@@ -262,3 +262,34 @@ _contracts(Reserve('group', (), products), {'rolling': 'FMWN · MSCI World EUR'}
         'pinned': 'FDXS · Micro-DAX', 'custom': 'INV',
     }
     assert rows.loc['rolling', 'held'] == 3
+
+
+def test_contract_dialog_preserves_automatic_expiry_and_validates_removal(tmp_path):
+    from list_helpers import list_data
+
+    journal = _contribution_workspace(tmp_path)
+    pid = journal.investments[0].id
+    pending = replace(AUTO, bucket='core', margin=500, target=1)
+    reserve = Reserve(pid, (BAND,), (Product(pid, margin=500), pending))
+    policy = Policy((reserve,), sizing='advisory', rules=(Rule((pending.id,), 1),))
+    save_policy(tmp_path, policy, None)
+    app = launch_actual(tmp_path)
+    app.session_state['offline_planning_listings'] = {
+        'FMEU': Listing('FMEU', datetime.now().date().isoformat(), {'2034-03-17': 80.})}
+    activate(app, 'Futures')
+    by_label(app.get('button_group'), 'Account workspace').set_value('Collateral').run()
+    key = list_data(app, 'Strategy contracts')['context']
+    app.session_state[key+'open'] = pending.id
+    app.run()
+    assert by_label(app.selectbox, 'Planning maturity').value == ''
+    by_label(app.number_input, 'Initial margin per contract').set_value(600.).run()
+    by_label(app.button, 'Remove').click().run()
+    by_label(app.button, 'Remove planning contract').click().run()
+    assert app.warning and load_policy(tmp_path)[0] == policy
+    by_label(app.button, 'Back').click().run()
+    assert by_label(app.number_input, 'Initial margin per contract').value == 600.
+    by_label(app.button, 'Save contract').click().run()
+    assert not app.exception
+    saved = load_policy(tmp_path)[0]
+    assert saved.rules == policy.rules
+    assert saved.reserves[0].products[-1] == replace(pending, margin=600.)

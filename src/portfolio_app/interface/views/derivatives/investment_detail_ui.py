@@ -116,7 +116,8 @@ def render_roll(directory, journal, revision, members, *, key):
         st.info(tr(str(exc)))
 
 
-def render_investment_detail(directory, journal, revision, valued, identity, *, allocation=None, editing=False):
+def render_investment_detail(directory, journal, revision, valued, identity, *, allocation=None, editing=False,
+                             dialog_instance=None):
     """Rendered inside the same large Position details dialog as ordinary holdings."""
     pool = next((s for s in journal.active_strategies if s.id == identity), None)
     if pool:
@@ -147,7 +148,13 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
         st.session_state[key+'view'] = 'Chart'
     if st.session_state.get(key+'view') not in views:
         st.session_state[key+'view'] = st.session_state.get(key+'selected_view', 'Chart')
-    with st.container(horizontal=True):
+    toolbar = st.container(horizontal=True)
+    if investment and not st.session_state.get(key+'action'):
+        from portfolio_app.interface.views.derivatives.strategy_policy_ui import held_settings
+        instance = dialog_instance or st.session_state.get('position_dialog_instance')
+        if held_settings(directory, journal, revision, state, allocation, identity, instance, toolbar):
+            return
+    with toolbar:
         st.button(tr('Edit position'), icon=':material/edit:', key=key+'edit_position',
             help=tr('Edit the investment name and allocated principal.'),
             on_click=st.session_state.__setitem__, args=(key+'action', 'Edit allocation' if investment else 'Record transaction'))

@@ -352,9 +352,9 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
             if journal.investments:
                 from portfolio_app.derivatives.strategy_policy import load_policy
                 try:
-                    policy, _ = load_policy(directory)
+                    policy, policy_rev = load_policy(directory)
                 except DataError as error:
-                    policy = error
+                    policy, policy_rev = error, None
                 today = date.today().isoformat()
                 if isinstance(policy, DataError) or any(r.band(today) for r in policy.reserves):
                     options = ['Strategy coverage', 'Contract margins', 'Account margin']
@@ -368,7 +368,7 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
                 contract_estimates(state.positions.values(), key+'rates_', owners=names)
                 return
             if panel == 'Strategy coverage':
-                render_coverage(directory, journal, revision, state, valued, allocation, key, policy)
+                render_coverage(directory, journal, revision, state, valued, allocation, key, policy, policy_rev)
                 return
         render_account_margin(directory, journal, revision, snapshot.holdings, valued, reporting_currency(), load_observations(directory)[1])
         return

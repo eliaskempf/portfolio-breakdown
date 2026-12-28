@@ -26,7 +26,7 @@ A calculated exposure plan stays visible across reruns while its prices, policy 
 ## Plan a contribution with futures
 
 1. In **Targets → Exposure targets → Portfolio leverage**, set the preferred range. An optional **Hard maximum** excludes recommendations above it. If you have saved an **Exposure mix**, edit its multiple there. The goal applies to the portfolio. The optimizer adjusts only eligible futures.
-2. In **Targets → Futures targets**, choose managed strategies and a sizing mode. Open a row under **Contracts** to edit quantities, margin and fees in settlement currency. **Follow holdings** uses the current quantity until you fill in or accept a target. Clear the target to follow holdings again. Save changes before opening another contract or section.
+2. In **Targets → Futures targets**, choose managed strategies and a sizing mode. Open a row under **Contracts** to edit quantities, margin and fees in settlement currency. **Follow holdings** uses the current quantity until you fill in or accept a target. Clear the target to follow holdings again. **Save contract** applies that contract immediately. **Save futures targets** applies changes to strategy selection and sizing separately.
 3. Set dated minimum, target and optional upper percentages under **Collateral**. Use **Targets → Funding** for contribution priority, partial funding and releases. Settings are saved in the private `futures-policy.json`. The journal stays unchanged.
 4. Choose **Plan → Whole portfolio → Include futures**. Enter an outside contribution or draw from a tracked cash account in the same currency. An internal draw reduces the account balance and leaves equity unchanged before fees. A category-specific contribution stays in that category.
 5. Select **Calculate plan**. When the plan releases collateral, **Released collateral** appears below **Allocated**. Open its help for the amount from each strategy and the total available. **Allocated** combines purchases and collateral additions. **Unallocated** shows the amount left over. Together they equal **Available to allocate**. Fees reduce strategy cash and equity. **View impact** compares leverage and category weights before and after the plan. Check settlement and margin before trading.
@@ -72,7 +72,9 @@ Ties follow the usual ranking. An alternative appears only when it improves its 
 
 ### Eligible futures products
 
-Under **Futures targets → Contracts**, choose **Add eligible contract** and select a product. Check the initial margin and quantity limits before saving. A fresh public IBKR estimate fills the margin field when available for all permitted directions.
+Open **Contract settings** by selecting a row under **Futures targets → Contracts**. In **Futures → Collateral → Strategy coverage**, a planning-only row opens the same dialog. For a held product, choose **Contract settings** in its position details. **Remove** is available only for planning-only products and requires confirmation.
+
+Under **Futures targets → Contracts**, choose **Add eligible contract** and select a product. Check the initial margin and quantity limits before saving. For a newly selected strategy, the first contract save also starts managing that strategy. A fresh public IBKR estimate fills the margin field when available for all permitted directions.
 
 A new product starts in the strategy’s category. For a standalone investment, the app uses the category of its active contracts when they agree. If the category is missing or ambiguous, choose one in the form. Under **Advanced settings → Category**, you can assign the contract’s planned market exposure to another category without moving the strategy’s capital. Saved choices stay in place when you edit a product.
 

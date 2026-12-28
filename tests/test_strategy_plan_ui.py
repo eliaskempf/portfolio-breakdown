@@ -31,7 +31,7 @@ def test_review_targets_and_preview_does_not_post(tmp_path):
     by_label(app.number_input, 'Initial margin per contract').set_value(500.).run()
     by_label(app.radio, 'Quantity management').set_value('Optimizer managed').run()
     by_label(app.number_input, 'Target contracts').set_value(1).run()
-    by_label(app.button, 'Save futures targets').click().run()
+    by_label(app.button, 'Save contract').click().run()
     assert not app.exception
     policy, version = load_policy(tmp_path)
     assert policy.reserves[0].products[0].target == 1
@@ -139,6 +139,15 @@ def test_manual_sizing_preserves_optimizer_settings_without_offering_management(
     assert by_label(app.number_input, 'Target contracts').value == 1
     assert by_label(app.number_input, 'Highest quantity').value == 4
     assert not any(w.label in ('Quantity management', 'Preference rank') for w in [*app.radio, *app.number_input])
+    by_label(app.number_input, 'Target contracts').set_value(2).run()
+    by_label(app.button, 'Save contract').click().run()
+    assert not app.exception
+    policy, _ = load_policy(tmp_path)
+    assert policy.sizing == 'advisory'
+    assert by_label(app.selectbox, 'Position sizing').value == 'manual'
+    from dataclasses import replace
+    product = replace(product, target=2)
+    assert policy.reserves[0].products[0] == product
     by_label(app.button, 'Save futures targets').click().run()
     policy, _ = load_policy(tmp_path)
     assert policy.sizing == 'manual' and policy.reserves[0].products[0] == product

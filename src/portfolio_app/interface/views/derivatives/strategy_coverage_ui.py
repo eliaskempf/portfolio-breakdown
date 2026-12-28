@@ -1,5 +1,6 @@
 """Current holdings, saved targets and collateral for each managed strategy."""
 from datetime import date
+from uuid import uuid4
 
 import streamlit as st
 
@@ -10,25 +11,15 @@ from portfolio_app.interface.shared.language import localized_dialog, tr
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.views.derivatives.margin_ui import render_buffer
-from portfolio_app.interface.views.derivatives.strategy_policy_ui import release_options
+from portfolio_app.interface.views.derivatives.strategy_policy_ui import edit_contract, release_options
 from portfolio_app.portfolio.holdings import DataError
 
 
 @localized_dialog('Contract details', width='large')
-def _details(directory, journal, revision, valued, allocation, leg, unit):
-    if leg.position:
-        from portfolio_app.interface.views.derivatives.investment_detail_ui import render_investment_detail
-        render_investment_detail(directory, journal, revision, valued, leg.position, allocation=allocation)
-        return
-    st.subheader(leg.name)
-    if leg.unavailable:
-        st.info(tr(leg.unavailable))
-        return
-    st.caption(tr('Eurex settlement')+' · '+leg.settlement_day if leg.settlement_day else tr('Planning only'))
-    price, point, margin = st.columns(3)
-    price.metric(tr('Planning price'), leg.spec.mark)
-    point.metric(tr('Currency per index point'), format_money(leg.spec.multiplier, unit))
-    margin.metric(tr('Initial margin per contract'), format_money(leg.spec.margin, unit))
+def _details(directory, journal, revision, valued, allocation, position, instance):
+    from portfolio_app.interface.views.derivatives.investment_detail_ui import render_investment_detail
+    render_investment_detail(directory, journal, revision, valued, position, allocation=allocation,
+                             dialog_instance=instance)
 
 
 def _contracts(pool, key):
@@ -83,7 +74,7 @@ def _collateral(pool, state, target, now, later, planned, status, key):
     render_list(rows, columns, key=key+'cash', context=key, title=tr('Strategy collateral'))
 
 
-def render_coverage(directory, journal, revision, state, valued, allocation, key, policy):
+def render_coverage(directory, journal, revision, state, valued, allocation, key, policy, policy_rev):
     try:
         if isinstance(policy, DataError):
             raise policy
@@ -120,8 +111,14 @@ def render_coverage(directory, journal, revision, state, valued, allocation, key
                     st.caption(tr(issue))
                 if account.pending:
                     st.caption(tr('Pending payments prevent releases.'))
+                select = group+policy_rev+'_selection'
                 if leg := _contracts(pool, group):
-                    _details(directory, journal, revision, valued, allocation, leg, pool.account[1])
+                    if leg.position:
+                        _details(directory, journal, revision, valued, allocation, leg.position, uuid4().hex)
+                    else:
+                        st.session_state[select] = leg.spec.id
+                # A snapshot resolves automatic expiry and price. Only edit the original product.
+                edit_contract(directory, journal, revision, state, allocation, policy, policy_rev, pool.reserve, select)
     except DataError as error:
         st.info(tr(str(error)))
     with st.container(horizontal=True):

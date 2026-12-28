@@ -14136,3 +14136,15 @@ msgstr "Erweiterte Einstellungen"
 
 msgid "Counts this contract’s planned market exposure toward this category."
 msgstr "Das geplante Marktexposure dieses Kontrakts zählt zu dieser Kategorie."
+
+msgid "Contract settings"
+msgstr "Kontrakteinstellungen"
+
+msgid "Saving adds this strategy to managed strategies."
+msgstr "Mit dem Speichern wird diese Strategie in die Planung aufgenommen."
+
+msgid "Save contract"
+msgstr "Kontrakt speichern"
+
+msgid "This contract is still used in Advanced rules."
+msgstr "Dieser Kontrakt wird noch in den erweiterten Regeln verwendet."

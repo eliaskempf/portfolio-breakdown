@@ -57,6 +57,47 @@ def test_strategy_expansion_is_separate_from_opening_details(futures_page, tmp_p
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
+def test_managed_product_settings_inside_strategy_details(futures_page, tmp_path):
+    from portfolio_app.derivatives.strategy_policy import Band, Policy, Product, Reserve, load_policy, save_policy
+
+    page, root, _, _ = futures_page
+    fixture = tmp_path / 'managed'
+    fixture.mkdir()
+    _, journal = pair(fixture)
+    journal = combine_investments(journal, replace(POOL, start='2026-01-02'))
+    save_journal(root, journal, load_journal(root)[1])
+    reserve = Reserve(POOL.id, (Band('2026-01-03', .2, .25, .3),),
+                      tuple(Product(i, margin=100) for i in POOL.members))
+    save_policy(root, Policy((reserve,), sizing='advisory'), None)
+    page.reload()
+    table = page.get_by_role('table', name='Positions', exact=True)
+    table.locator('tr[data-position-id="strategy:pair"]').press('Enter')
+    dialog = page.get_by_role('dialog')
+    dialog.get_by_role('table', name='Products').locator('tr[data-position-id="second"]').press('Enter')
+    settings = dialog.get_by_role('button', name='Contract settings', exact=True)
+    settings.click()
+    target = dialog.get_by_role('spinbutton', name='Target contracts')
+    target.fill('3')
+    target.press('Enter')
+    settle(page)
+    dialog.get_by_role('button', name='Cancel', exact=True).click()
+    settings.click()
+    playwright.expect(target).to_have_value('')
+    target.fill('-2')
+    target.press('Enter')
+    settle(page)
+    dialog.get_by_role('button', name='Save contract').click()
+    playwright.expect(settings).to_be_visible()
+    saved = load_policy(root)[0].reserve(POOL.id)
+    assert saved.products == (reserve.products[0], replace(reserve.products[1], target=-2))
+    assert load_journal(root)[0] == journal
+    dialog.get_by_role('button', name='Back to Invented pair').click()
+    page.keyboard.press('Escape')
+    dialog.wait_for(state='hidden')
+    select_tab(page, 'Rebalance')
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
 @pytest.mark.parametrize('mode', ['dynamic', 'advisory'])
 def test_combined_plan_roundtrip_and_return(futures_page, mode):
     from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy, load_policy
@@ -263,12 +304,45 @@ def test_coverage_separates_strategies_and_opens_the_selected_contract(futures_p
     expect(contracts.last).not_to_contain_text('SYNTH')
     dialog = page.get_by_role('dialog')
     contracts.first.locator('tr[data-position-id="candidate"]').click()
-    expect(dialog.get_by_text('Planning only', exact=True)).to_be_visible()
+    expect(dialog).to_contain_text('Planning only')
+    expect(dialog.get_by_role('button', name='Remove', exact=True)).to_be_visible()
+    expect(dialog.get_by_role('spinbutton', name='Planning price')).to_have_value('100.0000')
     page.keyboard.press('Escape')
     dialog.wait_for(state='hidden')
+    settle(page)
     contracts.last.locator('tr[data-position-id="second"]').press('Enter')
     expect(dialog.get_by_text('Other index', exact=True)).to_be_visible()
     expect(dialog.get_by_role('button', name='Roll contracts')).to_be_visible()
+    settle(page)
+    dialog.get_by_role('button', name='Contract settings').click()
+    expect(dialog.get_by_role('button', name='Remove', exact=True)).to_have_count(0)
+    settle(page)
+    expect(dialog).to_contain_text('Target contracts')
+    target = dialog.get_by_role('spinbutton', name='Target contracts')
+    target.fill('2')
+    target.press('Enter')
+    settle(page)
+    dialog.get_by_role('button', name='Save contract').click()
+    dialog.wait_for(state='hidden')
+    from portfolio_app.derivatives.strategy_policy import load_policy
+    assert load_policy(root)[0].reserve('second').products[0].target == 2
+    assert load_policy(root)[0].reserve(FIRST).products[-1] == planned
+    expect(contracts.last).to_contain_text('OTHER')
+    page.get_by_role('button', name='Edit futures targets').click()
+    table = page.get_by_role('table', name='Contracts', exact=True)
+    table.locator('tr[data-position-id="candidate"]').click()
+    dialog.get_by_role('button', name='Remove', exact=True).click()
+    dialog.get_by_role('button', name='Back', exact=True).click()
+    dialog.get_by_role('button', name='Cancel', exact=True).click()
+    dialog.wait_for(state='hidden')
+    settle(page)
+    table.locator('tr[data-position-id="candidate"]').click()
+    dialog.get_by_role('button', name='Remove', exact=True).click()
+    dialog.get_by_role('button', name='Remove planning contract').click()
+    dialog.wait_for(state='hidden')
+    expect(table).not_to_contain_text('TEST')
+    assert load_policy(root)[0].reserve(FIRST).products == (Product(FIRST, 1, 100),)
+    assert load_journal(root)[0] == journal
     expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
