@@ -133,6 +133,35 @@ def test_summary_save_rejects_stale_draft(tmp_path):
     assert any('Holdings changed' in item.value for item in app.warning)
 
 
+def test_quantity_and_total_in_one_edit_use_the_entered_total(tmp_path):
+    app = launch_editor(tmp_path / 'holdings.csv', manual=True)
+    by_label(app.text_input, 'Quantity held (total)').set_value('5')
+    by_label(app.text_input, 'Total buy-in (optional)').set_value('563').run()
+    assert by_label(app.text_input, 'Total buy-in (optional)').value == '563'
+    assert by_label(app.text_input, 'Average buy-in per unit (optional)').value == '112.6'
+    by_label(app.text_input, 'Quantity held (total)').set_value('10')
+    by_label(app.text_input, 'Average buy-in per unit (optional)').set_value('5').run()
+    assert by_label(app.text_input, 'Total buy-in (optional)').value == '50'
+
+
+@pytest.mark.parametrize('average,total', [('112.6', '563'), ('', '')])
+def test_dismissal_keeps_last_rendered_buy_in_even_if_widgets_revert(monkeypatch, average, total):
+    from types import SimpleNamespace
+    from portfolio_app.interface.views.positions import position_ui
+
+    fields = {'position_edit_fields_shares': '5', 'position_edit_fields_cost_source': 'total',
+              'position_edit_fields_buy_in': average, 'position_edit_fields_total_buy_in': total}
+    state = dict(fields, position_edit_action='Add position', position_edit_dialog=True)
+    monkeypatch.setattr(position_ui, 'st', SimpleNamespace(session_state=state))
+    position_ui._remember_draft()
+    # Native dismissal may send the previous browser values after a linked edit.
+    state.update(position_edit_fields_buy_in='' if average else '10',
+                 position_edit_fields_total_buy_in='' if total else '50')
+    position_ui._dismiss()
+    assert state['position_draft'] == fields
+    assert not state['position_edit_dialog']
+
+
 def test_new_position_does_not_inherit_summary_draft(tmp_path):
     app = launch_editor(tmp_path / 'holdings.csv', manual=True)
     by_label(app.text_input, 'Quantity held (total)').set_value('2').run()

@@ -115,6 +115,11 @@ def holding_amounts(prefix, row, *, editing):
             return
         if source:
             st.session_state[prefix + 'cost_source'] = source
+        st.session_state[prefix + 'sync_cost'] = True
+
+    # Quantity and cost edits can arrive together. Let all callbacks identify
+    # the edited amount before writing the calculated field.
+    if st.session_state.pop(prefix + 'sync_cost', False):
         active = st.session_state[prefix + 'cost_source']
         field = 'buy_in' if active == 'average' else 'total_buy_in'
         other = 'total_buy_in' if active == 'average' else 'buy_in'

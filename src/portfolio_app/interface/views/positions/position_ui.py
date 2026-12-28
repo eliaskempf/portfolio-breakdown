@@ -173,8 +173,6 @@ def _remember_draft():
     if st.session_state.get('position_edit_action') in {'Edit position', 'Add position'}:
         fields = {k: v for k, v in st.session_state.items()
                   if (k.startswith('position_edit_fields_') or k == 'position_edit_instrument') and not trigger(k)}
-        # On a dismiss callback Streamlit may already have detached the dialog's
-        # widget state. Don't replace its last complete draft with an empty one.
         if fields:
             st.session_state['position_draft'] = fields
             st.session_state['position_draft_origin'] = (st.session_state['position_edit_action'],
@@ -182,7 +180,8 @@ def _remember_draft():
 
 
 def _dismiss():
-    _remember_draft()
+    # The form saves each completed render. Native dismissal can send stale
+    # widget values, including both costs from before a linked buy-in edit.
     st.session_state.pop('position_dialog_instance', None)
     st.session_state['position_edit_dialog'] = False
 
@@ -755,6 +754,7 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         if cancel.button(tr('Finish later') if in_setup else tr('Cancel'),
                          help=tr('Keep this draft for this session.') if in_setup else tr('Discard this draft without saving.'), width='stretch'):
             if in_setup:
+                _remember_draft()
                 _dismiss()
             else:
                 _clear_editor()
