@@ -1,5 +1,20 @@
 # Release and upgrade notes {#releases}
 
+## Multiple portfolios, transaction history and futures planning in 0.5.0 {#version-050}
+
+- **[Manage portfolios](storage.md#portfolios)** from the header. Create an empty portfolio or duplicate one to try a different plan. Rename, archive or delete portfolios from **Actions**. Save edits before switching. All tabs in the same running app share the active portfolio.
+- **[Transactions](positions.md#transaction-history)** lets you enter several historical trades with **Save and add another**, then review them together. A trade after a confirmed holding date normally updates the holding directly. Choose **Record as existing history** when the trade is already reflected in your balance. For a spreadsheet, use **Import → Transaction CSV**. Existing saved purchase batches remain available.
+- **Review against portfolio** now compares the full holding’s quantity, remaining cost basis and average unit cost across CSV, PDF and manual entry. Check estimate notes and expand **Purchased units only** for a separate breakdown when the quantities differ.
+- In **[Vorabpauschale](taxes.md)**, check the detected distribution policy for the selected year and preview edits before saving. Changing one input leaves other detected values automatic.
+- **[Futures strategies](futures.md#strategy-collateral)** can share collateral. [Plan a contribution](rebalance.md#plan-a-contribution-with-futures) across ordinary purchases and futures, compare allocations by trade count or collateral, and adjust individual top-ups. Eligible products can follow the next quarterly expiry. Existing fixed maturities stay fixed.
+- **[Market exposure](exposure.md#futures-and-exposure-measures)** can use an ETF’s holdings to show the constituents of a supported index future, including FMEU, even if you do not own the ETF. **[Advanced studies](futures.md#studies-in-the-normal-workspace)** lets you compare funding policies using an example or a single maturity from a holding.
+
+### Upgrade from 0.4.2 {#upgrade-050}
+
+Save edits and [export a backup](storage.md#backup) before updating. For Windows Setup, choose **App menu → About & updates**. For portable, Ubuntu and macOS installations, follow the [platform update steps](install.md#update). The original portfolio stays in its current folder. Back up each new portfolio separately.
+
+Combining futures investments upgrades the account journal to version 8. Splitting a strategy keeps that version. Saving leverage or futures settings can also add fields that 0.4.2 cannot read. To return to 0.4.2, restore the complete pre-upgrade backup into a separate folder.
+
 ## Select transactions before review in 0.4.2 {#version-042}
 
 - **App menu** now lists commands directly. Open it with Enter, move between commands with the arrow keys and press Escape to return to the menu button.

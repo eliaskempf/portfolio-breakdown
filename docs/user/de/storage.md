@@ -59,6 +59,8 @@ Die Positionsübersicht in `holdings.csv` enthält den aktuellen Bestand. Je nac
 
 ### Kompatibilität historischer Buchungen {#transaction-history-compatibility}
 
+Wenn Sie Futures-Anlagen zu einer Strategie zusammenfassen, wird das Journal in Version 8 gespeichert. Die Trennung einer Strategie erhält den Verlauf und die Journalversion. Ziele für Sicherheiten und Finanzierungsregeln stehen separat in `futures-policy.json`.
+
 Bei einem überführten Guthaben verweist das Konto auf den ursprünglichen Bestand. Spätere Änderungen erfassen Sie beim zuständigen Konto. Ursprüngliche Währungen und Beträge bleiben erhalten. Eine Korrektur oder Stornierung kann die Auswertung verändern und zugleich den ursprünglichen Vorgang als Nachweis bewahren. Kopieren Sie für eine Wiederherstellung daher den vollständigen Arbeitsbereich zusammen mit den Verlaufsdateien.
 
 Bei einer Sicherung über die Kommandozeile verwendet der Starter `--backup-to` für das Sicherungsziel und `--restore-from` für die Quelle einer Wiederherstellung. Prüfen Sie vor der Wiederherstellung den mit `--data-dir` gewählten Zielpfad.

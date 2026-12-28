@@ -1,5 +1,20 @@
 # Versionen und Aktualisierung {#releases}
 
+## Mehrere Portfolios, Transaktionsverlauf und Futures-Planung in Version 0.5.0 {#version-050}
+
+- Über die Kopfzeile können Sie **[Portfolios verwalten](storage.md#portfolios)**. Legen Sie ein leeres Portfolio an oder duplizieren Sie ein bestehendes, um eine andere Planung auszuprobieren. Unter **Aktionen** können Sie Portfolios umbenennen, archivieren oder löschen. Speichern Sie Änderungen vor dem Wechsel. Alle Tabs derselben laufenden App verwenden das aktive Portfolio.
+- Unter **[Transaktionen](positions.md#transaction-history)** können Sie mit **Speichern und weitere erfassen** mehrere frühere Geschäfte eingeben und gemeinsam abgleichen. Geschäfte nach dem bestätigten Stichtag aktualisieren den Bestand in der Regel direkt. Ist ein Geschäft bereits im Bestand enthalten, erfassen Sie es als früheres Geschäft. Für Tabellen verwenden Sie **Importieren → Transaktions-CSV**. Gespeicherte Kaufserien bleiben verfügbar.
+- **Mit dem Portfolio abgleichen** zeigt bei CSV-, PDF- und manuellen Eingaben die Stückzahl, die verbleibenden Anschaffungskosten und die Durchschnittskosten des gesamten Bestands. Achten Sie auf Hinweise zu Schätzwerten. Bei abweichender Stückzahl können Sie **Nur gekaufte Einheiten** aufklappen.
+- Prüfen Sie unter **[Vorabpauschale](taxes.md)** die für das gewählte Jahr erkannte Ausschüttungspolitik und die Vorschau vor dem Speichern. Ändern Sie eine Angabe, bleiben die übrigen Werte automatisch ermittelt.
+- **[Futures-Strategien](futures.md#strategy-collateral)** können gemeinsame Sicherheiten verwenden. [Planen Sie einen Beitrag](rebalance.md#plan-a-contribution-with-futures) für Käufe und Futures, vergleichen Sie Vorschläge nach Anzahl der Geschäfte oder benötigten Sicherheiten und passen Sie einzelne Zuführungen an. Freigegebene Produkte können dem nächsten Quartalsverfall folgen. Fest gewählte Termine bleiben erhalten.
+- Das **[Marktexposure](exposure.md)** kann die Zusammensetzung unterstützter Index-Futures wie FMEU anhand eines ETFs aufschlüsseln, auch wenn Sie den ETF nicht besitzen. In den **[erweiterten Studien](futures.md)** vergleichen Sie Finanzierungsregeln an einem Beispiel oder für eine einzelne Fälligkeit aus Ihrem Bestand.
+
+### Von Version 0.4.2 aktualisieren {#upgrade-050}
+
+Speichern Sie offene Änderungen und [erstellen Sie eine Sicherung](storage.md#backup). Bei einer Windows-Setup-Installation wählen Sie **App-Menü → Info und Updates**. Für die portable Version, Ubuntu und macOS folgen Sie der [Anleitung für Ihre Plattform](install.md#update). Das bisherige Portfolio bleibt in seinem Ordner. Sichern Sie jedes neue Portfolio separat.
+
+Beim Zusammenfassen von Futures-Anlagen zu einer Strategie erhält das Journal Version 8. Auch nach dem Trennen bleibt diese Version erhalten. Beim Speichern der Hebel- oder Futures-Einstellungen können Felder hinzukommen, die Version 0.4.2 nicht lesen kann. Für die Rückkehr zu Version 0.4.2 stellen Sie die vollständige Sicherung vor dem Update in einem separaten Ordner wieder her.
+
 ## Transaktionen vor dem Abgleich auswählen in Version 0.4.2 {#version-042}
 
 - Das **App-Menü** zeigt die Befehle direkt an. Öffnen Sie es mit der Eingabetaste, wechseln Sie mit den Pfeiltasten zwischen den Befehlen und kehren Sie mit Escape zur Menüschaltfläche zurück.

@@ -400,8 +400,8 @@ jobs:
     - run: uv run playwright install --with-deps chromium
     - name: Install pinned previous Linux release
       env:
-        PREVIOUS_VERSION: '0.4.1'
-        PREVIOUS_DEB_SHA256: 8afd7e34c012742ea79b94042b30567ccc9b9049f3de293b6cbfcddce504eab5
+        PREVIOUS_VERSION: '0.4.2'
+        PREVIOUS_DEB_SHA256: f5c41e65129a16d93778c8068c6e641f94850fbaf6277ac82c3ca9940162b883
       run: |
         package=portfolio-breakdown-experimental
         previous="${package}_${PREVIOUS_VERSION}_amd64.deb"
