@@ -115,6 +115,14 @@ def contract_estimates(balances, key, *, owners=None):
         st.caption(tr('No matching Eurex specifications.'))
 
 
+def suggested_margin(contract, sides):
+    book, pending, stale = _overnight(lambda _: None)
+    if not book or pending or stale:
+        return 0.
+    pairs = [book.lookup(contract, sign) for sign in sides]
+    return float(max(pair.initial for pair in pairs)) if all(pairs) else 0.
+
+
 def planning_estimate(contract, sides, key):
     """Copy only on request, conservatively covering all allowed directions."""
     if not _verified(contract):

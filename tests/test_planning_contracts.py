@@ -1,0 +1,153 @@
+"""Public product identities with invented prices, accounts and calendar dates."""
+from dataclasses import replace
+from datetime import datetime, timezone
+from decimal import Decimal
+import json
+
+import pytest
+
+from portfolio_app.derivatives.contract_margin import Margins, Overnight
+from portfolio_app.derivatives.derivative_market import CATALOG, make_contract
+from portfolio_app.derivatives.planning_contracts import Listing, bind_recorded, planning_listing, resolve
+from portfolio_app.derivatives.strategy_cash import snapshot, strategy_members
+from portfolio_app.derivatives.strategy_policy import Band, Policy, Product, Reserve, Rule, load_policy, save_policy
+from portfolio_app.ledger.account_journal import replay
+from portfolio_app.ledger.futures_strategy import combine_investments
+from portfolio_app.portfolio.holdings import DataError
+from test_accounts_ui import launch_actual
+from test_derivative_market import synthetic_statistics
+from test_futures_strategies import FIRST, POOL, pair
+from test_strategy_plan_ui import _contribution_workspace
+from test_ui import activate, by_label
+
+AUTO = Product('candidate', eligible=True, margin=1200, product='FMEU', multiplier=100, bucket='one', listed=True)
+BAND = Band('2026-01-01', .2, .25, .3)
+SERIES = Listing('FMEU', '2027-01-02', {'2027-01-15': 400., '2027-03-19': 410., '2027-06-18': 430.})
+
+
+def test_listing_uses_one_statistics_response_and_ignores_daily_rows():
+    code = AUTO.product
+    spec = CATALOG[code]
+    html = f'<script data-product="{spec.statistics_id}">{{"productId":"{spec.statistics_id}","busDate":"20010102"}}</script>'
+    raw = synthetic_statistics(code)
+    raw['dataRows'][0]['date'] = '20010301'
+    calls = []
+    def fetch(url):
+        calls.append(url)
+        return html if url == spec.source else json.dumps(raw)
+    listing = planning_listing(code, fetch)
+    assert len(calls) == 2
+    assert listing.prices == {'2001-03-16': 410, '2001-06-15': 430}
+    raw['dataRows'].append(raw['dataRows'][1])
+    assert planning_listing(code, fetch).prices['2001-03-16'] is None
+
+
+def test_automatic_quarter_uses_exact_price_and_preserves_a_fixed_override(tmp_path):
+    policy = Policy((Reserve('group', (BAND,), (AUTO,)),))
+    save_policy(tmp_path, policy, None)
+    saved, _ = load_policy(tmp_path)
+    assert saved == policy
+    product = saved.reserves[0].products[0]
+    assert resolve(product, 'EUR', '2027-01-02', SERIES)[0].mark == 410
+    custom = replace(product, mark=415, mark_expiry='2027-03-19')
+    assert resolve(custom, 'EUR', '2027-01-02', SERIES)[0].mark == 415
+    june, stamp = resolve(custom, 'EUR', '2027-03-19', replace(SERIES, day='2027-03-18'))
+    assert stamp == '2027-03-18'
+    assert (june.expiry, june.mark) == ('2027-06-18', 430)
+    fixed = replace(product, expiry='2027-06-18', mark=450)
+    assert resolve(fixed, 'EUR', '2027-01-02', None) == (fixed, '')
+    assert not product.expiry and not product.mark
+    with pytest.raises(DataError, match='quarterly'):
+        resolve(product, 'EUR', '2027-06-18', SERIES)
+    with pytest.raises(DataError, match='settlement'):
+        resolve(product, 'EUR', '2027-01-02', replace(SERIES, prices={**SERIES.prices, '2027-03-19': None}))
+    with pytest.raises(DataError, match='currency'):
+        resolve(product, 'USD', '2027-01-02', SERIES)
+
+
+def test_opening_a_matching_investment_preserves_rules_and_uses_held_expiry(tmp_path):
+    raw, journal = pair(tmp_path)
+    contract = make_contract('FMEU', '2027-06-18')
+    journal = replace(journal, contracts=(journal.contracts[0], contract),
+                      positions=(journal.positions[0], replace(journal.positions[1], contract_id=contract.id)))
+    journal = combine_investments(journal, POOL)
+    state = replay(journal)
+    candidate = replace(AUTO, upper=4, lower=-3, target=2, preference=3, fee=1.5)
+    policy = Policy((Reserve(POOL.id, (BAND,), (Product(FIRST), candidate)),), rules=(Rule((candidate.id,), 1),))
+    assert bind_recorded(policy, {POOL.id: ('Other', (FIRST,))}, state) == policy
+    bound = bind_recorded(policy, strategy_members(journal), state)
+    assert bound.rules[0].products == ('second',)
+    pools, _ = snapshot(journal, state, raw, bound, '2027-01-02')
+    leg = pools[0].legs[1]
+    assert leg.position == 'q' and leg.quantity == -1 and '2027-06-18' in leg.name
+    assert (leg.saved, leg.spec.lower, leg.spec.upper, leg.spec.preference, leg.spec.fee) == (2, -3, 4, 3, 1.5)
+    assert leg.unit == 810 * 100 * 100
+
+
+def test_add_eligible_product_and_plan_without_pinning_expiry(tmp_path):
+    journal = _contribution_workspace(tmp_path)
+    pid = journal.investments[0].id
+    policy = Policy((Reserve(pid, (BAND,), (Product(pid, margin=500),)),), sizing='dynamic', priority='minimum')
+    save_policy(tmp_path, policy, None)
+    app = launch_actual(tmp_path)
+    app.session_state['offline_planning_listings'] = {'FMEU': Listing('FMEU', datetime.now().date().isoformat(),
+        {'2034-03-17': 80., '2034-06-16': 90.})}
+    app.session_state['offline_margin_table'] = Overnight(datetime.now(timezone.utc), {
+        ('FMEU', 1): Margins(Decimal(1200), Decimal(950))})
+    activate(app, 'Rebalance', 'Targets')
+    by_label(app.get('button_group'), 'Targets to edit').set_value('Futures targets').run()
+    by_label(app.button, 'Add eligible contract').click().run()
+    by_label(app.selectbox, 'Futures product').set_value('FMEU').run()
+    assert not app.exception
+    picker = by_label(app.selectbox, 'Planning maturity')
+    assert picker.options[0] == 'Next quarterly expiry · 2034-03-17'
+    assert by_label(app.number_input, 'Initial margin per contract').value == 1200
+    by_label(app.number_input, 'Planning price').set_value(85.).run()
+    by_label(app.selectbox, 'Planning maturity').set_value('2034-06-16').run()
+    assert by_label(app.number_input, 'Planning price').value is None
+    by_label(app.selectbox, 'Planning maturity').set_value('').run()
+    by_label(app.number_input, 'Planning price').set_value(None).run()
+    by_label(app.number_input, 'Target contracts').set_value(1).run()
+    by_label(app.button, 'Save futures targets').click().run()
+    assert not app.exception
+    saved, revision = load_policy(tmp_path)
+    candidate = saved.reserves[0].products[-1]
+    assert candidate.listed and not candidate.expiry and not candidate.mark and candidate.margin == 1200
+    activate(app, 'Rebalance', 'Plan')
+    by_label(app.button, 'Calculate plan').click().run()
+    assert not app.exception
+    assert by_label(app.metric, 'Final leverage')
+    assert load_policy(tmp_path)[1] == revision
+
+
+def test_unavailable_optional_product_keeps_existing_plan_and_required_quantity_fails(tmp_path):
+    raw, journal = pair(tmp_path)
+    journal = combine_investments(journal, POOL)
+    state = replay(journal)
+    def pools(product):
+        policy = Policy((Reserve(POOL.id, (BAND,), (Product(FIRST), Product('second'), product)),))
+        return snapshot(journal, state, raw, policy, '2027-01-21', listings={'FMEU': SERIES})[0]
+    leg = pools(AUTO)[0].legs[-1]
+    assert leg.unavailable and not leg.spec.eligible and not leg.saved
+    assert AUTO.eligible
+    with pytest.raises(DataError, match='settlement'):
+        pools(replace(AUTO, target=1))
+    with pytest.raises(DataError, match='settlement'):
+        pools(replace(AUTO, lower=1))
+    override = replace(AUTO, mark=425, mark_expiry='2027-03-19')
+    leg = pools(override)[0].legs[-1]
+    assert not leg.unavailable and not leg.settlement_day and leg.unit == 425 * 100 * 100
+
+
+def test_previously_saved_listed_maturity_remains_fixed_and_offline(tmp_path):
+    from dataclasses import asdict
+    from portfolio_app.derivatives.strategy_policy import FILE
+
+    pinned = replace(AUTO, expiry='2027-06-18', mark=435)
+    policy = Policy((Reserve('group', (BAND,), (pinned,)),))
+    old = asdict(policy)
+    old['reserves'][0]['products'][0].pop('mark_expiry')
+    (tmp_path / FILE).write_text(json.dumps(old))
+    loaded, _ = load_policy(tmp_path)
+    assert loaded == policy
+    assert resolve(loaded.reserves[0].products[0], 'EUR', '2027-01-02', None) == (pinned, '')

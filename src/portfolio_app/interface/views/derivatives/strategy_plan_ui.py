@@ -6,7 +6,9 @@ from hashlib import sha256
 
 import streamlit as st
 
-from portfolio_app.derivatives.strategy_cash import cents, snapshot
+from portfolio_app.derivatives.planning_contracts import bind_recorded
+from portfolio_app.derivatives.strategy_cash import cents, snapshot, strategy_members
+from portfolio_app.interface.views.derivatives.planning_listing_ui import planning_data
 from portfolio_app.derivatives.strategy_planning import Planner
 from portfolio_app.derivatives.strategy_policy import load_policy, save_policy
 from portfolio_app.exposure.exposure_targets import load_exposure_targets
@@ -69,8 +71,16 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
     key = 'planning_futures_'+sha256(str(directory).encode()).hexdigest()[:12]+'_'
     targets, target_revision = load_exposure_targets(directory, allocation)
     day = date.today().isoformat()
-    pools, accounts = snapshot(journal, state, valued, policy, day)
+    policy = bind_recorded(policy, strategy_members(journal), state)
+    listings = planning_data(policy, day)
+    if listings is None:
+        return
+    pools, accounts = snapshot(journal, state, valued, policy, day, listings=listings)
     unit = policy.currency
+    for pool in pools:
+        for leg in pool.legs:
+            if leg.unavailable:
+                st.warning(leg.name+' · '+tr('Excluded from this plan')+' · '+tr(leg.unavailable))
     from portfolio_app.derivatives.futures_valuation import summarize_freshness
     label, detail, qualified = summarize_freshness(valued)
     left, right = st.columns([3, 1], vertical_alignment='bottom')
@@ -160,8 +170,8 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
                     revision(directory/'account-journal.json') != journal_revision or
                     revision(directory/'exposure-targets.json') != target_revision):
                 raise DataError('Account records changed. Reopen this review.')
-            choices = {p.id: plan.quantities[p.id] for r in policy.reserves for p in r.products
-                       if p.eligible and p.id in plan.quantities}
+            choices = {leg.spec.id: plan.quantities[leg.spec.id] for pool in pools for leg in pool.legs
+                       if leg.spec.eligible and leg.spec.id in plan.quantities}
             updated = policy.accept(choices)
             save_policy(directory, updated, rev)
             recorded, version = load_policy(directory)
@@ -171,7 +181,7 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
             # the saved quantities changed. Bind that result to the new policy
             # while retaining the exact market, account and contribution inputs.
             accepted = replace(comparison, saved=plan)
-            updated_evidence = (inputs, version, *snapshot(journal, state, valued, recorded, day))
+            updated_evidence = (inputs, version, *snapshot(journal, state, valued, recorded, day, listings=listings))
             st.session_state[key+'preview'] = (updated_evidence, accepted)
             # An explicitly selected alternative wins over the first-ranked
             # preview on subsequent calculations with exactly the same inputs.

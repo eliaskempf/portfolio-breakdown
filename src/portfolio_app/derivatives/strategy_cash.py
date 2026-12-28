@@ -1,6 +1,6 @@
 """One account snapshot per preview. All money in integer settlement cents."""
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from math import isfinite
 
@@ -8,6 +8,7 @@ from portfolio_app.derivatives.contract_margin import maintenance_total
 from portfolio_app.derivatives.derivative_market import contract_product_label, product_label
 from portfolio_app.derivatives.derivative_types import decimal, money
 from portfolio_app.derivatives.futures_investments import attributed_cash
+from portfolio_app.derivatives.planning_contracts import MissingPlanningData, resolve
 from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve
 from portfolio_app.portfolio.holdings import DataError
 
@@ -26,6 +27,8 @@ class Leg:
     position: str = ''
     floor: int = 0
     expired: bool = False
+    settlement_day: str = ''
+    unavailable: str = ''
 
     @property
     def saved(self):
@@ -147,7 +150,7 @@ def strategy_members(journal):
     return groups
 
 
-def snapshot(journal, state, valued, policy, day):
+def snapshot(journal, state, valued, policy, day, *, listings=None):
     groups = strategy_members(journal)
     investments = {i.id: i for i in journal.investments}
     rows = valued.set_index('position_id')
@@ -179,6 +182,7 @@ def snapshot(journal, state, valued, policy, day):
     pools = []
     selected = set()
     allocations = {}
+    planned = set()
     for r in sorted(policy.reserves, key=lambda x: x.order):
         band = r.band(day)
         if r.id not in groups:
@@ -194,17 +198,28 @@ def snapshot(journal, state, valued, policy, day):
             raise DataError('Strategy membership changed. Review the futures targets.')
         cash = equity = cents(allocations[key][r.id])
         legs = []
-        planned = set()
         for p in r.products:
             if p.product:
-                if (p.product, p.expiry) in planned:
+                listing = (listings or {}).get(p.product)
+                try:
+                    p, settlement_day = resolve(p, key[1], day, listing)
+                except MissingPlanningData as error:
+                    if p.target or (p.eligible and not p.lower <= 0 <= p.highest):
+                        raise
+                    # An optional, unopened product with no evidence cannot contribute
+                    # to a plan. Keep its ID for group rules and never save a forced zero.
+                    legs.append(Leg(replace(p, eligible=False), product_label(p.product), p.bucket,
+                                    0, 0, unavailable=str(error)))
+                    continue
+                if (key, p.product, p.expiry) in planned:
                     raise DataError('Select each planned expiry only once.')
-                planned.add((p.product, p.expiry))
+                planned.add((key, p.product, p.expiry))
                 if any(state.positions[i].contract.product == p.product and
                        state.positions[i].contract.expiry == p.expiry for i in by_account[key]):
                     raise DataError('A planned product now exists in the account. Review the futures targets.')
                 legs.append(Leg(p, f'{product_label(p.product, listed=p.listed)} · {p.expiry}', p.bucket, 0,
-                                cents(decimal(p.mark) * decimal(p.multiplier)), expired=p.expiry < day))
+                                cents(decimal(p.mark) * decimal(p.multiplier)), expired=p.expiry <= day,
+                                settlement_day=settlement_day))
                 continue
             ids = by_member[p.id]
             for pid in ids:

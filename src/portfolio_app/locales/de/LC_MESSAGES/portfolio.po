@@ -14082,3 +14082,51 @@ msgstr "Die Einstellungen haben sich geändert. Laden Sie die Seite vor dem Spei
 
 msgid "Enter a valid ETF ISIN."
 msgstr "Geben Sie eine gültige ETF-ISIN ein."
+
+msgid "Planning maturity"
+msgstr "Verfall für die Planung"
+
+msgid "Next quarterly expiry"
+msgstr "Nächster Quartalsverfall"
+
+msgid "Follows the next listed quarter until a position is opened. Select a date to pin it."
+msgstr "Bis zur Eröffnung gilt der nächste gelistete Quartalsverfall. Wählen Sie ein Datum für einen festen Termin."
+
+msgid "Choose a future maturity or enter a verified date manually."
+msgstr "Wählen Sie einen künftigen Verfall oder geben Sie einen geprüften Termin ein."
+
+msgid "Leave blank to follow the Eurex settlement. A manual price applies to this expiry only."
+msgstr "Leer lassen für den Eurex-Abrechnungspreis. Ein eigener Preis gilt nur für diesen Verfall."
+
+msgid "Loading Eurex maturities and settlements…"
+msgstr "Eurex-Verfallstermine und Abrechnungspreise werden geladen…"
+
+msgid "Enter price"
+msgstr "Preis eingeben"
+
+msgid "Eurex settlement"
+msgstr "Eurex-Abrechnungspreis"
+
+msgid "Enter an initial margin per contract."
+msgstr "Geben Sie die Initial Margin je Kontrakt ein."
+
+msgid "Enter a positive price or leave the field blank for the settlement."
+msgstr "Geben Sie einen positiven Preis ein oder lassen Sie das Feld für den Abrechnungspreis leer."
+
+msgid "Review the listed product and settlement currency in Futures targets."
+msgstr "Prüfen Sie Produkt und Abrechnungswährung in den Futures-Zielen."
+
+msgid "Review the Eurex listing in Futures targets."
+msgstr "Prüfen Sie den Eurex-Kontrakt in den Futures-Zielen."
+
+msgid "No upcoming quarterly maturity. Choose a planning maturity in Futures targets."
+msgstr "Kein kommender Quartalsverfall verfügbar. Wählen Sie einen Termin in den Futures-Zielen."
+
+msgid "No settlement for this maturity. Enter a planning price in Futures targets."
+msgstr "Für diesen Verfall fehlt ein aktueller Abrechnungspreis. Geben Sie einen Planungspreis in den Futures-Zielen ein."
+
+msgid "This product is already in the account. Edit its existing row."
+msgstr "Dieses Produkt ist im Konto bereits vorhanden. Bearbeiten Sie die vorhandene Zeile."
+
+msgid "Excluded from this plan"
+msgstr "In diesem Plan nicht berücksichtigt"

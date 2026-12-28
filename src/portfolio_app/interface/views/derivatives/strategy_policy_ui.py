@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import streamlit as st
 
+from portfolio_app.derivatives.planning_contracts import bind_recorded
 from portfolio_app.derivatives.strategy_cash import strategy_members
 from portfolio_app.derivatives.derivative_market import contract_product_label, product_label
 from portfolio_app.derivatives.strategy_policy import Band, Policy, Product, Reserve, Rule, load_policy, save_policy, validate
@@ -23,47 +24,43 @@ def _select(label, options, value, key):
 def _product(p, key, held, state, allocation, currency, *, manual, adding=False):
     selected = p.position
     contract = None
+    priced = True
     if adding or p.product:
         from portfolio_app.derivatives.derivative_market import CATALOG
-        from portfolio_app.interface.views.derivatives.contract_maturity_ui import maturity_input
+        from portfolio_app.interface.views.derivatives.planning_listing_ui import listed_inputs
         if adding:
             options = {i: f'{i} · {spec.name}' for i, spec in CATALOG.items() if spec.currency == currency}
             code = st.selectbox(tr('Futures product'), [*options, 'Manual contract'], index=None,
                                 format_func=lambda i: options.get(i, tr(i)), key=key+'code')
             if not code:
                 return None
-            key += code
-            manual = code == 'Manual contract'
-            if manual:
+            if code == 'Manual contract':
                 code = st.text_input(tr('Product code'), key=key+'manual_code').strip()
                 if not code:
                     return None
                 multiplier = st.number_input(tr('Currency per index point'), min_value=0., key=key+'mult')
                 expiry = st.date_input(tr('Expiry'), value=None, key=key+'expiry')
+                if not expiry:
+                    return None
+                p = replace(p, product=code, expiry=expiry.isoformat(), multiplier=multiplier)
             else:
-                multiplier = float(CATALOG[code].multiplier)
-                st.caption(f'{currency} {multiplier:g} · '+tr('Per index point'))
-                expiry = maturity_input(code, key=key+'maturity')
-            if not expiry:
+                p = replace(p, product=code, listed=True, multiplier=float(CATALOG[code].multiplier))
+        key += p.product
+        if p.listed:
+            result = listed_inputs(p, key, currency, adding=adding)
+            if result is None:
                 return None
-            key += expiry.isoformat()
-            if not manual:
-                from portfolio_app.derivatives.derivative_market import make_contract
-                contract = make_contract(code, expiry)
-            p = replace(p, product=code, expiry=expiry.isoformat(), multiplier=multiplier, listed=not manual)
+            p, contract, priced = result
         else:
-            if p.listed and p.product in CATALOG:
-                from portfolio_app.derivatives.derivative_market import make_contract
-                spec = CATALOG[p.product]
-                if spec.currency == currency and float(spec.multiplier) == p.multiplier:
-                    contract = make_contract(p.product, p.expiry)
             st.caption(f'{p.product} · {p.expiry} · {currency} {p.multiplier:g} / '+tr('point'))
+            mark = st.number_input(tr('Planning price'), value=float(p.mark), min_value=0., format='%.4f',
+                                   key=key+p.expiry+'price')
+            p = replace(p, mark=mark)
         categories = {b.id: b.name for b in allocation.buckets} if allocation else {}
         if not categories:
             raise DataError('Save categories before adding a planning product.')
-        mark = st.number_input(tr('Planning price'), value=float(p.mark), min_value=0., format='%.4f', key=key+'price')
         bucket = _select(tr('Category'), categories, p.bucket if p.bucket in categories else next(iter(categories)), key+'bucket')
-        p = replace(p, mark=mark, bucket=bucket)
+        p = replace(p, bucket=bucket)
     elif len(held) > 1:
         labels = {i: state.positions[i].contract.expiry for i in held}
         selected = _select(tr('Adjustable expiry'), labels, selected if selected in labels else held[0], key+'expiry')
@@ -71,7 +68,6 @@ def _product(p, key, held, state, allocation, currency, *, manual, adding=False)
     target = left.number_input(tr('Target contracts'), value=p.target, min_value=-10000, max_value=10000,
                                placeholder=tr('Follow holdings'), step=1, key=key+'target',
                                help=tr('Signed whole contracts. Leave blank to use the current quantity.'))
-    margin = middle.number_input(tr('Initial margin per contract'), value=float(p.margin), min_value=0., key=key+'margin')
     fee = right.number_input(tr('Fee per contract'), value=float(p.fee), min_value=0., key=key+'fee')
     eligible = p.eligible
     if not manual:
@@ -96,13 +92,22 @@ def _product(p, key, held, state, allocation, currency, *, manual, adding=False)
         p = replace(p, lower=lower, upper=upper, minimum_size=minimum or 1, preference=preference)
     if held:
         contract = state.positions[selected if selected in held else held[0]].contract
+    initial = float(p.margin)
     if contract:
-        from portfolio_app.interface.views.derivatives.margin_ui import planning_estimate
+        from portfolio_app.interface.views.derivatives.margin_ui import planning_estimate, suggested_margin
         quantities = [state.positions[i].quantity for i in held] + [target or 0]
         if eligible and not manual:
             quantities.extend([p.lower, p.highest])
-        sides = [sign for sign in (1, -1) if any(q*sign > 0 for q in quantities)]
-        planning_estimate(contract, sides or [1, -1], key)
+        sides = [sign for sign in (1, -1) if any(q*sign > 0 for q in quantities)] or [1, -1]
+        if adding and not initial:
+            initial = suggested_margin(contract, sides)
+    margin = middle.number_input(tr('Initial margin per contract'), value=initial, min_value=0., key=key+'margin')
+    if contract:
+        planning_estimate(contract, sides, key)
+    if not priced:
+        raise DataError('No settlement for this maturity. Enter a planning price in Futures targets.')
+    if p.product and not margin:
+        raise DataError('Enter an initial margin per contract.')
     return replace(p, target=target, margin=margin, fee=fee, position=selected, eligible=eligible)
 
 
@@ -174,10 +179,14 @@ def _quantity_limits(product: Product) -> str:
     return (' ' + tr('or') + ' ').join(choices)
 
 
+def _planning_label(p):
+    return product_label(p.product, listed=p.listed) + ' · ' + (p.expiry or tr('Next quarterly expiry'))
+
+
 def _contracts(reserve, names, state, allocation, currency, key, *, manual):
     held = {p.id: [i for i, v in state.positions.items() if v.spec.investment_id == p.id and v.quantity]
             for p in reserve.products}
-    labels = {p.id: (f'{product_label(p.product, listed=p.listed)} · {p.expiry}' if p.product else names[p.id])
+    labels = {p.id: (_planning_label(p) if p.product else names[p.id])
               for p in reserve.products}
     # A target on an overlapping roll applies only to its adjustable expiry.
     for p in reserve.products:
@@ -323,7 +332,7 @@ def _editor(journal, state, allocation, policy, key, section):
             current = replace(current, products=members+tuple(p for p in current.products if p.product))
         reserves.append(current)
     if view == 'Advanced rules':
-        products = {p.id: labels[r.id] + ' · ' + (f'{p.product} · {p.expiry}' if p.product else names[p.id])
+        products = {p.id: labels[r.id] + ' · ' + (_planning_label(p) if p.product else names[p.id])
                     for r in reserves for p in r.products}
         policy = replace(policy, rules=_rules(policy.rules, products, key, policy.currency))
     elif selected:
@@ -358,17 +367,28 @@ def render_editor(directory, journal, state, allocation, journal_revision, *, se
         if section == 'Portfolio leverage':
             candidate = _leverage(targets, initial, key)
         else:
+            if section == 'Futures targets':
+                initial = bind_recorded(initial, strategy_members(journal), state)
             candidate = _editor(journal, state, allocation, initial, key, section)
         if not rev and not candidate.reserves and section == 'Futures targets':
             return
         candidate = candidate.preserve_history(policy)
         validate(candidate)
         existing = {(i.spec.account_id, i.contract.product, i.contract.expiry) for i in state.positions.values()}
+        active = {(i.spec.account_id, i.contract.product) for i in state.positions.values() if i.quantity}
+        planned = set()
+        automatic = set()
         members = {i.id: i.account_id for i in journal.investments}
         for reserve in candidate.reserves:
             account = next((members[i.id] for i in reserve.products if i.id in members), None)
             for product in reserve.products:
                 if product.product:
+                    pair = account, product.product
+                    if pair in automatic or not product.expiry and (pair in planned or pair in active):
+                        raise DataError('This product is already in the account. Edit its existing row.')
+                    if not product.expiry:
+                        automatic.add(pair)
+                    planned.add(pair)
                     identity = account, product.product, product.expiry
                     if identity in existing:
                         raise DataError('Select each planned expiry only once.')

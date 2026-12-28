@@ -18,7 +18,10 @@ def contracts(pools, plan, key, *, saved=None, inline=False):
             q = plan.quantities[i]
             if q == leg.quantity and (saved is None or (inline and q == saved.quantities[i])):
                 continue
-            rows.append(dict(id=i, name=leg.name, pool=pool.name, held=leg.quantity, plan=q,
+            detail = pool.name
+            if leg.settlement_day:
+                detail += ' · ' + tr('Eurex settlement') + ' ' + leg.settlement_day
+            rows.append(dict(id=i, name=leg.name, pool=detail, held=leg.quantity, plan=q,
                              saved=saved.quantities[i] if saved else None, change=q-leg.quantity))
     if not rows:
         return

@@ -3,7 +3,9 @@ from datetime import date
 
 import streamlit as st
 
-from portfolio_app.derivatives.strategy_cash import coverage, planned_releases, releases, snapshot
+from portfolio_app.derivatives.planning_contracts import bind_recorded
+from portfolio_app.derivatives.strategy_cash import coverage, planned_releases, releases, snapshot, strategy_members
+from portfolio_app.interface.views.derivatives.planning_listing_ui import planning_data
 from portfolio_app.interface.shared.language import localized_dialog, tr
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.shared.money import format_money
@@ -19,7 +21,10 @@ def _details(directory, journal, revision, valued, allocation, leg, unit):
         render_investment_detail(directory, journal, revision, valued, leg.position, allocation=allocation)
         return
     st.subheader(leg.name)
-    st.caption(tr('Planning only'))
+    if leg.unavailable:
+        st.info(tr(leg.unavailable))
+        return
+    st.caption(tr('Eurex settlement')+' · '+leg.settlement_day if leg.settlement_day else tr('Planning only'))
     price, point, margin = st.columns(3)
     price.metric(tr('Planning price'), leg.spec.mark)
     point.metric(tr('Currency per index point'), format_money(leg.spec.multiplier, unit))
@@ -28,7 +33,7 @@ def _details(directory, journal, revision, valued, allocation, leg, unit):
 
 def _contracts(pool, key):
     unit = pool.account[1]
-    rows = [dict(id=leg.spec.id, name=leg.name, status=tr('Planning only') if not leg.position else '',
+    rows = [dict(id=leg.spec.id, name=leg.name, status=tr('Unavailable') if leg.unavailable else tr('Planning only') if not leg.position else '',
                  quantity=leg.quantity, target=leg.saved, change=leg.saved-leg.quantity,
                  gross=abs(leg.quantity)*leg.unit/100, planned=abs(leg.saved)*leg.unit/100)
             for leg in pool.legs]
@@ -82,7 +87,12 @@ def render_coverage(directory, journal, revision, state, valued, allocation, key
     try:
         if isinstance(policy, DataError):
             raise policy
-        pools, accounts = snapshot(journal, state, valued, policy, date.today().isoformat())
+        day = date.today().isoformat()
+        policy = bind_recorded(policy, strategy_members(journal), state)
+        listings = planning_data(policy, day)
+        if listings is None:
+            return
+        pools, accounts = snapshot(journal, state, valued, policy, day, listings=listings)
         if not pools:
             st.caption(tr('No active strategy targets.'))
         targets = {p.reserve.id: coverage(p, {leg.spec.id: leg.saved for leg in p.legs}) for p in pools}
