@@ -347,6 +347,25 @@ def test_invest_in_saved_category_from_overview_and_rebalance(ux_page):
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
+def test_contribution_sort_preserves_configured_category_order(ux_page):
+    import yaml
+
+    page, directory = ux_page
+    path = directory / 'allocation.yaml'
+    config = yaml.safe_load(path.read_text())
+    config['buckets'].reverse()
+    path.write_text(yaml.safe_dump(config))
+    reload_planner(page)
+    page.streamlit_reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
+    tree = page.get_by_role('table', name='Contribution breakdown')
+    top = tree.locator('tbody tr[data-position-id^="category:"]')
+    playwright.expect(top.first).to_have_attribute('data-position-id', 'category:active')
+    amount = tree.get_by_role('columnheader', name=re.compile('To buy'))
+    amount.get_by_role('button').click()
+    playwright.expect(amount).to_have_attribute('aria-sort', 'ascending')
+    playwright.expect(top.first).to_have_attribute('data-position-id', 'category:active')
+
+
 def test_opening_mixed_category_shows_its_direct_purchases(ux_page):
     import yaml
 

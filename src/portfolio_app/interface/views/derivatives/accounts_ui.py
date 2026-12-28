@@ -230,7 +230,9 @@ def render_future_entry(directory, snapshot, *, valued=None, allocation=None):
         bucket = st.selectbox(tr('Category'), ['', *sorted(categories)], format_func=lambda x: labels.get(x, 'Unassigned'), key=key+'bucket', help=field_help('Category'))
         proxies = snapshot.holdings.loc[snapshot.holdings.get('instrument_type', pd.Series('', index=snapshot.holdings.index)).eq('etf')]
         names = position_names(proxies)
-        proxy = st.selectbox(tr('Index holdings proxy (optional)'), ['', *names], format_func=lambda x: names.get(x, 'No proxy'), key=key+'proxy', help=field_help('Index holdings proxy (optional)'))
+        from portfolio_app.derivatives.index_proxies import listed_product
+        default = tr('Use product settings') if listed_product(contract) else tr('No proxy')
+        proxy = st.selectbox(tr('Index holdings proxy (optional)'), ['', *names], format_func=lambda x: names.get(x, default), key=key+'proxy', help=field_help('Index holdings proxy (optional)'))
         identity = st.session_state.setdefault(key+'position_id', uuid4().hex)
         candidate = ledger.add_contract(candidate, contract)
         candidate = ledger.add_position(candidate, ledger.PositionSpec(identity, account, contract.id, bucket, proxy))
@@ -317,14 +319,8 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
         from portfolio_app.interface.views.studies.collateral_stress_ui import render_stress
         if render_stress(directory, journal, state, valued, key):
             return
-        from portfolio_app.interface.views.studies.generalized_studies_ui import render_generalized_studies
-        from portfolio_app.derivatives.futures_valuation import load_valuations
-        from portfolio_app.interface.shared.currency_display import reporting_currency
-        valuations, _ = load_valuations(directory, journal)
-        marks = {pid: value.observation for pid, value in valuations.items() if value.observation}
-        positions = [dict(id=p.spec.id, name=f'{p.contract.product} {p.contract.expiry}', contract=p.contract,
-            quantity=p.quantity, last_price=marks[p.spec.id].price if p.spec.id in marks else p.last_price) for p in state.positions.values()]
-        render_generalized_studies(directory, positions=positions, reporting_currency=reporting_currency())
+        from portfolio_app.interface.views.studies.study_start_ui import render_strategy_study
+        render_strategy_study(directory, journal, state, valued, key)
         return
     if view == 'Settlement history':
         from portfolio_app.interface.views.derivatives.settlement_archive_ui import render_history_checks
@@ -350,9 +346,9 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
             if journal.investments:
                 from portfolio_app.derivatives.strategy_policy import load_policy
                 try:
-                    policy, _ = load_policy(directory)
+                    policy, policy_rev = load_policy(directory)
                 except DataError as error:
-                    policy = error
+                    policy, policy_rev = error, None
                 today = date.today().isoformat()
                 if isinstance(policy, DataError) or any(r.band(today) for r in policy.reserves):
                     options = ['Strategy coverage', 'Contract margins', 'Account margin']
@@ -366,7 +362,7 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
                 contract_estimates(state.positions.values(), key+'rates_', owners=names)
                 return
             if panel == 'Strategy coverage':
-                render_coverage(directory, journal, revision, state, valued, allocation, key, policy)
+                render_coverage(directory, journal, revision, state, valued, allocation, key, policy, policy_rev)
                 return
         render_account_margin(directory, journal, revision, snapshot.holdings, valued, reporting_currency(), load_observations(directory)[1])
         return

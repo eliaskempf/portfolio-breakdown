@@ -25,7 +25,7 @@ HELP = {
     'Investment name': 'Name shown in your portfolio for this futures investment. It stays with the investment through contract rolls.',
     'Initial allocated capital': 'Part of existing account cash assigned to this investment; no new deposit. This is the fixed return denominator. With 30,000 cash and 20,000 allocated, 10,000 remains unallocated. Not contract notional or margin.',
     'Category': 'Asset category used for this investment in allocation and exposure targets.',
-    'Index holdings proxy (optional)': 'Choose an ETF tracking the same underlying index to estimate company, country and sector weights. Its holdings are used only for exposure breakdowns, not futures prices or P&L. No proxy leaves that detailed breakdown unavailable.',
+    'Index holdings proxy (optional)': 'A linked ETF overrides the product setting in Exposure → Data & settings → Futures proxies. Use a matching index for company, country and sector weights. This choice leaves prices and P&L unchanged.',
 }
 
 

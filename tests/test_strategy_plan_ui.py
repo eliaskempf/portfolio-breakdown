@@ -6,6 +6,15 @@ from test_futures_investments import grouped
 from test_ui import activate, by_label
 
 
+def _purchase_action(app, action, item):
+    from list_helpers import list_data
+    key = list_data(app, 'Contribution breakdown')['context']
+    app.session_state[key+'_action'] = (action, item)
+    app.run()
+    assert not app.exception
+    return key
+
+
 def test_review_targets_and_preview_does_not_post(tmp_path):
     _, journal, _ = grouped(tmp_path, capital=10000)
     save_journal(tmp_path, journal, None)
@@ -22,14 +31,15 @@ def test_review_targets_and_preview_does_not_post(tmp_path):
     by_label(app.number_input, 'Initial margin per contract').set_value(500.).run()
     by_label(app.radio, 'Quantity management').set_value('Optimizer managed').run()
     by_label(app.number_input, 'Target contracts').set_value(1).run()
-    by_label(app.button, 'Save futures targets').click().run()
+    by_label(app.button, 'Save contract').click().run()
     assert not app.exception
     policy, version = load_policy(tmp_path)
     assert policy.reserves[0].products[0].target == 1
     activate(app, 'Futures')
     by_label(app.get('button_group'), 'Account workspace').set_value('Collateral').run()
     assert not app.exception
-    assert [m.label for m in app.metric] == ['Strategy value', 'Cash collateral', 'Maintenance buffer']
+    assert [m.label for m in app.metric] == ['Strategy value', 'Cash collateral', 'Maintenance buffer', 'Planned release']
+    assert by_label(app.metric, 'Planned release').value == '€0.00'
     assert by_label(app.metric, 'Maintenance buffer').value == 'Unavailable'
     assert any('Minimum / target / upper' in c.value for c in app.caption)
     by_label(app.button, 'Edit futures targets').click().run()
@@ -46,6 +56,68 @@ def test_review_targets_and_preview_does_not_post(tmp_path):
     assert not app.exception
     assert load_policy(tmp_path)[0].reserves[0].products[0].target == 2
     assert rev == load_journal(tmp_path)[1]
+
+
+def test_saving_recommendation_keeps_reviewed_purchases_until_inputs_change(tmp_path, monkeypatch):
+    from portfolio_app.derivatives.strategy_planning import Planner
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
+    journal = _contribution_workspace(tmp_path)
+    pid = journal.investments[0].id
+    reserve = Reserve(pid, (Band('2026-01-03', .2, .25, .3),), (Product(pid, 0, 500, 0, True),))
+    save_policy(tmp_path, Policy((reserve,), priority='target', sizing='dynamic'), None)
+    comparisons = []
+    compare = Planner.compare
+    def track(engine):
+        comparisons.append(compare(engine))
+        return comparisons[-1]
+    monkeypatch.setattr(Planner, 'compare', track)
+    app = launch_actual(tmp_path)
+    activate(app, 'Rebalance', 'Plan')
+    by_label(app.number_input, 'Contribution (EUR)').set_value(2000.).run()
+    by_label(app.button, 'Calculate plan').click().run()
+    assert not any(b.label == 'Review futures allocation' for b in app.button)
+    reviewed = comparisons[0].recommendation
+    by_label(app.button, 'Save as target').click().run()
+    assert not app.exception
+    assert len(comparisons) == 1
+    assert load_policy(tmp_path)[0].reserves[0].products[0].target == reviewed.quantities[pid]
+    for recalculate in (False, True):
+        if recalculate:
+            by_label(app.button, 'Calculate plan').click().run()
+        assert by_label(app.metric, 'Final leverage').value == f'{reviewed.multiple:.3f}×'
+        assert not any(r.label == 'Futures allocation' for r in app.radio)
+        assert not any(b.label == 'Save as target' and not b.disabled for b in app.button)
+    _purchase_action(app, 'edit', 'core')
+    purchase = by_label(app.number_input, 'Invented stock · Example (EUR)')
+    assert purchase.value == sum(reviewed.purchases.amounts.values()) / 100
+    by_label(app.number_input, 'Contribution (EUR)').set_value(0.).run()
+    assert not any(m.label == 'Final leverage' for m in app.metric)
+    by_label(app.button, 'Calculate plan').click().run()
+    assert comparisons[-1].recommendation.quantities != reviewed.quantities
+    assert not by_label(app.button, 'Use saved target').disabled
+    by_label(app.button, 'Compare alternatives').click().run()
+    assert by_label(app.radio, 'Futures allocation').value == 'Recommended'
+    assert len(comparisons) == 3
+    assert load_journal(tmp_path)[0] == journal
+
+
+def test_objective_choices_combine_identical_winners_and_omit_saved_quantities():
+    from dataclasses import replace
+    from portfolio_app.interface.views.derivatives.strategy_review_ui import allocation_choices
+    from test_strategy_planning import FUND, POLICY, PRODUCT, RESERVE, planner
+
+    spec = replace(PRODUCT, target=4)
+    reserve = replace(RESERVE, products=(spec,), release='keep')
+    pool = replace(FUND, reserve=reserve, legs=(replace(FUND.legs[0], spec=spec, unit=1000000),))
+    policy = replace(POLICY, reserves=(reserve,), lower=.94, multiple=1.18, upper=1.4)
+    result = planner(policy, pool=pool, amount=0).compare()
+    assert list(allocation_choices(result)) == ['Recommended', 'Fewest trades', 'Lowest collateral']
+    assert list(allocation_choices(replace(result, saved=result.fewest_trades))) == ['Recommended', 'Lowest collateral']
+    assert list(allocation_choices(replace(result, saved=result.recommendation))) == ['Fewest trades', 'Lowest collateral']
+    combined = planner(replace(policy, lower=1.05), pool=pool, amount=0).compare()
+    assert list(allocation_choices(combined)) == ['Recommended', 'Fewest trades & lowest collateral']
+    assert list(allocation_choices(replace(combined, saved=combined.lowest_collateral))) == ['Recommended']
+    assert not allocation_choices(replace(combined, recommendation=None))
 
 
 def test_manual_sizing_preserves_optimizer_settings_without_offering_management(tmp_path):
@@ -67,6 +139,15 @@ def test_manual_sizing_preserves_optimizer_settings_without_offering_management(
     assert by_label(app.number_input, 'Target contracts').value == 1
     assert by_label(app.number_input, 'Highest quantity').value == 4
     assert not any(w.label in ('Quantity management', 'Preference rank') for w in [*app.radio, *app.number_input])
+    by_label(app.number_input, 'Target contracts').set_value(2).run()
+    by_label(app.button, 'Save contract').click().run()
+    assert not app.exception
+    policy, _ = load_policy(tmp_path)
+    assert policy.sizing == 'advisory'
+    assert by_label(app.selectbox, 'Position sizing').value == 'manual'
+    from dataclasses import replace
+    product = replace(product, target=2)
+    assert policy.reserves[0].products[0] == product
     by_label(app.button, 'Save futures targets').click().run()
     policy, _ = load_policy(tmp_path)
     assert policy.sizing == 'manual' and policy.reserves[0].products[0] == product
@@ -94,6 +175,59 @@ def _contribution_workspace(tmp_path):
     return journal
 
 
+def test_coverage_and_plan_distinguish_releasable_cash_from_planned_funding(tmp_path):
+    from dataclasses import replace
+    from list_helpers import list_frame
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
+
+    journal = _contribution_workspace(tmp_path)
+    pid = journal.investments[0].id
+    reserve = Reserve(pid, (Band('2026-01-03', .01, .02, .03),), (Product(pid, margin=500),))
+    save_policy(tmp_path, Policy((reserve,), priority='release'), None)
+    app = launch_actual(tmp_path)
+
+    def coverage():
+        activate(app, 'Futures')
+        by_label(app.get('button_group'), 'Account workspace').set_value('Collateral').run()
+        assert not app.exception
+        return by_label(app.metric, 'Planned release').value
+
+    assert coverage() == '€0.00'
+    assert list_frame(app, 'Strategy collateral').release.tolist() == [2992.]
+    assert any('Excess cash' in c.value and 'Keep' in c.value for c in app.caption)
+    by_label(app.button, 'Funding settings').click().run()
+    by_label(app.selectbox, 'Excess cash').set_value('upper').run()
+    by_label(app.button, 'Save funding settings').click().run()
+    assert coverage() == '€2,992.00'
+    assert any('Above upper, restore target' in c.value for c in app.caption)
+    activate(app, 'Rebalance', 'Plan')
+    for contribution, total in [(0., '€2,992.00'), (500., '€3,492.00')]:
+        by_label(app.number_input, 'Contribution (EUR)').set_value(contribution).run()
+        by_label(app.button, 'Calculate plan').click().run()
+        assert not app.exception
+        summary, = [m for m in app.caption if 'Released collateral' in m.value]
+        assert summary.value == 'Released collateral · **€2,992.00**'
+        assert f'Contribution · €{contribution:.2f}' in summary.proto.help
+        assert f'Available to allocate · {total}' in summary.proto.help
+        assert 'Invented index investment' in summary.proto.help
+        assert by_label(app.metric, 'Allocated').value == total
+        assert by_label(app.metric, 'Unallocated').value == '€0.00'
+        assert not any('Released collateral' in m.value for m in app.markdown)
+
+    policy, rev = load_policy(tmp_path)
+    save_policy(tmp_path, policy.accept({pid: 1}), rev)
+    assert coverage() == '€0.00'
+    assert any('Waiting for target quantities' in c.value for c in app.caption)
+    activate(app, 'Rebalance', 'Plan')
+    by_label(app.button, 'Calculate plan').click().run()
+    assert not app.exception
+    assert not any('Released collateral' in m.value for m in app.caption)
+
+    save_policy(tmp_path, replace(policy, priority='off'), load_policy(tmp_path)[1])
+    assert coverage() == '€0.00'
+    assert any('Funding off' in c.value for c in app.caption)
+
+
 def test_allocation_warns_once_with_reason_and_optional_funding_change(tmp_path):
     from dataclasses import replace
     from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
@@ -111,7 +245,7 @@ def test_allocation_warns_once_with_reason_and_optional_funding_change(tmp_path)
     assert by_label(app.metric, 'Unallocated').value == '€0.00'
     assert not any('collateral minimum' in m.value for m in app.warning)
     from list_helpers import list_frame
-    assert list_frame(app, 'Contribution breakdown').amount.tolist() == [5000.]
+    assert list_frame(app, 'Contribution breakdown').purchase.tolist() == [5000.]
 
     for partial, rule in [('minimum', 'Require minimum'), ('target', 'Require target')]:
         policy = Policy((replace(reserve, partial=partial),), priority='proportional')
@@ -120,7 +254,7 @@ def test_allocation_warns_once_with_reason_and_optional_funding_change(tmp_path)
         assert not app.exception
         assert by_label(app.metric, 'Allocated').value == '€5,000.00'
         assert by_label(app.metric, 'Unallocated').value == '€0.00'
-        assert pid not in list_frame(app, 'Contribution breakdown').id.tolist()
+        assert 'collateral:'+pid not in list_frame(app, 'Contribution breakdown').id.tolist()
         notice, = app.warning
         assert 'No collateral added' in notice.value
         assert 'Invented index investment' in notice.value and 'proposed' in notice.value
@@ -195,7 +329,8 @@ def test_combined_plan_disambiguates_share_classes_and_uses_short_names(tmp_path
     by_label(app.button, 'Calculate plan').click().run()
     assert not app.exception
     breakdown = list_data(app, 'Contribution breakdown')
-    assert breakdown['defaultSort'] == 'amount'
+    assert breakdown['defaultSort'] == 'purchase'
+    assert breakdown['sortChildrenOnly']
     leaves = breakdown['children']['category:core']
     assert {row['name'] for row in leaves} == {'Invented stock UCITS ETF-A', 'Invented stock UCITS ETF-C', 'My fund'}
 
@@ -215,17 +350,21 @@ def test_dynamic_cash_and_ordinary_purchases_share_one_budget(tmp_path):
     assert any(m.label == 'Final leverage' for m in app.metric), [i.value for i in app.info]
     from list_helpers import list_data
     leaf, = list_data(app, 'Contribution breakdown')['children']['category:core']
-    assert (leaf['name'], leaf['detail']) == ('Invented stock', 'Example')
+    assert (leaf['name'], leaf['note']) == ('Invented stock', 'Example')
     assert by_label(app.metric, 'Allocated').value == '€2,000.00'
-    by_label(app.button, 'Edit purchases').click().run()
+    assert leaf['actions'] == {'edit': 'Edit purchase', 'skip': 'Skip purchase'}
+    position = leaf['id'].removeprefix('position:')
+    key = _purchase_action(app, 'edit_position', position)
     assert not app.exception
     purchase = by_label(app.number_input, 'Invented stock · Example (EUR)')
     assert purchase.value == 992
-    purchase.set_value(500.).run()
+    app.session_state[key+'_action'] = ('edit_position', position)
+    purchase.set_value(500.)
+    by_label(app.button, 'Apply amounts').click().run()
+    assert not app.exception
     assert by_label(app.metric, 'Allocated').value == '€1,508.00'
     assert by_label(app.metric, 'Unallocated').value == '€492.00'
-    by_label(app.button, 'Review futures allocation').click().run()
-    by_label(app.button, 'Keep target').click().run()
+    by_label(app.button, 'Use saved target').click().run()
     assert not app.exception
     assert by_label(app.metric, 'Allocated').value == '€2,000.00'
     assert by_label(app.metric, 'Unallocated').value == '€0.00'
@@ -284,3 +423,39 @@ def test_contract_limits_show_allowed_quantities():
     assert _quantity_limits(replace(product, minimum_size=2)) == '0 or 2 to 3'
     assert _quantity_limits(replace(product, lower=-3, upper=0, minimum_size=3)) == '-3 or 0'
     assert _quantity_limits(replace(product, minimum_size=4)) == '0'
+
+
+def test_skip_collateral_from_fully_reserved_plan_shows_shortfalls_and_resets(tmp_path):
+    from list_helpers import list_frame
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
+
+    journal = _contribution_workspace(tmp_path)
+    pid = journal.investments[0].id
+    reserve = Reserve(pid, (Band('2026-01-03', .4, .5, .6),), (Product(pid, margin=4400),))
+    save_policy(tmp_path, Policy((reserve,), priority='target'), None)
+    original = load_policy(tmp_path), load_journal(tmp_path)[1]
+    app = launch_actual(tmp_path)
+    activate(app, 'Rebalance', 'Plan')
+    by_label(app.number_input, 'Contribution (EUR)').set_value(5000.).run()
+    by_label(app.button, 'Calculate plan').click().run()
+
+    def collateral():
+        table = list_frame(app, 'Contribution breakdown')
+        return table.loc[table.id.eq('collateral:'+pid)].iloc[0]
+
+    assert collateral().purchase == 5000
+    assert collateral().actions == {'edit': 'Edit collateral', 'skip': 'Skip and redistribute'}
+    _purchase_action(app, 'skip_collateral', pid)
+    assert collateral().purchase == 0
+    assert by_label(app.metric, 'Allocated').value == '€5,000.00'
+    assert any('short of initial margin' in w.value and 'below its collateral minimum' in w.value
+               and 'Edit collateral' in w.value for w in app.warning)
+    by_label(app.button, 'Undo last skip').click().run()
+    assert collateral().purchase == 5000
+    assert not app.warning
+    _purchase_action(app, 'skip_collateral', pid)
+    by_label(app.number_input, 'Contribution (EUR)').set_value(5500.).run()
+    by_label(app.button, 'Calculate plan').click().run()
+    assert collateral().purchase == 5500
+    assert not any(b.label == 'Undo last skip' for b in app.button)
+    assert (load_policy(tmp_path), load_journal(tmp_path)[1]) == original

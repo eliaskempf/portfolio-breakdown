@@ -6,6 +6,7 @@ import streamlit as st
 
 from portfolio_app.interface.shared.display_names import instrument_name
 from portfolio_app.funds.etf import matching_fund
+from portfolio_app.derivatives.index_proxies import proxy_isins
 
 
 def render_etf_toggle(data_dir, *, futures=False):
@@ -34,7 +35,8 @@ def render_etf_choices(holdings, funds, data_dir, *, enabled=True):
             positions.setdefault(fund.isin, row)
         elif panel.open and row.get('instrument_type') == 'etf':
             missing.add(instrument_name(row))
-    known = [fund for fund in funds if fund.isin in positions]
+    proxies = proxy_isins(holdings)
+    known = [fund for fund in funds if fund.isin in positions or fund.isin in proxies]
     selected = [fund for fund in known if fund.isin not in excluded]
     if not panel.open:
         return selected
@@ -51,7 +53,12 @@ def render_etf_choices(holdings, funds, data_dir, *, enabled=True):
 
     with panel:
         for fund in known:
-            label = instrument_name(positions[fund.isin]) + (' (proxy)' if fund.proxy_source else '')
+            label = instrument_name(positions.get(fund.isin, fund))
+            if fund.isin not in positions:
+                products = holdings.loc[holdings.index_proxy_isin.eq(fund.isin), 'product']
+                label = ', '.join(sorted(set(products))) + ' · ' + label
+            elif fund.proxy_source:
+                label += ' (proxy)'
             widget_key = f'etf_expand_{context}_{fund.isin}'
             st.toggle(label, value=fund.isin not in excluded,
                                key=widget_key, on_change=remember_fund, args=(fund.isin, widget_key),

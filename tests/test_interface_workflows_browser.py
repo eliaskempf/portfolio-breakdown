@@ -240,6 +240,30 @@ def test_study_results_precede_assumptions_and_inputs_stay_explicit(futures_page
     playwright.expect(page.get_by_role('button', name='Run study')).to_have_count(0)
     page.get_by_role('radio', name='Advanced studies', exact=True).click()
     settle(page)
+    assert page.get_by_role('tab', name='Futures', exact=True).evaluate(
+        '(el) => getComputedStyle(el).color') == 'rgb(84, 112, 198)'
+    run = page.get_by_role('button', name='Run study', exact=True)
+    playwright.expect(run).to_be_disabled()
+    playwright.expect(page.get_by_role('spinbutton', name='Signed scenario contracts')).to_have_value('2')
+    playwright.expect(page.get_by_role('spinbutton', name='Broker cash · EUR')).to_have_value('23992.00')
+    page.get_by_role('button', name='Try example').click()
+    settle(page)
+    playwright.expect(run).to_be_enabled()
+    run.focus()
+    page.keyboard.press('Enter')
+    settle(page)
+    chart = page.locator('.js-plotly-plot')
+    playwright.expect(chart).to_have_count(1)
+    playwright.expect(page.get_by_text('Funding policy comparison', exact=True)).to_be_visible()
+    select(page, 'Sample path · First path by policy', 'Top up from bank')
+    playwright.expect(chart).to_have_count(1)
+    page.set_viewport_size({'width': 610, 'height': 850})
+    settle(page)
+    playwright.expect(run).to_be_visible()
+    playwright.expect(chart).to_be_visible()
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    page.set_viewport_size({'width': 1440, 'height': 1100})
+    select(page, 'Strategy or investment', 'Manual contract')
     page.get_by_role('button', name='Run study', exact=True).click(); settle(page)
     chart = page.locator('.js-plotly-plot')
     playwright.expect(chart).to_have_count(1)
@@ -306,4 +330,43 @@ def test_journal_selection_and_draft_survive_main_app_navigation(futures_page):
     page.get_by_role('button', name='Cancel correction', exact=True).click(); settle(page)
     page.get_by_role('button', name='Correct entry', exact=True).click(); settle(page)
     playwright.expect(page.get_by_role('textbox', name='Corrected amount', exact=True)).to_have_value('8.00')
+    assert ledger.load_journal(root)[0] == journal
+
+
+def test_shared_study_requires_isolated_cash(futures_page, tmp_path):
+    from dataclasses import replace
+    from test_futures_strategies import POOL, pair
+    from portfolio_app.ledger.futures_strategy import combine_investments
+    from portfolio_app.ledger.account_observations import bind_mark, save_observations
+    from portfolio_app.derivatives.derivative_types import PriceObservation
+
+    page, root, _, _ = futures_page
+    fixture = tmp_path / 'pair'
+    fixture.mkdir()
+    _, journal = pair(fixture)
+    journal = combine_investments(journal, replace(POOL, start='2026-01-02'))
+    ledger.save_journal(root, journal, ledger.load_journal(root)[1])
+    marks = {p.id: bind_mark(journal, p.id, PriceObservation(p.contract_id, '2026-01-03', price))
+             for p, price in zip(journal.positions, (1050, 810))}
+    save_observations(root, marks, {}, None)
+    page.reload()
+    page.get_by_role('tab', name='Futures', exact=True).wait_for()
+    select_tab(page, 'Futures')
+    page.get_by_role('radio', name='Studies', exact=True).click()
+    settle(page)
+    page.get_by_role('radio', name='Advanced studies', exact=True).click()
+    settle(page)
+    assert page.get_by_role('tab', name='Futures', exact=True).evaluate(
+        '(el) => getComputedStyle(el).color') == 'rgb(84, 112, 198)'
+    playwright.expect(page.get_by_text('Single contract only.', exact=False)).to_be_visible()
+    select(page, 'Study position', 'OTHER · 2027-03-19')
+    playwright.expect(page.get_by_role('spinbutton', name='Signed scenario contracts')).to_have_value('-1')
+    playwright.expect(page.get_by_role('spinbutton', name='Broker cash · EUR')).to_have_value('')
+    playwright.expect(page.get_by_role('button', name='Run study')).to_be_disabled()
+    for label, amount in [('Broker cash · EUR', '2000'), ('Initial / contract', '1000'), ('Maintenance / contract', '800')]:
+        field = page.get_by_role('spinbutton', name=label, exact=True)
+        field.fill(amount)
+        field.press('Enter')
+        settle(page)
+    playwright.expect(page.get_by_role('button', name='Run study')).to_be_enabled()
     assert ledger.load_journal(root)[0] == journal

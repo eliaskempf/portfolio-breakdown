@@ -185,6 +185,15 @@ def _known_product(contract):
     return product
 
 
+def _settlement_price(row, tick):
+    price = Decimal(str(row['dSettle']))
+    if not price.is_finite() or price <= 0:
+        raise ValueError('Invalid daily settlement')
+    # Remove tiny binary-float tails without restricting valid off-tick settlements.
+    nearest = (price / tick).to_integral_value() * tick
+    return nearest if abs(price-nearest) <= tick * Decimal('0.00000001') else price
+
+
 def parse_settlement(raw, contract, business_date, *, source, observed_at=None):
     product, day = _known_product(contract), _day(business_date)
     if day >= _day(contract.last_trade_date or contract.expiry):
@@ -196,14 +205,7 @@ def parse_settlement(raw, contract, business_date, *, source, observed_at=None):
                 if r.get('contractType') == 'M' and r.get('date') == _day(contract.expiry).strftime('%Y%m%d')]
         if len(rows) != 1:
             raise ValueError('Exact maturity is missing or ambiguous')
-        price = Decimal(str(rows[0]['dSettle']))
-        if not price.is_finite() or price <= 0:
-            raise ValueError('Invalid daily settlement')
-        # The public JSON sometimes contains binary-float tails (e.g. 410.00000000000006).
-        # Settlement levels need not obey trading ticks: only remove tiny artifacts.
-        nearest = (price / contract.tick).to_integral_value() * contract.tick
-        if abs(price-nearest) <= contract.tick * Decimal('0.00000001'):
-            price = nearest
+        price = _settlement_price(rows[0], contract.tick)
         return PriceObservation(contract_id=contract.id, date=day.isoformat(), price=price,
                                 kind='daily_settlement', source=source,
                                 observed_at=observed_at or datetime.now(timezone.utc).isoformat())
@@ -240,16 +242,28 @@ def fetch_settlement(contract, business_date, fetch=download):
     return parse_settlement(raw, contract, day, source=url)
 
 
-def discover_contracts(product, fetch=download):
-    """List observed maturities only; not a promise of liquidity/history coverage."""
+def _standard_series(product, fetch):
     try:
         spec = CATALOG[product]
         day, _ = statistics_request(fetch(spec.source), spec)
-        rows = _rows(json.loads(fetch(_url(spec, day))), spec, day)
-        expiries = {datetime.strptime(row['date'], '%Y%m%d').date() for row in rows if row.get('contractType') == 'M'}
-        return tuple(make_contract(product, expiry) for expiry in sorted(expiries) if expiry > day)
+        raw = json.loads(fetch(_url(spec, day)))
+        rows = _rows(raw, spec, day)
+        series = {}
+        for row in rows:
+            if row.get('contractType') != 'M':
+                continue
+            expiry = datetime.strptime(row['date'], '%Y%m%d').date()
+            if expiry > day:
+                series[expiry.isoformat()] = row if expiry.isoformat() not in series else None
+        return day, series
     except (KeyError, ValueError, TypeError) as exc:
         raise DataError('Could not discover supported contract maturities.') from exc
+
+
+def discover_contracts(product, fetch=download):
+    """List observed maturities only; not a promise of liquidity/history coverage."""
+    _, series = _standard_series(product, fetch)
+    return tuple(make_contract(product, expiry) for expiry in sorted(series))
 
 
 @dataclass(frozen=True)

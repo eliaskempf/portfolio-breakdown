@@ -37,10 +37,13 @@ def candidate_key(row):
     return ''
 
 
-def discovery_candidates(holdings, funds):
-    return {candidate_key(row): row for row in holdings.to_dict('records')
+def discovery_candidates(holdings, funds, *, proxy_isins=()):
+    candidates = {candidate_key(row): row for row in holdings.to_dict('records')
             if row.get('shares', 1) > 0 and matching_fund(row, funds) is None and candidate_key(row)
-            and row.get('instrument_type', '') not in {'equity', 'crypto', 'physical', 'cash', 'bond', 'etc'}}
+            and row.get('instrument_type', '') not in {'equity', 'crypto', 'physical', 'cash', 'bond', 'etc', 'future'}}
+    for isin in sorted(set(proxy_isins) - {fund.isin for fund in funds}):
+        candidates.setdefault(isin, {'isin': isin})
+    return candidates
 
 
 def attempt_due(record, now):
@@ -109,7 +112,7 @@ class RefreshCoordinator:
         with self._lock:
             return self._errors.get(str(Path(data_dir).resolve()), '')
 
-    def schedule(self, data_dir, holdings, funds, *, demo=False, force=False):
+    def schedule(self, data_dir, holdings, funds, *, demo=False, force=False, proxy_isins=()):
         if demo:
             return False
         directory = Path(data_dir).resolve()
@@ -118,10 +121,11 @@ class RefreshCoordinator:
             return False
         held = {fund.isin for row in holdings.to_dict('records')
                 if row.get('shares', 1) > 0 and (fund := matching_fund(row, funds)) is not None}
+        held.update(proxy_isins)
         records = read_json(directory / '.cache' / 'etf-refresh' / 'status.json')
         eligible = {fund.isin for fund in funds if fund.isin in held and supported(fund)
                     and (force or due(fund, records.get(fund.isin, {}), self.now(), prefs['minimum_age_days']))}
-        candidates = {key: row for key, row in discovery_candidates(holdings, funds).items()
+        candidates = {key: row for key, row in discovery_candidates(holdings, funds, proxy_isins=proxy_isins).items()
                       if force or attempt_due(records.get(key, {}), self.now())}
         if not eligible and not candidates:
             return False

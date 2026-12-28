@@ -1,11 +1,8 @@
 """One futures allocation decision, with inspectable cash and portfolio effects."""
-from collections import defaultdict
-
 import streamlit as st
 
 from portfolio_app.derivatives.strategy_planning import CollateralShortfall
 from portfolio_app.interface.shared.planning_ui import plan_message, priority_help
-from portfolio_app.interface.shared.display_names import ambiguous_position_labels, instrument_name
 from portfolio_app.interface.shared.language import format_message, localized_dialog, tr
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.shared.money import format_money
@@ -13,19 +10,25 @@ from portfolio_app.portfolio.reserve_planning import projected_capital
 from portfolio_app.portfolio.holdings import DataError
 
 
-def contracts(pools, plan, key, *, saved=None):
+def contracts(pools, plan, key, *, saved=None, inline=False):
     rows = []
     for pool in pools:
         for leg in pool.legs:
             i = leg.spec.id
             q = plan.quantities[i]
-            if saved is None and q == leg.quantity:
+            if q == leg.quantity and (saved is None or (inline and q == saved.quantities[i])):
                 continue
-            rows.append(dict(id=i, name=leg.name, pool=pool.name, held=leg.quantity, plan=q,
+            detail = pool.name
+            if leg.settlement_day:
+                detail += ' · ' + tr('Eurex settlement') + ' ' + leg.settlement_day
+            rows.append(dict(id=i, name=leg.name, pool=detail, held=leg.quantity, plan=q,
                              saved=saved.quantities[i] if saved else None, change=q-leg.quantity))
     if not rows:
         return
-    st.markdown('**'+tr('Futures trades' if saved is None else 'Contracts')+'**')
+    if saved is None:
+        st.subheader(tr('Futures trades'))
+    elif not inline:
+        st.markdown('**'+tr('Contracts')+'**')
     columns = [ListColumn('name', tr('Product'), secondary='pool'),
                ListColumn('held', tr('Current quantity'), numeric=True, decimals=0)]
     if saved is not None:
@@ -75,11 +78,21 @@ def _funding_notice(pool, skipped, gap, unit, *, excluded):
         st.warning(f'{message} {help_text}')
 
 
-def plan_notices(plan, pools, unit, *, excluded=False):
+def plan_notices(plan, pools, unit, *, excluded=False, overrides=()):
     shortfalls = {issue.strategy_id: issue for issue in plan.issues if isinstance(issue, CollateralShortfall)}
     for pool in pools:
         key = pool.reserve.id
-        if key in shortfalls or (key in plan.rejected and not excluded):
+        if key in shortfalls and key in overrides:
+            gap = shortfalls[key]
+            messages = []
+            if gap.margin_gap:
+                messages.append(format_message('The plan leaves {strategy} {amount} short of initial margin.',
+                                               strategy=pool.name, amount=format_money(gap.margin_gap/100, unit)))
+            if gap.minimum_gap:
+                messages.append(format_message('{strategy} is {amount} below its collateral minimum.',
+                                               strategy=pool.name, amount=format_money(gap.minimum_gap/100, unit)))
+            st.warning(' '.join(messages + [tr('Edit collateral to adjust this contribution.')]))
+        elif key in shortfalls or (key in plan.rejected and not excluded):
             _funding_notice(pool, plan.rejected.get(key), shortfalls.get(key), unit, excluded=excluded)
     reasons = plan.issues if excluded else (*plan.issues, *plan.purchases.issues)
     for reason in dict.fromkeys(reasons):
@@ -93,60 +106,36 @@ def plan_notices(plan, pools, unit, *, excluded=False):
             st.warning(f'{message} {help_text}' if help_text else message)
 
 
-def breakdown(plan, pools, positions, allocation, unit, key):
-    """Keep sources out of destinations and collapse the funded category tree."""
-    rows = []
-    children = defaultdict(list)
-    for p in pools:
-        added = plan.additions[p.reserve.id]
-        if added:
-            rows.append(dict(id=p.reserve.id, name=p.name, detail=tr('Collateral'), amount=added/100))
-    groups = defaultdict(list)
-    labels = defaultdict(list)
-    for row in positions.itertuples():
-        purchase = plan.purchases.amounts.get(row.position_id, 0)
-        if purchase:
-            account = getattr(row, 'account', '')
-            name = instrument_name(row)
-            labels[row.bucket_id, account].append((row.position_id, name, row.name, ''))
-            groups[row.bucket_id].append(dict(id=row.position_id, name=name, detail=account, amount=purchase/100))
-    # Category and account are already visible. Distinguish share classes within each.
-    qualified = {i: name for group in labels.values() for i, name in ambiguous_position_labels(group).items()}
-    for group in groups.values():
-        for item in group:
-            item['name'] = qualified.get(item['id'], item['name'])
+def release_summary(column, plan, pools, contribution, unit):
+    """Keep release funding distinct from the amount actually invested."""
+    released = sum(plan.released.values())
+    if not released:
+        return
+    sources = [f'{p.name} · {format_money(value/100, unit)}' for p in pools
+               if (value := plan.released[p.reserve.id])]
+    sources.insert(0, tr('Contribution')+' · '+format_money(contribution/100, unit))
+    sources.append(tr('Available to allocate')+' · '+format_money((contribution+released)/100, unit))
+    column.caption(tr('Released collateral')+' · **'+format_money(released/100, unit)+'**',
+                   help='  \n'.join(sources))
 
-    def branch(parent):
-        entries = list(groups[parent])
-        for child in allocation.children(parent) if allocation else ():
-            items = branch(child.id)
-            if items:
-                identity = 'category:'+child.id
-                children[identity] = items
-                entries.append(dict(id=identity, name=child.name, amount=sum(i['amount'] for i in items)))
-        return entries
 
-    rows.extend(branch(''))
-    if rows:
-        render_list(rows, [ListColumn('name', tr('Destination'), secondary='detail'),
-                           ListColumn('amount', unit, numeric=True)], key=key+'breakdown',
-                    context=key, children=dict(children), default_sort='amount', title=tr('Contribution breakdown'))
-    elif not plan.issues:
-        st.caption(tr('No purchases or collateral additions.'))
+def funding_notes(plan, pools, unit, overrides):
     for p in pools:
         level = plan.levels[p.reserve.id]
-        if plan.released[p.reserve.id] or level.fees:
-            st.caption(' · '.join([p.name, *[tr(label)+' '+format_money(value/100, unit)
-                       for label, value in [('Released collateral', plan.released[p.reserve.id]),
-                                             ('Fees from pool', level.fees)] if value]]))
-    plan_notices(plan, pools, unit)
+        if level.fees:
+            st.caption(p.name+' · '+tr('Fees from pool')+' '+format_money(level.fees/100, unit))
+    plan_notices(plan, pools, unit, overrides=overrides)
+
+
+def _collateral_help():
+    return tr('Includes collateral already held. Each strategy uses the higher of its target collateral and initial margin.')
 
 
 def impact(plan, display, allocation, amount, source, current, unit, key):
     from portfolio_app.interface.views.portfolio.rebalance_results_ui import impact_body
     left, right = st.columns(2)
     left.metric(tr('Leverage'), f'{current:.3f}× → {plan.multiple:.3f}×')
-    right.metric(tr('Target reserve'), format_money(plan.reserve/100, unit))
+    right.metric(tr('Total target collateral'), format_money(plan.reserve/100, unit), help=_collateral_help())
     if allocation and allocation.buckets:
         try:
             after, cash = projected_capital(display, plan, amount, source)
@@ -161,46 +150,109 @@ def impact_dialog(*args):
     impact(*args)
 
 
+def _save_target(scope, decision, selected, plan, *, in_dialog=False, primary=True):
+    return st.button(tr('Save as target'), key=scope+('review_accept' if in_dialog else 'accept'),
+                     type='primary' if primary else 'secondary',
+                     disabled=selected == 'Saved target' or bool(plan.issues),
+                     on_click=st.session_state.__setitem__, args=(decision, (scope, 'save', selected)),
+                     help=tr('Save contract quantities only. No trades are posted. Purchase and collateral edits will reset.'))
+
+
+def allocation_choices(comparison):
+    """Offer only strict improvements, with one action per distinct allocation."""
+    best = comparison.recommendation
+    if not best:
+        return {}
+    choices = {'Recommended': best}
+    fewest, lowest = comparison.fewest_trades, comparison.lowest_collateral
+    if fewest and fewest.trades < best.trades:
+        choices['Fewest trades'] = fewest
+    if lowest and lowest.reserve < best.reserve:
+        if 'Fewest trades' in choices and lowest.quantities == fewest.quantities:
+            del choices['Fewest trades']
+            choices['Fewest trades & lowest collateral'] = lowest
+        else:
+            choices['Lowest collateral'] = lowest
+    return {name: p for name, p in choices.items() if p.quantities != comparison.saved.quantities}
+
+
+def _choice_caption(plan):
+    count = plan.trades
+    trades = (tr('No trades') if count == 0 else tr('1 trade') if count == 1
+              else format_message('{count} trades', count=count))
+    return f'{plan.multiple:.3f}× · {trades}'
+
+
+def _use_saved(scope, decision, *, in_dialog=False, disabled=False):
+    return st.button(tr('Keep target') if in_dialog else tr('Use saved target'),
+                     key=scope+('review_keep' if in_dialog else 'keep'), disabled=disabled,
+                     on_click=st.session_state.__setitem__, args=(decision, (scope, 'apply', 'Saved target')))
+
+
+def dynamic_trades(pools, active, saved, selected, key, scope, just_saved):
+    """Show the applied choice and the everyday actions without opening a review."""
+    with st.container(horizontal=True, vertical_alignment='center'):
+        st.subheader(tr('Futures trades'), width='content')
+        st.caption(tr('Futures target saved') if just_saved else tr(selected))
+    if not active.trades:
+        st.caption(tr('No futures trades. The plan keeps your current contract quantities.'))
+    else:
+        contracts(pools, active, scope, saved=saved, inline=True)
+    with st.container(horizontal=True):
+        _save_target(scope, key+'decision', selected, active)
+        _use_saved(scope, key+'decision', disabled=selected == 'Saved target')
+        return st.button(tr('Compare alternatives'), key=key+'compare')
+
+
 @localized_dialog('Review futures allocation', width='large')
-def review(comparison, pools, positions, allocation, unit, key, decision, impact_args, preferred):
-    saved = comparison.saved
-    candidates = {}
-    for label, plan in [('Recommended', comparison.recommendation), ('Alternative', comparison.alternative)]:
-        if plan and plan.quantities != saved.quantities:
-            candidates[label] = plan
-    candidates['Saved target'] = saved
-    selected = st.segmented_control(tr('Allocation'), list(candidates), required=True, format_func=tr,
-                                    default=next(iter(candidates)), key=key+'choice')
-    plan = candidates[selected]
+def review(candidates, saved, pools, unit, key, decision, preferred, *, applied=None, editing=False,
+           alternatives_complete=True):
+    """Only explicit actions propagate a dialog choice to the full plan."""
+    if not alternatives_complete:
+        st.caption(tr('Alternative allocations timed out. The recommendation was verified.'))
+    dynamic = applied is not None
+    choices = {**candidates, 'Saved target': saved} if dynamic else candidates
+    selected = applied if dynamic else next(iter(choices))
+    if len(choices) > 1:
+        selected = st.radio(tr('Futures allocation'), list(choices), horizontal=True, key=key+'allocation',
+            format_func=lambda name: tr('Closest leverage') if not dynamic and name == 'Recommended' else tr(name),
+            captions=[_choice_caption(p) for p in choices.values()],
+            help=(tr('Each option shows final leverage and the number of futures positions changed from current holdings.')
+                  if dynamic else tr('Advisory ranks leverage using estimated purchases. Alternatives must finish within the range after funding.')))
+    elif selected != 'Recommended':
+        st.markdown('**'+tr(selected)+'**')
+    plan = choices[selected]
     contracts(pools, plan, key+'review', saved=saved)
+    if not plan.trades:
+        st.caption(tr('No futures trades. The plan keeps your current contract quantities.'))
+    if len(choices) > 1 or selected != 'Recommended':
+        st.caption(tr('Total target collateral')+' · '+format_money(plan.reserve/100, unit), help=_collateral_help())
     metrics = st.columns(3)
-    for column, label, value in zip(metrics, ('Leverage', 'Collateral transfer', 'Purchases'),
+    for column, label, value in zip(metrics, ('Leverage', 'Collateral transfer', 'Purchase budget'),
                                    (lambda p: p.multiple,
                                     lambda p: (sum(p.additions.values())-sum(p.released.values()))/100,
-                                    lambda p: sum(p.purchases.amounts.values())/100)):
+                                    lambda p: (sum(p.purchases.amounts.values()) + p.remainder)/100)):
         multiple = label == 'Leverage'
         def show(p):
             return f'{value(p):.3f}×' if multiple else format_money(value(p), unit)
         column.metric(tr(label), show(plan), help=(tr('Preferred leverage')+f' {preferred:.3f}×' if multiple else None))
         column.caption(tr('Saved target')+' · '+show(saved))
+    if editing:
+        st.caption(tr('Applying or saving an allocation resets temporary purchase and collateral edits.'))
     with st.container(horizontal=True):
-        accept = st.button(tr('Save as target'), key=key+'accept', type='primary',
-                           disabled=plan is saved or bool(plan.issues),
-                           on_click=st.session_state.__setitem__, args=(decision, (key, selected)),
-                           help=tr('Save contract quantities only. No trades are posted. Purchase edits will reset.'))
-        stay = st.button(tr('Keep target'), key=key+'keep', on_click=st.session_state.__setitem__,
-                         args=(decision, (key, 'keep')))
-    if accept or stay:
+        apply = dynamic and st.button(tr('Apply to plan'), key=key+'apply', type='primary',
+            on_click=st.session_state.__setitem__, args=(decision, (key, 'apply', selected)),
+            help=tr('Preview this allocation without changing your saved target.'))
+        accept = _save_target(key, decision, selected, plan, in_dialog=True, primary=not dynamic)
+        close = (st.button(tr('Cancel'), key=key+'cancel') if dynamic else
+                 _use_saved(key, decision, in_dialog=True))
+    if apply or accept or close:
         st.rerun()
-    view = st.segmented_control(tr('Allocation details'), ['Contribution breakdown', 'Portfolio impact'],
-                                format_func=tr, required=True, default='Contribution breakdown', key=key+'detail')
-    if view == 'Portfolio impact':
-        impact(plan, *impact_args, key+'review')
-        plan_notices(plan, pools, unit)
-    else:
-        breakdown(plan, pools, positions, allocation, unit, key+'review')
-    ideal = comparison.ideal
+
+
+def excluded_allocation(ideal, plan, saved, pools, unit, key):
     if ideal and ideal.issues and ideal.quantities != plan.quantities:
-        with st.expander(tr('Excluded allocation')):
-            contracts(pools, ideal, key+'ideal', saved=saved)
-            plan_notices(ideal, pools, unit, excluded=True)
+        with st.expander(tr('Excluded allocation'), key=key+'excluded', on_change='rerun') as panel:
+            if panel.open:
+                contracts(pools, ideal, key+'ideal', saved=saved)
+                plan_notices(ideal, pools, unit, excluded=True)

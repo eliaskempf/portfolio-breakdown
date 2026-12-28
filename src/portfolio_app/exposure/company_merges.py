@@ -86,6 +86,8 @@ def inventory(holdings: pd.DataFrame, funds: list[FundSnapshot], reviewed: dict)
         if 'instrument_type' in frame:
             equity_isins.update(filter(None, frame.loc[frame.instrument_type.eq('equity'), 'isin'].to_numpy(dtype=object)))
     held = {f.isin for r in holdings.to_dict('records') if (f := matching_fund(r, funds)) is not None}
+    from portfolio_app.derivatives.index_proxies import proxy_isins
+    held.update(proxy_isins(holdings))
     for fund in funds:
         if fund.isin not in held or fund.constituents.empty:
             continue

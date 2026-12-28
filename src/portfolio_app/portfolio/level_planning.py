@@ -153,6 +153,8 @@ class LevelPlanner:
         self.member_margin = position_tolerance / 100
         self.owner = self.rows.set_index('position_id').bucket_id.to_dict()
         self.direct = {key: group for key, group in self.rows.groupby('bucket_id', sort=False)}
+        # Budget variants share the same validated positions and target bands.
+        self._leaf_inputs = {}
         self.names = {}
         # Read each wide valuation row once for all visits to its category.
         # Funding debits, exclusions and caps still depend on the current draft.
@@ -392,11 +394,14 @@ class LevelPlanner:
         return {('position', r.position_id): round(100*r.Trade) for r in plan.table.itertuples() if r.Trade > 0}
 
     def _leaf_candidates(self, draft, parent, budget, entries, slots, *, retained_cents=None):
-        positions = self.direct[parent].copy()
-        positions['target_allocation'] = positions.within_bucket_target
+        positions = self.direct[parent]
         flexible = self.config.flexible(parent)
         if not flexible and not self.investment_preview:
-            problem = prepare_rebalance(positions, tolerance=self.member_margin*100, target_scope=parent)
+            if parent not in self._leaf_inputs:
+                self._leaf_inputs[parent] = prepare_rebalance(
+                    positions.assign(target_allocation=positions.within_bucket_target),
+                    tolerance=self.member_margin*100, target_scope=parent)
+            problem = self._leaf_inputs[parent]
         ids = [e.id for e in entries if e.id in self.eligible and e.id not in draft.skipped_positions]
         if not slots or not any(e.maximum >= self.minimum for e in entries):
             return []
@@ -410,6 +415,7 @@ class LevelPlanner:
             options['retained_cents'] = retained_cents
         if self.investment_preview:
             if self.funding in set(positions.position_id):
+                positions = positions.copy()
                 other = sum(v for pid, v in draft.purchases().items() if self.owner[pid] != parent)
                 positions.loc[positions.position_id.eq(self.funding), 'current_value_reporting'] -= other/100
             plan = category_plan(positions, self.config, parent, amount=budget/100, eligible_ids=ids,

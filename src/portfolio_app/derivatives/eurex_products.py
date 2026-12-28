@@ -86,6 +86,8 @@ INDEX_FUTURES = (
      'msci/regional/MSCI-Emerging-Markets-Asia-Index-Futures-254336', '33926'),
     ('FMEE', 'MSCI Emerging Markets EMEA USD NTR', 'USD', '100', '0.1', 'net', 'MSCI Emerging Markets EMEA', 'DE000A1XQ6S6',
      'msci/regional/MSCI-Emerging-Markets-EMEA-Index-Futures-254352', '39906'),
+    ('FMEU', 'MSCI Europe EUR NTR', 'EUR', '100', '0.05', 'net', 'MSCI Europe', 'DE000A1RRXG3',
+     'msci/regional/MSCI-Europe-Index-Futures-254446', '33942'),
     ('FMEY', 'MSCI Egypt USD NTR', 'USD', '50', '0.5', 'net', 'MSCI Egypt', 'DE000A1XQ6Y4',
      'msci/country/MSCI-Egypt-Index-Futures-946684', '39880'),
     ('FMFA', 'MSCI EAFE USD NTR', 'USD', '10', '1', 'net', 'MSCI EAFE', 'DE000A2DB9E0',

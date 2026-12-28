@@ -38,6 +38,8 @@ class Product:
     mark: float = 0
     bucket: str = ''
     listed: bool = False
+    # A blank listed expiry follows quarterly listings. A manual price belongs to one series.
+    mark_expiry: str = ''
 
     @property
     def highest(self):
@@ -139,7 +141,8 @@ def validate(policy):
             if (identifier(p.id) in products or not _positive(p.fee, p.margin, p.multiplier, p.mark)
                     or type(p.eligible) is not bool or not isinstance(p.position, str)
                     or type(p.listed) is not bool or (p.listed and not p.product)
-                    or not isinstance(p.product, str)
+                    or not isinstance(p.product, str) or not isinstance(p.expiry, str)
+                    or not isinstance(p.mark_expiry, str) or (p.mark_expiry and (p.expiry or not p.listed or not p.mark))
                     or any(type(i) is not int for i in (p.lower, p.highest, p.minimum_size, p.preference))
                     or not -10000 <= p.lower <= p.highest <= 10000 or p.minimum_size < 1
                     or p.target is not None and (type(p.target) is not int or abs(p.target) > 10000)
@@ -148,9 +151,12 @@ def validate(policy):
                 raise DataError('Review quantities, fees, margins and signed contract limits.')
             if p.product:
                 identifier(p.product)
-                iso_date(p.expiry)
+                if p.expiry or not p.listed:
+                    iso_date(p.expiry)
+                elif p.mark:
+                    iso_date(p.mark_expiry)
                 identifier(p.bucket)
-                if not p.multiplier or not p.mark or not p.margin or p.position:
+                if not p.multiplier or (not p.listed and not p.mark) or not p.margin or p.position:
                     raise DataError('New products need an expiry, category, price, multiplier and initial margin.')
             products[p.id] = p
     for rule in policy.rules:

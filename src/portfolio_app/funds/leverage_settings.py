@@ -60,8 +60,16 @@ class LeverageSettings:
     version: int = 2
     enabled: bool | None = None
     active_basis: str = 'capital'
+    index_proxies: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self):
+        if self.index_proxies:
+            from portfolio_app.derivatives.derivative_market import CATALOG
+            from portfolio_app.market.instruments import valid_isin
+            if (any(product not in CATALOG or not isin or valid_isin(isin) != isin
+                    for product, isin in self.index_proxies)
+                    or len(dict(self.index_proxies)) != len(self.index_proxies)):
+                raise DataError('Use one valid ETF ISIN per listed futures product.')
         if type(self.version) is not int or self.version != 2 or len({x.id for x in self.liabilities}) != len(self.liabilities) or len({x.position_id for x in self.fund_factors}) != len(self.fund_factors):
             raise DataError('Leverage settings require version 2 and unique liability/position IDs.')
         if self.enabled is None:
@@ -98,7 +106,8 @@ def load_leverage_settings(directory, *, future=None):
             raw = {**raw, 'version': 2, 'enabled': None, 'active_basis': 'capital'}
         elif type(raw.get('enabled')) is not bool:
             raise DataError('Version 2 requires an explicit boolean enabled setting.')
-        settings = LeverageSettings(**{**raw, 'liabilities': tuple(MarginLiability(**x) for x in raw['liabilities']),
+        settings = LeverageSettings(**{**raw, 'index_proxies': tuple(tuple(pair) for pair in raw.get('index_proxies', ())),
+                                      'liabilities': tuple(MarginLiability(**x) for x in raw['liabilities']),
                                       'fund_factors': tuple(FundFactor(**x) for x in raw['fund_factors'])})
         # A future can be created after settings were saved. Keep its accounting
         # visible; no migration writes are performed during loading.

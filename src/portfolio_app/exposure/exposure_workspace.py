@@ -3,6 +3,7 @@ from hashlib import sha256
 from dataclasses import fields
 
 import pandas as pd
+from portfolio_app.derivatives.index_proxies import proxy_fund
 
 from portfolio_app.funds.etf import constituent_records, constituent_resolver, matching_fund
 from portfolio_app.exposure.exposure_presentation import canonical_asset_names
@@ -28,6 +29,10 @@ def analytical_signature(valued, funds, *policies, fund_revision=None):
 def analysis_sources(valued, result, future=None):
     """Include journal and sandbox sources without turning notional into wealth."""
     sources = valued.copy()
+    if 'contracts' in sources:
+        # The exposure projection omits fully settled expiries. Keep pending claims.
+        closed = sources.instrument_type.eq('future') & sources.contracts.eq(0)
+        sources = sources.loc[~closed | sources.position_id.isin(result.capital.source_position_id)].copy()
     additions = []
     held = set(sources.position_id)
     for row in result.capital.itertuples():
@@ -74,9 +79,7 @@ def analysis_contributions(result, sources, funds, selected_ids, *, measure='Mar
     for source in sources.loc[sources.position_id.isin(selected_ids)].to_dict('records'):
         fund = matching_fund(source, funds)
         if source.get('instrument_type') == 'future':
-            proxy_id = source.get('proxy_position_id', '')
-            proxy = positions.loc[proxy_id].to_dict() if proxy_id in positions.index else {}
-            fund = matching_fund(proxy, funds)
+            fund = proxy_fund(source, positions, funds)
             if measure != 'Market exposure' or fund is None or fund.isin not in enabled:
                 collapse.add(source['position_id'])
         elif fund is not None and fund.isin not in enabled:

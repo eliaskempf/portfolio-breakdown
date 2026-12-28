@@ -27,7 +27,8 @@ def _clear_split(key, draft, group, planner, signature):
     remove = planner.config.descendants(group) | {group}
     remaining = {node: split for node, split in draft.splits.items() if node not in remove}
     if group == draft.root:
-        st.session_state.pop(key+'_result', None)
+        # Clear the split without discarding the funding decision that supplied its budget.
+        st.session_state[key+'_result'] = (signature, planner.empty)
     else:
         exclusions = {p: ids for p, ids in draft.exclusions.items() if p not in remove}
         held = {p: amount for p, amount in draft.held_cash.items() if p not in remove}
@@ -137,6 +138,12 @@ def render_level_plan(valued, config, root, amount, options, *, signature, portf
         return True
     finally:
         finish_progress()
+    draft, event = apply_split_submission(planner, draft, signature, key, event, submission)
+    _level_results(planner, draft, portfolio, signature, key, event if current and not requested else None)
+    return True
+
+
+def apply_split_submission(planner, draft, signature, key, event, submission):
     if submission:
         _, group, rules, entered, selected = submission
         try:
@@ -148,7 +155,7 @@ def render_level_plan(valued, config, root, amount, options, *, signature, portf
         except RebalanceError as error:
             st.session_state[key+'_edit_error'] = error.with_traceback(None)
             st.session_state[key+'_edit_method'] = ('Enter amounts' if entered is not None else
-                                                    'Saved priorities' if config.flexible(group) else 'Saved targets')
+                                                    'Saved priorities' if planner.config.flexible(group) else 'Saved targets')
             event = ('edit_position', selected) if selected is not None else ('edit', group)
         else:
             st.session_state[key+'_result'] = (signature, draft)
@@ -156,8 +163,7 @@ def render_level_plan(valued, config, root, amount, options, *, signature, portf
             revisions[group] = revisions.get(group, 0) + 1
             st.session_state[key+'_issues'] = issues
             st.session_state.pop(key+'_skip_history', None)
-    _level_results(planner, draft, portfolio, signature, key, event if current and not requested else None)
-    return True
+    return draft, event
 
 
 def _level_results(planner, draft, portfolio, signature, key, event):
@@ -165,7 +171,6 @@ def _level_results(planner, draft, portfolio, signature, key, event):
     buys = draft.purchases()
     spent = sum(buys.values())
     pending = planner.pending(draft)
-    issues = st.session_state.get(key+'_issues', {})
     with st.container(key='tour_plan_results'):
         counters = st.columns(2)
         counters[0].metric(tr('Provisionally allocated') if pending else tr('Allocated'), money(spent/100))
@@ -179,26 +184,9 @@ def _level_results(planner, draft, portfolio, signature, key, event):
         for reason in pending:
             st.info(plan_message(reason))
         st.subheader(tr('Contribution breakdown'))
-        def request(action):
-            st.session_state[key+'_action'] = (action, root)
-
         with st.container(horizontal=True):
-            st.button(tr('View impact'), disabled=bool(pending), key=key+'_preview',
-                      help=tr('Resolve provisional purchases first.') if pending else None,
-                      on_click=request, args=('impact',))
-            st.button(tr('Edit split'), key=key+'_edit', on_click=request, args=('edit',))
-            if config.children(root) and root in draft.splits:
-                st.button(tr('Allocation details'), key=key+'_details', on_click=request, args=('details',))
-        history = st.session_state.get(key+'_skip_history', [])
-        if history:
-            st.button(tr('Undo last skip'), key=key+'_undo_skip', on_click=request, args=('undo',))
-        if not history and (any(draft.exclusions.values()) or draft.skipped_positions):
-            st.button(tr('Reset skips and allocations'), key=key+'_clear', on_click=_clear_split,
-                      args=(key, draft, root, planner, signature))
-        previous_skips = history[-1][0].exclusions if history else {}
-        undo_child = next((child for parent, ids in draft.exclusions.items() for child in ids
-                           if child not in previous_skips.get(parent, ())), None) if history else None
-        _show_breakdown(planner, draft, issues, key, undo_child)
+            level_actions(planner, draft, signature, key, pending)
+        level_breakdown(planner, draft, signature, key, event)
         if event == ('impact', root) and not pending:
             before = portfolio.copy()
             in_scope = before.bucket_id.isin(config.descendants(root))
@@ -207,24 +195,53 @@ def _level_results(planner, draft, portfolio, signature, key, event):
             open_impact(before, planner.after(draft), config, key=key+'_impact', scope=root,
                           purchase_ids=planner.purchase_ids, funding=planner.funding,
                           cash=(draft.cents-spent)/100 if planner.funding is None else 0.)
-        elif event == ('details', root):
-            _details_dialog(planner, draft)
-        elif event:
-            action, group = event
-            if action in ('edit', 'edit_position'):
-                selected = group if action == 'edit_position' else None
-                if selected is not None:
-                    group = planner.owner[selected]
-                if key+'_edit_error' not in st.session_state:
-                    st.session_state[key+'_edit_method'] = 'Enter amounts'
-                _split_dialog(planner, draft, {'': tr('Portfolio'), **planning_category_labels(config)}, key, signature, group, selected)
-            elif action in ('skip', 'keep', 'skip_position'):
-                _apply_skip(planner, draft, issues, key, signature, group, action)
-            elif action == 'undo' and history:
-                st.session_state[key+'_result'] = signature, history[-1][0]
-                st.session_state[key+'_issues'] = history[-1][1]
-                st.session_state[key+'_skip_history'] = history[:-1]
-                st.rerun()
+
+
+def level_actions(planner, draft, signature, key, pending):
+    root, config = draft.root, planner.config
+    def request(action):
+        st.session_state[key+'_action'] = (action, root)
+
+    st.button(tr('View impact'), disabled=bool(pending), key=key+'_preview',
+              help=tr('Resolve provisional purchases first.') if pending else None,
+              on_click=request, args=('impact',))
+    st.button(tr('Edit split'), key=key+'_edit', on_click=request, args=('edit',))
+    if config.children(root) and root in draft.splits:
+        st.button(tr('Allocation details'), key=key+'_details', on_click=request, args=('details',))
+
+    if st.session_state.get(key+'_skip_history'):
+        st.button(tr('Undo last skip'), key=key+'_undo_skip', on_click=request, args=('undo',))
+    elif any(draft.exclusions.values()) or draft.skipped_positions:
+        st.button(tr('Reset skips and allocations'), key=key+'_clear', on_click=_clear_split,
+                  args=(key, draft, root, planner, signature))
+
+
+def level_breakdown(planner, draft, signature, key, event, *, collateral=()):
+    root, config = draft.root, planner.config
+    issues = st.session_state.get(key+'_issues', {})
+    history = st.session_state.get(key+'_skip_history', [])
+    previous_skips = history[-1][0].exclusions if history else {}
+    undo_child = next((child for parent, ids in draft.exclusions.items() for child in ids
+                       if child not in previous_skips.get(parent, ())), None) if history else None
+    _show_breakdown(planner, draft, issues, key, undo_child, collateral)
+    if event == ('details', root):
+        _details_dialog(planner, draft)
+    elif event:
+        action, group = event
+        if action in ('edit', 'edit_position'):
+            selected = group if action == 'edit_position' else None
+            if selected is not None:
+                group = planner.owner[selected]
+            if key+'_edit_error' not in st.session_state:
+                st.session_state[key+'_edit_method'] = 'Enter amounts'
+            _split_dialog(planner, draft, {'': tr('Portfolio'), **planning_category_labels(config)}, key, signature, group, selected)
+        elif action in ('skip', 'keep', 'skip_position'):
+            _apply_skip(planner, draft, issues, key, signature, group, action)
+        elif action == 'undo' and history:
+            st.session_state[key+'_result'] = signature, history[-1][0]
+            st.session_state[key+'_issues'] = history[-1][1]
+            st.session_state[key+'_skip_history'] = history[:-1]
+            st.rerun()
 
 
 def _apply_skip(planner, draft, issues, key, signature, child, action):
@@ -250,9 +267,10 @@ def _apply_skip(planner, draft, issues, key, signature, child, action):
     st.rerun()
 
 
-def _show_breakdown(planner, draft, issues, key, undo_child):
+def _show_breakdown(planner, draft, issues, key, undo_child, collateral):
     config, root = planner.config, draft.root
     budgets = draft.budgets()
+    total = draft.cents + sum(row['cents'] for row in collateral)
     skipped = {child for ids in draft.exclusions.values() for child in ids}
     unfunded = config.descendants(root) - budgets.keys() - skipped
     show_all = bool(unfunded) and st.checkbox(format_message('Show unfunded ({unfunded_count})', unfunded_count=len(unfunded)), key=key+'_unfunded')
@@ -281,7 +299,7 @@ def _show_breakdown(planner, draft, issues, key, undo_child):
                 if pid not in planner.required:
                     actions['skip'] = tr('Skip purchase')
                 orders.append(dict(id='position:'+pid, name=planner.names[pid], note=member.get('account', ''),
-                                   purchase=cents/100, share=cents/draft.cents, unassigned=None, actions=actions))
+                                   purchase=cents/100, share=cents/total, unassigned=None, actions=actions))
                 spent += cents
         count = len(orders)
         branches = config.children(group)
@@ -311,7 +329,7 @@ def _show_breakdown(planner, draft, issues, key, undo_child):
             actions['undo'] = tr('Undo')
         left = budget-spent-held
         return dict(id=identity, name=name, purchase=spent/100 if spent or (not budget and show_all) else None,
-                    unassigned=left/100 if left else None, kept=held/100 or None, note=note, share=spent/draft.cents, actions=actions), spent, held, count
+                    unassigned=left/100 if left else None, kept=held/100 or None, note=note, share=spent/total, actions=actions), spent, held, count
 
     def top_row(group, name):
         funded_groups = []
@@ -339,14 +357,29 @@ def _show_breakdown(planner, draft, issues, key, undo_child):
                             kept=draft.held_cash.get('', 0)/100,
                             note=note_for(''),
                             actions={'targets': tr('Set targets')} if isinstance(issue, TargetSplitError) else {}))
+    render_contribution_table(top, key, collateral, total, children=children, expanded=expanded,
+                              show_kept=bool(draft.held_cash))
+
+
+def render_contribution_table(top, key, collateral, total, *, children=None, expanded=(), show_kept=False):
+    """Collateral participates in totals but has separate actions from category splits."""
+    reserved = [dict(id='collateral:'+row['id'], name=row['name'], note=row['note'],
+                     purchase=row['cents']/100, share=row['cents']/total, unassigned=None,
+                     actions=row['actions']) for row in collateral]
     columns = [ListColumn('name', tr('Category / investment'), secondary='note'),
-               ListColumn('purchase', money_label(tr('To buy')), numeric=True, share_bar='share', help=tr('Proposed purchases as a share of the contribution.')),
+               ListColumn('purchase', money_label(tr('Allocated') if collateral else tr('To buy')),
+                          numeric=True, share_bar='share',
+                          help=tr('Shares include purchases and collateral additions.') if collateral else
+                               tr('Proposed purchases as a share of the contribution.')),
                ListColumn('unassigned', money_label(tr('To assign')), numeric=True)]
-    if draft.held_cash:
+    if show_kept:
         columns.append(ListColumn('kept', money_label(tr('Kept as cash')), numeric=True))
     event_key = key+'_action'
 
     def on_action(event):
+        if event['id'].startswith('collateral:'):
+            st.session_state[event_key] = event['action']+'_collateral', event['id'].removeprefix('collateral:')
+            return
         if event['id'].startswith('position:'):
             st.session_state[event_key] = event['action']+'_position', event['id'].removeprefix('position:')
             return
@@ -357,8 +390,8 @@ def _show_breakdown(planner, draft, issues, key, undo_child):
         else:
             st.session_state[event_key] = event['action'], group
 
-    render_list(top, columns, key=key+'_tree', context=key, title=tr('Contribution breakdown'),
-                children=children, initial_expanded=expanded, default_sort='purchase', row_actions=True,
+    render_list(reserved + top, columns, key=key+'_tree', context=key, title=tr('Contribution breakdown'),
+                children=children or {}, initial_expanded=expanded, default_sort='purchase', sort_children_only=True, row_actions=True,
                 on_open=on_action)
 
 

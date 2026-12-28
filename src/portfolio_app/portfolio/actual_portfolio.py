@@ -71,7 +71,10 @@ def assert_cash_editable(path, position_ids):
         raise DataError('This cash balance is maintained in Accounts. Record a dated reconciliation there.')
 
 
-def journal_positions(valued, journal, prices, *, reporting_currency='EUR', marks=None, fx_rates=None, valuations=None, now=None, state=None):
+def journal_positions(valued, journal, prices, *, reporting_currency='EUR', marks=None, fx_rates=None, valuations=None, now=None, state=None,
+                      index_proxies=()):
+    from portfolio_app.derivatives.index_proxies import DEFAULT_PROXIES, listed_product
+    proxies = {**DEFAULT_PROXIES, **dict(index_proxies)}
     from portfolio_app.ledger.account_journal import replay
     validate_links(journal, valued)
     state = replay(journal) if state is None else state
@@ -167,6 +170,7 @@ def journal_positions(valued, journal, prices, *, reporting_currency='EUR', mark
         pending = sum((p.amount for p in state.pending.values() if p.position_id == identity and p.currency == contract.currency), Decimal(0))
         amount = balance.unsettled_pnl(mark) + pending if mark is not None else (pending if balance.quantity == 0 else None)
         notional = balance.notional(mark) if mark is not None else (Decimal(0) if not balance.quantity else None)
+        product = listed_product(contract) if balance.quantity and not spec.proxy_position_id else ''
         row(identity, spec.account_id, contract.currency, amount, f'{contract.product} {contract.expiry}', 'future',
             exposure_kind='equity', bucket_id=spec.bucket_id, contracts=balance.quantity,
             signed_notional_reporting=converted(notional, contract.currency),
@@ -174,6 +178,7 @@ def journal_positions(valued, journal, prices, *, reporting_currency='EUR', mark
             point_multiplier=float(contract.multiplier), return_convention=contract.return_convention,
             product=contract.product, current_fx_rate=rates.get(contract.currency), contract_currency=contract.currency,
             proxy_position_id=spec.proxy_position_id, contract_id=contract.id,
+            index_proxy_product=product, index_proxy_isin=proxies.get(product, ''),
             mark_price=float(mark) if mark is not None else float('nan'),
             **valuation_fields(valuation),
             valuation_note='Unsettled P&L and outstanding cash claims only; settled P&L is in account cash.')

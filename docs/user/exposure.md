@@ -61,6 +61,21 @@ futures composition proxy. A collapsed future retains its full signed exposure.
 Source filters do not remove the proxy metadata needed to analyze a selected
 future when its companion ETF is outside the source scope.
 
+Open **Data & settings → Futures proxies** to see each active product's ETF,
+ISIN and holdings date. A link on the contract takes precedence. Otherwise
+FMWN, FMWO and FMWB use Xtrackers MSCI World. FMEU uses iShares Core MSCI
+Europe (IE00B4K48X80). FXXP uses iShares STOXX Europe 600. FESX and FSXE
+use EURO STOXX 50. FDAX, FDXM and FDXS use DAX. FTUK uses FTSE 100.
+These holdings snapshots follow the ETF refresh settings and require neither
+an API key nor an ETF position.
+
+For other listed products or a different source, enter the ISIN of a physical,
+unleveraged ETF. Check that it tracks the same index. The app checks available
+holdings data and relies on you to confirm the benchmark. Clear the override to
+restore the default. Until a usable snapshot is available, the exposure stays
+at index level. Closed expiries leave the breakdown once both their notional
+and outstanding claims are known to be zero. Their trade history is retained.
+
 Assets opens without a chart. Lists above 200 assets use 100-row pages; sorting,
 search and percentages use the complete selection. The optional company chart
 shows at most 30 contributions by absolute amount. Theme charts initially show

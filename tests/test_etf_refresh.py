@@ -212,3 +212,18 @@ def test_status_write_failure_preserves_destination_and_removes_temporary(tmp_pa
         etf_refresh.write_json(path, {'invented': object() if failure == 'serialize' else 'new'})
     assert path.read_text() == '{"invented": "original"}'
     assert not list(tmp_path.glob('*.tmp'))
+
+
+def test_unowned_index_proxy_can_be_discovered_and_refreshed(refresh_workspace):
+    path, holdings, funds = refresh_workspace
+    holdings = holdings.iloc[:0]
+    calls = []
+    def unavailable(row):
+        calls.append(row)
+        raise ValueError('Invented provider outage')
+    service = RefreshCoordinator(discover=unavailable, refresh=lambda fund: calls.append(fund.isin) or fund)
+    assert not service.schedule(path, holdings, funds, proxy_isins={'DE0002635307'}, demo=True)
+    assert service.schedule(path, holdings, funds, proxy_isins={'DE0002635307', funds[0].isin}, force=True)
+    join(service, path)
+    assert calls == [funds[0].isin, {'isin': 'DE0002635307'}]
+    assert not service.schedule(path, holdings, funds, force=True)

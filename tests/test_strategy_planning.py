@@ -5,8 +5,8 @@ from itertools import product
 import pandas as pd
 import pytest
 
-from portfolio_app.derivatives.strategy_cash import Account, Leg, Pool, coverage, releases, snapshot
-from portfolio_app.derivatives.strategy_planning import Planner, next_change
+from portfolio_app.derivatives.strategy_cash import Account, Leg, Pool, coverage, planned_releases, releases, snapshot
+from portfolio_app.derivatives.strategy_planning import Planner
 from portfolio_app.derivatives.strategy_policy import Band, Policy, Product, Reserve, Rule, load_policy, save_policy, validate
 from portfolio_app.exposure.portfolio_exposure import calculate_portfolio_exposure
 from portfolio_app.ledger.account_journal import replay
@@ -85,6 +85,10 @@ def test_joint_release_and_pending_claims():
     assert levels['fund'].excess == 200000
     accounts = {KEY: Account(5200000, 4500000, 0, False)}
     assert releases(pools, accounts, levels) == {'fund': 600000, 'other': 100000}
+    keep_first = replace(first, reserve=replace(first.reserve, release='keep')), second
+    assert planned_releases(keep_first, accounts, levels, 'off') == {'fund': 0, 'other': 0}
+    assert planned_releases(keep_first, accounts, levels, 'release') == {'fund': 0, 'other': 600000}
+    assert releases(keep_first, accounts, levels, automate=False) == {'fund': 600000, 'other': 100000}
     assert not any(releases(pools, {KEY: replace(accounts[KEY], pending=True)}, levels).values())
     levels['fund'] = coverage(first, {'world': -2})
     assert not any(releases(pools, accounts, levels).values())
@@ -185,6 +189,75 @@ def test_saved_residual_budget_and_dynamic_reference():
     assert internal.additions == plan.additions
 
 
+@pytest.mark.parametrize('priority', ['release', 'target', 'proportional', 'off'])
+@pytest.mark.parametrize('factors', [(1., 1.), (-1.75, .35), (0., 2.5)])
+@pytest.mark.parametrize('ceiling', [False, True])
+def test_dynamic_bounds_match_exhaustive_search(priority, factors, ceiling):
+    extra = Product('other', margin=200, fee=3, eligible=True, lower=-2, upper=4)
+    first = replace(PRODUCT, fee=5, upper=4)
+    reserve = replace(RESERVE, products=(first, extra))
+    pool = replace(FUND, reserve=reserve, cash=2900000, equity=2900000,
+                   legs=(replace(FUND.legs[0], spec=first), Leg(extra, 'Other', 'b', 0, 1300000)))
+    policy = replace(POLICY, reserves=(reserve,), priority=priority, ceiling=ceiling,
+                     rules=(Rule(('world', 'other'), 1),))
+    engine = planner(policy, pool=pool, amount=513789)
+    engine.factors = dict(zip(('a', 'b'), factors))
+    result = engine.compare()
+    assert result.complete
+    plans = []
+    for q, r in product(range(5), range(-2, 5)):
+        quantities = {'world': q, 'other': r}
+        if engine._rules(quantities):
+            plan = engine.evaluate(quantities)
+            if not ceiling or plan.multiple <= policy.multiple + 1e-10:
+                plans.append(plan)
+    plans.sort(key=lambda plan: plan.score)
+    assert result.ideal == plans[0]
+    feasible = [plan for plan in plans if not plan.issues]
+    assert_objectives(result, feasible, policy)
+
+
+def assert_objectives(result, ranked, policy):
+    assert result.recommendation == next(iter(ranked), None)
+    in_band = [p for p in ranked if policy.lower <= p.multiple <= policy.upper]
+    assert result.fewest_trades == min(in_band, key=lambda p: p.trades, default=None)
+    assert result.lowest_collateral == min(in_band, key=lambda p: p.reserve, default=None)
+
+
+@pytest.mark.parametrize('mode', ['dynamic', 'advisory'])
+def test_distinct_objectives_use_held_contracts_and_funded_leverage(mode):
+    spec = replace(PRODUCT, target=4)
+    reserve = replace(RESERVE, products=(spec,), release='keep')
+    pool = replace(FUND, reserve=reserve, legs=(replace(FUND.legs[0], spec=spec, unit=1000000),))
+    policy = replace(POLICY, reserves=(reserve,), sizing=mode, lower=.94, multiple=1.18, upper=1.4)
+    result = planner(policy, pool=pool, amount=0).compare()
+    assert result.saved.quantities == {'world': 4}
+    assert result.recommendation.quantities == {'world': 3}
+    assert result.fewest_trades.quantities == {'world': 2}
+    assert result.fewest_trades.trades == 0
+    assert result.lowest_collateral.quantities == {'world': 1}
+    assert result.lowest_collateral.reserve == 250000
+    narrow = planner(replace(policy, lower=1.15, upper=1.2), pool=pool, amount=0).compare()
+    assert narrow.recommendation == narrow.fewest_trades == narrow.lowest_collateral
+
+
+def test_dynamic_skips_provably_worse_splits_and_retains_ties(monkeypatch):
+    engine = planner(replace(POLICY, multiple=1.4, lower=1., upper=2.), amount=0,
+                     pool=replace(FUND, cash=5000000))
+    seen = []
+    evaluate = engine.evaluate
+
+    def track(quantities, **kwargs):
+        seen.append(quantities['world'])
+        return evaluate(quantities, **kwargs)
+
+    monkeypatch.setattr(engine, 'evaluate', track)
+    result = engine.compare()
+    assert result.complete and result.recommendation and result.fewest_trades and result.lowest_collateral
+    assert len(seen) < 6 and seen.count(2) == 1
+    assert not engine.compare(seconds=0).complete
+
+
 def test_advisory_trigger_equality_and_unfunded_ideal():
     for op, minimum in [('>', 0), ('>=', 1)]:
         policy = replace(POLICY, sizing='advisory', rules=(Rule(('world',), 1, op, 64000),))
@@ -198,16 +271,6 @@ def test_advisory_trigger_equality_and_unfunded_ideal():
     assert result.ideal.issues
     assert result.saved.quantities['world'] == 2
     assert result.recommendation.quantities['world'] <= 3
-
-
-def test_threshold_checks_intermediate_reversals():
-    result = planner().compare()
-    current = result.recommendation.quantities
-    def calculate(amount):
-        if amount == 200:
-            return replace(result, recommendation=replace(result.recommendation, quantities={'world': 0}))
-        return result
-    assert next_change(calculate, current, 0, 100, 4)[0] == 200
 
 
 def test_period_uses_dated_actual_quantities_and_fx(tmp_path):
@@ -245,6 +308,28 @@ def test_manual_review_is_frozen_and_rechecks_caps():
     engine.ordinary.options.update(max_allocations={'a': .54})
     with pytest.raises(DataError):
         engine.evaluate(prior.quantities, manual={'a': 100000})
+
+
+@pytest.mark.parametrize('priority', ['minimum', 'proportional', 'target'])
+def test_reviewed_purchases_keep_the_original_collateral_and_budget(priority, monkeypatch):
+    engine = planner(replace(POLICY, priority=priority))
+    plan = engine.compare().saved
+    draft = plan.purchases.draft
+    assert draft.purchases() == plan.purchases.amounts
+    assert 0 < draft.cents < engine.amount
+    assert draft.cents + sum(plan.additions.values()) == engine.amount
+    monkeypatch.setattr(engine.ordinary, 'buy', lambda *args: pytest.fail('Reran automatic purchases'))
+    monkeypatch.setattr('portfolio_app.derivatives.strategy_planning.route_cash',
+                        lambda *args: pytest.fail('Rerouted collateral'))
+    cleared = engine.with_purchase_draft(plan, replace(draft, splits={}), {})
+    assert cleared.additions == plan.additions
+    assert cleared.released == plan.released
+    assert cleared.quantities == plan.quantities
+    assert cleared.remainder == draft.cents
+    assert cleared.allocated + cleared.remainder == engine.amount
+    assert cleared.exposure == plan.exposure - sum(draft.purchases().values())
+    with pytest.raises(DataError):
+        engine.with_purchase_draft(plan, replace(draft, cents=draft.cents+1), {})
 
 
 def test_pausing_a_strategy_keeps_its_dated_rates(tmp_path):
@@ -358,8 +443,7 @@ def test_category_with_whole_broker_includes_account_once(tmp_path):
 
 
 def test_advisory_only_funds_finalists_and_unfunded_ideal(monkeypatch):
-    # Low-to-high enumeration keeps improving on earlier candidates. None of
-    # those provisional leaders needs a purchase plan after two better fits.
+    # No feasible candidate reaches the range. No need to fund a runner-up.
     spec = replace(PRODUCT, upper=35, fee=2)
     reserve = replace(RESERVE, products=(spec,))
     pool = replace(FUND, reserve=reserve, legs=(replace(FUND.legs[0], spec=spec, unit=240000),), cash=200000)
@@ -377,10 +461,10 @@ def test_advisory_only_funds_finalists_and_unfunded_ideal(monkeypatch):
     monkeypatch.setattr(engine, 'evaluate', track)
     result = engine.compare()
     assert result.complete
-    assert funded == [2, 33, 9, 8]
+    assert funded == [2, 33, 9]
     assert result.ideal.issues
     assert result.recommendation == evaluate({'world': 9})
-    assert result.alternative == evaluate({'world': 8})
+    assert result.fewest_trades is result.lowest_collateral is None
 
 
 @pytest.mark.parametrize('ceiling', [False, True])
@@ -396,7 +480,7 @@ def test_advisory_matches_exhaustive_funding(ceiling, amount):
     result = engine.compare()
     assert result.complete
     assert result.ideal == engine.evaluate(ranked[0].quantities)
-    assert [result.recommendation, result.alternative] == (feasible + [None, None])[:2]
+    assert_objectives(result, feasible, engine.policy)
 
 
 def test_advisory_rechecks_funding_and_honors_deadline(monkeypatch):
@@ -418,11 +502,11 @@ def test_advisory_rechecks_funding_and_honors_deadline(monkeypatch):
     result = engine.compare()
     assert result.ideal == result.saved
     assert result.recommendation.quantities == {'world': 1}
-    assert result.alternative.quantities == {'world': 3}
-    timed_out = engine.compare(seconds=1.5)
+    assert result.fewest_trades is result.lowest_collateral is None
+    timed_out = engine.compare(seconds=.5)
     assert not timed_out.complete
     assert timed_out.saved == result.saved
-    assert timed_out.recommendation is timed_out.alternative is None
+    assert timed_out.recommendation is timed_out.fewest_trades is timed_out.lowest_collateral is None
 
 
 def test_dynamic_reuses_tree_but_rechecks_budgets_and_caps(monkeypatch):
@@ -446,6 +530,29 @@ def test_dynamic_reuses_tree_but_rechecks_budgets_and_caps(monkeypatch):
     for (budget, equity), result in zip(cases, results):
         fresh = Ordinary(ordinary.rows, ordinary.allocation, ordinary.options)
         assert fresh.buy(budget, equity, False, equity) == result
+
+
+def test_dynamic_budgets_share_only_static_inputs(monkeypatch):
+    from portfolio_app.portfolio import level_planning
+
+    engine = planner()
+    rows = engine.ordinary.rows.assign(unused_quote_data='unused')
+    rows.attrs['valuation_history'] = ['synthetic'] * 100
+    inputs = []
+    prepare = level_planning.prepare_rebalance
+
+    def observe(positions, **kwargs):
+        assert not positions.attrs and 'unused_quote_data' not in positions
+        inputs.append(kwargs['target_scope'])
+        return prepare(positions, **kwargs)
+
+    monkeypatch.setattr(level_planning, 'prepare_rebalance', observe)
+    ordinary = Ordinary(rows, engine.ordinary.allocation, engine.ordinary.options)
+    for budget in (100000, 200000, 300000):
+        purchases = ordinary.buy(budget, engine.equity, False, engine.equity)
+        assert purchases.amounts == {'a': round(.7*budget), 'b': round(.3*budget)}
+    assert sorted(inputs) == ['a', 'b']
+    assert 'valuation_history' in rows.attrs
 
 
 def test_hard_maximum_is_independent_of_preferred_range(tmp_path):
@@ -535,7 +642,153 @@ def test_optional_upper_bound_preserves_fundable_choices(tmp_path, mode):
     result, exhaustive = auto.compare(), explicit.compare()
     assert result.complete and result.recommendation.quantities['world'] > 5
     assert result.recommendation == exhaustive.recommendation
-    assert result.alternative == exhaustive.alternative
+    assert result.fewest_trades == exhaustive.fewest_trades
+    assert result.lowest_collateral == exhaustive.lowest_collateral
+
+
+@pytest.mark.parametrize('priority', ['minimum', 'proportional', 'target'])
+def test_collateral_override_preserves_contracts_and_reprices_purchases(priority, monkeypatch):
+    from portfolio_app.derivatives.strategy_planning import CollateralShortfall
+    engine = planner(replace(POLICY, priority=priority))
+    plan = engine.compare().saved
+    monkeypatch.setattr(engine, 'compare', lambda: pytest.fail('Reran sizing'))
+    monkeypatch.setattr('portfolio_app.derivatives.strategy_planning.route_cash',
+                        lambda *args: pytest.fail('Rerouted a fixed top-up'))
+    for amount in (0, 123456, 400000, 1000000):
+        edited = engine.with_collateral(plan, {'fund': amount})
+        assert edited.quantities == plan.quantities and edited.levels == plan.levels
+        assert edited.reserve == plan.reserve and edited.released == plan.released
+        assert edited.fees == plan.fees and edited.equity == plan.equity
+        assert edited.additions == {'fund': amount}
+        assert sum(edited.purchases.amounts.values()) == engine.amount - amount
+        assert edited.allocated + edited.remainder == engine.amount
+        assert edited.exposure - plan.exposure == plan.additions['fund'] - amount
+        assert any(isinstance(i, CollateralShortfall) for i in edited.issues) == (amount < 200000)
+    assert plan.additions['fund'] > 0
+    for changes in ({'fund': -1}, {'fund': 1.5}, {'fund': engine.amount+1}, {'invalid': 0}):
+        with pytest.raises(DataError):
+            engine.with_collateral(plan, changes)
+
+
+def test_collateral_change_respects_purchase_exclusions_and_protected_cash():
+    engine = planner()
+    plan = engine.compare().saved
+    draft = plan.purchases.draft
+    level = engine.ordinary.level_planner(draft.cents, plan.equity)
+    protected = level.skip_category(draft, '', 'b', redistribute=False)
+    held = sum(protected.held_cash.values())
+    assert held > 0
+    adjusted = engine.with_collateral(plan, {'fund': 0}, draft=protected)
+    assert adjusted.remainder == held
+    assert adjusted.purchases.amounts == {'a': engine.amount-held}
+    with pytest.raises(DataError):
+        engine.with_collateral(plan, {'fund': engine.amount}, draft=protected)
+    skipped = level.skip_position(draft, 'b')
+    assert engine.with_collateral(plan, {'fund': 0}, draft=skipped).purchases.amounts == {'a': engine.amount}
+
+
+def test_override_only_changes_the_selected_strategy_and_uses_released_cash_once():
+    from portfolio_app.derivatives.strategy_planning import CollateralShortfall
+
+    def pool(name, cash):
+        spec = replace(PRODUCT, id=name+'-leg', margin=9000 if name == 'second' else 2000)
+        reserve = replace(RESERVE, id=name, products=(spec,))
+        return replace(FUND, reserve=reserve, cash=cash, equity=cash,
+                       legs=(replace(FUND.legs[0], spec=spec),))
+
+    pools = (pool('first', 1400000), pool('second', 1400000), pool('third', 2600000))
+    policy = replace(POLICY, reserves=tuple(p.reserve for p in pools), sizing='manual')
+    ordinary = planner().ordinary
+    rows = ordinary.rows.assign(instrument_type='equity', exposure_kind='equity')
+    rows.attrs['reporting_currency'] = 'EUR'
+    result = calculate_portfolio_exposure(rows, allocation=ordinary.allocation)
+    cash = sum(p.cash for p in pools)
+    result = replace(result, net_equity=76000+cash/100)
+    engine = Planner(policy, pools, {KEY: Account(cash, 0, 0, False)}, result, ordinary, 1000000)
+    base = engine.compare().saved
+    assert base.additions == {'first': 600000, 'second': 600000, 'third': 0}
+    assert base.released['third'] == 600000
+    edited = engine.with_collateral(base, {'second': 0})
+    assert edited.released == base.released
+    assert edited.additions == {'first': 600000, 'second': 0, 'third': 0}
+    assert edited.allocated + edited.remainder == 1600000
+    assert CollateralShortfall('second', 200000, 400000) in edited.issues
+    with pytest.raises(DataError):
+        engine.with_collateral(base, {'third': 1})
+    with pytest.raises(DataError):
+        engine.with_collateral(base, {'first': 1000001})
+
+
+def test_advisory_alternative_timeout_preserves_only_the_verified_winner(monkeypatch):
+    spec = replace(PRODUCT, target=4)
+    reserve = replace(RESERVE, products=(spec,), release='keep')
+    pool = replace(FUND, reserve=reserve, legs=(replace(FUND.legs[0], spec=spec, unit=1000000),))
+    policy = replace(POLICY, sizing='advisory', reserves=(reserve,), lower=.94, multiple=1.18, upper=1.4)
+    engine = planner(policy, pool=pool, amount=0)
+    reference = engine.compare()
+    assert reference.alternatives_complete and reference.fewest_trades != reference.recommendation
+    original = engine.evaluate
+    now = 0
+
+    def slow_alternative(quantities, *, fixed=None):
+        nonlocal now
+        if fixed is None and quantities == reference.fewest_trades.quantities:
+            now += 2
+        return original(quantities, fixed=fixed)
+
+    monkeypatch.setattr(engine, 'evaluate', slow_alternative)
+    monkeypatch.setattr('portfolio_app.derivatives.strategy_planning.monotonic', lambda: now)
+    timed = engine.compare()
+    assert timed.complete and not timed.alternatives_complete
+    assert timed.recommendation == reference.recommendation
+    assert timed.saved == reference.saved
+    assert timed.lowest_collateral is timed.fewest_trades is None
+
+
+def test_advisory_orders_alternatives_before_solving_purchase_splits(monkeypatch):
+    products = tuple(replace(PRODUCT, id=str(i), margin=200, upper=24, fee=1) for i in range(3))
+    reserve = replace(RESERVE, products=products)
+    pool = replace(FUND, reserve=reserve, legs=tuple(
+        Leg(spec, spec.id, 'a', 2, unit) for spec, unit in zip(products, (251700, 194300, 219900))))
+    policy = replace(POLICY, reserves=(reserve,), sizing='advisory', multiple=1.500013,
+                     lower=1.450013, upper=1.550013)
+    engine = planner(policy, pool=pool, amount=5000000)
+    original = engine.evaluate
+    funded = []
+
+    def track(quantities, *, fixed=None):
+        if fixed is None:
+            funded.append(quantities)
+        return original(quantities, fixed=fixed)
+
+    monkeypatch.setattr(engine, 'evaluate', track)
+    monkeypatch.setattr('portfolio_app.derivatives.strategy_planning.monotonic', lambda: 0.)
+    result = engine.compare()
+    assert result.complete and result.alternatives_complete
+    assert len(funded) < 10
+    assert [tuple(p.quantities.values()) for p in (result.recommendation, result.fewest_trades,
+                                                   result.lowest_collateral)] == [(8, 17, 14), (2, 18, 20), (20, 6, 10)]
+
+
+@pytest.mark.parametrize('priority', ['minimum', 'target', 'proportional', 'release'])
+@pytest.mark.parametrize('factors', [(1., 1.), (-1.75, .35), (0., 2.5)])
+def test_advisory_alternatives_match_exhaustive_mixed_purchases(priority, factors):
+    extra = Product('other', margin=200, fee=3, eligible=True, lower=-2, upper=4)
+    first = replace(PRODUCT, fee=5, upper=4)
+    reserve = replace(RESERVE, products=(first, extra))
+    pool = replace(FUND, reserve=reserve, cash=2900000, equity=2900000,
+                   legs=(replace(FUND.legs[0], spec=first), Leg(extra, 'Other', 'b', 0, 1300000)))
+    policy = replace(POLICY, reserves=(reserve,), priority=priority, sizing='advisory', lower=1.2, upper=1.7)
+    engine = planner(policy, pool=pool, amount=513789)
+    engine.factors = dict(zip(('a', 'b'), factors))
+    result = engine.compare()
+    frozen = engine.ordinary.buy(engine.amount, engine.equity, False, engine.equity)
+    estimates = [engine.evaluate({'world': q, 'other': r}, fixed=frozen)
+                 for q, r in product(range(5), range(-2, 5))]
+    ranked = sorted((p for p in estimates if not p.issues), key=lambda p: p.score)
+    funded = [engine.evaluate(p.quantities) for p in ranked]
+    assert result.complete and result.alternatives_complete
+    assert_objectives(result, [plan for plan in funded if not plan.issues], policy)
 
 
 def test_portfolio_copy_and_restore_preserve_strategy_and_funding_policy(tmp_path):

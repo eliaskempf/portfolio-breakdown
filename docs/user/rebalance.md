@@ -26,10 +26,10 @@ A calculated exposure plan stays visible across reruns while its prices, policy 
 ## Plan a contribution with futures
 
 1. In **Targets → Exposure targets → Portfolio leverage**, set the preferred range. An optional **Hard maximum** excludes recommendations above it. If you have saved an **Exposure mix**, edit its multiple there. The goal applies to the portfolio. The optimizer adjusts only eligible futures.
-2. In **Targets → Futures targets**, choose managed strategies and a sizing mode. Open a row under **Contracts** to edit quantities, margin and fees in settlement currency. **Follow holdings** uses the current quantity until you fill in or accept a target. Clear the target to follow holdings again. Save changes before opening another contract or section.
+2. In **Targets → Futures targets**, choose managed strategies and a sizing mode. Open a row under **Contracts** to edit quantities, margin and fees in settlement currency. **Follow holdings** uses the current quantity until you fill in or accept a target. Clear the target to follow holdings again. **Save contract** applies that contract immediately. **Save futures targets** applies changes to strategy selection and sizing separately.
 3. Set dated minimum, target and optional upper percentages under **Collateral**. Use **Targets → Funding** for contribution priority, partial funding and releases. Settings are saved in the private `futures-policy.json`. The journal stays unchanged.
 4. Choose **Plan → Whole portfolio → Include futures**. Enter an outside contribution or draw from a tracked cash account in the same currency. An internal draw reduces the account balance and leaves equity unchanged before fees. A category-specific contribution stays in that category.
-5. Select **Calculate plan**. **Allocated** combines purchases and collateral additions. **Unallocated** shows the amount left over. Together they equal the contribution plus any released collateral. The breakdown separates purchases and transfers. Fees reduce strategy cash and equity. **View impact** compares leverage and category weights before and after the plan. Check settlement and margin before trading.
+5. Select **Calculate plan**. When the plan releases collateral, **Released collateral** appears below **Allocated**. Open its help for the amount from each strategy and the total available. **Allocated** combines purchases and collateral additions. **Unallocated** shows the amount left over. Together they equal **Available to allocate**. Fees reduce strategy cash and equity. **View impact** compares leverage and category weights before and after the plan. Check settlement and margin before trading.
 
 ### Cash priorities
 
@@ -47,18 +47,50 @@ A calculated exposure plan stays visible across reruns while its prices, policy 
 
 ### Choose the contract quantities
 
-- **Manual** uses the saved quantities or follows holdings where the target is blank. It still checks quantity limits and group rules. Optimizer settings are retained for the other modes. **Advisory** ranks whole contracts using an estimate of ordinary exposure before reserving cash. A changed recommendation opens **Review futures allocation**. The budget uses the saved target until you accept a change.
-- **Dynamic** recalculates the ordinary purchases and resulting leverage for each combination. The selected quantities apply only to this preview.
-- In **Review futures allocation**, compare the saved target, the recommendation and any alternative. Select an allocation to see its trades, purchases and **Portfolio impact**. **Keep target** rejects the entire proposal in either mode. The plan uses the saved quantities and their purchase budget, including any trades already needed to reach those quantities. The prompt stays closed for unchanged inputs. You can reopen it from the plan. **Save as target** updates adjustable quantities and recalculates the budget, replacing temporary purchase edits.
-- **Optimizer managed** makes a product adjustable. **Fixed quantity** keeps its target or follows holdings if blank. Use signed limits to allow shorts or require a minimum holding. Leave **Highest quantity** blank for an automatic upper bound based on available funding, initial margin and minimum collateral. Saved caps remain in force until cleared. Quantities are limited to 10,000 per direction. A broad search can still require tighter limits. **Minimum nonzero quantity** is optional. For example, with a lower limit of zero and a minimum nonzero quantity of two, the optimizer may choose zero or two or more contracts. **Advanced rules** can require one or more long, short or absolute contracts across a group. Its condition compares the positive long exposure gap before rounding, after the estimated ordinary purchases and fixed futures. At equality only ≥ triggers. Use **Add eligible contract** for unopened products. Choose a product in the settlement currency and its exact expiry, then enter the planning price, category and margin. A manual entry also needs the multiplier. Once recorded, replace the planning entry with the recorded investment.
+Planned futures trades appear above **Contribution breakdown** in all three modes.
+
+- **Manual** uses the saved quantities or follows holdings where the target is blank. It still checks quantity limits and group rules. Optimizer settings are retained for the other modes.
+- **Advisory** estimates ordinary purchases before reserving cash. When the recommendation differs from the target, **Review futures allocation** opens automatically. Compare contract quantities, leverage, net collateral transfer and purchase budget. Choose **Save as target** or **Keep target**. You can reopen the review from the plan.
+- **Dynamic** calculates purchases and leverage for each combination and applies the recommendation directly to the preview. Choose **Use saved target** to revert the preview. **Compare alternatives** opens the same review as Advisory, starting with the allocation in the plan. Compare final leverage and trade counts, then choose **Apply to plan** to preview a choice without saving it. Closing the review without applying or saving leaves the plan unchanged.
+
+**Contribution breakdown** uses the same split editor and row actions with futures included. Editing purchases keeps collateral fixed. On a collateral row, **Edit collateral** sets a temporary contribution and **Skip and redistribute** sets it to zero. The plan recalculates purchase amounts while preserving skipped categories, skipped investments and cash set aside. Other strategies’ transfers, releases and contract quantities stay fixed. A skipped row remains available for editing or undo.
+
+The plan flags any shortfall against minimum collateral or initial margin. These edits affect the preview only. Changing the contribution or applying or saving another futures allocation resets them. Use **Targets → Funding** to change the saved policy.
+
+**Closest leverage** is the usual recommendation. Advisory ranks combinations using estimated purchases. The figures shown include actual planned funding, so the final leverage can differ from the estimate. Two further choices are possible within the leverage range after funding.
+
+- **Fewest trades** minimizes the number of futures positions whose quantities change from current holdings. Changing several contracts of one position counts as one trade. If keeping current holdings meets the leverage range after funding, zero trades can win. The contribution and planned purchases can still change leverage.
+- **Lowest collateral** minimizes **Total target collateral**. Each strategy contributes the higher of its target collateral and initial margin. This includes collateral already held. **Collateral transfer** shows the net amount the plan moves into or out of the pools.
+
+Ties follow the usual ranking. An alternative appears only when it improves its objective over the recommendation. Identical choices appear once. If the recommendation matches your saved target, Advisory offers **Compare alternatives** when available and skips the automatic popup.
+
+**Save as target** stores the selected contract quantities. No trades are posted. Applying or saving an allocation resets temporary purchase edits. The choice holds for unchanged inputs. A different contribution, valuation or policy can produce a new recommendation. Check **Contribution breakdown** and **View impact** for the selected allocation’s purchases and portfolio effects. The purchase budget includes amounts left unallocated.
+
+- **Optimizer managed** makes a product adjustable. **Fixed quantity** keeps its target or follows holdings if blank. Use signed limits to allow shorts or require a minimum holding. Leave **Highest quantity** blank for an automatic upper bound based on available funding, initial margin and minimum collateral. Saved caps remain in force until cleared. Quantities are limited to 10,000 per direction. A broad search can still require tighter limits. **Minimum nonzero quantity** is optional. For example, with a lower limit of zero and a minimum nonzero quantity of two, the optimizer may choose zero or two or more contracts. **Advanced rules** can require one or more long, short or absolute contracts across a group. Its condition compares the positive long exposure gap before rounding, after the estimated ordinary purchases and fixed futures. At equality only ≥ triggers.
 - Sizing uses the saved exposure universe and multiple when present. Otherwise it uses signed market exposure and the preferred leverage. The denominator is portfolio equity after external contributions and fees. Advisory and Dynamic favor combinations inside the range, even when the saved quantities are already inside it. Within the range they prioritize distance to the preferred multiple, followed by exposure composition, remaining capital gaps, trading activity and product preference.
-- Search covers up to 20,000 combinations with a time limit. Incomplete searches keep the saved plan and withhold the recommendation. **Next contract threshold** scans every requested step at fixed prices. It reports the first changed recommendation on that grid. Smaller changes between steps may be missed.
+- Search covers up to 20,000 combinations with a time limit. If the primary search times out, the saved plan remains and no recommendation is shown. Once Advisory verifies the winning allocation, it spends up to one more second within the overall time limit comparing alternatives. If that comparison times out, the verified recommendation remains available and the alternatives are hidden.
+
+### Eligible futures products
+
+Open **Contract settings** by selecting a row under **Futures targets → Contracts**. In **Futures → Collateral → Strategy coverage**, a planning-only row opens the same dialog. For a held product, choose **Contract settings** in its position details. **Remove** is available only for planning-only products and requires confirmation.
+
+Under **Futures targets → Contracts**, choose **Add eligible contract** and select a product. Check the initial margin and quantity limits before saving. For a newly selected strategy, the first contract save also starts managing that strategy. A fresh public IBKR estimate fills the margin field when available for all permitted directions.
+
+A new product starts in the strategy’s category. For a standalone investment, the app uses the category of its active contracts when they agree. If the category is missing or ambiguous, choose one in the form. Under **Advanced settings → Category**, you can assign the contract’s planned market exposure to another category without moving the strategy’s capital. Saved choices stay in place when you edit a product.
+
+**Advanced settings** also contains the maturity, price, fees, quantity management and optimizer preferences. If an automatic maturity or price is unavailable, the form shows the required field directly.
+
+**Next quarterly expiry** follows the earliest standard Eurex listing in March, June, September or December strictly after today. The plan shows the exact date. Choose a specific planning maturity to keep it fixed. Previously saved dates stay fixed until changed.
+
+An empty **Planning price** uses the dated Eurex settlement for that expiry, up to seven days old. A manual price only applies to that expiry. With no usable data, optional unopened products are excluded with a warning. A required quantity needs a verified maturity and price. Manual products always require a date, multiplier and price.
+
+Recording a trade still requires an exact contract. When a new holding uniquely matches an automatic product in the same strategy, the planner uses the holding and retains its rules. During an overlapping roll, choose the adjustable expiry. Planning never rolls a holding or posts trades.
 
 ## Plan a contribution by level
 
 Under **Rebalance → Plan**, enter the contribution and select **Calculate plan**.
 With category targets active, the planner distributes the contribution through every
-funded category as far as the saved targets or buy priorities allow. **Contribution breakdown** sorts each level by amount, largest first. Investments and category subtotals share the same order. A category with multiple proposed purchases opens down to those
+funded category as far as the saved targets or buy priorities allow. **Contribution breakdown** keeps top-level categories in their saved order. Within each category, positions and subgroups start in descending order of contribution. Column sorting applies within categories. A category with multiple proposed purchases opens down to those
 positions. You can expand or collapse each branch. Parent rows are
 subtotals. **To assign** shows unused category budgets, including a branch with
 missing targets. **Show unfunded** includes categories receiving zero. **View impact**

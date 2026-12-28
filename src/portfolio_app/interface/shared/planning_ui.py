@@ -52,18 +52,20 @@ def plan_activity(label):
     return f'<div class="plan-progress" role="status">{escape(label)}</div>'
 
 
-def contribution_submit(root, key, *, current=False, disabled=False, auto_request=False):
+def contribution_submit(root, key, *, current=False, disabled=False, auto_request=False, help_text=None, status=None):
     calculating = tr('Calculating plan…')
     ready = f'<span class="plan-progress" data-plan-ready hidden role="status">{escape(calculating)}</span>'
     with st.container(horizontal=True, vertical_alignment='center', key='contribution_submit'):
         clicked = st.button(tr('Update plan') if current else tr('Calculate plan'), type='primary', key=key,
-                            help=planning_help(), disabled=disabled, on_click=st.session_state.update,
+                            help=help_text or planning_help(), disabled=disabled, on_click=st.session_state.update,
                             args=({'planning_requested_scope': root},))
         # Callbacks also survive a full rerun to refresh changed valuation inputs.
         queued = st.session_state.pop('planning_requested_scope', None) == root
         requested = not disabled and (clicked or queued or auto_request)
         progress = st.empty()
         progress.html(plan_activity(calculating) if requested else ready)
+        if status:
+            st.caption(status[0], help=status[1])
     return requested, lambda: progress.html(ready)
 
 
