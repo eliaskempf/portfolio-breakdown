@@ -14130,3 +14130,9 @@ msgstr "Dieses Produkt ist im Konto bereits vorhanden. Bearbeiten Sie die vorhan
 
 msgid "Excluded from this plan"
 msgstr "In diesem Plan nicht berücksichtigt"
+
+msgid "Advanced settings"
+msgstr "Erweiterte Einstellungen"
+
+msgid "Counts this contract’s planned market exposure toward this category."
+msgstr "Das geplante Marktexposure dieses Kontrakts zählt zu dieser Kategorie."

@@ -72,7 +72,11 @@ Ties follow the usual ranking. An alternative appears only when it improves its 
 
 ### Eligible futures products
 
-Under **Futures targets → Contracts**, choose **Add eligible contract** and select a product and category. Verify the initial margin before saving. A fresh public IBKR estimate fills the field when available for all permitted directions. The saved amount remains editable.
+Under **Futures targets → Contracts**, choose **Add eligible contract** and select a product. Check the initial margin and quantity limits before saving. A fresh public IBKR estimate fills the margin field when available for all permitted directions.
+
+A new product starts in the strategy’s category. For a standalone investment, the app uses the category of its active contracts when they agree. If the category is missing or ambiguous, choose one in the form. Under **Advanced settings → Category**, you can assign the contract’s planned market exposure to another category without moving the strategy’s capital. Saved choices stay in place when you edit a product.
+
+**Advanced settings** also contains the maturity, price, fees, quantity management and optimizer preferences. If an automatic maturity or price is unavailable, the form shows the required field directly.
 
 **Next quarterly expiry** follows the earliest standard Eurex listing in March, June, September or December strictly after today. The plan shows the exact date. Choose a specific planning maturity to keep it fixed. Previously saved dates stay fixed until changed.
 

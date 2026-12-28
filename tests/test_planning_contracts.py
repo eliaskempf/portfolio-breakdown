@@ -151,3 +151,82 @@ def test_previously_saved_listed_maturity_remains_fixed_and_offline(tmp_path):
     loaded, _ = load_policy(tmp_path)
     assert loaded == policy
     assert resolve(loaded.reserves[0].products[0], 'EUR', '2027-01-02', None) == (pinned, '')
+
+
+def test_strategy_category_uses_pool_or_unambiguous_active_positions(tmp_path):
+    from types import SimpleNamespace
+    from portfolio_app.derivatives.planning_contracts import strategy_category
+
+    _, journal = pair(tmp_path)
+    combined = combine_investments(journal, replace(POOL, bucket_id='shared'))
+    state = replay(combined)
+    assert strategy_category(combined, state, POOL.id) == 'shared'
+    assert strategy_category(journal, state, FIRST) == 'one'
+    other = replace(state.positions['q'], spec=replace(state.positions['q'].spec, investment_id=FIRST))
+    mixed = SimpleNamespace(positions={'p': state.positions['p'], 'q': other})
+    assert strategy_category(journal, mixed, FIRST) == ''
+    mixed.positions['q'] = replace(other, quantity=0)
+    assert strategy_category(journal, mixed, FIRST) == 'one'
+
+
+def _product_form(tmp_path, *, category='core', saved='', quote=80., german=False):
+    from streamlit.testing.v1 import AppTest
+    from portfolio_app.localization import save_choice
+
+    if german:
+        save_choice('language', 'de')
+    app = AppTest.from_string("""
+import streamlit as st
+from portfolio_app.derivatives.strategy_policy import Product
+from portfolio_app.interface.views.derivatives.strategy_policy_ui import _product
+from portfolio_app.portfolio.allocation import Allocation, Bucket
+from portfolio_app.portfolio.holdings import DataError
+config = Allocation((Bucket('other', 'Other'), Bucket('parent', 'Parent'), Bucket('core', 'Core', parent='parent')))
+saved = st.session_state.saved
+product = Product('draft', eligible=True, margin=1200, product='FMEU' if saved else '', bucket=saved,
+                  listed=bool(saved), multiplier=100 if saved else 0)
+try:
+    st.session_state.draft = _product(product, 'draft_', [], None, config, 'EUR', manual=False,
+                                      adding=not saved, category=st.session_state.category)
+except DataError as error:
+    st.session_state.draft = None
+    st.info(str(error))
+""")
+    app.session_state['saved'] = saved
+    app.session_state['category'] = category
+    app.session_state['offline_planning_listings'] = {'FMEU': Listing('FMEU', datetime.now().date().isoformat(),
+        {'2034-03-17': quote})}
+    app.run()
+    if not saved:
+        app.selectbox(key='draft_code').set_value('FMEU').run()
+    assert not app.exception
+    return app
+
+
+@pytest.mark.parametrize('german', [False, True])
+def test_eligible_category_defaults_and_overrides(tmp_path, german):
+    app = _product_form(tmp_path, german=german)
+    assert app.session_state.draft.bucket == 'core'
+    panel, = app.expander
+    assert panel.label == ('Erweiterte Einstellungen' if german else 'Advanced settings')
+    category = panel.selectbox(key='draft_FMEUbucket')
+    assert category.options[-1] == 'Parent › Core'
+    category.set_value('other').run()
+    assert app.session_state.draft.bucket == 'other'
+    assert not app.exception
+
+
+def test_saved_category_is_preserved_and_missing_values_are_primary(tmp_path):
+    app = _product_form(tmp_path, saved='other')
+    assert app.session_state.draft.bucket == 'other'
+    for category, saved in [('', ''), ('deleted', ''), ('core', 'deleted')]:
+        app = _product_form(tmp_path, category=category, saved=saved, quote=None)
+        assert not app.session_state.draft
+        assert by_label(app.selectbox, 'Category').value is None
+        panel, = app.expander
+        assert all(w.label != 'Category' for w in panel.selectbox)
+        assert all(w.label != 'Planning price' for w in panel.number_input)
+        by_label(app.selectbox, 'Category').set_value('other').run()
+        by_label(app.number_input, 'Planning price').set_value(99.).run()
+        assert app.session_state.draft.bucket == 'other'
+        assert app.session_state.draft.mark == 99.

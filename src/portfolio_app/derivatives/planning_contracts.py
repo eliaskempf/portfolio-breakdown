@@ -63,6 +63,17 @@ def resolve(product: Product, currency: str, day: str, listing: Listing | None) 
     return replace(product, expiry=expiry, mark=mark, mark_expiry=''), listing.day
 
 
+def strategy_category(journal, state, identity: str) -> str:
+    """A shared strategy owns its category. A standalone investment uses its active legs."""
+    for strategy in journal.active_strategies:
+        if strategy.id == identity:
+            return strategy.bucket_id
+    positions = [b for b in state.positions.values() if b.spec.investment_id == identity]
+    active = [b for b in positions if b.quantity]
+    categories = {b.spec.bucket_id for b in active or positions}
+    return categories.pop() if len(categories) == 1 else ''
+
+
 def bind_recorded(policy, groups, state):
     """Carry one newly opened product into its own strategy, including rule references."""
     pending = {p.product for r in policy.reserves for p in r.products if p.listed and not p.expiry}

@@ -5,14 +5,15 @@ from uuid import uuid4
 
 import streamlit as st
 
-from portfolio_app.derivatives.planning_contracts import bind_recorded
+from portfolio_app.derivatives.planning_contracts import bind_recorded, strategy_category
 from portfolio_app.derivatives.strategy_cash import strategy_members
 from portfolio_app.derivatives.derivative_market import contract_product_label, product_label
 from portfolio_app.derivatives.strategy_policy import Band, Policy, Product, Reserve, Rule, load_policy, save_policy, validate
 from portfolio_app.exposure.exposure_targets import load_exposure_targets
 from portfolio_app.interface.shared.currency_display import reporting_currency
-from portfolio_app.interface.shared.language import format_message, tr
+from portfolio_app.interface.shared.language import format_message, option_labels, tr
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
+from portfolio_app.interface.shared.planning_labels import planning_category_labels
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import revision
 
@@ -21,67 +22,100 @@ def _select(label, options, value, key):
     return st.selectbox(label, list(options), index=list(options).index(value), format_func=options.get, key=key)
 
 
-def _product(p, key, held, state, allocation, currency, *, manual, adding=False):
+def _new_product(p, key, currency):
+    from portfolio_app.derivatives.derivative_market import CATALOG
+    options = {i: f'{i} · {spec.name}' for i, spec in CATALOG.items() if spec.currency == currency}
+    options['Manual contract'] = tr('Manual contract')
+    code = st.selectbox(tr('Futures product'), list(options), index=None, format_func=options.get, key=key+'code')
+    if not code:
+        return None
+    if code != 'Manual contract':
+        return replace(p, product=code, listed=True, multiplier=float(CATALOG[code].multiplier))
+    code = st.text_input(tr('Product code'), key=key+'manual_code').strip()
+    if not code:
+        return None
+    multiplier = st.number_input(tr('Currency per index point'), min_value=0., key=key+'mult')
+    expiry = st.date_input(tr('Expiry'), value=None, key=key+'expiry')
+    if not expiry:
+        return None
+    return replace(p, product=code, expiry=expiry.isoformat(), multiplier=multiplier)
+
+
+def _product(p, key, held, state, allocation, currency, *, manual, adding, category):
+    from portfolio_app.interface.views.derivatives.planning_listing_ui import listed_inputs, listings
     selected = p.position
     contract = None
     priced = True
-    if adding or p.product:
-        from portfolio_app.derivatives.derivative_market import CATALOG
-        from portfolio_app.interface.views.derivatives.planning_listing_ui import listed_inputs
-        if adding:
-            options = {i: f'{i} · {spec.name}' for i, spec in CATALOG.items() if spec.currency == currency}
-            code = st.selectbox(tr('Futures product'), [*options, 'Manual contract'], index=None,
-                                format_func=lambda i: options.get(i, tr(i)), key=key+'code')
-            if not code:
-                return None
-            if code == 'Manual contract':
-                code = st.text_input(tr('Product code'), key=key+'manual_code').strip()
-                if not code:
-                    return None
-                multiplier = st.number_input(tr('Currency per index point'), min_value=0., key=key+'mult')
-                expiry = st.date_input(tr('Expiry'), value=None, key=key+'expiry')
-                if not expiry:
-                    return None
-                p = replace(p, product=code, expiry=expiry.isoformat(), multiplier=multiplier)
-            else:
-                p = replace(p, product=code, listed=True, multiplier=float(CATALOG[code].multiplier))
-        key += p.product
+    advanced = None
+    if adding:
+        p = _new_product(p, key, currency)
+        if p is None:
+            return None
+    if p.product:
+        categories = planning_category_labels(allocation) if allocation else {}
+        if not categories:
+            raise DataError('Save categories before adding a planning product.')
         if p.listed:
-            result = listed_inputs(p, key, currency, adding=adding)
+            data = listings({p.product}, wait_for_margin=adding)
+            if data is None:
+                return None
+        key += p.product
+        primary = st.container()
+        advanced = st.expander(tr('Advanced settings'), key=key+'advanced')
+        if p.listed:
+            with advanced:
+                result = listed_inputs(p, key, currency, data, required=primary)
             if result is None:
                 return None
             p, contract, priced = result
         else:
-            st.caption(f'{p.product} · {p.expiry} · {currency} {p.multiplier:g} / '+tr('point'))
-            mark = st.number_input(tr('Planning price'), value=float(p.mark), min_value=0., format='%.4f',
-                                   key=key+p.expiry+'price')
+            primary.caption(f'{p.product} · {p.expiry} · {currency} {p.multiplier:g} / '+tr('point'))
+            mark = primary.number_input(tr('Planning price'), value=float(p.mark), min_value=0., format='%.4f',
+                                        key=key+p.expiry+'price')
             p = replace(p, mark=mark)
-        categories = {b.id: b.name for b in allocation.buckets} if allocation else {}
-        if not categories:
-            raise DataError('Save categories before adding a planning product.')
-        bucket = _select(tr('Category'), categories, p.bucket if p.bucket in categories else next(iter(categories)), key+'bucket')
+        # Never silently replace a saved assignment, even after its category is deleted.
+        default = category if adding else p.bucket
+        index = list(categories).index(default) if default in categories else None
+        owner = advanced if index is not None else primary
+        bucket = owner.selectbox(tr('Category'), list(categories), format_func=categories.get, index=index,
+                                 placeholder=tr('Choose a category'), key=key+'bucket',
+                                 help=tr('Counts this contract’s planned market exposure toward this category.'))
         p = replace(p, bucket=bucket)
-    elif len(held) > 1:
-        labels = {i: state.positions[i].contract.expiry for i in held}
-        selected = _select(tr('Adjustable expiry'), labels, selected if selected in labels else held[0], key+'expiry')
-    left, middle, right = st.columns(3)
-    target = left.number_input(tr('Target contracts'), value=p.target, min_value=-10000, max_value=10000,
-                               placeholder=tr('Follow holdings'), step=1, key=key+'target',
-                               help=tr('Signed whole contracts. Leave blank to use the current quantity.'))
-    fee = right.number_input(tr('Fee per contract'), value=float(p.fee), min_value=0., key=key+'fee')
+    else:
+        if len(held) > 1:
+            labels = {i: state.positions[i].contract.expiry for i in held}
+            selected = _select(tr('Adjustable expiry'), labels, selected if selected in labels else held[0], key+'expiry')
+        primary = st.container()
+    details = advanced if advanced is not None else st.container()
     eligible = p.eligible
     if not manual:
-        management = st.radio(tr('Quantity management'), ['Fixed quantity', 'Optimizer managed'],
-                              index=int(p.eligible), format_func=tr, horizontal=True, key=key+'adjust',
-                              help=tr('Only optimizer-managed quantities may change in a recommendation.'))
+        management = details.radio(tr('Quantity management'), ['Fixed quantity', 'Optimizer managed'],
+                                   index=int(p.eligible), format_func=option_labels(), horizontal=True, key=key+'adjust',
+                                   help=tr('Only optimizer-managed quantities may change in a recommendation.'))
         eligible = management == 'Optimizer managed'
+    compact = advanced is not None and eligible and not manual
+    if compact:
+        margin_field, low, high = primary.columns(3)
+        target_field, fee_field = advanced.columns(2)
+    else:
+        if advanced is not None:
+            target_field, margin_field = primary.columns(2)
+            fee_field = advanced
+        else:
+            target_field, margin_field, fee_field = primary.columns(3)
+        if eligible:
+            low, high = primary.columns(2)
+    target = target_field.number_input(tr('Target contracts'), value=p.target, min_value=-10000, max_value=10000,
+                                       placeholder=tr('Follow holdings'), step=1, key=key+'target',
+                                       help=tr('Signed whole contracts. Leave blank to use the current quantity.'))
+    fee = fee_field.number_input(tr('Fee per contract'), value=float(p.fee), min_value=0., key=key+'fee')
     if eligible:
-        a, b = st.columns(2)
-        lower = a.number_input(tr('Lowest quantity'), value=p.lower, min_value=-10000, max_value=10000, key=key+'lo',
-                               help=tr('Negative limits permit shorts. A positive lower bound requires a long position.'))
-        upper = b.number_input(tr('Highest quantity'), value=p.upper, min_value=-10000, max_value=10000,
-                               placeholder=tr('Automatic'), key=key+'hi',
-                               help=tr('Leave blank to size from available funding and margin. Enter a cap to restrict this product.'))
+        lower = low.number_input(tr('Lowest quantity'), value=p.lower, min_value=-10000, max_value=10000, key=key+'lo',
+                                 help=tr('Negative limits permit shorts. A positive lower bound requires a long position.'))
+        upper = high.number_input(tr('Highest quantity'), value=p.upper, min_value=-10000, max_value=10000,
+                                  placeholder=tr('Automatic'), key=key+'hi',
+                                  help=tr('Leave blank to size from available funding and margin. Enter a cap to restrict this product.'))
+        a, b = details.columns(2)
         minimum = a.number_input(tr('Minimum nonzero quantity'), value=p.minimum_size if p.minimum_size > 1 else None,
                                  min_value=2, max_value=10000, placeholder=tr('Any whole quantity'), key=key+'size',
                                  help=tr('Optional. Enter 2 to skip single contracts. Zero is still possible if the limits allow it.'))
@@ -101,9 +135,12 @@ def _product(p, key, held, state, allocation, currency, *, manual, adding=False)
         sides = [sign for sign in (1, -1) if any(q*sign > 0 for q in quantities)] or [1, -1]
         if adding and not initial:
             initial = suggested_margin(contract, sides)
-    margin = middle.number_input(tr('Initial margin per contract'), value=initial, min_value=0., key=key+'margin')
+    margin = margin_field.number_input(tr('Initial margin per contract'), value=initial, min_value=0., key=key+'margin')
     if contract:
-        planning_estimate(contract, sides, key)
+        with details:
+            planning_estimate(contract, sides, key)
+    if p.product and not p.bucket:
+        raise DataError('Choose a category')
     if not priced:
         raise DataError('No settlement for this maturity. Enter a planning price in Futures targets.')
     if p.product and not margin:
@@ -183,7 +220,7 @@ def _planning_label(p):
     return product_label(p.product, listed=p.listed) + ' · ' + (p.expiry or tr('Next quarterly expiry'))
 
 
-def _contracts(reserve, names, state, allocation, currency, key, *, manual):
+def _contracts(reserve, names, state, allocation, currency, key, *, manual, category, actions):
     held = {p.id: [i for i, v in state.positions.items() if v.spec.investment_id == p.id and v.quantity]
             for p in reserve.products}
     labels = {p.id: (_planning_label(p) if p.product else names[p.id])
@@ -212,24 +249,23 @@ def _contracts(reserve, names, state, allocation, currency, key, *, manual):
     render_list(rows, columns, key=key+'table', context=key, title=tr('Contracts'),
                 on_open=lambda event: st.session_state.__setitem__(select, event['id']))
     adding = key+'new'
-    with st.container(horizontal=True, vertical_alignment='bottom'):
-        st.button(tr('Add contract') if manual else tr('Add eligible contract'), key=key+'add', icon=':material/add:',
-                  on_click=st.session_state.__setitem__, args=(select, adding))
-        if st.session_state.get(select):
-            st.button(tr('Cancel'), key=key+'cancel', on_click=st.session_state.pop, args=(select, None))
     selected = st.session_state.get(select)
     if selected not in labels and selected != adding:
+        st.button(tr('Add contract') if manual else tr('Add eligible contract'), key=key+'add', icon=':material/add:',
+                  on_click=st.session_state.__setitem__, args=(select, adding))
         return reserve
+    actions.button(tr('Cancel'), key=key+'cancel', on_click=st.session_state.pop, args=(select, None))
     new = selected == adding
     if new:
         p = Product(st.session_state.setdefault(adding+'id', 'candidate:'+uuid4().hex), eligible=not manual)
     else:
         p = next(p for p in reserve.products if p.id == selected)
-    with st.container(border=True):
-        st.markdown('**'+str(labels.get(selected, tr('New planning contract')))+'**')
-        if not new and p.product and st.checkbox(tr('Remove planning contract'), key=key+p.id+'remove'):
+    if not new:
+        st.markdown('**'+labels[selected]+'**')
+        if p.product and st.checkbox(tr('Remove planning contract'), key=key+p.id+'remove'):
             return replace(reserve, products=tuple(i for i in reserve.products if i != p))
-        changed = _product(p, key+p.id, held.get(p.id, []), state, allocation, currency, manual=manual, adding=new)
+    changed = _product(p, key+p.id, held.get(p.id, []), state, allocation, currency,
+                       manual=manual, adding=new, category=category)
     if changed is None:
         return reserve
     products = (*reserve.products, changed) if new else tuple(changed if i == p else i for i in reserve.products)
@@ -283,7 +319,7 @@ def _leverage(targets, policy, key):
     return replace(policy, lower=lower, upper=upper, multiple=preferred, ceiling=False, maximum=maximum)
 
 
-def _editor(journal, state, allocation, policy, key, section):
+def _editor(journal, state, allocation, policy, key, section, actions):
     groups = strategy_members(journal)
     accounts = {a.id: a.name for a in journal.accounts}
     items = {i.id: i for i in journal.investments}
@@ -349,7 +385,8 @@ def _editor(journal, state, allocation, policy, key, section):
             current = _funding(current, group_key)
         else:
             current = _contracts(current, names, state, allocation, items[groups[identity][1][0]].currency,
-                                 group_key, manual=sizing == 'manual')
+                                 group_key, manual=sizing == 'manual', actions=actions,
+                                 category=strategy_category(journal, state, identity))
         reserves[index] = current
     if not selected and policy.rules:
         if not st.checkbox(tr('Remove group rules and stop managing all strategies'), key=key+'confirm_clear'):
@@ -364,12 +401,17 @@ def render_editor(directory, journal, state, allocation, journal_revision, *, se
         targets, target_rev = load_exposure_targets(directory, allocation) if section == 'Portfolio leverage' else (None, None)
         key = 'futures_editor_'+sha256(repr((directory, rev, journal_revision, target_rev, section)).encode()).hexdigest()[:16]
         initial = policy if rev else replace(policy, currency=reporting_currency(), priority='minimum', sizing='advisory')
+        body = st.container()
+        actions = st.container(horizontal=True, vertical_alignment='center')
+        save = actions.container(width='content')
         if section == 'Portfolio leverage':
-            candidate = _leverage(targets, initial, key)
+            with body:
+                candidate = _leverage(targets, initial, key)
         else:
             if section == 'Futures targets':
                 initial = bind_recorded(initial, strategy_members(journal), state)
-            candidate = _editor(journal, state, allocation, initial, key, section)
+            with body:
+                candidate = _editor(journal, state, allocation, initial, key, section, actions)
         if not rev and not candidate.reserves and section == 'Futures targets':
             return
         candidate = candidate.preserve_history(policy)
@@ -401,8 +443,8 @@ def render_editor(directory, journal, state, allocation, journal_revision, *, se
             return
         label = {'Funding': 'Save funding settings', 'Portfolio leverage': 'Save leverage',
                  'Futures targets': 'Save futures targets'}[section]
-        if st.button(tr(label), type='primary', key=key+'save',
-                     help=tr('Changes planning settings only. No trades or transfers are recorded.')):
+        if save.button(tr(label), type='primary', key=key+'save',
+                       help=tr('Changes planning settings only. No trades or transfers are recorded.')):
             if revision(directory/'account-journal.json') != journal_revision or (
                     section == 'Portfolio leverage' and revision(directory/'exposure-targets.json') != target_rev):
                 raise DataError('Account records changed. Reopen this review.')
