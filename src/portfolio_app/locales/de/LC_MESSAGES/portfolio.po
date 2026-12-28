@@ -13020,12 +13020,6 @@ msgstr "Die automatische Verteilung ist aus. Die Deckung bleibt unter Futures si
 msgid "Category targets apply to capital after the target reserve. Plan transfers only after settlement."
 msgstr "Kategorieziele gelten für das Kapital nach Abzug der Zielreserve. Planen Sie Umbuchungen erst nach der Abrechnung."
 
-msgid "Check range"
-msgstr "Bereich prüfen"
-
-msgid "Checks each increment at fixed prices. Smaller changes between steps may be missed."
-msgstr "Prüft jeden Schritt bei festen Kursen. Änderungen zwischen den Schritten können unentdeckt bleiben."
-
 msgid "Closest alternative"
 msgstr "Nächste Alternative"
 
@@ -13161,24 +13155,6 @@ msgstr "Bevorzugten Hebel nie überschreiten"
 msgid "Preview purchases, collateral and whole futures contracts."
 msgstr "Vorschau der Käufe, Sicherheiten und ganzen Futures-Kontrakte."
 
-msgid "When does the recommendation change?"
-msgstr "Wann ändert sich die Empfehlung?"
-
-msgid "Compare larger contributions with the current recommendation at fixed prices."
-msgstr "Vergleichen Sie höhere Beiträge bei unveränderten Kursen mit der aktuellen Empfehlung."
-
-msgid "Contribution step"
-msgstr "Beitragsschritt"
-
-msgid "Checking contributions…"
-msgstr "Beiträge werden geprüft…"
-
-msgid "First different recommendation"
-msgstr "Erste abweichende Empfehlung"
-
-msgid "No different recommendation at the tested amounts."
-msgstr "Keine abweichende Empfehlung bei den geprüften Beträgen."
-
 msgid "No fundable combination meets the current constraints."
 msgstr "Keine finanzierbare Kombination erfüllt die aktuellen Bedingungen."
 
@@ -13299,8 +13275,17 @@ msgstr "Gespeichertes Ziel"
 msgid "Saving changes planning settings only. Existing trades and allocations stay unchanged."
 msgstr "Nur die Planungseinstellungen ändern sich. Bestehende Trades und Zuweisungen bleiben unverändert."
 
-msgid "Search incomplete. Reduce the range or narrow the contract limits."
-msgstr "Suche unvollständig. Verkleinern Sie den Bereich oder schränken Sie die Kontraktzahlen ein."
+msgid "Search incomplete. Narrow the contract limits."
+msgstr "Suche unvollständig. Schränken Sie die Kontraktzahlen ein."
+
+msgid "Futures target saved"
+msgstr "Futures-Ziel gespeichert"
+
+msgid "Using saved target"
+msgstr "Gespeichertes Ziel wird verwendet"
+
+msgid "No futures change recommended"
+msgstr "Keine Änderung des Futures-Ziels empfohlen"
 
 msgid "Separate strategy"
 msgstr "Separate Strategie"
@@ -13316,9 +13301,6 @@ msgstr "Abrechnungswährung anzeigen"
 
 msgid "Signed whole contracts. Leave blank to use the current quantity."
 msgstr "Ganze Kontrakte mit Vorzeichen. Leer lassen, um den aktuellen Bestand zu verwenden."
-
-msgid "Steps"
-msgstr "Schritte"
 
 msgid "Strategy collateral"
 msgstr "Sicherheiten der Strategie"
@@ -13568,9 +13550,6 @@ msgstr "Alternative"
 
 msgid "Changes planning settings only. No trades or transfers are recorded."
 msgstr "Ändert nur die Planung. Es werden keine Geschäfte oder Umbuchungen erfasst."
-
-msgid "Checks fixed increments. Changes between steps may be missed."
-msgstr "Prüft feste Schritte. Änderungen zwischen den Schritten können unentdeckt bleiben."
 
 msgid "Choose managed strategies in Futures targets."
 msgstr "Wähle unter Futures-Ziele die einbezogenen Strategien aus."

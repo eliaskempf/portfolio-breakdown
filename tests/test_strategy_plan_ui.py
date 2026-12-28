@@ -49,6 +49,45 @@ def test_review_targets_and_preview_does_not_post(tmp_path):
     assert rev == load_journal(tmp_path)[1]
 
 
+def test_saving_recommendation_keeps_reviewed_purchases_until_inputs_change(tmp_path, monkeypatch):
+    from portfolio_app.derivatives.strategy_planning import Planner
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy
+    journal = _contribution_workspace(tmp_path)
+    pid = journal.investments[0].id
+    reserve = Reserve(pid, (Band('2026-01-03', .2, .25, .3),), (Product(pid, 0, 500, 0, True),))
+    save_policy(tmp_path, Policy((reserve,), priority='target', sizing='dynamic'), None)
+    comparisons = []
+    compare = Planner.compare
+    def track(engine):
+        comparisons.append(compare(engine))
+        return comparisons[-1]
+    monkeypatch.setattr(Planner, 'compare', track)
+    app = launch_actual(tmp_path)
+    activate(app, 'Rebalance', 'Plan')
+    by_label(app.number_input, 'Contribution (EUR)').set_value(2000.).run()
+    by_label(app.button, 'Calculate plan').click().run()
+    by_label(app.button, 'Review futures allocation').click().run()
+    reviewed = comparisons[0].recommendation
+    by_label(app.button, 'Save as target').click().run()
+    assert not app.exception
+    assert len(comparisons) == 1
+    assert load_policy(tmp_path)[0].reserves[0].products[0].target == reviewed.quantities[pid]
+    for recalculate in (False, True):
+        if recalculate:
+            by_label(app.button, 'Calculate plan').click().run()
+        assert by_label(app.metric, 'Final leverage').value == f'{reviewed.multiple:.3f}×'
+        assert not any(c.value == 'Dynamic preview' for c in app.caption)
+    by_label(app.button, 'Edit purchases').click().run()
+    purchase = by_label(app.number_input, 'Invented stock · Example (EUR)')
+    assert purchase.value == sum(reviewed.purchases.amounts.values()) / 100
+    by_label(app.number_input, 'Contribution (EUR)').set_value(0.).run()
+    assert not any(m.label == 'Final leverage' for m in app.metric)
+    by_label(app.button, 'Calculate plan').click().run()
+    assert comparisons[-1].recommendation.quantities != reviewed.quantities
+    assert any(c.value == 'Dynamic preview' for c in app.caption)
+    assert load_journal(tmp_path)[0] == journal
+
+
 def test_manual_sizing_preserves_optimizer_settings_without_offering_management(tmp_path):
     from hashlib import sha256
     from portfolio_app.derivatives.strategy_policy import Band, Policy, Product, Reserve, save_policy

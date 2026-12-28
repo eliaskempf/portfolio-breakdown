@@ -25,7 +25,7 @@ def scalar(value):
 
 
 def trigger(key):
-    if key.startswith('planning_futures_') and key.endswith(('_calculate', '_accept', '_keep', '_reopen', '_check', '_preview', '_dismissal',
+    if key.startswith('planning_futures_') and key.endswith(('_calculate', '_accept', '_keep', '_accepted', '_preview', '_dismissal',
             '_edit', '_impact', '_compare', '_reset', '_decision')):
         return True
     if key.startswith(('planning_level_', 'planning_invest_level_')) and key.endswith((

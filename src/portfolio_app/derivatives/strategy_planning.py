@@ -367,18 +367,3 @@ class Planner:
         if monotonic() > deadline:
             return result(False)
         return result(True, ideal, *best)
-
-
-def next_change(calculate, current, start, step, count, *, seconds=12):
-    """Scan every displayed increment. Preferences need not be monotone."""
-    deadline = monotonic() + seconds
-    if step < 1 or not 1 <= count <= 100:
-        raise DataError('Choose a positive increment and up to 100 steps.')
-    for i in range(1, count + 1):
-        amount = start + step * i
-        result = calculate(amount)
-        if not result.complete or monotonic() > deadline:
-            raise DataError('Search incomplete. Reduce the range or narrow the contract limits.')
-        if result.recommendation and result.recommendation.quantities != current:
-            return amount, result.recommendation
-    return None

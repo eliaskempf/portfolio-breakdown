@@ -62,6 +62,10 @@ def test_combined_plan_roundtrip_and_return(futures_page, mode):
     reserve = Reserve(contract.id, (Band('2026-01-03', .2, .25, .3),), (contract,))
     save_policy(root, Policy((reserve,), priority='target', sizing=mode), None)
     select_tab(page, 'Rebalance')
+    contribution = page.get_by_role('spinbutton', name='Contribution (EUR)')
+    contribution.fill('2500')
+    contribution.press('Enter')
+    settle(page)
     page.reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
     dialog = page.get_by_role('dialog')
     if mode == 'dynamic':
@@ -75,16 +79,59 @@ def test_combined_plan_roundtrip_and_return(futures_page, mode):
     playwright.expect(page.get_by_text('Dynamic preview', exact=True)).to_have_count(0)
     playwright.expect(page.get_by_text('Final leverage', exact=True)).to_be_visible()
     page.reruns.click(page, page.get_by_text('Review futures allocation', exact=True))
+    expected = dialog.get_by_test_id('stMetricValue').first.inner_text()
     page.reruns.click(page, page.get_by_role('button', name='Save as target', exact=True))
     assert load_policy(root)[0].reserves[0].products[0].target != 1
     assert load_journal(root)[1] == before
+    dialog.wait_for(state='hidden')
+    leverage = page.get_by_test_id('stMetric').filter(has_text='Final leverage').get_by_test_id('stMetricValue')
+    for recalculate in (False, True):
+        if recalculate:
+            page.reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
+        playwright.expect(leverage).to_have_text(expected)
+        assert float(contribution.input_value().replace(',', '')) == 2500
+        playwright.expect(page.get_by_text('Review futures allocation', exact=True)).to_have_count(0)
+        playwright.expect(page.get_by_text('Dynamic preview', exact=True)).to_have_count(0)
+        playwright.expect(dialog).to_have_count(0)
     select_tab(page, 'Overview')
     select_tab(page, 'Rebalance')
     playwright.expect(page.get_by_text('Final leverage', exact=True)).to_be_visible()
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 
 
-def test_release_and_contribution_scan_in_a_short_window(futures_page):
+def test_dynamic_alternative_survives_save_and_identical_calculation(futures_page):
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy, load_policy
+    page, root, journal, _ = futures_page
+    product = Product(journal.investments[0].id, target=2, margin=1500, eligible=True)
+    reserve = Reserve(product.id, (Band('2026-01-03', .2, .25, .3),), (product,))
+    save_policy(root, Policy((reserve,), priority='target', sizing='dynamic'), None)
+    select_tab(page, 'Rebalance')
+    contribution = page.get_by_role('spinbutton', name='Contribution (EUR)')
+    contribution.fill('5000')
+    contribution.press('Enter')
+    settle(page)
+    calculate = page.get_by_role('button', name='Calculate plan', exact=True)
+    page.reruns.click(page, calculate)
+    page.reruns.click(page, page.get_by_text('Review futures allocation', exact=True))
+    dialog = page.get_by_role('dialog')
+    page.reruns.click(page, dialog.get_by_text('Alternative', exact=True))
+    expected = dialog.get_by_test_id('stMetricValue').first.inner_text()
+    page.reruns.click(page, dialog.get_by_role('button', name='Save as target'))
+    assert load_policy(root)[0].reserves[0].products[0].target == 1
+    leverage = page.get_by_test_id('stMetric').filter(has_text='Final leverage').get_by_test_id('stMetricValue')
+    playwright.expect(leverage).to_have_text(expected)
+    page.reruns.click(page, calculate)
+    playwright.expect(leverage).to_have_text(expected)
+    playwright.expect(page.get_by_text('Dynamic preview', exact=True)).to_have_count(0)
+    contribution.fill('6000')
+    contribution.press('Enter')
+    playwright.expect(leverage).to_have_count(0)
+    page.reruns.click(page, calculate)
+    playwright.expect(page.get_by_text('Dynamic preview', exact=True)).to_be_visible()
+    assert load_policy(root)[0].reserves[0].products[0].target == 1
+
+
+def test_release_in_a_short_window(futures_page):
     from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy, load_policy
     page, root, journal, _ = futures_page
     page.set_viewport_size({'width': 1100, 'height': 660})
@@ -98,13 +145,7 @@ def test_release_and_contribution_scan_in_a_short_window(futures_page):
     playwright.expect(released).to_be_visible()
     allocated = page.get_by_text('Allocated', exact=True)
     assert released.bounding_box()['y'] > allocated.bounding_box()['y']
-    page.get_by_text('When does the recommendation change?', exact=True).click()
-    steps = page.get_by_role('spinbutton', name='Steps', exact=True)
-    steps.fill('1')
-    steps.press('Enter')
-    settle(page)
-    page.reruns.click(page, page.get_by_role('button', name='Check range', exact=True))
-    playwright.expect(page.get_by_text('No different recommendation at the tested amounts.', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_text('When does the recommendation change?', exact=True)).to_have_count(0)
     assert load_policy(root) == original
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
 

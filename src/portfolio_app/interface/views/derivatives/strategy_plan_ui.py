@@ -1,11 +1,12 @@
 """Read-only combined previews. Accepting persists only product quantities."""
+from dataclasses import replace
 from datetime import date
 from hashlib import sha256
 
 import streamlit as st
 
 from portfolio_app.derivatives.strategy_cash import cents, snapshot
-from portfolio_app.derivatives.strategy_planning import Planner, next_change
+from portfolio_app.derivatives.strategy_planning import Planner
 from portfolio_app.derivatives.strategy_policy import load_policy, save_policy
 from portfolio_app.exposure.exposure_targets import load_exposure_targets
 from portfolio_app.interface.shared.language import tr
@@ -21,11 +22,18 @@ from portfolio_app.portfolio.reserve_planning import Ordinary
 from portfolio_app.workspace.storage import revision
 
 
+def _review_scope(key, evidence, comparison):
+    proposed = comparison.recommendation
+    identity = (evidence, comparison.saved.quantities, proposed.quantities if proposed else None)
+    return key + sha256(repr(identity).encode()).hexdigest()[:16] + '_'
+
+
 def _render(directory, journal, state, allocation, valued, result, signature, policy, rev, journal_revision, display):
     from portfolio_app.interface.views.portfolio.scoped_ui import _purchase_options
     key = 'planning_futures_'+sha256(str(directory).encode()).hexdigest()[:12]+'_'
     targets, target_revision = load_exposure_targets(directory, allocation)
-    pools, accounts = snapshot(journal, state, valued, policy, date.today().isoformat())
+    day = date.today().isoformat()
+    pools, accounts = snapshot(journal, state, valued, policy, day)
     unit = policy.currency
     from portfolio_app.derivatives.futures_valuation import summarize_freshness
     label, detail, qualified = summarize_freshness(valued)
@@ -44,24 +52,22 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
         st.caption(tr('Save category targets to include ordinary purchases.'))
     if source and any(p.account_id == banks[source].id and p.amount < 0 for p in state.pending.values()):
         raise DataError('Settle pending account payments before using internal funding.')
-    def engine(value):
-        ordinary = Ordinary(rows, allocation, options, source=source, amount=value)
-        return Planner(policy, pools, accounts, result, ordinary, value, targets)
-    def calculate(value):
-        return engine(value).compare()
+    def engine():
+        ordinary = Ordinary(rows, allocation, options, source=source, amount=amount)
+        return Planner(policy, pools, accounts, result, ordinary, amount, targets)
     from portfolio_app.interface.shared.input_cache import file_stamp
     def sources():
         return tuple(file_stamp(directory/name) for name in ('holdings.csv', 'allocation.yaml',
                      'account-observations.json', 'futures-quotes.json', 'leverage-settings.json'))
     stamps = sources()
-    evidence = (signature, rev, journal_revision, target_revision, pools, accounts, amount, source,
-                options, planning_inputs(rows), allocation, stamps)
+    inputs = (signature, journal_revision, target_revision, amount, source,
+              options, planning_inputs(rows), allocation, stamps)
+    evidence = (inputs, rev, pools, accounts)
     requested, finish = contribution_submit('', key+'calculate',
         help_text=tr('Preview purchases, collateral and whole futures contracts.'),
         status=(label, detail) if qualified else None)
-    accepted = st.session_state.pop(key+'accepted', False)
     try:
-        comparison = plan_preview(key+'preview', evidence, requested or accepted, lambda: calculate(amount))
+        comparison = plan_preview(key+'preview', evidence, requested, lambda: engine().compare())
     finally:
         finish()
     decision = st.session_state.pop(key+'decision', None)
@@ -73,15 +79,15 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
     saved = comparison.saved
     changed = proposed and proposed.quantities != saved.quantities
     # Keep decisions and purchase edits scoped to exactly this preview.
-    scope = key + sha256(repr((evidence, saved.quantities, proposed.quantities if proposed else None)).encode()).hexdigest()[:16]+'_'
+    scope = _review_scope(key, evidence, comparison)
     dismissed = st.session_state.get(key+'dismissal') == scope
-    dynamic = policy.sizing == 'dynamic' and proposed and not dismissed
+    dynamic = policy.sizing == 'dynamic' and changed and not dismissed
     active = proposed if dynamic else saved
     preferred = targets.multiple if targets else policy.multiple
     current = result.net_multiple if targets and targets.universe == 'equity' else result.net_market_multiple
     impact_args = display, allocation, amount, source, current, unit
     if not comparison.complete:
-        st.warning(tr('Search incomplete. Reduce the range or narrow the contract limits.'))
+        st.warning(tr('Search incomplete. Narrow the contract limits.'))
     elif policy.sizing != 'manual' and not proposed:
         st.caption(tr('No fundable combination meets the current constraints.'))
 
@@ -99,8 +105,21 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
                 raise DataError('Account records changed. Reopen this review.')
             choices = {p.id: plan.quantities[p.id] for r in policy.reserves for p in r.products
                        if p.eligible and p.id in plan.quantities}
-            save_policy(directory, policy.accept(choices), rev)
-            st.session_state[key+'accepted'] = True
+            updated = policy.accept(choices)
+            save_policy(directory, updated, rev)
+            recorded, version = load_policy(directory)
+            if recorded != updated:
+                raise DataError('The plan changed. Calculate it again.')
+            # Each candidate already includes its own funded purchase plan. Only
+            # the saved quantities changed. Bind that result to the new policy
+            # while retaining the exact market, account and contribution inputs.
+            accepted = replace(comparison, saved=plan)
+            updated_evidence = (inputs, version, *snapshot(journal, state, valued, recorded, day))
+            st.session_state[key+'preview'] = (updated_evidence, accepted)
+            # An explicitly selected alternative wins over the first-ranked
+            # preview on subsequent calculations with exactly the same inputs.
+            st.session_state[key+'dismissal'] = _review_scope(key, updated_evidence, accepted)
+            st.session_state[key+'accepted'] = st.session_state[key+'dismissal']
         st.session_state.pop(key+'editing', None)
         st.rerun()
 
@@ -114,7 +133,7 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
                       for i in options['eligible_ids']}
             st.button(tr('Reset purchases'), key=key+'reset', on_click=st.session_state.pop,
                       args=(key+'editing', None))
-            reviewed = engine(amount)
+            reviewed = engine()
             reviewed.trigger = comparison.trigger
             active = reviewed.evaluate(active.quantities, manual=manual)
 
@@ -131,45 +150,19 @@ def _render(directory, journal, state, allocation, valued, result, signature, po
         if options['eligible_ids'] and not editing:
             st.button(tr('Edit purchases'), key=key+'edit', on_click=st.session_state.__setitem__,
                       args=(key+'editing', scope))
-        inspect = proposed and st.button(tr('Review futures allocation'), key=key+'compare')
-        if dynamic:
+        inspect = changed and st.button(tr('Review futures allocation'), key=key+'compare')
+        if st.session_state.pop(key+'accepted', None) == scope:
+            st.caption(tr('Futures target saved'))
+        elif dynamic:
             st.caption(tr('Dynamic preview'))
+        elif proposed:
+            st.caption(tr('Using saved target') if changed else tr('No futures change recommended'))
     breakdown(active, pools, rows, allocation, unit, scope)
     contracts(pools, active, scope)
     if show_impact:
         impact_dialog(active, *impact_args, scope)
     elif inspect or (requested and changed and policy.sizing == 'advisory' and not dismissed):
         review(comparison, pools, rows, allocation, unit, scope, key+'decision', impact_args, preferred)
-    if proposed:
-        with st.expander(tr('When does the recommendation change?')):
-            _contribution_scan(calculate, proposed, amount, pools, unit, key)
-
-
-def _contribution_scan(calculate, proposed, amount, pools, unit, key):
-    st.caption(tr('Compare larger contributions with the current recommendation at fixed prices.'))
-    left, right, action = st.columns([2, 1, 1], vertical_alignment='bottom')
-    step = cents(left.number_input(tr('Contribution step')+f' ({unit})', min_value=.01, value=1000., key=key+'step'))
-    count = right.number_input(tr('Steps'), min_value=1, max_value=100, value=10, key=key+'steps',
-                               help=tr('Checks fixed increments. Changes between steps may be missed.'))
-    st.caption(tr('Contribution')+' · '+format_money(amount/100, unit)+' → '+format_money((amount+step*count)/100, unit))
-    if not action.button(tr('Check range'), key=key+'check'):
-        return
-    try:
-        with st.spinner(tr('Checking contributions…')):
-            change = next_change(calculate, proposed.quantities, amount, step, count)
-    except DataError as error:
-        st.info(tr(str(error)))
-        return
-    if not change:
-        st.caption(tr('No different recommendation at the tested amounts.'))
-        return
-    total, next_plan = change
-    st.markdown('**'+tr('First different recommendation')+' · '+format_money(total/100, unit)+'**')
-    for pool in pools:
-        for leg in pool.legs:
-            before, after = proposed.quantities[leg.spec.id], next_plan.quantities[leg.spec.id]
-            if before != after:
-                st.text(f'{leg.name} · {before} → {after}')
 
 
 def render_strategy_plan(directory, journal, state, allocation, valued, result, signature, journal_revision,

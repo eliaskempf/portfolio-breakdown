@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from portfolio_app.derivatives.strategy_cash import Account, Leg, Pool, coverage, planned_releases, releases, snapshot
-from portfolio_app.derivatives.strategy_planning import Planner, next_change
+from portfolio_app.derivatives.strategy_planning import Planner
 from portfolio_app.derivatives.strategy_policy import Band, Policy, Product, Reserve, Rule, load_policy, save_policy, validate
 from portfolio_app.exposure.portfolio_exposure import calculate_portfolio_exposure
 from portfolio_app.ledger.account_journal import replay
@@ -247,16 +247,6 @@ def test_advisory_trigger_equality_and_unfunded_ideal():
     assert result.ideal.issues
     assert result.saved.quantities['world'] == 2
     assert result.recommendation.quantities['world'] <= 3
-
-
-def test_threshold_checks_intermediate_reversals():
-    result = planner().compare()
-    current = result.recommendation.quantities
-    def calculate(amount):
-        if amount == 200:
-            return replace(result, recommendation=replace(result.recommendation, quantities={'world': 0}))
-        return result
-    assert next_change(calculate, current, 0, 100, 4)[0] == 200
 
 
 def test_period_uses_dated_actual_quantities_and_fx(tmp_path):
