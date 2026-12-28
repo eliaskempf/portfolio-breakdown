@@ -13050,6 +13050,24 @@ msgstr "Dynamisch"
 msgid "Dynamic preview"
 msgstr "Dynamische Vorschau"
 
+msgid "Alternative preview"
+msgstr "Alternative in der Vorschau"
+
+msgid "No futures trades"
+msgstr "Keine Futures-Trades"
+
+msgid "Purchase budget"
+msgstr "Kaufbudget"
+
+msgid "Use saved target"
+msgstr "Gespeichertes Ziel verwenden"
+
+msgid "Use recommendation"
+msgstr "Empfehlung verwenden"
+
+msgid "Use alternative"
+msgstr "Alternative verwenden"
+
 msgid "Edit futures targets"
 msgstr "Futures-Ziele bearbeiten"
 

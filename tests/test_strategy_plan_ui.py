@@ -66,7 +66,7 @@ def test_saving_recommendation_keeps_reviewed_purchases_until_inputs_change(tmp_
     activate(app, 'Rebalance', 'Plan')
     by_label(app.number_input, 'Contribution (EUR)').set_value(2000.).run()
     by_label(app.button, 'Calculate plan').click().run()
-    by_label(app.button, 'Review futures allocation').click().run()
+    assert not any(b.label == 'Review futures allocation' for b in app.button)
     reviewed = comparisons[0].recommendation
     by_label(app.button, 'Save as target').click().run()
     assert not app.exception
@@ -318,8 +318,7 @@ def test_dynamic_cash_and_ordinary_purchases_share_one_budget(tmp_path):
     purchase.set_value(500.).run()
     assert by_label(app.metric, 'Allocated').value == '€1,508.00'
     assert by_label(app.metric, 'Unallocated').value == '€492.00'
-    by_label(app.button, 'Review futures allocation').click().run()
-    by_label(app.button, 'Keep target').click().run()
+    by_label(app.button, 'Use saved target').click().run()
     assert not app.exception
     assert by_label(app.metric, 'Allocated').value == '€2,000.00'
     assert by_label(app.metric, 'Unallocated').value == '€0.00'
