@@ -208,7 +208,10 @@ class Discovery:
         verified = {}
         for candidate in dict.fromkeys(candidates[:3]):
             try:
-                isin, source = self.resolve({'isin': candidate})
+                candidate = str(candidate).strip().upper()
+                if not candidate:
+                    continue
+                isin, source = self._resolve_source(candidate, required_ticker='' if wkn else ticker)
                 if wkn:
                     if confirmed_source := self._confirm_wkn(isin, source, wkn):
                         verified[isin] = confirmed_source
@@ -221,7 +224,6 @@ class Discovery:
         return next(iter(verified.items()))
 
     def resolve(self, identifier, *, product_url=''):
-        from portfolio_app.funds.etf_sources import SOURCES
         isin = str(identifier.get('isin', '')).strip().upper()
         wkn = str(identifier.get('wkn', '')).strip().upper()
         ticker = str(identifier.get('ticker', '')).strip().upper()
@@ -232,7 +234,13 @@ class Discovery:
                 if source is None:
                     raise DataError('The official product identity does not confirm this position’s WKN.')
             return resolved, source
-        if isin in SOURCES:
+        return self._resolve_source(isin, wkn=wkn, ticker=ticker)
+
+    def _resolve_source(self, isin, *, wkn='', ticker='', required_ticker=''):
+        from portfolio_app.funds.etf_sources import SOURCES
+        # A registered futures proxy may identify the fund but omit its listings.
+        # For a ticker-only lookup the issuer must then confirm the candidate.
+        if isin in SOURCES and (not required_ticker or required_ticker in SOURCES[isin].tickers):
             return isin, SOURCES[isin]
         if isin == amundi.ISIN:
             return amundi.discover(self.fetch)
