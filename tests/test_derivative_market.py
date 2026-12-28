@@ -144,6 +144,9 @@ def test_index_catalog_identifiers_and_outright_specifications():
     europe = make_contract('FXXP', '2027-06-18')
     assert (europe.currency, europe.multiplier, europe.tick, europe.return_convention) == (
         'EUR', 50, Decimal('.1'), 'price')
+    msci_europe = make_contract('FMEU', '2027-06-18')
+    assert (msci_europe.currency, msci_europe.multiplier, msci_europe.tick, msci_europe.return_convention) == (
+        'EUR', 100, Decimal('.05'), 'net')
     assert CATALOG['FSTB'].tick == Decimal('.05')
     assert CATALOG['FESB'].tick == Decimal('.05')
     assert CATALOG['FSXE'].multiplier == 1
