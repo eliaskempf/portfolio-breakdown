@@ -119,6 +119,10 @@ class SyntheticMonitoringProvider:
                             now.isoformat(), values[-1]*.995, now.replace(second=0, microsecond=0).isoformat(), 'valid', 'Synthetic invented market observations')
 
 
+def series_cache_key(spec):
+    return 'monitoring-v2:'+json.dumps(asdict(spec), sort_keys=True)
+
+
 class MonitoringMarket:
     def __init__(self, directory, *, provider=None, now=utc_now):
         self.now = now
@@ -128,7 +132,7 @@ class MonitoringMarket:
         self.cache = AnalyticsCache(directory / '.cache' / 'monitoring', now=now)
 
     def get(self, spec, *, refresh=False):
-        key = 'monitoring-v2:'+json.dumps(asdict(spec), sort_keys=True)
+        key = series_cache_key(spec)
         with self.lock:
             source_lock = self.source_locks.setdefault(key, RLock())
         with source_lock:

@@ -15075,3 +15075,15 @@ msgstr "Referenz auswählen"
 
 msgid "Unverified comparison"
 msgstr "Ungeprüfter Vergleich"
+
+msgid "Chart series"
+msgstr "Chartreihe"
+
+msgid "Index"
+msgstr "Index"
+
+msgid "ETF comparison"
+msgstr "ETF-Vergleich"
+
+msgid "Closing prices from Yahoo Finance. Fund expenses, trading hours and tracking differences can cause returns to differ from the index. This chart has no effect on settlements, strategy returns, risk or alerts."
+msgstr "Schlusskurse von Yahoo Finance. Fondskosten, Handelszeiten und Nachbildungsabweichungen können zu unterschiedlichen Renditen führen. Dieser Chart hat keinen Einfluss auf Abrechnungen, Strategierenditen, Risiko oder Alarme."

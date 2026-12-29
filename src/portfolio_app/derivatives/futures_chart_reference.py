@@ -25,6 +25,11 @@ REFERENCES = MappingProxyType({item.ticker: item for item in (
     *(ChartReference(f'MSCI:990100:NETR:{currency}', 'MSCI World', currency,
                      'Net total return', source='MSCI') for currency in ('EUR', 'USD', 'GBP')),
 )})
+# Accumulating iShares Core MSCI World UCITS ETF, IE00B4L5Y983.
+# Optional exchange prices only. Never resolve a contract to these symbols.
+WORLD_ETF_LISTINGS = MappingProxyType({'EUR': 'EUNL.DE', 'USD': 'IWDA.L', 'GBP': 'SWDA.L'})
+
+
 PRODUCT_REFERENCES = MappingProxyType(dict(
     FXXP='^STOXX', FSXE='^STOXX50E', FDAX='^GDAXI', FDXM='^GDAXI', FDXS='^GDAXI', FESX='^STOXX50E', FTUK='^FTSE',
     FMWN='MSCI:990100:NETR:EUR', FMWO='MSCI:990100:NETR:USD', FMWB='MSCI:990100:NETR:GBP'))

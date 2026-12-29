@@ -543,8 +543,20 @@ not an ETF approximation. Other configured index histories use Yahoo Finance.
 MSCI **Max** requests daily history from 2000; earlier history is not included.
 The website endpoint can deny automated requests. Check [MSCI’s terms of use](https://www.msci.com/legal/terms-of-use)
 before using automated access. A refusal (HTTP 403) stops automatic retries for
-that saved series and period. If access is restored, choose **Retry history**.
-The chart uses verified saved levels when available and never substitutes an ETF.
+that index and currency across chart periods. If access is restored, choose
+**Retry history**. While the chart is stale or unavailable, the app also checks
+longer chart periods and saved Monitoring history for the same index, return
+convention and currency.
+It uses one series for the selected period, leaves gaps intact and shows the
+last available date. Opening a chart does not refresh or change an alert.
+
+For a recognized MSCI World contract, choose **ETF comparison** to view the
+[iShares Core MSCI World UCITS ETF](https://www.ishares.com/uk/individual/en/products/251882/ishares-msci-world-ucits-etf-acc-fund)
+via Yahoo Finance. The listing follows the contract currency (EUNL.DE in EUR,
+IWDA.L in USD or SWDA.L in GBP). The chart shows exchange prices, which can
+diverge from the index because of fees, trading hours and tracking differences.
+Choose **Index** to return to the original series. The ETF is never selected
+automatically and has no effect on alerts, risk or strategy performance.
 
 All these index charts retain native index points and display their currency and
 return convention. Changing portfolio reporting currency does not convert their

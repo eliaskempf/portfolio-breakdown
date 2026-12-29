@@ -40,6 +40,16 @@ def parse_levels(raw, currency, start, end, *, index_code='990100'):
                          note=f'MSCI daily net-return index levels · Available observations: {ordered[0]} to {ordered[-1]}')
 
 
+def history_start(end, period):
+    if period == 'max':
+        return date(2000, 1, 1)
+    offsets = {'1mo': pd.DateOffset(months=1), '6mo': pd.DateOffset(months=6),
+               '1y': pd.DateOffset(years=1), '5y': pd.DateOffset(years=5)}
+    if period not in offsets:
+        raise ValueError('Unsupported history period.')
+    return (pd.Timestamp(end) - offsets[period]).date()
+
+
 class MarketHistoryProvider:
     """Route explicit MSCI references; keep ordinary Yahoo history unchanged."""
     def __init__(self, *, fetch=fetch_levels, today=date.today, yahoo=None):
@@ -52,16 +62,7 @@ class MarketHistoryProvider:
         if ticker not in SYMBOLS:
             raise ValueError('Unsupported MSCI index reference.')
         end = self.today()
-        offsets = {'1mo': pd.DateOffset(months=1), '6mo': pd.DateOffset(months=6),
-                   '1y': pd.DateOffset(years=1), '5y': pd.DateOffset(years=5)}
-        if period == 'max':
-            # The public daily endpoint accepts this historical window; earlier
-            # requests can return an empty series. State the supported window.
-            start = date(2000, 1, 1)
-        elif period in offsets:
-            start = (pd.Timestamp(end) - offsets[period]).date()
-        else:
-            raise ValueError('Unsupported history period.')
+        start = history_start(end, period)
         currency = SYMBOLS[ticker]
         index_code = ticker.split(':')[1]
         raw = self.fetch(dict(currency_symbol=currency, index_variant='NETR',

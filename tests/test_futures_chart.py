@@ -153,3 +153,22 @@ def test_unmapped_index_futures_do_not_inherit_chart_proxies():
     from portfolio_app.derivatives.futures_chart_reference import PRODUCT_REFERENCES
     for code in CATALOG.keys() - PRODUCT_REFERENCES.keys():
         assert reference_for(make_contract(code, '2027-03-19')) is None
+
+
+@pytest.mark.parametrize('product,currency,ticker', [
+    ('FMWN', 'EUR', 'EUNL.DE'), ('FMWO', 'USD', 'IWDA.L'), ('FMWB', 'GBP', 'SWDA.L')])
+def test_world_etf_is_an_explicit_separate_price_chart(tmp_path, monkeypatch, product, currency, ticker):
+    app, calls = start_chart(tmp_path, monkeypatch, product=product, currency=currency,
+                             supplied_currency=currency, status='stale')
+    assert all(symbol.startswith('MSCI:') for symbol, *_ in calls)
+    by_label(app.get('button_group'), 'Chart series').set_value('ETF comparison').run()
+    assert not app.exception
+    assert calls[-1][:2] == (ticker, '1Y')
+    assert any(ticker in item.value and currency in item.value for item in app.caption)
+    from portfolio_app.interface.shared.money import currency_symbol
+    assert figure(app)['layout']['yaxis']['tickprefix'] == currency_symbol(currency)
+    by_label(app.get('button_group'), 'Period').set_value('6M').run()
+    assert calls[-1][:2] == (ticker, '6M')
+    by_label(app.get('button_group'), 'Chart series').set_value('Index').run()
+    assert calls[-1][0] == f'MSCI:990100:NETR:{currency}'
+    assert figure(app)['layout']['yaxis']['title']['text'] == 'Index points'
