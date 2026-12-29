@@ -1,13 +1,15 @@
 # Rebalance {#planning}
 
 Under **Rebalance → Targets**, the status shows which targets the plan uses.
-For category targets, choose the portfolio or a category, then **Edit targets**
-to change the same split shown in Overview. **Manage categories** lets you
+For category targets, choose the portfolio or a category with member targets, then **Edit targets**
+to change the same split shown in Overview. A flexible category opens its
+buy and sell priorities directly. **Edit parent split** opens its shared weight.
+**Manage categories** lets you
 organize categories and move positions. The target table shows the largest target first,
 with blank targets below explicit zeros. Equal targets keep their original order.
 
 When exposure planning is available, **Targets to edit** lets you inspect
-either set of targets. Editing the active set updates the targets used by the
+the category targets or the **Exposure mix** without changing the active plan. Editing the active set updates the targets used by the
 plan. If needed, choose **Enable exposure planning** to create your first exposure mix.
 Once both sets are saved, choose **Use exposure targets** or **Use category targets**
 (**Use position targets** without categories) beside the active plan. The change takes
@@ -25,7 +27,7 @@ A calculated exposure plan stays visible across reruns while its prices, policy 
 
 ## Plan a contribution with futures
 
-1. In **Targets → Exposure targets → Portfolio leverage**, set the preferred range. An optional **Hard maximum** excludes recommendations above it. If you have saved an **Exposure mix**, edit its multiple there. The goal applies to the portfolio. The optimizer adjusts only eligible futures.
+1. In **Targets → Portfolio leverage**, set the preferred range. An optional **Hard maximum** excludes recommendations above it. If you have saved an **Exposure mix**, choose **Edit exposure mix** to change its multiple. The goal applies to the portfolio. The optimizer adjusts only eligible futures.
 2. In **Targets → Futures targets**, choose managed strategies and a sizing mode. Open a row under **Contracts** to edit quantities, margin and fees in settlement currency. **Follow holdings** uses the current quantity until you fill in or accept a target. Clear the target to follow holdings again. **Save contract** applies that contract immediately. **Save futures targets** applies changes to strategy selection and sizing separately.
 3. Set dated minimum, target and optional upper percentages under **Collateral**. Use **Targets → Funding** for contribution priority, partial funding and releases. Settings are saved in the private `futures-policy.json`. The journal stays unchanged.
 4. Choose **Plan → Whole portfolio → Include futures**. Enter an outside contribution or draw from a tracked cash account in the same currency. An internal draw reduces the account balance and leaves equity unchanged before fees. A category-specific contribution stays in that category.

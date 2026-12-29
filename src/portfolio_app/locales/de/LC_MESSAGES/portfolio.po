@@ -11712,10 +11712,10 @@ msgid "Review the limits for these categories."
 msgstr "Prüfen Sie die Grenzen für diese Kategorien."
 
 msgid ""
-"Review the mixed allocation split under Rebalance → Targets → Exposure targets → Configure "
+"Review the mixed allocation split under Rebalance → Targets → Exposure mix → Configure "
 "exposure targets."
 msgstr ""
-"Prüfen Sie die gemischte Allokationsaufteilung unter Rebalancing → Ziele → Exposure-Ziele → "
+"Prüfen Sie die gemischte Allokationsaufteilung unter Rebalancing → Ziele → Exposure-Verteilung → "
 "Exposure-Ziele konfigurieren."
 
 msgid "Review the saved exposure policy under Rebalance → Targets."
@@ -11815,15 +11815,11 @@ msgstr "Keine Käufe in {category}. Es ist keine Kaufpriorität festgelegt."
 msgid "No sales in {category} because no sell priority is set."
 msgstr "Keine Verkäufe in {category}. Es ist keine Verkaufspriorität festgelegt."
 
-#, python-brace-format
-msgid "To include these trades, give one investment rank 1 under Targets → Manage categories → Allocation method → {priority}."
-msgstr "Um diese Transaktionen einzubeziehen, geben Sie einer Anlage unter Ziele → Kategorien verwalten → Allokationsmethode → {priority} Rang 1."
-
 msgid ""
-"Set the zero-budget branch under Rebalance → Targets → Exposure targets → Configure exposure "
+"Set the zero-budget branch under Rebalance → Targets → Exposure mix → Configure exposure "
 "targets → Edit whole-portfolio leaf shares."
 msgstr ""
-"Legen Sie den Zweig mit Nullbudget fest: Rebalancing → Ziele → Exposure-Ziele → Exposure-Ziele "
+"Legen Sie den Zweig mit Nullbudget fest: Rebalancing → Ziele → Exposure-Verteilung → Exposure-Ziele "
 "einrichten → Endkategorien als Anteile am Gesamtportfolio bearbeiten."
 
 msgid "Share quantities must be finite and nonnegative."
@@ -11893,10 +11889,10 @@ msgstr ""
 "Die Optimierung konnte innerhalb ihres Zeitlimits kein Optimum nachweisen. Es werden weder eine"
 " Aussage zum Minimum noch ein Handelsplan angezeigt."
 
-msgid "The saved policy targets equity only. Review it under Rebalance → Targets → Exposure targets."
+msgid "The saved policy targets equity only. Review it under Rebalance → Targets → Exposure mix."
 msgstr ""
 "Die gespeicherte Richtlinie enthält nur Ziele für Aktien. Prüfen Sie sie unter Rebalancing → "
-"Ziele → Exposure-Ziele."
+"Ziele → Exposure-Verteilung."
 
 msgid ""
 "The selected eligible targets are all zero. Set positive targets or choose Rebalance selected "
@@ -14973,3 +14969,69 @@ msgstr "Verwenden Sie unterschiedliche Beobachtungstage innerhalb des Pfads und 
 
 msgid "Retry Eurex data"
 msgstr "Eurex-Daten erneut abrufen"
+
+msgid "Set buy priority"
+msgstr "Kaufpriorität festlegen"
+
+msgid "Set sell priority"
+msgstr "Verkaufspriorität festlegen"
+
+msgid "Edit exposure mix"
+msgstr "Exposure-Verteilung bearbeiten"
+
+msgid "Back to targets"
+msgstr "Zurück zu den Zielen"
+
+msgid "Unset"
+msgstr "Nicht festgelegt"
+
+msgid "Edit parent split"
+msgstr "Übergeordnete Aufteilung bearbeiten"
+
+msgid "Buy and sell priorities"
+msgstr "Kauf- und Verkaufsprioritäten"
+
+msgid "Flexible"
+msgstr "Flexibel"
+
+msgid "Open category"
+msgstr "Kategorie öffnen"
+
+#, python-brace-format
+msgid "Flexible · {share} of {parent}"
+msgstr "Flexibel · {share} von {parent}"
+
+#, python-brace-format
+msgid "Buy first · {name}"
+msgstr "Zuerst kaufen · {name}"
+
+#, python-brace-format
+msgid "Sell first · {name}"
+msgstr "Zuerst verkaufen · {name}"
+
+msgid "Buy priority unset"
+msgstr "Kaufpriorität offen"
+
+msgid "Sell priority unset"
+msgstr "Verkaufspriorität offen"
+
+msgid "Category settings"
+msgstr "Kategorieeinstellungen"
+
+msgid "A single investment needs no priority."
+msgstr "Bei einer einzelnen Anlage ist keine Priorität nötig."
+
+msgid "Flexible allocation keeps the category target and stops using member percentages."
+msgstr "Bei flexibler Aufteilung bleibt das Kategorieziel bestehen. Die Zielanteile der Positionen gelten dann nicht mehr."
+
+msgid "Switch to flexible"
+msgstr "Auf flexible Aufteilung umstellen"
+
+msgid "Unsaved priorities"
+msgstr "Ungespeicherte Prioritäten"
+
+msgid "Priorities saved."
+msgstr "Prioritäten gespeichert."
+
+msgid "Saving a 100% split replaces buy and sell priorities with member targets."
+msgstr "Wenn Sie die Aufteilung von 100 % speichern, ersetzen die Zielanteile der Positionen die Kauf- und Verkaufsprioritäten."

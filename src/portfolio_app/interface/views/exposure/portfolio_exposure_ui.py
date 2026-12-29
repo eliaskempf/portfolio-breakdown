@@ -193,7 +193,7 @@ def _render_gap_table(gaps, config, scope, currency, names=None):
 
 
 def render_exposure_targets(directory, config, result, *, holdings, active_basis):
-    st.subheader(tr('Exposure targets'))
+    st.subheader(tr('Exposure mix'))
     if config is None or not config.leaves():
         st.info(tr('Save strategic categories first to configure exposure targets using stable category IDs.'))
         return

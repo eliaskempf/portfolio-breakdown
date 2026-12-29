@@ -9,7 +9,7 @@ from portfolio_app.interface.shared.currency_display import money, money_format,
 from portfolio_app.interface.shared.language import column_labels, format_message, localized_dialog, option_labels, preferences, tr
 from portfolio_app.interface.shared.number_format import percentage
 from portfolio_app.interface.shared.input_cache import cached_input
-from portfolio_app.interface.shared.planning_ui import contribution_submit, plan_message, priority_help, show_plan_error
+from portfolio_app.interface.shared.planning_ui import contribution_submit, open_category_targets, plan_message, priority_action, priority_shortcut, show_plan_error
 from portfolio_app.interface.shared.view_state import persistent_editor
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.views.portfolio.rebalance_results_ui import open_impact
@@ -303,9 +303,11 @@ def _show_breakdown(planner, draft, issues, key, undo_child, collateral):
                 spent += cents
         count = len(orders)
         branches = config.children(group)
+        reveal_priority = False
         for child in branches:
             if child.id in budgets or child.id in skipped or show_all:
-                row, subtotal, child_held, child_count = visit(child.id, child.name, funded_groups)
+                row, subtotal, child_held, child_count, needs_priority = visit(child.id, child.name, funded_groups)
+                reveal_priority |= needs_priority
                 count += child_count
                 rows.append(row)
                 spent += subtotal
@@ -313,6 +315,9 @@ def _show_breakdown(planner, draft, issues, key, undo_child, collateral):
         rows.extend(orders)
         if rows:
             children[identity] = rows
+            # A sibling purchase must not hide an actionable priority issue.
+            if reveal_priority:
+                expanded.append(identity)
             if count:
                 funded_groups.append(identity)
         budget = budgets.get(group, 0)
@@ -324,16 +329,19 @@ def _show_breakdown(planner, draft, issues, key, undo_child, collateral):
         issue = issues.get(group)
         if isinstance(issue, TargetSplitError):
             actions['targets'] = tr('Set targets')
+        elif issue and (label := priority_action(issue)):
+            actions['targets'] = label
+            reveal_priority = True
         note = tr('Skipped') if group in skipped else note_for(group)
         if undo_child == group:
             actions['undo'] = tr('Undo')
         left = budget-spent-held
         return dict(id=identity, name=name, purchase=spent/100 if spent or (not budget and show_all) else None,
-                    unassigned=left/100 if left else None, kept=held/100 or None, note=note, share=spent/total, actions=actions), spent, held, count
+                    unassigned=left/100 if left else None, kept=held/100 or None, note=note, share=spent/total, actions=actions), spent, held, count, reveal_priority
 
     def top_row(group, name):
         funded_groups = []
-        row, _, _, count = visit(group, name, funded_groups)
+        row, _, _, count, _ = visit(group, name, funded_groups)
         if count > 1 or (count and skipped_owners and not skipped_owners.isdisjoint(config.descendants(group))):
             expanded.extend(funded_groups)
         elif row['id'] in children and group in budgets and config.children(group) and not any(
@@ -357,7 +365,7 @@ def _show_breakdown(planner, draft, issues, key, undo_child, collateral):
                             kept=draft.held_cash.get('', 0)/100,
                             note=note_for(''),
                             actions={'targets': tr('Set targets')} if isinstance(issue, TargetSplitError) else {}))
-    render_contribution_table(top, key, collateral, total, children=children, expanded=expanded,
+    render_contribution_table(top, key, collateral, total, children=children, expanded=list(dict.fromkeys(expanded)),
                               show_kept=bool(draft.held_cash))
 
 
@@ -385,8 +393,7 @@ def render_contribution_table(top, key, collateral, total, *, children=None, exp
             return
         group = event['id'].removeprefix('category:')
         if event['action'] == 'targets':
-            st.session_state.update(main_tabs='Rebalance', rebalance_tabs='Targets',
-                                    exposure_target_mode='Category targets', targets_allocation_scope=group)
+            open_category_targets(group)
         else:
             st.session_state[event_key] = event['action'], group
 
@@ -464,8 +471,9 @@ def _split_dialog(planner, draft, names, key, signature, group, selected=None):
         show_plan_error(error, config, informational=True)
     issue = st.session_state.get(key+'_issues', {}).get(group)
     if issue and not isinstance(issue, TargetSplitError):
-        if help_text := priority_help(issue):
-            st.warning(f'{plan_message(issue)} {help_text}')
+        if priority_action(issue):
+            st.warning(plan_message(issue))
+            priority_shortcut(issue, key + '_split')
         else:
             st.caption(plan_message(issue))
     children = config.children(group)
@@ -541,8 +549,7 @@ def _split_dialog(planner, draft, names, key, signature, group, selected=None):
                 st.rerun()
         if incomplete or isinstance(st.session_state.get(key+'_issues', {}).get(group), TargetSplitError):
             if actions.button(tr('Edit saved targets'), key=node_key+'_review'):
-                st.session_state.update(main_tabs='Rebalance', rebalance_tabs='Targets', exposure_target_mode='Category targets',
-                                        targets_allocation_scope=group)
+                open_category_targets(group)
                 st.rerun()
     else:
         st.info(tr('No investments available to buy in this category.'))

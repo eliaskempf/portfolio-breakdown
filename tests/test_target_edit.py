@@ -198,5 +198,6 @@ def test_targets_sort_high_to_low_with_stable_ties_and_blank_last(workspace):
     (workspace / 'allocation.yaml').write_text(allocation_content(replace(config, buckets=(*added, *original))))
     app = launch(workspace, tab='Rebalance', subtab='Targets')
     assert not app.exception
-    table = next(grid.value for grid in app.dataframe if 'identity' in grid.value)
-    assert table.identity.tolist() == ['sleeve', 'tie-1', 'tie-2', 'zero', 'unset']
+    from list_helpers import list_frame
+    table = list_frame(app, 'Category targets')
+    assert table.id.str.removeprefix('category:').tolist() == ['sleeve', 'tie-1', 'tie-2', 'zero', 'unset']

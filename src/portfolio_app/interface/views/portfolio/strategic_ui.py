@@ -336,8 +336,15 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
                         st.button(tr('Edit targets'), icon=':material/edit:', key='overview_capital_targets',
                                   on_click=edit_targets, type='tertiary', help=tr('Edit targets for this category.'))
                 if not market and invest_in_category and bucket in config.descendants():
-                    st.button(tr('Invest in this category'), key='strategic_invest_category', type='tertiary',
-                              on_click=invest_in_category, args=(bucket,))
+                    from portfolio_app.interface.shared.planning_ui import open_category_targets
+                    with st.container(horizontal=True):
+                        st.button(tr('Invest in this category'), key='strategic_invest_category', type='tertiary',
+                                  on_click=invest_in_category, args=(bucket,))
+                        if config.flexible(bucket):
+                            st.button(tr('Buy and sell priorities'), type='tertiary',
+                                      on_click=open_category_targets, args=(bucket,))
+                        st.button(tr('Category settings'), type='tertiary', on_click=open_category_targets,
+                                  args=(bucket,), kwargs={'settings': True})
                 table = strategic_summary(plotted, config, bucket,
                     flat=flat, hierarchy=not flat, identities=True,
                     known_exposure=chart_positions.set_index('position_id').current_value_reporting if partial else None)

@@ -308,9 +308,29 @@ def test_missing_priority_explains_no_purchases_and_offers_help(tmp_path):
     assert not app.exception
     note, = app.warning
     assert note.value.startswith('No purchases in Example group because no buy priority is set.')
-    assert 'To include these trades, give one investment rank 1' in note.value
-    assert 'Manage categories → Allocation method → Buy priority' in note.value
     assert by_label(app.metric, 'Unallocated').value == '€500.00'
+    by_label(app.button, 'Set buy priority').click().run()
+    assert not app.exception
+    assert by_label(app.selectbox, 'Allocation category').value == 'core'
+    assert by_label(app.button, 'Save priorities')
+
+
+def test_priority_notices_distinguish_directions_and_require_a_destination():
+    from streamlit.testing.v1 import AppTest
+
+    app = AppTest.from_string("""
+from types import SimpleNamespace
+from portfolio_app.interface.views.derivatives.strategy_review_ui import plan_notices
+from portfolio_app.portfolio.category_rebalancing import MISSING_PRIORITY
+from portfolio_app.portfolio.rebalancing import PlanMessage
+
+issues = [PlanMessage(template, category='Group', scope='group') for template in MISSING_PRIORITY.values()]
+issues.append(PlanMessage(MISSING_PRIORITY['buy'], category='Unknown'))
+plan_notices(SimpleNamespace(issues=issues, purchases=SimpleNamespace(issues=())), [], 'EUR')
+""").run()
+    assert not app.exception
+    assert len(app.warning) == 3
+    assert {button.label for button in app.button} == {'Set buy priority', 'Set sell priority'}
 
 
 def test_combined_plan_disambiguates_share_classes_and_uses_short_names(tmp_path):
@@ -401,8 +421,7 @@ def test_portfolio_leverage_and_funding_are_separate_from_contracts(tmp_path):
     by_label(app.get('button_group'), 'Targets to edit').set_value('Funding').run()
     by_label(app.selectbox, 'Contribution priority').set_value('release').run()
     by_label(app.button, 'Save funding settings').click().run()
-    by_label(app.get('button_group'), 'Targets to edit').set_value('Exposure targets').run()
-    by_label(app.get('button_group'), 'Exposure settings').set_value('Portfolio leverage').run()
+    by_label(app.get('button_group'), 'Targets to edit').set_value('Portfolio leverage').run()
     by_label(app.number_input, 'Upper leverage').set_value(1.6).run()
     by_label(app.number_input, 'Preferred leverage').set_value(1.5).run()
     by_label(app.number_input, 'Hard maximum').set_value(1.55).run()
@@ -482,12 +501,12 @@ def test_leverage_range_survives_without_managed_strategies(tmp_path):
     def open_range():
         app = launch_actual(tmp_path)
         activate(app, 'Rebalance', 'Targets')
-        by_label(app.get('button_group'), 'Targets to edit').set_value('Exposure targets').run()
-        by_label(app.get('button_group'), 'Exposure settings').set_value('Portfolio leverage').run()
+        by_label(app.get('button_group'), 'Targets to edit').set_value('Portfolio leverage').run()
         assert not app.exception
         return app
 
     app = open_range()
+    assert by_label(app.number_input, 'Lower leverage').value == 1.15
     assert by_label(app.number_input, 'Upper leverage').value == 1.25
     by_label(app.number_input, 'Lower leverage').set_value(1.1).run()
     by_label(app.number_input, 'Upper leverage').set_value(1.4).run()
