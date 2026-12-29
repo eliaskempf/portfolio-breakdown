@@ -127,7 +127,7 @@ def _save_review(directory, journal, revision, candidate, key, *, holdings_revis
             if on_saved:
                 on_saved()
             else:
-                st.session_state['accounts_notice'] = 'Account changes saved.'
+                st.session_state['accounts_notice'] = tr('Account changes saved.')
                 st.session_state['position_edit_dialog'] = False
             st.rerun()
 
@@ -183,12 +183,12 @@ def _account_choice(directory, journal, snapshot, valued, *, key, day, allow_fun
     return candidate, account_id
 
 
-def render_future_entry(directory, snapshot, *, valued=None, allocation=None):
+def render_future_entry(directory, snapshot, *, valued=None, allocation=None, strategy=None):
     ledger = _imports()
     from portfolio_app.derivatives.derivative_types import ContractSpec
     from portfolio_app.derivatives.derivative_market import CATALOG, make_contract
     journal, revision = ledger.load_journal(directory)
-    key = _key(directory) + 'entry_'
+    key = _key(directory) + (strategy.id+'_' if strategy else '') + 'entry_'
     valued = snapshot.holdings if valued is None else valued
     from portfolio_app.interface.views.derivatives.future_entry_help import install_label_help
     install_label_help()
@@ -214,16 +214,26 @@ def render_future_entry(directory, snapshot, *, valued=None, allocation=None):
         quantity = st.number_input(tr('Signed contracts (negative for short)'), value=1, step=1, key=key+'quantity', help=field_help('Signed contracts (negative for short)'))
         price = _money_input('Fill price' if mode == 'New opening trade' else 'Last settled price / clearing basis', key+'price', '', help=field_help('Fill price' if mode == 'New opening trade' else 'Last settled price / clearing basis'))
         fees = _money_input('Opening fees' if mode == 'New opening trade' else 'New fees to record (exclude costs already in opening cash)', key+'fees', help=field_help('Opening fees' if mode == 'New opening trade' else 'New fees to record (exclude costs already in opening cash)'))
-        candidate, account = _account_choice(directory, journal, snapshot, valued, key=key, day=day,
-                                            allow_funding=mode == 'New opening trade')
+        if strategy:
+            from portfolio_app.ledger.futures_strategy import investment_strategy
+            if strategy != investment_strategy(journal, strategy.members[0]):
+                raise DataError('Account records changed. Reopen this review.')
+            first = next(i for i in journal.investments if i.id == strategy.members[0])
+            if contract.currency != first.currency:
+                raise DataError('Choose investments with the same account and settlement currency.')
+            candidate, account = journal, first.account_id
+        else:
+            candidate, account = _account_choice(directory, journal, snapshot, valued, key=key, day=day,
+                                                allow_funding=mode == 'New opening trade')
         investment_name = st.text_input(tr('Investment name'), value=contract_product_label(contract), key=key+'investment_name', help=field_help('Investment name'))
         from portfolio_app.derivatives.strategy_cash import strategy_members
         available = {i.id for i in journal.investments if i.account_id == account and i.currency == contract.currency}
         groups = {i: name for i, (name, members) in strategy_members(journal).items() if members[0] in available}
-        parent = st.selectbox(tr('Share capital with'), ['', *groups], format_func=lambda i: groups.get(i, tr('Separate strategy')),
+        parent = strategy.planning_key if strategy else st.selectbox(tr('Share capital with'), ['', *groups], format_func=lambda i: groups.get(i, tr('Separate strategy')),
                               key=key+'parent') if groups else ''
-        principal = next((s for s in journal.active_strategies if s.id == parent), None)
-        strategy_name = st.text_input(tr('Strategy name'), value=groups[parent], key=key+'pool_name') if parent and not principal else ''
+        from portfolio_app.ledger.futures_strategy import accounting_key
+        strategy_name = groups.get(parent, '')
+        parent = accounting_key(journal, parent)
         capital = Decimal(0) if parent else _money_input(f'Initial allocated capital ({contract.currency})', key+'investment_capital', help=field_help('Initial allocated capital'))
         categories = allocation.descendants() if allocation else set()
         labels = {b.id: b.name for b in allocation.buckets} if allocation else {}
@@ -255,7 +265,14 @@ def render_future_entry(directory, snapshot, *, valued=None, allocation=None):
             candidate = add_new_member(candidate, parent, investment_id, day.isoformat(), pool_id, strategy_name.strip())
         if mode != 'New opening trade':
             st.caption(tr('Opening cash already includes previous settlements. Performance begins at this snapshot; earlier gains stay unknown.'))
-        _save_review(directory, journal, revision, candidate, key, holdings_revision=snapshot.revision)
+        def finish_product():
+            prefix = _key(directory)
+            st.session_state.pop(prefix + strategy.planning_key + '_strategy_add', None)
+            st.session_state['accounts_requested_position'] = investment_id
+            st.session_state['accounts_notice'] = tr('Account changes saved.')
+
+        _save_review(directory, journal, revision, candidate, key, holdings_revision=snapshot.revision,
+                     on_saved=finish_product if strategy else None)
     except (DataError, ValueError) as exc:
         st.info(str(exc))
 
@@ -367,7 +384,9 @@ def render_accounts(directory, snapshot, valued, *, allocation=None):
         render_account_margin(directory, journal, revision, snapshot.holdings, valued, reporting_currency(), load_observations(directory)[1])
         return
     from portfolio_app.interface.views.derivatives.investment_ui import render_investments
-    render_investments(directory, journal, revision, valued, key=key, allocation=allocation, state=state)
+    if render_investments(directory, journal, revision, valued, key=key, allocation=allocation, state=state,
+                          snapshot=snapshot):
+        return
     if not journal.investments:
         render_actual_positions(directory, journal, valued=valued)
     if state.positions:

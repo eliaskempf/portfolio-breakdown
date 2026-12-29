@@ -39,9 +39,9 @@ def test_normal_entry_allocates_existing_cash_to_named_investment(tmp_path):
     app = launch_actual(tmp_path)
     activate(app, 'Futures')
     assert not app.exception
-    assert by_label(app.selectbox, 'Futures investment').value == investment.id
-    assert by_label(app.metric, 'Investment capital value').value == '€20,000.00'
-    assert by_label(app.metric, 'Net P&L since recorded start').value == '+€0.00'
+    assert by_label(app.selectbox, 'Futures strategy').value == investment.id
+    assert by_label(app.metric, 'Strategy value').value == '€20,000.00'
+    assert by_label(app.metric, 'Recorded product P&L').value == '+€0.00'
 
 
 def test_existing_contract_adoption_and_funding_edit_keep_cash_and_gain(tmp_path):
@@ -59,8 +59,8 @@ def test_existing_contract_adoption_and_funding_edit_keep_cash_and_gain(tmp_path
     investment = grouped.investments[0]
     assert grouped.positions[0].investment_id == investment.id
     assert grouped.events == journal.events
-    assert by_label(app.metric, 'Investment capital value').value == '€14,992.00'
-    assert by_label(app.metric, 'Net P&L since recorded start').value == '-€8.00'
+    assert by_label(app.metric, 'Strategy value').value == '€14,992.00'
+    assert by_label(app.metric, 'Recorded product P&L').value == '-€8.00'
     by_label(app.button, 'Edit investment allocation').click().run()
     by_label(app.text_input, 'Allocated principal (EUR)').set_value('18000').run()
     by_label(app.button, 'Review investment changes').click().run()
@@ -74,8 +74,8 @@ def test_existing_contract_adoption_and_funding_edit_keep_cash_and_gain(tmp_path
     assert changed.investments[0].reference_capital == Decimal('15000')
     assert changed.investments[0].allocated_capital == Decimal('19000')
     assert changed.events == journal.events
-    assert by_label(app.metric, 'Investment capital value').value == '€18,992.00'
-    assert by_label(app.metric, 'Net P&L since recorded start').value == '-€8.00'
+    assert by_label(app.metric, 'Strategy value').value == '€18,992.00'
+    assert by_label(app.metric, 'Recorded product P&L').value == '-€8.00'
 
 
 def test_roll_keeps_investment_and_group_request_opens_active_contract(tmp_path):
@@ -96,15 +96,15 @@ def test_roll_keeps_investment_and_group_request_opens_active_contract(tmp_path)
     assert len(rolled.investments) == 1
     assert len(rolled.positions) == 2
     assert {p.investment_id for p in rolled.positions} == {investment.id}
-    assert by_label(app.metric, 'Investment capital value').value == '€20,992.00'
-    assert by_label(app.metric, 'Net P&L since recorded start').value == '+€992.00'
+    assert by_label(app.metric, 'Strategy value').value == '€20,992.00'
+    assert by_label(app.metric, 'Recorded product P&L').value == '+€992.00'
     app.session_state['accounts_requested_position'] = investment.id
     app.run()
     assert not app.exception
     assert by_label(app.selectbox, 'Contract position').value == rolled.positions[-1].id
     by_label(app.selectbox, 'Contract position').set_value('p').run()
     assert by_label(app.selectbox, 'Contract position').value == 'p'
-    assert by_label(app.selectbox, 'Futures investment').value == investment.id
+    assert by_label(app.selectbox, 'Futures strategy').value == investment.id
     histories = [frame.value for frame in app.dataframe if {'Status', 'Maturity', 'Contracts'} <= set(frame.value)]
     assert len(histories) == 1
     assert histories[0].Status.tolist() == ['Closed', 'Open']

@@ -25,6 +25,16 @@ A calculated exposure plan stays visible across reruns while its prices, policy 
 
 ## Plan a contribution with futures
 
+The planner reserves collateral across the whole portfolio before applying
+ordinary category weights. For example, with €100,000 equity, a €20,000
+reserve and a 70/30 split, ordinary targets are €56,000 and €24,000.
+A category with a single ordinary subcategory and no direct holdings or
+fixed cash can leave that child's weight blank. The combined plan displays
+an assumed 100% within the parent. The saved allocation stays unchanged.
+An explicit zero remains zero. For ambiguous splits, use **Edit targets**
+beside the affected parent. Excluding purchases cannot turn a sibling
+group into a single child.
+
 1. In **Targets → Exposure targets → Portfolio leverage**, set the preferred range. An optional **Hard maximum** excludes recommendations above it. If you have saved an **Exposure mix**, edit its multiple there. The goal applies to the portfolio. The optimizer adjusts only eligible futures.
 2. In **Targets → Futures targets**, choose managed strategies and a sizing mode. Open a row under **Contracts** to edit quantities, margin and fees in settlement currency. **Follow holdings** uses the current quantity until you fill in or accept a target. Clear the target to follow holdings again. **Save contract** applies that contract immediately. **Save futures targets** applies changes to strategy selection and sizing separately.
 3. Set dated minimum, target and optional upper percentages under **Collateral**. Use **Targets → Funding** for contribution priority, partial funding and releases. Settings are saved in the private `futures-policy.json`. The journal stays unchanged.

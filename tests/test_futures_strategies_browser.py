@@ -555,3 +555,126 @@ def test_edit_skip_and_restore_collateral_in_browser(futures_page):
     playwright.expect(table.locator('tr[data-position-id="category:extra"]')).to_contain_text('Skipped')
     assert (load_policy(root), load_journal(root)[1]) == original
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+@pytest.mark.parametrize('language,width', [('en', 1440), ('de', 390)])
+def test_single_strategy_edit_performance_and_policy(futures_page, language, width):
+    from portfolio_app.derivatives.strategy_policy import Band, Product, Reserve, Policy, save_policy, load_policy
+    from portfolio_app.ledger.security_history import CapitalAllocation
+    from portfolio_app.localization import catalog, save_choice
+
+    page, root, journal, _ = futures_page
+    tr = catalog(language).gettext
+    save_choice('language', language)
+    item = journal.investments[0]
+    journal = replace(journal, version=2, capital_history=(
+        CapitalAllocation('start', item.id, '2026-01-02', item.allocated_capital),))
+    save_journal(root, journal, load_journal(root)[1])
+    reserve = Reserve(item.id, (Band('2026-01-03', .2, .25, .3),), (Product(item.id, margin=500),))
+    save_policy(root, Policy((reserve,), priority='target'), None)
+    policy = load_policy(root)
+    page.set_viewport_size(dict(width=width, height=920))
+    page.reload()
+    page.get_by_role('tab', name=tr('Futures'), exact=True).wait_for()
+    select_tab(page, tr('Futures'))
+
+    def click(text):
+        page.get_by_text(tr(text), exact=True).filter(visible=True).first.click()
+        settle(page)
+
+    click('Edit strategy')
+    name = page.get_by_role('textbox', name=tr('Strategy name'), exact=True)
+    name.fill('Invented overlay')
+    name.press('Enter')
+    settle(page)
+    click('Review strategy')
+    assert load_journal(root)[0] == journal
+    click('Save strategy')
+    playwright.expect(page.get_by_role('combobox', name=tr('Futures strategy'), exact=True)).to_have_value('Invented overlay')
+    saved = load_journal(root)[0]
+    assert saved.active_strategies[0].name == 'Invented overlay'
+    assert saved.investments == journal.investments and saved.events == journal.events
+    click('Performance')
+    click('Calculate performance')
+    page.get_by_text(tr('Cumulative TWR'),exact=True).first.wait_for()
+    page.reload()
+    row = page.locator(f'tr[data-position-id="{saved.active_strategies[0].id}"]').first
+    playwright.expect(row).to_contain_text('Invented overlay')
+    select_tab(page, tr('Positions'))
+    playwright.expect(row).to_contain_text('Invented overlay')
+    select_tab(page,tr('Rebalance'))
+    select_tab(page,tr('Targets'))
+    click('Futures targets')
+    click('Collateral')
+    click('Collateral policy history')
+    playwright.expect(page.get_by_text(tr('Collateral policy history'), exact=True)).to_be_visible()
+    assert load_policy(root) == policy
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_combined_plan_only_child_and_missing_sibling_navigation(futures_page):
+    from portfolio_app.portfolio.allocation import Allocation, Bucket, allocation_content
+
+    page, root, _ = _combined_plan(futures_page)
+    path = root/'holdings.csv'
+    path.write_text(path.read_text().replace('units,extra,1', 'units,funds,1'))
+    allocation = root/'allocation.yaml'
+    categories = (Bucket('core', 'Core', target=.5), Bucket('extra', 'Satellites', target=.5),
+                  Bucket('funds', 'Fund selection', parent='extra'))
+    allocation.write_text(allocation_content(Allocation(categories)))
+    original = allocation.read_bytes()
+    page.reload()
+    select_tab(page, 'Rebalance')
+    playwright.expect(page.get_by_text('100% of parent allocation assumed', exact=False)).to_be_visible()
+    page.reruns.click(page, page.get_by_role('button', name='Calculate plan', exact=True))
+    playwright.expect(page.get_by_role('table', name='Contribution breakdown')).to_be_visible()
+    assert allocation.read_bytes() == original
+
+    allocation.write_text(allocation_content(Allocation((*categories, Bucket('other', 'Other funds', parent='extra')))))
+    original = allocation.read_bytes()
+    page.reload()
+    select_tab(page, 'Rebalance')
+    page.reruns.click(page, page.get_by_role('button', name='Edit targets in Satellites', exact=True))
+    dialog = page.get_by_role('dialog')
+    playwright.expect(dialog).to_contain_text('Fund selection')
+    playwright.expect(dialog).to_contain_text('Other funds')
+    page.keyboard.press('Escape')
+    dialog.wait_for(state='hidden')
+    assert allocation.read_bytes() == original
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_add_product_to_single_strategy_in_futures(futures_page):
+    from portfolio_app.ledger.account_journal import replay
+    from portfolio_app.ledger.security_history import CapitalAllocation
+
+    page, root, journal, _ = futures_page
+    item = journal.investments[0]
+    opening = CapitalAllocation('start', item.id, '2026-01-02', item.allocated_capital)
+    journal = replace(journal, version=2, capital_history=(opening,))
+    save_journal(root, journal, load_journal(root)[1])
+    page.reload()
+    select_tab(page, 'Futures')
+
+    def click(name):
+        page.reruns.click(page, page.get_by_role('button', name=name, exact=True))
+
+    click('Add product')
+    page.get_by_role('combobox', name='Exact contract maturity').click()
+    page.get_by_role('option', name='2027-06-18').click()
+    settle(page)
+    price = page.get_by_role('textbox', name='Fill price')
+    price.fill('1000')
+    price.press('Enter')
+    settle(page)
+    click('Review changes')
+    assert load_journal(root)[0] == journal
+    click('Save reviewed changes')
+    saved = load_journal(root)[0]
+    strategy, = saved.active_strategies
+    assert strategy.start == opening.date
+    assert strategy.members == (item.id, saved.investments[1].id)
+    assert replay(saved).cash == replay(journal).cash
+    playwright.expect(page.get_by_role('combobox', name='Futures investment', exact=True)).to_have_value(
+        saved.investments[1].name)
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)

@@ -10,7 +10,7 @@ from portfolio_app.interface.shared.language import format_message, option_label
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.ledger.futures_strategy import (
-    FuturesStrategy, combine_investments, split_strategy, update_strategy,
+    FuturesStrategy, combine_independent, investment_strategy, split_strategy, update_strategy,
 )
 from portfolio_app.derivatives.derivative_market import investment_label
 from portfolio_app.portfolio.holdings import DataError
@@ -20,6 +20,8 @@ def _category(allocation, current, key):
     names = {b.id: b.name for b in allocation.buckets} if allocation else {}
     if not names:
         return current
+    if current:
+        names.setdefault(current, current)
     names[''] = tr('Unassigned')
     return st.selectbox(tr('Capital category'), list(names), index=list(names).index(current if current in names else ''),
                         format_func=names.get, key=key+'category')
@@ -42,11 +44,14 @@ def strategy_review_rows(before, after):
         principal = sum(i.allocated_capital for i in members)
         old = previous.get(pool.id)
         when = pool.start
-        if old:
-            when = pool.end or (pool.funding[-1].date if pool.funding != old.funding else date.today().isoformat())
-        rows.append({tr('Strategy'): pool.name, tr('Effective date'): when,
+        if pool.funding and (not old or pool.funding != old.funding):
+            when = pool.funding[-1].date
+        elif old:
+            when = pool.end or date.today().isoformat()
+        former = old.name if old else products[pool.plan_id].name if pool.plan_id else ''
+        rows.append({tr('Strategy'): pool.name, tr('Previous name'): former, tr('Effective date'): when,
                      tr('Products'): ' · '.join(i.name for i in members),
-                     tr('Status'): tr('Separate positions') if pool.end else tr('Shared capital'),
+                     tr('Status'): tr('Separate positions') if pool.end else tr('Strategy'),
                      tr('Allocated principal'): format_money(principal if pool.end else principal + pool.net_funding,
                                                             members[0].currency),
                      tr('Cash posting'): tr('None')})
@@ -61,7 +66,7 @@ def action_panel(label, key):
 
 
 def create_strategy(directory, journal, revision, investment, allocation, key):
-    used = {i for pool in journal.active_strategies for i in pool.members}
+    used = {i for pool in journal.active_strategies if len(pool.members) > 1 for i in pool.members}
     linked = {p.investment_id for p in journal.positions}
     options = {i.id: i.name for i in journal.investments
                if i.id in linked and i.id not in used and i.id != investment.id
@@ -75,7 +80,7 @@ def create_strategy(directory, journal, revision, investment, allocation, key):
     name = st.text_input(tr('Strategy name'), key=key+'name')
     day = st.date_input(tr('Strategy start'), value=date.today(), max_value=date.today(), key=key+'start',
                         help=tr('Use the closing date when the selected allocations first shared capital.'))
-    current = next(p.bucket_id for p in journal.positions if p.investment_id == investment.id)
+    current = investment_strategy(journal, investment.id).bucket_id
     bucket = _category(allocation, current, key)
     if not members or not name.strip():
         return
@@ -83,9 +88,9 @@ def create_strategy(directory, journal, revision, investment, allocation, key):
         # Keep the draft identity stable between review and save.
         identity = st.session_state.setdefault(key+'id_'+str(revision), 'strategy:'+uuid4().hex)
         pool = FuturesStrategy(identity, name.strip(), (investment.id, *members), day.isoformat(), bucket)
-        _review(directory, journal, revision, combine_investments(journal, pool), key)
+        _review(directory, journal, revision, combine_independent(journal, pool), key)
     except DataError as exc:
-        st.info(str(exc))
+        st.info(tr(str(exc)))
 
 
 def edit_strategy(directory, journal, revision, pool, allocation, key):
@@ -95,25 +100,44 @@ def edit_strategy(directory, journal, revision, pool, allocation, key):
     principal = sum((investments[i].allocated_capital for i in pool.members), pool.net_funding)
     st.caption(format_message('Allocated principal · {amount}', amount=format_money(principal, currency)))
     first = investments[pool.members[0]]
-    destinations = {s.id: s for s in journal.active_strategies if s.id != pool.id
+    from portfolio_app.derivatives.strategy_cash import strategy_members
+    others = (investment_strategy(journal, members[0]) for _, members in strategy_members(journal).values()
+              if members[0] != pool.members[0])
+    destinations = {s.id: s for s in others if s.id != pool.id
                     and investments[s.members[0]].account_id == first.account_id
                     and investments[s.members[0]].currency == currency}
-    actions = ['Strategy & funding', 'Separate positions']
+    actions = ['Strategy & funding']
+    if len(pool.members) > 1:
+        actions.append('Separate positions')
     if destinations:
         actions.append('Move capital between strategies')
     if pool.funding:
         actions.append('Correct funding')
     action = st.selectbox(tr('Strategy action'), actions, format_func=tr, key=key+'action')
     try:
+        from portfolio_app.ledger.futures_strategy import record_strategy
         effective = date.today().isoformat()
+        original = journal
+        if pool not in journal.active_strategies:
+            start = pool.start or st.date_input(tr('Strategy start'), value=date.today(), max_value=date.today(),
+                key=key+'opening', help=tr('Select the first confirmed closing balance for this strategy.')).isoformat()
+            identity = st.session_state.setdefault(key+'pool_id', 'strategy:'+uuid4().hex)
+            journal, pool = record_strategy(journal, pool, identity, start)
         if action == 'Move capital between strategies':
             from portfolio_app.ledger.futures_strategy import transfer_funding
             target = st.selectbox(tr('Destination'), list(destinations), key=key+'destination',
                                   format_func=lambda i: destinations[i].name)
+            receiving = destinations[target]
+            if receiving not in journal.active_strategies:
+                opening = receiving.start or st.date_input(tr('Destination start'), value=date.today(),
+                    max_value=date.today(), key=key+'destination_start').isoformat()
+                identity = st.session_state.setdefault(key+'destination_id', 'strategy:'+uuid4().hex)
+                journal, receiving = record_strategy(journal, receiving, identity, opening)
+                target = receiving.id
             value = _money_input(tr('Amount')+f' ({currency})', key+'move')
             if value:
                 candidate = transfer_funding(journal, pool.id, target, value, effective)
-                _review(directory, journal, revision, candidate, key)
+                _review(directory, original, revision, candidate, key)
             return
         if action == 'Separate positions':
             earliest = max([pool.start, *(c.date for c in pool.funding)])
@@ -151,16 +175,23 @@ def edit_strategy(directory, journal, revision, pool, allocation, key):
                         reference = st.selectbox(tr('Related cash entry'), ['', *entries], key=key+'reference',
                             format_func=lambda i: tr('None') if not i else tr(entries[i].kind.capitalize())+' · '+
                             format_money(entries[i].amount, currency))
+            if name.strip() != pool.name and any(s.name.casefold() == name.strip().casefold()
+                                                   for s in destinations.values()):
+                raise DataError('Choose a distinct strategy name for this account.')
             candidate = update_strategy(journal, pool.id, name=name.strip(), bucket_id=bucket, amount=amount,
                                         day=effective, correction=correction, reference=reference)
-        _review(directory, journal, revision, candidate, key)
+        _review(directory, original, revision, candidate, key)
     except DataError as exc:
-        st.info(str(exc))
+        st.info(tr(str(exc)))
 
 
 def strategy_summary(display, pool, key, *, products_visible=True, product_key=None):
     currency = reporting_currency()
-    row = display.loc[display.position_id.eq(pool.id)].iloc[0]
+    matches = display.loc[display.position_id.eq(pool.id)]
+    if matches.empty:
+        st.info(tr('This futures position no longer exists.'))
+        return
+    row = matches.iloc[0]
     value, pnl, exposure = st.columns(3)
     value.metric(tr('Strategy value'), format_money(row.current_value_reporting, currency),
                  help=row.get('valuation_detail', ''))
@@ -169,7 +200,7 @@ def strategy_summary(display, pool, key, *, products_visible=True, product_key=N
     exposure.metric(tr('Market exposure'), format_money(row.signed_notional_reporting, currency))
     if row.get('valuation_qualified', False):
         st.caption(row.valuation_label, help=row.valuation_detail)
-    if not products_visible:
+    if not products_visible or pool.id not in display.attrs.get('strategy_products', {}):
         return
     st.markdown(tr('**Products · recorded history**'))
     products = display.attrs['strategy_products'][pool.id]
@@ -221,7 +252,7 @@ def strategy_detail(directory, journal, revision, valued, pool, allocation, edit
             if i.id in names:
                 st.write(i.name+' · '+tr('Initial capital')+' '+format_money(i.reference_capital, unit))
         try:
-            reserve = load_policy(directory)[0].history(pool.id)
+            reserve = load_policy(directory)[0].history(pool.planning_key)
             if reserve:
                 for band in reserve.bands:
                     st.caption(band.effective+' · '+tr('Target (%)')+f' {band.target:.2%}')
@@ -239,6 +270,9 @@ def compare_products(directory, journal, revision, pool, key, *, product_key=Non
     from portfolio_app.interface.shared.planning_ui import plan_preview
     from portfolio_app.performance.history_observations import load_observations
     from portfolio_app.performance.strategy_performance import strategy_performance
+    if not pool.start:
+        st.info(tr('Set a dated opening allocation to calculate returns.'))
+        return
     opening = date.fromisoformat(pool.start)
     latest = date.fromisoformat(pool.end) if pool.end else date.today()
     if opening >= latest:
@@ -256,7 +290,7 @@ def compare_products(directory, journal, revision, pool, key, *, product_key=Non
                            max_value=latest, key=key+'end')
     try:
         policy, version = load_policy(directory)
-        reserve = policy.history(pool.id)
+        reserve = policy.history(pool.planning_key)
         recorded = reserve and st.radio(tr('Collateral basis'), ['Dated targets', 'Fixed rate'],
                                         format_func=tr, horizontal=True, key=key+'recorded') == 'Dated targets'
         rate = None if recorded else st.number_input(tr('Compare at (% of notional)'), value=25., min_value=.01, key=key+'rate',
@@ -267,7 +301,7 @@ def compare_products(directory, journal, revision, pool, key, *, product_key=Non
                               lambda: strategy_performance(journal, pool, observations, end.isoformat(), rate,
                                                            opening_date=start.isoformat(), reserve=reserve, reporting=unit))
     except DataError as exc:
-        st.info(str(exc))
+        st.info(tr(str(exc)))
         return
     if not result:
         return
@@ -279,7 +313,8 @@ def compare_products(directory, journal, revision, pool, key, *, product_key=Non
                help=tr('Uses the full strategy history through the selected close.'))
     for issue in dict.fromkeys((result.issue, result.xirr_issue)):
         if issue:
-            st.caption(tr(str(issue)))
+            stamp = result.issue_date if issue == result.issue else ''
+            st.caption(' · '.join(filter(None, (stamp, tr(str(issue))))))
     contracts = {c.id: c for c in journal.contracts}
     members = {p.investment_id: contracts[p.contract_id] for p in journal.positions}
     names = {i.id: investment_label(members[i.id], i.name) for i in journal.investments if i.id in pool.members}
@@ -330,7 +365,13 @@ def _transactions(journal, pool, names, key):
     unit = next(i.currency for i in journal.investments if i.id == pool.members[0])
     rows = []
     if not selected:
-        rows.extend(dict(day=f.date, name=pool.name, action=tr('Funding'), amount=float(f.amount)) for f in pool.effective_funding)
+        from portfolio_app.ledger.futures_strategy import funding_history
+        try:
+            _, changes = funding_history(journal, pool)
+        except DataError as error:
+            st.info(tr(str(error)))
+            changes = pool.effective_funding
+        rows.extend(dict(day=f.date, name=pool.name, action=tr('Funding'), amount=float(f.amount)) for f in changes)
     for event in effective_events(journal):
         position = owners.get(event.position_id)
         if not position or selected and position.investment_id not in selected:

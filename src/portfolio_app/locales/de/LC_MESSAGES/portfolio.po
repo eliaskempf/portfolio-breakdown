@@ -14973,3 +14973,63 @@ msgstr "Verwenden Sie unterschiedliche Beobachtungstage innerhalb des Pfads und 
 
 msgid "Retry Eurex data"
 msgstr "Eurex-Daten erneut abrufen"
+
+msgid "Account changes saved."
+msgstr "Kontoänderungen gespeichert."
+
+msgid "Return on initial capital"
+msgstr "Rendite auf das Anfangskapital"
+
+msgid "Futures strategy"
+msgstr "Futures-Strategie"
+
+msgid "100% of parent allocation assumed for {categories} in this plan."
+msgstr "In diesem Plan entfallen jeweils 100 % der übergeordneten Kategorie auf {categories}."
+
+msgid "Missing targets in {parent} · {categories}"
+msgstr "Fehlende Ziele in {parent} · {categories}"
+
+msgid "Edit targets in {parent}"
+msgstr "Ziele in {parent} bearbeiten"
+
+msgid "Collateral policy history"
+msgstr "Historie der Sicherheitenquoten"
+
+msgid "Set a dated opening allocation to calculate returns."
+msgstr "Für die Renditeberechnung ist eine Anfangszuteilung mit Datum erforderlich."
+
+msgid "Select the first confirmed closing balance for this strategy."
+msgstr "Wählen Sie das Datum des ersten bestätigten Schlussbestands dieser Strategie."
+
+msgid "Add product"
+msgstr "Produkt hinzufügen"
+
+msgid "Choose a distinct strategy name for this account."
+msgstr "Wählen Sie für dieses Konto einen eindeutigen Strategienamen."
+
+msgid "Choose a date on or after the last capital allocation."
+msgstr "Wählen Sie das Datum der letzten Kapitalzuteilung oder ein späteres Datum."
+
+msgid "Reconcile dated allocations with the recorded principal."
+msgstr "Gleichen Sie die datierten Zuteilungen mit dem erfassten Kapital ab."
+
+msgid "Review the opening date and strategy membership."
+msgstr "Prüfen Sie das Anfangsdatum und die Strategiezuordnung."
+
+msgid "Invalid strategy planning identity."
+msgstr "Ungültige Kennung für die Strategieplanung."
+
+msgid "Select one or more distinct investments."
+msgstr "Wählen Sie eine oder mehrere unterschiedliche Anlagen aus."
+
+msgid "Single-investment strategies require journal version 9."
+msgstr "Strategien mit einer Anlage erfordern Journalversion 9."
+
+msgid "Destination start"
+msgstr "Beginn der Zielstrategie"
+
+msgid "Previous name"
+msgstr "Bisheriger Name"
+
+msgid "A new date changes the policy from that day onward. Saving the same date replaces that version. P&L / target uses the target in effect each day. See Strategy coverage for available cash, Cash & financing for cash movements and Settlement history for settlements."
+msgstr "Ab einem neuen Datum gelten die neuen Sätze. Speichern mit demselben Datum ersetzt diese Version. Für Gewinn/Verlust im Verhältnis zum Ziel gilt der jeweilige Tagessatz. Die Strategieabdeckung zeigt das verfügbare Guthaben. Geldbewegungen finden Sie unter Guthaben und Finanzierung, Abrechnungen im Abrechnungsverlauf."

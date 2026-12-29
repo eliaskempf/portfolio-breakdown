@@ -51,6 +51,9 @@ from portfolio_app.derivatives.futures_quotes import collector as quotes
 from portfolio_app.derivatives.settlement_collection import collector as settlements
 from portfolio_app.funds.etf_refresh import coordinator
 import portfolio_app.interface.views.history.market_history_ui as charts
+from portfolio_app.derivatives.derivative_market import make_contract
+from portfolio_app.interface.views.derivatives import contract_maturity_ui
+contract_maturity_ui.listed_contracts = lambda product: (make_contract(product, '2027-06-18'),)
 quotes.schedule = lambda *a, **kw: False
 settlements.schedule = lambda *a, **kw: False
 coordinator.schedule = lambda *a, **kw: False

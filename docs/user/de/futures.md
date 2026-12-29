@@ -26,6 +26,23 @@ Das anfangs zugewiesene Kapital ordnet bereits vorhandenes Kontoguthaben der Fut
 
 Öffnen Sie die Kontoansicht für Buchungen und ausstehende Zahlungen in ihrer jeweiligen Währung. Eine Abrechnung kann einen zuvor offenen Gewinn in Guthaben überführen, ohne denselben Gewinn ein zweites Mal zu erzeugen. Beachten Sie im Portfolio die Grenze zwischen Geldbewegungen innerhalb des erfassten Bereichs und Zahlungen von außen.
 
+## Futures-Strategie verwalten
+
+Unter **Futures** können Sie bereits für eine einzelne Anlage **Strategie bearbeiten**
+wählen. Der Strategiename ist unabhängig von der Produktbezeichnung. Prüfen
+und speichern Sie die Änderungen. Fehlt bei älteren Anlagen die erste datierte
+Zuteilung, bestätigen Sie den Beginn der Strategie.
+
+Mit **Produkt hinzufügen** erfassen Sie eine weitere Anlage für dieselbe
+Strategie, dasselbe Konto und dieselbe Abrechnungswährung. Das neue Produkt
+nutzt das vorhandene Kapital. Unter **Wertentwicklung** sehen Sie den Gewinn,
+die kumulierte TWR und die annualisierte XIRR. Die Berechnung berücksichtigt
+datierte Zu- und Abflüsse.
+
+Die **Historie der Sicherheitenquoten** zeigt die Mindest-, Ziel- und Obergrenze
+je Stichtag. Sie dient dem Vergleich mit den damaligen Zielwerten. Änderungen
+der Quoten lassen das Guthaben und die tatsächlichen Renditen unverändert.
+
 ## Gemeinsames Kapital für mehrere Produkte
 
 Wählen Sie unter **Futures** eine Anlage und **Anlagen zusammenfassen**. Sie können weitere Anlagen desselben Kontos mit derselben Abrechnungswährung auswählen. Legen Sie den Strategienamen, den Starttag und gegebenenfalls die Kapitalkategorie fest. Prüfen Sie die Beträge und speichern Sie die Strategie. Wenn das Geld für ein neues Produkt bereits einer anderen Anlage zugeordnet ist, erfassen Sie das neue Produkt vor der Zusammenfassung mit einem Anfangskapital von null.

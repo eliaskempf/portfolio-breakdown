@@ -172,7 +172,7 @@ def test_edit_button_and_settlement_history_in_normal_popup(tmp_path):
 def test_action_forms_return_to_selected_view_without_writing(tmp_path):
     app,journal=start(tmp_path)
     view=by_label(app.get('button_group'),'Futures position view')
-    assert view.options==['Chart','Settlements','Contract history']
+    assert view.options==['Chart','Settlements','Contract history','Performance']
     view.set_value('Contract history').run()
     by_label(app.button,'Roll contracts').click().run()
     assert by_label(app.button,'Back to position')

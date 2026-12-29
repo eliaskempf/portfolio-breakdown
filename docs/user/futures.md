@@ -82,13 +82,13 @@ keeps actual investment values and capital percentages. A roll retains the inves
 initial capital and cumulative performance. Separate investments can use the same
 account. Each keeps its own capital allocation until you combine investments.
 
-Under **Futures → Positions & transactions**, **Edit investment allocation**
-changes total allocated principal, excluding gains and losses. Its difference
-from initial capital is net funding, not profit. The initial reference stays fixed;
-this percentage is neither time-weighted nor annualized. A cash deposit/withdrawal
-must still be recorded separately when actual account cash changes. An account
-withdrawal can leave a negative unallocated remainder: this is an allocation
-shortfall to reconcile, not an additional loan.
+For older investments, **Edit investment allocation** changes the total
+allocated principal, excluding gains and losses. Once a strategy is saved,
+use **Edit strategy** to record funding changes. **Return on initial capital**
+in product details keeps the original capital as its denominator. Use
+**Performance** to account for the timing of later funding. Record actual
+deposits and withdrawals separately. A negative unallocated balance after
+a withdrawal indicates an allocation shortfall to reconcile.
 
 Existing journals retain their original account and contract records without
 automatic allocation. Choose **Group an existing contract history as an
@@ -98,10 +98,30 @@ already includes earlier settlements; performance before the snapshot stays
 unknown. EUR, USD and GBP amounts are converted at current reporting FX. These
 investment gains do not reconstruct historical FX gains on allocated capital.
 
+## Manage a futures strategy
+
+Open **Futures → Positions & transactions** and choose a **Futures strategy**.
+A single investment already has a strategy. **Edit strategy** lets you change
+the strategy name, capital category or funding. Review the change and choose
+**Save strategy**. The product label, expiry, clearing basis and contract rules
+stay attached to the investment. If an older record has no dated allocation,
+confirm a strategy start before calculating performance.
+
+Use **Add product** for a new trade or position snapshot backed by the same
+account and settlement currency. The new investment uses the existing pool
+with no additional principal. To permit an optional product for a plan without
+recording a position, use **Rebalance → Targets → Futures targets → Contracts**.
+One strategy can contain both fixed and optimizer-managed products.
+
+**Performance** calculates gain, cumulative TWR and annualized XIRR from dated
+funding and valuations for one or more investments. **Transactions** shows
+funding alongside the products' recorded events. A change to an allocation
+uses existing account cash. Record an actual deposit or withdrawal separately.
+
 ## Share capital across products
 
-Under **Futures → Positions & transactions**, select a futures investment and
-choose **Combine investments**. Choose other investments in the same broker
+Under **Futures → Positions & transactions**, select an independently funded strategy and
+choose **Combine investments** to group previously recorded investments. Choose other investments in the same broker
 account and settlement currency, a strategy name, its start and a capital
 category if available. Use a start at or after the last member allocation.
 Review the combined principal and save. This groups existing allocations without
@@ -135,7 +155,7 @@ before separating. Find earlier comparisons under **Previous strategies**.
 
 The strategy's headline gain combines the recorded product histories, including
 earlier trading before grouping. Open a product row to inspect its investment and use the back button to return.
-For returns since grouping, choose **Performance**, an opening close, a closing date and **Calculate performance**.
+For returns since strategy inception, choose **Performance**, an opening close, a closing date and **Calculate performance**.
 The comparison uses dated closing FX in the reporting currency. Switch to
 settlement currency to see native figures. FX on shared principal is separate.
 **Compare by → Expiry** includes closed contracts active in the period. Funding on the start date is included in opening capital.
@@ -156,6 +176,12 @@ limit the comparison. Use recorded closing prices or settlements for the
 affected expiries. Today's indicative quote cannot establish a past close.
 
 ## Strategy collateral
+
+**Rebalance → Targets → Futures targets → Collateral → Collateral policy history**
+lists the minimum, target and upper rates by effective date. Saving an existing
+date replaces that version. A later date preserves earlier rates. The dated
+target feeds the historical **P&L / target** comparison. Changing it leaves
+actual cash, TWR and XIRR unchanged.
 
 **Futures → Collateral → Strategy coverage** groups contracts by managed strategy and account.
 **Current holdings** uses open quantities. **After trades** appears when the target differs

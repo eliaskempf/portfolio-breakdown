@@ -142,6 +142,11 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
     names = {b.id:b.name for b in allocation.buckets} if allocation else {}
     category = names.get(balances[0].spec.bucket_id, 'Unassigned')
     views = ['Chart', 'Settlements', 'Contract history']
+    if investment and not shared:
+        from portfolio_app.ledger.futures_strategy import investment_strategy
+        from portfolio_app.interface.views.derivatives.strategy_ui import compare_products, edit_strategy
+        single = investment_strategy(journal, identity)
+        views.append('Performance')
     if st.session_state.pop('position_edit_detail_requested', False):
         st.session_state[key+'action'] = 'Edit allocation' if editing and investment else None
         st.session_state[key+'selected_view'] = 'Chart'
@@ -155,6 +160,9 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
         if held_settings(directory, journal, revision, state, allocation, identity, instance, toolbar):
             return
     with toolbar:
+        if investment and not shared:
+            st.button(tr('Edit strategy'), key=key+'edit_strategy',
+                      on_click=st.session_state.__setitem__, args=(key+'action', 'Edit strategy'))
         st.button(tr('Edit position'), icon=':material/edit:', key=key+'edit_position',
             help=tr('Edit the investment name and allocated principal.'),
             on_click=st.session_state.__setitem__, args=(key+'action', 'Edit allocation' if investment else 'Record transaction'))
@@ -171,7 +179,9 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
     if action:
         st.button(tr('Back to position'), icon=':material/arrow_back:', key=key+'back',
             on_click=st.session_state.__setitem__, args=(key+'action', None))
-        if action == 'Roll contracts':
+        if action == 'Edit strategy' and investment and not shared:
+            edit_strategy(directory, journal, revision, single, allocation, key+'strategy_'+str(revision))
+        elif action == 'Roll contracts':
             render_roll(directory,journal,revision,members,key=key+'roll_')
         elif action == 'Retrieve settlements':
             from portfolio_app.interface.views.derivatives.settlement_backfill_ui import render_settlement_backfill
@@ -221,6 +231,8 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
     if view == 'Chart':
         from portfolio_app.interface.views.derivatives.futures_chart_ui import render_futures_chart
         render_futures_chart(directory, [balance.contract for balance in balances], key=key+'chart_')
+    elif view == 'Performance':
+        compare_products(directory, journal, revision, single, key+'performance_')
     elif view == 'Settlements':
         from portfolio_app.interface.views.derivatives.settlement_archive_ui import render_history_checks
         render_history_checks(directory,journal,members,key=key+'archive_')
@@ -261,7 +273,7 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
             st.write('Fees, interest & entered taxes: '+format_money(
                 row.unrealized_gain_reporting-realized-unrealized,currency,signed=True))
             amount = row.return_pct
-            st.write('Return on initial capital: '+return_percent(amount))
+            st.write(tr('Return on initial capital')+' · '+return_percent(amount))
             if investment:
                 st.write(format_message('Initial capital: {reference_capital}',
                     reference_capital=format_money(investment.reference_capital, investment.currency)))
@@ -269,5 +281,11 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
                     allocated_capital=format_money(investment.allocated_capital - investment.reference_capital, investment.currency, signed=True)))
                 st.caption(row.performance_note)
                 st.caption(tr('Attributed account cash is counted once in portfolio value.'))
+        if shared and valued is not None and investment.reference_capital > 0:
+            rate = valued.attrs.get('account_fx_rates', {}).get(investment.currency)
+            if rate and not pd.isna(product['unrealized_gain_reporting']):
+                initial = float(investment.reference_capital) * float(rate)
+                st.write(tr('Return on initial capital')+' · '+return_percent(
+                    100 * product['unrealized_gain_reporting'] / initial))
         if not investment:
             st.caption(tr('Group this contract history as an investment in Accounts & futures to assign capital and cumulative performance.'))

@@ -45,6 +45,7 @@ class StrategyResult:
     fx_pp: Decimal | None = None
     contracts: tuple[ProductResult, ...] = ()
     history: tuple[tuple[str, Decimal | None, Decimal | None], ...] = ()
+    issue_date: str = ''
 
 
 def _peak_notional(positions, marks, trades):
@@ -127,18 +128,24 @@ def strategy_performance(journal, pool, observations, end, rate=None, *, opening
     principal and subsequent funding belongs to the pool. Flows use dated
     closing FX. Cash inflows enter the daily base and withdrawals leave at close.
     """
+    from portfolio_app.ledger.futures_strategy import funding_history, investment_strategy
+
+    if not pool.start:
+        raise DataError('Set a dated opening allocation to calculate returns.')
     opening_date = opening_date or pool.start
     start = date.fromisoformat(opening_date)
     finish = date.fromisoformat(end)
     rate = decimal(rate) if rate is not None else None
-    if (pool not in journal.strategies or finish > date.today() or finish <= start or opening_date < pool.start
+    projected = (pool.plan_id and pool.id == pool.plan_id
+                 and any(i.id == pool.id for i in journal.investments)
+                 and pool == investment_strategy(journal, pool.id))
+    if (not projected and pool not in journal.strategies or finish > date.today() or finish <= start or opening_date < pool.start
             or rate is not None and rate <= 0 or pool.end and end > pool.end):
         raise DataError('Choose a closing date within the strategy history and a positive comparison rate.')
     items = {i.id: i for i in journal.investments}
     currency = items[pool.members[0]].currency
     reporting = reporting or currency
-    principal = pool.original_principal if pool.end else sum(
-        (items[i].allocated_capital for i in pool.members), ZERO)
+    principal, funding = funding_history(journal, pool)
     members, trades, settlements, expenses, unsupported = _product_events(journal, pool, currency, end)
     calculation = HistoryCalculation(journal, observations)
 
@@ -149,7 +156,7 @@ def strategy_performance(journal, pool, observations, end, rate=None, *, opening
 
     flows = []
     incoming, outgoing = defaultdict(lambda: ZERO), defaultdict(lambda: ZERO)
-    for index, change in enumerate(pool.effective_funding):
+    for index, change in enumerate(funding):
         if change.date == pool.start:
             principal += change.amount
         elif change.date <= end:
@@ -166,7 +173,7 @@ def strategy_performance(journal, pool, observations, end, rate=None, *, opening
     missing = set()
     contribution = defaultdict(lambda: ZERO)
     factor = Decimal(1)
-    issue = ''
+    issue = issue_date = ''
     negative = False
     history = []
     previous = None
@@ -174,7 +181,7 @@ def strategy_performance(journal, pool, observations, end, rate=None, *, opening
     day = start
     lifetime = None
     # Only the initial boundary and funding days need valuation before the selection.
-    stamps = sorted({pool.start, *(c.date for c in pool.effective_funding if c.date < opening_date)})
+    stamps = sorted({pool.start, *(c.date for c in funding if c.date < opening_date)})
     stamps = deque(s for s in stamps if s < opening_date)
     expenses_by_day = deque(sorted((day, p, cost) for (p, day), cost in expenses.items()))
     while day <= finish:
@@ -256,6 +263,8 @@ def strategy_performance(journal, pool, observations, end, rate=None, *, opening
                             boundary, base = gains, equity
                 elif deposit:
                     base += deposit * multiplier
+            if issue:
+                issue_date = stamp
         previous, previous_marks = state, marks
         day += timedelta(days=1)
 
@@ -275,4 +284,4 @@ def strategy_performance(journal, pool, observations, end, rate=None, *, opening
     return StrategyResult(reporting, products, total, None if issue else float(factor - 1),
                           annual.value if annual else None, issue, annual.reason if annual else issue or 'Incomplete history',
                           fx_component if total is not None else None,
-                          None if issue else 100 * (factor - 1) - sum(p.contribution_pp for p in products), contracts, tuple(history))
+                          None if issue else 100 * (factor - 1) - sum(p.contribution_pp for p in products), contracts, tuple(history), issue_date)

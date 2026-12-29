@@ -90,3 +90,14 @@ Wählen Sie unter **Investieren in** eine Kategorie und anschließend **Beständ
 Bei Positionszielen müssen die teilnehmenden Unterkategorien und direkt zugeordneten Anlagen auf jeder benötigten Ebene zusammen 100 % ergeben. Eine Position mit Nullbestand und leerem Ziel bleibt außen vor. Mit einem positiven Ziel kann sie für einen Kauf berücksichtigt werden. In einer flexiblen Kategorie gilt das Ziel für die gesamte Kategorie. Die Verteilung auf einzelne Anlagen folgt den gespeicherten Kaufprioritäten.
 
 In einem vollständigen Plan finden Sie Käufe und Verkäufe unter **Vorgeschlagene Transaktionen**, die Gewichte unter **Auswirkungen auf das Portfolio** und weitere Angaben, etwa unveränderte Positionen und Transaktionszahlen, unter **Einzelheiten des Plans**. Die Planung löst keine Order oder Buchung aus.
+
+
+## Kategorieziel nach Abzug der Sicherheiten
+
+Der kombinierte Plan berücksichtigt zuerst die Sicherheiten im Gesamtportfolio.
+Die Kategoriegewichte gelten für das verbleibende Kapital. Hat eine Kategorie
+nur eine Unterkategorie und keine direkten Anlagen oder festen Guthaben, setzt
+die Planung bei einem leeren Ziel für diese Unterkategorie 100 % an. Das
+gespeicherte Ziel bleibt leer. Eine ausdrücklich eingetragene Null bleibt
+erhalten. Bei mehreren möglichen Zielen öffnet die Schaltfläche neben dem
+Hinweis die passende übergeordnete Kategorie.
