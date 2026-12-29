@@ -1,7 +1,9 @@
 """Value signed options from caller-selected evidence, without posting cash."""
+
 from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
+from datetime import date
 
 from portfolio_app.derivatives.derivative_types import ZERO, decimal, iso_date
 from portfolio_app.ledger.options import OptionBalance, OptionSeries
@@ -11,11 +13,13 @@ from portfolio_app.portfolio.holdings import DataError
 @dataclass(frozen=True)
 class OptionMark:
     """One exact series in native quote units. Delta is for one long option unit."""
+
     contract: OptionSeries
     date: str
     premium: Decimal | None
     spot: Decimal | None = None
     delta: Decimal | None = None
+    source: str = 'Manual'
 
     def __post_init__(self):
         iso_date(self.date)
@@ -23,9 +27,8 @@ class OptionMark:
             value = getattr(self, key)
             if value is not None:
                 object.__setattr__(self, key, decimal(value, key))
-        if ((self.premium is not None and self.premium <= 0)
-                or (self.spot is not None and self.spot <= 0)):
-            raise DataError('Option and underlying quotes must be positive.')
+        if (self.premium is not None and self.premium < 0) or (self.spot is not None and self.spot <= 0):
+            raise DataError('Use a nonnegative premium and a positive spot price.')
         if self.delta is not None:
             sign = 1 if self.contract.right == 'call' else -1
             if not 0 <= self.delta * sign <= 1:
@@ -42,7 +45,7 @@ class LegValue:
 
     @property
     def unrealized(self):
-        return None if self.value is None else self.value - self.balance.cost
+        return None if self.value is None or self.balance.cost is None else self.value - self.balance.cost
 
 
 def value_leg(balance, marks, as_of):
@@ -53,7 +56,14 @@ def value_leg(balance, marks, as_of):
     mark = marks.get(contract.id)
     if mark is not None and mark.contract.id != contract.id:
         raise DataError('Wrong series for option mark.')
-    if mark is None or mark.date != as_of or as_of > contract.expiry:
+    if (
+        mark is None
+        or mark.date > as_of
+        or as_of > contract.expiry
+        or (date.fromisoformat(as_of) - date.fromisoformat(mark.date)).days > 4
+        or balance.lots
+        and mark.date < balance.lots[-1].date
+    ):
         return LegValue(balance, None, None, None, None)
     shares = None if mark.delta is None else mark.delta * balance.quantity * contract.multiplier
     exposure = None if shares is None or mark.spot is None else shares * mark.spot
@@ -64,13 +74,18 @@ def value_leg(balance, marks, as_of):
 class OptionResult:
     currency: str
     legs: tuple[LegValue, ...]
-    realized: Decimal
+    realized: Decimal | None
     unrealized: Decimal | None
     initial_debit: Decimal | None
+    value: Decimal | None
+    net_cash: Decimal
+    fees: Decimal
+    taxes: Decimal
+    transfer_pending: bool = False
 
     @property
     def gain(self):
-        return None if self.unrealized is None else self.realized + self.unrealized
+        return None if self.value is None or self.transfer_pending else self.net_cash + self.value
 
     @property
     def return_on_debit(self):
@@ -79,17 +94,31 @@ class OptionResult:
         return self.gain / self.initial_debit
 
 
-def _strategy_result(legs):
-    realized = sum((leg.balance.realized for leg in legs), ZERO)
-    unrealized = (sum((leg.unrealized for leg in legs), ZERO)
-                  if all(leg.value is not None for leg in legs) else None)
-    debit = None
-    if (len({leg.balance.first_entry for leg in legs}) == 1
-            and all(leg.balance.entry_cost is not None for leg in legs)):
-        cost = sum(leg.balance.entry_cost for leg in legs)
-        if cost > 0:
-            debit = cost
-    return OptionResult(legs[0].balance.strategy.currency, tuple(legs), realized, unrealized, debit)
+def _strategy_result(legs, cash):
+    value = sum(leg.value for leg in legs) if all(leg.value is not None for leg in legs) else None
+    # An intact combination with only a net opening price has a known total basis.
+    costs = [leg.balance.cost for leg in legs]
+    if None not in costs:
+        realized = cash.net + sum(costs)
+    elif all(leg.balance.realized is not None for leg in legs):
+        realized = sum(leg.balance.realized for leg in legs)
+    else:
+        realized = None
+    unrealized = None if realized is None or value is None else cash.net + value - realized
+    if cash.transfer_pending:
+        realized = unrealized = None
+    return OptionResult(
+        legs[0].balance.strategy.currency,
+        tuple(legs),
+        realized,
+        unrealized,
+        cash.opening_debit,
+        value,
+        cash.net,
+        cash.fees,
+        cash.taxes,
+        cash.transfer_pending,
+    )
 
 
 def strategy_results(state, as_of, marks=None):
@@ -98,4 +127,4 @@ def strategy_results(state, as_of, marks=None):
     grouped = defaultdict(list)
     for balance in state.options.values():
         grouped[balance.strategy.id].append(value_leg(balance, marks or {}, as_of))
-    return {key: _strategy_result(legs) for key, legs in grouped.items()}
+    return {key: _strategy_result(legs, state.option_cash[key]) for key, legs in grouped.items()}

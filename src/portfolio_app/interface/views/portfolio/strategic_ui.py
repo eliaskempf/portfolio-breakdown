@@ -181,6 +181,18 @@ def render_strategic_overview(valued, config, *, open_position=None, percent=Fal
             detail = brief_reasons(readable_reasons(data_dir, history['journal'], history['scope'], reasons))
             st.caption(tr('History chart needs two dated valuations.'), help=detail or
                        'Review the selected holdings in Positions → History for missing transactions or valuations.')
+        if source and source.option_strategies:
+            def open_strategy(identity, period):
+                st.session_state.update(main_tabs='Positions', positions_workflow_request='Options',
+                                        option_requested=identity, option_period=period)
+            scope = config.descendants(bucket) if bucket and bucket != 'unassigned' else {''}
+            available = [s for s in source.option_strategies if not bucket or s.bucket_id in scope]
+            if available:
+                with st.expander(tr('Option strategies')):
+                    period = (history['view'].requested_start, history['view'].today) if history else (None,None)
+                    for strategy in available:
+                        st.button(strategy.name,key='performance_option_'+strategy.id,on_click=open_strategy,
+                                  args=(strategy.id,period))
         with st.container(key='tour_performance'):
             if history is None:
                 table = strategic_performance(valued, config, bucket)

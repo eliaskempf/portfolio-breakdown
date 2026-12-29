@@ -76,6 +76,8 @@ def analysis_contributions(result, sources, funds, selected_ids, *, measure='Mar
     positions = sources.set_index('position_id')
     enabled = {fund.isin for fund in expanded_funds}
     collapse = set()
+    if 'option_fund' in rows:
+        collapse.update(rows.loc[rows.option_fund.notna() & ~rows.option_fund.isin(enabled), 'source_position_id'])
     for source in sources.loc[sources.position_id.isin(selected_ids)].to_dict('records'):
         fund = matching_fund(source, funds)
         if source.get('instrument_type') == 'option':
@@ -99,6 +101,8 @@ def analysis_contributions(result, sources, funds, selected_ids, *, measure='Mar
             row['known_value'] = row['value']
         kind = source.instrument_type if source.instrument_type in ('future', 'option') else 'instrument'
         row.update(asset_id=source['id'], asset_name=source['name'], source_type=kind)
+        if kind == 'option' and measure == 'Market exposure':
+            row.update(asset_id=source.underlying_id, asset_name=source.underlying_name)
         collapsed.append(row)
     rows = pd.concat([rows.loc[~rows.source_position_id.isin(collapse)], pd.DataFrame(collapsed)], ignore_index=True)
     if measure != 'Market exposure':

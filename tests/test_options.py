@@ -310,3 +310,97 @@ def test_price_dates_and_signed_account_history_include_only_relevant_series():
     assert calculation.value(scope, DAY, 'USD').amount == 10000
     assert calculation.observation_dates(scope, 'USD').chart_dates == {DAY}
     assert calculation.value(scope, '2025-12-22', 'USD').amount is None
+
+
+def test_net_only_spread_preserves_group_without_inventing_prices():
+    from portfolio_app.ledger.option_commands import allocate_charges
+    entry = replace(ENTRY, fills=allocate_charges([replace(f, price=None) for f in ENTRY.fills], '0.03', 1),
+                    net_premium=-2000)
+    exit_trade = replace(EXIT, fills=tuple(replace(f, price=None) for f in EXIT.fills), net_premium=3200)
+    journal = record_options(account(), (entry, exit_trade), series=(LOW, HIGH), strategies=(SPREAD,))
+    result = strategy_results(replay(journal_from_dict(journal_to_dict(journal))), CLOSE)[SPREAD.id]
+    assert result.gain == result.realized == D('1198.97')
+    assert result.fees == D('.03') and result.taxes == 1
+    assert all(leg.balance.realized is None for leg in result.legs)
+    state = replay(journal, as_of=DAY)
+    marks = {c.id: OptionMark(c, DAY, price) for c, price in [(LOW, 55), (HIGH, 23)]}
+    open_result = strategy_results(state, DAY, marks)[SPREAD.id]
+    assert open_result.unrealized == result.gain
+    assert all(leg.unrealized is None for leg in open_result.legs)
+    with pytest.raises(DataError, match='net premium'):
+        replace(ENTRY, net_premium=2000)
+
+
+@pytest.mark.parametrize('right,side,spot,shares', [('call', 1, 55, 100), ('call', -1, 55, -100),
+                                                    ('put', 1, 45, -100), ('put', -1, 45, 100)])
+def test_physical_delivery_cash_and_shares(right, side, spot, shares):
+    from portfolio_app.ledger.option_commands import deliver
+    from portfolio_app.ledger.security_history import replay_securities
+    from portfolio_app.portfolio.holdings import parse_holdings
+    c = replace(LOW, right=right, strike=50)
+    holdings = parse_holdings('id,name,ticker,shares,instrument_type\ninvented-stock,Invented,SYN,100,equity\n')
+    entry = trade('enter', OptionFill(c.id, side, 2, 'open'))
+    journal = record_options(account(), (entry,), series=(c,), strategies=(SPREAD,))
+    delivered = deliver(journal, SPREAD.id, c.id, 1, CLOSE, spot, holdings=holdings,
+                        position_id=holdings.iloc[0].position_id, opening_date=DAY, notice_date='2025-03-08')
+    restored = journal_from_dict(journal_to_dict(delivered))
+    state = replay(restored)
+    assert state.cash[CASH] == 10000 - side * 200 - shares * 50
+    assert strategy_results(state, CLOSE)[SPREAD.id].realized == side * 300
+    stock = replay_securities(restored.securities).positions[holdings.iloc[0].position_id]
+    assert stock.quantity == 100 + shares
+    with pytest.raises(DataError):
+        replay(replace(delivered, securities=()))
+    if shares < 0:
+        buyback = deliver(journal, SPREAD.id, c.id, 1, CLOSE, spot, cover=True)
+        assert replay(buyback).cash[CASH] == 10000 + side * 300
+
+
+def test_confirmed_cash_settlement_and_duplicate_reference():
+    c = replace(LOW, settlement='cash')
+    journal = record_options(account(), (trade('in', OptionFill(c.id, 1, 6, 'open'), reference='one'),),
+                             series=(c,), strategies=(SPREAD,))
+    settle = trade('out', OptionFill(c.id, -1, 8, 'settle'), date=c.expiry)
+    with pytest.raises(DataError, match='Duplicate'):
+        append_event(journal, replace(settle, reference='one'))
+    assert replay(append_event(journal, settle)).cash[CASH] == 10200
+
+
+def test_delivery_awaiting_reference_retains_cash_and_stock():
+    from portfolio_app.ledger.option_commands import attribute_delivery, deliver
+    from portfolio_app.ledger.security_history import replay_securities
+    from portfolio_app.portfolio.holdings import parse_holdings
+    c = replace(LOW,strike=50)
+    holdings = parse_holdings('id,name,ticker,shares,instrument_type\ninvented-stock,Invented,SYN,0,equity\n')
+    journal = record_options(account(), (trade('in',OptionFill(c.id,1,2,'open')),),series=(c,),strategies=(SPREAD,))
+    position = holdings.iloc[0].position_id
+    pending = deliver(journal,SPREAD.id,c.id,1,CLOSE,None,holdings=holdings,position_id=position)
+    resolved = attribute_delivery(pending,pending.events[-1].id,55)
+    for book,gain in ((pending,None),(resolved,300)):
+        book = journal_from_dict(journal_to_dict(book))
+        state = replay(book)
+        assert state.cash[CASH]==4800
+        assert replay_securities(book.securities).positions[position].quantity == 100
+        assert strategy_results(state,CLOSE)[SPREAD.id].gain == gain
+
+
+def test_terms_adjustment_carries_basis_without_fake_trade():
+    adjusted = replace(LOW,strike=200,revision='two for one')
+    swap = trade('split',OptionFill(LOW.id,-1,0,'replace_out'),OptionFill(adjusted.id,2,0,'replace_in'),date=CLOSE)
+    updated = record_options(opened(),(swap,),series=(adjusted,))
+    state = replay(journal_from_dict(journal_to_dict(updated)))
+    assert state.options[SPREAD.id,adjusted.id].cost == 3500
+    assert state.options[SPREAD.id,LOW.id].quantity == 0
+    assert state.cash == replay(opened()).cash and len(state.cash_movements)==2
+    with pytest.raises(DataError):
+        record_options(opened(),(replace(swap,fills=swap.fills[:1]),))
+
+
+def test_display_combines_signed_legs_without_changing_sources():
+    from portfolio_app.interface.views.positions.position_list import position_rows, strategy_rows
+    marks = {LOW.id:OptionMark(LOW,DAY,55,420,.8),HIGH.id:OptionMark(HIGH,DAY,23,420,.45)}
+    frame = project(opened(),marks)
+    rows = strategy_rows(frame,position_rows(frame))
+    combined = [r for r in rows if r['name']==SPREAD.name]
+    assert len(combined)==1 and combined[0]['value']==3200 and combined[0]['exposure']==14700
+    assert len(frame.loc[frame.instrument_type.eq('option')])==2

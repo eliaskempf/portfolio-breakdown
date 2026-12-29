@@ -26,7 +26,7 @@ from portfolio_app.derivatives.derivative_types import (
 )
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import save_document
-from portfolio_app.ledger.options import OptionBalance, OptionFill, OptionReplay, OptionSeries, OptionStrategy
+from portfolio_app.ledger.options import OptionBalance, OptionFill, OptionReplay, OptionSeries, OptionStrategy, StrategyCash
 from portfolio_app.ledger.futures_strategy import FundingChange, FuturesStrategy, validate_strategies
 from portfolio_app.ledger.security_history import SecurityBook, CapitalAllocation, validate_books
 from portfolio_app.ingestion.transaction_csv import ImportReceipt
@@ -216,6 +216,11 @@ class OptionEvent(Event):
     _kinds = frozenset({'option_trade'})
     strategy_id: str
     fills: tuple[OptionFill, ...]
+    net_premium: Decimal | None = None
+    delivery_id: str = ''
+    notice_date: str = ''
+    cover_price: Decimal | None = None
+    transfer_pending: bool = False
 
     def __post_init__(self):
         super().__post_init__()
@@ -229,6 +234,23 @@ class OptionEvent(Event):
         object.__setattr__(self, 'fills', tuple(self.fills))
         if not self.fills or not all(isinstance(item, OptionFill) for item in self.fills):
             raise DataError('An option execution requires validated fills.')
+        if self.net_premium is not None:
+            object.__setattr__(self, 'net_premium', money(self.net_premium))
+        if any((f.price is None) != (self.net_premium is not None) for f in self.fills):
+            raise DataError('Enter either leg fills or one net premium.')
+        iso_date(self.notice_date, optional=True)
+        if self.notice_date and not self.date <= self.notice_date <= date.today().isoformat():
+            raise DataError('Check the assignment notice date.')
+        physical = any(f.effect in ('exercise', 'assign') for f in self.fills)
+        if type(self.transfer_pending) is not bool or self.transfer_pending and (
+                not self.delivery_id or self.fills[0].price != ZERO or self.value_date):
+            raise DataError('Only a posted physical delivery can await a transfer price.')
+        if self.cover_price is not None:
+            object.__setattr__(self, 'cover_price', decimal(self.cover_price))
+            if self.cover_price <= 0 or self.delivery_id:
+                raise DataError('Specify a simultaneous cover or a share delivery.')
+        if physical != bool(self.delivery_id or self.cover_price is not None) or physical and len(self.fills) != 1:
+            raise DataError('Link exactly one share delivery to each physical option event.')
         if len({item.contract_id for item in self.fills}) != len(self.fills):
             raise DataError('Use one fill per series in an option execution.')
 
@@ -466,6 +488,7 @@ class PendingCash:
     position_id: str
     due_date: str
     kind: str
+    strategy_id: str = ''
 
 
 @dataclass(frozen=True)
@@ -499,6 +522,7 @@ class JournalState:
     cash_movements: Sequence[CashMovement]
     unknown_cash: frozenset[tuple[str, str]] = frozenset()
     options: dict[tuple[str, str], OptionBalance] = field(default_factory=dict)
+    option_cash: dict[str, StrategyCash] = field(default_factory=dict)
 
     def available_cash(self, account_id, denomination):
         if (account_id, denomination) in self.unknown_cash:
@@ -557,6 +581,9 @@ def _replay_states(journal, *, as_of=None, _security_postings=None, snapshots=Fa
     events = tuple(sorted((*effective_events(journal), *postings), key=lambda e: (e.date, e.sequence)))
     from portfolio_app.ledger.account_inception import account_inceptions
     account_inceptions(journal, events)
+    if journal.option_strategies:
+        from portfolio_app.ledger.option_commands import validate_deliveries
+        validate_deliveries(journal, events, options.series)
     unknown_cash = set()
     roots = {e.id: e.id for e in postings}
     for event in journal.events:
@@ -566,7 +593,7 @@ def _replay_states(journal, *, as_of=None, _security_postings=None, snapshots=Fa
         from portfolio_app.ledger.account_timeline import MovementPrefix
         return JournalState(dict(cash), dict(loans), dict(positions), dict(pending),
                             dict(reservations), MovementPrefix(movements, len(movements)), frozenset(unknown_cash),
-                            dict(options.balances))
+                            dict(options.balances), dict(options.cash))
 
     stamp = ''
     if snapshots:
@@ -582,7 +609,7 @@ def _replay_states(journal, *, as_of=None, _security_postings=None, snapshots=Fa
         key = (account, denomination)
         cash[key] = cash.get(key, ZERO) + amount
         movements.append(CashMovement(event.id, event.date, account, denomination, amount,
-                                      kind or event.kind, position_id if position_id is not None else event.position_id or event.holding_id))
+                                      kind or event.kind, position_id if position_id is not None else getattr(event, 'strategy_id', '') or event.position_id or event.holding_id))
 
     def pay_or_pending(event, account, denomination, amount):
         if account not in accounts:
@@ -594,7 +621,7 @@ def _replay_states(journal, *, as_of=None, _security_postings=None, snapshots=Fa
         if event.value_date and event.value_date > event.date:
             root = roots[event.id]
             pending[root] = PendingCash(root, account, denomination, amount,
-                event.position_id, event.value_date, event.kind)
+                event.position_id, event.value_date, event.kind, getattr(event, 'strategy_id', ''))
         else:
             post(event, account, denomination, amount)
 
@@ -677,7 +704,9 @@ def _replay_states(journal, *, as_of=None, _security_postings=None, snapshots=Fa
                     last_price=event.price, realized_pnl=p.realized_pnl+pnl)
             continue
         if isinstance(event, OptionEvent):
-            pay_or_pending(event, event.account_id, event.currency, options.execute(event))
+            cash_amount = options.execute(event)
+            if event.fills[0].effect != 'replace_out':
+                pay_or_pending(event, event.account_id, event.currency, cash_amount)
             continue
         if event.kind == 'security_unknown':
             if event.account_id in bank_units and event.currency != bank_units[event.account_id]:
@@ -695,7 +724,7 @@ def _replay_states(journal, *, as_of=None, _security_postings=None, snapshots=Fa
                 raise DataError('Receipt requires an outstanding claim on or after its value date.')
             if event.account_id and event.account_id != item.account_id or event.currency and event.currency != item.currency:
                 raise DataError('Receipt account/currency differs from its pending claim.')
-            post(event, item.account_id, item.currency, item.amount, kind=item.kind, position_id=item.position_id)
+            post(event, item.account_id, item.currency, item.amount, kind=item.kind, position_id=item.strategy_id or item.position_id)
             del pending[reference]
             continue
         if event.kind in ('fee', 'tax', 'interest'):
@@ -802,7 +831,7 @@ def _replay_states(journal, *, as_of=None, _security_postings=None, snapshots=Fa
                 raise DataError('An adopted liability must retain its loan record; correct or undo the adoption explicitly.')
     if not snapshots:
         yield stamp, JournalState(cash, loans, positions, pending, reservations, tuple(movements), frozenset(unknown_cash),
-                                options.balances)
+                                options.balances, options.cash)
 
 
 def append_events(journal: Journal, events: Iterable[Event]) -> Journal:
@@ -940,8 +969,11 @@ def journal_from_dict(raw):
     for name, cls in (('accounts', Account), ('contracts', ContractSpec), ('positions', PositionSpec),
                       ('events', _event_from_dict), ('cash_links', CashLink), ('holding_links', HoldingLink),
                       ('margin_requirements', MarginRequirement), ('investments', InvestmentSpec),
-                      ('option_series', OptionSeries), ('option_strategies', OptionStrategy)):
+                      ('option_series', OptionSeries)):
         fields[name] = tuple(cls(**item) for item in fields.get(name, ()))
+    fields['option_strategies'] = tuple(OptionStrategy(**{
+        **item, 'funding': tuple(FundingChange(**change) for change in item.get('funding', ()))
+    }) for item in fields.get('option_strategies', ()))
     from portfolio_app.ledger.security_history import book_from_dict
     fields['securities'] = tuple(book_from_dict(item) for item in fields.get('securities', ()))
     from portfolio_app.ingestion.transaction_csv import FIELDS_V3

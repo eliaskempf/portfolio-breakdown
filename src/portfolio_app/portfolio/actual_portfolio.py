@@ -164,8 +164,8 @@ def journal_positions(valued, journal, prices, *, reporting_currency='EUR', mark
                 f'{accounts[account]} · {loan}', 'liability')
     if state.options:
         from portfolio_app.derivatives.option_valuation import value_leg
-        from portfolio_app.market.prices import utc_now
-        today = (now or utc_now()).date().isoformat()
+        from datetime import date
+        today = (now.date() if now else date.today()).isoformat()
         for leg in state.options.values():
             if not leg.quantity:
                 continue
@@ -174,11 +174,13 @@ def journal_positions(valued, journal, prices, *, reporting_currency='EUR', mark
             mark = result_leg.mark
             row(leg.id, strategy.account_id, contract.currency, result_leg.value,
                 f'{strategy.name} · {contract.label}', 'option',
-                contracts=leg.quantity, strategy_id=strategy.id, bucket_id=strategy.bucket_id,
+                contracts=leg.quantity, strategy_id=strategy.id, option_strategy_name=strategy.name, bucket_id=strategy.bucket_id,
                 exposure_kind='equity', contract_id=contract.id, underlying_id=contract.underlying_id,
                 underlying_name=contract.listing, effective_shares=result_leg.effective_shares,
                 delta_exposure_reporting=converted(result_leg.market_exposure, contract.currency),
-                price_status='manual' if result_leg.value is not None else 'unavailable',
+                price_status=('unavailable' if result_leg.value is None else 'stale' if mark.date < today
+                              else 'manual' if mark.source == 'Manual' else 'fresh'),
+                price_source=mark.source if mark else '',
                 quote_date=mark.date if mark else '',
                 valuation_note='Signed option value. Premium cash is in the account balance.')
     for identity, balance in state.positions.items():

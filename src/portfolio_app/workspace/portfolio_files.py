@@ -18,7 +18,7 @@ from portfolio_app.workspace.workspace import inventory, workspace_files
 # A launch path may be an existing user folder. Never recursively remove it.
 _DOCUMENTS = frozenset("""
 holdings.csv allocation.yaml classifications.yaml portfolio.yaml display-preferences.json
-account-journal.json account-observations.json history-observations.json monitoring.json
+account-journal.json option-marks.json account-observations.json history-observations.json monitoring.json
 company-identities.yaml company-merges.yaml company-names.yaml exposure-targets.json
 fund-fees.json generalized-study-settings.json leverage-settings.json tax-inputs.json
 settlement-archive.json settlement-collection.json futures-comparison.json futures-entry-quote.json
