@@ -431,8 +431,10 @@ def _manage_categories(path, snapshot, config, stamp):
     st.button(tr('Back to targets'), icon=':material/arrow_back:', on_click=st.session_state.update,
               kwargs={'targets_structure_open': False})
     tasks = ['Edit categories', 'Move positions']
+    if st.session_state.get('targets_manage_task') not in tasks:
+        st.session_state['targets_manage_task'] = tasks[0]
     task = st.segmented_control(tr('Category management'), tasks, format_func=option_labels(), required=True,
-                                default=tasks[0], key='targets_manage_task', label_visibility='collapsed')
+                                key='targets_manage_task', label_visibility='collapsed')
     if task == 'Edit categories':
         structure = [(b.id, b.name, b.parent) for b in config.buckets]
         editor_revision = sha256(repr((config_path, config.version, structure)).encode()).hexdigest()

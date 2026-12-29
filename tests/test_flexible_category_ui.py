@@ -56,6 +56,34 @@ def test_category_grids_show_short_names_without_changing_source_values(workspac
     assert pd.read_csv(path).position_key.tolist() == rows.position_key.tolist()
 
 
+def test_closed_top_buy_stays_available_in_category_targets(workspace):
+    from portfolio_app.portfolio.positions import save_position
+    from portfolio_app.workspace.storage import revision
+
+    holdings = workspace/'holdings.csv'
+    save_position(holdings, {'shares': 0}, position_id='p1', expected_revision=revision(holdings))
+    app = launch(workspace, tab='Rebalance', subtab='Targets')
+    by_label(app.selectbox, 'Allocation category').set_value('sleeve').run()
+    assert not app.exception and not app.error
+    assert 'Buy first · Invented investment 0' in list_frame(app, 'Category targets').note[0]
+    by_label(app.selectbox, 'Allocation category').set_value('group').run()
+    assert next(g.value for g in app.dataframe if 'Buy' in g.value).Buy.tolist() == [1, 2]
+    assert not by_label(app.button, 'Save priorities').disabled
+
+
+def test_category_management_restores_the_selected_task(workspace):
+    app = launch(workspace, tab='Rebalance', subtab='Targets')
+    by_label(app.button, 'Manage categories').click().run()
+    task = by_label(app.get('button_group'), 'Category management')
+    assert task.value == 'Edit categories'
+    task.set_value('Move positions').run()
+    by_label(app.button, 'Back to targets').click().run()
+    by_label(app.button, 'Manage categories').click().run()
+    assert not app.exception
+    assert by_label(app.get('button_group'), 'Category management').value == 'Move positions'
+    assert by_label(app.multiselect, 'Positions to assign') is not None
+
+
 def test_chart_toggle_keeps_unsaved_category_draft(workspace):
     from portfolio_app.portfolio.allocation import load_allocation
 

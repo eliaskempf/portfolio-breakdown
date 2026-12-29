@@ -95,10 +95,13 @@ def priority_action(issue):
 
 
 def priority_shortcut(issue, key):
-    if label := priority_action(issue):
-        scope = issue.values['scope']
-        if st.button(label, key=f'targets_priority_link_{key}_{scope}', on_click=open_category_targets, args=(scope,)):
-            st.rerun()
+    label = priority_action(issue)
+    if not label or not (scope := issue.values.get('scope')):
+        return
+    # The same group can have separate buy and sell notices.
+    button_key = f'targets_priority_link_{key}_{issue.template}_{scope}'
+    if st.button(label, key=button_key, on_click=open_category_targets, args=(scope,)):
+        st.rerun()
 
 
 def show_plan_error(error, allocation, *, informational=False, budget_key=None):

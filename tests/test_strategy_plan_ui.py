@@ -315,6 +315,24 @@ def test_missing_priority_explains_no_purchases_and_offers_help(tmp_path):
     assert by_label(app.button, 'Save priorities')
 
 
+def test_priority_notices_distinguish_directions_and_require_a_destination():
+    from streamlit.testing.v1 import AppTest
+
+    app = AppTest.from_string("""
+from types import SimpleNamespace
+from portfolio_app.interface.views.derivatives.strategy_review_ui import plan_notices
+from portfolio_app.portfolio.category_rebalancing import MISSING_PRIORITY
+from portfolio_app.portfolio.rebalancing import PlanMessage
+
+issues = [PlanMessage(template, category='Group', scope='group') for template in MISSING_PRIORITY.values()]
+issues.append(PlanMessage(MISSING_PRIORITY['buy'], category='Unknown'))
+plan_notices(SimpleNamespace(issues=issues, purchases=SimpleNamespace(issues=())), [], 'EUR')
+""").run()
+    assert not app.exception
+    assert len(app.warning) == 3
+    assert {button.label for button in app.button} == {'Set buy priority', 'Set sell priority'}
+
+
 def test_combined_plan_disambiguates_share_classes_and_uses_short_names(tmp_path):
     import pandas as pd
     from list_helpers import list_data
@@ -488,6 +506,7 @@ def test_leverage_range_survives_without_managed_strategies(tmp_path):
         return app
 
     app = open_range()
+    assert by_label(app.number_input, 'Lower leverage').value == 1.15
     assert by_label(app.number_input, 'Upper leverage').value == 1.25
     by_label(app.number_input, 'Lower leverage').set_value(1.1).run()
     by_label(app.number_input, 'Upper leverage').set_value(1.4).run()
