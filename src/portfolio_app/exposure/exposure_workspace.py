@@ -78,7 +78,10 @@ def analysis_contributions(result, sources, funds, selected_ids, *, measure='Mar
     collapse = set()
     for source in sources.loc[sources.position_id.isin(selected_ids)].to_dict('records'):
         fund = matching_fund(source, funds)
-        if source.get('instrument_type') == 'future':
+        if source.get('instrument_type') == 'option':
+            if measure != 'Market exposure':
+                collapse.add(source['position_id'])
+        elif source.get('instrument_type') == 'future':
             fund = proxy_fund(source, positions, funds)
             if measure != 'Market exposure' or fund is None or fund.isin not in enabled:
                 collapse.add(source['position_id'])
@@ -94,7 +97,8 @@ def analysis_contributions(result, sources, funds, selected_ids, *, measure='Mar
         if measure != 'Market exposure' and source.instrument_type == 'future':
             row['value'] = source.current_value_reporting
             row['known_value'] = row['value']
-        row.update(asset_id=source['id'], asset_name=source['name'], source_type='future' if source.instrument_type == 'future' else 'instrument')
+        kind = source.instrument_type if source.instrument_type in ('future', 'option') else 'instrument'
+        row.update(asset_id=source['id'], asset_name=source['name'], source_type=kind)
         collapsed.append(row)
     rows = pd.concat([rows.loc[~rows.source_position_id.isin(collapse)], pd.DataFrame(collapsed)], ignore_index=True)
     if measure != 'Market exposure':
@@ -120,8 +124,8 @@ def analysis_contributions(result, sources, funds, selected_ids, *, measure='Mar
     rows['ticker'] = rows.asset_id.map(lambda key: metadata.get(key, ('', ''))[0])
     rows['isin'] = rows.asset_id.map(lambda key: metadata.get(key, ('', ''))[1])
     rows['direct_or_indirect'] = rows.source_type.map(
-        lambda kind: 'future' if kind == 'future' else 'indirect' if kind in {'etf_constituent', 'etf_other'} else 'direct')
-    rows['source_channel'] = rows.direct_or_indirect.map({'direct': 'Direct', 'indirect': 'ETF', 'future': 'Future'})
+        lambda kind: kind if kind in ('future', 'option') else 'indirect' if kind in {'etf_constituent', 'etf_other'} else 'direct')
+    rows['source_channel'] = rows.direct_or_indirect.map({'direct': 'Direct', 'indirect': 'ETF', 'future': 'Future', 'option': 'Option'})
     proxy = rows.source_type.eq('future') & ~rows.source_position_id.isin(collapse) & rows.method.fillna('').str.startswith('ETF holdings proxy:')
     rows.loc[proxy, 'source_channel'] = 'Futures proxy'
     return canonical_asset_names(rows)

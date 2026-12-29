@@ -141,6 +141,17 @@ def calculate_portfolio_exposure(valued, funds=(), *, future=None, allocation=No
         factor = factors.get(pid)
         if kind == 'liability':
             capital[-1]['kind'] = 'liability'
+        if kind == 'option':
+            exposure = position['delta_exposure_reporting']
+            if not finite(value):
+                issues.append('Missing option price or FX: net equity is unavailable.')
+            if not finite(exposure):
+                complete = False
+                issues.append('Missing option delta, underlying price or FX.')
+            add(common, position['underlying_id'], position['underlying_name'], value, exposure,
+                'option', '' if finite(exposure) else 'Unknown option exposure',
+                'Delta-adjusted shares', position.get('quote_date', ''))
+            continue
         if not finite(value):
             complete = False
             issues.append('Missing price or FX: recorded net equity and exposure ratios are unavailable.')

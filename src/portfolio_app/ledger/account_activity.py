@@ -14,7 +14,7 @@ ACTIONS = {
     'final_settlement': 'Final settlement', 'receive': 'Cash receipt', 'fee': 'Fee', 'tax': 'Tax payment',
     'interest': 'Interest', 'transfer': 'Transfer', 'fx': 'Currency conversion', 'debt_open': 'Opening debt',
     'borrow': 'Borrowing', 'repay': 'Repayment', 'reserve': 'Reserve collateral',
-    'release': 'Release collateral', 'void': 'Reversal',
+    'option_trade': 'Option execution', 'release': 'Release collateral', 'void': 'Reversal',
 }
 CONTRACT_KINDS = {'snapshot', 'trade', 'settlement', 'final_settlement'}
 AMOUNT_KINDS = {'cash_open', 'cash_adjust', 'cash_flow', 'fee', 'tax', 'interest', 'transfer', 'fx', 'debt_open', 'borrow', 'repay'}
@@ -27,10 +27,11 @@ def entry_context(journal, event):
 
 def _context_indices(journal):
     return ({e.id: e for e in journal.events}, {p.id: p for p in journal.positions},
-            {c.id: c for c in journal.contracts}, {i.id: i for i in journal.investments})
+            {c.id: c for c in journal.contracts}, {i.id: i for i in journal.investments},
+            {s.id: s.name for s in journal.option_strategies})
 
 
-def _context(event, events, positions, contracts, investments):
+def _context(event, events, positions, contracts, investments, option_names):
     while event.kind == 'void' and event.replaces:
         event = events[event.replaces]
     if event.kind == 'receive' and event.reference in events:
@@ -46,6 +47,8 @@ def _context(event, events, positions, contracts, investments):
     investment = investments.get(position.investment_id) if position else None
     name = ' · '.join(x for x in (investment.name if investment else '',
                                   f'{contract.product} {contract.expiry}' if contract else '') if x)
+    if isinstance(event, ledger.OptionEvent):
+        name = option_names[event.strategy_id]
     return account, position.id if position else '', denomination or (contract.currency if contract else ''), name
 
 
@@ -80,7 +83,7 @@ def activity_rows(journal):
         successor = replacements.get(event.id)
         status = ('Reversed' if successor.kind == 'void' else 'Corrected') if successor else (
             'Reversal' if event.kind == 'void' else 'Replacement' if event.replaces else 'Recorded')
-        deferred = event.kind in CONTRACT_KINDS | {'fee', 'tax', 'interest', 'transfer', 'fx'} and event.value_date and event.value_date > event.date
+        deferred = event.kind in CONTRACT_KINDS | {'option_trade', 'fee', 'tax', 'interest', 'transfer', 'fx'} and event.value_date and event.value_date > event.date
         timing = f'Claim due {event.value_date}' if deferred else ''
         if event.kind == 'receive':
             timing = 'Receipt of recorded claim'
@@ -89,7 +92,7 @@ def activity_rows(journal):
             if receipts:
                 timing += f' · received {receipts[-1].date}'
         amount = str(event.amount) if event.kind in AMOUNT_KINDS else None
-        if event.kind in {'trade', 'settlement', 'final_settlement', 'receive'} and not successor:
+        if event.kind in {'option_trade', 'trade', 'settlement', 'final_settlement', 'receive'} and not successor:
             postings = posted[event.id, account]
             claim = state.pending.get(roots[event.id])
             if claim is not None:

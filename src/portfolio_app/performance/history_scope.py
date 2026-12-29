@@ -62,7 +62,7 @@ class CategoryHistoryScopes:
             elif event.kind in ('debt_open', 'borrow'):
                 components[event.account_id].add('')
         configured = {b.id for b in self.config.buckets}
-        for position in self.journal.positions:
+        for position in (*self.journal.positions, *self.journal.option_strategies):
             components[position.account_id].add(position.bucket_id if position.bucket_id in configured else '')
         # A category containing the whole broker history can use account
         # equity directly. Include prior capital assignments as well as today's

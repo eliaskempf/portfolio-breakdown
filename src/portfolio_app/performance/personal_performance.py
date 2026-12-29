@@ -245,7 +245,8 @@ class HistoryCalculation:
             selected = set(accounts)
             # Futures P&L can change sign between ledger entries. Closing FX
             # can also conflict on a price-only date even when balances are positive.
-            if any(position.account_id in selected for position in self.journal.positions):
+            if (any(position.account_id in selected for position in self.journal.positions)
+                    or any(s.account_id in selected for s in self.journal.option_strategies)):
                 return True
             reciprocal = {source for source, other in self.observations.reciprocal_closing_pairs if other == target}
             timeline = self._account_timeline
@@ -771,6 +772,19 @@ def _resolve_close(journal, scope, observations, stamp, target, *, calculation=N
             else:
                 quotes.append(price)
                 add(balance.unsettled_pnl(price.amount), balance.contract.currency, identity)
+        for leg in accounts.options.values():
+            if leg.strategy.account_id != account or not leg.quantity:
+                continue
+            series = leg.contract
+            if stamp > series.expiry:
+                reasons.append(Issue(f'{series.label}: confirm the expiry outcome', 'transaction'))
+                continue
+            price = price_at(observations, (series.id,), stamp)
+            if price is None or price.currency != series.currency:
+                reasons.append(Issue(f'{series.label}: missing option mark on {stamp}', 'price'))
+            else:
+                quotes.append(price)
+                add(leg.market_value(price.amount), series.currency, leg.id)
         for identity, claim in accounts.pending.items():
             if claim.account_id == account:
                 add(claim.amount, claim.currency, identity)

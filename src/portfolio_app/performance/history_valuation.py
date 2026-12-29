@@ -7,6 +7,12 @@ from functools import lru_cache
 from portfolio_app.performance.history_observations import index_observations, lookup, rate
 
 
+def option_subjects(events, accounts):
+    return {fill.contract_id for event in events
+            if event.kind == 'option_trade' and event.account_id in accounts
+            for fill in event.fills}
+
+
 def scope_observations(journal, scope, observations, target):
     """Conservative historical currency requirements, shared by charts and gates."""
     from portfolio_app.ledger.account_journal import effective_events
@@ -17,6 +23,9 @@ def scope_observations(journal, scope, observations, target):
     contracts = {p.contract_id for p in positions.values()}
     subjects.update(positions)
     subjects.update(contracts)
+    events = effective_events(journal)
+    if journal.option_strategies:
+        subjects.update(option_subjects(events, scope.accounts))
     index = index_observations(observations)
     rows = [offset for subject in subjects for offset in index.scope_rows.get(('price', subject), ())]
     price_currencies = {index.active[offset].currency for offset in rows}
@@ -30,7 +39,7 @@ def scope_observations(journal, scope, observations, target):
             currencies.update(c.currency for c in event.charges)
             currencies.update(p['currency'] for p in event.costs)
             currencies.update(p['currency'] for lot in event.lots for p in lot.costs)
-    for event in effective_events(journal):
+    for event in events:
         if event.account_id in scope.accounts or event.other_account_id in scope.accounts or event.position_id in positions:
             currencies.update((event.currency, event.other_currency))
     pairs = {(native, target) for native in currencies - {'', target}}

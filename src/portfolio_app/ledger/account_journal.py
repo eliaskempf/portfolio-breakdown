@@ -1,15 +1,16 @@
-"""Actual native-currency account facts and deterministic futures accounting.
+"""Native-currency account facts and deterministic futures and options accounting.
 
 The journal is deliberately separate from legacy futures simulations. One signed
 cash balance is canonical for each account/currency; debt is only an explicit
 loan. Settlement moves P&L into cash (or a pending claim) and resets the clearing
-basis. Notional, margin and collateral never create portfolio wealth.
+basis. Option executions post net premium cash and retain signed lots at cost.
+Notional, margin and collateral never create portfolio wealth.
 
 Dates and sequence define economic ordering; insertion order breaks ties. Cash
 postings use Decimal cents, while prices and lot bases retain full precision.
 Corrections append a replacement event or a void; original facts remain saved.
 """
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from copy import copy, deepcopy
 from functools import lru_cache
 from datetime import date
@@ -25,6 +26,7 @@ from portfolio_app.derivatives.derivative_types import (
 )
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import save_document
+from portfolio_app.ledger.options import OptionBalance, OptionFill, OptionReplay, OptionSeries, OptionStrategy
 from portfolio_app.ledger.futures_strategy import FundingChange, FuturesStrategy, validate_strategies
 from portfolio_app.ledger.security_history import SecurityBook, CapitalAllocation, validate_books
 from portfolio_app.ingestion.transaction_csv import ImportReceipt
@@ -145,6 +147,8 @@ class MarginRequirement:
 
 @dataclass(frozen=True)
 class Event:
+    _kinds = KINDS
+
     id: str
     date: str
     kind: str
@@ -172,7 +176,7 @@ class Event:
         identifier(self.id); iso_date(self.date)
         if self.date > date.today().isoformat():
             raise DataError('Actual journal events cannot be future dated.')
-        if self.kind not in KINDS:
+        if self.kind not in self._kinds:
             raise DataError('Unknown journal event kind.')
         if self.currency:
             currency(self.currency)
@@ -206,6 +210,29 @@ class Event:
         identifier(self.source, 'Event source')
 
 
+@dataclass(frozen=True, kw_only=True)
+class OptionEvent(Event):
+    """One indivisible execution, corrected and settled as a single unit."""
+    _kinds = frozenset({'option_trade'})
+    strategy_id: str
+    fills: tuple[OptionFill, ...]
+
+    def __post_init__(self):
+        super().__post_init__()
+        identifier(self.strategy_id, 'Option strategy')
+        identifier(self.account_id, 'Broker account')
+        currency(self.currency)
+        if any((self.position_id, self.quantity, self.price is not None, self.amount,
+                self.other_account_id, self.other_currency, self.other_amount is not None,
+                self.collateral_id, self.holding_id, self.haircut)):
+            raise DataError('Option cash and quantities must come from the individual fills.')
+        object.__setattr__(self, 'fills', tuple(self.fills))
+        if not self.fills or not all(isinstance(item, OptionFill) for item in self.fills):
+            raise DataError('An option execution requires validated fills.')
+        if len({item.contract_id for item in self.fills}) != len(self.fills):
+            raise DataError('Use one fill per series in an option execution.')
+
+
 @dataclass(frozen=True)
 class Journal:
     accounts: tuple[Account, ...] = ()
@@ -225,6 +252,8 @@ class Journal:
     kept_imports: tuple[ImportReceipt, ...] = ()
 
     strategies: tuple[FuturesStrategy, ...] = ()
+    option_series: tuple[OptionSeries, ...] = ()
+    option_strategies: tuple[OptionStrategy, ...] = ()
 
     @property
     def active_strategies(self):
@@ -240,7 +269,7 @@ class Journal:
         return any(not account.cash_type for account in self.accounts)
 
     def __post_init__(self):
-        if type(self.version) is not int or self.version not in (1, 2, 3, 4, 5, 6, 7, 8):
+        if type(self.version) is not int or self.version not in (1, 2, 3, 4, 5, 6, 7, 8, 9):
             raise DataError('Unsupported account journal version.')
         object.__setattr__(self, 'transaction_imports', tuple(self.transaction_imports))
         if self.transaction_imports and self.version < 3:
@@ -321,12 +350,14 @@ class Journal:
         for name, cls in (('accounts', Account), ('contracts', ContractSpec),
                           ('positions', PositionSpec), ('events', Event), ('cash_links', CashLink),
                           ('holding_links', HoldingLink), ('margin_requirements', MarginRequirement),
-                          ('investments', InvestmentSpec)):
+                          ('investments', InvestmentSpec), ('option_series', OptionSeries),
+                          ('option_strategies', OptionStrategy)):
             values = tuple(getattr(self, name))
             if any(not isinstance(item, cls) for item in values):
                 raise DataError(f'Invalid {name} records.')
             object.__setattr__(self, name, values)
-        for name in ('accounts', 'contracts', 'positions', 'events', 'margin_requirements', 'investments'):
+        for name in ('accounts', 'contracts', 'positions', 'events', 'margin_requirements', 'investments',
+                     'option_series', 'option_strategies'):
             ids = [item.id for item in getattr(self, name)]
             if len(set(ids)) != len(ids):
                 raise DataError(f'Duplicate {name} IDs.')
@@ -348,6 +379,14 @@ class Journal:
             if self.version < 8:
                 raise DataError('Futures strategies require journal version 8.')
             validate_strategies(self.strategies, investments, positions)
+        if self.option_series or self.option_strategies or any(isinstance(e, OptionEvent) for e in self.events):
+            if self.version < 9:
+                raise DataError('Options require journal version 9.')
+            brokers = {a.id for a in self.accounts if a.kind == 'broker'}
+            occupied = self.future_ids | {b.position_id for b in self.securities}
+            for strategy in self.option_strategies:
+                if strategy.account_id not in brokers or strategy.id in occupied:
+                    raise DataError('An option strategy requires a broker account and a distinct ID.')
         if set(investments).intersection(positions):
             raise DataError('Investment and contract position IDs must be distinct.')
         for item in self.investments:
@@ -459,6 +498,7 @@ class JournalState:
     reservations: dict[str, Reservation]
     cash_movements: Sequence[CashMovement]
     unknown_cash: frozenset[tuple[str, str]] = frozenset()
+    options: dict[tuple[str, str], OptionBalance] = field(default_factory=dict)
 
     def available_cash(self, account_id, denomination):
         if (account_id, denomination) in self.unknown_cash:
@@ -505,6 +545,7 @@ def _replay_states(journal, *, as_of=None, _security_postings=None, snapshots=Fa
     accounts = {item.id for item in journal.accounts}
     contracts = {item.id: item for item in journal.contracts}
     positions = {spec.id: PositionBalance(spec, contracts[spec.contract_id]) for spec in journal.positions}
+    options = OptionReplay(journal)
     bank_units = {a.id: a.denomination for a in journal.accounts if a.cash_type}
     cash, loans, pending, reservations, movements = {}, {}, {}, {}, []
     opened_cash, started_positions, settled_dates = set(), set(), set()
@@ -524,7 +565,8 @@ def _replay_states(journal, *, as_of=None, _security_postings=None, snapshots=Fa
     def snapshot():
         from portfolio_app.ledger.account_timeline import MovementPrefix
         return JournalState(dict(cash), dict(loans), dict(positions), dict(pending),
-                            dict(reservations), MovementPrefix(movements, len(movements)), frozenset(unknown_cash))
+                            dict(reservations), MovementPrefix(movements, len(movements)), frozenset(unknown_cash),
+                            dict(options.balances))
 
     stamp = ''
     if snapshots:
@@ -633,6 +675,9 @@ def _replay_states(journal, *, as_of=None, _security_postings=None, snapshots=Fa
                 positions[p.spec.id] = replace(p, quantity=0 if final else p.quantity,
                     lots=() if final else tuple(replace(lot, basis=event.price) for lot in p.lots),
                     last_price=event.price, realized_pnl=p.realized_pnl+pnl)
+            continue
+        if isinstance(event, OptionEvent):
+            pay_or_pending(event, event.account_id, event.currency, options.execute(event))
             continue
         if event.kind == 'security_unknown':
             if event.account_id in bank_units and event.currency != bank_units[event.account_id]:
@@ -756,7 +801,8 @@ def _replay_states(journal, *, as_of=None, _security_postings=None, snapshots=Fa
             if not any(reference == 'legacy:'+identity for _, _, reference in loans):
                 raise DataError('An adopted liability must retain its loan record; correct or undo the adoption explicitly.')
     if not snapshots:
-        yield stamp, JournalState(cash, loans, positions, pending, reservations, tuple(movements), frozenset(unknown_cash))
+        yield stamp, JournalState(cash, loans, positions, pending, reservations, tuple(movements), frozenset(unknown_cash),
+                                options.balances)
 
 
 def append_events(journal: Journal, events: Iterable[Event]) -> Journal:
@@ -777,6 +823,17 @@ def append_events(journal: Journal, events: Iterable[Event]) -> Journal:
 
 def append_event(journal, event):
     return append_events(journal, (event,))
+
+
+def record_options(journal, events, *, series=(), strategies=()):
+    """Validate all declarations and trades before returning an upgraded journal."""
+    events = tuple(events)
+    if not events or any(not isinstance(event, OptionEvent) for event in events):
+        raise DataError('Record at least one option execution.')
+    candidate = replace(journal, version=max(9, journal.version),
+                        option_series=journal.option_series + tuple(series),
+                        option_strategies=journal.option_strategies + tuple(strategies))
+    return append_events(candidate, events)
 
 
 def add_account(journal, account):
@@ -827,6 +884,9 @@ def journal_to_dict(journal):
         if not account['cash_type']:
             for field in ('cash_type', 'denomination', 'bucket_id', 'maturity'):
                 account.pop(field)
+    if journal.version < 9:
+        result.pop('option_series')
+        result.pop('option_strategies')
     if journal.version < 8:
         result.pop('strategies')
     if journal.version < 6:
@@ -866,13 +926,21 @@ def journal_to_dict(journal):
     return result
 
 
+def _event_from_dict(**item):
+    if item.get('kind') == 'option_trade':
+        fills = tuple(OptionFill(**fill) for fill in item.pop('fills'))
+        return OptionEvent(**item, fills=fills)
+    return Event(**item)
+
+
 def journal_from_dict(raw):
     if not isinstance(raw, dict):
         raise DataError('Account journal must be an object.')
     fields = dict(raw)
     for name, cls in (('accounts', Account), ('contracts', ContractSpec), ('positions', PositionSpec),
-                      ('events', Event), ('cash_links', CashLink), ('holding_links', HoldingLink),
-                      ('margin_requirements', MarginRequirement), ('investments', InvestmentSpec)):
+                      ('events', _event_from_dict), ('cash_links', CashLink), ('holding_links', HoldingLink),
+                      ('margin_requirements', MarginRequirement), ('investments', InvestmentSpec),
+                      ('option_series', OptionSeries), ('option_strategies', OptionStrategy)):
         fields[name] = tuple(cls(**item) for item in fields.get(name, ()))
     from portfolio_app.ledger.security_history import book_from_dict
     fields['securities'] = tuple(book_from_dict(item) for item in fields.get('securities', ()))
