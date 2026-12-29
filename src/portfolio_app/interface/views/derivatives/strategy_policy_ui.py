@@ -249,29 +249,28 @@ def edit_contract(directory, journal, journal_revision, state, allocation, polic
                     starting=starting, embedded=embedded)
 
 
-def held_settings(directory, journal, journal_revision, state, allocation, identity, instance, toolbar):
+def held_settings(directory, journal, journal_revision, state, allocation, identity, instance):
     # A position is already in a dialog. Use its body and scope drafts to this opening.
     from portfolio_app.interface.shared.input_cache import cached_input, file_stamp
     try:
         policy, rev = cached_input('held_contract_policy', file_stamp(directory/FILE),
                                    lambda: load_policy(directory), immutable=True)
     except DataError:
-        return False
+        return None
     if not policy.reserves:
-        return False
+        return None
     groups = strategy_members(journal)
     policy = bind_recorded(policy, groups, state)
     reserve = next((r for r in policy.reserves if identity in groups.get(r.id, ('', ()))[1]
                     and any(p.id == identity for p in r.products)), None)
     if not reserve:
-        return False
+        return None
     select = _editor_key(directory, rev, journal_revision, instance, identity)
-    if select not in st.session_state:
-        toolbar.button(tr('Contract settings'), key=select+'edit', icon=':material/settings:',
-                       on_click=st.session_state.__setitem__, args=(select, identity))
-        return False
-    edit_contract(directory, journal, journal_revision, state, allocation, policy, rev, reserve, select, embedded=True)
-    return True
+
+    def render_editor():
+        edit_contract(directory, journal, journal_revision, state, allocation, policy, rev, reserve, select, embedded=True)
+
+    return select, render_editor
 
 
 def _editor(directory, journal, journal_revision, state, allocation, initial, rev, key, section):

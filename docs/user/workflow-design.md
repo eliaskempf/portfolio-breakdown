@@ -15,6 +15,12 @@ Use this guide when adding a screen, moving an action, or presenting a familiar 
 
 ## Menus and button placement
 
+Use `portfolio_app.interface.shared.command_menu.command_menu` for every list of commands, including actions inside a dialog. **App menu**, the portfolio selector and the futures **Edit** and **Trade** menus are examples. Give the trigger a stable identifier key. Render flat, full-width rows with `st.button(..., width="stretch")` or links inside the shared component. Use a divider only between distinct groups. Keep icons on the trigger when useful. Avoid separate borders, centered labels, button tiles and one-off menu styles.
+
+Use a plain popover for a form or help. Keep editors outside the command list so selecting a command dismisses the menu and opens the destination in its own space. Keep a single direct action as a button.
+
+Test the actual menu inside its parent view. Verify full-row hover, first-item focus, arrow navigation, Escape returning focus without dismissing the parent dialog, and the narrow-screen bottom sheet with **Close**. Verify that choosing a command opens the intended destination once and preserves the return path.
+
 Highlight the full command row on hover and show a distinct focus outline for keyboard navigation. Keep menu labels left-aligned and place the check mark for the current choice on the right. Use green for success, yellow for cautions and red for critical warnings such as permanent deletion. State the consequence in words as well.
 
 The header exposes the active portfolio, live price refresh where available, notifications and one **App menu**. Use a flat list of global commands. Settings, About & updates, backup, restore and shutdown confirmation open separate dialogs. Printing, opening the active folder, help and tour entry act directly. Group related commands with separators. On a narrow screen, present the same list as a bottom sheet with a Close action. Opening moves focus to the first command. Up and Down move between commands and Escape returns to the trigger. An error can open the relevant destination directly. Keep actions on individual holdings, filters, rules and targets with the objects they affect.

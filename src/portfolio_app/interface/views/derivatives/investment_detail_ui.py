@@ -10,6 +10,7 @@ import streamlit as st
 
 from portfolio_app.ledger import account_journal as ledger
 from portfolio_app.interface.views.derivatives.accounts_ui import _event, _key, _save_review
+from portfolio_app.interface.shared.command_menu import command_menu
 from portfolio_app.interface.shared.currency_display import reporting_currency
 from portfolio_app.derivatives.futures_investments import investment_positions
 from portfolio_app.derivatives.derivative_market import investment_label
@@ -163,22 +164,27 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
         if investment:
             from portfolio_app.interface.views.derivatives.strategy_policy_ui import held_settings
             instance = dialog_instance or st.session_state.get('position_dialog_instance')
-            slot = actions.empty()
-            edit = slot.popover(tr('Edit'), icon=':material/edit:', key=key+'edit_menu')
-            if held_settings(directory, journal, revision, state, allocation, identity, instance, edit):
-                slot.empty()
-                return
-            if not shared:
-                edit.button(tr('Strategy name & funding'), key=key+'edit_strategy',
-                            on_click=st.session_state.__setitem__, args=(key+'action', 'Edit strategy'))
-            edit.button(tr('Investment name') if shared else tr('Investment name & allocation'),
-                        key=key+'edit_position', on_click=st.session_state.__setitem__,
-                        args=(key+'action', 'Edit allocation'))
-        trade = actions.popover(tr('Trade'), key=key+'trade_menu')
-        trade.button(tr('Record transaction'), key=key+'record',
-                     on_click=st.session_state.__setitem__, args=(key+'action', 'Record transaction'))
-        trade.button(tr('Roll contracts'), key=key+'roll', disabled=not active,
-                     on_click=st.session_state.__setitem__, args=(key+'action', 'Roll contracts'))
+            settings = held_settings(directory, journal, revision, state, allocation, identity, instance)
+            if settings:
+                select, render_editor = settings
+                if select in st.session_state:
+                    render_editor()
+                    return
+            with actions, command_menu(tr('Edit'), icon=':material/edit:', key='futures_position_edit'):
+                if settings:
+                    st.button(tr('Contract settings'), key=select+'edit', width='stretch',
+                              on_click=st.session_state.__setitem__, args=(select, identity))
+                if not shared:
+                    st.button(tr('Strategy name & funding'), key=key+'edit_strategy', width='stretch',
+                              on_click=st.session_state.__setitem__, args=(key+'action', 'Edit strategy'))
+                st.button(tr('Investment name') if shared else tr('Investment name & allocation'),
+                          key=key+'edit_position', width='stretch', on_click=st.session_state.__setitem__,
+                          args=(key+'action', 'Edit allocation'))
+        with actions, command_menu(tr('Trade'), key='futures_position_trade'):
+            st.button(tr('Record transaction'), key=key+'record', width='stretch',
+                      on_click=st.session_state.__setitem__, args=(key+'action', 'Record transaction'))
+            st.button(tr('Roll contracts'), key=key+'roll', width='stretch', disabled=not active,
+                      on_click=st.session_state.__setitem__, args=(key+'action', 'Roll contracts'))
     contract_label = (f'{active[0].quantity:+d} {active[0].contract.product} · {active[0].contract.expiry}'
                       if len(active) == 1 else f'{len(active)} open maturities' if active else 'Closed')
     st.caption(f'{contract_label} · {account}')
