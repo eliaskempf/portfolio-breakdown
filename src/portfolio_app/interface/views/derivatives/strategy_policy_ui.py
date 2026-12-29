@@ -159,6 +159,9 @@ def _leverage(targets, policy, key, *, first_setup):
         lower, upper = max(0., preferred-.05), preferred+.05
     st.caption(tr('Equity exposure' if targets and targets.universe == 'equity' else 'Market exposure')
                +' / '+tr('Portfolio net equity'))
+    if targets:
+        st.button(tr('Edit exposure mix'), type='tertiary', icon=':material/arrow_forward:',
+                  on_click=st.session_state.update, kwargs={'exposure_target_mode': 'Exposure targets'})
     a, b, c = st.columns(3)
     lower = a.number_input(tr('Lower leverage'), value=float(lower), min_value=0., key=key+'low')
     preferred = b.number_input(tr('Preferred leverage'), value=float(preferred), min_value=0.,
@@ -308,8 +311,7 @@ def _editor(directory, journal, journal_revision, state, allocation, initial, re
         policy = replace(policy, sizing=sizing)
         if sizing != 'manual':
             if st.button(tr('Portfolio leverage'), key=key+'leverage', icon=':material/arrow_forward:',
-                         on_click=st.session_state.update, kwargs={'exposure_target_mode': 'Exposure targets',
-                                                                  'planning_exposure_section': 'Portfolio leverage'}):
+                         on_click=st.session_state.update, kwargs={'exposure_target_mode': 'Portfolio leverage'}):
                 return policy
         view = st.segmented_control(tr('Strategy settings'), ['Contracts', 'Collateral', 'Advanced rules'],
                                     required=True, default='Contracts', format_func=tr, key=key+'view') if selected else None

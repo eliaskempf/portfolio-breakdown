@@ -34,19 +34,18 @@ def test_category_grids_show_short_names_without_changing_source_values(workspac
         return convert_arrow_bytes_to_pandas_df(grid.proto.arrow_data.styler.display_values).Investment.tolist()
 
     app = launch(workspace, tab='Rebalance', subtab='Targets')
-    app.session_state['targets_structure_open'] = True
     by_label(app.selectbox, 'Allocation category').set_value('sleeve').run()
-    grid = next(g for g in app.dataframe if 'Investment' in g.value)
-    assert grid.value.Investment.tolist() == ['Example chips', rows.name[2]]
-    assert displayed(grid) == ['Example chips', 'Invented World']
+    grid = list_frame(app, 'Category targets')
+    assert grid.name.tolist() == ['Example chips', 'Invented World']
+    assert grid.actions[0] == {'priorities': 'Buy and sell priorities'}
+    assert 'Buy first · My fund' in grid.note[0]
     by_label(app.button, 'Edit targets').click().run()
     editor = next(g for g in app.dataframe if 'Investment' in g.value and 'overview_target_editor_' in g.proto.id)
-    assert displayed(editor) == displayed(grid)
+    assert displayed(editor) == grid.name.tolist()
     app.button(key='overview_target_save').click().run()
     assert not app.exception and not app.error
 
     by_label(app.selectbox, 'Allocation category').set_value('group').run()
-    by_label(app.get('button_group'), 'Category management').set_value('Allocation method').run()
     priorities = next(g for g in app.dataframe if 'Buy' in g.value)
     assert displayed(priorities) == ['My fund', 'Example Robotics']
     assert priorities.value.Investment.tolist() == rows.name.tolist()[:2]
@@ -61,17 +60,24 @@ def test_chart_toggle_keeps_unsaved_category_draft(workspace):
     from portfolio_app.portfolio.allocation import load_allocation
 
     app = launch(workspace, tab='Rebalance', subtab='Targets')
-    app.session_state['targets_structure_open'] = True
     by_label(app.selectbox, 'Allocation category').set_value('group').run()
+    by_label(app.button, 'Manage categories').click().run()
     by_label(app.text_input, 'Category name').set_value('Invented draft')
     by_label(app.button, 'Add to draft').click().run()
+    by_label(app.button, 'Back to targets').click().run()
+    assert by_label(app.selectbox, 'Allocation category').value == 'group'
+    app.session_state['targets_settings_open'] = True
+    app.run()
     by_label(app.toggle, 'Show members individually in parent charts').set_value(True).run()
+    by_label(app.toggle, 'Protect from selling').set_value(True).run()
     stored = load_allocation(workspace / 'allocation.yaml')
     assert next(b for b in stored.buckets if b.id == 'group').show_chart_members
     assert 'Invented draft' not in {b.name for b in stored.buckets}
+    by_label(app.button, 'Manage categories').click().run()
     by_label(app.button, 'Save categories').click().run()
     stored = load_allocation(workspace / 'allocation.yaml')
     assert 'Invented draft' in {b.name for b in stored.buckets}
+    assert next(b for b in stored.buckets if b.id == 'group').sell_protected
     assert next(b for b in stored.buckets if b.id == 'group').show_chart_members
 
 
@@ -95,14 +101,15 @@ def test_mixed_editor_and_all_planning_modes(workspace):
     app = launch(workspace, tab='Rebalance', subtab='Targets')
     by_label(app.selectbox,'Allocation category').set_value('sleeve').run()
     assert not app.exception
-    frame = next(item.value for item in app.dataframe if 'kind' in item.value)
-    assert frame.kind.tolist() == ['category','position']
-    assert frame.Target.sum() == 100
+    frame = list_frame(app, 'Category targets')
+    assert frame.id.tolist() == ['category:group','position:p3']
+    assert frame.target.sum() == 100
     by_label(app.selectbox,'Allocation category').set_value('group').run()
-    app.session_state['targets_structure_open'] = True
-    app.run()
-    by_label(app.get('button_group'), 'Category management').set_value('Allocation method').run()
-    assert by_label(app.get('button_group'),'Internal allocation').value == 'flexible'
+    assert by_label(app.button, 'Save priorities')
+    assert not any(b.label == 'Edit targets' for b in app.button)
+    by_label(app.button, 'Edit parent split').click().run()
+    assert app.session_state['overview_target_dialog']['draft'].scope == 'sleeve'
+    app.button(key='overview_target_cancel').click().run()
     assert not app.exception
     activate(app,'Rebalance','Plan')
     by_label(app.button,'Calculate plan').click().run()
@@ -122,9 +129,7 @@ def test_partial_buy_and_sell_preferences_save_independently(workspace):
     from portfolio_app.portfolio.allocation import load_allocation
 
     app = launch(workspace, tab='Rebalance', subtab='Targets')
-    app.session_state['targets_structure_open'] = True
     by_label(app.selectbox, 'Allocation category').set_value('group').run()
-    by_label(app.get('button_group'), 'Category management').set_value('Allocation method').run()
 
     def save(changes):
         key = next(k for k in app.session_state.to_dict() if k.startswith('targets_member_editor_'))
@@ -155,8 +160,7 @@ def test_create_category_in_legacy_workspace_and_edit_priorities(workspace):
     rows.to_csv(workspace/'holdings.csv',index=False)
     (workspace/'allocation.yaml').write_text(allocation_content(Allocation((Bucket('sleeve','Example sleeve',target=1.),))))
     app = launch(workspace, tab='Rebalance',subtab='Targets')
-    app.session_state['targets_structure_open'] = True
-    app.run()
+    by_label(app.selectbox,'Allocation category').set_value('sleeve').run()
     by_label(app.multiselect,'Investments to combine').set_value(['p1','p2']).run()
     by_label(app.text_input,'New category name').set_value('Invented combined').run()
     assert by_label(app.number_input,'Combined target (% of parent)').value == 50.
@@ -164,9 +168,8 @@ def test_create_category_in_legacy_workspace_and_edit_priorities(workspace):
     assert not app.exception and not app.error
     config = load_allocation(workspace/'allocation.yaml')
     group = next(b for b in config.buckets if b.name == 'Invented combined')
-    by_label(app.selectbox,'Allocation category').set_value(group.id).run()
-    by_label(app.get('button_group'), 'Category management').set_value('Allocation method').run()
-    editor = next(key for key in app.session_state.to_dict() if key.startswith('targets_member_editor_') and key.endswith('flexible'))
+    assert by_label(app.selectbox,'Allocation category').value == group.id
+    editor = next(key for key in app.session_state.to_dict() if key.startswith('targets_member_editor_'))
     app.session_state[editor] = {'edited_rows':{0:{'Buy':1,'Sell':2},1:{'Buy':2,'Sell':1}},'added_rows':[],'deleted_rows':[]}
     app.run()
     by_label(app.button,'Save priorities').click().run()
@@ -174,7 +177,8 @@ def test_create_category_in_legacy_workspace_and_edit_priorities(workspace):
     saved = next(b for b in load_allocation(workspace/'allocation.yaml').buckets if b.id == group.id)
     assert saved.buy_priority == ('p1','p2') and saved.sell_priority == ('p2','p1')
     # Retained member targets use the old denominator; switching to fixed needs review.
-    by_label(app.get('button_group'),'Internal allocation').set_value('targets').run()
+    app.session_state['targets_settings_open'] = True
+    app.run()
     by_label(app.button,'Review member targets').click().run()
     app.button(key='overview_target_save').click().run()
     assert any('100%' in item.value for item in app.error)
@@ -200,4 +204,64 @@ def test_view_switch_does_not_invoke_trade_optimizer(workspace, monkeypatch):
     activate(app,'Rebalance','Plan')
     by_label(app.selectbox,'Invest in').set_value('sleeve').run()
     by_label(app.get('button_group'),'Objective').set_value('Rebalance holdings').run()
+    assert not app.exception
+
+
+def test_priority_cancel_and_explicit_allocation_changes(workspace):
+    from portfolio_app.portfolio.allocation import load_allocation
+
+    path = workspace/'allocation.yaml'
+    original = path.read_bytes()
+    app = launch(workspace, tab='Overview')
+    by_label(app.selectbox, 'Category').set_value('group').run()
+    by_label(app.button, 'Buy and sell priorities').click().run()
+    assert by_label(app.selectbox, 'Allocation category').value == 'group'
+    key = next(k for k in app.session_state.to_dict() if k.startswith('targets_member_editor_'))
+    app.session_state[key] = dict(edited_rows={0: {'Buy': None}}, added_rows=[], deleted_rows=[])
+    app.run()
+    assert by_label(app.button, 'Edit parent split').disabled
+    app.button(key='targets_cancel_members_group').click().run()
+    assert path.read_bytes() == original
+    assert next(g.value for g in app.dataframe if 'Buy' in g.value).Buy.tolist() == [1, 2]
+
+    activate(app, 'Overview')
+    by_label(app.button, 'Category settings').click().run()
+    by_label(app.toggle, 'Protect from selling').set_value(True).run()
+    assert load_allocation(path).buckets[1].sell_protected
+    by_label(app.button, 'Review member targets').click().run()
+    app.button(key='overview_target_cancel').click().run()
+    assert load_allocation(path).flexible('group')
+    by_label(app.button, 'Review member targets').click().run()
+    app.button(key='overview_target_save').click().run()
+    assert not load_allocation(path).flexible('group')
+    assert not any(b.label == 'Save priorities' for b in app.button)
+    by_label(app.button, 'Switch to flexible').click().run()
+    assert load_allocation(path).flexible('group')
+    assert by_label(app.button, 'Save priorities')
+    assert not app.exception
+
+
+@pytest.mark.parametrize('direction', ['buy', 'sell'])
+def test_priority_action_targets_exact_group_with_duplicate_names(workspace, direction):
+    from dataclasses import replace
+    from portfolio_app.portfolio.allocation import Bucket, load_allocation
+
+    path = workspace/'allocation.yaml'
+    config = load_allocation(path)
+    parent, group = config.buckets
+    group = replace(group, target=.8 if direction == 'buy' else .2, buy_priority=(), sell_priority=())
+    duplicate = Bucket('other', group.name, target=0.)
+    path.write_text(allocation_content(replace(config, buckets=(duplicate, parent, group))))
+    holdings = workspace/'holdings.csv'
+    import pandas as pd
+    rows = pd.read_csv(holdings)
+    rows.loc[rows.bucket_id == 'sleeve', 'within_bucket_target'] = 1 - group.target
+    rows.to_csv(holdings, index=False)
+    app = launch(workspace, tab='Rebalance', subtab='Plan')
+    by_label(app.selectbox, 'Invest in').set_value('sleeve').run()
+    by_label(app.get('button_group'), 'Objective').set_value('Rebalance holdings').run()
+    by_label(app.button, 'Calculate plan').click().run()
+    by_label(app.button, f'Set {direction} priority').click().run()
+    assert by_label(app.selectbox, 'Allocation category').value == 'group'
+    assert by_label(app.button, 'Save priorities')
     assert not app.exception

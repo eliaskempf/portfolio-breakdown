@@ -4,7 +4,7 @@ Unter **Rebalancing → Ziele** sehen Sie, welche Zielgewichtungen für die Plan
 
 ## Einen Beitrag mit Futures planen {#plan-a-contribution-with-futures}
 
-Unter **Ziele → Exposure-Ziele → Portfoliohebel** legen Sie die gewünschte Bandbreite fest. Eine **Feste Obergrenze** schließt höhere Vorschläge aus. Bei gespeicherter **Exposure-Verteilung** ändern Sie den Zielhebel dort. Der Hebel gilt für das Portfolio. Der Optimierer ändert nur freigegebene Futures.
+Unter **Ziele → Portfoliohebel** legen Sie die gewünschte Bandbreite fest. Eine **Feste Obergrenze** schließt höhere Vorschläge aus. Bei gespeicherter **Exposure-Verteilung** ändern Sie den Zielhebel über **Exposure-Verteilung bearbeiten**. Der Hebel gilt für das Portfolio. Der Optimierer ändert nur freigegebene Futures.
 
 Wählen Sie unter **Ziele → Futures-Ziele** die Strategien und die Planungsart. Öffnen Sie eine Kontraktzeile, um die Anzahl mit Vorzeichen, die Initial Margin und die Gebühr festzulegen. Ein leeres Ziel folgt dem Bestand. **Kontrakt speichern** übernimmt die Änderung sofort. Die Strategieauswahl und die Planungsart speichern Sie separat mit **Futures-Ziele speichern**. Stellen Sie unter **Sicherheiten** die datierten Prozentsätze ein. Unter **Ziele → Finanzierung** regeln Sie Priorität, Teilbeträge und Freigaben. Die private Datei `futures-policy.json` enthält die Einstellungen. Das Journal bleibt unverändert.
 

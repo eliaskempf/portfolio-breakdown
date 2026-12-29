@@ -93,7 +93,7 @@ def render_target_dialog(directory, *, manage_capital=None, manage_exposure=None
             if draft.config is None:
                 st.caption(tr('Whole-portfolio position targets'))
             elif draft.switch_to_members:
-                st.caption(tr('Member targets · 100% required'))
+                st.caption(tr('Saving a 100% split replaces buy and sell priorities with member targets.'))
             elif draft.whole_leaf_split:
                 st.caption(tr('Whole-portfolio leaf shares'))
             elif draft.scope != draft.requested_scope:

@@ -2,7 +2,7 @@
 import streamlit as st
 
 from portfolio_app.derivatives.strategy_planning import CollateralShortfall
-from portfolio_app.interface.shared.planning_ui import plan_message, priority_help
+from portfolio_app.interface.shared.planning_ui import plan_message, priority_shortcut
 from portfolio_app.interface.shared.language import format_message, localized_dialog, tr
 from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.shared.money import format_money
@@ -95,15 +95,16 @@ def plan_notices(plan, pools, unit, *, excluded=False, overrides=()):
         elif key in shortfalls or (key in plan.rejected and not excluded):
             _funding_notice(pool, plan.rejected.get(key), shortfalls.get(key), unit, excluded=excluded)
     reasons = plan.issues if excluded else (*plan.issues, *plan.purchases.issues)
-    for reason in dict.fromkeys(reasons):
+    # Identically named categories can need separate actions.
+    notices = {(reason, getattr(reason, 'values', {}).get('scope')): reason for reason in reasons}
+    for reason in notices.values():
         if isinstance(reason, CollateralShortfall):
             continue
         if excluded:
             st.caption(plan_message(reason))
         else:
-            message = plan_message(reason)
-            help_text = priority_help(reason)
-            st.warning(f'{message} {help_text}' if help_text else message)
+            st.warning(plan_message(reason))
+            priority_shortcut(reason, 'planning_futures')
 
 
 def release_summary(column, plan, pools, contribution, unit):

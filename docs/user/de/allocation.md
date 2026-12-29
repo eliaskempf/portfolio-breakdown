@@ -16,6 +16,10 @@ Branchen, Länder und eigene Merkmale können parallel zur Kategoriestruktur ver
 
 Unterkategorien und direkt zugeordnete Positionen können nebeneinander liegen. Mit festen Zielen verteilen Sie den Anteil einer Kategorie auf ihre Mitglieder. Eine flexible Kategorie erhält ein gemeinsames Ziel, während die Verteilung auf einzelne Anlagen anhand der festgelegten Prioritäten erfolgen kann. Beim Verschieben einer Position prüfen Sie, ob ihre bisherigen relativen Ziele in der neuen Kategorie weiter gelten sollen.
 
+Wählen Sie die flexible Kategorie direkt oder öffnen Sie **Kauf- und Verkaufsprioritäten** in der übergeordneten Kategorie oder in der Übersicht. Über **Übergeordnete Aufteilung bearbeiten** ändern Sie den gemeinsamen Zielanteil. Im Plan führt **Kaufpriorität festlegen** oder **Verkaufspriorität festlegen** zur betroffenen Kategorie.
+
+In den **Kategorieeinstellungen** können Sie eine Kategorie ohne Unterkategorien auf flexible Aufteilung umstellen. Um wieder feste Ziele zu verwenden, wählen Sie **Zielanteile der Positionen prüfen**. Speichern Sie die vollständige Aufteilung mit 100 %, um die Prioritäten zu ersetzen. Die Einstellungen für Verkaufsschutz und Anzeige in übergeordneten Grafiken gelten sofort.
+
 Legen Sie Kauf- und Verkaufsprioritäten getrennt fest. Rang 1 für Ihre erste Wahl genügt. Weitere Ränge vergeben Sie fortlaufend ab 2. Alle Anlagen ohne Rang, auch neu hinzugefügte, haben gemeinsam die niedrigste Priorität. Sie kommen zum Zug, wenn bevorzugte Anlagen nicht verfügbar oder begrenzt sind. Bleibt bei mehreren handelbaren Anlagen eine Spalte ganz leer, überspringt die Kategorieplanung diese Käufe oder Verkäufe. Eine einzelne Anlage braucht keinen Rang.
 
 ## Die Übersicht lesen {#overview}

@@ -325,8 +325,7 @@ def test_newly_opened_quarterly_product_is_matched_across_editors(tmp_path, sect
         by_label(app.selectbox, 'Contribution priority').set_value('minimum').run()
         by_label(app.button, 'Save funding settings').click().run()
     else:
-        by_label(app.get('button_group'), 'Targets to edit').set_value('Exposure targets').run()
-        by_label(app.get('button_group'), 'Exposure settings').set_value(section).run()
+        by_label(app.get('button_group'), 'Targets to edit').set_value(section).run()
         by_label(app.number_input, 'Upper leverage').set_value(1.6).run()
         by_label(app.button, 'Save leverage').click().run()
     assert not app.exception

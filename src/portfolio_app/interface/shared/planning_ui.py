@@ -80,13 +80,25 @@ def plan_message(value):
     return tr(str(value))
 
 
-def priority_help(issue):
+def open_category_targets(scope, *, settings=False):
+    st.session_state.update(main_tabs='Rebalance', rebalance_tabs='Targets', exposure_target_mode='Category targets',
+                            targets_allocation_scope=scope, targets_structure_open=False, targets_settings_open=settings)
+
+
+def priority_action(issue):
     from portfolio_app.portfolio.category_rebalancing import MISSING_PRIORITY
     template = getattr(issue, 'template', None)
-    if template in MISSING_PRIORITY.values():
-        priority = tr('Buy priority') if template == MISSING_PRIORITY['buy'] else tr('Sell priority')
-        return format_message('To include these trades, give one investment rank 1 under Targets → Manage categories → Allocation method → {priority}.',
-                              priority=priority)
+    if template == MISSING_PRIORITY['buy']:
+        return tr('Set buy priority')
+    if template == MISSING_PRIORITY['sell']:
+        return tr('Set sell priority')
+
+
+def priority_shortcut(issue, key):
+    if label := priority_action(issue):
+        scope = issue.values['scope']
+        if st.button(label, key=f'targets_priority_link_{key}_{scope}', on_click=open_category_targets, args=(scope,)):
+            st.rerun()
 
 
 def show_plan_error(error, allocation, *, informational=False, budget_key=None):
@@ -97,11 +109,10 @@ def show_plan_error(error, allocation, *, informational=False, budget_key=None):
         message(f'{label} · {plan_message(error)}')
         if budget_key:
             st.button(tr('Allocate a category budget'), on_click=st.session_state.update, kwargs={budget_key: True})
-        st.button(tr('Review targets'), on_click=st.session_state.update, kwargs={
-            'main_tabs': 'Rebalance', 'rebalance_tabs': 'Targets', 'exposure_target_mode': 'Category targets',
-            'targets_allocation_scope': error.scope})
+        st.button(tr('Review targets'), on_click=open_category_targets, args=(error.scope,))
     else:
         message(plan_message(error))
+        priority_shortcut(error, 'planning_error')
 
 
 def plan_preview(key, signature, requested, calculate):

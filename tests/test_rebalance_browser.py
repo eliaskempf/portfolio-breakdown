@@ -234,8 +234,8 @@ def test_target_grid_add_discard_and_keyboard_edit(ux_page):
     page.get_by_role('tab', name='Rebalance', exact=True).click()
     page.get_by_role('tab', name='Targets', exact=True).click()
     playwright.expect(page.get_by_role('combobox', name='Allocation category', exact=True)).to_be_visible()
-    structure = page.get_by_test_id('stExpander').filter(has=page.get_by_text('Manage categories',exact=True))
-    structure.get_by_text('Manage categories',exact=True).click()
+    page.get_by_role('button', name='Manage categories', exact=True).click()
+    structure = page.locator('.st-key-targets_maintenance')
     grids = structure.get_by_test_id('stDataFrame')
     playwright.expect(grids).to_have_count(1)
     settle(page)
@@ -258,7 +258,9 @@ def test_target_grid_add_discard_and_keyboard_edit(ux_page):
         playwright.expect(page.get_by_text('Categories saved.', exact=True)).to_be_visible()
     finally:
         (directory / 'release-category-render').touch()
+    page.streamlit_reruns.click(page, page.get_by_role('button', name='Back to targets'))
     playwright.expect(page.get_by_text('100% assigned · 1 missing',exact=True)).to_be_visible()
+    page.streamlit_reruns.click(page, page.get_by_role('button', name='Manage categories'))
     settle(page)
     assert 'Invented future category' in (directory / 'allocation.yaml').read_text()
     # Edit a real category name using the keyboard and discard that draft.
@@ -274,7 +276,7 @@ def test_target_grid_add_discard_and_keyboard_edit(ux_page):
     page.get_by_role('tab', name='Plan', exact=True).click()
     playwright.expect(page.get_by_role('button', name='Calculate plan', exact=True)).to_be_visible()
     page.get_by_role('tab', name='Targets', exact=True).click()
-    playwright.expect(page.get_by_role('combobox', name='Allocation category', exact=True)).to_be_visible()
+    playwright.expect(page.get_by_role('button', name='Back to targets', exact=True)).to_be_visible()
     playwright.expect(grids).to_be_visible()
     structure.get_by_role('button', name='Discard changes', exact=True).click()
     settle(page)
@@ -536,7 +538,7 @@ def test_long_target_table_scrolls_with_the_page(ux_page):
     path.write_text(yaml.safe_dump(config))
     page.get_by_role('tab', name='Rebalance', exact=True).click()
     page.get_by_role('tab', name='Targets', exact=True).click()
-    table = page.locator('.st-key-tour_position_targets [data-testid="stDataFrame"]')
+    table = page.get_by_role('table', name='Category targets', exact=True)
     table.wait_for()
     settle(page)
     assert table.bounding_box()['height'] >= len(config['buckets']) * 35
