@@ -152,10 +152,10 @@ def _rules(saved, labels, key, unit):
     return tuple(result)
 
 
-def _leverage(targets, policy, key):
+def _leverage(targets, policy, key, *, first_setup):
     preferred = targets.multiple if targets else policy.multiple
     lower, upper = policy.lower, policy.upper
-    if not policy.reserves and targets:
+    if first_setup and targets:
         lower, upper = max(0., preferred-.05), preferred+.05
     st.caption(tr('Equity exposure' if targets and targets.universe == 'equity' else 'Market exposure')
                +' / '+tr('Portfolio net equity'))
@@ -359,7 +359,7 @@ def render_editor(directory, journal, state, allocation, journal_revision, *, se
         # Every editor validates the complete policy, including newly opened products.
         initial = bind_recorded(initial, strategy_members(journal), state)
         if section == 'Portfolio leverage':
-            candidate = _leverage(targets, initial, key)
+            candidate = _leverage(targets, initial, key, first_setup=rev is None)
         else:
             candidate = _editor(directory, journal, journal_revision, state, allocation, initial, rev, key, section)
         if not rev and not candidate.reserves and section == 'Futures targets':

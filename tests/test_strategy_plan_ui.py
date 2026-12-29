@@ -467,3 +467,43 @@ def test_skip_collateral_from_fully_reserved_plan_shows_shortfalls_and_resets(tm
     assert collateral().purchase == 5500
     assert not any(b.label == 'Undo last skip' for b in app.button)
     assert (load_policy(tmp_path), load_journal(tmp_path)[1]) == original
+
+
+def test_leverage_range_survives_without_managed_strategies(tmp_path):
+    from dataclasses import replace
+    from portfolio_app.exposure.exposure_targets import ExposureTargets, save_exposure_targets, load_exposure_targets
+    from portfolio_app.portfolio.allocation import load_allocation
+
+    journal = _contribution_workspace(tmp_path)
+    config = load_allocation(tmp_path/'allocation.yaml')
+    mix = ExposureTargets(1.2, 'composition', {'core': 1.}, version=2, universe='market')
+    save_exposure_targets(tmp_path, mix, config, None)
+
+    def open_range():
+        app = launch_actual(tmp_path)
+        activate(app, 'Rebalance', 'Targets')
+        by_label(app.get('button_group'), 'Targets to edit').set_value('Exposure targets').run()
+        by_label(app.get('button_group'), 'Exposure settings').set_value('Portfolio leverage').run()
+        assert not app.exception
+        return app
+
+    app = open_range()
+    assert by_label(app.number_input, 'Upper leverage').value == 1.25
+    by_label(app.number_input, 'Lower leverage').set_value(1.1).run()
+    by_label(app.number_input, 'Upper leverage').set_value(1.4).run()
+    by_label(app.button, 'Save leverage').click().run()
+    assert by_label(app.number_input, 'Upper leverage').value == 1.4
+    save_exposure_targets(tmp_path, replace(mix, multiple=1.3), config, load_exposure_targets(tmp_path, config)[1])
+    app = open_range()
+    assert by_label(app.number_input, 'Lower leverage').value == 1.1
+    assert by_label(app.number_input, 'Preferred leverage').disabled
+    by_label(app.number_input, 'Hard maximum').set_value(1.5).run()
+    by_label(app.button, 'Save leverage').click().run()
+    policy = load_policy(tmp_path)[0]
+    assert (policy.lower, policy.multiple, policy.upper, policy.maximum) == (1.1, 1.3, 1.4, 1.5)
+    assert not policy.reserves
+    by_label(app.get('button_group'), 'Targets to edit').set_value('Futures targets').run()
+    by_label(app.multiselect, 'Managed strategies').set_value([journal.investments[0].id]).run()
+    by_label(app.button, 'Save futures targets').click().run()
+    saved = load_policy(tmp_path)[0]
+    assert saved.reserves and replace(saved, reserves=()) == policy
