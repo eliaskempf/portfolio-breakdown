@@ -534,38 +534,36 @@ The curated references are:
 | FMWO | MSCI World, directly from MSCI | Net total return; index points, USD index |
 | FMWB | MSCI World, directly from MSCI | Net total return; index points, GBP index |
 
-MSCI World daily index levels come directly from the public chart service behind
+The configured MSCI World source is the website chart service behind
 [MSCI’s index data tools](https://www.msci.com/end-of-day-history), requesting
 index 990100, net total return (`NETR`) and the contract’s EUR/USD/GBP currency.
 The response must confirm all three identifiers. This is the actual index series,
 not an ETF approximation. Other configured index histories use Yahoo Finance.
 
 MSCI **Max** requests daily history from 2000; earlier history is not included.
-The chart shows the first and last returned observation dates. This public chart
-endpoint is not a guaranteed data service. If it fails, verified cached history
-remains visibly stale or the chart reports unavailable; it never silently falls
-back to an ETF. The adapter does not populate settlement or risk data.
+The website endpoint can deny automated requests. Check [MSCI’s terms of use](https://www.msci.com/legal/terms-of-use)
+before using automated access. A refusal (HTTP 403) stops automatic retries for
+that saved series and period. If access is restored, choose **Retry history**.
+The chart uses verified saved levels when available and never substitutes an ETF.
 
 All these index charts retain native index points and display their currency and
 return convention. Changing portfolio reporting currency does not convert their
 levels into cash prices. Ordinary holdings retain their existing portfolio/native
 currency controls and historical FX conversion.
 
-If an index refresh fails, the chart identifies the source and last saved
-date. **Retry history** requests new index levels. Strategy performance
+If an index refresh fails, the chart warns you and identifies the last saved
+date when available. Strategy performance
 uses the recorded contract prices, settlements and funding independently.
 
 Automatic mapping requires a recognized Eurex product, matching currency and
 return convention. A custom or unmatched contract has no inferred reference.
-Under **Chart details**, an explicit **Chart reference** selection provides a
-comparison for the current session. The chart subtitle labels it **Comparison**.
-The expanded details explain that its match to the contract is unverified.
+For these contracts, **Chart reference** lets you choose a comparison for
+the current session. The subtitle labels it **Unverified comparison**.
 This selection does not change the saved contract, look-through proxy, risk inputs
 or account records. Rolls of the same
-product share a reference; investments spanning different markets have a market
-selector in **Chart details** rather than a spliced chart. Source, retrieval time,
-coverage and interpretation notes also live there; stale or unavailable history
-remains visible beside the chart.
+product share a reference. **Contract market** appears above the chart when
+there are multiple markets. Use the help icon beside the index name to see
+the source, retrieval time, available coverage and what the chart measures.
 
 Charts do not represent futures prices, carry, contract quantities, leverage,
 roll costs or personal returns. Unavailable history stays unavailable; stale

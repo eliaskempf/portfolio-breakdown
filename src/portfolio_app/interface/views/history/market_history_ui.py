@@ -11,7 +11,7 @@ from portfolio_app.interface.shared.render_sections import render_sections
 
 from portfolio_app.interface.shared.charts import chart_config, style_figure, PALETTE
 from portfolio_app.interface.shared.currency_display import reporting_currency
-from portfolio_app.market.history import HistoryResult, HistoryService, DemoHistoryProvider, PERIODS
+from portfolio_app.market.history import HistoryResult, HistoryService, DemoHistoryProvider, MSCI_ACCESS_DENIED, PERIODS
 from portfolio_app.market.market_data import BackgroundHistory, history_for
 
 
@@ -69,6 +69,8 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
         if is_active is not None and not is_active():
             return
         ready, publication = publication, None
+        if render_details:
+            heading = st.container()
         with st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='bottom'):
             period = st.segmented_control(tr('Period'), list(PERIODS), default='1Y', required=True,
                                           key=key+'period', label_visibility='collapsed') or '1Y'
@@ -82,6 +84,9 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
                     help=tr('Chart currency. Conversion uses historical exchange rates.'))
         reading = ready if ready is not None and ready.units == units else read(source, period, units)
         result = reading.display
+        if render_details:
+            with heading:
+                render_details(result)
         sections = render_sections(key, 'market_plot', 'market_description', 'market_status')
         if result.prices:
             with sections['market_plot']:
@@ -105,12 +110,15 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
                 from portfolio_app.interface.shared.language import display_date
                 last = display_date(date.fromisoformat(result.dates[-1][:10]))
                 label = format_message('Saved {source} index through {date}', source=reference_source, date=last)
-                if not reading.pending:
-                    label += ' · ' + (tr('Request denied (HTTP 403)') if result.note == 'MSCI index request denied (HTTP 403).'
-                                       else tr('Refresh failed'))
-                details['market_note'].caption(label, help=tr('Only the reference chart uses these prices. Strategy returns use recorded contract prices and settlements.'))
+                if reading.pending:
+                    details['market_note'].caption(label)
+                else:
+                    reason = (tr('Request denied (HTTP 403)') if result.note == MSCI_ACCESS_DENIED
+                              else tr('Refresh failed'))
+                    details['market_note'].warning(reason + ' · ' + label)
             elif result.note and (not compact or result.status not in {'fresh', 'cached'}):
-                message = details['market_note'].warning if result.status == 'stale' else details['market_note'].info
+                failed = result.status == 'stale' or (reference_source and result.status == 'unavailable' and not reading.pending)
+                message = details['market_note'].warning if failed else details['market_note'].info
                 message(tr(result.note) if reference_source else result.note)
             with details['market_refresh']:
                 if reading.pending:
@@ -122,8 +130,6 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
                                 service.get(symbol, period, refresh=True)
                         reading.pending = True
                         st.rerun(scope='fragment')
-            if render_details is not None:
-                render_details(result)
 
             redraw_status = owner_refresh_after_poll()
 
@@ -150,7 +156,8 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
                     return
                 previous, reading = reading.display, updated
                 current = updated.display
-                if options_changed or (current.dates, current.prices, current.currency) != (previous.dates, previous.prices, previous.currency):
+                details_changed = render_details and (current.fetched_at, current.note) != (previous.fetched_at, previous.note)
+                if options_changed or details_changed or (current.dates, current.prices, current.currency) != (previous.dates, previous.prices, previous.currency):
                     publication = updated
                     redraw_chart()
                 else:

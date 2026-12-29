@@ -126,7 +126,7 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
             return
         from portfolio_app.interface.views.history.history_ui import render_history_results, _key
         from portfolio_app.performance.history_observations import HistoryScope
-        render_history_results(data_dir,journal,HistoryScope((row.position_id,)),key=_key(data_dir,row.position_id)+'result_',label='Position value',automatic=not demo,show_summary=False,
+        render_history_results(data_dir,journal,HistoryScope((row.position_id,)),key=_key(data_dir,row.position_id)+'result_',label='Position value',automatic=not demo,show_summary=False,include_inputs=False,
                                is_active=view_guard(), input_revisions=input_revisions, headline_repairs=headline_repairs)
         return
     if view == 'Transactions':
@@ -200,6 +200,11 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
         st.dataframe(pd.DataFrame(details.items(), columns=['Position', 'Details']), column_config=column_labels('Position', 'Details'), hide_index=True, width='stretch')
         if has_history and components.reasons:
             st.caption(tr('Some gain components need evidence'), help=' '.join(components.reasons))
+    if has_history:
+        from portfolio_app.interface.views.history.history_data_ui import render_history_data
+        from portfolio_app.performance.history_observations import HistoryScope
+        render_history_data(data_dir, journal, HistoryScope((row.position_id,)), observations, revision,
+                            None, target, key=f'position_detail_{row.position_id}_')
     from portfolio_app.funds.etf import matching_fund
     if fund := matching_fund(row, funds):
         from portfolio_app.interface.views.funds.etf_ui import render_fund_details

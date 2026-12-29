@@ -98,8 +98,10 @@ def test_network_denial_identifies_reference_chart_and_preserves_cache(tmp_path)
     import requests
 
     now = [datetime(2026, 1, 31, tzinfo=timezone.utc)]
+    calls = []
     def fetch(params):
-        if now[0].hour:
+        calls.append(params)
+        if len(calls) == 2:
             response = requests.Response()
             response.status_code = 403
             raise requests.HTTPError('private request details', response=response)
@@ -114,3 +116,11 @@ def test_network_denial_identifies_reference_chart_and_preserves_cache(tmp_path)
     assert result.status == 'stale' and result.prices == original.prices
     assert result.note == 'MSCI index request denied (HTTP 403).'
     assert service.cached(symbol)[0] == result
+    now[0] += timedelta(days=1)
+    reopened = HistoryService(provider, tmp_path, now=lambda: now[0])
+    assert reopened.cached(symbol) == (result, False)
+    assert reopened.get(symbol) == result
+    assert len(calls) == 2
+    recovered = reopened.get(symbol, refresh=True)
+    assert recovered.status == 'fresh'
+    assert len(calls) == 3

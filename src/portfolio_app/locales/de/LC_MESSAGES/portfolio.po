@@ -15069,3 +15069,9 @@ msgstr "Diese Kurse gelten nur für das Vergleichsdiagramm. Für die Strategiere
 
 msgid "MSCI index request denied (HTTP 403)."
 msgstr "Abfrage des MSCI-Index abgelehnt (HTTP 403)."
+
+msgid "Choose a reference"
+msgstr "Referenz auswählen"
+
+msgid "Unverified comparison"
+msgstr "Ungeprüfter Vergleich"
