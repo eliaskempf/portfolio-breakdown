@@ -127,11 +127,17 @@ def _create_investment(directory, journal, revision, key):
     contract = contracts[position.contract_id]
     name = st.text_input(tr('Investment name'), value=contract_product_label(contract), key=create_key+'name')
     from datetime import date
-    allocation_date = st.date_input(tr('Initial allocation date'), max_value=date.today(), key=create_key+'allocation_date')
+    from portfolio_app.ledger.futures_strategy import first_trade_date
+    identifiers = roll_position_ids(journal, identity)
+    first = first_trade_date(journal, set(identifiers))
+    allocation_date = st.date_input(tr('Initial allocation date'), value=date.fromisoformat(first) if first else None,
+                                    max_value=date.today(), key=create_key+'allocation_date_'+identity)
     capital = _money_input(f'Initial allocated capital at recorded start ({contract.currency})', create_key+'capital')
     st.caption(tr('Use the capital allocated at the start of the recorded contract history, before its recorded profits, losses and fees. Linked rolls are included automatically. For a snapshot, earlier performance remains unknown.'))
     try:
-        identifiers = roll_position_ids(journal, identity)
+        if not allocation_date:
+            st.info(tr('Select the first confirmed closing balance for this strategy.'))
+            return
         investment_id = st.session_state.setdefault(create_key+'id_' + identity, 'investment:' + uuid4().hex)
         investment = InvestmentSpec(investment_id, name.strip(), position.account_id, contract.currency, capital, capital)
         candidate = assign_investment(journal, investment, identifiers)
@@ -198,7 +204,8 @@ def render_investments(directory, journal, revision, valued, *, key, allocation=
         view = st.segmented_control(tr('Strategy view'), ['Key metrics', 'Performance', 'Transactions'],
                                     default='Key metrics', format_func=tr, required=True, key=pool_key+'view')
         if view == 'Performance':
-            compare_products(directory, journal, revision, pool, pool_key, product_key=key+'investment')
+            compare_products(directory, journal, revision, pool, pool_key, product_key=key+'investment',
+                             state=state, edit_request=None if editing else (pool_key+'edit', True))
         elif view == 'Transactions':
             _transactions(journal, pool, {i: names[i] for i in pool.members}, pool_key)
         elif valued is not None:

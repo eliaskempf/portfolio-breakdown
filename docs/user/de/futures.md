@@ -30,8 +30,17 @@ Das anfangs zugewiesene Kapital ordnet bereits vorhandenes Kontoguthaben der Fut
 
 Unter **Futures** können Sie bereits für eine einzelne Anlage **Strategie bearbeiten**
 wählen. Der Strategiename ist unabhängig von der Produktbezeichnung. Prüfen
-und speichern Sie die Änderungen. Fehlt bei älteren Anlagen die erste datierte
-Zuteilung, bestätigen Sie den Beginn der Strategie.
+und speichern Sie die Änderungen. Bei vollständiger Handelshistorie ermittelt
+die App den Beginn aus dem ersten Handel und dem Anfangskapital. Das gilt auch
+für ältere Anlagen, wenn Anfangskapital und datierte Änderungen zum heutigen
+Kapital passen. Bei unvollständiger Historie bestätigen Sie mit
+**Strategiebeginn festlegen** den ersten verlässlichen Schlusswert.
+
+**Seit dem ersten Handel** schließt Gewinne, Verluste und Gebühren des ersten
+Tages ein. Deaktivieren Sie die Option, um zwei Schlusswerte zu vergleichen.
+Fehlt der heutige Schlusskurs, schlägt die App den letzten verfügbaren
+Schlusswert für den aktuellen Bestand und die Kapitalzuteilung vor.
+Die annualisierte XIRR benötigt zwei unterschiedliche Kalendertage.
 
 Mit **Produkt hinzufügen** erfassen Sie eine weitere Anlage für dieselbe
 Strategie, dasselbe Konto und dieselbe Abrechnungswährung. Das neue Produkt

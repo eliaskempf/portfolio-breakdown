@@ -240,8 +240,11 @@ def strategy_detail(directory, journal, revision, valued, pool, allocation, edit
     views = ['History', 'Key metrics', 'Performance', 'Transactions', 'Details']
     view = st.segmented_control(tr('Position detail view'), views, format_func=option_labels(),
                                 default='Key metrics', required=True, key=key+'view', label_visibility='collapsed')
+    from portfolio_app.ledger.account_journal import replay
+    state = replay(journal)
     if valued is not None:
-        strategy_summary(investment_positions(valued, journal), pool, key, products_visible=view == 'Key metrics')
+        strategy_summary(investment_positions(valued, journal, state=state), pool, key,
+                         products_visible=view == 'Key metrics')
     if view == 'Transactions':
         _transactions(journal, pool, names, key)
     elif view == 'Details':
@@ -261,21 +264,27 @@ def strategy_detail(directory, journal, revision, valued, pool, allocation, edit
     elif view == 'History':
         _history(directory, journal, revision, pool, key)
     elif view == 'Performance':
-        compare_products(directory, journal, revision, pool, key, product_key=key+'product')
+        compare_products(directory, journal, revision, pool, key, product_key=key+'product', state=state)
 
 
-def compare_products(directory, journal, revision, pool, key, *, product_key=None):
+def compare_products(directory, journal, revision, pool, key, *, product_key=None, state=None, edit_request=None):
     from datetime import timedelta
     from portfolio_app.interface.shared.number_format import return_percent
     from portfolio_app.interface.shared.planning_ui import plan_preview
     from portfolio_app.performance.history_observations import load_observations
-    from portfolio_app.performance.strategy_performance import strategy_performance
+    from portfolio_app.performance.strategy_performance import latest_strategy_close, strategy_performance
+    from portfolio_app.ledger.futures_strategy import starts_before_trading
+    from portfolio_app.interface.shared.language import display_date
     if not pool.start:
-        st.info(tr('Set a dated opening allocation to calculate returns.'))
+        st.info(tr('Confirm the strategy start in Edit strategy to calculate returns.'))
+        if edit_request:
+            st.button(tr('Set strategy start'), key=key+'confirm_start',
+                      on_click=st.session_state.__setitem__, args=edit_request)
         return
     opening = date.fromisoformat(pool.start)
     latest = date.fromisoformat(pool.end) if pool.end else date.today()
-    if opening >= latest:
+    from_trade = starts_before_trading(journal, pool)
+    if opening > latest or opening == latest and not from_trade:
         st.caption(tr('Performance needs a closing date after the strategy start.'))
         return
     from portfolio_app.derivatives.strategy_policy import load_policy
@@ -284,22 +293,35 @@ def compare_products(directory, journal, revision, pool, key, *, product_key=Non
     if unit != native and st.toggle(tr('Show settlement currency'), key=key+'native'):
         unit = native
     left, right = st.columns(2)
-    start = left.date_input(tr('Opening close'), value=opening, min_value=opening,
-                            max_value=latest-timedelta(days=1), key=key+'start_close')
-    end = right.date_input(tr('Closing date'), value=latest, min_value=opening+timedelta(days=1),
-                           max_value=latest, key=key+'end')
+    inception = from_trade and left.toggle(tr('Since first trade'), value=True, key=key+'inception',
+        disabled=opening == latest, help=tr('Start with principal before the first trade, including opening-day profit, loss and fees.'))
+    if inception:
+        start = None
+        left.caption(display_date(opening))
+    else:
+        start = left.date_input(tr('Opening close'), value=opening, min_value=opening,
+                                max_value=latest-timedelta(days=1), key=key+'start_close')
     try:
+        observations, prices = load_observations(directory)
+        earliest = opening if inception else start + timedelta(days=1)
+        suggested = latest
+        if state is not None and not pool.end:
+            suggested = latest_strategy_close(journal, pool, state, observations, unit, latest) or latest
+        end = right.date_input(tr('Closing date'), value=max(earliest, suggested), min_value=earliest,
+                               max_value=latest, key=key+'end')
+        if end == suggested and suggested < latest:
+            right.caption(tr('Latest available close'))
         policy, version = load_policy(directory)
         reserve = policy.history(pool.planning_key)
         recorded = reserve and st.radio(tr('Collateral basis'), ['Dated targets', 'Fixed rate'],
                                         format_func=tr, horizontal=True, key=key+'recorded') == 'Dated targets'
         rate = None if recorded else st.number_input(tr('Compare at (% of notional)'), value=25., min_value=.01, key=key+'rate',
                                       help=tr('A constant comparison rate for this period. It does not change funding.')) / 100
-        observations, prices = load_observations(directory)
         result = plan_preview(key+'result', (revision, prices, start, end, rate, pool, version, unit),
                               st.button(tr('Calculate performance'), key=key+'calculate'),
                               lambda: strategy_performance(journal, pool, observations, end.isoformat(), rate,
-                                                           opening_date=start.isoformat(), reserve=reserve, reporting=unit))
+                                                           opening_date=start.isoformat() if start else None,
+                                                           reserve=reserve, reporting=unit))
     except DataError as exc:
         st.info(tr(str(exc)))
         return

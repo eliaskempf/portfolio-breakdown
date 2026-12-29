@@ -566,9 +566,14 @@ def test_single_strategy_edit_performance_and_policy(futures_page, language, wid
     page, root, journal, _ = futures_page
     tr = catalog(language).gettext
     save_choice('language', language)
+    from portfolio_app.ledger.account_journal import Event, append_events
     item = journal.investments[0]
-    journal = replace(journal, version=2, capital_history=(
-        CapitalAllocation('start', item.id, '2026-01-02', item.allocated_capital),))
+    if language == 'de':
+        journal = replace(journal, version=2, capital_history=(
+            CapitalAllocation('start', item.id, '2026-01-02', item.allocated_capital),))
+    journal = append_events(journal, (
+        Event('first', '2026-01-02', 'settlement', position_id='p', price=1002),
+        Event('latest', '2026-01-05', 'settlement', position_id='p', price=1003)))
     save_journal(root, journal, load_journal(root)[1])
     reserve = Reserve(item.id, (Band('2026-01-03', .2, .25, .3),), (Product(item.id, margin=500),))
     save_policy(root, Policy((reserve,), priority='target'), None)
@@ -582,6 +587,13 @@ def test_single_strategy_edit_performance_and_policy(futures_page, language, wid
         page.get_by_text(tr(text), exact=True).filter(visible=True).first.click()
         settle(page)
 
+    click('Performance')
+    playwright.expect(page.get_by_text(tr('Since first trade'), exact=True)).to_be_visible()
+    playwright.expect(page.get_by_text(tr('Latest available close'), exact=True)).to_be_visible()
+    click('Calculate performance')
+    twr = page.get_by_test_id('stMetric').filter(has_text=tr('Cumulative TWR'))
+    playwright.expect(twr).to_contain_text('%')
+    assert load_journal(root)[0] == journal
     click('Edit strategy')
     name = page.get_by_role('textbox', name=tr('Strategy name'), exact=True)
     name.fill('Invented overlay')
@@ -594,9 +606,8 @@ def test_single_strategy_edit_performance_and_policy(futures_page, language, wid
     saved = load_journal(root)[0]
     assert saved.active_strategies[0].name == 'Invented overlay'
     assert saved.investments == journal.investments and saved.events == journal.events
-    click('Performance')
     click('Calculate performance')
-    page.get_by_text(tr('Cumulative TWR'),exact=True).first.wait_for()
+    playwright.expect(twr).to_contain_text('%')
     page.reload()
     row = page.locator(f'tr[data-position-id="{saved.active_strategies[0].id}"]').first
     playwright.expect(row).to_contain_text('Invented overlay')

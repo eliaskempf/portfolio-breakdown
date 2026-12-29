@@ -236,6 +236,31 @@ def _allocations(journal, member):
                    and a.id not in replaced), key=lambda a: a.date)
 
 
+def first_trade_date(journal, positions):
+    """Only an effective opening trade establishes a pre-trade starting point."""
+    from portfolio_app.ledger.account_journal import effective_events
+    opening = ''
+    for event in effective_events(journal):
+        if opening and event.date > opening:
+            break
+        if event.position_id in positions:
+            if event.kind == 'snapshot':
+                return ''
+            if event.kind == 'trade':
+                opening = event.date
+    return opening
+
+
+def starts_before_trading(journal, pool):
+    """An investment can start before its first fill. Grouping and splits use closing balances."""
+    if not pool.plan_id or not pool.start:
+        return False
+    if any(s.end and s.end <= pool.start and pool.plan_id in s.members for s in journal.strategies):
+        return False
+    positions = {p.id for p in journal.positions if p.investment_id in pool.members}
+    return first_trade_date(journal, positions) == pool.start
+
+
 def investment_strategy(journal, member):
     """Resolve an owner without migrating the journal or inventing an inception."""
     for pool in journal.active_strategies:
@@ -245,6 +270,14 @@ def investment_strategy(journal, member):
     previous = next((s for s in reversed(journal.strategies) if member in s.members), None)
     history = _allocations(journal, member)
     start = previous.end if previous else (history[0].date if history else '')
+    # Legacy records can have signed changes recorded as new totals without
+    # a dated opening. Never substitute today's principal for original capital.
+    reference = item.reference_capital
+    reconciled = item.allocated_capital == (history[-1].amount if history else reference)
+    if not previous and reference > 0 and reconciled and (not history or history[0].amount != reference):
+        trade = first_trade_date(journal, {p.id for p in journal.positions if p.investment_id == member})
+        if trade and (not start or trade < start):
+            start = trade
     # The journal enforces one category across an investment's expiries.
     category = next((p.bucket_id for p in journal.positions if p.investment_id == member), '')
     return FuturesStrategy(item.id, item.name, (item.id,), start, category, plan_id=item.id)
@@ -282,13 +315,18 @@ def funding_history(journal, pool):
         history = [a for a in history[:boundary] if a.date <= pool.end]
     if not history:
         return principal, changes
-    if history[0].date > pool.start:
-        raise DataError('Set a dated opening allocation to calculate returns.')
     if history[-1].amount != principal:
         raise DataError('Reconcile dated allocations with the recorded principal.')
     prior = []
+    if history[0].date > pool.start:
+        reference = items[pool.plan_id].reference_capital
+        if not reference or not starts_before_trading(journal, pool):
+            raise DataError('Set a dated opening allocation to calculate returns.')
+        if history[0].amount != reference:
+            prior.append(FundingChange(history[0].date, history[0].amount - reference))
+    same_day = len(history) > 1 and history[1].date == pool.start and starts_before_trading(journal, pool)
     for before, after in zip(history, history[1:]):
-        if after.date > pool.start and before.amount != after.amount:
+        if (after.date > pool.start or same_day and after.date == pool.start) and before.amount != after.amount:
             prior.append(FundingChange(after.date, after.amount - before.amount))
     return (principal - sum((c.amount for c in prior), ZERO),
             tuple(sorted((*prior, *changes), key=lambda c: c.date)))

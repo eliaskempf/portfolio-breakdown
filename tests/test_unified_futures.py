@@ -412,7 +412,7 @@ def test_transfer_and_recombine_preserve_closed_strategy_basis(tmp_path):
     assert funding_history(combined, combined.active_strategies[0]) == (15000, ())
 
 
-def test_undated_allocation_needs_a_confirmed_opening(tmp_path):
+def test_undated_snapshot_needs_a_confirmed_opening(tmp_path):
     from portfolio_app.ledger.futures_strategy import (
         investment_strategy,
         record_strategy,
@@ -420,6 +420,8 @@ def test_undated_allocation_needs_a_confirmed_opening(tmp_path):
     from portfolio_app.performance.strategy_performance import strategy_performance
 
     _, journal = pair(tmp_path)
+    journal = replace(journal, events=tuple(
+        replace(e,kind="snapshot") if e.position_id=="p" and e.kind=="trade" else e for e in journal.events))
     pool = investment_strategy(journal, FIRST)
     assert not pool.start
     with pytest.raises(DataError, match="dated opening"):

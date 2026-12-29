@@ -58,6 +58,7 @@ def test_existing_contract_adoption_and_funding_edit_keep_cash_and_gain(tmp_path
     grouped, _ = load_journal(tmp_path)
     investment = grouped.investments[0]
     assert grouped.positions[0].investment_id == investment.id
+    assert grouped.capital_history[0].date == '2026-01-02'
     assert grouped.events == journal.events
     assert by_label(app.metric, 'Strategy value').value == '€14,992.00'
     assert by_label(app.metric, 'Recorded product P&L').value == '-€8.00'

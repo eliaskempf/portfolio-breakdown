@@ -232,7 +232,8 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
         from portfolio_app.interface.views.derivatives.futures_chart_ui import render_futures_chart
         render_futures_chart(directory, [balance.contract for balance in balances], key=key+'chart_')
     elif view == 'Performance':
-        compare_products(directory, journal, revision, single, key+'performance_')
+        compare_products(directory, journal, revision, single, key+'performance_',
+                         state=state, edit_request=(key+'action', 'Edit strategy'))
     elif view == 'Settlements':
         from portfolio_app.interface.views.derivatives.settlement_archive_ui import render_history_checks
         render_history_checks(directory,journal,members,key=key+'archive_')

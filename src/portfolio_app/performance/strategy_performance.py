@@ -121,6 +121,50 @@ def _closing_mark(observations, contract, position, stamp, settlement):
     return None
 
 
+def latest_strategy_close(journal, pool, state, observations, reporting, today):
+    """Suggest a priced close for the current holdings, never before a change.
+
+    A suggested date must cover the latest trade and funding. Historical periods
+    selected by the user always go directly to strategy_performance.
+    """
+    from portfolio_app.performance.history_observations import index_observations
+
+    observations = index_observations(observations)
+    currency = next(i.currency for i in journal.investments if i.id == pool.members[0])
+    positions = {p.id for p in journal.positions if p.investment_id in pool.members}
+    held = {p: state.positions[p].contract for p in positions if state.positions[p].quantity}
+    replaced = {a.replaces for a in journal.capital_history if a.replaces}
+    floor = max([pool.start, *(c.date for c in pool.effective_funding),
+                 *(a.date for a in journal.capital_history if a.investment_id in pool.members and a.id not in replaced)])
+    settlements = {}
+    for event in effective_events(journal):
+        if event.position_id not in positions:
+            continue
+        if event.kind == 'settlement':
+            settlements[event.position_id, event.date] = event.price
+        elif event.kind in ('trade', 'snapshot', 'final_settlement', 'fee', 'tax', 'interest'):
+            floor = max(floor, event.date)
+
+    def priced(stamp):
+        return all(_closing_mark(observations, contract, p, stamp, settlements.get((p, stamp))) is not None
+                   for p, contract in held.items()) and (
+            currency == reporting or valuation_fx_quotes(observations, currency, reporting, stamp)[0] is not None)
+
+    # Check today's ordinary valuation first. Across gaps, consider only
+    # dates with relevant evidence instead of scanning years of calendar days.
+    latest = today.isoformat()
+    if latest >= floor and priced(latest):
+        return today
+    candidates = {stamp for _, stamp in settlements}
+    for p, contract in held.items():
+        for key in (p, contract.id):
+            candidates.update(observations.price_dates.get(key, ()))
+    if currency != reporting:
+        candidates.update(observations.fx)
+    return next((date.fromisoformat(d) for d in sorted(candidates, reverse=True)
+                 if floor <= d < latest and priced(d)), None)
+
+
 def strategy_performance(journal, pool, observations, end, rate=None, *, opening_date=None, reserve=None, reporting=None):
     """Reuse one chronological account timeline for the period and lifetime XIRR.
 
@@ -128,10 +172,12 @@ def strategy_performance(journal, pool, observations, end, rate=None, *, opening
     principal and subsequent funding belongs to the pool. Flows use dated
     closing FX. Cash inflows enter the daily base and withdrawals leave at close.
     """
-    from portfolio_app.ledger.futures_strategy import funding_history, investment_strategy
+    from portfolio_app.ledger.futures_strategy import funding_history, investment_strategy, starts_before_trading
 
     if not pool.start:
         raise DataError('Set a dated opening allocation to calculate returns.')
+    from_trade = starts_before_trading(journal, pool)
+    inception = from_trade and opening_date is None
     opening_date = opening_date or pool.start
     start = date.fromisoformat(opening_date)
     finish = date.fromisoformat(end)
@@ -139,7 +185,8 @@ def strategy_performance(journal, pool, observations, end, rate=None, *, opening
     projected = (pool.plan_id and pool.id == pool.plan_id
                  and any(i.id == pool.id for i in journal.investments)
                  and pool == investment_strategy(journal, pool.id))
-    if (not projected and pool not in journal.strategies or finish > date.today() or finish <= start or opening_date < pool.start
+    if (not projected and pool not in journal.strategies or finish > date.today() or finish < start
+            or finish == start and not inception or opening_date < pool.start
             or rate is not None and rate <= 0 or pool.end and end > pool.end):
         raise DataError('Choose a closing date within the strategy history and a positive comparison rate.')
     items = {i.id: i for i in journal.investments}
@@ -157,7 +204,7 @@ def strategy_performance(journal, pool, observations, end, rate=None, *, opening
     flows = []
     incoming, outgoing = defaultdict(lambda: ZERO), defaultdict(lambda: ZERO)
     for index, change in enumerate(funding):
-        if change.date == pool.start:
+        if change.date == pool.start and (not from_trade or change.amount > 0):
             principal += change.amount
         elif change.date <= end:
             conversion = fx(change.date)
@@ -176,7 +223,9 @@ def strategy_performance(journal, pool, observations, end, rate=None, *, opening
     issue = issue_date = ''
     negative = False
     history = []
-    previous = None
+    # The day before the first fill supplies only the flat quantities for
+    # peak exposure. No price, capital, or FX is taken from that day.
+    previous = calculation.accounts((start - timedelta(days=1)).isoformat()) if inception else None
     previous_marks = {}
     day = start
     lifetime = None
@@ -230,7 +279,13 @@ def strategy_performance(journal, pool, observations, end, rate=None, *, opening
             principal * multiplier + sum(gains[k] for k in pool.members))
         negative |= equity is not None and equity < 0
         if stamp == pool.start:
-            lifetime = equity
+            # Opening deposits are already in principal. Same-day withdrawals
+            # leave at the close and must stay in the day's return base.
+            lifetime = (principal + withdrawal) * multiplier if from_trade and multiplier is not None else equity
+            if inception:
+                opening = lifetime
+                initial = dict.fromkeys(gains, ZERO)
+                boundary, base = initial, opening
         if stamp < opening_date:
             continue
         history.append((stamp, equity, principal * multiplier if multiplier else None))
@@ -243,7 +298,7 @@ def strategy_performance(journal, pool, observations, end, rate=None, *, opening
                 issue = 'Negative strategy equity'
             elif unsupported:
                 issue = 'Cross-currency costs or an incomplete opening snapshot'
-            elif previous is None and opening is None:
+            elif opening is None:
                 issue = 'Missing opening prices or FX'
             elif previous is not None:
                 next_day = (day + timedelta(days=1)).isoformat()
@@ -275,7 +330,7 @@ def strategy_performance(journal, pool, observations, end, rate=None, *, opening
             None if issue else 100 * contribution[key])
     products = tuple(record(member) for member in pool.members)
     contracts = tuple(record(p) for ids in members.values() for p in ids if days[p] or initial[p] != gains[p])
-    selected = [flow.amount for flow in flows if flow.date > opening_date]
+    selected = [flow.amount for flow in flows if inception or flow.date > opening_date]
     total = equity - opening - sum(selected, ZERO) if None not in (equity, opening, *selected) else None
     if total is not None:
         fx_component = total - sum(p.gain for p in products)

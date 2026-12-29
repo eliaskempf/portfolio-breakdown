@@ -104,8 +104,14 @@ Open **Futures → Positions & transactions** and choose a **Futures strategy**.
 A single investment already has a strategy. **Edit strategy** lets you change
 the strategy name, capital category or funding. Review the change and choose
 **Save strategy**. The product label, expiry, clearing basis and contract rules
-stay attached to the investment. If an older record has no dated allocation,
-confirm a strategy start before calculating performance.
+stay attached to the investment. With a complete trade history, the original
+capital and first recorded trade establish the start automatically. This also
+works for older investments if the original capital and dated changes reconcile
+to the current principal. No additional deposit or journal edit is needed.
+
+When grouping an existing trade history, check the suggested first trade date.
+For a snapshot or an uncertain opening, use **Set strategy start** to confirm
+the first reliable closing balance. Returns before that close stay unknown.
 
 Use **Add product** for a new trade or position snapshot backed by the same
 account and settlement currency. The new investment uses the existing pool
@@ -155,13 +161,23 @@ before separating. Find earlier comparisons under **Previous strategies**.
 
 The strategy's headline gain combines the recorded product histories, including
 earlier trading before grouping. Open a product row to inspect its investment and use the back button to return.
-For returns since strategy inception, choose **Performance**, an opening close, a closing date and **Calculate performance**.
+Under **Performance**, **Since first trade** starts with capital immediately
+before the opening trade. This includes the first day's gains, losses and fees.
+A settlement transfers an existing result to cash and counts once. Turn this
+option off to compare two closing balances. Strategies formed by combining
+existing investments start at the agreed closing balance.
+
+Check **Closing date** and choose **Calculate performance**. If today's close
+is unavailable, the app suggests the latest supported close covering the
+current holdings and funding. Selecting a date with missing evidence leaves
+the affected returns unavailable. A single trading day supports gain and TWR.
+XIRR requires at least two distinct dates.
 The comparison uses dated closing FX in the reporting currency. Switch to
 settlement currency to see native figures. FX on shared principal is separate.
-**Compare by → Expiry** includes closed contracts active in the period. Funding on the start date is included in opening capital.
-Later inflows enter at the start of the day and withdrawals leave at the end.
+**Compare by → Expiry** includes closed contracts active in the period.
+Inflows enter at the start of the day and withdrawals leave at the end.
 Cumulative TWR links periods between funding changes. Annualized XIRR reflects
-the timing of all amounts invested since grouping through the selected close. Each product's contribution in percentage
+the timing of all amounts invested since inception through the selected close. Each product's contribution in percentage
 points includes the growth accumulated before each period.
 
 **P&L / target** divides each product's period gain by its average hypothetical

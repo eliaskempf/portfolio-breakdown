@@ -15033,3 +15033,18 @@ msgstr "Bisheriger Name"
 
 msgid "A new date changes the policy from that day onward. Saving the same date replaces that version. P&L / target uses the target in effect each day. See Strategy coverage for available cash, Cash & financing for cash movements and Settlement history for settlements."
 msgstr "Ab einem neuen Datum gelten die neuen Sätze. Speichern mit demselben Datum ersetzt diese Version. Für Gewinn/Verlust im Verhältnis zum Ziel gilt der jeweilige Tagessatz. Die Strategieabdeckung zeigt das verfügbare Guthaben. Geldbewegungen finden Sie unter Guthaben und Finanzierung, Abrechnungen im Abrechnungsverlauf."
+
+msgid "Confirm the strategy start in Edit strategy to calculate returns."
+msgstr "Bestätigen Sie den Strategiebeginn unter „Strategie bearbeiten“, um Renditen zu berechnen."
+
+msgid "Set strategy start"
+msgstr "Strategiebeginn festlegen"
+
+msgid "Since first trade"
+msgstr "Seit dem ersten Handel"
+
+msgid "Start with principal before the first trade, including opening-day profit, loss and fees."
+msgstr "Die Berechnung beginnt mit dem Kapital vor dem ersten Handel und berücksichtigt Gewinne, Verluste und Gebühren des ersten Tages."
+
+msgid "Latest available close"
+msgstr "Letzter verfügbarer Schlusskurs"
