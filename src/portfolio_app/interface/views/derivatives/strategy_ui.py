@@ -233,8 +233,10 @@ def strategy_detail(directory, journal, revision, valued, pool, allocation, edit
                   on_click=st.session_state.__setitem__, args=(key+'product', None))
         render_investment_detail(directory, journal, revision, valued, selected, allocation=allocation)
         return
-    st.subheader(pool.name)
-    if action_panel('Edit strategy', key+'edit'):
+    from portfolio_app.interface.views.positions.position_detail import position_header
+    with position_header(pool.name):
+        editing_strategy = action_panel('Edit strategy', key+'edit')
+    if editing_strategy:
         edit_strategy(directory, journal, revision, pool, allocation, key+str(revision))
         return
     views = ['History', 'Key metrics', 'Performance', 'Transactions', 'Details']
@@ -262,7 +264,7 @@ def strategy_detail(directory, journal, revision, valued, pool, allocation, edit
         except DataError as error:
             st.caption(str(error))
     elif view == 'History':
-        _history(directory, journal, revision, pool, key)
+        _history(directory, journal, revision, pool, key, state)
     elif view == 'Performance':
         compare_products(directory, journal, revision, pool, key, product_key=key+'product', state=state)
 
@@ -292,51 +294,66 @@ def compare_products(directory, journal, revision, pool, key, *, product_key=Non
     unit = reporting_currency()
     if unit != native and st.toggle(tr('Show settlement currency'), key=key+'native'):
         unit = native
-    left, right = st.columns(2)
-    inception = from_trade and left.toggle(tr('Since first trade'), value=True, key=key+'inception',
-        disabled=opening == latest, help=tr('Start with principal before the first trade, including opening-day profit, loss and fees.'))
-    if inception:
-        start = None
-        left.caption(display_date(opening))
-    else:
-        start = left.date_input(tr('Opening close'), value=opening, min_value=opening,
-                                max_value=latest-timedelta(days=1), key=key+'start_close')
+    from portfolio_app.performance.history_view import PERIODS, period_start
+    period = st.segmented_control(tr('Period'), [*PERIODS, 'Custom'], required=True, default='All',
+                                  format_func=tr, key=key+'period', label_visibility='collapsed')
+    custom = period == 'Custom'
     try:
         observations, prices = load_observations(directory)
-        earliest = opening if inception else start + timedelta(days=1)
         suggested = latest
         if state is not None and not pool.end:
             suggested = latest_strategy_close(journal, pool, state, observations, unit, latest) or latest
-        end = right.date_input(tr('Closing date'), value=max(earliest, suggested), min_value=earliest,
-                               max_value=latest, key=key+'end')
-        if end == suggested and suggested < latest:
-            right.caption(tr('Latest available close'))
+        if suggested == opening and not from_trade:
+            suggested = latest
+        if custom:
+            left, right = st.columns(2)
+            inception = from_trade and left.toggle(tr('Since first trade'), value=True, key=key+'inception',
+                disabled=opening == latest, help=tr('Start with principal before the first trade, including opening-day profit, loss and fees.'))
+            start = None if inception else left.date_input(tr('Opening close'), value=opening, min_value=opening,
+                                max_value=latest-timedelta(days=1), key=key+'start_close')
+            earliest = opening if inception else start + timedelta(days=1)
+            end = right.date_input(tr('Closing date'), value=max(earliest, suggested), min_value=earliest,
+                                   max_value=latest, key=key+'end')
+        else:
+            end = suggested
+            start = period_start(period, end, opening)
+            if from_trade and start == opening:
+                start = None
+        headline = st.container()
         policy, version = load_policy(directory)
         reserve = policy.history(pool.planning_key)
         recorded = reserve and st.radio(tr('Collateral basis'), ['Dated targets', 'Fixed rate'],
                                         format_func=tr, horizontal=True, key=key+'recorded') == 'Dated targets'
         rate = None if recorded else st.number_input(tr('Compare at (% of notional)'), value=25., min_value=.01, key=key+'rate',
                                       help=tr('A constant comparison rate for this period. It does not change funding.')) / 100
-        result = plan_preview(key+'result', (revision, prices, start, end, rate, pool, version, unit),
-                              st.button(tr('Calculate performance'), key=key+'calculate'),
+        signature = revision, prices, start, end, custom, rate, pool, version, unit
+        saved = st.session_state.get(key+'result')
+        result = plan_preview(key+'result', signature, saved is None or saved[0] != signature,
                               lambda: strategy_performance(journal, pool, observations, end.isoformat(), rate,
                                                            opening_date=start.isoformat() if start else None,
-                                                           reserve=reserve, reporting=unit))
+                                                           align_opening=not custom, reserve=reserve, reporting=unit))
     except DataError as exc:
         st.info(tr(str(exc)))
         return
     if not result:
         return
-    currency = result.currency
-    gain, twr, irr = st.columns(3)
-    gain.metric(tr('Period gain'), format_money(result.gain, currency, signed=True, missing=tr('Unavailable')))
-    twr.metric(tr('Cumulative TWR'), return_percent(100*result.twr) if result.twr is not None else tr('Unavailable'))
-    irr.metric(tr('Annualized XIRR'), return_percent(100*result.xirr) if result.xirr is not None else tr('Unavailable'),
-               help=tr('Uses the full strategy history through the selected close.'))
-    for issue in dict.fromkeys((result.issue, result.xirr_issue)):
-        if issue:
-            stamp = result.issue_date if issue == result.issue else ''
-            st.caption(' · '.join(filter(None, (stamp, tr(str(issue))))))
+    with headline:
+        dates = display_date(date.fromisoformat(result.history[0][0]))+' – '+display_date(end)
+        if start is None:
+            dates = tr('Since first trade')+' · '+dates
+        if end == suggested and suggested < latest:
+            dates += ' · '+tr('Latest available close')
+        st.caption(dates)
+        currency = result.currency
+        gain, twr, irr = st.columns(3)
+        gain.metric(tr('Period gain'), format_money(result.gain, currency, signed=True, missing=tr('Unavailable')))
+        twr.metric(tr('Cumulative TWR'), return_percent(100*result.twr) if result.twr is not None else tr('Unavailable'))
+        irr.metric(tr('Annualized XIRR'), return_percent(100*result.xirr) if result.xirr is not None else tr('Unavailable'),
+                   help=tr('Uses the full strategy history through the selected close.'))
+        for issue in dict.fromkeys((result.issue, result.xirr_issue)):
+            if issue:
+                stamp = result.issue_date if issue == result.issue else ''
+                st.caption(' · '.join(filter(None, (stamp, tr(str(issue))))))
     contracts = {c.id: c for c in journal.contracts}
     members = {p.investment_id: contracts[p.contract_id] for p in journal.positions}
     names = {i.id: investment_label(members[i.id], i.name) for i in journal.investments if i.id in pool.members}
@@ -410,16 +427,21 @@ def _transactions(journal, pool, names, key):
                 context=key, title=tr('Transactions'))
 
 
-def _history(directory, journal, revision, pool, key):
+def _history(directory, journal, revision, pool, key, state):
     import plotly.graph_objects as go
     from portfolio_app.interface.shared.charts import chart_config, style_figure
     from portfolio_app.interface.shared.planning_ui import plan_preview
     from portfolio_app.performance.history_observations import load_observations
-    from portfolio_app.performance.strategy_performance import strategy_performance
+    from portfolio_app.performance.history_view import PERIODS, period_start
+    from portfolio_app.performance.strategy_performance import latest_strategy_close, strategy_performance
     unit = reporting_currency()
+    period = st.segmented_control(tr('Period'), PERIODS, default='All', required=True,
+                                  format_func=tr, key=key+'history_period', label_visibility='collapsed')
     try:
         observations, prices = load_observations(directory)
-        end = pool.end or date.today().isoformat()
+        today = date.today()
+        last = latest_strategy_close(journal, pool, state, observations, unit, today) or today
+        end = last.isoformat()
         signature = revision, prices, end, unit, pool
         previous = st.session_state.get(key+'history')
         result = plan_preview(key+'history', signature, previous is None or previous[0] != signature,
@@ -427,7 +449,8 @@ def _history(directory, journal, revision, pool, key):
     except DataError as error:
         st.info(tr(str(error)))
         return
-    days, equity, principal = zip(*result.history)
+    first = period_start(period, last, date.fromisoformat(pool.start)).isoformat()
+    days, equity, principal = zip(*(point for point in result.history if point[0] >= first))
     fig = go.Figure()
     for name, values in ((tr('Strategy value'), equity), (tr('Allocated principal'), principal)):
         fig.add_scatter(x=days, y=[float(v) if v is not None else None for v in values], name=name,

@@ -146,38 +146,44 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
         from portfolio_app.ledger.futures_strategy import investment_strategy
         from portfolio_app.interface.views.derivatives.strategy_ui import compare_products, edit_strategy
         single = investment_strategy(journal, identity)
-        views.append('Performance')
+        views.insert(1, 'Performance')
+    views.append('Details')
     if st.session_state.pop('position_edit_detail_requested', False):
         st.session_state[key+'action'] = 'Edit allocation' if editing and investment else None
         st.session_state[key+'selected_view'] = 'Chart'
         st.session_state[key+'view'] = 'Chart'
     if st.session_state.get(key+'view') not in views:
         st.session_state[key+'view'] = st.session_state.get(key+'selected_view', 'Chart')
-    toolbar = st.container(horizontal=True)
-    if investment and not st.session_state.get(key+'action'):
-        from portfolio_app.interface.views.derivatives.strategy_policy_ui import held_settings
-        instance = dialog_instance or st.session_state.get('position_dialog_instance')
-        if held_settings(directory, journal, revision, state, allocation, identity, instance, toolbar):
-            return
-    with toolbar:
-        if investment and not shared:
-            st.button(tr('Edit strategy'), key=key+'edit_strategy',
-                      on_click=st.session_state.__setitem__, args=(key+'action', 'Edit strategy'))
-        st.button(tr('Edit position'), icon=':material/edit:', key=key+'edit_position',
-            help=tr('Edit the investment name and allocated principal.'),
-            on_click=st.session_state.__setitem__, args=(key+'action', 'Edit allocation' if investment else 'Record transaction'))
-        st.button(tr('Record transaction'), key=key+'record',
-            on_click=st.session_state.__setitem__, args=(key+'action', 'Record transaction'))
-        st.button(tr('Roll contracts'), key=key+'roll', disabled=not any(b.quantity for b in balances),
-            on_click=st.session_state.__setitem__, args=(key+'action', 'Roll contracts'))
-    st.subheader(investment_label(balances[0].contract, investment.name) if investment else f'{balances[0].contract.product} futures')
+    from portfolio_app.interface.views.positions.position_detail import position_header
+    title = investment_label(balances[0].contract, investment.name) if investment else f'{balances[0].contract.product} futures'
+    actions = position_header(title)
     active = [b for b in balances if b.quantity]
+    action = st.session_state.get(key+'action')
+    if not action:
+        if investment:
+            from portfolio_app.interface.views.derivatives.strategy_policy_ui import held_settings
+            instance = dialog_instance or st.session_state.get('position_dialog_instance')
+            slot = actions.empty()
+            edit = slot.popover(tr('Edit'), icon=':material/edit:', key=key+'edit_menu')
+            if held_settings(directory, journal, revision, state, allocation, identity, instance, edit):
+                slot.empty()
+                return
+            if not shared:
+                edit.button(tr('Strategy name & funding'), key=key+'edit_strategy',
+                            on_click=st.session_state.__setitem__, args=(key+'action', 'Edit strategy'))
+            edit.button(tr('Investment name') if shared else tr('Investment name & allocation'),
+                        key=key+'edit_position', on_click=st.session_state.__setitem__,
+                        args=(key+'action', 'Edit allocation'))
+        trade = actions.popover(tr('Trade'), key=key+'trade_menu')
+        trade.button(tr('Record transaction'), key=key+'record',
+                     on_click=st.session_state.__setitem__, args=(key+'action', 'Record transaction'))
+        trade.button(tr('Roll contracts'), key=key+'roll', disabled=not active,
+                     on_click=st.session_state.__setitem__, args=(key+'action', 'Roll contracts'))
     contract_label = (f'{active[0].quantity:+d} {active[0].contract.product} · {active[0].contract.expiry}'
                       if len(active) == 1 else f'{len(active)} open maturities' if active else 'Closed')
     st.caption(f'{contract_label} · {account}')
-    action = st.session_state.get(key+'action')
     if action:
-        st.button(tr('Back to position'), icon=':material/arrow_back:', key=key+'back',
+        actions.button(tr('Back to position'), icon=':material/arrow_back:', key=key+'back',
             on_click=st.session_state.__setitem__, args=(key+'action', None))
         if action == 'Edit strategy' and investment and not shared:
             edit_strategy(directory, journal, revision, single, allocation, key+'strategy_'+str(revision))
@@ -193,6 +199,9 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
             from portfolio_app.interface.views.derivatives.investment_ui import _edit_investment
             _edit_investment(directory,journal,revision,investment,key,show_toggle=False)
         return
+    view = st.segmented_control(tr('Futures position view'), views, key=key+'view',
+        required=True, format_func=tr, label_visibility='collapsed') or 'Chart'
+    st.session_state[key+'selected_view'] = view
     row = None
     currency = reporting_currency()
     if valued is not None:
@@ -225,9 +234,6 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
                 exposure.metric(tr('Market exposure'), format_money(row.signed_notional_reporting,currency),
                     help=tr('Signed contract notional, separate from allocated capital.'))
             render_freshness(matches, render_metrics)
-    view = st.segmented_control(tr('Futures position view'), views, key=key+'view',
-        required=True, label_visibility='collapsed') or 'Chart'
-    st.session_state[key+'selected_view'] = view
     if view == 'Chart':
         from portfolio_app.interface.views.derivatives.futures_chart_ui import render_futures_chart
         render_futures_chart(directory, [balance.contract for balance in balances], key=key+'chart_')
@@ -251,7 +257,7 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
                 st.caption(tr('Effective recorded daily and final settlements. Cash posts only when recorded; '
                     'a value date alone does not post a receipt. Corrections retain the original journal facts. '
                     'Closing-trade P&L and downloaded price observations are separate from this settlement history.'))
-    else:
+    elif view == 'Contract history':
         history = _history(journal, state, members, valued)
         columns = ['Contract', 'Maturity', 'Contracts', 'Status']
         if 'Valuation price' in history:
@@ -262,7 +268,7 @@ def render_investment_detail(directory, journal, revision, valued, identity, *, 
             contract_estimates(active, key+'rates_')
         with st.expander(tr('Contract accounting and price sources')):
             st.dataframe(history.drop(columns=['Contracts', 'Status']),hide_index=True,width='stretch')
-    with st.expander(tr('Position details')):
+    elif view == 'Details':
         st.caption(format_message('{category} · {currency} settlement',
             category=category, currency=balances[0].contract.currency))
         if row is not None:

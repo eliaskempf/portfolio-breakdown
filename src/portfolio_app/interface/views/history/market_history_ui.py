@@ -26,7 +26,7 @@ class _MarketReading:
 
 
 def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
-                          heading='Market-price history', index_points=False, is_active=None,
+                          heading='Market-price history', index_points=False, is_active=None, reference_source=None,
                           expected_currency=None, native_currency=None, service=None, compact=False, render_details=None,
                           caption='Instrument closing prices in {currency} · Excludes dividend reinvestment · Not your personal return history'):
     if not compact and heading:
@@ -100,9 +100,18 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
             details = render_sections(key, 'market_retrieved', 'market_note', 'market_refresh')
             if result.prices and not compact:
                 details['market_retrieved'].caption(format_message('History last retrieved: {fetched_at}', fetched_at=result.fetched_at))
-            if result.note and (not compact or result.status not in {'fresh', 'cached'}):
+            if reference_source and result.prices and result.status == 'stale':
+                from datetime import date
+                from portfolio_app.interface.shared.language import display_date
+                last = display_date(date.fromisoformat(result.dates[-1][:10]))
+                label = format_message('Saved {source} index through {date}', source=reference_source, date=last)
+                if not reading.pending:
+                    label += ' · ' + (tr('Request denied (HTTP 403)') if result.note == 'MSCI index request denied (HTTP 403).'
+                                       else tr('Refresh failed'))
+                details['market_note'].caption(label, help=tr('Only the reference chart uses these prices. Strategy returns use recorded contract prices and settlements.'))
+            elif result.note and (not compact or result.status not in {'fresh', 'cached'}):
                 message = details['market_note'].warning if result.status == 'stale' else details['market_note'].info
-                message(result.note)
+                message(tr(result.note) if reference_source else result.note)
             with details['market_refresh']:
                 if reading.pending:
                     st.caption(tr('Updating market-price history in the background…'))

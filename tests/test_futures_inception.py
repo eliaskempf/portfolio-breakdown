@@ -179,16 +179,31 @@ def test_performance_defaults_to_inception_and_preserves_a_manual_close(tmp_path
     app = launch_actual(tmp_path)
     activate(app, 'Futures')
     by_label(app.get('button_group'), 'Strategy view').set_value('Performance').run()
+    period = by_label(app.get('button_group'), 'Period')
+    assert period.value == 'All' and not any(d.label == 'Closing date' for d in app.date_input)
+    assert '392.00' in by_label(app.metric, 'Period gain').value
+    period.set_value('Custom').run()
     assert by_label(app.toggle, 'Since first trade').value
     assert by_label(app.date_input, 'Closing date').value == date.fromisoformat(END)
-    by_label(app.button, 'Calculate performance').click().run()
     assert '392.00' in by_label(app.metric, 'Period gain').value
     by_label(app.toggle, 'Since first trade').set_value(False).run()
     assert by_label(app.date_input, 'Opening close').value == date.fromisoformat(START)
-    by_label(app.button, 'Calculate performance').click().run()
     assert '200.00' in by_label(app.metric, 'Period gain').value
     by_label(app.date_input, 'Closing date').set_value(date(2026,1,7)).run()
-    by_label(app.button, 'Calculate performance').click().run()
     assert by_label(app.metric, 'Cumulative TWR').value == 'Unavailable'
     assert by_label(app.date_input, 'Closing date').value == date(2026,1,7)
     assert load_journal(tmp_path)[0] == journal and not app.exception
+
+
+def test_preset_uses_first_supported_close_while_explicit_dates_stay_exact(tmp_path):
+    _, journal, _ = grouped(tmp_path, capital=12000)
+    pool = investment_strategy(journal, FIRST)
+    store = observations([(START, 1010, None), ('2026-02-03', 1015, None), ('2026-03-02', 1020, None)])
+    result = strategy_performance(journal, pool, store, '2026-03-02', opening_date='2026-02-02',
+                                  align_opening=True)
+    assert result.history[0][0] == '2026-02-03'
+    assert result.gain == 100
+    assert result.twr == pytest.approx(100 / 12292)
+    explicit = strategy_performance(journal, pool, store, '2026-03-02', opening_date='2026-02-02')
+    assert explicit.twr is None and explicit.issue_date == '2026-02-02'
+    assert explicit.xirr == result.xirr

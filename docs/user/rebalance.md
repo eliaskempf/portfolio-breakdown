@@ -82,7 +82,7 @@ Ties follow the usual ranking. An alternative appears only when it improves its 
 
 ### Eligible futures products
 
-Open **Contract settings** by selecting a row under **Futures targets → Contracts**. In **Futures → Collateral → Strategy coverage**, a planning-only row opens the same dialog. For a held product, choose **Contract settings** in its position details. **Remove** is available only for planning-only products and requires confirmation.
+Open **Contract settings** by selecting a row under **Futures targets → Contracts**. In **Futures → Collateral → Strategy coverage**, a planning-only row opens the same dialog. For a held product, choose **Edit → Contract settings** in its position details. **Remove** is available only for planning-only products and requires confirmation.
 
 Under **Futures targets → Contracts**, choose **Add eligible contract** and select a product. Check the initial margin and quantity limits before saving. For a newly selected strategy, the first contract save also starts managing that strategy. A fresh public IBKR estimate fills the margin field when available for all permitted directions.
 

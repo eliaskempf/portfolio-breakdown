@@ -48,8 +48,13 @@ def test_strategy_expansion_is_separate_from_opening_details(futures_page, tmp_p
         product.focus()
         page.keyboard.press('Enter')
         dialog.get_by_role('button', name='Back to Invented pair', exact=True).click()
+        dialog.get_by_text('History', exact=True).click()
+        playwright.expect(dialog.locator('.js-plotly-plot')).to_have_count(1)
+        dialog.get_by_text('1M', exact=True).click()
+        settle(page)
+        playwright.expect(dialog.locator('.js-plotly-plot')).to_have_count(1)
         dialog.get_by_text('Performance', exact=True).click()
-        dialog.get_by_role('button', name='Calculate performance').click()
+        playwright.expect(dialog.get_by_text('Custom', exact=True)).to_be_visible()
         playwright.expect(dialog.get_by_text('Cumulative TWR', exact=True)).to_be_visible()
         page.keyboard.press('Escape')
         dialog.wait_for(state='hidden')
@@ -74,20 +79,23 @@ def test_managed_product_settings_inside_strategy_details(futures_page, tmp_path
     table.locator('tr[data-position-id="strategy:pair"]').press('Enter')
     dialog = page.get_by_role('dialog')
     dialog.get_by_role('table', name='Products').locator('tr[data-position-id="second"]').press('Enter')
-    settings = dialog.get_by_role('button', name='Contract settings', exact=True)
+    edit_menu = dialog.get_by_test_id('stPopover').filter(has_text='Edit').get_by_role('button')
+    settings = page.get_by_role('button', name='Contract settings', exact=True)
+    edit_menu.click()
     settings.click()
     target = dialog.get_by_role('spinbutton', name='Target contracts')
     target.fill('3')
     target.press('Enter')
     settle(page)
     dialog.get_by_role('button', name='Cancel', exact=True).click()
+    edit_menu.click()
     settings.click()
     playwright.expect(target).to_have_value('')
     target.fill('-2')
     target.press('Enter')
     settle(page)
     dialog.get_by_role('button', name='Save contract').click()
-    playwright.expect(settings).to_be_visible()
+    playwright.expect(edit_menu).to_be_visible()
     saved = load_policy(root)[0].reserve(POOL.id)
     assert saved.products == (reserve.products[0], replace(reserve.products[1], target=-2))
     assert load_journal(root)[0] == journal
@@ -312,9 +320,10 @@ def test_coverage_separates_strategies_and_opens_the_selected_contract(futures_p
     settle(page)
     contracts.last.locator('tr[data-position-id="second"]').press('Enter')
     expect(dialog.get_by_text('Other index', exact=True)).to_be_visible()
-    expect(dialog.get_by_role('button', name='Roll contracts')).to_be_visible()
+    expect(dialog.get_by_text('Trade', exact=True)).to_be_visible()
     settle(page)
-    dialog.get_by_role('button', name='Contract settings').click()
+    dialog.get_by_text('Edit', exact=True).click()
+    page.get_by_role('button', name='Contract settings').click()
     expect(dialog.get_by_role('button', name='Remove', exact=True)).to_have_count(0)
     settle(page)
     expect(dialog).to_contain_text('Target contracts')
@@ -588,9 +597,8 @@ def test_single_strategy_edit_performance_and_policy(futures_page, language, wid
         settle(page)
 
     click('Performance')
-    playwright.expect(page.get_by_text(tr('Since first trade'), exact=True)).to_be_visible()
-    playwright.expect(page.get_by_text(tr('Latest available close'), exact=True)).to_be_visible()
-    click('Calculate performance')
+    playwright.expect(page.get_by_text(tr('Since first trade'), exact=False)).to_be_visible()
+    playwright.expect(page.get_by_text(tr('Latest available close'), exact=False)).to_be_visible()
     twr = page.get_by_test_id('stMetric').filter(has_text=tr('Cumulative TWR'))
     playwright.expect(twr).to_contain_text('%')
     assert load_journal(root)[0] == journal
@@ -606,7 +614,6 @@ def test_single_strategy_edit_performance_and_policy(futures_page, language, wid
     saved = load_journal(root)[0]
     assert saved.active_strategies[0].name == 'Invented overlay'
     assert saved.investments == journal.investments and saved.events == journal.events
-    click('Calculate performance')
     playwright.expect(twr).to_contain_text('%')
     page.reload()
     row = page.locator(f'tr[data-position-id="{saved.active_strategies[0].id}"]').first
@@ -688,4 +695,42 @@ def test_add_product_to_single_strategy_in_futures(futures_page):
     assert replay(saved).cash == replay(journal).cash
     playwright.expect(page.get_by_role('combobox', name='Futures investment', exact=True)).to_have_value(
         saved.investments[1].name)
+    playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_futures_dialog_header_period_and_action_return(futures_page):
+    from portfolio_app.performance.history_observations import save_observations
+    from test_futures_strategies import observations
+
+    page, root, journal, _ = futures_page
+    save_observations(root, observations([('2026-01-02', 1002, None),
+        ('2026-02-02', 1005, None), ('2026-03-02', 1010, None)]), None)
+    select_tab(page, 'Positions')
+    page.locator('tr[data-position-id="investment:synthetic"]').first.press('Enter')
+    dialog = page.get_by_role('dialog')
+    header = dialog.locator('.st-key-position_detail_header')
+    edit = header.get_by_text('Edit', exact=True)
+    trade = header.get_by_text('Trade', exact=True)
+    for control in (edit, trade):
+        playwright.expect(control).to_be_visible()
+    assert abs(edit.bounding_box()['y'] - trade.bounding_box()['y']) < 10
+    dialog.get_by_text('Performance', exact=True).click()
+    settle(page)
+    gain = dialog.get_by_test_id('stMetric').filter(has_text='Period gain')
+    playwright.expect(gain).to_contain_text('1,992.00')
+    dialog.get_by_text('1M', exact=True).click()
+    playwright.expect(gain).to_contain_text('1,000.00')
+    dialog.get_by_text('Custom', exact=True).click()
+    playwright.expect(dialog.get_by_text('Closing date', exact=True)).to_be_visible()
+    dialog.get_by_text('Details', exact=True).click()
+    playwright.expect(dialog.get_by_text('Realized P&L', exact=True)).to_be_visible()
+    edit.click()
+    page.get_by_role('button', name='Strategy name & funding', exact=True).click()
+    playwright.expect(dialog.get_by_role('textbox', name='Strategy name')).to_be_visible()
+    header.get_by_role('button', name='Back to position').click()
+    playwright.expect(dialog.get_by_text('Realized P&L', exact=True)).to_be_visible()
+    trade.click()
+    page.get_by_role('button', name='Roll contracts', exact=True).click()
+    playwright.expect(header.get_by_role('button', name='Back to position')).to_be_visible()
+    assert load_journal(root)[0] == journal
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)

@@ -79,7 +79,8 @@ def test_index_keeps_points_and_return_convention_without_fx_conversion(tmp_path
 def test_stale_chart_and_retry_are_visible(tmp_path, monkeypatch):
     app,calls=start_chart(tmp_path,monkeypatch,status='stale')
     assert len(app.get('plotly_chart'))==1
-    assert any('Synthetic saved history' in warning.value for warning in app.warning)
+    assert any('Saved MSCI index through' in item.value and 'Refresh failed' in item.value for item in app.caption)
+    assert not app.warning
     by_label(app.button,'Retry history').click().run()
     assert any(kwargs.get('refresh') for _,_,kwargs in calls)
 

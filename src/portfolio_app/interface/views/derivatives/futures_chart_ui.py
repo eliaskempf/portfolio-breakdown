@@ -65,7 +65,8 @@ def _render_futures_chart(directory, contracts, key):
         subtitle = f'{reference.name} · {reference.convention} · {reference.currency}'
         st.caption(subtitle + ('' if verified else ' · Comparison'))
         render_market_history(reference.ticker, directory, key=key+reference.ticker+'_',
-            index_points=True, expected_currency=reference.currency, compact=True, render_details=chart_details)
+            index_points=True, expected_currency=reference.currency, compact=True,
+            reference_source=reference.source, render_details=chart_details)
     else:
         st.caption(tr('Choose a market reference to display a chart.'))
         chart_details(None)

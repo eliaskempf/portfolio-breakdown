@@ -200,9 +200,13 @@ class HistoryService:
                 raise ValueError('Refresh returned no market prices')
             stamp = self.now().isoformat()
             result = replace(result, fetched_at=stamp, attempted_at=stamp)
-        except Exception:
-            result = replace(cached, status='stale' if cached.prices else 'unavailable', attempted_at=self.now().isoformat(),
-                             note='Refresh failed; showing cached market prices.' if cached.prices else 'Market-price history could not be loaded. Try again later.')
+        except Exception as exc:
+            note = ('Refresh failed; showing cached market prices.' if cached.prices else
+                    'Market-price history could not be loaded. Try again later.')
+            if ticker.startswith('MSCI:') and getattr(getattr(exc, 'response', None), 'status_code', None) == 403:
+                note = 'MSCI index request denied (HTTP 403).'
+            result = replace(cached, status='stale' if cached.prices else 'unavailable',
+                             attempted_at=self.now().isoformat(), note=note)
         if path:
             try:
                 from portfolio_app.workspace.workspace_lock import workspace_lock, document_workspace

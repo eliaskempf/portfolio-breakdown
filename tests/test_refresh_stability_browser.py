@@ -146,7 +146,8 @@ def test_session_transitions_and_unsaved_editor_survive_ticks(futures_page):
     assert renders(root) == count
     row.locator('td').first.click(); settle(page)
     dialog = page.get_by_role('dialog')
-    dialog.get_by_role('button', name='Record transaction', exact=True).click(); settle(page)
+    dialog.get_by_text('Trade', exact=True).click()
+    page.get_by_role('button', name='Record transaction', exact=True).click(); settle(page)
     amount = dialog.get_by_role('textbox', name='Settlement price', exact=True)
     amount.fill('1234.56')
     amount.evaluate('el => {window.unsavedField=el;window.editorDialog=el.closest(\'[role="dialog"]\');}')

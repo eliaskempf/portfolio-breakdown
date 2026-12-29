@@ -92,3 +92,25 @@ def test_monitoring_benchmarks_validate_the_requested_index(code,currency):
     assert result.currency==currency and calls[0]['index_codes']==code
     with pytest.raises(ValueError,match='metadata'):
         parse_levels(payload(currency),currency,date(2026,1,1),date(2026,1,31),index_code=code)
+
+
+def test_network_denial_identifies_reference_chart_and_preserves_cache(tmp_path):
+    import requests
+
+    now = [datetime(2026, 1, 31, tzinfo=timezone.utc)]
+    def fetch(params):
+        if now[0].hour:
+            response = requests.Response()
+            response.status_code = 403
+            raise requests.HTTPError('private request details', response=response)
+        return payload()
+
+    provider = MarketHistoryProvider(fetch=fetch, today=lambda: now[0].date())
+    service = HistoryService(provider, tmp_path, now=lambda: now[0])
+    symbol = 'MSCI:990100:NETR:EUR'
+    original = service.get(symbol)
+    now[0] += timedelta(hours=2)
+    result = service.get(symbol)
+    assert result.status == 'stale' and result.prices == original.prices
+    assert result.note == 'MSCI index request denied (HTTP 403).'
+    assert service.cached(symbol)[0] == result

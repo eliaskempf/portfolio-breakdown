@@ -251,7 +251,6 @@ def test_single_rename_is_reviewed_and_reloadable(tmp_path):
     app = launch_actual(tmp_path)
     activate(app, "Futures")
     by_label(app.get("button_group"), "Strategy view").set_value("Performance").run()
-    by_label(app.button, "Calculate performance").click().run()
     assert not app.exception and by_label(app.metric, "Cumulative TWR")
 
 

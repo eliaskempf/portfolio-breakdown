@@ -36,8 +36,17 @@ für ältere Anlagen, wenn Anfangskapital und datierte Änderungen zum heutigen
 Kapital passen. Bei unvollständiger Historie bestätigen Sie mit
 **Strategiebeginn festlegen** den ersten verlässlichen Schlusswert.
 
+Neben dem Titel der Anlage finden Sie **Bearbeiten** für die Einstellungen
+von Strategie, Anlage und verwaltetem Kontrakt. Unter **Transaktion** können
+Sie Buchungen erfassen und Kontrakte rollen. **Details** zeigt die Aufteilung
+des Ergebnisses und die Kapitalzuweisung.
+
+**Wertentwicklung** aktualisiert sich bei der Auswahl eines Zeitraums.
 **Seit dem ersten Handel** schließt Gewinne, Verluste und Gebühren des ersten
-Tages ein. Deaktivieren Sie die Option, um zwei Schlusswerte zu vergleichen.
+Tages ein. Unter **Benutzerdefiniert** können Sie die Option deaktivieren,
+um zwei genaue Schlusswerte zu vergleichen. Bei fehlenden Indexkursen
+zeigt das Vergleichsdiagramm Quelle und Datum des gespeicherten Kurses.
+Die Strategierendite verwendet die erfassten Kontraktkurse und Abrechnungen.
 Fehlt der heutige Schlusskurs, schlägt die App den letzten verfügbaren
 Schlusswert für den aktuellen Bestand und die Kapitalzuteilung vor.
 Die annualisierte XIRR benötigt zwei unterschiedliche Kalendertage.

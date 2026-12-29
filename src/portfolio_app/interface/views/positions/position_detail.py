@@ -14,8 +14,7 @@ from portfolio_app.portfolio.physical_assets import METALS
 from portfolio_app.interface.shared.number_format import return_metric
 
 
-def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edit=None, funds=(),
-                           input_revisions=None, checked_journal=None, qualified_name=None):
+def position_header(title):
     # Keep the native accessible dialog name; put visible actions alongside the
     # same asset heading, rather than in a separate, widely spaced metadata row.
     st.html('''<style>\n    [role="dialog"]:has(.st-key-position_detail_header) > h2[slot="title"] {display:none;}\n    [role="dialog"] .st-key-position_detail_header {padding-right:40px;}\n    /* Keep the top edge fixed as the content changes height.
@@ -32,8 +31,13 @@ def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edi
     .st-key-position_summary [data-testid="stMetric"] {min-height:104px;}
     </style>''')
     with st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='center', key='position_detail_header'):
-        st.subheader(qualified_name or instrument_name(row), width='content')
-        actions = st.container(horizontal=True, width='content', gap='small')
+        st.subheader(title, width='content')
+        return st.container(horizontal=True, width='content', gap='small')
+
+
+def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edit=None, funds=(),
+                           input_revisions=None, checked_journal=None, qualified_name=None):
+    actions = position_header(qualified_name or instrument_name(row))
     identifiers = [str(row.get(k) or '') for k in ('ticker', 'isin')]
     if any(identifiers):
         st.caption(' · '.join(x for x in identifiers if x))

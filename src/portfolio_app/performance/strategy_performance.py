@@ -165,7 +165,8 @@ def latest_strategy_close(journal, pool, state, observations, reporting, today):
                  if floor <= d < latest and priced(d)), None)
 
 
-def strategy_performance(journal, pool, observations, end, rate=None, *, opening_date=None, reserve=None, reporting=None):
+def strategy_performance(journal, pool, observations, end, rate=None, *, opening_date=None, reserve=None,
+                         reporting=None, align_opening=False):
     """Reuse one chronological account timeline for the period and lifetime XIRR.
 
     Translate cumulative attributed gains at each boundary. FX on original
@@ -287,6 +288,13 @@ def strategy_performance(journal, pool, observations, end, rate=None, *, opening
                 initial = dict.fromkeys(gains, ZERO)
                 boundary, base = initial, opening
         if stamp < opening_date:
+            continue
+        # A preset can begin on a day without a close. Align only its opening
+        # boundary. Never skip a funding boundary within the measured period.
+        if (align_opening and previous is None and opening_date > pool.start
+                and equity is None and day < finish - timedelta(days=1)):
+            day += timedelta(days=1)
+            opening_date = day.isoformat()
             continue
         history.append((stamp, equity, principal * multiplier if multiplier else None))
         if previous is None:

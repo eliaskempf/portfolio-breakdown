@@ -71,9 +71,12 @@ unallocated cash, that appears separately. Attributed cash is counted only once.
 
 Select the investment in Overview or Positions to open **Position details**,
 using the same popup as ordinary holdings. The summary shows capital value, net
-P&L and market exposure. **Chart**, **Settlements** and **Contract history** switch
-the content, while **Edit position**, **Record transaction** and **Roll contracts**
-open separate action forms. **Back to position** returns to the selected view.
+P&L and market exposure. Use **Edit** beside the title to change the strategy
+name and funding, the investment label or its allocation. **Contract settings**
+appears there for a managed product and controls planning quantities, margin
+and fees. For products in a shared strategy, edit funding on the strategy
+itself. **Trade** contains **Record transaction** and **Roll contracts**.
+**Back to position** returns to the selected view.
 Closed expiries remain in contract history. The holdings list keeps
 its capital-value columns; futures exposure is available in the popup and the
 Overview **Market exposure** view. Switching between market exposure and capital
@@ -161,16 +164,19 @@ before separating. Find earlier comparisons under **Previous strategies**.
 
 The strategy's headline gain combines the recorded product histories, including
 earlier trading before grouping. Open a product row to inspect its investment and use the back button to return.
-Under **Performance**, **Since first trade** starts with capital immediately
-before the opening trade. This includes the first day's gains, losses and fees.
-A settlement transfers an existing result to cash and counts once. Turn this
-option off to compare two closing balances. Strategies formed by combining
-existing investments start at the agreed closing balance.
+**Performance** opens on **All**. Choose a period to update gain and TWR
+automatically. The dates above the results show the actual closes used. A
+preset uses the latest supported close covering the current holdings and
+funding. If its opening date lacks a close, it uses the first available one
+in the period. Select **Custom** for exact dates. Missing evidence on a date
+you choose leaves affected returns unavailable.
 
-Check **Closing date** and choose **Calculate performance**. If today's close
-is unavailable, the app suggests the latest supported close covering the
-current holdings and funding. Selecting a date with missing evidence leaves
-the affected returns unavailable. A single trading day supports gain and TWR.
+**Since first trade** starts with the capital immediately before the opening
+trade and includes the first day's gains, losses and fees. A settlement
+transfers an existing result to cash and counts once. Under **Custom**, turn
+off **Since first trade** to compare two closing balances. Strategies formed
+by combining existing investments start at the agreed closing balance.
+A single trading day supports gain and TWR.
 XIRR requires at least two distinct dates.
 The comparison uses dated closing FX in the reporting currency. Switch to
 settlement currency to see native figures. FX on shared principal is separate.
@@ -242,7 +248,7 @@ checked separately; downloading prices does not settle cash or change transactio
 
 ## Roll from position details
 
-Open a futures investment and click **Roll contracts**. Select the current
+Open a futures investment and choose **Trade → Roll contracts**. Select the current
 contract, roll date and number of contracts. Under **Close the current contract**,
 enter its executed closing price. Under **Open the new maturity**, enter the exact
 later maturity and its executed opening price. Enter the total roll fees once.
@@ -260,9 +266,8 @@ between expiries establishes the new basis, not an immediate profit. Investment
 identity, capital allocation and cumulative performance are retained. This records
 executed transactions; it does not send orders to a broker.
 
-Use **Record transaction** in the popup for settlements, increases/reductions,
-closes, fees and optional manually recorded tax payments. The **Edit position**
-button at the top of the popup opens **Edit allocation**, which changes the investment name or attributed principal. Account-wide cash, financing,
+Use **Trade → Record transaction** in the popup for settlements, increases,
+reductions, closes, fees and optional manually recorded tax payments. Account-wide cash, financing,
 collateral and corrections remain available under **Futures**.
 
 ## P&L and settlement history
@@ -273,7 +278,7 @@ The gain shown in Overview and Positions uses this same figure. **Return** divid
 it by fixed initial allocated capital; it is not a return on contract notional or
 current margin. With zero initial capital, gain is available but return is not.
 
-The compact breakdown beneath Net P&L and the expanded **Position details** use:
+The **Details** tab expands on the figures beneath Net P&L.
 
 - **Unrealized P&L**: entry-to-current-mark trading P&L for quantities still held,
   including their daily settlements. Recording a settlement does not reset it.
@@ -281,7 +286,7 @@ The compact breakdown beneath Net P&L and the expanded **Position details** use:
   Partial closes realize only the closed lots. Final settlement closes all lots.
   A roll realizes the old contract and starts the new one at its execution price.
 
-Both figures exclude costs. Position details show their net fees, interest and
+Both figures exclude costs. **Details** shows their net fees, interest and
 entered-tax adjustment to reconcile to Net P&L. These are performance labels, not
 tax calculations. Daily cash settlement is a separate accounting dimension:
 settlement and later receipt of pending cash never add to total gain a second time.
@@ -545,6 +550,10 @@ All these index charts retain native index points and display their currency and
 return convention. Changing portfolio reporting currency does not convert their
 levels into cash prices. Ordinary holdings retain their existing portfolio/native
 currency controls and historical FX conversion.
+
+If an index refresh fails, the chart identifies the source and last saved
+date. **Retry history** requests new index levels. Strategy performance
+uses the recorded contract prices, settlements and funding independently.
 
 Automatic mapping requires a recognized Eurex product, matching currency and
 return convention. A custom or unmatched contract has no inferred reference.
