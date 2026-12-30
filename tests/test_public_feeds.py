@@ -1,0 +1,90 @@
+"""Only invented transport responses. Candidate routes are explicitly enrolled per test."""
+from datetime import datetime, timezone
+from io import BytesIO
+import json
+from urllib.error import HTTPError
+from urllib.request import Request
+
+import pytest
+
+from portfolio_app.market import transport
+from portfolio_app.market.acquisition import Capability, Failure, Gateway, Unavailable, fresh_request
+from portfolio_app.market.feeds import GOLD_API, METALCHARTS, POLICIES, Feeds, Policy, public_feeds
+from portfolio_app.market.metal_prices import fetch_spot_quote
+
+NOW = datetime(2026, 3, 5, 14, tzinfo=timezone.utc)
+HOST = 'invented.invalid'
+URL = 'https://' + HOST + '/resource'
+
+
+@pytest.mark.parametrize('url', ['http://invented.invalid', 'https://other.invalid', 'https://user@invented.invalid',
+                                 'https://invented.invalid:8000', URL + '#local', '//invented.invalid/f'])
+def test_public_feed_checks_scheme_userinfo_host_port_and_fragment(monkeypatch, url):
+    monkeypatch.setattr(transport, '_open', lambda *a, **k: pytest.fail('not a registered host'))
+    with pytest.raises(Unavailable, match='unsupported'):
+        transport.get_bytes(url, hosts={HOST}, limit=128, timeout=1)
+
+
+def test_redirect_requires_approved_get_and_never_relays_secrets():
+    redirect = transport._Redirects({HOST, 'other.invalid'}).redirect_request
+    for request, target in [
+        (Request(URL), 'https://unrelated.invalid'),
+        (Request(URL, headers={'X-Invented-Key': 'fake'}), 'https://other.invalid'),
+        (Request(URL, data=b'{}'), URL + '/another'),
+    ]:
+        with pytest.raises(Unavailable):
+            redirect(request, None, 302, 'temporary', {}, target)
+    allowed = Request(URL)
+    allowed.timeout = 2
+    assert redirect(allowed, None, 301, 'new name', {}, URL + '/v2').full_url == URL + '/v2'
+
+
+def test_public_download_uses_byte_limit_even_without_headers(monkeypatch):
+    sizes = []
+
+    class Reader(BytesIO):
+        def read(self, n):
+            sizes.append(n)
+            return super().read(n)
+
+    monkeypatch.setattr(transport, '_open', lambda *a, **k: Reader(b'too many'))
+    with pytest.raises(Unavailable, match='invalid response'):
+        transport.get_bytes(URL, hosts={HOST}, limit=3, timeout=1)
+    assert sizes == [4]
+
+
+def test_all_public_routes_require_opt_in_and_keep_candidate_lists_separate():
+    assert public_feeds() is public_feeds()
+    for (cap, variant), policy in POLICIES.items():
+        assert cap != Capability.ACCOUNT
+        assert len(set(policy.active + policy.candidates)) == len(policy.active + policy.candidates)
+        for candidate in policy.candidates:
+            result = public_feeds().read(cap, variant, 'test', 'test', {candidate: pytest.fail},
+                                         pin=candidate.id, validate=pytest.fail, ttl=0)
+            assert result.failures[0].reason == Failure.UNSUPPORTED
+
+
+def test_spot_uses_only_eligible_instant_usd_per_troy_ounce(monkeypatch):
+    calls = []
+
+    def request(req, **kwargs):
+        calls.append(req.host)
+        if req.host == 'api.gold-api.com':
+            raise HTTPError('https://invented.invalid', 429, 'slow down', {'Retry-After': '60'}, None)
+        return BytesIO(json.dumps(dict(symbol='XAU', currency='USD', price=1200, unit='toz', stale=False,
+                                       timestamp=NOW.isoformat())).encode())
+
+    monkeypatch.setattr(transport, '_open', request)
+    with pytest.raises(Unavailable, match='rate limited'):
+        fetch_spot_quote('XAU')
+    assert calls == ['api.gold-api.com']
+    testing = Feeds(Gateway(), {(Capability.METAL, symbol): Policy((GOLD_API, METALCHARTS))
+                                for symbol in ('XAU', 'XAG')})
+    quote = fetch_spot_quote('XAU', feeds=testing, now=lambda: NOW)
+    assert quote.source.origin == 'MetalCharts'
+    assert quote.source.fallback == Failure.LIMITED
+    assert quote.observed_at == NOW and quote.price == 1200
+    assert fetch_spot_quote('XAU', feeds=testing, now=lambda: NOW) == quote
+    with fresh_request(), pytest.raises(Unavailable, match='rate limited'):
+        fetch_spot_quote('XAG', feeds=testing, now=lambda: NOW)
+    assert calls == ['api.gold-api.com', 'api.gold-api.com', 'api.metalcharts.org']

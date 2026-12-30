@@ -91,7 +91,9 @@ def value_holdings(holdings: pd.DataFrame, prices: PriceService, *, refresh: boo
         mark["fx_status"] = fx.status
         notes = [f"Price refresh failed: {price.error}"] if price.error else []
         if metal := METALS.get(position.get('price_source')):
-            notes.append(f"{metal.name} spot (Gold API), per {position['quantity_unit']} of fine {metal.name.lower()}.")
+            source = getattr(quote, 'source', None)
+            attribution = f" ({source.origin})" if source else ''
+            notes.append(f"{metal.name} spot{attribution}, per {position['quantity_unit']} of fine {metal.name.lower()}.")
             if mark['price_age_hours'] >= 24:
                 notes.append(f'{metal.name} spot quote is at least 24 hours old.')
         if position.get('instrument_type') == 'crypto' and mark['price_age_hours'] >= 24:

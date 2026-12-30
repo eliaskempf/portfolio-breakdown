@@ -1,7 +1,12 @@
-"""Current precious-metal quotes from Gold API."""
+"""Current precious-metal quotes in USD per troy ounce."""
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 import json
-from urllib.request import Request, urlopen
 
+from portfolio_app.market.acquisition import Capability, Coverage
+from portfolio_app.market.feeds import GOLD_API, METALCHARTS, public_feeds
+from portfolio_app.market.metal_alternatives import metalcharts_quote
+from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.physical_assets import METALS
 from portfolio_app.market.prices import Quote, parse_time
 
@@ -18,13 +23,28 @@ def parse_spot_quote(payload, symbol):
     return Quote(float(payload['price']), 'USD', parse_time(payload['updatedAt']))
 
 
-def fetch_spot_quote(symbol):
-    request = Request(f'https://api.gold-api.com/price/{symbol}', headers={'Accept': 'application/json', 'User-Agent': 'PortfolioBreakdown/0.1'})
-    with urlopen(request, timeout=10) as response:
-        payload = response.read(65537)
-    if len(payload) > 65536:
-        raise ValueError('Spot response exceeds the supported size.')
-    return parse_spot_quote(json.loads(payload), symbol)
+def fetch_spot_quote(symbol, *, feeds=None, now=lambda: datetime.now(timezone.utc)):
+    if symbol not in {metal.symbol for metal in METALS_BY_KEY.values()}:
+        raise ValueError('Unsupported precious metal.')
+
+    def download(url, host):
+        return get_bytes(url, hosts={host}, limit=65536, timeout=10,
+                         headers={'Accept': 'application/json', 'User-Agent': 'PortfolioBreakdown/0.1'})
+
+    def check(quote):
+        if quote.currency != 'USD' or quote.observed_at > now() + timedelta(minutes=1):
+            raise ValueError('Unexpected spot quote currency or observation time.')
+        return Coverage(quote.observed_at.isoformat(), quote.currency)
+
+    loaders = {GOLD_API: lambda: parse_spot_quote(json.loads(
+        download(f'https://api.gold-api.com/price/{symbol}', 'api.gold-api.com')), symbol)}
+    if symbol == 'XAU':
+        loaders[METALCHARTS] = lambda: metalcharts_quote(
+            symbol, fetch=lambda url: download(url, 'api.metalcharts.org'), now=now())
+    result = (feeds or public_feeds()).read(
+        Capability.METAL, symbol, symbol, 'USD per troy ounce', loaders,
+        validate=check, ttl=60, size=lambda quote: 512)
+    return replace(result.require(), source=result.source)
 
 
 class SpotMetalProvider:
