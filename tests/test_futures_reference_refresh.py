@@ -1,0 +1,144 @@
+"""Synthetic reference refreshes through the same shared feeds as the app."""
+from datetime import date
+import json
+from unittest.mock import Mock
+
+import pytest
+
+from portfolio_app.derivatives import contract_margin as margins, derivative_market as exchange
+from portfolio_app.market.acquisition import Failure, Gateway, Unavailable
+from portfolio_app.market.feeds import Feeds
+from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.studies import futures_market, futures_reference
+from test_derivative_market import synthetic_statistics
+from test_futures_comparison import synthetic_reference_html
+
+
+def test_explicit_study_refresh_rechecks_same_business_day_and_respects_cooldown(tmp_path, monkeypatch):
+    gateway = Feeds(Gateway(pause=lambda _: None))
+    product = exchange.CATALOG['FMWN']
+    day = date(2001, 1, 3)
+    url = exchange._url(product, day)
+    reports = synthetic_statistics()
+    first = json.dumps(reports)
+    reports['dataRows'][1]['dSettle'] = 411
+    stats = Mock(side_effect=[first, json.dumps(reports), Unavailable(Failure.LIMITED, 600)])
+
+    def get(target, *, redirects=True):
+        if target == product.source:
+            return '<script data-product="33934">{"busDate":"20010103","productId":"33934"}</script>'
+        assert target == url and not redirects
+        return stats()
+
+    monkeypatch.setattr(exchange, 'public_feeds', lambda: gateway)
+    monkeypatch.setattr(exchange, '_get', get)
+    assert futures_market.refresh_quote(tmp_path)['price'] == 410
+    updated = futures_market.refresh_quote(tmp_path)
+    assert updated['price'] == 411 and updated['source'] == url
+    # Ordinary readers share the correction, including its original retrieval time.
+    saved = exchange.fetch_settlement(exchange.make_contract('FMWN', '2001-03-16'), day)
+    assert saved.price == 411 and saved.observed_at == updated['requested_at'] <= updated['fetched_at']
+    assert stats.call_count == 2
+    for _ in range(2):
+        with pytest.raises(DataError):
+            futures_market.refresh_quote(tmp_path)
+    assert stats.call_count == 3
+    assert futures_market.load_observation(tmp_path, futures_market.QUOTE_FILE) == updated
+
+
+def test_partial_margin_refresh_keeps_a_separate_stale_book_and_rechecks_after_backoff(monkeypatch):
+    now = [0.]
+    clock = lambda: now[0]
+    feed = Feeds(Gateway(clock=clock, pause=lambda _: None))
+    reader = margins.PublicMargins(clock=clock)
+    table = synthetic_reference_html()[1].encode()
+    partial = table.replace(b'1800', b'-').replace(b'2000', b'2100')
+    wire = Mock(side_effect=[table, partial, table.replace(b'2000', b'2200')])
+    monkeypatch.setattr(margins, 'public_feeds', lambda: feed)
+    monkeypatch.setattr(margins, 'get_bytes', wire)
+    monkeypatch.setattr(margins, 'public_margins', reader)
+    try:
+        initial = margins.download_overnight()
+        current = margins.download_overnight(refresh=True)
+        assert current.rates['FMWN', 1].initial == 2100 and ('FMWN', -1) not in current.rates
+        with pytest.raises(DataError, match='IBKR'):
+            futures_reference._reference(('2001-01-03', .03), current)
+        assert reader.read() == (initial, False, True)
+        now[0] = 299
+        assert reader.read() == (initial, False, True)
+        assert wire.call_count == 2
+        now[0] = 300
+        assert reader.read() == (initial, True, True)
+        reader._task.result(timeout=3)
+        latest, pending, stale = reader.read()
+        assert latest.rates['FMWN', 1].initial == 2200 and latest.rates['FMWN', -1].initial == 1800
+        assert not pending and not stale
+        assert wire.call_count == 3
+        assert all(not call.kwargs['redirects'] for call in wire.call_args_list)
+    finally:
+        reader._pool.shutdown()
+
+
+def test_without_a_prior_book_missing_directions_stay_unknown():
+    table = synthetic_reference_html()[1]
+    incoming = margins.parse_overnight(table.replace('1800', '-'))
+    reader = margins.PublicMargins(fetch=lambda: incoming)
+    try:
+        current = reader.download()
+        assert reader.read() == (current, False, False)
+        assert ('FMWN', -1) not in current.rates
+        assert current.rates['FMWN', 1].initial == 2000
+    finally:
+        reader._pool.shutdown()
+
+
+def test_scanner_joining_an_older_request_cannot_undo_a_later_revision(monkeypatch, tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from dataclasses import replace
+    from datetime import datetime, timedelta, timezone
+    from threading import Event
+
+    from portfolio_app.derivatives.settlement_archive import SettlementArchive
+    from portfolio_app.derivatives.settlement_collection import scan_dates
+
+    now = datetime(2026, 1, 5, 21, tzinfo=timezone.utc)
+    clock = [now]
+    registry = Feeds(Gateway(now=lambda: clock[0]))
+    started, joined, release = Event(), Event(), Event()
+    record = registry.gateway._record
+
+    def track(*args):
+        if args[-1] == 'coalesced':
+            joined.set()
+        record(*args)
+
+    def deferred(url, **options):
+        started.set()
+        assert release.wait(5)
+        return json.dumps(synthetic_statistics())
+
+    monkeypatch.setattr(exchange, 'public_feeds', lambda: registry)
+    monkeypatch.setattr(exchange, '_get', deferred)
+    monkeypatch.setattr(registry.gateway, '_record', track)
+    contract = exchange.make_contract('FMWN', '2001-03-16')
+    day = '2001-01-02'
+    source = exchange._url(exchange.CATALOG['FMWN'], date.fromisoformat(day))
+    archive = SettlementArchive(tmp_path)
+    original = exchange.parse_settlement(synthetic_statistics(), contract, day, source=source,
+        observed_at=(now - timedelta(minutes=1)).isoformat())
+    archive.record(contract, original)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(exchange.fetch_settlement, contract, day)
+        try:
+            assert started.wait(5)
+            revision = replace(original, price=412, observed_at=(now+timedelta(seconds=5)).isoformat())
+            archive.record(contract, revision)
+            second = pool.submit(scan_dates, tmp_path, contract, [day],
+                                 now=now+timedelta(seconds=10), refresh=False)
+            assert joined.wait(5)
+            clock[0] += timedelta(seconds=15)
+        finally:
+            release.set()
+        assert first.result().observed_at == now.isoformat()
+        assert second.result()[day]['status'] == 'checked'
+    assert archive.latest(contract, day) == revision and archive.load(contract, day) == original

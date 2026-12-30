@@ -6,6 +6,7 @@ import math
 from portfolio_app.derivatives.derivative_market import (
     CATALOG, _url, download, statistics, statistics_request as product_statistics_request,
 )
+from portfolio_app.market.acquisition import fresh_request
 from urllib.parse import urlparse, parse_qs
 
 import numpy as np
@@ -36,6 +37,7 @@ def _settlement(day, fetch, expiry=None):
     row = parse_settlement(report.require(), day, _url(product, day), contract_expiry=expiry)
     if report.source:
         row['fetched_at'] = report.source.retrieved
+        row['requested_at'] = report.source.started or report.source.retrieved
     return row
 
 
@@ -106,8 +108,9 @@ def position_from_settlements(position, entry, mark, *, contracts=1, collateral_
 def refresh_quote(directory, fetch=download):
     path = directory / QUOTE_FILE
     expected = revision(path)
-    day, _ = statistics_request(fetch(EUREX_URL))
-    result = _settlement(day, fetch)
+    with fresh_request():
+        day, _ = statistics_request(fetch(EUREX_URL))
+        result = _settlement(day, fetch)
     save_document(path, json.dumps(result, indent=2) + '\n', expected)
     return result
 

@@ -160,6 +160,12 @@ class PublicMargins:
                 self._retry = self._clock() + 300
             raise
         with self._lock:
+            if self._last is not None and not self._last.rates.keys() <= book.rates.keys():
+                # The synchronous caller must see which directions are missing.
+                # Keep the prior complete estimate separately for stale display.
+                self._failed = True
+                self._retry = self._clock() + 300
+                return book
             self._last = _copy_book(book)
             self._failed = False
             # A hit in the shared feed must not restart the one-hour lifetime.
@@ -173,7 +179,8 @@ class PublicMargins:
             if self._task is not None and self._task.done():
                 self._task = None
             if self._task is None and (refresh or now >= self._retry):
-                self._task = self._pool.submit(self.download, refresh=refresh)
+                # A partial table may still be in the gateway's one-hour cache.
+                self._task = self._pool.submit(self.download, refresh=refresh or self._failed)
             return _copy_book(self._last) if self._last else None, self._task is not None, self._failed
 
 

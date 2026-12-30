@@ -47,11 +47,12 @@ def test_one_product_publication_shared_across_three_features_and_two_maturities
     planned = planning_listing('FMWN')
     assert (front.price, study['price']) == (410, 430)
     assert planned.prices == {'2001-03-16': 410, '2001-06-15': 430}
-    assert front.observed_at == study['fetched_at']
+    assert front.observed_at == study['requested_at'] <= study['fetched_at']
     assert front.source == study['source'] == url
     assert requests == [url, product.source]
     report = exchange.statistics(product, day)
     assert report.source.provider == feeds.EUREX.id
+    assert report.source.retrieved == study['fetched_at']
     assert 'invented-transient-field' not in repr(registry.gateway._cache)
     report.value['dataRows'].clear()
     assert len(exchange.statistics(product, day).value['dataRows']) == 2

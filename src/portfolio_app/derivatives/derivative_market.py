@@ -328,8 +328,11 @@ def fetch_settlement(contract, business_date, fetch=download):
         raise
     except (KeyError, ValueError, TypeError, AttributeError) as exc:
         raise DataError('Cannot verify settlement publication status.') from exc
-    return parse_settlement(raw, contract, day, source=url,
-                            observed_at=report.source.retrieved if report.source else None)
+    # Daily settlements use the start of retrieval as a conservative ordering
+    # bound. An in-flight response may already be obsolete when a later
+    # scanner joins it. The exchange business date is still the requested day.
+    requested = (report.source.started or report.source.retrieved) if report.source else None
+    return parse_settlement(raw, contract, day, source=url, observed_at=requested)
 
 
 def _standard_series(product, fetch):
