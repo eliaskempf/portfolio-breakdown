@@ -12,13 +12,21 @@ import pytest
 from portfolio_app.market import feeds, ofr, rate_feeds
 from portfolio_app.market.acquisition import Capability, Failure, Gateway, Unavailable, fresh_request
 from portfolio_app.market.official_feeds import sofr_ofr
+from portfolio_app.market.us_publications import publication_dates, sofr_due
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.settings import state_path
 from test_official_feeds import ofr as publication
 
 FIRST, END = date(2024, 3, 1), date(2024, 3, 4)
 NOW = datetime(2024, 3, 8, 21, tzinfo=timezone.utc)
-POINTS = [('2018-04-02', 3), ('2024-03-01', 2.5), ('2024-03-04', 2), ('2024-03-05', 1)]
+
+
+def published_through(day):
+    return [(str(d), {FIRST: 2.5, END: 2}.get(d, 1)) for y in range(2018, day.year + 1)
+            for d in sorted(publication_dates(y, repo=True)) if d <= day]
+
+
+POINTS = published_through(date(2024, 3, 5))
 
 
 @pytest.mark.parametrize('section,key,value', [
@@ -40,7 +48,7 @@ def test_unconfirmed_disclosure_edits_fail_closed():
         sofr_ofr(FIRST, END, lambda _: json.dumps(body).encode())
 
 
-@pytest.mark.parametrize('points', [POINTS[1:], POINTS[:-1], [POINTS[0], POINTS[-1]]])
+@pytest.mark.parametrize('points', [POINTS[1:], POINTS[:-2] + [POINTS[-1]], [POINTS[0], POINTS[-1]]])
 def test_incomplete_or_unclosed_ofr_history_is_not_a_rate(points):
     with pytest.raises(Unavailable):
         ofr.historical_sofr(FIRST, END, lambda _: publication(points), now=NOW)
@@ -182,3 +190,107 @@ def test_republished_sofr_explains_possible_revisions_to_a_study(admitted):
     assert series.provenance.provider == 'ofr' and series.provenance.origin == 'New York Fed'
     assert series.values.iloc[0] == .025
     assert 'may miss subsequent revisions' in series.qualification
+
+
+@pytest.mark.parametrize('when,effective,revised', [
+    ('2026-04-03T15:00:00Z', '2026-04-01', True),
+    ('2026-04-06T11:59:59Z', '2026-04-01', True),
+    ('2026-04-06T12:00:00Z', '2026-04-02', False),
+    ('2026-04-06T18:29:59Z', '2026-04-02', False),
+    ('2026-04-06T18:30:00Z', '2026-04-02', True),
+    ('2027-01-04T13:00:00Z', '2026-12-31', False),
+])
+def test_new_york_publication_and_revisions(when, effective, revised):
+    assert sofr_due(datetime.fromisoformat(when)) == (date.fromisoformat(effective), revised)
+
+
+def test_one_confirmed_file_serves_a_holiday_weekend_past_normal_coverage_ttl(admitted):
+    registry, wire = admitted
+    now = datetime.fromisoformat('2024-04-02T18:31:00Z')
+    registry.gateway.now = lambda: now
+    wire.side_effect = [b'{}', publication(published_through(date(2024, 4, 1))), b'{}', b'{}']
+    first = rate_feeds.overnight('USD', END, date(2024, 3, 28))
+    assert max(first.require()) == date(2024, 3, 28)
+    now += timedelta(hours=5)
+    weekend = rate_feeds.overnight('USD', date(2024, 3, 5), date(2024, 3, 31))
+    assert weekend.cached and weekend.source.retrieved == first.source.retrieved
+    assert min(weekend.require()) == date(2024, 3, 5)
+    assert max(weekend.require()) == date(2024, 3, 28)
+    # The confirmation row is never redirected to a later request.
+    assert rate_feeds.overnight('USD', END, date(2024, 4, 1)).value is None
+    assert sum('financialresearch' in call.args[0] for call in wire.call_args_list) == 1
+
+
+@pytest.mark.parametrize('kind', ['missing', 'disagree', 'agree'])
+def test_publications_cannot_omit_a_repo_day_or_contradict_partial_primary(admitted, kind):
+    _, wire = admitted
+    skip, last = date(2024, 3, 5), date(2024, 3, 6)
+    points = published_through(date(2024, 3, 7))
+    if kind == 'missing':
+        points = [(stamp, rate) for stamp, rate in points if stamp != str(skip)]
+    primary = [{'type': 'SOFR', 'effectiveDate': str(d), 'percentRate': rate}
+               for d, rate in [(END, 3 if kind == 'disagree' else 2), (last, 1)]]
+    wire.side_effect = [json.dumps({'refRates': primary}).encode(), publication(points)]
+    answer = rate_feeds.overnight('USD', END, last)
+    assert answer.failures[0].reason == Failure.INCOMPLETE and wire.call_count == 2
+    if kind == 'agree':
+        assert answer.require() == {END: Decimal(2), skip: Decimal(1), last: Decimal(1)}
+    else:
+        expected = Failure.CONFLICT if kind == 'disagree' else Failure.INCOMPLETE
+        assert answer.value is None and answer.failures[-1].reason == expected
+
+
+def test_first_primary_crossing_the_revision_boundary_cannot_serve_a_new_edition(admitted):
+    registry, wire = admitted
+    now = datetime.fromisoformat('2024-03-05T19:29:59Z')
+    registry.gateway.now = lambda: now
+
+    def request(url, **kwargs):
+        nonlocal now
+        now += timedelta(seconds=1)
+        return b'{"refRates":[{"type":"SOFR","effectiveDate":"2024-03-04","percentRate":2.5}]}'
+
+    wire.side_effect = request
+    old = rate_feeds.overnight('USD', END, END)
+    assert old.value is None and old.failures[-1].reason == Failure.INCOMPLETE
+    assert rate_feeds.overnight('USD', END, END).require() == {END: Decimal('2.5')}
+    assert wire.call_count == 2
+
+
+def test_a_current_window_never_spends_the_archive_attempt(admitted):
+    registry, wire = admitted
+    registry.gateway.now = lambda: datetime.fromisoformat('2024-03-05T21:00:00Z')
+    wire.side_effect = [b'{}']
+    assert rate_feeds.overnight('USD', FIRST, END).value is None
+    wire.assert_called_once()
+    assert not (state_path() / 'market' / 'ofr-fnyr-sofr-a.attempt').exists()
+
+
+def test_simultaneous_different_windows_share_one_archive_before_date_selection(admitted):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    registry, wire = admitted
+    registry.policies[Capability.BENCHMARK, 'USD'] = feeds.Policy((feeds.OFR,))
+    started, joined = Event(), Event()
+    record = registry.gateway._record
+
+    def note(capability, provider, event):
+        if event == 'coalesced':
+            joined.set()
+        record(capability, provider, event)
+
+    def serve(url, **kwargs):
+        started.set()
+        assert joined.wait(4)
+        return publication(POINTS)
+
+    registry.gateway._record = note
+    wire.side_effect = serve
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a = pool.submit(rate_feeds.overnight, 'USD', FIRST, FIRST)
+        assert started.wait(4)
+        b = pool.submit(rate_feeds.overnight, 'USD', END, END)
+        assert a.result().require() == {FIRST: Decimal('2.5')}
+        assert b.result().require() == {END: Decimal(2)}
+    wire.assert_called_once()

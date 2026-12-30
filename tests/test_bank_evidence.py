@@ -34,7 +34,7 @@ def publication(monkeypatch, points, *, delivery='xml', start='2025-12-29', end=
         if sparse:
             # Deliberately pass invalid gaps through the acquisition filter
             # to exercise the independent saved-schedule checks below.
-            patch.setattr(rate_feeds, 'check_sonia', lambda *args: None)
+            patch.setattr('portfolio_app.market.rate_windows.check_sonia', lambda *args: None)
         return study_market.benchmark_history('GBP', start, end)
 
 

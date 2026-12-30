@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from portfolio_app.market.acquisition import Failure, Unavailable
 from portfolio_app.market.official_feeds import Fetch, SOFR_START, sofr_ofr
+from portfolio_app.market.us_publications import check_sofr, sofr_due
 from portfolio_app.settings import state_path
 from portfolio_app.workspace.atomic_file import staged_text
 from portfolio_app.workspace.locking import write_lock
@@ -43,18 +44,12 @@ def _reserve(now: datetime) -> None:
 
 
 def historical_sofr(start: date, end: date, fetch: Fetch, *, now=None) -> dict[date, Decimal]:
-    """Fetch once across all windows. Only prior observations may be projected."""
+    """Keep the confirmation row in the document. Never project it into a study."""
     now = datetime.now(timezone.utc) if now is None else now.astimezone(timezone.utc)
-    yesterday = now.astimezone(ZoneInfo('America/New_York')).date() - timedelta(days=1)
-    if start < SOFR_START or start > end or end >= yesterday:
+    latest, _ = sofr_due(now)
+    if start < SOFR_START or start > end or end >= latest:
         raise Unavailable(Failure.UNSUPPORTED)
     _reserve(now)
-    rows = sofr_ofr(SOFR_START, yesterday, fetch)
-    # A later effective observation demonstrates that the requested period
-    # has closed even on a holiday. No guessed business-day calendar.
-    if min(rows) != SOFR_START or max(rows) <= end:
-        raise Unavailable(Failure.INCOMPLETE)
-    del rows[max(rows)]
-    if not any(start <= day <= end for day in rows):
-        raise Unavailable(Failure.MISSING)
+    rows = sofr_ofr(SOFR_START, latest, fetch)
+    check_sofr(rows.keys(), SOFR_START, max(rows), now)
     return rows

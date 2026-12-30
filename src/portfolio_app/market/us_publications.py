@@ -75,3 +75,28 @@ def check_curve_dates(days, year: int, now: datetime):
         raise Unavailable(Failure.CONFLICT)
     if any(day <= due and day not in days for day in expected):
         raise Unavailable(Failure.INCOMPLETE)
+
+
+def sofr_due(now: datetime) -> tuple[date, bool]:
+    """Effective day of the 08:00 New York publication and its 14:30 revision window."""
+    local = now.astimezone(NEW_YORK)
+    cursor = local.date() - timedelta(days=int(local.hour < 8))
+    while cursor not in publication_dates(cursor.year, repo=True):
+        cursor -= timedelta(days=1)
+    revised = cursor < local.date() or (local.hour, local.minute) >= (14, 30)
+    cursor -= timedelta(days=1)
+    while cursor not in publication_dates(cursor.year, repo=True):
+        cursor -= timedelta(days=1)
+    return cursor, revised
+
+
+def check_sofr(days, start: date, end: date, now: datetime):
+    """Require every published repo day within the requested interval."""
+    due, _ = sofr_due(now)
+    first, last = max(start, SOFR_START), min(end, due)
+    expected = {day for year in range(first.year, last.year + 1)
+                for day in publication_dates(year, repo=True) if first <= day <= last}
+    if set(days) - expected:
+        raise Unavailable(Failure.CONFLICT)
+    if set(days) != expected:
+        raise Unavailable(Failure.INCOMPLETE)

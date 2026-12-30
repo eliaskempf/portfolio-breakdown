@@ -776,3 +776,19 @@ def test_sonia_cutoff_inside_csv_attempt_requires_the_new_day_on_both_deliveries
     assert max(result.require()) == date(2025, 12, 29)
     assert result.source.provider == feeds.BOE_XML.id and result.source.fallback == Failure.INCOMPLETE
     assert wire.call_count == 2
+
+
+@pytest.mark.parametrize('value', ['1.25', '4.5'])
+def test_complete_sonia_must_agree_with_partial_csv_even_when_cached(routes, value):
+    registry, wire = routes
+    registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))
+    days = ('2024-03-04', '2024-03-05', '2024-03-06', '2024-03-07')
+    current = f'DATE,IUDSOIA\n04 Mar 2024,{value}\n06 Mar 2024,1.25\n'.encode()
+    wire.side_effect = [b'', sonia_xml(*days), current]
+    assert len(rate_feeds.overnight('GBP', END, date(2024, 3, 7)).require()) == 4
+    result = rate_feeds.overnight('GBP', END, date(2024, 3, 6))
+    assert result.failures[0].reason == Failure.INCOMPLETE and wire.call_count == 3
+    if value == '1.25':
+        assert result.cached and len(result.require()) == 3
+    else:
+        assert result.value is None and result.failures[-1].reason == Failure.CONFLICT

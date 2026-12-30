@@ -11,7 +11,7 @@ from io import StringIO
 import json
 from urllib.parse import urlencode
 
-from portfolio_app.market.acquisition import Attempt, Capability, Coverage, Failure, Request, Result, Unavailable
+from portfolio_app.market.acquisition import Capability, Coverage, Failure, Request, Result, Unavailable
 from portfolio_app.market.curve_mirror import yieldwatch
 from portfolio_app.market.feeds import (BOE_CSV, BOE_XML, ECB_ESTR, ECB_SNAPSHOT, NY_FED, OFR, TREASURY_CSV,
                                         TREASURY_XML, YIELDWATCH, public_feeds)
@@ -20,7 +20,7 @@ from portfolio_app.market.official_feeds import (_MONTHS, _TENORS, _boe_date, _c
                                                  treasury_terms, treasury_xml)
 from portfolio_app.market.ofr import historical_sofr
 from portfolio_app.market.rate_evidence import can_correct, check_rates
-from portfolio_app.market.sonia_calendar import check_sonia, sonia_bounds
+from portfolio_app.market.rate_windows import calendar_for, scheduled_rates
 from portfolio_app.market.target_calendar import FRANKFURT, estr_expected, target_day
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.market.us_publications import NEW_YORK, THROUGH, check_curve_dates, curve_cutoff
@@ -146,35 +146,30 @@ def overnight(currency: str, start: date, end: date, *, fetch=None) -> Result[di
         # Caller-supplied observations never enter the public cache.
         return Result(_load_overnight(currency, start, end, fetch))
 
+    feeds = public_feeds()
+    calendar = calendar_for(feeds, currency, start, end)
     loaders = {_PRIMARY[currency]: lambda: _load_overnight(currency, start, end)}
-    if currency == 'GBP':
+    if currency == 'GBP' and calendar:
         loaders[BOE_XML] = lambda: sonia_xml(start, end, lambda url: get_bytes(
             url, hosts={_BOE}, limit=8 * 1024**2, timeout=20, redirects=False))
-    if currency == 'USD':
+    if currency == 'USD' and calendar:
         loaders[OFR] = lambda: historical_sofr(start, end, lambda url: get_bytes(
-            url, hosts={'data.financialresearch.gov'}, limit=1024**2, timeout=15, redirects=False))
-    result = _read_rates(public_feeds(), currency, start, end, loaders)
-    if result.value is None or result.source.provider != OFR.id:
-        return result
-    selected = {day: rate for day, rate in result.value.items() if start <= day <= end}
-    return replace(result, value=selected, source=replace(result.source, coverage=_coverage(currency, selected)))
+            url, hosts={'data.financialresearch.gov'}, limit=1024**2, timeout=15, redirects=False), now=feeds.gateway.now())
+    return _read_rates(feeds, currency, start, end, loaders, calendar=calendar)
 
 
-def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=None):
+def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=None, calendar=None):
     """Use one series and percent basis for a dated history and the latest release."""
     started = feeds.gateway.now()
-    policy = feeds.policies.get((Capability.BENCHMARK, currency))
-    london = currency == 'GBP' and policy and BOE_XML in policy.active
 
     def project(key, rows):
         # A single latest release is never a historical delivery.
-        if key[0] == currency and min(rows) <= start and max(rows) >= end:
+        if key[0] == currency and key[1][-1] != 'document' and min(rows) <= start and max(rows) >= end:
             return {day: value for day, value in rows.items() if start <= day <= end} or None
 
     def span(rows):
         if snapshot:
             return min(rows), max(rows)
-        # OFR supplies the whole closed history, beyond the requested dates.
         return min(start, min(rows)), max(end, max(rows))
 
     def compare(source, rows, key, prior):
@@ -183,6 +178,10 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=
         if variant != currency:
             return False
         first, last = window[:2]
+        if window[-1] == 'document':
+            # Raw documents are not comparison evidence. Retire a superseded
+            # one only after check_rates accepts the newer public observations.
+            return any(first <= day <= last and old.get(day) != rate for day, rate in rows.items())
         lo, hi = span(rows)
         left = max(lo, min(first, min(old)))
         right = min(hi, max(last, max(old)))
@@ -217,8 +216,6 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=
         return day
 
     def validate(rows):
-        if london:
-            check_sonia(rows, start, end, feeds.gateway.now())
         if snapshot:
             if len(rows) != 1 or not start <= max(rows) <= end or not -10 < rows[max(rows)] < 100:
                 raise DataError('Stale or invalid ECB rate.')
@@ -244,19 +241,12 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=
         return feeds.select(Capability.BENCHMARK, 'snapshot', request.basis,
                             {source: (key, load) for source, load in loaders.items()},
                             validate=validate, select=select, ttl=0, size=None, timeout=24.)
-    key = (start, end)
-    if london:
-        key += (min(end, sonia_bounds(started)[0]),)
-    result = feeds.read(Capability.BENCHMARK, currency, key, 'overnight percent', loaders,
-                        validate=validate, ttl=_TTL, size=lambda rows: 256 * len(rows),
-                        copy=dict, project=project, compare=compare, publish=publish)
-    if london and result.value and min(end, sonia_bounds(feeds.gateway.now())[0]) != key[-1]:
-        # A coalesced reader can resume after the free database deadline.
-        try:
-            check_sonia(result.value, start, end, feeds.gateway.now())
-        except Unavailable as exc:
-            return Result(failures=(*result.failures, Attempt(result.source.provider, exc.reason, True)))
-    return result
+    if calendar:
+        return scheduled_rates(feeds, currency, start, end, loaders, calendar=calendar, compare=compare,
+                               publish=publish, coverage=lambda rows: _coverage(currency, rows), ttl=_TTL)
+    return feeds.read(Capability.BENCHMARK, currency, (start, end), 'overnight percent', loaders,
+                      validate=validate, ttl=_TTL, size=lambda rows: 256 * len(rows),
+                      copy=dict, project=project, compare=compare, publish=publish)
 
 
 def estr_publication(feeds, today: date, page, *, accept=None):

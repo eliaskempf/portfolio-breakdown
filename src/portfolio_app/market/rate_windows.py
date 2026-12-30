@@ -1,0 +1,93 @@
+"""Market-day coverage for a single delivery of an overnight rate history."""
+from dataclasses import replace
+from datetime import date
+
+from portfolio_app.market.acquisition import Capability, Failure, Request, Unavailable
+from portfolio_app.market.feeds import BOE_XML, OFR
+from portfolio_app.market.official_feeds import SOFR_START
+from portfolio_app.market.sonia_calendar import check_sonia, sonia_bounds
+from portfolio_app.market.us_publications import NEW_YORK, THROUGH, check_sofr, sofr_due
+
+
+def calendar_for(feeds, currency, start, end):
+    """The original delivery remains available outside checked alternative scopes."""
+    policy = feeds.policies.get((Capability.BENCHMARK, currency))
+    if not policy:
+        return None
+    if currency == 'GBP' and BOE_XML in policy.active:
+        return check_sonia
+    if currency == 'USD' and OFR in policy.active:
+        local = feeds.gateway.now().astimezone(NEW_YORK)
+        if SOFR_START <= start <= end and end.year <= THROUGH and local.year <= THROUGH:
+            return check_sofr
+    return None
+
+
+def _edition(currency, now):
+    if currency == 'GBP':
+        return sonia_bounds(now)[0]
+    return sofr_due(now)
+
+
+def scheduled_rates(feeds, currency, start, end, loaders, *, calendar, compare, publish, coverage, ttl):
+    """Coalesce on the actual publication, then check each reader's interval.
+
+    Raw documents may be incomplete. They become evidence only after the
+    selected window passes the calendar and consistency checks. Never splice
+    deliveries, even when a partial official response agrees with a mirror.
+    """
+    gateway = feeds.gateway
+    now = gateway.now()
+    edition = _edition(currency, now)
+    key = start, end, edition, 'document'
+    basis = 'overnight percent'
+    request = Request(Capability.BENCHMARK, (currency, key), basis)
+    partial = {}
+    documents = {}
+    for source, load in loaders.items():
+        doc_key = key
+        if source == OFR:
+            if end >= edition[0]:
+                continue  # No later publication could yet confirm closure.
+            # A single validated archive serves every closed interval. Even
+            # after midnight its last row still proves the same boundary.
+            doc_key = SOFR_START, date.max, None, 'document'
+        documents[source] = doc_key, load
+
+    def project(previous, rows):
+        variant, window = previous
+        if (variant == currency and len(window) == 4 and window[2:] == key[2:]
+                and window[0] <= start and window[1] >= end):
+            return {d: r for d, r in rows.items() if start <= d <= end} or None
+
+    def select(source, document):
+        rows = document.value
+        if source == OFR and max(rows) <= end:
+            # Only a later effective observation proves the interval closed.
+            raise Unavailable(Failure.INCOMPLETE)
+        chosen = {d: r for d, r in rows.items() if start <= d <= end}
+        if not chosen:
+            raise Unavailable(Failure.INCOMPLETE)
+        if any(day in chosen and chosen[day] != value for day, value in partial.items()):
+            raise Unavailable(Failure.CONFLICT)
+        try:
+            current = gateway.now()
+            calendar(chosen, start, end, current)
+            if currency == 'USD' and source != OFR:
+                # The date check alone cannot distinguish a pre-correction
+                # request that finished after the 14:30 revision window.
+                due, revised = _edition(currency, current)
+                if revised and due in chosen and edition != (due, revised):
+                    raise Unavailable(Failure.INCOMPLETE)
+        except Unavailable as exc:
+            if exc.reason == Failure.INCOMPLETE:
+                partial.update(chosen)
+            raise
+        covered = coverage(chosen)
+        selected = replace(document, value=chosen, source=replace(document.source, coverage=covered))
+        gateway.publish_projection(request, source, selected, compare=compare, publish=publish)
+        return chosen, covered
+
+    return feeds.select(Capability.BENCHMARK, currency, basis, documents, validate=coverage, select=select,
+                        ttl=ttl, size=lambda rows: 256 * len(rows), project=project,
+                        lifetimes={OFR: 86400}, timeout=24.)
