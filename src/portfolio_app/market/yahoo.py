@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import OrderedDict
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime
 import inspect
 import math
@@ -13,14 +13,14 @@ from pathlib import Path
 from threading import Lock, RLock
 from time import monotonic
 from typing import TYPE_CHECKING
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 from weakref import WeakValueDictionary
 
 from portfolio_app.market.acquisition import (
     Failure, Unavailable, refresh_group, reject_response, remaining_timeout, wire_timeout,
 )
 from portfolio_app.market.contracts import Basis, DailyBars, DailyRequest, FXPair, ListingDetails, OptionChain
-from portfolio_app.market.currencies import SUBUNITS
+from portfolio_app.market.currencies import SUBUNITS, quote_unit
 from portfolio_app.market.listing_quality import quote_issue
 from portfolio_app.market.transport import read_bounded
 
@@ -212,6 +212,100 @@ def _positive_number(value):
     return isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(value) and value > 0
 
 
+def _match_terms(terms, row):
+    # Compare only listing fields. Financial statements, fund assets and
+    # underlying securities can be reported in other currencies.
+    for key in ('currency', 'quoteType', 'exchange'):
+        value = row.get(key)
+        if not isinstance(value, str) or not value:
+            continue
+        if key == 'exchange' and not re.fullmatch('[A-Z0-9]{3}', value):
+            continue  # Compare only short Yahoo venue codes.
+        if key == 'currency':
+            value = quote_unit(value)
+        if terms.setdefault(key, value) != value:
+            raise Unavailable(Failure.CONFLICT)
+
+
+def _check_listing(payload, symbol, url='', terms=None):
+    """Inspect only the SDK's single-listing envelopes, before lossy parsing."""
+    if payload is None:
+        return None
+    for key in ('quoteSummary', 'quoteResponse', 'chart', 'optionChain'):
+        rows = (payload.get(key) or {}).get('result')
+        if not rows:
+            continue
+        if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
+            raise Unavailable(Failure.IDENTITY)
+        row = rows[0]
+        if key == 'chart':
+            # The timezone preflight uses this before history_metadata exists.
+            sources = [row.get('meta')]
+        elif key == 'optionChain':
+            sources = [row.get('quote')]
+        else:
+            # Quote._fetch_info replaces the first row's symbol with the
+            # requested string, even when Yahoo returned another listing.
+            sources = [row, row.get('quoteType'), row.get('price'), row.get('summaryDetail')]
+        symbols = [item['symbol'] for item in sources if isinstance(item, dict) and 'symbol' in item]
+        if key == 'optionChain' and 'underlyingSymbol' in row:
+            symbols.append(row['underlyingSymbol'])
+        if not symbols and key != 'chart':
+            raise Unavailable(Failure.INCOMPLETE)
+        if any(not isinstance(value, str) or value.upper() != symbol for value in symbols):
+            raise Unavailable(Failure.IDENTITY)
+        if terms is not None:
+            for item in sources:
+                if isinstance(item, dict):
+                    _match_terms(terms, item)
+        if key == 'optionChain' and row.get('options'):
+            dates = parse_qs(urlsplit(url).query).get('date')
+            if dates:
+                _check_expiry(row['options'][0], dates[0])
+    return payload
+
+
+def _check_expiry(chain, requested):
+    # The SDK drops these fields while building the option tables.
+    if 'expirationDate' in chain and str(chain['expirationDate']) != requested:
+        raise Unavailable(Failure.CONFLICT)
+    for right in ('calls', 'puts'):
+        if any('expiration' in leg and str(leg['expiration']) != requested
+               for leg in chain.get(right) or ()):
+            raise Unavailable(Failure.CONFLICT)
+
+
+@dataclass(repr=False)
+class _ListingResponse:
+    """Delegate decoding to the active HTTP backend exactly once."""
+    response: object
+    symbol: str
+    requested_url: str
+
+    def __getattr__(self, name):
+        return getattr(self.response, name)
+
+    def json(self, *args, **kwargs):
+        return _check_listing(self.response.json(*args, **kwargs), self.symbol, self.requested_url)
+
+
+@dataclass(repr=False)
+class _ListingData:
+    """Ticker-local view of the shared YfData used by yfinance 1.8."""
+    data: object
+    symbol: str
+    terms: dict
+
+    def get_raw_json(self, *args, **kwargs):
+        return _check_listing(self.data.get_raw_json(*args, **kwargs), self.symbol, terms=self.terms)
+
+    def get(self, url, **kwargs):
+        return _ListingResponse(self.data.get(url=url, **kwargs), self.symbol, url)
+
+    def cache_get(self, url, **kwargs):
+        return _ListingResponse(self.data.cache_get(url=url, **kwargs), self.symbol, url)
+
+
 class YahooAdapter:
     """A factory permits completely offline tests. Each workspace owns its adapter."""
 
@@ -226,11 +320,20 @@ class YahooAdapter:
     def _ticker(self, symbol):
         # Ticker(ISIN) silently chooses the first search result, which may be
         # a different listing, venue or currency. Search and confirm first.
-        if re.fullmatch(r'[A-Z]{2}[A-Z0-9]{9}[0-9]', symbol.upper()):
+        if re.fullmatch(r'[A-Z]{2}[A-Z0-9]{9}[0-9]', symbol.strip().upper()):
             raise Unavailable(Failure.UNSUPPORTED)
-        if self._factory is not None:
-            return self._factory(symbol)
-        return _open(_sdk().Ticker, symbol)
+        ticker = self._factory(symbol) if self._factory is not None else _open(_sdk().Ticker, symbol)
+        # Quote is constructed eagerly, while history and fund readers are
+        # created on demand. Leave the SDK singleton and its session intact.
+        terms = {}
+        for owner in (ticker, getattr(ticker, '_quote', None)):
+            data = getattr(owner, '_data', None)
+            if isinstance(data, _ListingData):
+                if data.symbol != symbol.upper():
+                    raise Unavailable(Failure.IDENTITY)
+            elif data is not None:
+                owner._data = _ListingData(data, symbol.upper(), terms)
+        return ticker
 
     def daily(self, request: DailyRequest) -> DailyBars:
         pair = request.instrument if isinstance(request.instrument, FXPair) else None
@@ -344,6 +447,8 @@ class YahooAdapter:
             try:
                 if instrument is None:
                     instrument = self._ticker(ticker)
+                    if isinstance(data := getattr(instrument, '_data', None), _ListingData):
+                        _match_terms(data.terms, info)
                 data = instrument.get_funds_data()
                 operations, equity = data.fund_operations, data.equity_holdings
                 for frame, row, key in ((operations, 'Annual Report Expense Ratio', 'fee'),

@@ -1,0 +1,277 @@
+"""Use the installed SDK parsers with synthetic, in-memory replies only."""
+import os
+from types import SimpleNamespace
+
+import pandas as pd
+import pytest
+from yfinance import Ticker
+from yfinance.data import YfData
+from yfinance.scrapers.quote import Quote
+
+from portfolio_app.market import yahoo
+from portfolio_app.market.acquisition import Failure, Unavailable
+from portfolio_app.market.contracts import Basis, DailyRequest
+from portfolio_app.market.service import Market
+from portfolio_app.market.yahoo import YahooAdapter
+
+
+def replies():
+    return {
+        'quoteSummary': [{'quoteType': {'symbol': 'SYN', 'quoteType': 'EQUITY'},
+                          'summaryDetail': {'trailingPE': 11}}],
+        'quoteResponse': [{'symbol': 'syn', 'currency': 'USD', 'regularMarketPrice': 74,
+                           'regularMarketTime': 1000}],
+    }
+
+
+def ticker(data):
+    obj = Ticker.__new__(Ticker)
+    obj.ticker, obj._expirations, obj._data = 'SYN', {}, data
+    obj._quote = Quote(data, 'SYN')
+    obj._quote._already_fetched_complementary = True
+    return obj
+
+
+@pytest.mark.parametrize('bad', [
+    {'quoteSummary': [{'quoteType': {'symbol': 'OTHER', 'quoteType': 'EQUITY'}}]},
+    {'quoteSummary': [{'symbol': 'OTHER', 'quoteType': {'symbol': 'SYN'}}]},
+    {'quoteResponse': [{'symbol': 'OTHER', 'currency': 'EUR'}]},
+    {'quoteResponse': [{'symbol': 'SYN'}, {'symbol': 'OTHER'}]},
+    {'quoteResponse': [{'currency': 'EUR'}]},
+])
+def test_original_contributors_checked_before_sdk_rewrites_symbol(bad):
+    responses, calls = replies() | bad, []
+
+    def read(url, **kwargs):
+        key = 'quoteSummary' if 'quoteSummary' in url else 'quoteResponse'
+        calls.append(key)
+        return {key: {'result': responses[key]}}
+
+    reader = YahooAdapter(lambda _: ticker(SimpleNamespace(get_raw_json=read)))
+    with pytest.raises(Unavailable) as rejected:
+        reader.details('SYN')
+    assert rejected.value.reason in {Failure.INCOMPLETE, Failure.IDENTITY}
+    assert not reader._info_cache
+    calls.clear()
+    responses.update(replies())
+    assert reader.fundamentals('SYN').metrics['trailing_pe'].value == 11
+    assert reader.details('SYN').currency == 'USD'
+    assert calls == ['quoteSummary', 'quoteResponse']
+
+
+def test_ordinary_sdk_uses_listing_specific_guard_without_changing_shared_data(monkeypatch):
+    shared = []
+
+    def read(self, url, **kwargs):
+        shared.append(self)
+        key = 'quoteSummary' if 'quoteSummary' in url else 'quoteResponse'
+        return {key: {'result': replies()[key]}}
+
+    monkeypatch.setattr(yahoo, '_configured', os.getpid())
+    monkeypatch.setattr(yahoo, '_session', None)
+    monkeypatch.setattr(YfData, '_instances', {})
+    monkeypatch.setattr(YfData, 'get_raw_json', read)
+    monkeypatch.setattr(YfData, 'get', lambda *a, **k: pytest.fail('unexpected request'))
+    monkeypatch.setattr(Quote, '_fetch_complementary', lambda self: None)
+    reader = YahooAdapter()
+    try:
+        with pytest.raises(Unavailable) as rejected:
+            reader.fundamentals('OTHER')
+        assert rejected.value.reason == Failure.IDENTITY
+        assert reader.details('SYN').currency == 'USD'
+        assert len(set(shared)) == 1
+    finally:
+        if yahoo._session is not None:
+            yahoo._session.close()
+
+
+def test_real_sdk_crumb_throttle_reaches_every_capability_without_seeding_info(monkeypatch):
+    from yfinance import _http
+
+    calls = []
+
+    def send(method, url, **kwargs):
+        calls.append(url)
+        return SimpleNamespace(status_code=429, headers={'Retry-After': '500'})
+
+    session = _http.new_session()
+    monkeypatch.setattr(session, 'request', send)
+    monkeypatch.setattr(_http, 'new_session', lambda: session)
+    monkeypatch.setattr(yahoo, '_configured', os.getpid())
+    monkeypatch.setattr(yahoo, '_session', None)
+    monkeypatch.setattr(YfData, '_instances', {})
+    monkeypatch.setattr(YfData, '_get_cookie_basic', lambda *a, **k: True)
+    reader = YahooAdapter()
+    market = Market(adapters={'yahoo': reader})
+    try:
+        for load in (market.details, market.fundamentals):
+            with pytest.raises(Unavailable) as rejected:
+                load('SYN')
+            assert rejected.value.reason == Failure.LIMITED
+        assert calls == ['https://query1.finance.yahoo.com/v1/test/getcrumb']
+        assert not reader._info_cache
+    finally:
+        session.close()
+
+
+def test_optional_empty_summary_does_not_hide_an_identified_quote():
+    def read(url, **kwargs):
+        if 'quoteSummary' in url:
+            return None
+        return {'quoteResponse': {'result': replies()['quoteResponse']}}
+
+    reader = YahooAdapter(lambda _: ticker(SimpleNamespace(get_raw_json=read)))
+    assert reader.details('SYN').currency == 'USD'
+
+
+@pytest.mark.parametrize('first, second', [
+    ({'currency': 'EUR'}, {'currency': 'USD'}),
+    ({'currency': 'GBp'}, {'currency': 'GBP'}),
+    ({'currency': 'GBX'}, {'currency': 'GBP'}),
+    ({'exchange': 'NYQ'}, {'exchange': 'NMS'}),
+    ({'quoteType': 'ETF'}, {'quoteType': 'EQUITY'}),
+])
+def test_same_symbol_cannot_relabel_currency_kind_or_venue_across_replies(first, second):
+    def read(url, **kwargs):
+        if 'quoteSummary' in url:
+            row = {'quoteType': {'symbol': 'SYN', 'quoteType': 'EQUITY', **first},
+                   'summaryDetail': {'marketCap': 22}}
+            return {'quoteSummary': {'result': [row]}}
+        return {'quoteResponse': {'result': [{'symbol': 'SYN', 'currency': 'USD', **second}]}}
+
+    reader = YahooAdapter(lambda _: ticker(SimpleNamespace(get_raw_json=read)))
+    with pytest.raises(Unavailable) as rejected:
+        reader.fundamentals('SYN')
+    assert rejected.value.reason == Failure.CONFLICT
+    assert not reader._info_cache
+
+
+def test_summary_detail_currency_must_match_quote_even_when_kind_is_absent():
+    def read(url, **kwargs):
+        if 'quoteSummary' in url:
+            row = {'symbol': 'SYN', 'summaryDetail': {'currency': 'EUR', 'marketCap': 22}}
+            return {'quoteSummary': {'result': [row]}}
+        return {'quoteResponse': {'result': replies()['quoteResponse']}}
+
+    reader = YahooAdapter(lambda _: ticker(SimpleNamespace(get_raw_json=read)))
+    with pytest.raises(Unavailable) as rejected:
+        reader.details('SYN')
+    assert rejected.value.reason == Failure.CONFLICT
+
+
+def test_equivalent_subunits_and_different_reporting_currencies_remain_valid():
+    def read(url, **kwargs):
+        if 'quoteSummary' in url:
+            row = {
+                'quoteType': {'symbol': 'SYN', 'exchange': 'LSE', 'quoteType': 'ETF'},
+                'summaryDetail': {'currency': 'GBp', 'totalAssets': 99},
+                'financialData': {'financialCurrency': 'EUR', 'fundCurrency': 'USD',
+                                  'underlyingCurrency': 'JPY'},
+            }
+            return {'quoteSummary': {'result': [row]}}
+        return {'quoteResponse': {'result': [{'symbol': 'SYN', 'currency': 'GBX', 'exchange': 'London'}]}}
+
+    reader = YahooAdapter(lambda _: ticker(SimpleNamespace(get_raw_json=read)))
+    assert reader.details('SYN').currency == 'GBX'
+    assets = reader.fundamentals('SYN').metrics['fund_assets']
+    assert (assets.value, assets.unit) == (99, 'USD')
+
+
+def test_wrong_optional_spot_preserves_history():
+    def read(url, **kwargs):
+        if 'quoteSummary' in url:
+            return {'quoteSummary': {'result': replies()['quoteSummary']}}
+        return {'quoteResponse': {'result': [{**replies()['quoteResponse'][0], 'symbol': 'OTHER'}]}}
+
+    obj = ticker(SimpleNamespace(get_raw_json=read))
+    frame = pd.DataFrame({'Close': [20.]})
+    obj.history = lambda **kwargs: frame
+    obj.get_history_metadata = lambda: {'symbol': 'SYN', 'currency': 'USD'}
+    bars = YahooAdapter(lambda _: obj).daily(DailyRequest('SYN', Basis.ACTIONS, period='max', include_session=True))
+    assert bars.frame is frame and bars.price is None and bars.price_time is None
+
+
+@pytest.mark.parametrize('reuse', [False, True])
+@pytest.mark.parametrize('changes', [{'symbol': 'OTHER'}, {'currency': 'EUR'}, {}])
+def test_fund_data_checks_the_fund_and_ignores_holdings_symbols(changes, reuse):
+    def read(url, params):
+        if 'topHoldings' in params.get('modules', ''):
+            row = {
+                'quoteType': {'symbol': 'SYN', 'quoteType': 'ETF', **changes},
+                'summaryProfile': {}, 'fundProfile': {},
+                'topHoldings': {'holdings': [{'symbol': 'HOLDING', 'holdingName': 'One', 'holdingPercent': 1.}],
+                                'equityHoldings': {'priceToEarnings': 22}},
+            }
+            return {'quoteSummary': {'result': [row]}}
+        if 'quoteSummary' in url:
+            return {'quoteSummary': {'result': [{'quoteType': {'symbol': 'SYN', 'quoteType': 'ETF'}}]}}
+        return {'quoteResponse': {'result': replies()['quoteResponse']}}
+
+    def factory(_):
+        obj = ticker(SimpleNamespace(get_raw_json=read))
+        obj._funds_data = None
+        return obj
+
+    reader = YahooAdapter(factory)
+    if reuse:
+        assert reader.details('SYN').currency == 'USD'
+    result = reader.fundamentals('SYN')
+    assert result.metrics['fund_pe'].value == (None if changes else 22)
+    assert bool(result.note) == bool(changes)
+
+
+def test_wrong_timezone_preflight_rejected_before_it_can_be_saved(monkeypatch):
+    import yfinance as yf
+
+    monkeypatch.setitem(yf.config.debug.data, 'hide_exceptions', False)
+    meta = {'symbol': 'OTHER', 'exchangeTimezoneName': 'UTC'}
+    response = SimpleNamespace(json=lambda: {'chart': {'result': [{'meta': meta}]}})
+    reader = YahooAdapter(lambda _: ticker(SimpleNamespace(cache_get=lambda **_: response)))
+    with pytest.raises(Unavailable) as rejected:
+        reader._ticker('SYN')._fetch_ticker_tz(timeout=10)
+    assert rejected.value.reason == Failure.IDENTITY
+
+
+@pytest.mark.parametrize('bad', [{'underlyingSymbol': 'OTHER'}, {'quote': {'symbol': 'OTHER'}}])
+def test_wrong_expiry_discovery_cannot_be_hidden_by_later_chain(bad):
+    epoch = int(pd.Timestamp('2027-01-15', tz='UTC').timestamp())
+    calls = []
+
+    def get(url):
+        calls.append(url)
+        row = dict(underlyingSymbol='SYN', expirationDates=[epoch], quote={'symbol': 'SYN'})
+        if '?date=' not in url:
+            row.update(bad)
+        return SimpleNamespace(json=lambda: {'optionChain': {'result': [row]}})
+
+    reader = YahooAdapter(lambda _: ticker(SimpleNamespace(get=get)))
+    with pytest.raises(Unavailable) as rejected:
+        reader.chain('SYN', '2027-01-15')
+    assert rejected.value.reason == Failure.IDENTITY
+    assert not reader._option_tickers and len(calls) == 1
+
+
+@pytest.mark.parametrize('bad', ['underlying', 'chain', 'calls', 'puts', None])
+def test_dated_chain_must_match_root_and_requested_expiry(bad):
+    epoch = int(pd.Timestamp('2027-01-15', tz='UTC').timestamp())
+
+    def get(url):
+        row = dict(underlyingSymbol='SYN', expirationDates=[epoch])
+        if '?date=' in url:
+            if bad == 'underlying':
+                row['underlyingSymbol'] = 'OTHER'
+            chain = {'expirationDate': epoch + (bad == 'chain')}
+            for right in ('calls', 'puts'):
+                chain[right] = [{'expiration': epoch + (bad == right), 'lastTradeDate': epoch - 1}]
+            row['options'] = [chain]
+        return SimpleNamespace(json=lambda: {'optionChain': {'result': [row]}})
+
+    reader = YahooAdapter(lambda _: ticker(SimpleNamespace(get=get)))
+    assert reader.expiries('SYN') == ('2027-01-15',)
+    if bad:
+        with pytest.raises(Unavailable) as rejected:
+            reader.chain('SYN', '2027-01-15')
+        assert rejected.value.reason == (Failure.IDENTITY if bad == 'underlying' else Failure.CONFLICT)
+        assert not reader._option_tickers
+    else:
+        assert reader.chain('SYN', '2027-01-15').expiry == '2027-01-15'
