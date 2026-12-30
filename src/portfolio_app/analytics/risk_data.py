@@ -224,20 +224,26 @@ def _acquire_missing(tickers, acquire):
 
 
 class RiskHistoryService:
-    def __init__(self, provider: RiskHistoryProvider, directory=None, *, now=None, track_inputs=False, cached_read=None, before_fetch=None):
+    @staticmethod
+    def make_cache(directory=None, *, now=None):
+        return AnalyticsCache(directory, now=now or utc_now, expires=_week_due)
+
+    def __init__(self, provider: RiskHistoryProvider, directory=None, *, now=None, track_inputs=False,
+                 cached_read=None, before_fetch=None, cache=None):
         self.cached_read, self.before_fetch = cached_read, before_fetch
         self.due = False
         self.acquired = set()
         # AdjustedRiskReader requests local calendar days. Cache ages use UTC.
         self._today = date.today if now is None else lambda: now().date()
-        self.provider, self.cache = provider, AnalyticsCache(directory, now=now or utc_now, expires=_week_due)
+        self.provider = provider
+        self.cache = cache if cache is not None else self.make_cache(directory, now=now)
         self._inputs = {} if track_inputs else None
 
     @classmethod
-    def for_workspace(cls, directory, demo, *, track_inputs=False, cached_read=None, before_fetch=None):
+    def for_workspace(cls, directory, demo, *, track_inputs=False, cached_read=None, before_fetch=None, cache=None):
         return cls(DemoRiskHistoryProvider() if demo else AdjustedRiskReader(market_for(directory)),
                    None if demo else directory / '.cache' / 'risk-history', track_inputs=track_inputs,
-                   cached_read=cached_read, before_fetch=before_fetch)
+                   cached_read=cached_read, before_fetch=before_fetch, cache=None if demo else cache)
 
     def pending_inputs(self):
         """Previously read observations that another selection may need during an explicit refresh."""

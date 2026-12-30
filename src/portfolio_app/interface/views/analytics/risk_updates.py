@@ -93,9 +93,7 @@ def view_risk(valued, data_dir, demo, benchmark, years, refresh=False, *, future
 
     def calculate(*, cached_read=None, before_fetch=None, previous=None):
         service = RiskHistoryService.for_workspace(data_dir, demo, track_inputs=True,
-            cached_read=cached_read, before_fetch=before_fetch)
-        if cache is not None:
-            service.cache = cache
+            cached_read=cached_read, before_fetch=before_fetch, cache=cache)
         if previous is not None:
             service.acquired.update(previous.histories.acquired)
         result, sources = load_risk(selection.holdings, data_dir, demo, benchmark, years, refresh, future=future,

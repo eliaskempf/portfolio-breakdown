@@ -59,6 +59,32 @@ def test_open_half_session_does_not_authorize_earlier_price_as_weekly_close_afte
     assert read().status == 'cached' and market.calls == 2
 
 
+def test_shared_ui_cache_rechecks_a_developing_week_on_saturday(tmp_path):
+    from portfolio_app.analytics.risk_refresh import workspace_history_cache
+
+    workspace = (tmp_path, 'synthetic')
+    cache = workspace_history_cache(workspace)
+    clock = [datetime.fromisoformat(POST) + timedelta(seconds=2)]
+    cache.now = lambda: clock[0]
+    market = Synthetic()
+
+    def service():
+        reader = RiskHistoryService.for_workspace(tmp_path, False, track_inputs=True,
+                                                  cache=workspace_history_cache(workspace))
+        assert reader.cache is cache
+        reader.provider = AdjustedRiskReader(market)
+        return reader
+
+    risk = service()
+    assert risk.get('TEST').source.coverage.confirmed_through == '2025-11-27'
+    assert risk.inputs_current()
+    clock[0] += timedelta(hours=12)
+    assert not risk.inputs_current()
+    market.started = POST
+    assert service().get('TEST').prices.iloc[-1] == 121.
+    assert service().get('TEST').status == 'cached' and market.calls == 2
+
+
 def test_holiday_friday_is_closed_even_if_exchange_supplies_a_non_session_row():
     market = Synthetic('2025-07-04T17:30:00+00:00', dates=['2025-06-27', '2025-07-03', '2025-07-04'])
     result = AdjustedRiskReader(market).fetch('TEST', 3)
