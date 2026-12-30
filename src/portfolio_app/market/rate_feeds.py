@@ -12,8 +12,9 @@ import json
 from urllib.parse import urlencode
 
 from portfolio_app.market.acquisition import Attempt, Capability, Coverage, Failure, Request, Result, Unavailable
+from portfolio_app.market.curve_mirror import yieldwatch
 from portfolio_app.market.feeds import (BOE_CSV, BOE_XML, ECB_ESTR, ECB_SNAPSHOT, NY_FED, OFR, TREASURY_CSV,
-                                        TREASURY_XML, public_feeds)
+                                        TREASURY_XML, YIELDWATCH, public_feeds)
 from portfolio_app.market.official_feeds import (_MONTHS, _TENORS, _boe_date, _check_range, _daily,
                                                  _percent, check_nominal_curve, check_sonia_metadata, sonia_xml,
                                                  treasury_terms, treasury_xml)
@@ -22,6 +23,7 @@ from portfolio_app.market.rate_evidence import can_correct, check_rates
 from portfolio_app.market.sonia_calendar import check_sonia, sonia_bounds
 from portfolio_app.market.target_calendar import FRANKFURT, estr_expected, target_day
 from portfolio_app.market.transport import get_bytes
+from portfolio_app.market.us_publications import NEW_YORK, THROUGH, check_curve_dates, curve_cutoff
 from portfolio_app.portfolio.holdings import DataError
 
 
@@ -289,7 +291,7 @@ def _treasury_csv(year):
     url = (f'https://{_TREASURY}/resource-center/data-chart-center/interest-rates/'
            f'daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve'
            f'&field_tdr_date_value={year}&page&_format=csv')
-    content = get_bytes(url, hosts={_TREASURY}, limit=1024**2, timeout=8)
+    content = get_bytes(url, hosts={_TREASURY}, limit=1024**2, timeout=8, redirects=False)
     curve = {}
     today = date.today()
     for row in _csv(content.decode('utf-8-sig')):
@@ -313,43 +315,66 @@ def _treasury_csv(year):
     return curve
 
 
+def _curve_coverage(rows):
+    incomplete = any(row.get(key) in (None, '', 'N/A') for row in rows.values() for key in ('3 Mo', '10 Yr'))
+    observed = max(day for day, point in rows.items() if point.get('10 Yr') not in (None, '', 'N/A'))
+    return replace(_coverage('USD', rows), observed=observed.isoformat(), complete=False if incomplete else None)
+
+
 def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
+    """Project one whole year. Different years may share the same public snapshot."""
     if type(year) is not int or not 1990 <= year <= date.today().year:
         raise DataError('Invalid Treasury curve year.')
-    loaders = {
-        TREASURY_CSV: lambda: _treasury_csv(year),
-        TREASURY_XML: lambda: treasury_xml(year, lambda url: get_bytes(
-            url, hosts={_TREASURY}, limit=2 * 1024**2, timeout=8)),
-    }
     feeds = public_feeds()
-    started = feeds.gateway.now()
+    now = feeds.gateway.now()
+    today = now.astimezone(NEW_YORK).date()
+    policy = feeds.policies.get((Capability.CURVE, 'USD'))
+    scheduled = policy and YIELDWATCH in policy.active and year <= THROUGH
+    edition = min(curve_cutoff(now), date(year, 12, 31)) if scheduled else None
+    key = year, edition
+    publications = {
+        TREASURY_CSV: (key, lambda: _treasury_csv(year)),
+        TREASURY_XML: (key, lambda: treasury_xml(year, lambda url: get_bytes(
+            url, hosts={_TREASURY}, limit=2 * 1024**2, timeout=8, redirects=False))),
+    }
+    # This mirror has no row for the all-blank Treasury publication on
+    # October 11, 2010. The model must never step back through that date.
+    if scheduled and year != 2010 and year <= today.year:
+        path = 'rates/2y.json' if year >= today.year - 1 else 'rates.json'
 
-    def points(rows):
-        # A date carries the full set of published tenors, even on a day
-        # with no yields. Never combine partial term sets across deliveries.
-        return {day.isoformat(): treasury_terms(row) for day, row in rows.items()}
+        def snapshot():
+            blob = get_bytes('https://yieldwatch.io/api/' + path, hosts={'yieldwatch.io'},
+                             limit=8 * 1024**2, timeout=10, redirects=False)
+            return yieldwatch(blob, feeds.gateway.now().astimezone(NEW_YORK).date())
 
-    def compare(source, rows, key, prior):
-        if key != ('USD', year):
-            return False
-        if not rows.keys() >= prior.value.keys():
+        publications[YIELDWATCH] = ((path, curve_cutoff(now)), snapshot)
+
+    partial = {}
+
+    def select(source, document):
+        # Only accepted public facts constrain future deliveries. Recheck
+        # cached documents too, in case another route extended the series.
+        rows = {day: row.copy() for day, row in document.value.items() if day.year == year}
+        if not rows:
             raise Unavailable(Failure.INCOMPLETE)
-        current, previous = points(rows), points(prior.value)
-        previous_end = max(previous)
-        if any(day <= previous_end and previous.get(day) != value for day, value in current.items()):
-            return _revision(source, TREASURY_CSV, started, prior)
-        return max(current) > previous_end
-
-    def publish(rows, source):
-        check_rates(feeds.gateway, Capability.CURVE, ('USD', year), points(rows), source, TREASURY_CSV,
+        points = {day.isoformat(): treasury_terms(row) for day, row in rows.items()}
+        if any(day in points and points[day] != terms for day, terms in partial.items()):
+            raise Unavailable(Failure.CONFLICT)
+        if scheduled:
+            try:
+                check_curve_dates(rows.keys(), year, feeds.gateway.now())
+            except Unavailable as exc:
+                # A late official file can still contradict a mirror on
+                # the observations both have. Never splice those files.
+                if exc.reason == Failure.INCOMPLETE and source != YIELDWATCH:
+                    partial.update(points)
+                raise
+        coverage = _curve_coverage(rows)
+        origin = replace(document.source, coverage=coverage)
+        check_rates(feeds.gateway, Capability.CURVE, ('USD', year), points, origin, TREASURY_CSV,
                     first=f'{year}-01-01', last=f'{year}-12-31')
+        return rows, coverage
 
-    def coverage(rows):
-        incomplete = any(row.get(key) in (None, '', 'N/A') for row in rows.values() for key in ('3 Mo', '10 Yr'))
-        observed = max(day for day, point in rows.items() if point.get('10 Yr') not in (None, '', 'N/A'))
-        return replace(_coverage('USD', rows), observed=observed.isoformat(), complete=False if incomplete else None)
-
-    return feeds.read(Capability.CURVE, 'USD', year, 'nominal par percent', loaders,
-                      validate=coverage, ttl=_TTL,
-                      size=lambda rows: 2048 * len(rows), compare=compare, publish=publish,
-                      copy=lambda rows: {day: row.copy() for day, row in rows.items()})
+    return feeds.select(Capability.CURVE, 'USD', 'nominal par percent', publications,
+                        validate=_curve_coverage, select=select, ttl=_TTL,
+                        size=lambda rows: 3072 * len(rows), timeout=24.)

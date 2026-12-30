@@ -178,10 +178,8 @@ def test_incomplete_par_curve_does_not_activate_xml(routes, bad):
 
 def test_xml_loaders_require_explicit_registry_admission(routes):
     registry, wire = routes
-    for policy in [(Capability.BENCHMARK, 'GBP'), (Capability.CURVE, 'USD')]:
-        existing = registry.policies[policy]
-        assert len(existing.active) == 1 and len(existing.candidates) == 1
-        registry.policies[policy] = feeds.Policy(existing.active + existing.candidates)
+    registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))
+    registry.policies[Capability.CURVE, 'USD'] = feeds.Policy((feeds.TREASURY_CSV, feeds.TREASURY_XML))
     wire.side_effect = [
         b'', b'<root><series SCODE="IUDSOIA"><obs TIME="2024-03-01" OBS_VALUE="1.25"/></series></root>',
         b'', xml_curve(START)]

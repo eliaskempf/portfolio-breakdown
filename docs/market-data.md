@@ -286,6 +286,14 @@ source fields. Revaluation replaces the map, including for manual prices.
   policy require the due fixing for each event, including the previous
   TARGET day for a weekend. An XML-only request preserves the original
   seven-day lookback and flags missing scheduled observations as incomplete.
+* The independent Treasury mirror uses one two-year file for the current
+  and previous year and one full archive for older years. Select an
+  entire annual curve from one file. Recheck dates even on warm reads.
+  A late official file can still expose a conflict on overlapping terms.
+  It cannot supply any missing cells in a different delivery. The mirror
+  omits the empty October 2010 publication, so only official files can
+  supply that year. Review the bounded US schedule before extending
+  mirror eligibility beyond 2027.
 * Valuation normally rechecks prices after 15 minutes. Price history
   normally uses an hour, monitoring five minutes and analytics a day.
   Reading an existing delivery does not reset its age. A converted chart

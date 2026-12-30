@@ -187,6 +187,25 @@ Compare final annual percentages by effective date, preserve valid negative and 
 
 ### US Treasury nominal par curve
 
+[YieldWatch](https://yieldwatch.io/api-docs/) serves keyless static
+snapshots without a stated rate cap. Its [methodology and reuse terms](https://yieldwatch.io/methodology/)
+require credit. Show US Treasury via YieldWatch in the option summary and
+CSV, including when a January coverage check alone relied on that route.
+The mirror can survive a delivery outage, but a missed upstream update
+leaves the snapshot behind. It carries the same nominal percentages.
+Map `4WK` and `6WK` to Treasury's one-month and 1.5-month columns without
+changing the model's day counts. It omits the empty October 2010
+publication, so exclude the entire 2010 window from this route.
+
+[Treasury](https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics/treasury-yield-curve-methodology)
+normally publishes by 18:00 in New York. Require all due trading days
+from the [US fixed-income schedule](https://www.sifma.org/resources/guidelines/holiday-schedule)
+with historical exceptions verified against [official archives](https://home.treasury.gov/interest-rates-data-csv-archive/).
+Keep Treasury trading and overnight repo schedules separate. For example,
+[April 3, 2026](https://www.newyorkfed.org/markets/opolicy/operating_policy_260312a)
+had a Treasury curve while the SOFR market observed a holiday. Check
+publisher notices when updating the annual calendar.
+
 Annual [Treasury CSV](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve) and [official XML feed](https://home.treasury.gov/treasury-daily-interest-rate-xml-feed) deliveries of `daily_treasury_yield_curve` agree on the available USD terms from 1990 onward. Both depend on Treasury. The three-month yield is missing on 2008-12-10, 2008-12-18 and 2008-12-24. Retain the other terms. The dated row on 2010-10-11 is entirely blank. If selected, stop the calculation without substituting zero or stepping back another day.
 
 The option estimate uses the latest dated row on or up to seven calendar days before the mark. Interpolate between the published points at 1, 2, 3, 4 and 6 months and 1, 2, 3, 5, 7, 10, 20 and 30 years. Use days to expiry divided by 365. Hold the nearest yield outside that range. Convert the interpolated percentage `y` to `2 × ln(1 + y / 200)`. Preserve the [1.5-month column](https://home.treasury.gov/developer-notice-xml-changes) introduced in 2025 separately from these model inputs.

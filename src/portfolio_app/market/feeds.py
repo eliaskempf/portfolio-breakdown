@@ -28,6 +28,7 @@ BOE_CSV = Source('boe-csv', 'Bank of England', 'boe')
 BOE_XML = Source('boe-xml', 'Bank of England', 'boe')
 TREASURY_CSV = Source('treasury-csv', 'US Treasury', 'treasury')
 TREASURY_XML = Source('treasury-xml', 'US Treasury', 'treasury')
+YIELDWATCH = Source('yieldwatch', 'US Treasury')
 GOLD_API = Source('gold-api', 'Gold API')
 METALCHARTS = Source('metalcharts', 'MetalCharts')
 GOLDPRICE = Source('goldprice', 'Goldprice')
@@ -61,7 +62,7 @@ POLICIES = {
     (Capability.BENCHMARK, 'snapshot'): Policy((ECB_SNAPSHOT,), (ECB_ESTR,)),
     (Capability.BENCHMARK, 'USD'): Policy((NY_FED,), (OFR,)),
     (Capability.BENCHMARK, 'GBP'): Policy((BOE_CSV,), (BOE_XML,)),
-    (Capability.CURVE, 'USD'): Policy((TREASURY_CSV,), (TREASURY_XML,)),
+    (Capability.CURVE, 'USD'): Policy((TREASURY_CSV,), (TREASURY_XML, YIELDWATCH)),
     (Capability.METAL, 'XAU'): Policy((GOLD_API,), (METALCHARTS,)),
     **{(Capability.METAL, symbol): Policy((GOLD_API,)) for symbol in ('XAG', 'XPT', 'XPD')},
     # A delayed spot is a different observation. Automatic live-to-delayed
