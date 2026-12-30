@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
 from portfolio_app.market.fx import completed_fx_day
+from portfolio_app.market.observation_sources import observation_label
 from portfolio_app.market.sessions import first_open_day
 from portfolio_app.market.service import current_market, market_scope
 from portfolio_app.portfolio.holdings import DataError
@@ -34,12 +35,6 @@ def as_traded_prices(frame):
                 raise DataError('Invalid split adjustment.')
             factor *= split
     return tuple(reversed(result))
-
-
-def _publisher(bars):
-    if bars.source.provider == 'yahoo':
-        return 'Yahoo'
-    return f'{bars.source.origin} ({bars.source.provider})'
 
 
 def _completed_prices(bars, calendar, end):
@@ -80,8 +75,9 @@ def fetch_security_prices(ticker, position_id, start, end, *, factory=None):
     bars = current_market(factory).daily(DailyRequest(ticker, Basis.ACTIONS, start, required=('Stock Splits',)))
     currency, multiplier = quote_unit(bars.currency)
     calendar, zone = listing_calendar(bars)
+    label = observation_label('price', bars.source.provider, bars.source.origin)
     return tuple(Observation(uuid4().hex, 'price', position_id, stamp, amount*Decimal(str(multiplier)), currency,
-        source=f'{_publisher(bars)} Close, split normalization reversed', listing=ticker, calendar=calendar, exchange_timezone=zone)
+        source=label, listing=ticker, calendar=calendar, exchange_timezone=zone)
         for stamp, amount in _completed_prices(bars, calendar, end))
 
 
@@ -92,6 +88,7 @@ def fetch_fx(source, target, start, end, *, factory=None):
         FXPair(source, target), Basis.FX, start, (date.fromisoformat(end) + timedelta(days=1)).isoformat()))
     frame = bars.frame
     through = min(completed_fx_day(bars), date.fromisoformat(end))
+    label = observation_label('fx', bars.source.provider, bars.source.origin)
     result = []
     for stamp, value in frame.Close.items():
         if stamp.date() > through:
@@ -99,7 +96,7 @@ def fetch_fx(source, target, start, end, *, factory=None):
         amount = Decimal(str(value))
         if amount.is_finite() and amount > 0:
             result.append(Observation(uuid4().hex, 'fx', f'{source}/{target}', stamp.date().isoformat(),
-                amount, source, target=target, source=f'{_publisher(bars)} historical FX'))
+                amount, source, target=target, source=label))
     return tuple(result)
 
 

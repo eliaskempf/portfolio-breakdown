@@ -430,6 +430,7 @@ class ObservationFX:
 
     def get(self, source, target, stamp):
         from portfolio_app.market.fx import DatedRate
+        from portfolio_app.market.observation_sources import saved_origin
         value, rows = _rate_evidence(self.store, source, target, stamp, 'close')
         if value is not None:
             if not rows:
@@ -438,9 +439,10 @@ class ObservationFX:
             label = f'Saved {pair} close' if rows[0].currency == source else f'Inverse of saved {pair} close'
             # Keep free-form notes in the original record. Only attribute
             # the automatic download label when every selected row agrees.
-            if all(row.source == 'Yahoo historical FX' for row in rows):
-                label += ' · Yahoo historical FX'
-            elif all(row.source == 'manual' or row.source.startswith('manual: ') for row in rows):
+            if all(row.source == 'manual' or row.source.startswith('manual: ') for row in rows):
                 label += ' · Manual'
+            elif all(row.source == rows[0].source for row in rows):
+                if publisher := saved_origin('fx', rows[0].source):
+                    label += ' · ' + publisher
             return DatedRate(float(value), stamp, label)
         return self.fallback.get(source, target, stamp) if self.fallback else DatedRate(note='Supply dated FX for cost comparison.')

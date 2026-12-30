@@ -141,9 +141,15 @@ def observation_market(candidate, observations, year, as_of):
             return None
         return normalized(observation)
     def evidence(observation):
-        # The source of a manual entry can be a private free-text note.
-        origin = 'Yahoo Finance' if observation.source == 'Yahoo Close, split normalization reversed' else ''
-        return {'listing': observation.listing, 'origin': origin, 'manual': observation.source == 'manual'}
+        from portfolio_app.market.observation_sources import saved_origin
+        # Two positions can agree on the amount but have different sources.
+        # Do not let their ordering determine the publisher named in exports.
+        day = [row for row in prices if row.date == observation.date]
+        listings = {row.listing for row in day}
+        labels = {row.source for row in day}
+        return {'listing': observation.listing if len(listings) == 1 else '',
+                'origin': saved_origin('price', observation.source) if len(labels) == 1 else '',
+                'manual': all(s == 'manual' or s.startswith('manual: ') for s in labels)}
     return {'start_price': endpoint(first) if first.date <= f'{year}-01-10' else None,
             'end_price': endpoint(last) if (date.fromisoformat(as_of)-date.fromisoformat(last.date)).days <= 10 else None,
             'start_date': first.date, 'end_date': last.date,

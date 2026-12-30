@@ -412,6 +412,14 @@ def market_for_cache(directory) -> Market:
 _active: ContextVar[Market | None] = ContextVar('market_reader', default=None)
 
 
+def listed_sources(capability: Capability) -> tuple[Source, ...]:
+    """Public labels for matching saved evidence, without creating a reader or starting I/O."""
+    reader = _active.get()
+    if isinstance(reader, Market):
+        return reader._priority.get(capability, ())
+    return _LISTED.get(capability, ())
+
+
 def current_market(factory=None):
     if factory is not None:
         return Market(adapters={'yahoo': YahooAdapter(factory)})

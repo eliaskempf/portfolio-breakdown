@@ -77,3 +77,55 @@ def test_matching_direct_duplicate_and_inverse_and_existing_conversions_are_stab
     lookup = ObservationFX(ObservationStore((CLOSE, correction)))
     assert lookup.get('USD', 'EUR', DAY).rate == .9
     assert freeze_historical(saved, 'EUR', lookup) == saved
+
+
+def test_reused_observations_recognize_declared_providers_only(tmp_path):
+    import pandas as pd
+    from portfolio_app.market.acquisition import Capability, Source
+    from portfolio_app.market.contracts import DailyBars
+    from portfolio_app.market.service import Market, using_market
+    from portfolio_app.performance.history_observations import save_observations, load_observations
+    from portfolio_app.performance.personal_market import fetch_fx
+    from portfolio_app.taxes.tax_service import observation_market
+
+    calls = []
+
+    def daily(request):
+        calls.append(request)
+        return DailyBars(pd.DataFrame({'Close': [.8]}, index=pd.to_datetime([DAY])), 'EUR', zone='UTC',
+                         instrument=request.instrument, basis=request.basis)
+
+    def market():
+        registered = (Source('alternate', 'Synthetic exchange'),)
+        return Market(adapters={'alternate': SimpleNamespace(daily=daily)},
+                      priorities={Capability.FX: registered, Capability.ACTIONS: registered})
+
+    with using_market(market()):
+        fx, = fetch_fx('USD', 'EUR', DAY, DAY)
+    assert fx.source == 'Synthetic exchange (alternate) historical FX'
+    price = Observation('close', 'price', 'one', DAY, 25, 'EUR', listing='SYN',
+                        source='Synthetic exchange (alternate) Close, split normalization reversed')
+    save_observations(tmp_path, ObservationStore((fx, price)), None)
+    saved, _ = load_observations(tmp_path)
+    candidate = SimpleNamespace(holding=SimpleNamespace(positions=('one', 'two'), splits=()), ticker='SYN')
+
+    def evidence(rows):
+        return observation_market(candidate, rows, 2025, '2025-12-31')['recorded_sources']['start_price']
+
+    with using_market(market()):
+        for source, target in (('USD', 'EUR'), ('EUR', 'USD')):
+            frozen = ObservationFX(saved).get(source, target, DAY)
+            assert 'Synthetic exchange (alternate) historical FX' in frozen.source
+        assert evidence(saved)['origin'] == 'Synthetic exchange (alternate)'
+        for unknown in ('manual: ', 'Private note ', ''):
+            item = replace(fx, source=unknown + 'Other (alternate) historical FX')
+            assert 'Other' not in ObservationFX(ObservationStore((item,))).get('USD', 'EUR', DAY).source
+            other = replace(price, id='manual', subject='two', source=unknown + 'Other (alternate) Close, split normalization reversed')
+            assert not evidence(ObservationStore((other,)))['origin']
+            for rows in ((price, other), (other, price)):
+                assert not evidence(ObservationStore(rows))['origin']
+    assert len(calls) == 1
+    # After removing a delivery, preserve its full original record but
+    # never copy unrecognized text to a new export.
+    assert 'alternate' not in ObservationFX(saved).get('USD', 'EUR', DAY).source
+    assert not evidence(saved)['origin']
