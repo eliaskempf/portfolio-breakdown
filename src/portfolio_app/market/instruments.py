@@ -8,7 +8,7 @@ import unicodedata
 from urllib.parse import urlencode
 
 from portfolio_app.market.acquisition import Capability, Coverage, Unavailable
-from portfolio_app.market.contracts import ListingDetails
+from portfolio_app.market.contracts import ListingDetails, verify_listing
 from portfolio_app.market.feeds import INSIDER, Feeds
 from portfolio_app.market.service import current_market, market_for_cache, using_market
 from portfolio_app.market.transport import get_bytes
@@ -246,8 +246,10 @@ class InstrumentSearch:
             details = self.market.details(listing.ticker)
         except Exception:
             details = ListingDetails()
-        if (listing.currency and details.currency and quote_unit(listing.currency) != quote_unit(details.currency)
-                or listing.isin and details.isin and listing.isin != details.isin):
+        kind = 'crypto' if listing.kind == 'CRYPTOCURRENCY' else listing.kind.lower()
+        try:
+            verify_listing(ListingDetails(listing.currency, listing.isin, kind), details, replacing=False)
+        except Unavailable:
             return listing
         result = replace(listing, currency=listing.currency or details.currency)
         if listing.kind == "CRYPTOCURRENCY":

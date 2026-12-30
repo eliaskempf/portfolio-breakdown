@@ -207,7 +207,8 @@ class Discovery:
         """Search suggestions are only candidates; the issuer must confirm the identifier."""
         from portfolio_app.market.instruments import CATALOG_BY_TICKER, lookup_isin_candidates
         wkn, ticker = identifier.get('wkn', ''), identifier.get('ticker', '')
-        if not wkn and not re.fullmatch(r'[A-Z0-9^=-]+\.[A-Z]{1,4}', ticker):
+        if (wkn and not re.fullmatch(r'[A-Z0-9]{6}', wkn)
+                or not wkn and not re.fullmatch(r'[A-Z0-9^=-]+\.[A-Z]{1,4}', ticker)):
             raise DataError('Supply an ISIN or connect an exchange-qualified listing in Positions → Connect live prices.')
         listing = CATALOG_BY_TICKER.get(ticker)
         candidates = [listing.isin] if listing and listing.isin and not wkn else []

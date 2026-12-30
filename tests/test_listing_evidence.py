@@ -78,6 +78,20 @@ def test_conflicting_currency_cannot_attach_suggested_identifier(monkeypatch, tm
     assert search.details(listing) == listing
 
 
+@pytest.mark.parametrize('kind,profile,compatible', [
+    ('EQUITY', 'etf', False), ('ETF', 'equity', False), ('CRYPTOCURRENCY', 'equity', False),
+    ('ETF', 'etf', True), ('EQUITY', '', True), ('CRYPTOCURRENCY', 'crypto', True),
+])
+def test_listing_enrichment_requires_compatible_type(tmp_path, kind, profile, compatible):
+    reader = SimpleNamespace(details=lambda _: ListingDetails('EUR', ISIN, profile))
+    listing = Instrument('SYN', 'Synthetic', kind=kind)
+    result = InstrumentSearch(tmp_path, market=reader).details(listing)
+    if compatible:
+        assert result.currency == 'EUR' and result.isin == ('' if kind == 'CRYPTOCURRENCY' else ISIN)
+    else:
+        assert result == listing
+
+
 def test_failed_identity_refresh_preserves_mapping_but_does_not_value_constituent(tmp_path, monkeypatch):
     market = ContributionMarket(tmp_path, 'EUR')
     now = datetime.now(timezone.utc)

@@ -241,6 +241,18 @@ def test_bond_types_propagate_and_do_not_enter_company_exposure(tmp_path):
     assert stock_exposure(owned, [fund]).companies.empty
 
 
+@pytest.mark.parametrize('wkn,queries', [
+    ('Example private free text', []), ('ID-123', []), ('12345', []), ('0001234', []),
+    ('  000abc  ', ['000ABC']), ('000999', ['000999']),
+])
+def test_legacy_wkn_must_be_an_identifier_before_directory_lookup(wkn, queries):
+    calls = []
+    resolver = Discovery(lambda _: b'{}', identity_lookup=lambda key: calls.append(key) or [])
+    with pytest.raises(DataError):
+        resolver.resolve({'wkn': wkn})
+    assert calls == queries
+
+
 def test_provider_verified_aliases_ignore_ambiguous_suggestions():
     class AliasProvider(Provider):
         def __call__(self, url, **kwargs):
