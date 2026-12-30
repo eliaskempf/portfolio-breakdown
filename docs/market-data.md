@@ -216,6 +216,15 @@ discovery. It does not extend the 30-second price lifetime. Transaction
 import remembers up to 256 searches per workspace for two minutes on
 success or 15 seconds on failure.
 
+History refresh keeps at most 32 completed requests per workspace and 256
+in total. Successful requests can cover a subset for one hour. Errors
+expire after five minutes. Running and queued jobs keep their own identity.
+Monitoring ordinarily keeps eight recent services. Live references and
+failed writes can retain additional services to protect unsaved inputs.
+Each service shares up to 32 previews covering 120,000 daily observations
+in total, or the latest complete series alone if it exceeds that budget.
+Evicting a preview leaves the dated file and rule history intact.
+
 * Exact request identity includes the semantic key, basis and delivery.
   Listed daily inputs also include a date boundary. Captured metadata
   and normalized fields can cross compatible feature boundaries.

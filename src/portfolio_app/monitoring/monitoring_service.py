@@ -1,10 +1,12 @@
 """Background evaluation; workers never read or write Streamlit session state."""
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from functools import cache, partial
 from threading import RLock
 from typing import TYPE_CHECKING
+from weakref import WeakValueDictionary
 
 import pandas as pd
 
@@ -43,37 +45,71 @@ class _AccountSources:
 
 
 class MonitoringService:
+    _PREVIEW_LIMIT = 32
+    _PREVIEW_DAYS = 120_000
+
     def __init__(self, directory, *, demo=False, now=utc_now):
         self.directory, self.demo, self.now = directory, demo, now
         self.market = MonitoringMarket(directory, provider=SyntheticMonitoringProvider() if demo else None, now=now)
         self.series = {}
-        self.browse_attempts = {}
+        self.browse_attempts = OrderedDict()
         self.last_attempt = None
         self.last_success = ''
         self.error = ''
         self.lock = RLock()
+
+    def _remember(self, key, value=None):
+        if self.market.cache.has_unsaved:
+            # A background write can fail after this reader has left the
+            # recent list. Do not lose that evidence when the worker exits.
+            identity = str(self.directory), self.demo
+            with _lock:
+                if _active.get(identity) is self:
+                    _services[identity] = self
+        with self.lock:
+            now = self.now()
+            previous = self.series.get(key)
+            if value and previous and previous.fetched_at and value.fetched_at:
+                try:
+                    old = datetime.fromisoformat(previous.fetched_at)
+                    if datetime.fromisoformat(value.fetched_at) < old <= now:
+                        return
+                except (TypeError, ValueError):
+                    pass  # Source validation handles invalid observations.
+            if value is not None:
+                self.series[key] = value
+            self.browse_attempts[key] = now
+            self.browse_attempts.move_to_end(key)
+            # Keep the latest full Max series intact even if it alone
+            # exceeds the sharing budget. Never truncate a rule's input.
+            days = sum(len(item.dates) for item in self.series.values())
+            while (len(self.browse_attempts) > self._PREVIEW_LIMIT
+                   or days > self._PREVIEW_DAYS and len(self.series) > 1):
+                oldest, _ = self.browse_attempts.popitem(last=False)
+                if saved := self.series.pop(oldest, None):
+                    days -= len(saved.dates)
 
     def browse(self, spec, *, refresh=False, mode='direct'):
         key = (spec, mode)
         with self.lock:
             series = self.series.get(key)
             attempted = self.browse_attempts.get(key)
-        due = attempted is None or self.now()-attempted >= timedelta(minutes=5)
+            if attempted:
+                self.browse_attempts.move_to_end(key)
+        due = attempted is None or not timedelta() <= self.now()-attempted < timedelta(minutes=5)
         if due or refresh:
             def fetch(force):
                 value = select_series(spec, partial(self.market.get, refresh=force), mode=mode)
-                with self.lock:
-                    self.series[key] = value
+                self._remember(key, value)
             if coordinator.request(self.directory, ('monitoring-browse', key),
                                    Refreshable(fetch, refresh), channel='monitoring'):
-                with self.lock:
-                    self.browse_attempts[key] = self.now()
+                self._remember(key)
         return series
 
     def schedule(self, *, refresh=False):
         now = self.now()
         with self.lock:
-            if not refresh and self.last_attempt and now-self.last_attempt < timedelta(minutes=5):
+            if not refresh and self.last_attempt and timedelta() <= now-self.last_attempt < timedelta(minutes=5):
                 return
             work = Refreshable(lambda force: self.evaluate(refresh=force), refresh)
             if coordinator.request(self.directory, 'monitoring-evaluate', work, channel='monitoring'):
@@ -91,9 +127,7 @@ class MonitoringService:
             def selected_series(spec, mode):
                 key = (spec, mode)
                 series = select_series(spec, fetch_series, mode=mode)
-                with self.lock:
-                    self.series[key] = series
-                    self.browse_attempts[key] = self.now()
+                self._remember(key, series)
                 return series
 
             account_sources = None
@@ -285,6 +319,7 @@ class MonitoringService:
 
 
 _services = {}
+_active = WeakValueDictionary()
 _lock = RLock()
 
 
@@ -294,6 +329,17 @@ def monitoring_for(directory, *, demo=False):
     directory = directory.resolve()
     key = (str(directory), demo)
     with _lock:
-        if key not in _services:
-            _services[key] = MonitoringService(directory, demo=demo)
-        return _services[key]
+        service = _services.pop(key, None) or _active.get(key)
+        if service is None:
+            service = MonitoringService(directory, demo=demo)
+            _active[key] = service
+        _services[key] = service
+        # A writer may have failed to publish the only copy of a series.
+        # Retain those exceptional readers until their data is saved.
+        if len(_services) > 8:
+            for older, reader in tuple(_services.items()):
+                if older != key and not reader.market.cache.has_unsaved:
+                    del _services[older]
+                    if len(_services) <= 8:
+                        break
+        return service

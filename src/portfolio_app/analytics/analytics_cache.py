@@ -76,6 +76,12 @@ class AnalyticsCache:
         self._save_lock = RLock()
         self._acquisitions = WeakValueDictionary()
 
+    @property
+    def has_unsaved(self):
+        """A failed write may leave the only available observation in memory."""
+        with self._save_lock:
+            return bool(self._unsaved)
+
     @staticmethod
     def _version(path):
         try:

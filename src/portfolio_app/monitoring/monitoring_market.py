@@ -5,6 +5,7 @@ import json
 import math
 from numbers import Real
 from threading import RLock
+from weakref import WeakValueDictionary
 
 import pandas as pd
 
@@ -205,7 +206,7 @@ class MonitoringMarket:
     def __init__(self, directory, *, provider=None, now=utc_now):
         self.now = now
         self.lock = RLock()
-        self.source_locks = {}
+        self.source_locks = WeakValueDictionary()
         self.provider = provider or MonitoringProvider(market_for(directory))
         self.cache = AnalyticsCache(directory / '.cache' / 'monitoring', now=now)
 
@@ -214,6 +215,7 @@ class MonitoringMarket:
             return MarketSeries(note=RETIRED_INDEX)
         key = series_cache_key(spec)
         with self.lock:
+            # Every waiting and running call keeps a strong local reference.
             source_lock = self.source_locks.setdefault(key, RLock())
         with source_lock:
             return self._get(spec, key, refresh)
