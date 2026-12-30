@@ -53,8 +53,7 @@ def parse_references(ecb_html: str, ibkr_html: str) -> dict:
 
 def _snapshot(today):
     def page():
-        raw = get_bytes(ECB_URL, hosts={'www.ecb.europa.eu'}, limit=2*1024**2, timeout=15,
-                        headers={'User-Agent': 'Mozilla/5.0'}, redirects=False)
+        raw = get_bytes(ECB_URL, hosts={'www.ecb.europa.eu'}, limit=2*1024**2, timeout=15, redirects=False)
         return _parse_estr(raw.decode('utf-8'))
 
     return estr_snapshot(public_feeds(), today, page)
