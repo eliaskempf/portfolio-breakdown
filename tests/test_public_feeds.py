@@ -42,6 +42,35 @@ def test_redirect_requires_approved_get_and_never_relays_secrets():
     assert redirect(allowed, None, 301, 'new name', {}, URL + '/v2').full_url == URL + '/v2'
 
 
+@pytest.mark.parametrize('host', [HOST, 'other.invalid'])
+def test_urllib_proxy_tunnel_credentials_are_local_to_each_connection(host):
+    request = Request(URL, headers={'Accept': 'application/json'})
+    request.set_proxy('proxy.invalid:443', 'https')
+    request.add_header('Proxy-authorization', 'invented tunnel')
+    request.add_unredirected_header('Cookie', 'invented')
+    request.timeout = 3
+    result = transport._Redirects({HOST, host}).redirect_request(
+        request, None, 302, 'temporary', {}, f'https://{host}/updated')
+    assert result.host == host and result.get_method() == 'GET'
+    assert result.header_items() == [('Accept', 'application/json')]
+
+
+def test_local_redirect_veto_is_not_a_provider_denial(monkeypatch):
+    def redirecting(req, **options):
+        req.timeout = options['timeout']
+        if req.get_method() == 'POST' or req.get_header('X-secret'):
+            return transport._Redirects({HOST}).redirect_request(req, None, 302, 'moved', {}, URL+'/new')
+        return BytesIO(b'ok')
+
+    monkeypatch.setattr(transport, '_open', redirecting)
+    for rejected in (dict(json_body={'query': 'example'}), dict(headers={'X-Secret': 'invented'}),
+                     dict(headers={'proxy-Authorization': 'invented'})):
+        with pytest.raises(Unavailable) as error:
+            transport.get_bytes(URL, hosts={HOST}, limit=128, timeout=1, **rejected)
+        assert error.value.reason == Failure.UNSUPPORTED
+        assert transport.get_bytes(URL, hosts={HOST}, limit=128, timeout=1) == b'ok'
+
+
 def test_public_download_uses_byte_limit_even_without_headers(monkeypatch):
     sizes = []
 

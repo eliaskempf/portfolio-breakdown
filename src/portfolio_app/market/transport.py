@@ -54,11 +54,14 @@ class _Redirects(HTTPRedirectHandler):
         if req.get_method() != 'GET':
             # A redirect must never transform an approved POST into a GET,
             # or relay its body or authentication header to another URL.
-            raise Unavailable(Failure.DENIED)
+            raise Unavailable(Failure.UNSUPPORTED)
+        # urllib may have added tunnel authentication for this hop. Leave
+        # the next connection to its proxy handler, even on the same host.
+        req.remove_header('Proxy-authorization')
         # A different path on the same host can be a different service.
         if any(k.lower() not in {'user-agent', 'accept', 'content-type', 'accept-encoding'}
                for k in req.headers):
-            raise Unavailable(Failure.DENIED)
+            raise Unavailable(Failure.UNSUPPORTED)
         next_request = super().redirect_request(req, fp, code, msg, headers, newurl)
         if next_request is not None:
             left = req.timeout if self.deadline is None else remaining_timeout(self.deadline - monotonic())
@@ -137,6 +140,8 @@ def get_bytes(url: str, *, hosts, limit, timeout, headers=None, json_body=None, 
     """Bound downloads even without Content-Length. Never retain response objects."""
     _check_url(url, hosts)
     options = {'User-Agent': 'Portfolio local research', **(headers or {})}
+    if any(field.lower() == 'proxy-authorization' for field in options):
+        raise Unavailable(Failure.UNSUPPORTED)
     body = None
     if json_body is not None:
         options['Content-Type'] = 'application/json'
