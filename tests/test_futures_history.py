@@ -204,3 +204,29 @@ def test_index_history_uses_same_starting_cash_and_holds_through_futures_exit():
     short, _, _ = historical_projection(historical_position(contracts=-1),
         replace(settings, financing_rate=.05, roll_fee_per_side=10.), HistoricalSettings(quarters=1), prices, rates)
     pd.testing.assert_series_equal(curve['index'], short['index'])
+
+
+def test_paired_snapshot_retains_original_estr_evidence_after_cache_eviction(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from portfolio_app.analytics.risk_data import AdjustedHistory
+    from portfolio_app.market.acquisition import Coverage, Provenance
+    from portfolio_app.market.feeds import ECB_ESTR
+    from portfolio_app.studies import futures_history_data
+
+    prices, rates = unpack_history(synthetic_history_snapshot())
+    service = SimpleNamespace(get=lambda *a, **k: AdjustedHistory(prices, 'EUR'))
+    source = Provenance(ECB_ESTR.id, ECB_ESTR.origin, 'overnight percent',
+                        '2003-10-01T10:00:00+00:00', Coverage(currency='EUR'))
+    record = SimpleNamespace(provenance=source, values=rates)
+    monkeypatch.setattr(futures_history_data, 'benchmark_history', lambda *a, **k: record)
+    refresh_history(tmp_path, '2003-09-30', service=service)
+    before = (tmp_path/HISTORY_FILE).read_bytes()
+    record.values.iloc[30] = .015
+    for invalid in (None, replace(source, provider='mirror'), replace(source, retrieved='2003-09-30T12:00:00+00:00'),
+                    replace(source, basis='annual fraction'), replace(source, origin='Other')):
+        record.provenance = invalid
+        with pytest.raises(DataError):
+            refresh_history(tmp_path, '2003-09-30', service=service)
+        assert (tmp_path/HISTORY_FILE).read_bytes() == before
+    record.provenance = replace(source, retrieved='2003-10-01T12:00:00+00:00')
+    assert refresh_history(tmp_path, '2003-09-30', service=service)['rates'][30] == .015

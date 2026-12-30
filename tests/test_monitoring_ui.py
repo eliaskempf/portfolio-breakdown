@@ -359,3 +359,42 @@ def test_saved_index_requires_explicit_change_and_keeps_thresholds(tmp_path):
     assert (revised.window,revised.comparison_window,revised.threshold,revised.warning_band) == (140,8,-4.5,2.)
     by_label(app.button, 'Edit rule').click().run()
     assert not any('Use EUNL.DE' in c.label for c in app.checkbox)
+
+
+def test_edit_retains_registration_and_displays_only_matching_event_and_chart_origins(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from portfolio_app.interface.views.monitoring import monitoring_ui
+    from test_monitoring import history
+    from test_monitoring_provenance import OTHER
+
+    requested = []
+    def browse(spec, **kwargs):
+        requested.append(spec.source)
+        return history(source=OTHER, proxy_ticker='EUNL.DE')
+    monkeypatch.setattr(monitoring_ui, 'monitoring_for', lambda *a, **k: SimpleNamespace(browse=browse))
+    for provider in ('alternate', ''):
+        app = AppTest.from_string("""
+from pathlib import Path
+import streamlit as st
+from portfolio_app.monitoring.monitoring import Rule, SeriesSpec
+from portfolio_app.interface.views.monitoring.monitoring_ui import _browse, render_alert_event
+spec = SeriesSpec('MSCI:990100:NETR:EUR', 'MSCI World', 'EUR', 'close', st.session_state.pin, 'ETF closing price')
+rule = Rule('synthetic', 'Sample rule', series=spec, window=3, source_mode='etf')
+directory = Path(st.session_state.directory)
+_browse(directory, None, existing=rule)
+event = dict(id='sample', name=rule.name, observed_at='2026-10-12T12:00:00+00:00',
+             evaluation=dict(value=-9., price=80., reference=92.,
+                             inputs=dict(origin='Original publisher', provider='previous',
+                                         currency='EUR', proxy_ticker='EUNL.DE')))
+render_alert_event(directory, rule, event)
+""")
+        app.session_state.directory = str(tmp_path)
+        app.session_state.pin = provider
+        app.run()
+        assert not app.exception
+        assert requested[-1] == provider
+        assert any('EUNL.DE' in c.value and OTHER.origin in c.value for c in app.caption)
+        details = ' '.join(x.value for x in app.markdown)
+        assert 'Original publisher' in details
+        assert OTHER.origin in details
+        assert 'Yahoo Finance' not in details

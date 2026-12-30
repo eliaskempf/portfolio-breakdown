@@ -49,7 +49,7 @@ def render_historical(position, directory, context, comparison, settings_area):
                        help=source_detail(history.get('price_provenance')))
             estr = ' · '.join([publisher_notice('EUR'), ESTR_SOURCE, source_detail(history.get('rate_provenance'))])
             st.caption(format_message('ECB €STR · {first} – {last}', first=rate_days[0], last=rate_days[-1]), help=estr)
-            st.caption(tr('Retrieved')+' · '+history['fetched_at'])
+            st.caption(tr('Snapshot saved')+' · '+history['fetched_at'])
         settings = HistoricalSettings(quarters, end.isoformat())
         if st.button(tr('Save historical comparison')):
             try:

@@ -7,6 +7,7 @@ import math
 
 import streamlit as st
 
+from portfolio_app.interface.views.studies.benchmark_notices import source_detail
 from portfolio_app.studies.futures_comparison import ComparisonSettings, financing_from_estr
 from portfolio_app.studies.futures_returns import load_return_estimate, refresh_return_history
 from portfolio_app.studies.futures_market import VOL_FILE, load_observation, refresh_volatility
@@ -150,9 +151,11 @@ def render_shared_assumptions(position, directory, context, reference, settings_
             else:
                 st.rerun()
         if historical:
-            st.caption(format_message('EUR MSCI World proxy: {ticker} adjusted daily closes via Yahoo; {start_date} to {end_date}; '
-                '{observations} returns; annualised volatility {volatility:.2%}. Retrieved {fetched_at}.',
-                ticker=historical['ticker'], start_date=historical['start_date'], end_date=historical['end_date'], observations=historical['observations'], volatility=historical['volatility'], fetched_at=historical['fetched_at']))
+            st.caption(format_message('MSCI World ETF proxy · {ticker} · adjusted EUR closes · {start_date} to {end_date} · '
+                '{observations} returns · annualised volatility {volatility:.2%}',
+                ticker=historical['ticker'], start_date=historical['start_date'], end_date=historical['end_date'],
+                observations=historical['observations'], volatility=historical['volatility']),
+                help=source_detail(historical.get('price_provenance')))
             applicable = date.fromisoformat(historical['end_date']) <= start
             if st.button(tr('Use historical volatility proxy'), disabled=not applicable):
                 st.session_state[f'futures_apply_vol_{context}'] = historical['volatility']*100
@@ -189,10 +192,11 @@ def render_shared_assumptions(position, directory, context, reference, settings_
             return_error = str(exc)
         if historical_drift and return_estimate:
             index_return = return_estimate['index_return']
-            st.caption(format_message('Sample {start_date} → {end_date}: {observations} daily returns, CAGR {cagr}, fitted GBM drift '
-                '{index_return}. Adjusted EUNL.DE EUR closes via Yahoo. This estimates index growth, not '
-                'historical FMWN trading returns; financing is modelled separately.',
-                start_date=return_estimate['start_date'], end_date=return_estimate['end_date'], observations=return_estimate['observations'], cagr=return_percent(return_estimate['cagr'] * 100), index_return=signed_percent(index_return * 100)))
+            st.caption(format_message('Adjusted EUNL.DE EUR closes · {start_date} to {end_date} · {observations} daily returns · '
+                'CAGR {cagr} · fitted GBM drift {index_return}. This estimates index growth. Financing is modelled separately.',
+                start_date=return_estimate['start_date'], end_date=return_estimate['end_date'],
+                observations=return_estimate['observations'], cagr=return_percent(return_estimate['cagr'] * 100),
+                index_return=signed_percent(index_return * 100)), help=source_detail(return_estimate.get('price_provenance')))
         a, b = st.columns(2)
         if historical_drift:
             a.metric(tr('Historical index drift used'), signed_percent(index_return * 100) if return_estimate else 'Load history')

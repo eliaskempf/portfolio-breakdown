@@ -15749,3 +15749,25 @@ msgstr "Datierte Angaben"
 
 msgid "The refresh failed. Contribution estimates use saved market observations."
 msgstr "Die Aktualisierung ist fehlgeschlagen. Die Beitragsschätzungen beruhen auf gespeicherten Marktdaten."
+
+#, python-brace-format
+msgid "Saved index through {date}"
+msgstr "Gespeicherter Index bis {date}"
+
+#, python-brace-format
+msgid "{leg} · Retrieved {date}"
+msgstr "{leg} · Abgerufen am {date}"
+
+msgid "Fund expenses, trading hours and tracking differences can cause returns to differ from the index. This chart has no effect on settlements, strategy returns, risk or alerts."
+msgstr "Fondskosten, Handelszeiten und Nachbildungsabweichungen können zu unterschiedlichen Renditen gegenüber dem Index führen. Dieser Chart hat keinen Einfluss auf Abrechnungen, Strategierenditen, Risiko oder Alarme."
+
+#, python-brace-format
+msgid "MSCI World ETF proxy · {ticker} · adjusted EUR closes · {start_date} to {end_date} · {observations} returns · annualised volatility {volatility:.2%}"
+msgstr "MSCI World ETF als Näherung · {ticker} · bereinigte EUR-Schlusskurse · {start_date} bis {end_date} · {observations} Renditen · annualisierte Volatilität {volatility:.2%}"
+
+#, python-brace-format
+msgid "Adjusted EUNL.DE EUR closes · {start_date} to {end_date} · {observations} daily returns · CAGR {cagr} · fitted GBM drift {index_return}. This estimates index growth. Financing is modelled separately."
+msgstr "Bereinigte EUR-Schlusskurse von EUNL.DE · {start_date} bis {end_date} · {observations} Tagesrenditen · CAGR {cagr} · geschätzter GBM-Drift {index_return}. Damit wird das Indexwachstum geschätzt. Die Finanzierung wird separat modelliert."
+
+msgid "Snapshot saved"
+msgstr "Datenstand gespeichert"

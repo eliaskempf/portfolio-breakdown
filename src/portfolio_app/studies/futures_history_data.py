@@ -6,7 +6,10 @@ import json
 import numpy as np
 import pandas as pd
 
-from portfolio_app.studies.futures_market import PROXY_TICKER
+from portfolio_app.market.acquisition import read_source
+from portfolio_app.market.feeds import ECB_ESTR
+from portfolio_app.market.rate_evidence import can_correct
+from portfolio_app.studies.futures_market import PROXY_TICKER, check_proxy_refresh, proxy_source
 from portfolio_app.studies.study_market import BENCHMARKS, benchmark_history, parse_benchmark_history
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import revision, save_document
@@ -38,6 +41,10 @@ def unpack_history(raw):
             raise ValueError('Invalid price or rate')
         date.fromisoformat(raw['as_of'])
         datetime.fromisoformat(raw['fetched_at'])
+        proxy_source(raw)
+        if source := read_source(raw.get('rate_provenance')):
+            if source.origin != ECB_ESTR.origin or source.basis != 'overnight percent' or source.coverage.currency != 'EUR':
+                raise ValueError('Invalid historical ECB rate evidence')
         return prices, rates
     except (ValueError, KeyError, TypeError) as exc:
         raise DataError(f'Invalid futures history snapshot: {exc}') from exc
@@ -82,11 +89,6 @@ def refresh_history(directory, as_of, *, service=None, fetch=None):
             or rates.index[before:].to_series().diff().dt.days.gt(7).any()):
         raise DataError('Historical €STR does not cover the equity history; previous snapshot retained.')
     previous = load_history(directory)
-    if previous:
-        old_prices, old_rates = unpack_history(previous)
-        if (not old_prices.loc[prices.index[0]:cutoff].index.isin(prices.index).all()
-                or not old_rates.loc[first:cutoff].index.isin(rates.index).all()):
-            raise DataError('Updated observations do not cover the saved dates; previous snapshot retained.')
     raw = dict(version=1, ticker=PROXY_TICKER, as_of=as_of,
                price_dates=prices.index.strftime('%Y-%m-%d').tolist(), prices=prices.tolist(),
                rate_dates=rates.index.strftime('%Y-%m-%d').tolist(), rates=rates.tolist(),
@@ -96,5 +98,17 @@ def refresh_history(directory, as_of, *, service=None, fetch=None):
     if history.provenance is not None:
         raw['rate_provenance'] = asdict(history.provenance)
     unpack_history(raw)
+    if previous:
+        old_prices, old_rates = unpack_history(previous)
+        check_proxy_refresh(previous, raw, prices, previous=old_prices, years=5, cutoff=as_of)
+        if (not old_prices.loc[prices.index[0]:cutoff].index.isin(prices.index).all()
+                or not old_rates.loc[first:cutoff].index.isin(rates.index).all()):
+            raise DataError('Updated observations do not cover the saved dates; previous snapshot retained.')
+        prior = read_source(previous.get('rate_provenance'))
+        if prior:
+            overlap = old_rates.index.intersection(rates.index)
+            if not history.provenance or (not rates.loc[overlap].equals(old_rates.loc[overlap])
+                    and not can_correct(prior, history.provenance, ECB_ESTR)):
+                raise DataError('The historical ECB rate refresh conflicts with the saved source.')
     save_document(path, json.dumps(raw) + '\n', expected)
     return raw

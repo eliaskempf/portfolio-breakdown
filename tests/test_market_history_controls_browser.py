@@ -21,6 +21,8 @@ def test_background_history_publishes_controls_and_details(tmp_path, kind):
 from pathlib import Path
 import streamlit as st
 from portfolio_app.market.history import HistoryResult
+from portfolio_app.market.acquisition import Provenance
+from portfolio_app.market.contracts import Basis
 from portfolio_app.interface.views.history import market_history_ui as market
 from portfolio_app.interface.views.derivatives.futures_chart_ui import render_futures_chart
 from portfolio_app.derivatives.derivative_market import make_contract
@@ -36,8 +38,10 @@ class History:
                     'EUNL.DE': 'EUR'}.get(
             ticker, 'GBP' if period == '6M' else 'USD')
         fx = ticker.endswith('EUR=X')
+        source = (Provenance('invented', 'Independent feed', Basis.CLOSE, '2024-01-02T18:00:00+00:00')
+                  if ticker == '^FTSE' else None)
         return HistoryResult(('2024-01-01','2024-01-02'), (.9,.8) if fx else (100.,110.),
-            currency, 'cached', '2024-01-03', 'Invented source coverage')
+            currency, 'cached', '2024-01-03', 'Invented source coverage', source=source)
     def pending(self, ticker, period):
         if KIND == 'position-revised' and ticker.endswith('EUR=X'):
             (root/'requested-rate').touch()
@@ -115,7 +119,8 @@ dialog()
                 page.get_by_role('option', name='FTUK', exact=False).click()
                 dialog.get_by_text('FTSE 100 · Price return · GBP').wait_for(timeout=6000)
                 help_icon.hover()
-                playwright.expect(page.get_by_text('Source: Yahoo Finance · ^FTSE · GBP')).to_be_visible()
+                playwright.expect(page.get_by_text('Source: Independent feed · ^FTSE · GBP')).to_be_visible()
+                playwright.expect(page.get_by_text('History last retrieved: 2024-01-02T18:00:00+00:00')).to_be_visible()
                 playwright.expect(chart).to_have_count(1)
                 page.mouse.move(0, 0)
                 dialog.get_by_role('combobox', name='Contract market').click()

@@ -6,7 +6,8 @@ import math
 from portfolio_app.derivatives.derivative_market import (
     CATALOG, _url, download, statistics, statistics_request as product_statistics_request,
 )
-from portfolio_app.market.acquisition import fresh_request
+from portfolio_app.market.acquisition import fresh_request, read_source
+from portfolio_app.market.contracts import Basis
 from urllib.parse import urlparse, parse_qs
 
 import numpy as np
@@ -134,6 +135,7 @@ def load_observation(directory, filename):
                 raise ValueError('Invalid volatility observation')
             date.fromisoformat(raw['start_date'])
             date.fromisoformat(raw['end_date'])
+            proxy_source(raw)
         return raw
     except (OSError, KeyError, ValueError, TypeError) as exc:
         raise DataError(f'Invalid saved market observation: {exc}') from exc
@@ -160,6 +162,53 @@ def apply_quote(directory, expected_revision):
     save_sandbox(directory, updated, expected_revision)
 
 
+def proxy_source(snapshot):
+    """A product link identifies the fund. Only recorded evidence identifies a price feed."""
+    try:
+        source = read_source(snapshot.get('price_provenance'))
+    except (TypeError, ValueError) as exc:
+        raise DataError('Invalid ETF proxy price provenance.') from exc
+    if source and (source.basis != Basis.ADJUSTED or source.coverage.currency not in {'', 'EUR'}):
+        raise DataError('Expected adjusted EUR ETF prices.')
+    return source
+
+
+def proxy_evidence(history):
+    now = datetime.now(timezone.utc).isoformat()
+    fields = dict(proxy_url=PROXY_URL, recorded_at=now)
+    if getattr(history, 'source', None):
+        fields['price_provenance'] = asdict(history.source)
+    source = proxy_source(fields)
+    fields['source'] = source.origin if source else ''
+    fields['fetched_at'] = source.retrieved if source else getattr(history, 'fetched_at', '') or now
+    datetime.fromisoformat(fields['fetched_at'])
+    return fields
+
+
+def check_proxy_refresh(prior, new, prices, *, previous=None, years, cutoff):
+    """Recheck the study's saved inputs even if its underlying risk cache has expired."""
+    from portfolio_app.market.history import check_history_replacement
+    before, after = proxy_source(prior), proxy_source(new)
+    if before and not after:
+        raise DataError('The ETF proxy price source could not be verified.')
+    since = (pd.Timestamp(cutoff) - pd.DateOffset(years=years)).date()
+    prior_window = () if previous is None else previous.loc[:pd.Timestamp(cutoff)].items()
+    try:
+        check_history_replacement(prior_window, prices.items(), since=since, old_source=before, new_source=after)
+    except ValueError as exc:
+        raise DataError(f'Updated ETF prices conflict with the saved proxy. {exc}') from exc
+    # Volatility snapshots contain summary statistics, without the daily prices.
+    # Compare like windows only. Changing the calibration date is intentional.
+    if previous is None and prior.get('as_of') == new['as_of']:
+        if (new['start_date'] > prior['start_date'] or new['end_date'] < prior['end_date']
+                or new['observations'] < prior['observations']):
+            raise DataError('The ETF volatility sample lost observations.')
+        if (before and (before.provider, before.origin) != (after.provider, after.origin)
+                and all(new[k] == prior[k] for k in ('start_date', 'end_date', 'observations'))
+                and not math.isclose(new['volatility'], prior['volatility'], abs_tol=1e-14)):
+            raise DataError('The ETF volatility sample differs between providers.')
+
+
 def estimate_volatility(prices, as_of):
     """Three-year adjusted daily EUR ETF log-return volatility; no look-ahead."""
     series = pd.Series(prices).sort_index()
@@ -179,8 +228,7 @@ def estimate_volatility(prices, as_of):
         raise DataError('Proxy volatility is outside the supported range.')
     return dict(ticker=PROXY_TICKER, volatility=vol, observations=len(returns),
                 start_date=series.index[0].date().isoformat(), end_date=series.index[-1].date().isoformat(),
-                as_of=cutoff.date().isoformat(), source=PROXY_URL,
-                fetched_at=datetime.now(timezone.utc).isoformat())
+                as_of=cutoff.date().isoformat(), proxy_url=PROXY_URL)
 
 
 def refresh_volatility(directory, as_of, service=None):
@@ -194,7 +242,9 @@ def refresh_volatility(directory, as_of, service=None):
     if result.currency != 'EUR' or result.status not in ('fresh', 'cached'):
         raise DataError('Fresh EUR proxy history unavailable; previous observation retained.')
     observation = estimate_volatility(result.prices, as_of)
-    if getattr(result, 'source', None):
-        observation['price_provenance'] = asdict(result.source)
+    observation.update(proxy_evidence(result))
+    if prior := load_observation(directory, VOL_FILE):
+        window = result.prices.loc[observation['start_date']:observation['end_date']]
+        check_proxy_refresh(prior, observation, window, years=3, cutoff=as_of)
     save_document(path, json.dumps(observation, indent=2) + '\n', expected)
     return observation

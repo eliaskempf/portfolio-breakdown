@@ -1,7 +1,7 @@
 """Shared native chart, history controls and loading states for position dialogs."""
 from portfolio_app.interface.shared.language import format_message, tr
 from portfolio_app.interface.shared.chart_hover import chart_hover, money_history_axes
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import plotly.graph_objects as go
 import streamlit as st
@@ -27,7 +27,7 @@ class _MarketReading:
 
 
 def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
-                          heading='Market-price history', index_points=False, is_active=None, reference_source=None,
+                          heading='Market-price history', index_points=False, is_active=None,
                           expected_currency=None, native_currency=None, service=None, compact=False, render_details=None,
                           caption='Instrument closing prices in {currency} · Excludes dividend reinvestment · Not your personal return history'):
     if not compact and heading:
@@ -41,14 +41,13 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
         return result, not demo and service.pending(symbol, period)
 
     def selectable_currency(source):
-        native = source[0].currency or expected_currency or native_currency
+        native = expected_currency or source[0].currency or native_currency
         return native if native and not index_points and native != reporting_currency() else None
 
     def read(source, period, history_currency):
         result, pending = source
         if result.prices and expected_currency and result.currency != expected_currency:
-            result = replace(result, dates=(), prices=(), status='unavailable',
-                             note='History returned an unexpected currency; the reference chart is withheld.')
+            result = HistoryResult(note='History returned an unexpected currency; the reference chart is withheld.')
         # Keep each input's retry state before conversion combines their statuses.
         retry_needed = {ticker: result.status in {'stale', 'unavailable'}}
         if result.prices and not index_points and result.currency != history_currency:
@@ -106,19 +105,20 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
             details = render_sections(key, 'market_retrieved', 'market_note', 'market_refresh')
             if result.prices and not compact:
                 details['market_retrieved'].caption(format_message('History last retrieved: {fetched_at}', fetched_at=result.fetched_at))
-            if reference_source and result.prices and result.status == 'stale':
+            if index_points and result.prices and result.status == 'stale':
                 from datetime import date
                 from portfolio_app.interface.shared.language import display_date
                 last = display_date(date.fromisoformat(result.dates[-1][:10]))
-                label = format_message('Saved {source} index through {date}', source=reference_source, date=last)
+                label = (format_message('Saved {source} index through {date}', source=result.source.origin, date=last)
+                         if result.source else format_message('Saved index through {date}', date=last))
                 if reading.pending:
                     details['market_note'].caption(label)
                 else:
                     details['market_note'].warning(tr('Refresh failed') + ' · ' + label)
             elif result.note and (not compact or result.status not in {'fresh', 'cached'}):
-                failed = result.status == 'stale' or ((reference_source or expected_currency) and result.status == 'unavailable' and not reading.pending)
+                failed = result.status == 'stale' or ((index_points or expected_currency) and result.status == 'unavailable' and not reading.pending)
                 message = details['market_note'].warning if failed else details['market_note'].info
-                message(tr(result.note) if reference_source else result.note)
+                message(tr(result.note) if index_points or expected_currency else result.note)
             with details['market_refresh']:
                 if reading.pending:
                     st.caption(tr('Updating market-price history in the background…'))

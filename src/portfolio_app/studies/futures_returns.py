@@ -1,12 +1,12 @@
 """Historical EUR index-growth calibration, explicitly a proxy, not FMWN fills."""
-from datetime import datetime, timezone
+from datetime import datetime
 import json
 import math
 
 import numpy as np
 import pandas as pd
 
-from portfolio_app.studies.futures_market import PROXY_TICKER, PROXY_URL
+from portfolio_app.studies.futures_market import PROXY_TICKER, PROXY_URL, check_proxy_refresh, proxy_evidence, proxy_source
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import revision, save_document
 
@@ -40,7 +40,7 @@ def estimate_index_return(prices, as_of):
     drift = log_growth + variance/2
     if not -.5 <= drift <= .5 or not 0 <= variance <= 1:
         raise DataError('Historical calibration is outside the supported model range.')
-    return dict(ticker=PROXY_TICKER, source=PROXY_URL, log_growth=log_growth,
+    return dict(ticker=PROXY_TICKER, proxy_url=PROXY_URL, log_growth=log_growth,
         index_return=drift, cagr=math.expm1(log_growth), volatility=math.sqrt(variance),
         observations=len(returns), years=years, start_date=series.index[0].date().isoformat(),
         end_date=series.index[-1].date().isoformat(), as_of=cutoff.date().isoformat())
@@ -61,6 +61,9 @@ def load_return_history(directory):
                 or not prices.index.is_monotonic_increasing or prices.index.tz is not None
                 or not np.isfinite(prices).all() or prices.le(0).any()):
             raise ValueError('Invalid dated proxy prices')
+        if source := proxy_source(raw):
+            prices.attrs['price_provenance'] = raw['price_provenance']
+            return prices, source.retrieved
         return prices, raw['fetched_at']
     except (OSError, KeyError, TypeError, ValueError) as exc:
         raise DataError(f'Invalid saved return history: {exc}') from exc
@@ -71,7 +74,9 @@ def load_return_estimate(directory, as_of):
     if history is None:
         return None
     prices, fetched_at = history
-    return dict(estimate_index_return(prices, as_of), fetched_at=fetched_at)
+    source = proxy_source(prices.attrs)
+    return dict(estimate_index_return(prices, as_of), fetched_at=fetched_at,
+                source=source.origin if source else '', **prices.attrs)
 
 
 def refresh_return_history(directory, as_of, service=None):
@@ -87,6 +92,9 @@ def refresh_return_history(directory, as_of, service=None):
     estimate_index_return(observed.prices, as_of)
     prices = observed.prices.loc[observed.prices.index <= pd.Timestamp(as_of)]
     raw = dict(version=1, ticker=PROXY_TICKER, currency='EUR', dates=prices.index.strftime('%Y-%m-%d').tolist(),
-        prices=prices.tolist(), fetched_at=datetime.now(timezone.utc).isoformat())
+        prices=prices.tolist(), **proxy_evidence(observed))
+    if saved := load_return_history(directory):
+        previous, _ = saved
+        check_proxy_refresh(previous.attrs, raw, prices, previous=previous, years=10, cutoff=as_of)
     save_document(path, json.dumps(raw)+'\n', expected)
     return load_return_estimate(directory, as_of)
