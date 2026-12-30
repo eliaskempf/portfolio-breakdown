@@ -277,7 +277,12 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
             from portfolio_app.derivatives.futures_valuation import load_valuations
             try:
                 valuations, manual_fx = load_valuations(data_dir, journal, state=account_state)
+                option_marks = {}
+                if journal.option_series:
+                    from portfolio_app.interface.views.derivatives.option_refresh import portfolio_marks
+                    option_marks = portfolio_marks(data_dir, journal, account_state, online=background_prices, force=refresh)
                 valued = journal_positions(valued, journal, price_service, reporting_currency=reporting_currency,
+                    option_marks=option_marks,
                     valuations=valuations, fx_rates=manual_fx, state=account_state, index_proxies=leverage.index_proxies)
             except DataError as exc:
                 workspace_error(exc, data_dir, can_restore=can_restore)
@@ -321,6 +326,8 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
         display_valued = investment_positions(valued, journal, state=account_state)
     from portfolio_app.interface.views.monitoring.monitoring_ui import apply_monitoring_route
     apply_monitoring_route()
+    if st.session_state.pop('option_return_to_positions',False):
+        st.session_state.update(main_tabs='Positions', main_tab_navigation=('Overview',None))
     if actual_active and st.session_state.pop('accounts_open_requested', False):
         st.session_state['main_tabs'] = 'Futures'
     if st.session_state.get('main_tabs') != 'Futures':
@@ -397,9 +404,15 @@ def render_app(data_dir: Path, *, demo: bool = False, demo_dir: Path | None = No
                 st.button(tr('Set up your portfolio'), on_click=start_setup, type='tertiary')
             render_position_editor(data_dir / 'holdings.csv', snapshot, funds, demo=offline_demo, embedded=True,
                                    allocation=allocation, valued=display_valued, hide_empty=hide_empty,
-                                   account_valued=valued, percent=percent, defer_dialog=True, journal=journal, has_accounts=broker_workspace, account_state=account_state)
+                                   account_valued=valued, percent=percent, defer_dialog=True, journal=journal, has_accounts=broker_workspace, account_state=account_state, exposure_result=exposure_result)
     def open_valued_position(position_id, *, editing=False):
         from portfolio_app.ledger.bank_accounts import bank_detail_position
+        if actual_active and str(position_id).startswith('leg:'):
+            leg = next((b for b in account_state.options.values() if b.id == position_id), None)
+            if leg:
+                st.session_state.update(main_tabs='Positions', positions_workflow_request='Options',
+                                        option_requested=leg.strategy.id)
+                return
         if actual_active and (bank_position := bank_detail_position(journal, position_id)):
             request_position(bank_position, editing=editing)
             return

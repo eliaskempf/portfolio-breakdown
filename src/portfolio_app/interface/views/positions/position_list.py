@@ -36,7 +36,7 @@ def position_rows(holdings, allocation=None, *, percent=False):
             ticker=getattr(row, 'ticker', ''), isin=getattr(row, 'isin', ''),
             account=getattr(row, 'account', ''), portfolio=getattr(row, 'portfolio', ''),
             bucket=buckets.get(getattr(row, 'bucket_id', ''), unassigned),
-            quantity=number(getattr(row, 'contracts', row.shares)) if getattr(row, 'instrument_type', '') == 'future' else row.shares,
+            quantity=number(getattr(row, 'contracts', row.shares)) if getattr(row, 'instrument_type', '') in ('future','option') else row.shares,
             value=value, allocation=100 * value / total if complete and total > 0 and value is not None else None,
             gain=gain, gainReporting=gain_reporting, returnPct=return_pct,
             exposure=number(getattr(row, 'signed_notional_reporting', None)), note=getattr(row, 'performance_note', ''),
@@ -67,6 +67,28 @@ def position_rows(holdings, allocation=None, *, percent=False):
         note = rows[-1]['note']
         rows[-1]['note'] = ((note if isinstance(note, str) else '') + ' ' + rows[-1]['valuationDetail']).strip()
     return rows
+
+
+def strategy_rows(holdings, rows):
+    """Show one selectable row per combination. Keep all signed legs in valuation."""
+    if 'option_strategy_name' not in holdings:
+        return rows
+    records = {row['id']: row for row in rows}
+    omitted = set()
+    for _, legs in holdings.loc[holdings.instrument_type.eq('option')].groupby('strategy_id', sort=False):
+        items = [records[pid] for pid in legs.position_id]
+        first = items[0]
+        first['openOnSelect'] = True
+        first['exposure'] = float(legs.delta_exposure_reporting.sum()) if legs.delta_exposure_reporting.notna().all() else None
+        if len(items) == 1:
+            continue
+        first.update(name=legs.option_strategy_name.iloc[0], fullName=' · '.join(legs.name), quantity=None)
+        for field in ('value','allocation','gain','gainReporting'):
+            values = [item[field] for item in items]
+            first[field] = sum(values) if None not in values else None
+        first['returnPct'] = None
+        omitted.update(legs.position_id.iloc[1:])
+    return [row for row in rows if row['id'] not in omitted]
 
 
 def _sold_position_lookup(path, revision, hidden):
@@ -103,6 +125,8 @@ def render_position_list(path, snapshot, allocation=None, *, valued=None, accoun
         render_history_status_list(path, snapshot, holdings, demo=demo)
         return
     rows = position_rows(holdings, allocation, percent=percent)
+    if view == 'Holdings':
+        rows = strategy_rows(holdings, rows)
     instruments = holdings.set_index('position_id').id.to_dict()
     for row in rows:
         row.update(metrics.get(instruments[row['id']], {}))
@@ -115,14 +139,15 @@ def render_position_list(path, snapshot, allocation=None, *, valued=None, accoun
                ('gain', 'Return (%)' if percent else 'Gain')]
     if view != 'Holdings':
         columns = [('name', 'Investment'), ('value', 'Value'), *metric_columns]
-    elif any('products' in row for row in rows):
+    elif 'option_strategy_name' in holdings or any('products' in row for row in rows):
         columns.append(('exposure', 'Exposure'))
     _render_table(rows, columns, context=context, revision=snapshot.revision, on_open=open_position, freshness_rows=holdings)
     render_position_metric_sources(detail)
 
 
 def overview_position_rows(valued, config, *, future=None):
-    rows = position_rows(valued.loc[valued.position_id.ne('future:overlay')], config)
+    selected = valued.loc[valued.position_id.ne('future:overlay')]
+    rows = strategy_rows(selected, position_rows(selected, config))
     # Overview has no quantity column. Show the count under each product name.
     for row in rows:
         for product in row.get('products', ()):

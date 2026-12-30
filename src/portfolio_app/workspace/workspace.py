@@ -67,6 +67,8 @@ def validate_workspace(directory: Path, *, allow_empty: bool = False) -> None:
     from portfolio_app.ledger.security_history import effective_holdings
     effective_holdings(snapshot.holdings, load_journal(directory)[0].securities)
     load_history_observations(directory)
+    from portfolio_app.market.option_market import read_quotes as read_option_quotes
+    read_option_quotes(directory)
     from portfolio_app.derivatives.futures_quotes import read_quotes
     read_quotes(directory)
     from portfolio_app.interface.views.studies.generalized_studies_ui import load_study_settings

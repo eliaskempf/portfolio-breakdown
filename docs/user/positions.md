@@ -583,3 +583,38 @@ any genuinely distinct matching transactions before activation.
 ## Futures strategies
 
 For a new future, choose **Share capital with** to use an existing strategy in the same account and currency. Choose **Separate strategy** for independent capital and returns. Open the parent for history, key metrics, transactions and details. The arrow shows the individual products.
+
+## Listed options {#options}
+
+Use **Positions → Options → Add option** for calls and puts on shares or ETFs.
+A strategy combines one or more legs in one broker account and premium currency.
+Select an existing holding as the underlying when available. Otherwise enter its
+listing ticker. US contract discovery is available online for USD. Select
+**Choose listed US contracts**, find expiries, then load strikes. You can also
+enter the exact terms manually, including dates for a historical trade.
+
+### Enter a trade
+
+1. Choose the broker and trade date. For a new cash balance, record the actual balance before the first trade. Check for cash already included elsewhere.
+2. Choose a single option, vertical spread, butterfly or custom combination. Edit the signed quantities. A purchase is positive, a sale negative. Enter actual premiums per unit and check the multiplier.
+3. For a single combined fill, enter one total credit as positive or debit as negative before costs. The app preserves the combined amount. Individual leg results can remain unknown. Group charges are split by absolute contract count and reconciled to cents.
+4. Choose **Review transaction**. Check legs, charges, net cash, broker and any deferred payment before saving. For a later value date the claim or payable remains open until you confirm the posting under **Post cash**.
+
+For example, buying one call at 35 and selling another at 15 with a multiplier of 100 costs 2,000. Closing them at 55 and 23 brings in 3,200. The strategy shows a 1,200 gain before costs even if the vendor never published a historical price.
+
+### Manage the strategy
+
+Choose **Adjust** for staged entries, partial exits or a reversal. **Roll** records the closing and opening fills together. The broker nets each series. If another strategy holds an opposite lot, close it explicitly first. The selected leg uses FIFO. **Correct** retains the original execution. **Replace terms** carries the cost of each lot to a revised standard deliverable with whole contracts. Check adjusted prices manually.
+
+Use **Resolve** for confirmed worthless expiry, cash settlement, exercise or assignment. An expired leg awaiting confirmation has unknown value. For physical delivery select the matching share holding, even if its starting balance is zero. Link an existing exact strike execution if applicable. Confirm the share transfer price for performance attribution. The difference from strike belongs to the option and the shares transfer at that same reference price. Combined cash equals the broker strike payment before charges. You can supply the reference later for posted deliveries. A delivery requiring short stock needs an actual simultaneous cover. Complex deliverables, short-stock accounting, taxes and margin requirements require separate reconciliation.
+
+### Prices, returns and exposure
+
+- **Prices & Greeks** accepts dated manual marks, spot and sensitivities per long unit. Enter negative put delta. A manual quote wins on its date. Tracked listed contracts refresh in the background. A dated last trade can be used for up to four calendar days. A midpoint requires its own timestamp within 15 minutes and a positive uncrossed spread of at most 20% of midpoint. Spot must be within 30 minutes of the selected observation for automatic modeling.
+- Available daily closes are collected for held periods. Fill gaps with **Daily close** or a CSV headed `contract,date,close,currency`. Use the displayed contract identifier, ISO date, positive per-unit close and native currency. Confirm the preview before replacing earlier observations. A current quote can support today's provisional endpoint. It never creates a historical close.
+- **Performance** shows a period or the full history, including closed positions. A chart gap means missing evidence. The portfolio counts broker cash, pending claims and signed marks once. Contribution translates each execution at its dated FX rate and open value at valuation FX. **Capital** earmarks existing cash for funded equity, time-weighted return and annualized XIRR. Start on or before the first trade. Credits do not establish an investment denominator. Return on opening debit uses the initial cost including charges and is withheld after additional opening trades.
+- **Market exposure** uses signed contracts × units per contract × long-unit delta × spot, converted to portfolio currency. Two long calls at 0.80 delta with 100 units each give 160 effective shares. At a spot of 200 this is 32,000 of exposure. At a premium of 60 their funded value is 12,000. ETF look-through applies to the underlying. Opposing legs can have zero net exposure and significant gross exposure.
+
+### Explore a scenario
+
+**Simulate** compares a template or a copy of open legs against shares and an at-the-money call. Change the date, spot and volatility. Cash funds the hypothetical purchase, other holdings stay fixed, and portfolio comparisons require exposure coverage in the scenario currency. No scenario enters the journal. Expiration payoff requires one underlying and maturity. Pre-expiry estimates use Black–Scholes–Merton or a binomial model with early exercise. The model uses a 365-day year. Automatic USD estimates approximate continuous rates from interpolated [Treasury par yields](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve) and hold the trailing distribution yield constant. Review these assumptions, especially for long maturities.
