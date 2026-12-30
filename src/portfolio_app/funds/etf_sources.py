@@ -5,20 +5,20 @@ interface and never change saved positions. Files stay in the private workspace.
 """
 
 import argparse
-import json
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date
+from functools import partial
 from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from urllib.request import Request, urlopen
 
 import pandas as pd
 import yaml
 
 from portfolio_app.funds.providers import dws; from portfolio_app.funds.providers import ishares
 from portfolio_app.funds.etf import FundSnapshot, load_funds, validate_constituents
+from portfolio_app.funds.issuer_data import Holdings, download
 from portfolio_app.portfolio.holdings import DataError
 
 
@@ -60,20 +60,6 @@ SOURCES = {
                           'iShares', ishares.download_url('272019'), ishares.parse_holdings,
                           'iShares Edge MSCI Europe Momentum Factor UCITS ETF; same-index proxy, not Amundi holdings'),
 }
-
-
-def download(url: str, *, json_body: dict | None = None, request_headers: dict | None = None) -> bytes:
-    headers = {'User-Agent': 'Mozilla/5.0 (Portfolio breakdown)'}
-    headers.update(request_headers or {})
-    body = None
-    if json_body is not None:
-        body = json.dumps(json_body).encode('utf-8')
-        headers['Content-Type'] = 'application/json'
-    with urlopen(Request(url, data=body, headers=headers), timeout=25) as response:
-        content = response.read(15 * 1024 * 1024 + 1)
-    if len(content) > 15 * 1024 * 1024:
-        raise DataError('ETF export exceeds the expected size')
-    return content
 
 
 def source_for(fund: FundSnapshot, fetch=download) -> Source | None:
@@ -215,6 +201,9 @@ def refresh_snapshot(fund: FundSnapshot, *, fetch: Callable[[str], bytes] | None
 
 
 def retrieve_snapshot(isin: str, source: Source, fetch=download):
+    if fetch is download:
+        basis = 'proxy' if source.proxy_source else source.breakdown_basis
+        fetch = partial(download, holdings=Holdings(isin, source.provider, source.url, basis))
     if source.load_content is not None:
         content = source.load_content(fetch)
     else:

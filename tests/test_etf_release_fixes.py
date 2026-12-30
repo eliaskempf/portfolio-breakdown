@@ -230,12 +230,14 @@ def test_downloader_keeps_get_default_and_supports_read_only_post(monkeypatch):
         def __enter__(self): return self
         def __exit__(self, *args): pass
         def read(self, limit): return b'invented response'
-    def open_request(request, *, timeout):
+    def open_request(request, *, timeout, hosts, cookies):
         calls.append(request)
-        assert timeout == 25
+        assert 0 < timeout <= 25 and not cookies
+        assert hosts == {request.host}
         return Response()
-    monkeypatch.setattr('portfolio_app.funds.etf_sources.urlopen', open_request)
-    download('https://example.invalid')
-    download('https://example.invalid', json_body={'productIds': ['invented']})
+    monkeypatch.setattr('portfolio_app.market.transport._open', open_request)
+    download(ISHARES_CATALOG)
+    body = amundi.request_body(invented_isin(1))
+    download(amundi.API_URL, json_body=body)
     assert calls[0].get_method() == 'GET'
-    assert calls[1].get_method() == 'POST' and json.loads(calls[1].data) == {'productIds': ['invented']}
+    assert calls[1].get_method() == 'POST' and json.loads(calls[1].data) == body

@@ -22,6 +22,8 @@ HOLDINGS = '''borHoldings(portIds: $ids) {
       items { isin sedol1 securityLongDescription marketValuePercentage securityType
         effectiveDate issuerName ticker gicsSectorDescription bloombergIsoCountry finalMaturity }
       totalHoldings lastItemKey } }'''
+PROFILE_QUERY = 'query($ids:[String!]!) { funds(portIds:$ids) { ' + PROFILE + ' } }'
+HOLDINGS_QUERY = 'query($ids:[String!]!, $cursor:String) { funds(portIds:$ids) { ' + PROFILE + ' } ' + HOLDINGS + ' }'
 
 
 def query(fetch, text, variables):
@@ -51,7 +53,7 @@ def catalog(fetch):
                 continue
     if not urls:
         raise DataError('Vanguard product catalogue is unavailable')
-    data = query(fetch, 'query($ids:[String!]!) { funds(portIds:$ids) { ' + PROFILE + ' } }', {'ids': list(urls)})
+    data = query(fetch, PROFILE_QUERY, {'ids': list(urls)})
     return [(item['profile'], urls.get(item['profile']['portId'], '')) for item in data['funds']]
 
 
@@ -76,7 +78,7 @@ def checked_profile(profile, expected_isin=''):
 def source(url, fetch, *, expected_isin=''):
     from portfolio_app.funds.etf_sources import Source
     pid = port_id(url)
-    items = query(fetch, 'query($ids:[String!]!) { funds(portIds:$ids) { ' + PROFILE + ' } }', {'ids': [pid]})['funds']
+    items = query(fetch, PROFILE_QUERY, {'ids': [pid]})['funds']
     if len(items) != 1 or items[0]['profile']['portId'] != pid:
         raise DataError('Ambiguous Vanguard product identity')
     profile = items[0]['profile']
@@ -94,8 +96,7 @@ def source(url, fetch, *, expected_isin=''):
 def load_holdings(pid, isin, fetch):
     pages, seen, cursor, total = [], set(), None, None
     for _ in range(40):
-        data = query(fetch, 'query($ids:[String!]!, $cursor:String) { funds(portIds:$ids) { ' + PROFILE + ' } ' + HOLDINGS + ' }',
-                     {'ids': [pid], 'cursor': cursor})
+        data = query(fetch, HOLDINGS_QUERY, {'ids': [pid], 'cursor': cursor})
         if len(data['funds']) != 1 or data['funds'][0]['profile']['portId'] != pid or len(data['borHoldings']) != 1:
             raise DataError('Ambiguous Vanguard holdings identity')
         checked_profile(data['funds'][0]['profile'], isin)

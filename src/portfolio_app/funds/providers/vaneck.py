@@ -6,17 +6,16 @@ from dataclasses import replace
 from datetime import date
 from datetime import datetime
 from decimal import Decimal
-from http.cookiejar import CookieJar
 from io import BytesIO
 from pathlib import Path
 import re
-from urllib.request import HTTPCookieProcessor, Request, build_opener
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 import pandas as pd
 
 from portfolio_app.funds.etf import FundSnapshot, validate_constituents
+from portfolio_app.funds.issuer_data import Holdings, download
 from portfolio_app.portfolio.holdings import DataError
 
 SOURCE = "https://www.vaneck.com/no/en/investments/semiconductor-etf/downloads/holdings/"
@@ -58,13 +57,7 @@ def parse_holdings(path: Path | BytesIO) -> tuple[str, pd.DataFrame]:
 
 
 def download_holdings() -> bytes:
-    opener = build_opener(HTTPCookieProcessor(CookieJar()))
-    request = Request(SOURCE, headers={"User-Agent": "Mozilla/5.0 (Portfolio breakdown)"})
-    with opener.open(request, timeout=20) as response:
-        content = response.read(5 * 1024 * 1024 + 1)
-    if len(content) > 5 * 1024 * 1024:
-        raise DataError("VanEck holdings download exceeded the expected size.")
-    return content
+    return download(SOURCE, holdings=Holdings("IE00BMC38736", "VanEck", SOURCE))
 
 
 def refresh_snapshot(
