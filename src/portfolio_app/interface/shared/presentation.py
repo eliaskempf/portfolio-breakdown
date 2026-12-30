@@ -27,11 +27,16 @@ CSS = """
 [role="dialog"]:has([class*="st-key-position_dialog_"][class*="_Add-position"]) > div:last-child {
   min-height:0;overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain;
 }
-.st-key-option_expiry_grid [role="radiogroup"] {
-  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,174px),1fr));
+.listing-summary {display:flex;align-items:center;gap:14px;overflow-wrap:anywhere;font-weight:550;line-height:1.35;}
+.listing-summary strong {color:var(--primary-color,#526bc6);background:color-mix(in srgb,currentColor 8%,transparent);
+  padding:5px 10px;border-radius:6px;letter-spacing:.02em;font-size:14px;}
+.listing-summary small {display:block;font-size:13px;font-weight:400;opacity:.72;margin-top:3px;}
+.st-key-selected_listing {background:color-mix(in srgb,currentColor 2%,transparent);}
+[class*="st-key-option_expiry_grid_"] [role="radiogroup"] {
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,174px),1fr));
   gap:6px;max-height:clamp(136px,24dvh,248px);overflow-y:auto;padding:3px;
 }
-.st-key-option_expiry_grid [role="radio"] {width:100%;border-radius:6px;font-variant-numeric:tabular-nums;}
+[class*="st-key-option_expiry_grid_"] [role="radio"] {width:100%;border-radius:6px;font-variant-numeric:tabular-nums;}
 .block-container {max-width:1440px;padding:2rem 2.5rem 3rem;}
 [data-testid="stHeader"] {background:transparent;}
 /* Settings uses Streamlit’s per-viewer theme handlers. Keep them mounted. */

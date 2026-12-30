@@ -7,7 +7,7 @@ from uuid import uuid4
 import streamlit as st
 
 from portfolio_app.interface.shared.language import option_labels, tr
-from portfolio_app.interface.views.derivatives.option_expiry_ui import expiry_groups, listed_expiry
+from portfolio_app.interface.views.derivatives.option_expiry_ui import days_remaining, listed_expiry
 from portfolio_app.interface.views.derivatives.option_underlying_ui import choose_underlying
 from portfolio_app.ledger.account_journal import (
     Event,
@@ -31,36 +31,44 @@ def uid():
     return uuid4().hex
 
 
-def _chain(listing, key):
-    """Fetch once on request. Keep only the active listing and selected expiry."""
+def _expiries(listing, key):
+    """One date lookup per symbol and New York date, including during draft edits."""
     cache_key = key + 'lookup'
     cache = st.session_state.get(cache_key, {})
     today = datetime.now(NY).date()
     if cache.get('listing') != listing or cache.get('date') != today:
-        cache = {'listing': listing, 'date': today}
+        cache = {'listing': listing, 'date': today, 'chains': {}}
         st.session_state[cache_key] = cache
         try:
-            cache['dates'] = YahooOptions().expiries(listing)
+            cache['remaining'] = days_remaining(YahooOptions().expiries(listing), today)
         except Exception as exc:
             cache['error'] = str(exc)
-    remaining, groups = expiry_groups(cache.get('dates') or (), today)
-    if remaining:
-        expiry = listed_expiry(remaining, groups, key + 'listed_expiry_' + listing)
-        if not expiry:
-            return None, None
-        if expiry != cache.get('expiry'):
-            cache.update(expiry=expiry, chain=None, error='')
-            try:
-                cache['chain'] = YahooOptions().chain(listing, expiry)
-            except Exception as exc:
-                cache['error'] = str(exc)
-        if cache['chain'] is not None:
-            return expiry, cache['chain']
-    st.warning(cache.get('error') or tr('No matching standard contracts.'))
-    if st.button(tr('Retry lookup')):
-        st.session_state[cache_key] = {}
-        st.rerun()
-    return None, None
+    if not cache.get('remaining'):
+        st.warning(cache.get('error') or tr('No matching standard contracts.'))
+        if st.button(tr('Retry lookup')):
+            st.session_state[cache_key] = {}
+            st.rerun()
+        return None
+    return cache
+
+
+def _chain(cache, expiry):
+    """Share chains across legs. Bound the cache to the maximum supported leg count."""
+    chains = cache['chains']
+    if expiry not in chains:
+        if len(chains) >= 24:
+            del chains[next(iter(chains))]
+        try:
+            chains[expiry] = YahooOptions().chain(cache['listing'], expiry), ''
+        except Exception as exc:
+            chains[expiry] = None, str(exc)
+    chain, error = chains[expiry]
+    if chain is None:
+        st.warning(error or tr('No matching standard contracts.'))
+        if st.button(tr('Retry lookup')):
+            del chains[expiry]
+            st.rerun()
+    return chain
 
 
 def leg_editor(
@@ -85,20 +93,23 @@ def leg_editor(
         compact=contracts_only,
         mode_box=mode_box,
     )
-    chain = None
     if listed:
         if not listing or not aid:
             return []
-        expiry, chain = _chain(listing, key)
-        if chain is None:
+        cache = _expiries(listing, key)
+        if not cache:
             return []
-    if chain is None:
+        expiry = listed_expiry(cache['remaining'], key + 'listed_expiry_' + listing)
+        if not expiry:
+            return []
+    else:
         st.session_state.setdefault(key + 'expiry', date.today() + timedelta(days=365))
         expiry = st.date_input(tr('Expiration'), key=key + 'expiry').isoformat()
     templates = {
         'single': tr('Single option'),
         'spread': tr('Vertical spread'),
         'fly': tr('Butterfly'),
+        'calendar': tr('Calendar / diagonal'),
         'custom': tr('Custom'),
     }
     st.session_state.setdefault(key + 'template', 'single')
@@ -114,13 +125,15 @@ def leg_editor(
         or 'single'
     )
     key += template
-    defaults = {'single': [1], 'spread': [1, -1], 'fly': [1, -2, 1], 'custom': [1]}[template]
+    defaults = {'single': [1], 'spread': [1, -1], 'fly': [1, -2, 1], 'calendar': [-1, 1], 'custom': [1]}[template]
     if template == 'custom':
         st.session_state.setdefault(key + 'count', 2)
         defaults *= st.number_input(tr('Number of legs'), 1, 24, key=key + 'count')
     multiplier, style, settlement = 100, 'american', 'physical'
-    individual = False
-    if chain is None:
+    individual = template == 'calendar'
+    if len(defaults) > 1 and not individual:
+        individual = st.checkbox(tr('Different maturities'), key=key + 'individual')
+    if not listed:
         with st.expander(tr('Contract terms · standard 100')):
             st.session_state.setdefault(key + 'units', 100)
             multiplier = st.number_input(tr('Units per contract'), 1, 1000000, key=key + 'units')
@@ -136,14 +149,36 @@ def leg_editor(
                 key=key + 'settle',
                 format_func=lambda v: tr('Delivery') if v == 'physical' else tr('Cash'),
             )
-            if len(defaults) > 1:
-                individual = st.checkbox(tr('Different maturities'), key=key + 'individual')
     if not contracts_only:
         st.caption(tr('Buy + / sell − · premium per unit'))
     rows = []
-    series_by_right = {}
+    series_by_date = {}
     for i, qty in enumerate(defaults, 1):
         prefix = f'{key}_{i}_'
+        stamp = expiry
+        if individual and i > 1:
+            if listed:
+                dates = cache['remaining']
+                if template == 'calendar':
+                    dates = {day: n for day, n in dates.items() if day != expiry}
+                stamp = listed_expiry(dates, prefix + 'expiry_' + listing, leg=i)
+                if not stamp:
+                    return []
+            else:
+                day = st.date_input(
+                    f'{tr("Expiry")} {i}', None if template == 'calendar' else date.fromisoformat(expiry),
+                    key=prefix + 'date',
+                )
+                if day is None:
+                    return []
+                stamp = day.isoformat()
+                if template == 'calendar' and stamp == expiry:
+                    st.info(tr('Select a different expiry for the second leg.'))
+                    return []
+        if listed:
+            chain = _chain(cache, stamp)
+            if chain is None:
+                return []
         if contracts_only:
             side, d, a, b = st.columns(4)
             st.session_state.setdefault(prefix + 'side', 'Buy' if qty > 0 else 'Sell')
@@ -160,10 +195,10 @@ def leg_editor(
             key=prefix + 'right',
             format_func=lambda value: tr('Call') if value == 'call' else tr('Put'),
         )
-        if chain is not None:
-            if right not in series_by_right:
-                series_by_right[right] = chain_series(chain, listing, aid, expiry, right)
-            series = series_by_right[right]
+        if listed:
+            if (stamp, right) not in series_by_date:
+                series_by_date[stamp, right] = chain_series(chain, listing, aid, stamp, right)
+            series = series_by_date[stamp, right]
             if not series:
                 raise DataError(tr('No matching standard contracts.'))
             c = b.selectbox(
@@ -171,7 +206,7 @@ def leg_editor(
                 series,
                 index=None,
                 format_func=lambda c: str(c.strike),
-                key=prefix + 'series' + listing + expiry + right,
+                key=prefix + 'series' + listing + stamp + right,
             )
         else:
             strike = b.number_input(
@@ -180,13 +215,6 @@ def leg_editor(
                 value=float(90 + i * 10) if simulation else None,
                 format='%.4f',
                 key=prefix + 'strike',
-            )
-            stamp = (
-                st.date_input(
-                    f'{tr("Expiry")} {i}', date.fromisoformat(expiry), key=prefix + 'date'
-                ).isoformat()
-                if individual
-                else expiry
             )
             c = (
                 OptionSeries(aid, listing, currency, stamp, strike, right, multiplier, style, settlement)

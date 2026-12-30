@@ -19,7 +19,7 @@ from portfolio_app.interface.shared.display_names import ambiguous_position_labe
 from portfolio_app.funds.etf import FundSnapshot, validate_fund_listings
 from portfolio_app.portfolio.physical_assets import is_unit_based_physical
 from portfolio_app.portfolio.holdings import DataError, metadata_dimensions
-from portfolio_app.interface.shared.instrument_ui import render_instrument_search
+from portfolio_app.interface.shared.instrument_ui import render_instrument_search, selected_listing
 from portfolio_app.interface.views.positions.position_list import list_context, render_position_list
 from portfolio_app.ledger.bank_accounts import bank_detail_position, bank_position_ids
 from portfolio_app.portfolio.strategic import category_labels
@@ -594,7 +594,8 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             return True
         physical = entry == 'Physical asset'
     if not editing:
-        purchase = st.segmented_control(tr('Entry method'), ['New purchase', 'Existing holding'], format_func=option_labels(),
+        entry_controls = st.container(horizontal=True, gap='large')
+        purchase = entry_controls.segmented_control(tr('Entry method'), ['New purchase', 'Existing holding'], format_func=option_labels(),
             required=True, default='Existing holding' if st.session_state.get('onboarding_step') == 'position' else 'New purchase',
             key='position_edit_fields_entry_mode',
             help=tr('New purchase records a dated trade with a unit price and fees. Existing holding records the total units you held on a date. Its buy-in is optional.')) != 'Existing holding'
@@ -658,17 +659,22 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             search_open = st.session_state.setdefault(prefix + 'search_open', True)
             manual = st.session_state.get(prefix + 'manual_entry', False)
             if search_open and not manual:
-                render_instrument_search(prefix, holdings, path.parent / '.cache' / 'yahoo', disabled=demo)
+                render_instrument_search(prefix, holdings, path.parent / '.cache' / 'yahoo',
+                                         filters=entry_controls, disabled=demo)
                 if st.button(tr('No match? Enter investment details'),
                              help=tr('Use the name on your statement. You can enter a ticker yourself or leave it blank.')):
                     st.session_state[prefix + 'manual_entry'] = True
                     st.rerun()
             else:
-                if st.button(tr('Search investments') if manual else tr('Change investment'),
-                             help=tr('Choose a price listing. Your quantity, costs and category stay in the form.')):
+                def change_listing():
                     st.session_state[prefix + 'search_open'] = True
                     st.session_state[prefix + 'manual_entry'] = False
-                    st.rerun()
+
+                if not manual and (chosen := st.session_state.get(prefix + 'listing')):
+                    selected_listing(chosen, tr('Change investment'), change_listing, title=tr('Price source'))
+                else:
+                    st.button(tr('Search investments'), on_click=change_listing,
+                              help=tr('Choose a price listing. Your quantity, costs and category stay in the form.'))
     with sections['fields']:
         if st.session_state.get('onboarding_step') == 'position':
             st.caption(tr('2 of 2 · Add your first position'))

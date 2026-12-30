@@ -251,8 +251,8 @@ def test_search_selection_and_settings_help(ux_page):
         playwright.expect(dialog.get_by_role('button', name=suggestion, exact=True)).to_have_count(0)
     search = dialog.get_by_role('searchbox', name='Find an investment', exact=True)
     search.fill('IE00BMC38736')
-    suggested = dialog.get_by_role('button', name=re.compile('^Use this investment'))
-    playwright.expect(suggested).to_contain_text('Price source: VVSM.DE · Xetra · EUR')
+    suggested = dialog.locator('.results article > button').first
+    playwright.expect(suggested).to_have_accessible_name(re.compile('^Select VVSM[.]DE .*EUR · Xetra'))
     other = dialog.locator('summary').filter(has_text='Other price sources')
     playwright.expect(other).to_have_text('Other price sources (4)')
     search.press('ArrowDown')
@@ -276,11 +276,11 @@ def test_search_selection_and_settings_help(ux_page):
     playwright.expect(ticker).to_be_disabled()
     dialog.get_by_role('button', name='Change investment', exact=True).click()
     search.fill('IE00BMC38736')
-    playwright.expect(suggested).to_contain_text('Price source: SMH.L · London · USD')
+    playwright.expect(suggested).to_have_accessible_name(re.compile('^Select SMH[.]L .*USD · London'))
     search.fill('vvsm.de')
-    playwright.expect(suggested).to_contain_text('Price source: VVSM.DE · Xetra · EUR')
+    playwright.expect(suggested).to_have_accessible_name(re.compile('^Select VVSM[.]DE .*EUR · Xetra'))
     search.fill('IE00BMC38736')
-    playwright.expect(suggested).to_contain_text('Price source: SMH.L · London · USD')
+    playwright.expect(suggested).to_have_accessible_name(re.compile('^Select SMH[.]L .*USD · London'))
     suggested.click()
     playwright.expect(dialog.get_by_role('button', name='Change investment', exact=True)).to_be_visible()
     playwright.expect(ticker).to_have_value('SMH.L')
@@ -422,8 +422,8 @@ def test_purchase_ticker_selection_preserves_draft_and_single_action_row(ux_page
         enter(dialog, label, value)
     search = dialog.get_by_role('searchbox', name='Find an investment', exact=True)
     search.fill('IE00BMC38736')
-    choice = dialog.get_by_role('button', name=re.compile('^Use this investment'))
-    playwright.expect(choice).to_contain_text('Price source: VVSM.DE · Xetra · EUR')
+    choice = dialog.locator('.results article > button').first
+    playwright.expect(choice).to_have_accessible_name(re.compile('^Select VVSM[.]DE .*EUR · Xetra'))
     settle(page)
     page.evaluate('''() => {
       window.purchaseActionCounts=[];

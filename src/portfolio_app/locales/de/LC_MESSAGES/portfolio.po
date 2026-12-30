@@ -15123,20 +15123,47 @@ msgstr "Im Portfolio"
 msgid "Search results"
 msgstr "Suchergebnisse"
 
-msgid "Days to expiry"
-msgstr "Tage bis zum Verfall"
+msgid "For a contract symbol, choose Option above and search for the underlying ticker."
+msgstr "Für ein Optionssymbol wählen Sie oben Option und suchen nach dem Ticker des Basiswerts."
 
-msgid "Short · 1–30d"
-msgstr "Kurz · 1–30 T."
+msgid "No matching investments. Try another name, ticker or ISIN."
+msgstr "Keine passenden Anlagen. Versuchen Sie einen anderen Namen, Ticker oder eine andere ISIN."
 
-msgid "Medium · 31–180d"
-msgstr "Mittel · 31–180 T."
+msgid "Find an investment"
+msgstr "Anlage suchen"
 
-msgid "Long · 181–365d"
-msgstr "Lang · 181–365 T."
+msgid "Name, ticker or ISIN…"
+msgstr "Name, Ticker oder ISIN…"
 
-msgid "Over 1 year"
-msgstr "Über 1 Jahr"
+msgid "Searching…"
+msgstr "Suche läuft…"
+
+msgid "Other price sources"
+msgstr "Weitere Kursquellen"
+
+msgid "on"
+msgstr "an"
+
+msgid "No other listed expiry is available."
+msgstr "Kein weiterer gelisteter Verfallstag verfügbar."
+
+msgid "Change expiry"
+msgstr "Verfallstag ändern"
+
+msgid "Expiry year"
+msgstr "Verfallsjahr"
+
+msgid "Calendar / diagonal"
+msgstr "Kalender- / Diagonalspread"
+
+msgid "Select a different expiry for the second leg."
+msgstr "Wählen Sie für das zweite Bein einen anderen Verfallstag."
+
+msgid "Search by the underlying ticker, then select the expiry and strike."
+msgstr "Suchen Sie nach dem Ticker des Basiswerts und wählen Sie Verfallstag und Basispreis."
+
+msgid "Price source"
+msgstr "Kursquelle"
 
 msgid "Calendar days from today in New York. 0DTE means the contract expires today."
 msgstr "Kalendertage ab dem heutigen Datum in New York. 0DTE bedeutet, dass der Kontrakt heute verfällt."

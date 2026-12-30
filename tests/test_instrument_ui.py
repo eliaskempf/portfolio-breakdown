@@ -171,10 +171,10 @@ def test_search_cache_filter_and_stale_selection(monkeypatch, tmp_path):
     search(app, "Nvidia")
     search(app, "  NVIDIA  ")
     assert provider.calls == ["nvidia"]
-    by_label(app.radio, "Search for").set_value("ETFs").run()
+    by_label(app.get('button_group'), "Search for").set_value("ETFs").run()
     assert not any(item.label.startswith("Select ") for item in app.button)
     assert provider.calls == ["nvidia"]
-    by_label(app.radio, "Search for").set_value("All").run()
+    by_label(app.get('button_group'), "Search for").set_value("All").run()
     monkeypatch.setattr("portfolio_app.interface.shared.instrument_ui.render_search_box", lambda *args: {"query": "old query", "ticker": "NVDA"})
     app.run()
     assert not any(item.label == "Ticker" for item in app.text_input)
@@ -187,9 +187,9 @@ def test_gold_search_filter_fills_and_saves_non_equity_security(monkeypatch, tmp
     path = tmp_path / "holdings.csv"
     app = launch_editor(path)
     search(app, "Euwax Gold 2")
-    by_label(app.radio, "Search for").set_value("Equities").run()
+    by_label(app.get('button_group'), "Search for").set_value("Equities").run()
     assert not any(item.label == "Select EWG2.SG" for item in app.button)
-    by_label(app.radio, "Search for").set_value("ETCs").run()
+    by_label(app.get('button_group'), "Search for").set_value("ETCs").run()
     by_label(app.button, "Select EWG2.SG").click().run()
     assert not app.exception
     assert by_label(app.text_input, "Ticker").value == "EWG2.SG"
@@ -222,7 +222,7 @@ def test_crypto_search_offers_eur_and_fills_crypto_form(monkeypatch, tmp_path, s
     provider = stub_search(monkeypatch)
     monkeypatch.setattr(provider, "search", lambda self, query: catalog_search(query))
     app = launch_editor(tmp_path / "holdings.csv")
-    by_label(app.radio, "Search for").set_value("Crypto").run()
+    by_label(app.get('button_group'), "Search for").set_value("Crypto").run()
     search(app, symbol)
     choices = [item.label for item in app.button if item.label.startswith("Select ")]
     assert choices == [f"Select {symbol}-EUR", f"Select {symbol}-USD"]
@@ -241,12 +241,12 @@ def test_crypto_pair_currency_guides_lookup_and_selection_notice(monkeypatch, tm
     monkeypatch.setattr(provider, 'search', lambda self, query: pairs)
     app = launch_editor(tmp_path / 'holdings.csv')
     app.session_state['reporting_currency'] = 'USD'
-    by_label(app.radio, 'Search for').set_value('Crypto').run()
+    by_label(app.get('button_group'), 'Search for').set_value('Crypto').run()
     search(app, 'SYNTH')
     assert [button.label for button in app.button if button.label.startswith('Select ')] == [
         'Select SYNTH-USD', 'Select SYNTH-EUR']
     by_label(app.button, 'Select SYNTH-USD').click().run()
-    assert app.session_state['position_edit_search_notice'] == 'Price source: SYNTH-USD · Synthetic venue · USD.'
+    assert any('Synthetic venue · USD' in item.proto.body for item in app.get('html'))
 
 
 def test_selected_quote_with_a_different_isin_preserves_the_draft(monkeypatch, tmp_path):
@@ -265,3 +265,12 @@ def test_selected_quote_with_a_different_isin_preserves_the_draft(monkeypatch, t
     assert 'position_edit_search_applied' not in app.session_state
     assert by_label(app.text_input, 'Quantity held (total)').value == '3'
     assert not path.exists()
+
+
+def test_pasted_option_code_explains_where_to_find_contracts(monkeypatch, tmp_path):
+    provider = stub_search(monkeypatch)
+    monkeypatch.setattr(provider, 'search', lambda self, query: [])
+    app = launch_editor(tmp_path / 'holdings.csv')
+    search(app, 'SYN331216C00100000')
+    assert any('choose Option' in w.value for w in app.caption)
+    assert not any(w.label.startswith('Select SYN') for w in app.button)

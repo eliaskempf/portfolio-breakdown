@@ -161,13 +161,106 @@ def test_retry_failed_lookup_keeps_selected_underlying(tmp_path, monkeypatch):
     assert len(by_label(app.get('button_group'), 'Listed expiry').options) == 1
 
 
-def test_expiry_ranges_use_calendar_days_and_exclude_expired_contracts():
+def test_expiry_dates_use_calendar_days_and_exclude_expired_contracts():
     from datetime import date, timedelta
-    from portfolio_app.interface.views.derivatives.option_expiry_ui import expiry_groups
+    from portfolio_app.interface.views.derivatives.option_expiry_ui import days_remaining
 
     today = date(2028, 2, 29)
     dates = [(today + timedelta(days=n)).isoformat() for n in (-1, 0, 1, 30, 31, 180, 181, 365, 366)]
-    remaining, groups = expiry_groups([*reversed(dates), dates[1]], today)
+    remaining = days_remaining([*reversed(dates), dates[1]], today)
     assert list(remaining.values()) == [0, 1, 30, 31, 180, 181, 365, 366]
-    assert groups == dict(today=dates[1:2], short=dates[2:4], medium=dates[4:6],
-                          long=dates[6:8], extended=dates[8:])
+
+
+def test_calendar_preserves_both_listed_series_through_review_and_save(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import pandas as pd
+    from portfolio_app.market.option_market import YahooOptions
+
+    dates = ('2033-06-17', '2033-12-16')
+    calls = []
+
+    def chain(self, ticker, expiry):
+        calls.append((ticker, expiry))
+        quotes = pd.DataFrame([dict(strike=100, currency='USD', contractSymbol='SYN'+expiry, contractSize='REGULAR')])
+        return SimpleNamespace(calls=quotes, puts=quotes)
+
+    monkeypatch.setattr(YahooOptions, 'expiries', lambda self, ticker: dates)
+    monkeypatch.setattr(YahooOptions, 'chain', chain)
+    app = entry(tmp_path)
+    app.session_state.position_edit_fields_option_chosen = Instrument('SYN', 'Synthetic')
+    app.run()
+    by_label(app.get('button_group'), 'Listed expiry').set_value(dates[0]).run()
+    by_label(app.get('button_group'), 'Structure').set_value('calendar').run()
+    by_label(app.selectbox, 'Strike 1').select_index(0).run()
+    assert by_label(app.selectbox, 'Side 1').value == 'Sell'
+    assert by_label(app.button, 'Continue to trade details').disabled
+    by_label(app.get('button_group'), 'Expiry 2').set_value(dates[1]).run()
+    by_label(app.selectbox, 'Strike 2').select_index(0).run()
+    click(app, 'Continue to trade details')
+    click(app, 'Edit contracts')
+    assert by_label(app.selectbox, 'Strike 1').value.expiry == dates[0]
+    assert by_label(app.selectbox, 'Strike 2').value.expiry == dates[1]
+    assert calls == [('SYN', day) for day in dates]
+    click(app, 'Continue to trade details')
+    by_label(app.text_input, 'Account name').set_value('Synthetic broker')
+    by_label(app.number_input, 'Actual opening cash (USD)').set_value(1000.0)
+    by_label(app.number_input, 'Premium per unit 1 (USD)').set_value(4.0)
+    by_label(app.number_input, 'Premium per unit 2 (USD)').set_value(7.0)
+    click(app, 'Review transaction')
+    click(app, 'Save transaction')
+    journal, _ = load_journal(tmp_path)
+    assert {c.expiry: c.provider_symbol for c in journal.option_series} == {day: 'SYN'+day for day in dates}
+    assert replay(journal).cash[journal.option_strategies[0].account_id, 'USD'] == Decimal('700')
+
+
+def test_custom_legs_can_share_one_of_two_chains(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import pandas as pd
+    from portfolio_app.market.option_market import YahooOptions
+
+    dates = ('2033-06-17', '2033-12-16')
+    calls = []
+
+    def chain(self, ticker, expiry):
+        calls.append(expiry)
+        quotes = pd.DataFrame([
+            dict(strike=n, currency='USD', contractSymbol=f'SYN{expiry}-{n}', contractSize='REGULAR')
+            for n in (100, 110)
+        ])
+        return SimpleNamespace(calls=quotes, puts=quotes)
+
+    monkeypatch.setattr(YahooOptions, 'expiries', lambda self, ticker: dates)
+    monkeypatch.setattr(YahooOptions, 'chain', chain)
+    app = entry(tmp_path)
+    app.session_state.position_edit_fields_option_chosen = Instrument('SYN', 'Synthetic')
+    app.run()
+    by_label(app.get('button_group'), 'Listed expiry').set_value(dates[0]).run()
+    by_label(app.get('button_group'), 'Structure').set_value('custom').run()
+    by_label(app.number_input, 'Number of legs').set_value(3).run()
+    by_label(app.checkbox, 'Different maturities').set_value(True).run()
+    for leg in (2, 3):
+        by_label(app.get('button_group'), f'Expiry {leg}').set_value(dates[1]).run()
+    for leg, index in enumerate((0, 0, 1), 1):
+        by_label(app.selectbox, f'Strike {leg}').select_index(index).run()
+    click(app, 'Continue to trade details')
+    contracts = [c for c, qty in app.session_state.position_edit_option_contracts]
+    assert [c.expiry for c in contracts] == [dates[0], dates[1], dates[1]]
+    assert calls == list(dates)
+
+
+def test_manual_calendar_requires_a_distinct_second_date(tmp_path):
+    from datetime import date
+
+    app = entry(tmp_path)
+    by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
+    by_label(app.get('button_group'), 'Structure').set_value('calendar').run()
+    by_label(app.text_input, 'Listing ticker').set_value('SYN')
+    by_label(app.date_input, 'Expiration').set_value(date(2033, 6, 17)).run()
+    by_label(app.date_input, 'Expiry 2').set_value(date(2033, 6, 17)).run()
+    assert by_label(app.button, 'Continue to trade details').disabled
+    by_label(app.date_input, 'Expiry 2').set_value(date(2033, 12, 16)).run()
+    by_label(app.number_input, 'Strike 1').set_value(100.0)
+    by_label(app.number_input, 'Strike 2').set_value(110.0)
+    click(app, 'Continue to trade details')
+    contracts = [c for c, qty in app.session_state.position_edit_option_contracts]
+    assert [c.expiry for c in contracts] == ['2033-06-17', '2033-12-16']

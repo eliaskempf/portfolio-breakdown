@@ -4,7 +4,7 @@ import re
 
 import streamlit as st
 
-from portfolio_app.interface.shared.instrument_ui import cached_search
+from portfolio_app.interface.shared.instrument_ui import cached_search, option_symbol, selected_listing
 from portfolio_app.interface.shared.language import tr
 from portfolio_app.interface.shared.search_widget import render_search_box
 from portfolio_app.market.instruments import Instrument, merge_search_results, normalized_query, result_groups
@@ -18,9 +18,7 @@ def _listed_underlying(eligible, key, directory):
         def clear():
             st.session_state[chosen_key] = None
 
-        with st.container(horizontal=True, vertical_alignment='center', border=True):
-            st.text(f'{chosen.ticker} · {chosen.name}')
-            st.button(tr('Change underlying'), on_click=clear, type='tertiary')
+        selected_listing(chosen, tr('Change underlying'), clear)
         return chosen.ticker
 
     # Only the confirmed selection belongs in the position draft, never component triggers.
@@ -37,7 +35,7 @@ def _listed_underlying(eligible, key, directory):
     groups = result_groups(listings, query=query, currency='USD')
     # A missing search result need not prevent a direct request to the options feed.
     symbol = query.upper()
-    if symbol not in candidates and re.fullmatch(r'[A-Z][A-Z0-9-]{0,9}', symbol):
+    if (not groups or error or len(query) == 1) and symbol not in candidates and re.fullmatch(r'[A-Z][A-Z0-9-]{0,9}', symbol):
         candidates[symbol] = Instrument(symbol, tr('Look up US contracts'))
         groups.append({'name': candidates[symbol].name, 'listings': [{'ticker': symbol}]})
 
@@ -47,14 +45,14 @@ def _listed_underlying(eligible, key, directory):
             st.session_state[chosen_key] = candidates[choice['ticker']]
 
     message = error or (tr('No matching listings.') if query and not groups else '')
+    if not groups and option_symbol(query):
+        message = tr('Search by the underlying ticker, then select the expiry and strike.')
     render_search_box(
         query,
         groups,
         message,
         key=search_key,
-        compact=True,
-        label=tr('Underlying'),
-        results_label=tr('Search results') if query else tr('In your portfolio'),
+        underlying=True,
         on_selected_change=choose,
     )
     if error and st.button(tr('Retry search'), key=search_key + '_retry'):

@@ -108,8 +108,8 @@ position does not create cash balances or deposits.
 ## Add or edit an existing holding {#edit}
 
 In **Positions**, choose **Add position → Existing holding**. Search for a
-matching investment and choose **Use this investment**. The button shows the ticker,
-exchange and currency used for its market price. You can use it even if your
+matching investment and select its row. Check the ticker, exchange and any
+available quote currency. You can use the suggested listing even if your
 statement leaves out the exchange. Enter the actual trade or buy-in currency separately.
 
 Where several listings have the same ISIN and product type, the app prefers an
@@ -592,8 +592,8 @@ legs on the same underlying, in one broker account and premium currency.
 
 ### Enter a trade
 
-1. With USD premiums, **Listed US contracts** is selected by default, even in a EUR portfolio. Search **Underlying** by name or ticker, including investments you don’t own. Select the listing and expiry. **Days to expiry** filters the available dates by calendar days remaining in New York. The ranges cover today (0DTE), 1–30, 31–180, 181–365 and over 365 days. Only ranges with listed dates appear. For historical or unavailable contracts, choose **Manual entry**. Other premium currencies use manual entry.
-2. Under **Structure**, choose a single option, vertical spread, butterfly or custom combination. Select **Buy** or **Sell**, the positive number of contracts, call or put and strike for each leg. Check the multiplier, then choose **Continue to trade details**.
+1. Choose **Option** and search for the underlying by name or ticker, even if you don’t own it. The ordinary investment search excludes option contracts. With USD premiums, **Listed US contracts** is selected by default, even in a EUR portfolio. Choose a listing and an expiry. You can filter by expiry year. DTE counts calendar days remaining in New York. **0DTE** appears for a listed expiry today. For historical or unavailable contracts, choose **Manual entry**. Other premium currencies use manual entry.
+2. Choose **Structure** and enter the side, positive quantity, call or put and strike for each leg. **Calendar / diagonal** uses the first selected expiry for leg 1. Select a different expiry for leg 2. For other combinations use **Custom → Different maturities** to choose individual dates. Check each expiry, strike and multiplier, then choose **Continue to trade details**.
 3. Enter each actual premium per unit. For a combined fill, turn on **One net premium for all legs**, choose **Debit** or **Credit** and enter the total for all contracts before fees and taxes. Individual leg results can remain unknown. Group charges are split by absolute contract count and reconciled to cents.
 4. Choose the broker and trade date. For a new cash balance, record the actual balance before the first trade. Check for cash already included elsewhere. Under **Name and return settings (optional)** you can override the automatic name or allocate existing cash to measure returns.
 5. Choose **Review transaction**. Check legs, charges, net cash, broker and any deferred payment. **Edit trade** and **Edit contracts** let you go back before saving. For a later value date the claim or payable remains open until you confirm the posting under **Post cash**.

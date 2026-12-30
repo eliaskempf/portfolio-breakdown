@@ -79,6 +79,10 @@ def _default_name(contracts):
     if len(contracts) <= 4 and all(c.expiry == first.expiry for c, _ in contracts):
         terms = ' / '.join(f'{c.strike.normalize():f} {c.right}' for c, _ in contracts)
         return f'{first.listing} {first.expiry} · {terms}'
+    if len(contracts) == 2:
+        return first.listing + ' · ' + ' / '.join(
+            f'{c.expiry} {c.strike.normalize():f} {c.right}' for c, _ in contracts
+        )
     return format_message('{symbol} · {count} legs', symbol=first.listing, count=len(contracts))
 
 

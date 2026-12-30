@@ -1,4 +1,4 @@
-"""Browse listed US expirations by calendar days remaining in New York."""
+"""Browse actual listed dates, keeping the ISO contract identity independent of presentation."""
 
 from datetime import date
 
@@ -8,51 +8,68 @@ import streamlit as st
 from portfolio_app.interface.shared.language import preferences, tr
 
 
-def expiry_groups(dates, today):
-    """Keep the original ISO value as the contract key, independent of presentation."""
+def days_remaining(dates, today):
     remaining = {}
-    groups = {}
     for stamp in sorted(set(dates)):
         days = (date.fromisoformat(stamp) - today).days
-        if days < 0:
-            continue
-        remaining[stamp] = days
-        band = next((name for limit, name in ((0, 'today'), (30, 'short'), (180, 'medium'), (365, 'long'))
-                     if days <= limit), 'extended')
-        groups.setdefault(band, []).append(stamp)
-    return remaining, groups
+        if days >= 0:
+            remaining[stamp] = days
+    return remaining
 
 
-def listed_expiry(remaining, groups, key):
-    labels = {
-        'all': tr('All'),
-        'today': '0DTE',
-        'short': tr('Short · 1–30d'),
-        'medium': tr('Medium · 31–180d'),
-        'long': tr('Long · 181–365d'),
-        'extended': tr('Over 1 year'),
-    }
-    dates = list(remaining)
-    if len(groups) > 1:
-        band_key = key + '_range'
-        if st.session_state.get(band_key) not in groups:
-            st.session_state[band_key] = 'all'
-        band = st.segmented_control(
-            tr('Days to expiry'), ['all', *groups], format_func=labels.get, required=True,
-            key=band_key, wrap=True,
-            help=tr('Calendar days from today in New York. 0DTE means the contract expires today.'),
-        )
-        dates = groups.get(band, dates)
-
-    if st.session_state.get(key) and st.session_state[key] not in dates:
-        st.session_state[key] = None
+def listed_expiry(remaining, key, *, leg=1):
+    """Offer the same picker for the shared expiry and each independently dated leg."""
     language = preferences().language
+    title = tr('Listed expiry') if leg == 1 else f'{tr("Expiry")} {leg}'
 
     def label(stamp):
         short_date = format_date(date.fromisoformat(stamp), 'd MMM yyyy', locale=language)
         return f'{short_date} · {remaining[stamp]} DTE'
 
-    with st.container(key='option_expiry_grid'):
-        return st.pills(
-            tr('Listed expiry'), dates, format_func=label, key=key, width='stretch', wrap=True,
+    selected_key = key + '_selected'
+    current = st.session_state.get(selected_key)
+    if current in remaining:
+        def change():
+            st.session_state[selected_key] = None
+            st.session_state[key] = None
+
+        with st.container(horizontal=True, vertical_alignment='center', horizontal_alignment='distribute'):
+            st.markdown(f'{title}　**{label(current)}**', width='content')
+            button = tr('Change expiry') if leg == 1 else f'{tr("Change expiry")} {leg}'
+            st.button(button, on_click=change)
+        return current
+
+    dates = list(remaining)
+    if not dates:
+        st.info(tr('No other listed expiry is available.'))
+        return None
+    years = sorted({stamp[:4] for stamp in dates})
+    filters = {'all': tr('All')}
+    if remaining[dates[0]] == 0:
+        filters['today'] = '0DTE'
+    if len(years) > 1:
+        filters.update({year: year for year in years})
+    if len(filters) > 1:
+        year_key = key + '_year'
+        if st.session_state.get(year_key) not in filters:
+            st.session_state[year_key] = 'all'
+        selected = st.segmented_control(
+            tr('Expiry year') if leg == 1 else title, list(filters), format_func=filters.get, required=True, key=year_key, wrap=True,
+            help=tr('Calendar days from today in New York. 0DTE means the contract expires today.'),
         )
+        if selected == 'today':
+            dates = dates[:1]
+        elif selected in years:
+            dates = [stamp for stamp in dates if stamp.startswith(selected)]
+
+    def choose():
+        value = st.session_state[key]
+        if value in dates:
+            st.session_state[selected_key] = value
+
+    if st.session_state.get(key) and st.session_state[key] not in dates:
+        st.session_state[key] = None
+    with st.container(key=f'option_expiry_grid_{leg}'):
+        st.pills(title, dates, format_func=label, key=key, width='stretch', wrap=True,
+                 label_visibility='collapsed' if len(filters) > 1 else 'visible', on_change=choose)
+    return None
