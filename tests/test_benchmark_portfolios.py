@@ -245,6 +245,7 @@ def test_frozen_trials_disable_updates_before_launch_and_reject_online_work(tmp_
     trial = tmp_path / 'trial'
 
     def launch(args, *, env, **kwargs):
+        assert env['YF_DISABLE_CURL_CFFI'] == '1'
         assert Path(env['PORTFOLIO_STATE_DIR']) == tmp_path / 'state'
         assert UpdateStore(env['PORTFOLIO_STATE_DIR']).read()['enabled'] is False
         (trial / 'window.json').write_text(json.dumps({'ready_at': 0}))
@@ -254,3 +255,31 @@ def test_frozen_trials_disable_updates_before_launch_and_reject_online_work(tmp_
     monkeypatch.setattr(comparison.subprocess, 'Popen', launch)
     with pytest.raises(AssertionError, match='provider or network request'):
         comparison.benchmark('synthetic', tmp_path / 'workspace', trial, 'candidate', 'native', 'market-chart')
+
+
+def test_synthetic_server_keeps_personal_history_local_and_prevents_network(monkeypatch):
+    import socket
+    import sys
+    from types import SimpleNamespace
+    from portfolio_app.performance.personal_history_refresh import refresher
+
+    fixture = Path(__file__).resolve().parents[1] / 'tools/perf_benchmark/instrumentation.py'
+    spec = spec_from_file_location('synthetic_instrumentation', fixture)
+    hooks = module_from_spec(spec)
+    spec.loader.exec_module(hooks)
+    registered, events = [], []
+    monkeypatch.setattr(sys, 'addaudithook', registered.append)
+    monkeypatch.setattr(refresher, 'download', None)
+    hooks._isolated_inputs(events.append)
+    synthetic = object()
+    assert refresher.download(None, None, None, synthetic, None, None, None) == (synthetic, ())
+    check, = registered
+    transport = SimpleNamespace(family=socket.AF_INET)
+    check('socket.connect', (transport, ('127.0.0.1', 1234)))
+    check('socket.getaddrinfo', ('localhost', 1234))
+    assert not events
+    with pytest.raises(OSError):
+        check('socket.getaddrinfo', ('remote.invalid', 443))
+    with pytest.raises(OSError):
+        check('socket.connect', (transport, ('192.0.2.1', 443)))
+    assert events == ['unexpected_market_network', 'unexpected_market_network']
