@@ -592,7 +592,7 @@ class YahooAdapter:
 def normalize_results(quotes: list[dict]) -> list[Instrument]:
     from portfolio_app.market.instruments import CATALOG_BY_TICKER, Instrument, valid_isin
 
-    results = {}
+    results, identities, ambiguous = {}, {}, set()
     for quote in quotes:
         if not isinstance(quote, dict):
             continue
@@ -605,16 +605,31 @@ def normalize_results(quotes: list[dict]) -> list[Instrument]:
         if ticker in CATALOG_BY_TICKER:
             results[ticker] = CATALOG_BY_TICKER[ticker]
             continue
-        if not ticker or kind not in {"EQUITY", "ETF", "CRYPTOCURRENCY"} or ticker in results:
+        if not ticker or kind not in {"EQUITY", "ETF", "CRYPTOCURRENCY"} or ticker in ambiguous:
+            continue
+        # A symbol cannot identify two different securities in one search.
+        # Compare actual venue codes independently of display names. An
+        # intermediate sparse row must not erase a field seen earlier.
+        isin = valid_isin(quote.get('isin'))
+        currency = str(quote.get('currency') or '')
+        identity = identities.setdefault(ticker, {})
+        checks = {'isin': isin, 'kind': kind, 'venue': quote.get('exchange'),
+                  'unit': quote_unit(currency) if currency else None}
+        if any(value and value != identity.setdefault(key, value) for key, value in checks.items()):
+            ambiguous.add(ticker)
+            results.pop(ticker, None)
+            continue
+        if ticker in results:
             continue
         results[ticker] = Instrument(
             ticker=ticker,
             name=str(quote.get("longname") or quote.get("shortname") or ticker).strip(),
             exchange=str(quote.get("exchDisp") or quote.get("exchange") or ""),
             kind=kind,
-            isin=valid_isin(quote.get("isin")),
-            currency=str(quote.get("currency") or ""),
+            isin=isin, currency=currency,
         )
+    if ambiguous and not results:
+        raise Unavailable(Failure.CONFLICT)
     return list(results.values())
 
 

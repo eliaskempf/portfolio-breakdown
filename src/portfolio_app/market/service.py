@@ -237,7 +237,10 @@ def _profile_guard(ticker):
         if key.upper() == ticker.upper():
             earlier = saved.value if isinstance(saved.value, ListingDetails) else saved.value.listing
             latest = value if isinstance(value, ListingDetails) else value.listing
-            verify_listing(earlier, latest)
+            # Details and statistics need not expose exactly the same fields.
+            # Within one record, losing a known field would erase the guard
+            # against a later change of listing.
+            verify_listing(earlier, latest, replacing=type(saved.value) is type(value))
         return False
     return compare
 

@@ -143,3 +143,37 @@ def test_sources_table_keeps_saved_issuer_facts_separate_from_delivered_statisti
     assert market_row['Alternative'] == Failure.MISSING
     assert pd.isna(manual_row['Delivery']) and manual_row['Source'] == 'Manual issuer note'
     assert manual_row['Status'] == 'Saved' and manual_row['Retrieved'] == 'Dated metadata'
+
+
+@pytest.mark.parametrize('missing', [('currency',), ('isin',), ('currency', 'isin')])
+@pytest.mark.parametrize('method', ['details', 'fundamentals'])
+def test_sparse_refresh_cannot_erase_an_existing_identity_guard(missing, method):
+    info = equity(isin='US67066G1040')
+    market = Market(adapters={'yahoo': adapter(lambda _: info)})
+    read = getattr(market, method + '_result')
+    assert read('SYN').require()
+    for field in missing:
+        info.pop(field)
+    with fresh_request():
+        result = read('SYN')
+    assert result.value is None and result.failures[-1].reason in (Failure.INCOMPLETE, Failure.MISSING)
+
+
+@pytest.mark.parametrize('missing', [('currency',), ('isin',), ('currency', 'isin')])
+def test_statistics_identity_survives_two_cold_restarts_and_a_sparse_delivery(tmp_path, missing):
+    info = equity(isin='US67066G1040')
+
+    def service():
+        market = Market(adapters={'yahoo': adapter(lambda _: info)})
+        return FundamentalsService(MetricsReader(market), tmp_path)
+
+    original = service().get('SYN')
+    for field in missing:
+        info.pop(field)
+    info['trailingPE'] = 12.
+    sparse = service().get('SYN', refresh=True)
+    assert sparse.status == 'stale' and sparse.listing == original.listing
+    info.update(currency='EUR', isin='DE000ENER6Y0', trailingPE=14.)
+    replacement = service().get('SYN', refresh=True)
+    assert replacement.status == 'stale' and replacement.metrics == original.metrics
+    assert replacement.listing == original.listing and replacement.source == original.source

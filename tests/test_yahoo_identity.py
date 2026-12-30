@@ -275,3 +275,26 @@ def test_dated_chain_must_match_root_and_requested_expiry(bad):
         assert not reader._option_tickers
     else:
         assert reader.chain('SYN', '2027-01-15').expiry == '2027-01-15'
+
+
+@pytest.mark.parametrize('difference', [
+    {'quoteType': 'ETF'}, {'currency': 'EUR'}, {'currency': 'GBP'},
+    {'isin': 'DE000ENER6Y0'}, {'exchange': 'XXX'},
+])
+@pytest.mark.parametrize('reverse', [False, True])
+def test_conflicting_search_identities_do_not_depend_on_response_order(difference, reverse):
+    row = dict(symbol='SYN', quoteType='EQUITY', currency='GBp', isin='US67066G1040', exchange='LSE')
+    other = dict(row, **difference)
+    items = [row, {'symbol': 'SYN', 'quoteType': 'EQUITY'}, other, row]
+    if reverse:
+        items.reverse()
+    with pytest.raises(Unavailable) as rejected:
+        yahoo.normalize_results(items)
+    assert rejected.value.reason == Failure.CONFLICT
+    assert [r.ticker for r in yahoo.normalize_results([*items, dict(row, symbol='ALT')])] == ['ALT']
+
+
+def test_deduplicate_equivalent_units_and_keep_catalogue_authority():
+    rows = [dict(symbol='SYN', quoteType='EQUITY', currency=unit) for unit in ('GBp', 'GBX')]
+    rows += [dict(symbol='EXS1.DE', quoteType='ETF', currency=unit) for unit in ('USD', 'EUR')]
+    assert [(i.ticker, i.currency) for i in yahoo.normalize_results(rows)] == [('SYN', 'GBp'), ('EXS1.DE', 'EUR')]

@@ -106,17 +106,21 @@ class ListingDetails:
     profile_retrieved: str = field(default='', compare=False)
 
 
-def verify_listing(previous: ListingDetails | None, incoming: ListingDetails | None):
-    """Compare only declared listing fields, including the quote-unit scale."""
+def verify_listing(previous: ListingDetails | None, incoming: ListingDetails | None, *, replacing=True):
+    """Compare declared listing fields. Replacements must preserve known identity."""
     from portfolio_app.market.acquisition import Failure, Unavailable
     from portfolio_app.market.currencies import quote_unit
 
-    if not previous or not incoming:
+    if not previous:
         return
+    incoming = incoming or ListingDetails()
     if (previous.currency and incoming.currency and quote_unit(previous.currency) != quote_unit(incoming.currency)
             or previous.isin and incoming.isin and previous.isin != incoming.isin
             or previous.kind and incoming.kind and previous.kind != incoming.kind):
         raise Unavailable(Failure.CONFLICT)
+    if replacing and (previous.currency and not incoming.currency or previous.isin and not incoming.isin
+                      or previous.kind and not incoming.kind):
+        raise Unavailable(Failure.INCOMPLETE)
 
 
 @dataclass(frozen=True)
