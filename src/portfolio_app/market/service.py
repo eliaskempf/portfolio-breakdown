@@ -260,7 +260,8 @@ class Market:
                 raise Unavailable(Failure.CONFLICT)
             return value
 
-        return tuple(Route(source, lambda source=source, fn=fn: load(source, fn))
+        return tuple(Route(source, lambda source=source, fn=fn: load(source, fn),
+                           reuses_inputs=method in {'details', 'fundamentals', 'expiries', 'chain'})
                      for source in self._priority.get(cap, ())
                      if (fn := getattr(self._adapters.get(source.id), method, None)) is not None)
 
@@ -270,14 +271,14 @@ class Market:
         cap = capability(request)
         # One day boundary must never authorize yesterday's 'today' or a
         # differently anchored split series after a date rollover.
-        key = (request, self.gateway.now().date())
+        key = (replace(request, pin='') if request.pin else request, self.gateway.now().date())
         routes = self._routes(cap, 'daily', request)
         ttl = 60 if cap in {Capability.QUOTE, Capability.MONITOR, Capability.FX} else 300
         result = self.gateway.acquire(
             Request(cap, key, request.basis.value, request.pin), routes, ttl=ttl,
             validate=lambda bars: _check_daily(request, bars, self.gateway.now()),
-            compare=lambda source, bars, earlier, old: _consistent(request, source, bars, earlier, old),
-            project=lambda previous, bars: _project(request, previous[0], bars) if previous[1] == key[1] else None,
+            compare=lambda source, bars, earlier, old: _consistent(key[0], source, bars, earlier, old),
+            project=lambda previous, bars: _project(key[0], previous[0], bars) if previous[1] == key[1] else None,
             copy=lambda bars: replace(bars, frame=bars.frame.copy(deep=True)),
             size=lambda bars: _frame_bytes(bars.frame) + 1024,
         )

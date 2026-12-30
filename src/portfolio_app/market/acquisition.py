@@ -117,6 +117,9 @@ class Route(Generic[T]):
     retry: bool = True
     # Hard minimum interval per public request, including forced refreshes.
     minimum_interval: float = 0.
+    # A running load may itself have used an adapter-specific cache. A caller
+    # asking to refresh those inputs must join only another forced refresh.
+    reuses_inputs: bool = False
 
 
 @dataclass(frozen=True)
@@ -477,8 +480,17 @@ class Gateway:
             if old := self._cache.pop(key, None):
                 self._size -= old.size
 
-    def _block(self, key, error):
+    def _newer(self, key, started):
+        entry = self._cache.get(key)
+        if not entry:
+            return False
+        source = entry.result.source
+        return started < datetime.fromisoformat(source.started or source.retrieved)
+
+    def _block(self, key, error, started):
         with self._lock:
+            if self._newer(key, started):
+                return  # Do not mark a more recent successful request as failed.
             previous = self._stops.pop(key, None)
             count = previous.count + 1 if previous else 1
             delay = max(error.retry_after, _backoff(count))
@@ -512,13 +524,20 @@ class Gateway:
         scopes = tuple(r.source for r in routes)
         if len(set(s.id for s in scopes)) != len(scopes):
             raise ValueError('Duplicate provider route.')
+        # A pin filters eligible sources. A given provider's evidence, failures
+        # and quotas are the same whether selected automatically or explicitly.
+        if request.pin:
+            request = replace(request, pin='')
         timeout = min(60., max(.1, timeout))
         refresh = refresh or refresh_requested()
         identity = request, scopes, ttl, stale, refresh
         with self._lock:
             running = self._flights.get(identity)
             other = (*identity[:-1], not refresh)
-            if not running and (not refresh or other in self._loading):
+            # An ordinary request that has started its primary may still
+            # resolve from an older cached alternative or a nested reader.
+            live_only = len(routes) == 1 and not routes[0].reuses_inputs
+            if not running and (not refresh or live_only and other in self._loading):
                 running = self._flights.get(other)
             if not running:
                 if len(self._flights) >= 256:
@@ -561,7 +580,7 @@ class Gateway:
             result = replace(result, value=copy(result.value))
         return result
 
-    def _check_prior(self, request, source, value, compare):
+    def _check_prior(self, request, source, value, compare, started=None):
         """Check compatible ranges, including evidence past its reuse TTL."""
         with self._lock:
             evidence = [(query, route, entry.result) for (query, route), entry in self._cache.items()
@@ -572,6 +591,9 @@ class Gateway:
         retire = []
         for query, route, saved in evidence:
             if compare(source, value, query.key, saved):
+                if (started is not None and route == source and
+                        started < datetime.fromisoformat(saved.source.started or saved.source.retrieved)):
+                    raise Unavailable(Failure.CONFLICT)
                 retire.append((query, route))
         return retire
 
@@ -587,8 +609,11 @@ class Gateway:
             raise ValueError('Invalid projection evidence.')
         key = replace(request, basis='evidence: ' + request.basis, pin='')
         with self._publication:
-            retire = self._check_prior(key, source, evidence, compare)
+            started = datetime.fromisoformat(lineage.started or lineage.retrieved)
+            retire = self._check_prior(key, source, evidence, compare, started)
             with self._lock:
+                if self._newer((key, source), started):
+                    raise Unavailable(Failure.CONFLICT)
                 self._retire(retire)
                 self._remember((key, source), Result(evidence, lineage), size)
 
@@ -608,7 +633,7 @@ class Gateway:
             candidates = [(r.key, item.result) for (r, s), item in reversed(self._cache.items())
                           if s == source and r.capability == request.capability and r.basis == request.basis
                           and r.pin == request.pin and now - item.at < ttl
-                          and (replace(r, pin=''), s) not in self._stops]
+                          and (r, s) not in self._stops]
         for other, result in candidates:
             try:
                 projected = project(other, result.value)
@@ -628,7 +653,7 @@ class Gateway:
         previous = None
         for position, route in enumerate(routes):
             source = route.source
-            key = replace(request, pin=''), source
+            key = request, source
             cached = self._cached(request, source, ttl, stale, project, validate, compare)
             with self._lock:
                 stop = self._stops.get(key)
@@ -681,7 +706,7 @@ class Gateway:
                     reservation = None
 
                 meter = _wire_charge.set(charge)
-                started = self.now().isoformat()
+                started = self.now()
                 try:
                     value = route.load()
                     if rejected := _rejection.get():
@@ -698,13 +723,15 @@ class Gateway:
                     # when different windows finish on separate worker threads.
                     # No cache lock is held during I/O or frame comparisons.
                     with self._publication if compare else nullcontext():
-                        retire = self._check_prior(request, source, value, compare) if compare else ()
+                        retire = self._check_prior(request, source, value, compare, started) if compare else ()
                         if self.clock() > budget.until:
                             raise Unavailable(Failure.BUDGET)
                         provenance = Provenance(source.id, source.origin, request.basis, self.now().isoformat(),
-                                                coverage, failures[0].reason if failures else None, started)
+                                                coverage, failures[0].reason if failures else None, started.isoformat())
                         result = Result(value, provenance, tuple(failures))
                         with self._lock:
+                            if self._newer(key, started):
+                                raise Unavailable(Failure.CONFLICT)
                             self._stops.pop(key, None)
                             self._retire(retire)
                             if weight:
@@ -726,7 +753,7 @@ class Gateway:
                 if (index or not retry or error.reason != Failure.TEMPORARY or error.retry_after
                         or attempts <= 0 or budget.remaining <= 0 or budget.until - self.clock() < .5
                         or self.admission.blocked(source.scope, self.clock())):
-                    self._block(key, error)
+                    self._block(key, error, started)
                     break
                 self.pause(random.uniform(.06, .16))
         if previous:

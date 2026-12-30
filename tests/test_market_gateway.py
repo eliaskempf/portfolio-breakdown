@@ -365,3 +365,48 @@ def test_newly_published_fx_session_retires_only_inconsistent_overlaps(gap):
     assert result.cached == (gap == 'outside')
     assert len(calls) == (2 if gap == 'outside' else 3)
     assert market.daily_result(correction).cached
+
+
+def test_pinning_the_same_source_cannot_bypass_a_daily_cooldown_or_lose_successful_reuse():
+    calls = []
+
+    def data(request):
+        calls.append(request)
+        return bars(request)
+
+    market = readers(lambda r: calls.append(r) or None, data)
+    assert market.daily(ALL).source.provider == 'b'
+    failed = market.daily_result(replace(ALL, pin='a'))
+    assert failed.value is None and failed.failures[0].suppressed
+    cached = market.daily_result(replace(ALL, pin='b'))
+    assert cached.cached and cached.source.provider == 'b' and cached.source.fallback is None
+    assert len(calls) == 2
+
+
+def test_late_wider_refresh_cannot_undo_a_correction_or_replace_a_pinned_view():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    started, release = Event(), Event()
+    current = replace(ALL, start='2025-01-03', pin=A.id)
+
+    def data(request):
+        if request.start == START:
+            started.set()
+            assert release.wait(5)
+            return bars(request)
+        response = bars(request, prices=(100., 120., 130.))
+        return replace(response, frame=response.frame.loc[request.start:])
+
+    market = readers(data, priorities={Capability.ACTIONS: (A,)})
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        initial = pool.submit(market.daily_result, ALL)
+        try:
+            assert started.wait(5)
+            assert market.daily(current).frame.Close.iloc[0] == 120.
+        finally:
+            release.set()
+        late = initial.result(timeout=5)
+        assert not late.value and late.failures[0].reason == Failure.CONFLICT
+    result = market.daily_result(replace(current, pin=''))
+    assert result.cached and result.require().frame.Close.iloc[0] == 120.

@@ -273,3 +273,51 @@ def test_nested_required_failure_charges_the_denied_host_only():
     assert get(gateway, Route(ONE, composite)).value is None
     assert gateway.admission.blocked(ONE.scope, clock.elapsed) is None
     assert gateway.admission.blocked(TWO.scope, clock.elapsed) == Failure.DENIED
+
+
+def test_force_does_not_join_an_ordinary_request_that_can_still_use_cached_fallback():
+    gateway = Gateway()
+    started, release = Event(), Event()
+
+    def delayed():
+        started.set()
+        assert release.wait(5)
+        return -1
+
+    def secondary():
+        return 2
+
+    assert get(gateway, Route(TWO, secondary)).require() == 2
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        normal = pool.submit(get, gateway, Route(ONE, delayed), Route(TWO, secondary))
+        try:
+            assert started.wait(5)
+            forced = get(gateway, Route(ONE, lambda: -1), Route(TWO, lambda: 3), refresh=True, timeout=.5)
+        finally:
+            release.set()
+        assert forced.require() == 3 and not forced.cached
+        assert normal.result(timeout=5).require() == 3
+
+
+@pytest.mark.parametrize('outcome', [1, -1])
+def test_slow_load_using_nested_cache_cannot_replace_or_cool_down_newer_success(outcome):
+    gateway = Gateway()
+    started, release = Event(), Event()
+
+    def load():
+        started.set()
+        assert release.wait(5)
+        return outcome
+
+    old, new = Route(ONE, load, reuses_inputs=True), Route(ONE, lambda: 2, reuses_inputs=True)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        ordinary = pool.submit(get, gateway, old)
+        try:
+            assert started.wait(5)
+            forced = get(gateway, new, refresh=True, timeout=.5)
+        finally:
+            release.set()
+        assert forced.require() == 2 and not forced.cached
+        assert ordinary.result(timeout=5).value is None
+    retained = get(gateway, old)
+    assert retained.cached and retained.require() == 2
