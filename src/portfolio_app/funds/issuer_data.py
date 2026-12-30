@@ -104,8 +104,8 @@ def read_document(url: str, *, json_body=None, request_headers=None, holdings: H
     cookies = issuer.id == 'vaneck'
     timeout, limit = (20, 5 * 1024**2) if cookies else (25, 15 * 1024**2)
     headers['User-Agent'] = _AGENT
-    # Keep URLs, request bodies and pagination cursors out of cooldown records.
-    key = (holdings.isin if holdings else '', sha256(url.encode()).digest(),
+    # Keep cleartext selection IDs, URLs and pagination cursors out of cooldown records.
+    key = (sha256(holdings.isin.encode()).digest() if holdings else b'', sha256(url.encode()).digest(),
            'POST' if encoded else 'GET', tuple(sorted(headers.items())), sha256(encoded).digest())
 
     def load():
@@ -119,3 +119,50 @@ def read_document(url: str, *, json_body=None, request_headers=None, holdings: H
 
 def download(url: str, *, json_body=None, request_headers=None, holdings: Holdings | None = None) -> bytes:
     return read_document(url, json_body=json_body, request_headers=request_headers, holdings=holdings).require()
+
+
+class IssuerDocuments:
+    """Keep candidate compositions only for one fund resolution and import."""
+
+    def __init__(self, fetch=download):
+        self.fetch = fetch
+        self.retrieved_at = ''
+        self._candidates = {}
+
+    def __call__(self, url, **options):
+        return self.fetch(url, **options)
+
+    def _read(self, selection, options):
+        if self.fetch is download:
+            return read_document(selection.url, holdings=selection, **options)
+        # An injected byte reader has no verified delivery timestamp.
+        return Result(self.fetch(selection.url, **options))
+
+    def candidate(self, selection: Holdings, **options) -> bytes:
+        # A workbook used to discover its name must already be subject to
+        # the stricter holdings policy, including the redirect prohibition.
+        key = selection, json.dumps(options, allow_nan=False)
+        if key in self._candidates:
+            return self._candidates[key].require()
+        result = self._read(selection, options)
+        content = result.require()
+        self._candidates[key] = result
+        return content
+
+    def holdings(self, selection: Holdings, url, **options) -> bytes:
+        if url != selection.url:
+            raise DataError('Unsupported issuer request.')
+        result = None
+        if self._candidates:
+            result = self._candidates.get((selection, json.dumps(options, allow_nan=False)))
+            self._candidates.clear()
+        if result is None:
+            result = self._read(selection, options)
+        content = result.require()
+        # A paginated composition is complete on delivery of its last page.
+        self.retrieved_at = result.source.retrieved if result.source else ''
+        return content
+
+
+def documents_for(fetch) -> IssuerDocuments:
+    return fetch if isinstance(fetch, IssuerDocuments) else IssuerDocuments(fetch)

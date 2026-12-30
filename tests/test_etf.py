@@ -438,6 +438,25 @@ def test_vaneck_refresh_preserves_reviewed_metadata(configured_fund, provider_xl
     pd.testing.assert_frame_equal(reloaded.basket, fund.basket)
 
 
+def test_vaneck_legacy_manifest_gains_a_verified_delivery_on_refresh(configured_fund, provider_xlsx, monkeypatch, now):
+    from portfolio_app.funds import issuer_data
+    from portfolio_app.funds.providers import vaneck
+    from portfolio_app.market.acquisition import Gateway
+    from portfolio_app.market.feeds import Feeds
+
+    def workbook(url, **options):
+        assert url == vaneck.SOURCE and not options['redirects']
+        return provider_xlsx.read_bytes()
+
+    assert not configured_fund.retrieved_at
+    monkeypatch.setattr(issuer_data, 'get_bytes', workbook)
+    monkeypatch.setattr(issuer_data, 'public_feeds', lambda: Feeds(Gateway(now=lambda: now)))
+    updated = refresh_snapshot(configured_fund, today=now.date())
+    reloaded = load_funds(updated.manifest_path.parent)[0]
+    assert updated.retrieved_at == reloaded.retrieved_at == now.isoformat()
+    assert reloaded.provider == 'VanEck'
+
+
 def test_repeated_fund_positions_share_only_snapshot_facts(fund, positions, monkeypatch):
     from portfolio_app.funds import etf
     second_account = positions.loc[[1]].assign(position_id='p4', account='C', current_value_reporting=-500.)

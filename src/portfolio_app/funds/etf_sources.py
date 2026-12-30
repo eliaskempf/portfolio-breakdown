@@ -18,8 +18,8 @@ import pandas as pd
 import yaml
 
 from portfolio_app.funds.providers import dws; from portfolio_app.funds.providers import ishares
-from portfolio_app.funds.etf import FundSnapshot, load_funds, validate_constituents
-from portfolio_app.funds.issuer_data import Holdings, download
+from portfolio_app.funds.etf import FundSnapshot, delivery_stamp, load_funds, validate_constituents
+from portfolio_app.funds.issuer_data import Holdings, documents_for, download
 from portfolio_app.portfolio.holdings import DataError
 
 
@@ -73,9 +73,15 @@ def source_for(fund: FundSnapshot, fetch=download) -> Source | None:
     return SOURCES.get(fund.isin)
 
 
+def _publication(raw):
+    """Identify normalized holdings and any basket independently of a later alias edit."""
+    return tuple(raw.get(key) for key in ('as_of', 'holdings_file', 'basket_file', 'provider', 'source',
+                                         'proxy_source', 'asset_class', 'replication', 'breakdown_basis'))
+
+
 def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, source: Source | None = None,
                      notes: str = '', basket: pd.DataFrame | None = None, prior: bytes | None = None,
-                     today: date | None = None) -> FundSnapshot:
+                     today: date | None = None, retrieved_at: str = '') -> FundSnapshot:
     """Publish validated CSVs before switching the manifest; preserve prior files."""
     if fund.manifest_path is None:
         raise DataError('A private snapshot destination is required')
@@ -108,6 +114,7 @@ def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, so
                           breakdown_basis='proxy' if source.proxy_source else source.breakdown_basis,
                           summaries=source.summaries, wkn=source.wkn or fund.wkn,
                           tickers=tuple(dict.fromkeys((*fund.tickers, *source.tickers))))
+    previous_publication = _publication(raw)
     payloads = []
     if prior and stamp > date.fromisoformat(str(raw['as_of'])):
         # Keep the effective (possibly corrected) revision for each past holdings date.
@@ -130,6 +137,8 @@ def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, so
                              equity=bool(raw.get('equity_fund') or raw.get('asset_class') == 'equity'),
                              physical=raw.get('breakdown_basis', 'holdings') == 'holdings' and
                              not raw.get('proxy_source') and raw.get('replication', '') in ('', 'physical'))
+                if raw.get('retrieved_at'):
+                    entry.update(retrieved_at=raw['retrieved_at'], provider=raw.get('provider', ''), source=raw['source'])
         raw.setdefault('holdings_history', {})[str(raw['as_of'])] = entry
     for key, table in [('holdings_file', frame), ('basket_file', basket)]:
         if table is None:
@@ -147,6 +156,17 @@ def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, so
     for key in ('source', 'equity_fund', 'proxy_source', 'notes', 'provider', 'product_url', 'asset_class',
                 'replication', 'breakdown_basis', 'wkn', 'summaries'):
         raw[key] = getattr(updated, key)
+    # Preserve the first delivery of the saved publication. The coordinator
+    # records later check times independently. A manual import has no delivery.
+    if updated.provider == 'manual':
+        retrieved_at = ''
+    elif previous_publication == _publication(raw) and raw.get('retrieved_at'):
+        retrieved_at = raw['retrieved_at']
+    if retrieved_at:
+        raw['retrieved_at'] = delivery_stamp(retrieved_at)
+    else:
+        raw.pop('retrieved_at', None)
+    updated = replace(updated, retrieved_at=raw.get('retrieved_at', ''))
     manifest_bytes = yaml.safe_dump(raw, sort_keys=False).encode('utf-8')
     payloads.append((manifest, manifest_bytes))
     from portfolio_app.workspace.workspace_lock import workspace_lock
@@ -185,7 +205,8 @@ def record_aliases(fund: FundSnapshot, source: Source) -> FundSnapshot:
         return fund
     prior = fund.manifest_path.read_bytes()
     updated = replace(fund, tickers=tickers, wkn=wkn)
-    return publish_snapshot(updated, fund.constituents, fund.as_of, notes=fund.notes, basket=fund.basket, prior=prior)
+    return publish_snapshot(updated, fund.constituents, fund.as_of, notes=fund.notes, basket=fund.basket,
+                            prior=prior, retrieved_at=fund.retrieved_at)
 
 
 def check_refresh_coverage(fund: FundSnapshot, stamp: date, frame, basket=None):
@@ -205,7 +226,7 @@ def check_refresh_coverage(fund: FundSnapshot, stamp: date, frame, basket=None):
 
 def refresh_snapshot(fund: FundSnapshot, *, fetch: Callable[[str], bytes] | None = None,
                      today: date | None = None, source: Source | None = None) -> FundSnapshot:
-    fetch = fetch or download
+    fetch = documents_for(fetch or download)
     if fund.manifest_path is None:
         raise DataError('No configured provider integration for this ETF')
     prior = fund.manifest_path.read_bytes() if fund.manifest_path.exists() else None
@@ -214,13 +235,13 @@ def refresh_snapshot(fund: FundSnapshot, *, fetch: Callable[[str], bytes] | None
         raise DataError('No configured provider integration for this ETF')
     stamp, frame, notes, basket = retrieve_snapshot(fund.isin, source, fetch)
     check_refresh_coverage(fund, stamp, frame, basket)
-    return publish_snapshot(fund, frame, stamp, source=source, notes=notes, basket=basket, prior=prior, today=today)
+    return publish_snapshot(fund, frame, stamp, source=source, notes=notes, basket=basket, prior=prior,
+                            today=today, retrieved_at=fetch.retrieved_at)
 
 
 def retrieve_snapshot(isin: str, source: Source, fetch=download):
-    if fetch is download:
-        basis = 'proxy' if source.proxy_source else source.breakdown_basis
-        fetch = partial(download, holdings=Holdings(isin, source.provider, source.url, basis))
+    basis = 'proxy' if source.proxy_source else source.breakdown_basis
+    fetch = partial(documents_for(fetch).holdings, Holdings(isin, source.provider, source.url, basis))
     if source.load_content is not None:
         content = source.load_content(fetch)
     else:
@@ -248,12 +269,13 @@ def install_snapshot(directory: Path, isin: str, *, fetch: Callable[[str], bytes
                      source: Source | None = None, today: date | None = None, product_url: str = '') -> FundSnapshot:
     """Discover and install a fund without changing any source position."""
     isin = isin.strip().upper()
+    fetch = documents_for(fetch or download)
     existing = next((f for f in load_funds(directory) if f.isin == isin), None)
     if existing and not product_url and source is None:
         return refresh_snapshot(existing, fetch=fetch, today=today)
     if source is None:
         from portfolio_app.funds.etf_discovery import Discovery
-        isin, source = Discovery(fetch or download).resolve({'isin': isin}, product_url=product_url)
+        isin, source = Discovery(fetch).resolve({'isin': isin}, product_url=product_url)
     path = directory / f'{source.fund_id}.yaml'
     if existing is None and path.exists():
         raise DataError('A different fund already uses this manifest name')

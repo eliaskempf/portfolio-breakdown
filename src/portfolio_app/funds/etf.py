@@ -2,7 +2,7 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from hashlib import sha256
 from io import BytesIO
 import math
@@ -40,6 +40,7 @@ class FundSnapshot:
     basket: pd.DataFrame | None = None
     manifest_revision: str = ''
     holdings_revision: str = ''
+    retrieved_at: str = ''
 
 
 def snapshot_age_days(fund: FundSnapshot, today: date | None = None) -> int:
@@ -113,6 +114,16 @@ def load_funds(directory: Path) -> list[FundSnapshot]:
     return _load_funds(directory, _read_constituents)
 
 
+def delivery_stamp(value):
+    """Keep legacy snapshots undated when no delivery evidence exists."""
+    if value == '':
+        return ''
+    stamp = value if isinstance(value, datetime) else datetime.fromisoformat(value)
+    if stamp.tzinfo is None:
+        raise ValueError('ETF retrieval time requires a time zone.')
+    return stamp.isoformat()
+
+
 def _load_funds(directory, read_constituents):
     funds = []
     for manifest in sorted(directory.glob("*.yaml")):
@@ -128,6 +139,7 @@ def _load_funds(directory, read_constituents):
                 manifest_path=manifest,
                 manifest_revision=sha256(content).hexdigest(),
                 holdings_revision=holdings_revision,
+                retrieved_at=delivery_stamp(raw.get('retrieved_at', '')),
                 equity_fund=raw.get('equity_fund', False),
                 proxy_source=raw.get('proxy_source', ''), notes=raw.get('notes', ''),
                 **{key: raw.get(key, default) for key, default in {

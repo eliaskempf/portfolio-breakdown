@@ -9,6 +9,7 @@ from portfolio_app.funds.providers.provider_data import published_frame, securit
 import pandas as pd
 
 from portfolio_app.funds.etf import validate_constituents
+from portfolio_app.funds.issuer_data import Holdings, documents_for
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.market.instruments import valid_isin
 
@@ -51,10 +52,15 @@ def product(content, expected_isin=ISIN):
         raise DataError(f'Invalid Amundi product data: {exc}') from exc
 
 
+def _composition(fetch, isin, body):
+    basis = 'economic' if isin == ISIN else 'holdings'
+    return documents_for(fetch).candidate(Holdings(isin, 'Amundi', API_URL, basis), json_body=body)
+
+
 def discover(fetch, isin=ISIN, *, product_url='', content=None):
     from portfolio_app.funds.etf_sources import Source
     body = request_body(isin)
-    _, facts, _ = product(content if content is not None else fetch(API_URL, json_body=body), isin)
+    _, facts, _ = product(content if content is not None else _composition(fetch, isin, body), isin)
     if isin == ISIN:
         return ISIN, Source('isin_' + ISIN.lower(), facts['SHARE_MARKETING_NAME'], (), 'Amundi',
                             API_URL, parse_basket, asset_class='money_market', replication='synthetic',
@@ -78,7 +84,7 @@ def discover(fetch, isin=ISIN, *, product_url='', content=None):
 
 
 def lookup(isin, fetch):
-    content = fetch(API_URL, json_body=request_body(isin))
+    content = _composition(fetch, isin, request_body(isin))
     doc = json.loads(content)
     if not doc.get('products'):
         return None

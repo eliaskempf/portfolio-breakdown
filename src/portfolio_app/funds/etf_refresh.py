@@ -16,6 +16,7 @@ from portfolio_app.workspace.locking import write_lock
 from portfolio_app.funds.etf import FundCatalog, matching_fund
 from portfolio_app.funds.etf_sources import SOURCES, download, install_snapshot, record_aliases, refresh_snapshot as refresh_provider
 from portfolio_app.funds.etf_discovery import Discovery
+from portfolio_app.funds.issuer_data import IssuerDocuments
 from portfolio_app.funds.providers.vaneck import refresh_snapshot as refresh_vaneck
 
 # Bump when provider fixes warrant an immediate retry of older failed attempts.
@@ -166,7 +167,8 @@ class RefreshCoordinator:
                     except Exception as exc:
                         record.update(status='failed', error=str(exc), as_of=fund.as_of.isoformat())
                     write_json(cache / 'status.json', records)
-                discover = self.discover or Discovery(download).resolve
+                discovery = Discovery(download)
+                discover = self.discover or discovery.resolve
                 for key, row in candidates.items():
                     current = catalog.load(directory / 'etfs')
                     if matching_fund(row, current) or (not force and not attempt_due(records.get(key, {}), self.now())):
@@ -177,11 +179,15 @@ class RefreshCoordinator:
                     write_json(cache / 'status.json', records)
                     try:
                         from portfolio_app.market.service import market_scope
+                        # Share catalogues across this batch, candidate holdings
+                        # only between this position's discovery and install.
+                        discovery.fetch = IssuerDocuments(download)
                         with market_scope(directory):
                             isin, source = discover(row)
                         existing = next((fund for fund in current if fund.isin == isin), None)
+                        options = {'fetch': discovery.fetch} if self.install is install_snapshot else {}
                         updated = record_aliases(existing, source) if existing else self.install(
-                            directory / 'etfs', isin, source=source, today=self.now().date())
+                            directory / 'etfs', isin, source=source, today=self.now().date(), **options)
                         record.update(status='checked', checked_at=self.now().isoformat(), as_of=updated.as_of.isoformat(), isin=isin)
                     except Exception as exc:
                         record.update(status='unavailable', error=str(exc))

@@ -10,6 +10,7 @@ import pandas as pd
 from portfolio_app.funds.etf import FundSnapshot, load_funds, validate_constituents
 from portfolio_app.funds.etf_discovery import Discovery
 from portfolio_app.funds.etf_sources import Source, download, publish_snapshot, retrieve_snapshot
+from portfolio_app.funds.issuer_data import documents_for
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.market.instruments import valid_isin
 from portfolio_app.workspace.locking import write_lock
@@ -36,16 +37,20 @@ class SnapshotDraft:
     prior: bytes | None
     source: Source | None = None
     basket: pd.DataFrame | None = None
+    retrieved_at: str = ''
 
 
 def prepare_draft(directory, identifier, *, product_url='', content=None, as_of=None, asset_class='equity', fetch=download):
     directory = Path(directory)
     source = None
+    retrieved_at = ''
     if content is None:
         from portfolio_app.market.service import market_scope
+        fetch = documents_for(fetch)
         with market_scope(directory):
             isin, source = Discovery(fetch).resolve(identifier, product_url=product_url)
         stamp, frame, notes, basket = retrieve_snapshot(isin, source, fetch)
+        retrieved_at = fetch.retrieved_at
         name, wkn = source.name, source.wkn
     else:
         isin = valid_isin(identifier.get('isin'))
@@ -74,11 +79,12 @@ def prepare_draft(directory, identifier, *, product_url='', content=None, as_of=
         from dataclasses import replace
         fund = replace(fund, provider='manual', product_url='', source='Manual normalized CSV', asset_class=asset_class,
                        equity_fund=asset_class == 'equity', replication='physical', breakdown_basis='holdings',
-                       proxy_source='', summaries={})
-    return SnapshotDraft(fund, frame, stamp, notes, path.read_bytes() if path.exists() else None, source, basket)
+                       proxy_source='', summaries={}, retrieved_at='')
+    return SnapshotDraft(fund, frame, stamp, notes, path.read_bytes() if path.exists() else None,
+                         source, basket, retrieved_at)
 
 
 def save_draft(directory, draft):
     with snapshot_writer(directory):
         return publish_snapshot(draft.fund, draft.frame, draft.stamp, source=draft.source,
-                                notes=draft.notes, basket=draft.basket, prior=draft.prior)
+                                notes=draft.notes, basket=draft.basket, prior=draft.prior, retrieved_at=draft.retrieved_at)

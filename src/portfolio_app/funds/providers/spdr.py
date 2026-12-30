@@ -10,6 +10,7 @@ from zipfile import BadZipFile, ZipFile
 import pandas as pd
 
 from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.funds.issuer_data import Holdings, documents_for
 from portfolio_app.funds.providers.provider_data import ProductHTML, published_frame, security_id, weight
 
 CATALOG = 'https://www.ssga.com/bin/v1/ssmp/fund/fundfinder?country=de&language=en_gb&role=intermediary&product=&ui=fund-finder'
@@ -64,8 +65,10 @@ def source(url, fetch, *, expected_isin=''):
     name = page.meta.get('fundName') or page.meta.get('title') or ''
     # The workbook also confirms the identity and provides the exact share-class name.
     if not name:
-        raw = pd.read_excel(_workbook(fetch(holdings)), engine='calamine', header=None, nrows=2).fillna('')
-        if raw.iloc[0, 0] != 'Fund Name:' or raw.iloc[1, 1] != isin:
+        document = documents_for(fetch).candidate(Holdings(isin, 'State Street/SPDR', holdings))
+        raw = pd.read_excel(_workbook(document), engine='calamine', header=None, nrows=2, keep_default_na=False)
+        if (min(raw.shape) < 2 or raw.iloc[0, 0] != 'Fund Name:' or not str(raw.iloc[0, 1]).strip()
+                or raw.iloc[1, 0] != 'ISIN:' or raw.iloc[1, 1] != isin):
             raise DataError('State Street workbook identity mismatch')
         name = str(raw.iloc[0, 1])
     return isin, Source('isin_' + isin.lower(), name, (), 'State Street/SPDR', holdings,

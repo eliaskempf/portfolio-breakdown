@@ -15,7 +15,7 @@ from zipfile import ZipFile
 import pandas as pd
 
 from portfolio_app.funds.etf import FundSnapshot, validate_constituents
-from portfolio_app.funds.issuer_data import Holdings, download
+from portfolio_app.funds.issuer_data import Holdings, IssuerDocuments
 from portfolio_app.portfolio.holdings import DataError
 
 SOURCE = "https://www.vaneck.com/no/en/investments/semiconductor-etf/downloads/holdings/"
@@ -71,8 +71,8 @@ def parse_holdings(path: Path | BytesIO) -> tuple[str, pd.DataFrame]:
     return as_of, validate_constituents(pd.DataFrame(records))
 
 
-def download_holdings() -> bytes:
-    return download(SOURCE, holdings=Holdings("IE00BMC38736", "VanEck", SOURCE))
+def download_holdings(*, documents=None) -> bytes:
+    return (documents or IssuerDocuments()).holdings(Holdings("IE00BMC38736", "VanEck", SOURCE), SOURCE)
 
 
 def refresh_snapshot(
@@ -90,10 +90,13 @@ def refresh_snapshot(
         raise DataError("Online updates are supported only for a configured VanEck Semiconductor UCITS snapshot.")
     from portfolio_app.funds.etf_sources import check_refresh_coverage, publish_snapshot
     prior = fund.manifest_path.read_bytes()
-    stamp, frame = parse_holdings(BytesIO(fetch()))
+    documents = IssuerDocuments()
+    content = fetch(documents=documents) if fetch is download_holdings else fetch()
+    stamp, frame = parse_holdings(BytesIO(content))
     check_refresh_coverage(fund, date.fromisoformat(stamp), frame, fund.basket)
-    return publish_snapshot(replace(fund, source=SOURCE), frame, date.fromisoformat(stamp),
-                            notes=fund.notes, basket=fund.basket, prior=prior, today=today)
+    return publish_snapshot(replace(fund, source=SOURCE, provider=fund.provider or 'VanEck'), frame, date.fromisoformat(stamp),
+                            notes=fund.notes, basket=fund.basket, prior=prior, today=today,
+                            retrieved_at=documents.retrieved_at)
 
 
 def main() -> None:

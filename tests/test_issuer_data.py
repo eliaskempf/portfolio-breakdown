@@ -1,16 +1,22 @@
 """Offline issuer transport, identity and lifecycle checks."""
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 import json
 from threading import Event
 from urllib.error import HTTPError
 from urllib.request import HTTPCookieProcessor
 
+import pandas as pd
 import pytest
+import yaml
 
 from portfolio_app.funds import issuer_data
+from portfolio_app.funds.etf import load_funds
 from portfolio_app.funds.etf_discovery import ISHARES_CATALOG, ISHARES_GERMAN_CATALOG
-from portfolio_app.funds.etf_sources import SOURCES, download, retrieve_snapshot
+from portfolio_app.funds.etf_refresh import RefreshCoordinator
+from portfolio_app.funds.etf_setup import prepare_draft, save_draft
+from portfolio_app.funds.etf_sources import SOURCES, download, install_snapshot, refresh_snapshot, retrieve_snapshot
 from portfolio_app.funds.issuer_data import Holdings, read_document
 from portfolio_app.funds.providers import amundi, dws, ishares, vaneck, vanguard
 from portfolio_app.market import transport
@@ -18,7 +24,9 @@ from portfolio_app.market.acquisition import Capability, Failure, Gateway, Unava
 from portfolio_app.market.feeds import Feeds
 from portfolio_app.portfolio.holdings import DataError
 from test_etf_discovery import invented_isin
-from test_etf_providers import FUND, VG_URL, VanguardProvider
+from test_etf_providers import AM_URL, FUND, SS_URL, VG_URL, StateStreetProvider, VanguardProvider, amundi_document
+from test_etf_refresh import join
+from test_etf_release_fixes import amundi_payload
 from test_etf_sources import xml_export
 
 
@@ -93,7 +101,150 @@ def test_one_in_flight_export_per_fund_and_no_raw_cache(monkeypatch, gateway):
     assert not result.source.coverage.observed
 
 
-def test_post_cooldown_does_not_affect_another_product_or_discovery_method(monkeypatch):
+def test_reviewed_amundi_composition_uses_original_delivery_and_preserves_unchanged_files(
+        tmp_path, monkeypatch, gateway):
+    doc = amundi_document()
+    now = datetime(2026, 1, 4, tzinfo=timezone.utc)
+    calls = []
+
+    def open_request(request, **kwargs):
+        assert request.full_url == amundi.API_URL and json.loads(request.data) == amundi.request_body(FUND)
+        calls.append(now)
+        return BytesIO(json.dumps(doc).encode())
+
+    gateway.now = lambda: now
+    monkeypatch.setattr(transport, '_open', open_request)
+    draft = prepare_draft(tmp_path, {'isin': FUND}, product_url=AM_URL)
+    assert calls == [now] and draft.retrieved_at == calls[0].isoformat()
+    assert not gateway._cache
+    now += timedelta(hours=1)
+    saved = save_draft(tmp_path, draft)
+    manifest = saved.manifest_path
+    loaded, = load_funds(manifest.parent)
+    assert loaded.retrieved_at == saved.retrieved_at == calls[0].isoformat()
+    assert loaded.as_of.isoformat() == '2026-01-02'
+    assert 'compositionData' not in manifest.read_text()
+    before = manifest.read_bytes(), manifest.stat().st_mtime_ns
+    same = refresh_snapshot(loaded)
+    assert len(calls) == 2 and same.retrieved_at == loaded.retrieved_at
+    assert (manifest.read_bytes(), manifest.stat().st_mtime_ns) == before
+    doc['products'][0]['composition']['totalNumberOfInstruments'] += 1
+    with pytest.raises(DataError, match='Incomplete'):
+        refresh_snapshot(same)
+    assert len(calls) == 3 and manifest.read_bytes() == before[0]
+    # A reviewed manual partial import keeps the supplied fractions and clears issuer provenance.
+    csv = loaded.constituents.head(1).to_csv(index=False).encode()
+    manual = prepare_draft(tmp_path, {'isin': FUND, 'name': 'Invented'}, content=csv, as_of=loaded.as_of)
+    assert not manual.retrieved_at
+    saved = save_draft(tmp_path, manual)
+    assert saved.provider == 'manual' and saved.constituents.weight.item() == .05
+    assert 'retrieved_at' not in yaml.safe_load(manifest.read_text())
+    assert not load_funds(manifest.parent)[0].retrieved_at
+
+
+def test_background_economic_fund_rechecks_each_operation_and_dates_each_publication(tmp_path, monkeypatch, gateway):
+    doc = amundi_payload()
+    now = datetime(2026, 1, 4, tzinfo=timezone.utc)
+    gateway.now = lambda: now
+    calls = []
+
+    def open_request(request, **kwargs):
+        assert request.full_url == amundi.API_URL and json.loads(request.data) == amundi.request_body()
+        calls.append(now)
+        return BytesIO(json.dumps(doc).encode())
+
+    monkeypatch.setattr(transport, '_open', open_request)
+    coordinator = RefreshCoordinator(now=lambda: now)
+    holdings = pd.DataFrame([dict(isin=amundi.ISIN, shares=1.)])
+
+    def run():
+        funds = load_funds(tmp_path/'etfs')
+        assert coordinator.schedule(tmp_path, holdings, funds, force=True)
+        join(coordinator, tmp_path)
+        return load_funds(tmp_path/'etfs')[0]
+
+    first = run()
+    assert calls == [now] and first.retrieved_at == now.isoformat()
+    now += timedelta(minutes=5)
+    product = doc['products'][0]
+    product['breakDowns'][0]['breakDownData'][0]['adjustedWeight'] = .20
+    changed = run()
+    assert len(calls) == 2 and changed.retrieved_at == now.isoformat()
+    assert changed.basket.weight.item() == .20 and changed.constituents.weight.item() == 1.
+    now += timedelta(minutes=5)
+    product['characteristics']['POSITION_AS_OF_DATE'] = '2026-01-03'
+    latest = run()
+    assert len(calls) == 3 and latest.retrieved_at == now.isoformat()
+    archive = yaml.safe_load(latest.manifest_path.read_text())['holdings_history']['2026-01-02']
+    assert archive['retrieved_at'] == changed.retrieved_at and archive['provider'] == 'Amundi'
+    assert gateway.counts()[Capability.HOLDINGS, 'amundi', 'success'] == 3
+
+
+def test_state_street_discovery_uses_the_strict_workbook_route_once_and_validates_body(
+        tmp_path, monkeypatch, gateway):
+    provider = StateStreetProvider()
+    workbook = 'https://www.ssga.com' + provider.link
+
+    def open_request(request, *, hosts, **kwargs):
+        assert hosts == ({'www.ssga.com'} if request.full_url == SS_URL else ())
+        return BytesIO(provider(request.full_url))
+
+    monkeypatch.setattr(transport, '_open', open_request)
+    fund = install_snapshot(tmp_path, FUND, product_url=SS_URL)
+    assert fund.retrieved_at and provider.calls == [SS_URL, workbook]
+    before = fund.manifest_path.read_bytes()
+    provider.rows[5][3] = 'Unrelated metric'
+    with pytest.raises(DataError, match='spreadsheet'):
+        refresh_snapshot(fund)
+    assert provider.calls == [SS_URL, workbook] * 2 and fund.manifest_path.read_bytes() == before
+    provider.rows[1][1] = invented_isin(555)
+    with pytest.raises(DataError, match='identity'):
+        refresh_snapshot(fund)
+    assert provider.calls == [SS_URL, workbook] * 3 and fund.manifest_path.read_bytes() == before
+    assert gateway.counts()[Capability.HOLDINGS, 'ssga', 'success'] == 3
+
+
+def test_candidate_reuse_checks_the_entire_request_and_selected_identity(monkeypatch):
+    calls = []
+
+    def open_request(request, **kwargs):
+        calls.append(request.full_url)
+        return BytesIO(json.dumps(amundi_document()).encode())
+
+    monkeypatch.setattr(transport, '_open', open_request)
+    selected = Holdings(FUND, 'Amundi', amundi.API_URL)
+    body = amundi.request_body(FUND)
+    documents = issuer_data.IssuerDocuments()
+    for selection, options in [
+        (Holdings(amundi.ISIN, 'Amundi', amundi.API_URL), body),
+        (Holdings(FUND, 'iShares', amundi.API_URL), body),
+        (selected, dict(body, extra='unknown')),
+    ]:
+        documents.candidate(selected, json_body=body)
+        with pytest.raises(DataError):
+            documents.holdings(selection, selection.url, json_body=options)
+    assert calls == [amundi.API_URL] * 3
+
+
+def test_amundi_catalogue_lookup_reuses_the_product_before_the_page_url_lookup(tmp_path):
+    calls = []
+
+    def fetch(url, **options):
+        if url == amundi.API_URL:
+            calls.append(url)
+            return json.dumps(amundi_document()).encode()
+        if url == issuer_data._AMUNDI_PAGE:
+            calls.append(url)
+            return AM_URL.encode()
+        raise OSError
+
+    fund = install_snapshot(tmp_path, FUND, fetch=fetch)
+    assert calls == [amundi.API_URL, issuer_data._AMUNDI_PAGE]
+    assert fund.provider == 'Amundi' and not fund.retrieved_at
+
+
+@pytest.mark.parametrize('selection', [None, Holdings(FUND, 'Amundi', amundi.API_URL)])
+def test_post_cooldown_does_not_affect_another_product_or_discovery_method(monkeypatch, selection, gateway):
     bodies = []
 
     def open_request(request, **kwargs):
@@ -106,7 +257,8 @@ def test_post_cooldown_does_not_affect_another_product_or_discovery_method(monke
     first = amundi.request_body(FUND)
     for _ in range(2):
         with pytest.raises(Unavailable):
-            download(amundi.API_URL, json_body=first)
+            download(amundi.API_URL, json_body=first, holdings=selection)
+    assert FUND not in repr(gateway._stops)
     second = amundi.request_body(invented_isin(902))
     download(amundi.API_URL, json_body=second)
     page = {'productPageId': FUND, 'context': first['context']}
@@ -134,19 +286,23 @@ def test_catalogues_keep_locale_and_honor_shared_host_throttling(monkeypatch):
     assert calls == [ISHARES_CATALOG, ISHARES_GERMAN_CATALOG]
 
 
-def test_vanguard_profile_and_paginated_holdings_are_distinct_public_queries(monkeypatch, gateway):
+def test_vanguard_profile_and_paginated_holdings_are_distinct_public_queries(monkeypatch, gateway, tmp_path):
     provider = VanguardProvider()
+    now = datetime(2026, 1, 4, tzinfo=timezone.utc)
+    gateway.now = lambda: now
 
     def open_request(request, *, hosts, cookies, timeout):
+        nonlocal now
+        now += timedelta(seconds=1)
         assert hosts == {'www.vanguard.co.uk'} and not cookies
         assert request.get_method() == 'POST' and request.get_header('Content-type') == 'application/json'
         return BytesIO(provider(request.full_url, json_body=json.loads(request.data),
                                 request_headers={'x-consumer-id': request.get_header('X-consumer-id')}))
 
     monkeypatch.setattr(transport, '_open', open_request)
-    isin, source = vanguard.source(VG_URL, download)
-    _, frame, _, _ = retrieve_snapshot(isin, source)
-    assert isin == FUND and len(frame) == 3
+    fund = install_snapshot(tmp_path, FUND, product_url=VG_URL)
+    assert fund.isin == FUND and len(fund.constituents) == 3
+    assert fund.retrieved_at == now.isoformat()
     assert [body['variables']['cursor'] for _, body in provider.calls[1:]] == [None, 'next']
     assert gateway.counts()[Capability.FUND, 'vanguard', 'success'] == 1
     assert gateway.counts()[Capability.HOLDINGS, 'vanguard', 'success'] == 2
