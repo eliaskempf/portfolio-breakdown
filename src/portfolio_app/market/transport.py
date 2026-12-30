@@ -136,7 +136,7 @@ def read_bounded(response, *, limit, deadline, clock):
 
 
 def get_bytes(url: str, *, hosts, limit, timeout, headers=None, json_body=None, cookies=False,
-              redirects=True) -> bytes:
+              redirects=True, inspect_headers=None) -> bytes:
     """Bound downloads even without Content-Length. Never retain response objects."""
     _check_url(url, hosts)
     options = {'User-Agent': 'Portfolio local research', **(headers or {})}
@@ -155,6 +155,8 @@ def get_bytes(url: str, *, hosts, limit, timeout, headers=None, json_body=None, 
         status = getattr(response, 'status', 200)
         if status != 200:
             reject_response(status, getattr(response, 'headers', None))
+        if inspect_headers is not None:
+            inspect_headers(getattr(response, 'headers', {}))
         length = getattr(response, 'headers', {}).get('Content-Length')
         if length is not None and (not str(length).isdecimal() or int(length) > limit):
             raise Unavailable(Failure.INVALID)

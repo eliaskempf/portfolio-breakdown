@@ -3,9 +3,11 @@ from datetime import date, datetime, time, timedelta
 from functools import lru_cache
 from zoneinfo import ZoneInfo
 
+from portfolio_app.market.acquisition import Failure, Unavailable
 from portfolio_app.portfolio.holdings import DataError
 
 FRANKFURT = ZoneInfo('Europe/Berlin')
+ESTR_START = date(2019, 10, 1)
 
 
 @lru_cache(maxsize=16)
@@ -55,3 +57,25 @@ def estr_expected(today: date, now: datetime) -> date:
         raise DataError('Invalid overnight benchmark date range.')
     publication = _on_or_before(cutoff)
     return _on_or_before(publication - timedelta(days=1))
+
+
+def estr_edition(now: datetime) -> tuple[date, bool]:
+    """Effective day and whether the ECB's possible 09:00 revision is due."""
+    local = now.astimezone(FRANKFURT)
+    day = local.date()
+    return estr_expected(day, now), not target_day(day) or local.hour != 8
+
+
+@lru_cache(maxsize=32)
+def _published(first: date, last: date) -> frozenset[date]:
+    days = (first + timedelta(days=i) for i in range((last - first).days + 1))
+    return frozenset(d for d in days if target_day(d))
+
+
+def check_estr(rows, start: date, end: date, now: datetime):
+    """Require the actual effective dates, including all intervening TARGET days."""
+    expected = _published(max(ESTR_START, start), min(end, estr_edition(now)[0]))
+    if rows.keys() - expected:
+        raise Unavailable(Failure.CONFLICT)
+    if rows.keys() != expected:
+        raise Unavailable(Failure.INCOMPLETE)

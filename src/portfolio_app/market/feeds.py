@@ -21,6 +21,7 @@ ECB_EXR = Source('ecb-exr', 'ECB', 'ecb-data')
 BUNDESBANK = Source('bundesbank-ecb', 'ECB')
 FRANKFURTER = Source('frankfurter-ecb', 'ECB')
 ECB_ESTR = Source('ecb-estr', 'ECB', 'ecb-data')
+ADH_EUR = Source('agent-data-hub-estr', 'ECB', 'agent-data-hub')
 ECB_SNAPSHOT = Source('ecb-estr-page', 'ECB', 'ecb-www')
 NY_FED = Source('ny-fed', 'New York Fed')
 OFR = Source('ofr', 'New York Fed')
@@ -58,8 +59,8 @@ class Policy:
 _UNSUPPORTED = Policy(())
 POLICIES = {
     (Capability.FIXING, 'EUR'): Policy((ECB_XML,), (ECB_EXR, BUNDESBANK, FRANKFURTER)),
-    (Capability.BENCHMARK, 'EUR'): Policy((ECB_ESTR,)),
-    (Capability.BENCHMARK, 'snapshot'): Policy((ECB_SNAPSHOT,), (ECB_ESTR,)),
+    (Capability.BENCHMARK, 'EUR'): Policy((ECB_ESTR,), (ADH_EUR,)),
+    (Capability.BENCHMARK, 'snapshot'): Policy((ECB_SNAPSHOT,), (ECB_ESTR, ADH_EUR)),
     (Capability.BENCHMARK, 'USD'): Policy((NY_FED,), (OFR,)),
     (Capability.BENCHMARK, 'GBP'): Policy((BOE_CSV,), (BOE_XML,)),
     (Capability.CURVE, 'USD'): Policy((TREASURY_CSV,), (TREASURY_XML, YIELDWATCH)),
@@ -91,7 +92,7 @@ class Feeds:
     def read(self, capability, variant, key, basis, loaders: Mapping[Source, Callable[[], T]], *,
              validate: Callable[[T], Coverage], ttl, retry=True, pin='', **options) -> Result[T]:
         policy = self.policies.get((capability, variant), _UNSUPPORTED)
-        routes = [Route(source, loaders[source], retry and source not in {GOLD_API, OFR},
+        routes = [Route(source, loaders[source], retry and source not in {GOLD_API, OFR, ADH_EUR},
                         minimum_interval=30. if source == GOLD_API else 0.)
                   for source in policy.active if source in loaders]
         request = Request(capability, (variant, key), basis, pin)

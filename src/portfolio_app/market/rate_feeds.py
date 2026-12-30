@@ -12,8 +12,9 @@ import json
 from urllib.parse import urlencode
 
 from portfolio_app.market.acquisition import Capability, Coverage, Failure, Request, Result, Unavailable
+from portfolio_app.market.agent_data_hub import estr_history
 from portfolio_app.market.curve_mirror import yieldwatch
-from portfolio_app.market.feeds import (BOE_CSV, BOE_XML, ECB_ESTR, ECB_SNAPSHOT, NY_FED, OFR, TREASURY_CSV,
+from portfolio_app.market.feeds import (ADH_EUR, BOE_CSV, BOE_XML, ECB_ESTR, ECB_SNAPSHOT, NY_FED, OFR, TREASURY_CSV,
                                         TREASURY_XML, YIELDWATCH, public_feeds)
 from portfolio_app.market.official_feeds import (_MONTHS, _TENORS, _boe_date, _check_range, _daily,
                                                  _percent, check_nominal_curve, check_sonia_metadata, sonia_xml,
@@ -21,7 +22,7 @@ from portfolio_app.market.official_feeds import (_MONTHS, _TENORS, _boe_date, _c
 from portfolio_app.market.ofr import historical_sofr
 from portfolio_app.market.rate_evidence import can_correct, check_rates
 from portfolio_app.market.rate_windows import calendar_for, scheduled_rates
-from portfolio_app.market.target_calendar import FRANKFURT, estr_expected, target_day
+from portfolio_app.market.target_calendar import FRANKFURT, estr_edition, estr_expected, target_day
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.market.us_publications import NEW_YORK, THROUGH, check_curve_dates, curve_cutoff
 from portfolio_app.portfolio.holdings import DataError
@@ -152,6 +153,8 @@ def overnight(currency: str, start: date, end: date, *, fetch=None) -> Result[di
     if currency == 'GBP' and calendar:
         loaders[BOE_XML] = lambda: sonia_xml(start, end, lambda url: get_bytes(
             url, hosts={_BOE}, limit=8 * 1024**2, timeout=20, redirects=False))
+    if currency == 'EUR' and calendar:
+        loaders[ADH_EUR] = lambda: estr_history(get_bytes, feeds.gateway.now)
     if currency == 'USD' and calendar:
         loaders[OFR] = lambda: historical_sofr(start, end, lambda url: get_bytes(
             url, hosts={'data.financialresearch.gov'}, limit=1024**2, timeout=15, redirects=False), now=feeds.gateway.now())
@@ -181,6 +184,8 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=
         if window[-1] == 'document':
             # Raw documents are not comparison evidence. Retire a superseded
             # one only after check_rates accepts the newer public observations.
+            if last == date.max:
+                last = max(old)  # OFR only covers its past confirmed dates.
             return any(first <= day <= last and old.get(day) != rate for day, rate in rows.items())
         lo, hi = span(rows)
         left = max(lo, min(first, min(old)))
@@ -226,13 +231,19 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=
         # A fresh publication is a shared read. A saved rate constrains
         # selection for one requesting workspace only. Keep the two stages
         # separate so a rejected delivery cannot block future recovery.
-        key = (start, end, estr_expected(end + timedelta(days=1), started))
+        today = end + timedelta(days=1)
+        edition = estr_edition(started) if today == started.astimezone(FRANKFURT).date() else None
+        key = (start, end, estr_expected(today, started), edition)
         request = Request(Capability.BENCHMARK, ('snapshot', key), 'overnight percent')
 
         def select(source, document):
             # A waiting reader may resume on the other side of 08:00,
             # even if the owner received the page before publication.
             day = due(document.value)
+            if edition:
+                sent = estr_edition(datetime.fromisoformat(document.source.started))
+                if sent != estr_edition(feeds.gateway.now()) and sent[0] == day:
+                    raise Unavailable(Failure.INCOMPLETE)
             if accept:
                 accept(day, document.value[day], document.source)
             feeds.gateway.publish_projection(request, source, document, compare=compare, publish=publish)
@@ -260,8 +271,15 @@ def estr_publication(feeds, today: date, page, *, accept=None):
         day = max(rows)
         return {day: rows[day]}
 
-    return _read_rates(feeds, 'EUR', start, end, {ECB_SNAPSHOT: page, ECB_ESTR: data}, snapshot=True,
-                       accept=accept)
+    def mirror():
+        rows = estr_history(get_bytes, feeds.gateway.now)
+        day = max(rows)
+        return {day: rows[day]}
+
+    loaders = {ECB_SNAPSHOT: page, ECB_ESTR: data}
+    if today == publisher_day:
+        loaders[ADH_EUR] = mirror
+    return _read_rates(feeds, 'EUR', start, end, loaders, snapshot=True, accept=accept)
 
 
 def estr_snapshot(feeds, today: date, page):

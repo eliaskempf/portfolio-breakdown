@@ -7,7 +7,8 @@ def source_detail(source):
     if not isinstance(source, dict) or not all(isinstance(source.get(field), str) and source[field]
                                                for field in ('origin', 'provider', 'retrieved')):
         return tr('Source as recorded. Retrieval details unavailable.')
-    parts = [source['origin'], source['provider'], tr('Retrieved')+' '+source['retrieved']]
+    delivery = {'agent-data-hub-estr': 'Agent Data Hub'}.get(source['provider'], source['provider'])
+    parts = [source['origin'], delivery, tr('Retrieved')+' '+source['retrieved']]
     if source.get('fallback'):
         parts.append(tr('Alternative'))
     return ' · '.join(parts)

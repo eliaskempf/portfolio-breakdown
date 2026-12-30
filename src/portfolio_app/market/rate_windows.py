@@ -1,11 +1,12 @@
 """Market-day coverage for a single delivery of an overnight rate history."""
 from dataclasses import replace
-from datetime import date
+from datetime import date, datetime
 
 from portfolio_app.market.acquisition import Capability, Failure, Request, Unavailable
-from portfolio_app.market.feeds import BOE_XML, OFR
+from portfolio_app.market.feeds import ADH_EUR, BOE_XML, OFR
 from portfolio_app.market.official_feeds import SOFR_START
 from portfolio_app.market.sonia_calendar import check_sonia, sonia_bounds
+from portfolio_app.market.target_calendar import ESTR_START, check_estr, estr_edition
 from portfolio_app.market.us_publications import NEW_YORK, THROUGH, check_sofr, sofr_due
 
 
@@ -16,6 +17,8 @@ def calendar_for(feeds, currency, start, end):
         return None
     if currency == 'GBP' and BOE_XML in policy.active:
         return check_sonia
+    if currency == 'EUR' and ADH_EUR in policy.active and end >= ESTR_START:
+        return check_estr
     if currency == 'USD' and OFR in policy.active:
         local = feeds.gateway.now().astimezone(NEW_YORK)
         if SOFR_START <= start <= end and end.year <= THROUGH and local.year <= THROUGH:
@@ -26,6 +29,8 @@ def calendar_for(feeds, currency, start, end):
 def _edition(currency, now):
     if currency == 'GBP':
         return sonia_bounds(now)[0]
+    if currency == 'EUR':
+        return estr_edition(now)
     return sofr_due(now)
 
 
@@ -46,6 +51,8 @@ def scheduled_rates(feeds, currency, start, end, loaders, *, calendar, compare, 
     documents = {}
     for source, load in loaders.items():
         doc_key = key
+        if source == ADH_EUR:
+            doc_key = ESTR_START, edition[0], edition, 'document'
         if source == OFR:
             if end >= edition[0]:
                 continue  # No later publication could yet confirm closure.
@@ -73,11 +80,12 @@ def scheduled_rates(feeds, currency, start, end, loaders, *, calendar, compare, 
         try:
             current = gateway.now()
             calendar(chosen, start, end, current)
-            if currency == 'USD' and source != OFR:
-                # The date check alone cannot distinguish a pre-correction
-                # request that finished after the 14:30 revision window.
+            if currency in {'EUR', 'USD'} and source != OFR:
+                # The effective date alone cannot distinguish a request
+                # that straddled a publisher's possible correction.
                 due, revised = _edition(currency, current)
-                if revised and due in chosen and edition != (due, revised):
+                sent = _edition(currency, datetime.fromisoformat(document.source.started))
+                if revised and due in chosen and sent != (due, revised):
                     raise Unavailable(Failure.INCOMPLETE)
         except Unavailable as exc:
             if exc.reason == Failure.INCOMPLETE:
