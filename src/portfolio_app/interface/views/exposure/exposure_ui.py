@@ -30,6 +30,8 @@ from portfolio_app.interface.views.exposure.label_ui import render_label_compari
 from portfolio_app.exposure.label_presentation import asset_badges, badge_column, taxonomy_colors
 from portfolio_app.portfolio.holdings import DataError, metadata_dimensions
 from portfolio_app.portfolio.portfolio import prepare_portfolio
+from portfolio_app.portfolio.valuation import valuation_sources
+from portfolio_app.interface.shared.quote_sources import describe_source
 from portfolio_app.interface.views.portfolio.performance_ui import performance_column_config
 from portfolio_app.performance.performance_allocation import performance_exposures, add_performance_column
 from portfolio_app.market.prices import PriceService, StaticProvider
@@ -651,7 +653,22 @@ def render_source_positions(selected, valued, names, classifications, show_ticke
         if manual.any():
             saved_dates = table.get('manual_price_date')
             table.loc[manual, 'price_observed_at'] = saved_dates.loc[manual] if saved_dates is not None else ''
-        columns += ["price_status", "price_observed_at", "price_age_hours", "fx_status", "fx_observed_at", "fx_age_hours", "valuation_note"]
+        sources = [valuation_sources(valued, key) for key in table.position_id]
+        # Choose temporary table labels without overwriting user dimensions.
+        def extra(label, values):
+            name = tr(label)
+            while name in table:
+                name += ' '
+            table[name] = values
+            return name
+        prices = extra('Price source', [
+            describe_source(source.price) if not fixed and pd.notna(price) else ''
+            for source, fixed, price in zip(sources, manual, table.current_price)])
+        rates = extra('Exchange rate source', [
+            describe_source(source.fx) if status != 'identity' and pd.notna(rate) else ''
+            for source, status, rate in zip(sources, table.fx_status, table.fx_to_reporting)])
+        columns += ["price_status", prices, "price_observed_at", "price_age_hours", "fx_status", rates,
+                    "fx_observed_at", "fx_age_hours", "valuation_note"]
     if 'bucket_id' in dimensions:
         paths = category_labels(allocation) if allocation else {}
         table['bucket_id'] = table.bucket_id.map(lambda value: _category_label(value, paths))

@@ -227,6 +227,12 @@ Each service shares up to 32 previews covering 120,000 daily observations
 in total, or the latest complete series alone if it exceeds that budget.
 Evicting a preview leaves the dated file and rule history intact.
 
+Valuation carries the selected price and exchange rate in immutable
+per-position metadata. DataFrame and Series copies can use the original
+provenance without fetching again. JSON and Arrow table metadata receive
+a generic marker. Only the requested view or export selects visible
+source fields. Revaluation replaces the map, including for manual prices.
+
 * Exact request identity includes the semantic key, basis and delivery.
   Listed daily inputs also include a date boundary. Captured metadata
   and normalized fields can cross compatible feature boundaries.

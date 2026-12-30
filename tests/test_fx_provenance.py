@@ -165,3 +165,79 @@ def test_physical_backing_never_sends_internal_spot_key_to_listing_service(tmp_p
         assert latest['quality'] == 'valid' and latest['value'] == pytest.approx(37.5)
         assert latest['inputs']['price_sources']['security']['origin'] == 'Synthetic metal'
     assert calls == ['XAU']
+
+
+def test_valuation_retains_price_and_ordered_fx_without_exposing_other_rows(tmp_path):
+    import json
+    from pickle import dumps, loads
+    from portfolio_app.portfolio.valuation import value_holdings, valuation_sources
+
+    source = Provenance('alternate', 'Synthetic exchange', Basis.CLOSE, NOW.isoformat())
+    holdings = pd.DataFrame([dict(position_id='first', shares=1., ticker='SYN'),
+                             dict(position_id='second', shares=1., ticker='SYN', manual_price='10',
+                                  manual_price_date=DAY, manual_price_currency='USD'),
+                             dict(position_id='absent', shares=0., ticker='SYN')])
+    calls = []
+
+    def price(ticker):
+        calls.append(ticker)
+        return Quote(100., 'USD', NOW, source)
+
+    def fx(unit):
+        calls.append(unit)
+        return Quote(1., 'EUR', NOW, USD if unit == 'USD' else GBP)
+
+    path = tmp_path / 'prices.json'
+    valued = value_holdings(holdings, PriceService(SimpleNamespace(price=price, fx=fx), path, now=lambda: NOW),
+                            reporting_currency='GBP')
+    assert calls == ['SYN', 'USD', 'GBP']
+    for frame in (valued, valued.copy(), loads(dumps(valued)), valued.iloc[0]):
+        first = valuation_sources(frame, 'first')
+        assert first.price == source and first.fx.origin == LABEL
+        assert valuation_sources(frame, 'second').price is None
+        assert valuation_sources(frame, 'second').fx.origin == LABEL
+        assert valuation_sources(frame, 'absent').price is None
+        assert 'Synthetic exchange' not in json.dumps(frame.attrs)
+        assert 'Synthetic rates' not in json.dumps(frame.attrs)
+    assert 'Synthetic exchange' not in valued.to_csv()
+    updated = value_holdings(valued, PriceService(SimpleNamespace(), now=lambda: NOW))
+    assert valuation_sources(updated, 'first').price is None
+
+
+def test_position_details_expose_provenance_without_another_request(tmp_path):
+    from streamlit.testing.v1 import AppTest
+
+    app = AppTest.from_string("""
+from datetime import datetime, timezone
+from pathlib import Path
+from types import SimpleNamespace
+import pandas as pd
+import streamlit as st
+from portfolio_app.interface.views.positions.position_detail import _render_position_view
+from portfolio_app.market.acquisition import Provenance, Failure
+from portfolio_app.market.prices import PriceService, Quote
+from portfolio_app.portfolio.portfolio import prepare_portfolio
+
+now = datetime(2026, 9, 4, tzinfo=timezone.utc)
+def price(symbol):
+    st.session_state.requests.append(symbol)
+    q = Provenance('alternate', 'Synthetic exchange', 'close', now.isoformat(), fallback=Failure.MISSING)
+    return Quote(100., 'USD', now, q)
+def fx(unit):
+    st.session_state.requests.append(unit)
+    return Quote(.80, 'EUR', now, Provenance('rates', 'Invented bank', 'market FX', now.isoformat()))
+service = PriceService(SimpleNamespace(price=price, fx=fx), now=lambda: now)
+held = pd.DataFrame([dict(position_id='example', id='example', name='Example', shares=1., ticker='SYN',
+                          acquisition_price=10., acquisition_currency='EUR', instrument_type='equity')])
+valued = prepare_portfolio(held, service)
+_render_position_view('Details', valued.iloc[0], Path(st.session_state.root), None,
+                      False, demo=False, allocation=None, input_revisions=None, view_guard=None)
+""", default_timeout=10)
+    app.session_state.root = str(tmp_path)
+    app.session_state.requests = []
+    app.run()
+    assert not app.exception
+    values = app.dataframe[0].value.set_index('Position')['Details'].to_dict()
+    assert 'Synthetic exchange' in values['Price source'] and 'Backup source' in values['Price source']
+    assert 'Invented bank' in values['Exchange rate source']
+    assert app.session_state.requests == ['SYN', 'USD']

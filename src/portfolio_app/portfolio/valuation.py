@@ -1,14 +1,31 @@
 """Reporting-currency valuation; unavailable prices are unknown, never zero or cost basis."""
 
 import math
+from dataclasses import dataclass
 from functools import cache
 from datetime import datetime, timezone
 
 import pandas as pd
 
+from portfolio_app.market.acquisition import Provenance
 from portfolio_app.market.prices import PriceService, QuoteSnapshot
 from portfolio_app.market.fx import current_rate
 from portfolio_app.portfolio.physical_assets import METALS, pricing_key, price_unit_factor
+from portfolio_app.portfolio.row_evidence import RowEvidence
+
+
+@dataclass(frozen=True)
+class ValuationSources:
+    price: Provenance | None = None
+    fx: Provenance | None = None
+
+
+_UNKNOWN = ValuationSources()
+
+
+def valuation_sources(frame, position_id) -> ValuationSources:
+    sources = frame.attrs.get('valuation_sources')
+    return (sources.get(position_id) or _UNKNOWN) if isinstance(sources, RowEvidence) else _UNKNOWN
 
 
 def portfolio_weights(values: pd.Series) -> pd.Series:
@@ -28,6 +45,14 @@ def value_holdings(holdings: pd.DataFrame, prices: PriceService, *, refresh: boo
     keys = {pricing_key(row) for row in active} - {''}
     quotes = prices if isinstance(prices, QuoteSnapshot) else QuoteSnapshot(prices)
     price_results = {key: quotes.price(key, refresh=refresh) for key in keys}
+    sources = {}
+
+    def remember(position, fx, quote=None):
+        price_source = getattr(quote, 'source', None)
+        rate = fx.quote
+        fx_source = getattr(rate, 'source', None) if rate and rate.currency == reporting_currency else None
+        if position.get('position_id') and (price_source or fx_source):
+            sources[position['position_id']] = ValuationSources(price_source, fx_source)
 
     @cache
     def rate_for(currency):
@@ -46,6 +71,7 @@ def value_holdings(holdings: pd.DataFrame, prices: PriceService, *, refresh: boo
         if pd.notna(manual) and manual != '':
             currency = position['manual_price_currency']
             fx = rate_for(currency)
+            remember(position, fx)
             mark['current_price'] = float(manual)
             mark['quote_currency'] = currency
             mark['price_status'] = 'manual'
@@ -88,6 +114,7 @@ def value_holdings(holdings: pd.DataFrame, prices: PriceService, *, refresh: boo
         mark["price_observed_at"] = quote.observed_at.isoformat()
         mark["price_age_hours"] = max(0, (prices.now() - quote.observed_at).total_seconds() / 3600)
         fx = rate_for(quote.currency)
+        remember(position, fx, quote)
         mark["fx_status"] = fx.status
         notes = [f"Price refresh failed: {price.error}"] if price.error else []
         if metal := METALS.get(position.get('price_source')):
@@ -121,4 +148,5 @@ def value_holdings(holdings: pd.DataFrame, prices: PriceService, *, refresh: boo
     for column in text_columns:
         result[column] = pd.Series([mark.get(column, '') for mark in marks], index=result.index, dtype=str)
     result["portfolio_weight"] = portfolio_weights(result["current_value_reporting"])
+    result.attrs['valuation_sources'] = RowEvidence(sources)
     return result

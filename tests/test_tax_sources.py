@@ -141,3 +141,31 @@ def test_same_day_disagreement_in_depot_requires_review_and_keeps_private_notes_
         market = merge_market(observation_market(candidate, observations, 2025, '2025-12-31'), {})
         assert market.get('start_price') is None and market['end_price'] == '103'
         assert 'private note' not in observation_source(market, 'end_price')
+
+
+@pytest.mark.parametrize(('status', 'label'), [
+    ('cached fallback', 'Saved market price (refresh failed)'),
+    ('stale', 'Stale market price'),
+    ('cached', 'Cached market price'),
+    ('fresh', 'Latest market price'),
+])
+def test_forecast_price_origin_and_failed_refresh_survive_normal_valuation(status, label):
+    import pandas as pd
+    from datetime import datetime, timezone
+    from portfolio_app.market.acquisition import Failure, Provenance
+    from portfolio_app.market.prices import PriceResult, Quote
+    from portfolio_app.portfolio.valuation import value_holdings
+    from portfolio_app.interface.views.taxes.tax_sources import quote_evidence
+
+    assert quote_label(dict(price_status=status)) == label
+    now = datetime(2025, 12, 17, tzinfo=timezone.utc)
+    source = Provenance('alt', 'Invented exchange', 'close', now.isoformat(), fallback=Failure.TEMPORARY)
+    prices = SimpleNamespace(now=lambda: now, price=lambda *a, **k: PriceResult(Quote(105, 'EUR', now, source), status))
+    valued = value_holdings(pd.DataFrame([dict(position_id='first', shares=1., ticker='SYN')]), prices)
+    quote = valued.to_dict('records')[0]
+    market = quote_evidence(quote, valued)
+    result = sources(market, forecast=True, price='105')['Year-end price source']
+    assert label in result and 'Invented exchange' in result and 'alt' in result
+    assert 'Backup source' in result and now.isoformat() in result
+    assert 'Invented' not in repr(quote_evidence(dict(quote, price_status='manual'), valued))
+    assert sources(market, forecast=True, price='105', end_price='105')['Year-end price source'] == 'Manually set'

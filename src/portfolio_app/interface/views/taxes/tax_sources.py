@@ -2,6 +2,8 @@
 from datetime import date
 
 from portfolio_app.interface.shared.language import display_date, tr
+from portfolio_app.interface.shared.quote_sources import describe_source
+from portfolio_app.portfolio.valuation import valuation_sources
 from portfolio_app.taxes.vorabpauschale import RULES, number
 
 _OLD_HISTORY = 'Yahoo unadjusted market history; ECB reference FX'
@@ -41,9 +43,23 @@ def _label(message, display):
 
 
 def quote_label(quote):
-    if quote.get('price_status') == 'manual':
+    status = quote.get('price_status')
+    if status == 'manual':
         return 'Imported portfolio price' if quote.get('import_source') == 'snapshot' else 'Manual portfolio price'
+    if status == 'cached fallback':
+        return 'Saved market price (refresh failed)'
+    if status == 'stale':
+        return 'Stale market price'
+    if status == 'cached':
+        return 'Cached market price'
     return 'Latest market price'
+
+
+def quote_evidence(quote, valued):
+    evidence = dict(quote_label=quote_label(quote))
+    if quote.get('price_status') != 'manual':
+        evidence['quote_source'] = valuation_sources(valued, quote['position_id']).price
+    return evidence
 
 
 def observation_source(market, field, *, display=False):
@@ -95,7 +111,8 @@ def observation_source(market, field, *, display=False):
 
 
 def current_source(item, market, *, display=False):
-    return _join(_label(market.get('quote_label', 'Latest market price'), display), market.get('quote_origin'),
+    source = describe_source(market['quote_source'], display=display) if 'quote_source' in market else ''
+    return _join(_label(market.get('quote_label', 'Latest market price'), display), source,
                  _date(item.quote_date, display))
 
 

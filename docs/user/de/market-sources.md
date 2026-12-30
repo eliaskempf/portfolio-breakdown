@@ -46,7 +46,14 @@ erreichten Abruflimit kann die App Anfragen in mehreren Ansichten pausieren.
 Nach einer Zugriffsverweigerung bei einer öffentlichen Quelle stoppt sie
 automatische Abrufe über diesen Zugang für die verbleibende Laufzeit des
 Prozesses. Beim lokalen Broker können Sie sich erneut anmelden. Ein gespeicherter Kurs
-bleibt mit seinem ursprünglichen Datum erkennbar. Manuelle Werte, ausgewählte
+bleibt mit seinem ursprünglichen Datum erkennbar. Die Positionsdetails und
+die erweiterten Kursdetails der Ausgangspositionen zeigen die Quellen der
+Kurse und Umrechnungen. Der Abrufzeitpunkt gibt an, wann die App den Kurs
+erhalten hat. Das Kursdatum zeigt, wann er festgestellt wurde. Die
+Steuerprognose kennzeichnet gespeicherte Kurse, deren Aktualisierung
+fehlgeschlagen ist. Bei älteren Einträgen kann die Quellenangabe fehlen.
+
+Manuelle Werte, ausgewählte
 Näherungen, bestätigte Umrechnungen und Buchungen bleiben erhalten. Die App
 ersetzt fehlende Schlusskurse weder durch Indexstände oder andere Laufzeiten
 noch durch Referenzwechselkurse. Prüfen Sie bei veralteten oder fehlenden

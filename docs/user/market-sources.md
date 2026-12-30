@@ -42,6 +42,12 @@ within provider limits. A rate limit or temporary failure can pause requests
 across views. Refusal by a public source stops automatic use of that route
 for the rest of the process. You can sign back in to a local broker session.
 A saved price may still be visible with its original date.
+Open a position’s details or expand the price details for source positions
+to check the quote and conversion sources. The retrieval time tells you
+when the app received a price. The observation date tells you when it was
+priced. Tax forecasts identify when a failed refresh left a saved price
+in use. Older records can lack source information.
+
 The app keeps manual values, selected proxies, approved conversions and
 recorded transactions. It does not replace a missing close with an index,
 nearby contract or reference fixing. Check [Monitoring](monitoring.md)

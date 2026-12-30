@@ -15777,3 +15777,27 @@ msgstr "Der Referenzzins widerspricht den gespeicherten Zinssätzen. Die Tabelle
 
 msgid "Could not verify the saved bank rates. The schedule is unchanged."
 msgstr "Die gespeicherten Bankzinsen konnten nicht geprüft werden. Die Tabelle bleibt unverändert."
+
+msgid "Price source"
+msgstr "Kursquelle"
+
+msgid "Exchange rate source"
+msgstr "Wechselkursquelle"
+
+msgid "Backup source"
+msgstr "Ersatzquelle"
+
+msgid "Stale observation"
+msgstr "Veralteter Wert"
+
+msgid "Cached observation"
+msgstr "Zwischengespeicherter Wert"
+
+msgid "Saved market price (refresh failed)"
+msgstr "Gespeicherter Marktpreis (Aktualisierung fehlgeschlagen)"
+
+msgid "Cached market price"
+msgstr "Zwischengespeicherter Marktpreis"
+
+msgid "Stale market price"
+msgstr "Veralteter Marktpreis"

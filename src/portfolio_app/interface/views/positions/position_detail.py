@@ -8,6 +8,8 @@ import streamlit as st
 
 from portfolio_app.interface.shared.currency_display import reporting_currency, money
 from portfolio_app.interface.shared.display_names import instrument_name
+from portfolio_app.interface.shared.quote_sources import describe_source
+from portfolio_app.portfolio.valuation import valuation_sources
 from portfolio_app.market.history import HistoryService, DemoHistoryProvider
 from portfolio_app.market.market_data import history_for
 from portfolio_app.portfolio.physical_assets import METALS
@@ -163,11 +165,16 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
     details = {'Quantity': f"{row.shares:g} {row.get('quantity_unit') or 'units'}",
                price_label: money(row.get('current_price'), currency=quote_currency or ''),
                date_label: observed if pd.notna(observed) and observed else '—'}
+    sources = valuation_sources(row, row.position_id)
+    if not manual and pd.notna(row.get('current_price')):
+        details[tr('Price source')] = describe_source(sources.price, status=row.get('price_status'))
     if isinstance(quote_currency, str) and quote_currency and quote_currency != target:
         rate = row.get('fx_to_reporting')
         details[f'Exchange rate ({target} per {quote_currency})'] = f'{rate:.12g}' if pd.notna(rate) else 'Unavailable'
         if observed := row.get('fx_observed_at'):
             details['Exchange rate date'] = observed
+        if pd.notna(rate):
+            details[tr('Exchange rate source')] = describe_source(sources.fx, status=row.get('fx_status'))
     details.update({'Account': row.get('account') or '—',
                'Category': names.get(row.get('bucket_id'), row.get('portfolio') or 'Unassigned'),
                'Average buy-in': money(row.get('acquisition_price'), currency=row.get('acquisition_currency') or 'currency unspecified'),

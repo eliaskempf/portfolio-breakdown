@@ -19,7 +19,7 @@ from portfolio_app.taxes.tax_service import candidates, result_for, combined, ob
 from portfolio_app.taxes.vorabpauschale import RULES, CHURCH_RATES, GUIDANCE, LAW, number, estimate_tax, cents
 
 from portfolio_app.interface.views.taxes.tax_editor import close_edit, edit_inputs, legacy_zero
-from portfolio_app.interface.views.taxes.tax_sources import export_sources, merge_market, quote_label
+from portfolio_app.interface.views.taxes.tax_sources import export_sources, merge_market, quote_evidence
 
 
 def money(value):
@@ -235,9 +235,7 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
                 except DataError:
                     price = None
                 if price is not None:
-                    evidence = valued.attrs.get('price_sources', {}).get(quote['position_id'], {})
-                    quote_sources[item.key] = dict(quote_label=quote_label(quote),
-                        quote_origin=evidence.get('origin') if quote.get('price_status') != 'manual' else None)
+                    quote_sources[item.key] = quote_evidence(quote, valued)
                 refreshed.append(replace(item, current_price=price, quote_date=str(quote.get('price_observed_at', ''))[:10]))
             all_items = tuple(refreshed)
         names = position_names(holdings, account='separate')
