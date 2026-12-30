@@ -12,11 +12,12 @@ import json
 from urllib.parse import urlencode
 
 from portfolio_app.market.acquisition import Capability, Coverage, Failure, Result, Unavailable
-from portfolio_app.market.feeds import (BOE_CSV, BOE_XML, ECB_ESTR, NY_FED, OFR, TREASURY_CSV,
+from portfolio_app.market.feeds import (BOE_CSV, BOE_XML, ECB_ESTR, ECB_SNAPSHOT, NY_FED, OFR, TREASURY_CSV,
                                         TREASURY_XML, public_feeds)
 from portfolio_app.market.official_feeds import (_MONTHS, _TENORS, _boe_date, _check_range, _daily,
                                                  _percent, check_nominal_curve, sonia_xml, treasury_xml)
 from portfolio_app.market.ofr import historical_sofr
+from portfolio_app.market.rate_evidence import check_rates
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
 
@@ -134,34 +135,6 @@ def overnight(currency: str, start: date, end: date, *, fetch=None) -> Result[di
         # Caller-supplied observations never enter the public cache.
         return Result(_load_overnight(currency, start, end, fetch))
 
-    feeds = public_feeds()
-    started = feeds.gateway.now()
-
-    def project(key, rows):
-        # Primary deliveries are already clipped. OFR supplies the whole closed history.
-        if key[0] == currency and min(rows) <= start and max(rows) >= end:
-            return {day: value for day, value in rows.items() if start <= day <= end} or None
-
-    def compare(source, rows, key, prior):
-        variant, (first, last) = key
-        if variant != currency:
-            return False
-        old = prior.value
-        # Include the requested boundaries for delayed publications as well as
-        # every day in a wider delivery eligible for subsequent projection.
-        left = max(min(start, min(rows)), min(first, min(old)))
-        right = min(max(end, max(rows)), max(last, max(old)))
-        if left > right:
-            return False
-        if any(left <= day <= right and day not in rows for day in old):
-            raise Unavailable(Failure.INCOMPLETE)
-        previous_end = max(old)
-        if any(left <= day <= min(previous_end, right) and value != old.get(day) for day, value in rows.items()):
-            return _revision(source, _PRIMARY[currency], started, prior)
-        # A later publication is not a revision. A qualified mirror can
-        # advance the range after agreeing on all known rates.
-        return any(left <= day <= right and day > previous_end for day in rows)
-
     loaders = {_PRIMARY[currency]: lambda: _load_overnight(currency, start, end)}
     if currency == 'GBP':
         loaders[BOE_XML] = lambda: sonia_xml(start, end, lambda url: get_bytes(
@@ -169,22 +142,93 @@ def overnight(currency: str, start: date, end: date, *, fetch=None) -> Result[di
     if currency == 'USD':
         loaders[OFR] = lambda: historical_sofr(start, end, lambda url: get_bytes(
             url, hosts={'data.financialresearch.gov'}, limit=1024**2, timeout=15, redirects=False))
-    result = feeds.read(Capability.BENCHMARK, currency, (start, end), 'overnight percent', loaders,
-                        validate=lambda rows: _coverage(currency, rows), ttl=_TTL,
-                        size=lambda rows: 256 * len(rows), copy=dict, project=project, compare=compare)
+    result = _read_rates(public_feeds(), currency, start, end, loaders)
     if result.value is None or result.source.provider != OFR.id:
         return result
     selected = {day: rate for day, rate in result.value.items() if start <= day <= end}
     return replace(result, value=selected, source=replace(result.source, coverage=_coverage(currency, selected)))
 
 
-def estr_snapshot(as_of: date) -> tuple[str, float]:
-    """Raw loader for the latest €STR snapshot, under the snapshot route's budget."""
-    _check_range(as_of, as_of)
-    # A reference day's rate is first published on a later business day.
-    rows = _load_overnight('EUR', as_of - timedelta(days=7), as_of - timedelta(days=1))
-    day = max(rows)
-    return day.isoformat(), float(rows[day]) / 100
+def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False):
+    """Use one series and percent basis for a dated history and the latest release."""
+    started = feeds.gateway.now()
+
+    def project(key, rows):
+        # A single latest release is never a historical delivery.
+        if key[0] == currency and min(rows) <= start and max(rows) >= end:
+            return {day: value for day, value in rows.items() if start <= day <= end} or None
+
+    def span(rows):
+        if snapshot:
+            return min(rows), max(rows)
+        # OFR supplies the whole closed history, beyond the requested dates.
+        return min(start, min(rows)), max(end, max(rows))
+
+    def compare(source, rows, key, prior):
+        variant, window = key
+        old = prior.value
+        if variant == 'snapshot' and currency == 'EUR':
+            first = last = max(old)
+            if snapshot:
+                if max(rows) < last:
+                    raise Unavailable(Failure.CONFLICT)
+                if max(rows) > last:
+                    return True
+        elif variant == currency:
+            first, last = window
+        else:
+            return False
+        lo, hi = span(rows)
+        left = max(lo, min(first, min(old)))
+        right = min(hi, max(last, max(old)))
+        if left > right:
+            return False
+        if any(left <= day <= right and day not in rows for day in old):
+            raise Unavailable(Failure.INCOMPLETE)
+        previous_end = max(old)
+        if any(left <= day <= min(previous_end, right) and value != old.get(day) for day, value in rows.items()):
+            # A snapshot cannot overrule a different delivery of the series.
+            if snapshot and source.id != prior.source.provider:
+                raise Unavailable(Failure.CONFLICT)
+            return _revision(source, source if snapshot else _PRIMARY[currency], started, prior)
+        return any(left <= day <= right and day > previous_end for day in rows)
+
+    def publish(rows, source):
+        first, last = span(rows)
+        # Do not let a snapshot lag a newer known reference day.
+        authority = ECB_SNAPSHOT if snapshot and source.provider == ECB_SNAPSHOT.id else _PRIMARY[currency]
+        check_rates(feeds.gateway, Capability.BENCHMARK, currency,
+                    {day.isoformat(): rate for day, rate in rows.items()}, source, authority,
+                    first=first.isoformat(), last=(end if snapshot else last).isoformat(),
+                    same_delivery=snapshot)
+
+    def validate(rows):
+        if snapshot and (len(rows) != 1 or not start <= max(rows) <= end or not -10 < rows[max(rows)] < 100):
+            raise DataError('Stale or invalid ECB rate.')
+        return _coverage(currency, rows)
+
+    variant = 'snapshot' if snapshot else currency
+    return feeds.read(Capability.BENCHMARK, variant, (start, end), 'overnight percent', loaders,
+                      validate=validate, ttl=_TTL, refresh=snapshot, size=lambda rows: 256 * len(rows),
+                      copy=dict, project=None if snapshot else project, compare=compare, publish=publish)
+
+
+def estr_snapshot(feeds, today: date, page):
+    """A freshly selected ECB observation using the history comparison policy."""
+    _check_range(today, today)
+    start, end = today - timedelta(days=7), today - timedelta(days=1)
+
+    def data():
+        rows = _load_overnight('EUR', start, end)
+        day = max(rows)
+        return {day: rows[day]}
+
+    result = _read_rates(feeds, 'EUR', start, end, {ECB_SNAPSHOT: page, ECB_ESTR: data}, snapshot=True)
+    if result.value is None:
+        return result
+    day, rate = next(iter(result.value.items()))
+    return replace(result, value=(day.isoformat(), float(rate) / 100),
+                   source=replace(result.source, basis='€STR annual fraction'))
 
 
 def _treasury_csv(year):

@@ -1,13 +1,14 @@
 """Narrow public ECB/IBKR adapters; dated observations stay in private storage."""
 from dataclasses import asdict
-from datetime import datetime, timezone, timedelta
+from decimal import Decimal, InvalidOperation
+from datetime import datetime, timezone
 import json
 import math
 from zoneinfo import ZoneInfo
 
 from portfolio_app.derivatives.contract_margin import IBKR_URL, TableRows, download_overnight, parse_overnight
-from portfolio_app.market.acquisition import Capability, Coverage, Failure, Unavailable, read_source
-from portfolio_app.market.feeds import ECB_ESTR, ECB_SNAPSHOT, public_feeds
+from portfolio_app.market.acquisition import read_source
+from portfolio_app.market.feeds import ECB_SNAPSHOT, public_feeds
 from portfolio_app.market.rate_feeds import estr_snapshot
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
@@ -21,13 +22,13 @@ def _parse_estr(html):
     ecb = TableRows()
     ecb.feed(html)
     try:
-        rate, = (float(row[1]) / 100 for row in ecb.rows if row and row[0] == 'Rate')
+        rate, = (Decimal(row[1]) for row in ecb.rows if row and row[0] == 'Rate')
         day, = (datetime.strptime(row[1], '%d-%m-%Y').date() for row in ecb.rows
                 if row and row[0] == 'Reference date')
-        if not math.isfinite(rate) or not -.1 < rate < 1:
+        if not rate.is_finite() or not -10 < rate < 100:
             raise ValueError
-        return day.isoformat(), rate
-    except (IndexError, ValueError) as exc:
+        return {day: rate}
+    except (IndexError, ValueError, InvalidOperation) as exc:
         raise DataError('Could not verify the current ECB rate.') from exc
 
 
@@ -46,38 +47,17 @@ def _reference(point, book, origin=ECB_URL):
 
 
 def parse_references(ecb_html: str, ibkr_html: str) -> dict:
-    return _reference(_parse_estr(ecb_html), parse_overnight(ibkr_html))
+    day, rate = next(iter(_parse_estr(ecb_html).items()))
+    return _reference((day.isoformat(), float(rate) / 100), parse_overnight(ibkr_html))
 
 
 def _snapshot(today):
-    feeds = public_feeds()
-    started = feeds.gateway.now()
-
-    def check(point):
-        day, rate = point
-        effective = datetime.fromisoformat(day).date()
-        if not today - timedelta(days=7) <= effective < today or not -.1 < rate < 1:
-            raise DataError('Stale or invalid ECB rate.')
-        return Coverage(observed=day, currency='EUR')
-
     def page():
         raw = get_bytes(ECB_URL, hosts={'www.ecb.europa.eu'}, limit=2*1024**2, timeout=15,
                         headers={'User-Agent': 'Mozilla/5.0'}, redirects=False)
         return _parse_estr(raw.decode('utf-8'))
 
-    def compare(source, point, key, earlier):
-        if key[0] != 'snapshot':
-            return False
-        old = earlier.source
-        if (point[0] < earlier.value[0]
-                or point[0] == earlier.value[0] and point[1] != earlier.value[1]
-                and (source.id != old.provider or started < datetime.fromisoformat(old.started or old.retrieved))):
-            raise Unavailable(Failure.CONFLICT)
-        return earlier.value != point
-
-    return feeds.read(Capability.BENCHMARK, 'snapshot', today, '€STR annual fraction',
-                      {ECB_SNAPSHOT: page, ECB_ESTR: lambda: estr_snapshot(today)},
-                      validate=check, ttl=900, refresh=True, size=lambda _: 128, compare=compare)
+    return estr_snapshot(public_feeds(), today, page)
 
 
 def _check_replacement(previous, incoming):

@@ -75,21 +75,24 @@ def test_injected_data_neither_reads_nor_updates_public_cache(routes):
     wire.assert_called_once()
 
 
-def test_snapshot_is_a_single_raw_fetch_excluding_current_day(routes):
+def test_snapshot_is_a_single_guarded_fetch_excluding_current_day(routes):
     registry, wire = routes
+    registry.policies[Capability.BENCHMARK, 'snapshot'] = feeds.Policy((feeds.ECB_ESTR,))
     wire.side_effect = [ESTR + b'EST.B.EU000A2X2A25.WT,2024-03-04,99\n']
-    assert rate_feeds.estr_snapshot(END) == ('2024-03-01', -.005)
-    assert registry.gateway.counts() == {}
+    point = rate_feeds.estr_snapshot(registry, END, None)
+    assert point.require() == ('2024-03-01', -.005)
+    assert point.source.basis == '€STR annual fraction'
+    assert wire.call_count == 1
     url = urlparse(wire.call_args.args[0])
     assert url.netloc == 'data-api.ecb.europa.eu'
     assert parse_qs(url.query) == {'startPeriod': ['2024-02-26'], 'endPeriod': ['2024-03-03'], 'format': ['csvdata']}
 
 
 def test_snapshot_rejects_stale_estr_and_an_empty_lookback(routes):
-    _, wire = routes
+    registry, wire = routes
+    registry.policies[Capability.BENCHMARK, 'snapshot'] = feeds.Policy((feeds.ECB_ESTR,))
     wire.side_effect = [ESTR.replace(b'2024-03-01', b'2024-02-25')]
-    with pytest.raises(DataError):
-        rate_feeds.estr_snapshot(END)
+    assert rate_feeds.estr_snapshot(registry, END, None).value is None
 
 
 def test_final_sonia_keeps_the_release_gap_and_delay_label(routes):
@@ -399,3 +402,86 @@ def test_placeholder_may_not_disappear_on_initial_load_or_fallback(routes, sourc
             model_rate(curve, gap, after)
         with fresh_request():
             assert rate_feeds.treasury(2010).value is None
+
+
+@pytest.mark.parametrize('bad', ['changed', 'missing', 'none'])
+@pytest.mark.parametrize('narrow', ['extension', 'revision'])
+def test_narrow_publication_keeps_the_rest_of_the_window_protected(routes, bad, narrow):
+    from portfolio_app.market.acquisition import fresh_request
+
+    registry, wire = routes
+    registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))
+    fifth = date(2024, 3, 5)
+    stamp = fifth if narrow == 'extension' else END
+    old = SONIA + b'04 Mar 2024,1.40\n'
+    update = f'DATE,IUDSOIA\n{stamp.day:02} Mar 2024,1.30\n'.encode()
+    points = {START: '1.25', END: '1.40', stamp: '1.30'}
+    if bad == 'changed':
+        points[START] = '9.25'
+    if bad == 'missing':
+        points.pop(START)
+    observations = ''.join(f'<obs TIME="{day}" OBS_VALUE="{value}"/>' for day, value in points.items())
+    alternate = f'<root><series SCODE="IUDSOIA">{observations}</series></root>'.encode()
+    wire.side_effect = [old, update, b'', alternate]
+    assert len(rate_feeds.overnight('GBP', START, fifth).require()) == 2
+    with fresh_request():
+        assert rate_feeds.overnight('GBP', stamp, stamp).require() == {stamp: Decimal('1.30')}
+    result = rate_feeds.overnight('GBP', START, fifth)
+    assert wire.call_count == 4
+    if bad == 'none':
+        assert result.source.provider == feeds.BOE_XML.id
+        assert result.require() == {day: Decimal(price) for day, price in points.items()}
+    else:
+        assert result.value is None
+        assert result.failures[-1].reason == (Failure.INCOMPLETE if bad == 'missing' else Failure.CONFLICT)
+
+
+def test_snapshot_may_not_overrule_the_historical_series_even_after_cache_eviction(routes):
+    registry, wire = routes
+    registry.gateway.entries = 1
+    wire.side_effect = [ESTR, SONIA]
+    original = rate_feeds.overnight('EUR', START, START)
+    assert original.require()[START] == Decimal('-.5')
+    rate_feeds.overnight('GBP', START, START).require()
+    result = rate_feeds.estr_snapshot(registry, END, lambda: {START: Decimal('-.50000000000000000001')})
+    assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
+
+
+@pytest.mark.parametrize('snapshot_first', [False, True])
+def test_newer_matching_feed_revision_retires_each_stale_view_without_cross_projection(routes, snapshot_first):
+    registry, wire = routes
+    registry.policies[Capability.BENCHMARK, 'snapshot'] = feeds.Policy((feeds.ECB_ESTR,))
+    snapshot = lambda: rate_feeds.estr_snapshot(registry, END, None)
+    history = lambda: rate_feeds.overnight('EUR', START, START)
+    corrected = ESTR.replace(b'-0.5', b'1.25')
+    wire.side_effect = [ESTR, corrected, corrected]
+    if snapshot_first:
+        assert snapshot().require() == (str(START), -.005)
+        assert history().require() == {START: Decimal('1.25')}
+        assert snapshot().require() == (str(START), .0125)
+    else:
+        assert history().require() == {START: Decimal('-.5')}
+        assert snapshot().require() == (str(START), .0125)
+        assert history().require() == {START: Decimal('1.25')}
+    assert history().source.basis == 'overnight percent'
+    assert wire.call_count == 3
+
+
+def test_newer_history_invalidates_old_page_but_cannot_be_substituted_for_a_fresh_snapshot(routes):
+    registry, wire = routes
+    page = lambda: {START: Decimal('1.25')}
+    assert rate_feeds.estr_snapshot(registry, END, page).require() == (str(START), .0125)
+    wire.side_effect = [ESTR]
+    assert rate_feeds.overnight('EUR', START, START).require()[START] == Decimal('-.5')
+    conflict = rate_feeds.estr_snapshot(registry, END, page)
+    assert conflict.value is None and conflict.failures[-1].reason == Failure.CONFLICT
+    assert rate_feeds.overnight('EUR', START, START).cached
+    wire.assert_called_once()
+
+
+def test_stale_snapshot_misses_a_newer_publication_in_the_history(routes):
+    registry, wire = routes
+    wire.side_effect = [ESTR + b'EST.B.EU000A2X2A25.WT,2024-03-04,1\n']
+    rate_feeds.overnight('EUR', START, END).require()
+    stale = rate_feeds.estr_snapshot(registry, date(2024, 3, 5), lambda: {START: Decimal('-.5')})
+    assert stale.value is None and stale.failures[-1].reason == Failure.INCOMPLETE

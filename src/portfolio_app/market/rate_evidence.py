@@ -16,7 +16,7 @@ def can_correct(prior: Provenance, current: Provenance, authority: Source) -> bo
 
 
 def check_rates(gateway: Gateway, series: Capability, currency: str, rates: dict[str, Decimal],
-                source: Provenance, authority: Source, *, first: str, last: str):
+                source: Provenance, authority: Source, *, first: str, last: str, same_delivery=False):
     """Check all overlapping effective dates, including cross-year lookbacks.
 
     Dates are ISO calendar days. Values within a series are always in the
@@ -33,7 +33,8 @@ def check_rates(gateway: Gateway, series: Capability, currency: str, rates: dict
             if day in known:
                 old, prior = known[day]
                 if old != rate:
-                    if not can_correct(prior, source, authority):
+                    if (same_delivery and prior.provider != source.provider
+                            or not can_correct(prior, source, authority)):
                         raise Unavailable(Failure.CONFLICT)
                 elif prior is source or _started(prior) >= started:
                     continue

@@ -153,7 +153,8 @@ def test_current_estr_requires_prior_recent_date_and_preserves_delivery(deliveri
     assert references._snapshot(date(2025, 1, 2)).value is None
     assert references._snapshot(date(2025, 1, 10)).value is None
     registry.policies[Capability.BENCHMARK, 'snapshot'] = feeds.Policy((feeds.ECB_SNAPSHOT, feeds.ECB_ESTR))
-    monkeypatch.setattr(references, 'estr_snapshot', lambda today: ('2025-01-09', .0124))
+    monkeypatch.setattr('portfolio_app.market.rate_feeds.get_bytes',
+                        lambda *a, **k: b'KEY,TIME_PERIOD,OBS_VALUE\nEST.B.EU000A2X2A25.WT,2025-01-09,1.24\n')
     alternative = references._snapshot(date(2025, 1, 10))
     assert alternative.value == ('2025-01-09', .0124)
     assert alternative.source.provider == feeds.ECB_ESTR.id

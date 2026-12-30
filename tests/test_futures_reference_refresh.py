@@ -183,7 +183,8 @@ def test_whole_saved_reference_survives_conflicting_refresh(monkeypatch, tmp_pat
     else:
         feeds.policies[Capability.BENCHMARK, 'snapshot'] = Policy((ECB_SNAPSHOT, ECB_ESTR))
         monkeypatch.setattr(futures_reference, 'get_bytes', Mock(side_effect=Unavailable(Failure.DENIED)))
-        monkeypatch.setattr(futures_reference, 'estr_snapshot', lambda _: (effective.isoformat(), .02))
+        value = f'KEY,TIME_PERIOD,OBS_VALUE\nEST.B.EU000A2X2A25.WT,{effective},2\n'
+        monkeypatch.setattr('portfolio_app.market.rate_feeds.get_bytes', lambda *a, **k: value.encode())
     with pytest.raises(DataError):
         futures_reference.refresh_references(tmp_path)
     assert path.read_bytes() == saved and futures_reference.load_references(tmp_path) == before

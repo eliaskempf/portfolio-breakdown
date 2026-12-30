@@ -509,7 +509,8 @@ class Gateway:
                 refresh=False, timeout=24., max_attempts=3, wire_limit=12,
                 size: Callable[[T], int] | None = None, copy: Callable[[T], T] | None = None,
                 project: Callable[[Hashable, T], T | None] | None = None,
-                compare: Callable[[Source, T, Hashable, Result[T]], bool] | None = None) -> Result[T]:
+                compare: Callable[[Source, T, Hashable, Result[T]], bool] | None = None,
+                publish: Callable[[T, Provenance], None] | None = None) -> Result[T]:
         """Resolve in declared order. A projection must supply the entire request.
 
         Use a stable key including the complete semantic contract. No caching
@@ -517,6 +518,8 @@ class Gateway:
         A comparator rejects conflicts before publication and can retire a
         superseded delivery by returning True. The comparator must reject
         incompatible evidence with Unavailable before allowing replacement.
+        A publication callback may check and retain additional public facts
+        under the same lock. It must do no I/O or mutate the delivered value.
         """
         if request.capability == Capability.ACCOUNT:
             raise ValueError('Private broker observations cannot enter the public cache.')
@@ -568,7 +571,7 @@ class Gateway:
             try:
                 with fresh_request(refresh):
                     result = self._resolve(request, routes, validate, ttl, stale, refresh,
-                                           min(max_attempts, 3), budget, size, project, identity, copy, compare)
+                                           min(max_attempts, 3), budget, size, project, identity, copy, compare, publish)
                 future.set_result(result)
             except BaseException as exc:
                 future.set_exception(exc)
@@ -652,7 +655,7 @@ class Gateway:
         return retained
 
     def _resolve(self, request, routes, validate, ttl, stale, refresh, attempts, budget, size, project, identity,
-                 copy, compare):
+                 copy, compare, publish):
         failures = []
         previous = None
         for position, route in enumerate(routes):
@@ -726,7 +729,7 @@ class Gateway:
                     # Check and publish comparable deliveries in one order even
                     # when different windows finish on separate worker threads.
                     # No cache lock is held during I/O or frame comparisons.
-                    with self._publication if compare else nullcontext():
+                    with self._publication if compare or publish else nullcontext():
                         retire = self._check_prior(request, source, value, compare, started) if compare else ()
                         if self.clock() > budget.until:
                             raise Unavailable(Failure.BUDGET)
@@ -736,6 +739,8 @@ class Gateway:
                         with self._lock:
                             if self._newer(key, started):
                                 raise Unavailable(Failure.CONFLICT)
+                            if publish:
+                                publish(value, provenance)
                             self._stops.pop(key, None)
                             self._retire(retire)
                             if weight:
