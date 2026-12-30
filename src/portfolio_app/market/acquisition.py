@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections import Counter, OrderedDict, deque
 from collections.abc import Callable, Hashable, Sequence
 from concurrent.futures import Future
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
@@ -417,6 +417,7 @@ class Gateway:
         self._flights = {}
         self._loading = set()
         self._lock = RLock()
+        self._publication = RLock()
         self._counts = Counter()
 
     def counts(self):
@@ -456,11 +457,13 @@ class Gateway:
                 refresh=False, timeout=24., max_attempts=3, wire_limit=12,
                 size: Callable[[T], int] | None = None, copy: Callable[[T], T] | None = None,
                 project: Callable[[Hashable, T], T | None] | None = None,
-                compare: Callable[[Source, T, Result[T]], None] | None = None) -> Result[T]:
+                compare: Callable[[Source, T, Hashable, Result[T]], bool] | None = None) -> Result[T]:
         """Resolve in declared order. A projection must supply the entire request.
 
         Use a stable key including the complete semantic contract. No caching
         without an explicit size bound. Mutable values require a copy function.
+        A comparator rejects conflicts before publication and can retire a
+        superseded delivery from the same provider by returning True.
         """
         if request.capability == Capability.ACCOUNT:
             raise ValueError('Private broker observations cannot enter the public cache.')
@@ -519,7 +522,19 @@ class Gateway:
             result = replace(result, value=copy(result.value))
         return result
 
-    def _cached(self, request, source, ttl, stale, project, validate):
+    def _check_prior(self, request, source, value, compare):
+        """Check compatible ranges, including evidence past its reuse TTL."""
+        with self._lock:
+            evidence = [(query, route, entry.result) for (query, route), entry in self._cache.items()
+                        if query.capability == request.capability and query.basis == request.basis
+                        and query.pin == request.pin]
+        retire = []
+        for query, route, saved in evidence:
+            if compare(source, value, query.key, saved) and route == source:
+                retire.append((query, route))
+        return retire
+
+    def _cached(self, request, source, ttl, stale, project, validate, compare):
         now = self.clock()
         key = request, source
         with self._lock:
@@ -541,6 +556,8 @@ class Gateway:
                 projected = project(other, result.value)
                 if projected is not None:
                     coverage = validate(projected)
+                    if compare and self._check_prior(request, source, projected, compare):
+                        continue
                     return replace(result, value=projected, cached=True,
                                    source=replace(result.source, coverage=coverage))
             except (TypeError, ValueError, KeyError):
@@ -554,7 +571,7 @@ class Gateway:
         for route in routes:
             source = route.source
             key = replace(request, pin=''), source
-            cached = self._cached(request, source, ttl, stale, project, validate)
+            cached = self._cached(request, source, ttl, stale, project, validate, compare)
             with self._lock:
                 stop = self._stops.get(key)
             if cached and not refresh and not cached.stale and not stop:
@@ -611,14 +628,24 @@ class Gateway:
                         # Validate and publish our own snapshot.
                         value = copy(value)
                     coverage = validate(value)
-                    if compare:
+                    weight = max(1, size(value)) if ttl > 0 and size else 0
+                    # Check and publish comparable deliveries in one order even
+                    # when different windows finish on separate worker threads.
+                    # No cache lock is held during I/O or frame comparisons.
+                    with self._publication if compare else nullcontext():
+                        retire = self._check_prior(request, source, value, compare) if compare else ()
+                        if self.clock() > budget.until:
+                            raise Unavailable(Failure.BUDGET)
+                        provenance = Provenance(source.id, source.origin, request.basis, self.now().isoformat(),
+                                                coverage, failures[0].reason if failures else None, started)
+                        result = Result(value, provenance, tuple(failures))
                         with self._lock:
-                            prior = max((item for (query, _), item in self._cache.items() if query == request),
-                                        key=lambda entry: entry.at, default=None)
-                        if prior:
-                            compare(source, value, prior.result)
-                    if self.clock() > budget.until:
-                        raise Unavailable(Failure.BUDGET)
+                            self._stops.pop(key, None)
+                            for superseded in retire:
+                                if old := self._cache.pop(superseded, None):
+                                    self._size -= old.size
+                            if weight:
+                                self._remember((request, source), result, weight)
                 except Exception as exc:
                     error = _rejection.get() or classify(exc, self.now())
                 finally:
@@ -626,13 +653,6 @@ class Gateway:
                     _rejection.reset(rejection)
                     self.admission.leave(source.scope, self.clock(), error)
                 if not error:
-                    with self._lock:
-                        self._stops.pop(key, None)
-                    provenance = Provenance(source.id, source.origin, request.basis, self.now().isoformat(),
-                                            coverage, failures[0].reason if failures else None, started)
-                    result = Result(value, provenance, tuple(failures))
-                    if ttl > 0 and size:
-                        self._remember((request, source), result, max(1, size(value)))
                     self._record(request.capability, source.id, 'success')
                     return result
                 self._record(request.capability, source.id, error.reason)
@@ -644,7 +664,7 @@ class Gateway:
                     break
                 self.pause(random.uniform(.06, .16))
         if previous:
-            saved = self._cached(request, previous, ttl, stale, project, validate)
+            saved = self._cached(request, previous, ttl, stale, project, validate, compare)
             if saved:
                 return replace(saved, failures=tuple(failures), stale=True)
         return Result(failures=tuple(failures))

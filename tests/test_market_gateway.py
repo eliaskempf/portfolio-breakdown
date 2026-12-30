@@ -265,3 +265,75 @@ def test_future_price_cannot_block_a_valid_correction_on_restart(tmp_path):
     provider.price = lambda _: Quote(80, 'EUR', future)
     assert reader.price('SYN', refresh=True).status == 'cached fallback'
     assert PriceService(provider, cache, now=lambda: now).price('SYN').quote.price == 12
+
+
+@pytest.mark.parametrize('bad', ['value', 'short', 'blank'])
+def test_fallback_cannot_disagree_via_a_wider_cached_projection(bad):
+    live = [True]
+    time = [0.]
+    wider = replace(ALL, start='2025-01-01')
+
+    def second(request):
+        result = bars(request)
+        if bad == 'value':
+            result.frame.iloc[1, 0] = 550.
+        elif bad == 'short':
+            result = replace(result, frame=result.frame.iloc[1:])
+        else:
+            result.frame.iloc[1, 0] = float('nan')
+        return result
+
+    market = readers(lambda request: bars(request) if live[0] else None, second)
+    market.gateway.clock = lambda: time[0]
+    assert market.daily(ALL).source.provider == 'a'
+    live[0] = False
+    time[0] = 40.
+    assert market.daily_result(wider).value is None
+    time[0] = 310.
+    response = market.daily_result(ALL)
+    assert response.value is None and response.failures[-1].reason in (Failure.CONFLICT, Failure.INCOMPLETE)
+
+
+def test_same_publisher_correction_invalidates_older_overlapping_views():
+    price = [110.]
+    requests = []
+
+    def data(request):
+        requests.append(request)
+        response = bars(request, prices=(100., price[0], 130.))
+        return replace(response, frame=response.frame.loc[request.start:])
+
+    market = readers(data)
+    assert market.daily(ALL).frame.Close.iloc[1] == 110.
+    price[0] = 120.
+    with fresh_request():
+        assert market.daily(replace(ALL, start='2025-01-03')).frame.Close.iloc[0] == 120.
+    assert market.daily(ALL).frame.Close.iloc[1] == 120.
+    assert len(requests) == 3
+
+
+@pytest.mark.parametrize('period', ['max', '1mo', '1y', '5d'])
+def test_latest_bar_alone_cannot_displace_a_known_history(period):
+    short = [False]
+    def data(request):
+        result = bars(request)
+        if short[0]:
+            frame = result.frame.iloc[-1:].copy()
+            frame.index = frame.index + pd.Timedelta(days=1)
+            result = replace(result, frame=frame)
+        return result
+
+    market = readers(data, priorities={cap: (A,) for cap in Capability})
+    request = DailyRequest('SYN', period=period)
+    assert market.daily(request).frame.shape[0] == 3
+    short[0] = True
+    with fresh_request():
+        result = market.daily_result(request)
+    assert result.value is None and result.failures[-1].reason == Failure.INCOMPLETE
+
+
+def test_trailing_blank_is_not_the_observation_time():
+    result = readers(lambda r: bars(r, (100., 110., float('nan')))).daily(ALL)
+    assert result.source.coverage.observed == '2025-01-03'
+    assert result.source.coverage.last == '2025-01-03'
+    assert result.source.coverage.complete is False

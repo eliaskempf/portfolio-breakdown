@@ -130,8 +130,13 @@ def test_history_refresh_is_atomic_when_rate_coverage_is_incomplete(tmp_path):
             f'EST.B.EU000A2X2A25.WT,{stamp:%Y-%m-%d},{100*value}\n' for stamp, value in series.items())
     refresh_history(tmp_path, '2003-09-30', service=Service(), fetch=lambda url: csv(rates))
     before = (tmp_path / HISTORY_FILE).read_bytes()
-    with pytest.raises(DataError, match='cover'):
-        refresh_history(tmp_path, '2003-09-30', service=Service(), fetch=lambda url: csv(rates.iloc[-10:]))
+    for incomplete in (rates.iloc[-10:], rates.iloc[[0, -1]], rates.drop(index=rates.index[17])):
+        with pytest.raises(DataError, match='cover'):
+            refresh_history(tmp_path, '2003-09-30', service=Service(), fetch=lambda url: csv(incomplete))
+        assert (tmp_path / HISTORY_FILE).read_bytes() == before
+    prices = prices.drop(index=prices.index[12:22])
+    with pytest.raises(DataError, match='equity history'):
+        refresh_history(tmp_path, '2003-09-30', service=Service(), fetch=lambda url: csv(rates))
     assert (tmp_path / HISTORY_FILE).read_bytes() == before
 
 

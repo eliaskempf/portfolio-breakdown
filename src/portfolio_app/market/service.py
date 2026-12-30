@@ -109,41 +109,76 @@ def _check_daily(request: DailyRequest, bars: DailyBars, now) -> Coverage:
         if field in ('Stock Splits', 'Dividends') and (np.any(values < 0) or missing.any()):
             raise Unavailable(Failure.INCOMPLETE)
         partial |= bool(missing.any())
-    # A row's date is not a closing time. The calendar-aware consumer owns
-    # completion. A partial response must not be certified complete here.
+    # A trailing blank day is not an observation. Preserve internal gaps
+    # and keep the calendar-aware completion decision with each consumer.
+    present = frame['Dividends' if request.basis == Basis.DIVIDENDS else 'Close'].notna()
+    if partial:
+        observed = local[present.to_numpy()]
+        first, last = observed[0].date().isoformat(), observed[-1].date().isoformat()
     return Coverage(last, bars.currency, first, last, False if partial else None)
 
 
-def _consistent(request, provider, bars, previous):
-    """Reject regressing units, coverage and conflicting completed histories.
+def _consistent(request, provider, bars, previous_key, previous):
+    """Compare only like-for-like history, including overlapping windows.
 
-    The same publisher may issue corrections. When switching providers, a
-    change to any established completed observation needs separate review.
+    Issuers can correct their own history. Retire affected earlier responses
+    together so that an old projection cannot undo the correction. A provider
+    change must agree on every already known completed observation.
     """
     import pandas as pd
 
+    old, _ = previous_key
+    if (request.instrument != old.instrument or request.basis != old.basis
+            or request.period != old.period or request.include_session != old.include_session
+            or request.venue != old.venue or request.currency != old.currency
+            or request.end != old.end and request.basis != Basis.FX):
+        return False
     prior = previous.value
+    if (request.start and old.end and request.start >= old.end
+            or request.end and old.start and request.end <= old.start):
+        return False
+    same = provider.id == previous.source.provider
     if (bars.currency != prior.currency or prior.venue and prior.venue != bars.venue
-            or bars.frame.index[-1].date() < prior.frame.index[-1].date()):
+            or request.end == old.end and bars.frame.index[-1].date() < prior.frame.index[-1].date()):
         raise Unavailable(Failure.CONFLICT)
-    if provider.id == previous.source.provider:
-        return
-    if _zone(prior) != _zone(bars) or (not isinstance(request.instrument, FXPair)
-                                       and (not bars.venue or not bars.zone or prior.venue != bars.venue)):
+    if not same and (_zone(prior) != _zone(bars) or (not isinstance(request.instrument, FXPair)
+                     and (not bars.venue or not bars.zone or prior.venue != bars.venue))):
         raise Unavailable(Failure.INCOMPLETE)
     before, after = prior.frame.copy(deep=False), bars.frame.copy(deep=False)
     before.index = before.index.tz_localize(None).normalize()
     after.index = after.index.tz_localize(None).normalize()
     cutoff = pd.Timestamp(previous.source.started or previous.source.retrieved).tz_convert(
-        _zone(bars)).tz_localize(None).normalize()
-    before = before.loc[(before.index < cutoff) & (before.index >= after.index[0])]
-    if not request.period and after.index[0] > prior.frame.index[0].tz_localize(None).normalize():
-        raise Unavailable(Failure.INCOMPLETE)
+        _zone(prior)).tz_localize(None).normalize()
+    if request.start:
+        before = before.loc[request.start:]
+    if request.end:
+        before = before.loc[before.index < request.end]
+    rolling = re.fullmatch(r'([1-9][0-9]*)(d|mo|y)', request.period)
+    if rolling and after.index[-1] > before.index[-1]:
+        # The response's first date does not define the requested window.
+        # A five-session quote may roll one session for each new bar. Month
+        # and year queries roll by calendar date, including leap years.
+        count, unit = int(rolling[1]), rolling[2]
+        if unit == 'd':
+            arrived = int((after.index > before.index[-1]).sum())
+            before = before.tail(max(0, count - arrived))
+        else:
+            offset = pd.DateOffset(**{'months' if unit == 'mo' else 'years': count})
+            before = before.loc[after.index[-1] - offset:]
     columns = {'Close', 'Adj Close', 'Dividends', 'Stock Splits'} & set(before) & set(after)
+    changed = False
     for column in columns:
         known = before[column].dropna()
-        if not known.empty and not after[column].reindex(known.index).eq(known).fillna(False).all():
+        if known.empty:
+            continue
+        replacement = after[column].reindex(known.index)
+        if replacement.isna().any():
+            raise Unavailable(Failure.INCOMPLETE)
+        different = ~replacement.eq(known).fillna(False)
+        if not same and different.loc[different.index < cutoff].any():
             raise Unavailable(Failure.CONFLICT)
+        changed |= bool(different.any())
+    return same and changed
 
 
 def _project(request: DailyRequest, previous: DailyRequest, bars: DailyBars):
@@ -209,7 +244,7 @@ class Market:
         result = self.gateway.acquire(
             Request(cap, key, request.basis.value, request.pin), routes, ttl=ttl,
             validate=lambda bars: _check_daily(request, bars, self.gateway.now()),
-            compare=lambda source, bars, old: _consistent(request, source, bars, old),
+            compare=lambda source, bars, earlier, old: _consistent(request, source, bars, earlier, old),
             project=lambda previous, bars: _project(request, previous[0], bars) if previous[1] == key[1] else None,
             copy=lambda bars: replace(bars, frame=bars.frame.copy(deep=True)),
             size=lambda bars: _frame_bytes(bars.frame) + 1024,

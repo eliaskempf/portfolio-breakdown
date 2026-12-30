@@ -69,13 +69,24 @@ def refresh_history(directory, as_of, *, service=None, fetch=None):
     if observed.currency != 'EUR' or observed.status not in ('fresh', 'cached'):
         raise DataError('Fresh EUR equity history unavailable; previous snapshot retained.')
     prices = observed.prices.loc[observed.prices.index <= cutoff]
-    if len(prices) < 250 or (cutoff-prices.index[-1]).days > 7:
+    if (len(prices) < 250 or (cutoff-prices.index[-1]).days > 7
+            or prices.index.to_series().diff().dt.days.gt(7).any()):
         raise DataError('Insufficient or stale equity history.')
     first = (prices.index[0]-pd.Timedelta(days=10)).date().isoformat()
     history = benchmark_history('EUR', first, cutoff.date(), fetch=fetch)
     rates = _estr_values(history)
-    if rates.empty or rates.index[0] > prices.index[0] or (cutoff-rates.index[-1]).days > 7:
+    # Reconstruction needs a rate no more than seven days old throughout
+    # the path, including the previous published rate for forward financing.
+    before = rates.index.searchsorted(prices.index[0], side='right') - 1
+    if (before < 0 or (cutoff-rates.index[-1]).days > 7
+            or rates.index[before:].to_series().diff().dt.days.gt(7).any()):
         raise DataError('Historical €STR does not cover the equity history; previous snapshot retained.')
+    previous = load_history(directory)
+    if previous:
+        old_prices, old_rates = unpack_history(previous)
+        if (not old_prices.loc[prices.index[0]:cutoff].index.isin(prices.index).all()
+                or not old_rates.loc[first:cutoff].index.isin(rates.index).all()):
+            raise DataError('Updated observations do not cover the saved dates; previous snapshot retained.')
     raw = dict(version=1, ticker=PROXY_TICKER, as_of=as_of,
                price_dates=prices.index.strftime('%Y-%m-%d').tolist(), prices=prices.tolist(),
                rate_dates=rates.index.strftime('%Y-%m-%d').tolist(), rates=rates.tolist(),
