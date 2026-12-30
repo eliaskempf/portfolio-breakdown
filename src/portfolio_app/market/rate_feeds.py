@@ -25,6 +25,11 @@ _PRIMARY = {'EUR': ECB_ESTR, 'USD': NY_FED, 'GBP': BOE_CSV}
 _BOE = 'www.bankofengland.co.uk'
 _TREASURY = 'home.treasury.gov'
 _TTL = 15 * 60
+_ESTR_FIELDS = {
+    'FREQ': 'B', 'BENCHMARK_ITEM': 'EU000A2X2A25', 'DATA_TYPE_EST': 'WT',
+    'CURRENCY': 'EUR', 'OBS_STATUS': 'A', 'CONF_STATUS': 'F', 'TIME_FORMAT': 'P1D',
+    'UNIT_MEASURE': 'PC', 'UNIT': 'PC', 'UNIT_MULT': '0',
+}
 
 
 def _csv(content):
@@ -54,15 +59,16 @@ def _points(currency, content):
             yield row['effectiveDate'], row['percentRate']
     elif currency == 'EUR':
         for row in _csv(content):
-            if (row['KEY'] != 'EST.B.EU000A2X2A25.WT' or row.get('OBS_STATUS', 'A') != 'A'
-                    or row.get('UNIT_MULT', '0') != '0'):
+            if (row['KEY'] != 'EST.B.EU000A2X2A25.WT'
+                    or any(row.get(field, expected) != expected for field, expected in _ESTR_FIELDS.items())):
                 raise DataError('Unexpected ECB rate series or status.')
             yield row['TIME_PERIOD'], row['OBS_VALUE']
     elif currency == 'GBP':
         for row in _csv(content):
             fields = {k.upper(): v for k, v in row.items()}
-            if len(fields) != len(row):
-                raise DataError('Duplicate Bank of England fields.')
+            if (len(fields) != len(row) or 'PROV_VALUE' in fields or fields.get('OBS_CONF', 'N') != 'N'
+                    or fields.get('CURRENCY', 'GBP') != 'GBP' or fields.get('SCODE', 'IUDSOIA') != 'IUDSOIA'):
+                raise DataError('Unexpected or provisional Bank of England observation.')
             stamp = fields['DATE'].strip()
             if ' ' in stamp:
                 day, month, year = stamp.split()
@@ -94,7 +100,8 @@ def _load_overnight(currency, start, end, fetch=None):
         params = {'csv.x': 'yes', 'Datefrom': _boe_date(start), 'Dateto': _boe_date(end),
                   'SeriesCodes': 'IUDSOIA', 'CSVF': 'TN', 'UsingCodes': 'Y', 'VPD': 'N', 'VFD': 'N'}
     url = f'https://{host}{path}?{urlencode(params)}'
-    content = fetch(url) if fetch is not None else get_bytes(url, hosts={host}, limit=8 * 1024**2, timeout=20)
+    content = fetch(url) if fetch is not None else get_bytes(
+        url, hosts={host}, limit=8 * 1024**2, timeout=20, redirects=False)
     rows = parse_overnight(currency, content)
     clipped = {day: rate for day, rate in rows.items() if start <= day <= end}
     if not clipped:
@@ -158,7 +165,7 @@ def overnight(currency: str, start: date, end: date, *, fetch=None) -> Result[di
     loaders = {_PRIMARY[currency]: lambda: _load_overnight(currency, start, end)}
     if currency == 'GBP':
         loaders[BOE_XML] = lambda: sonia_xml(start, end, lambda url: get_bytes(
-            url, hosts={_BOE}, limit=8 * 1024**2, timeout=20))
+            url, hosts={_BOE}, limit=8 * 1024**2, timeout=20, redirects=False))
     if currency == 'USD':
         loaders[OFR] = lambda: historical_sofr(start, end, lambda url: get_bytes(
             url, hosts={'data.financialresearch.gov'}, limit=1024**2, timeout=15, redirects=False))

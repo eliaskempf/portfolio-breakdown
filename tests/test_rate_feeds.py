@@ -102,12 +102,18 @@ def test_final_sonia_keeps_the_release_gap_and_delay_label(routes):
     query = parse_qs(urlparse(wire.call_args.args[0]).query)
     assert query['VPD'] == ['N'] and query['SeriesCodes'] == ['IUDSOIA']
     assert query['Datefrom'] == ['01/Mar/2024'] and query['Dateto'] == ['04/Mar/2024']
+    assert wire.call_args.kwargs['redirects'] is False
 
 
 @pytest.mark.parametrize('currency,content', [
     ('EUR', ESTR.replace(b'OBS_VALUE', b'OBS_VALUE,OBS_STATUS').replace(b'-0.5', b'-0.5,P')),
     ('EUR', ESTR.replace(b'OBS_VALUE', b'OBS_VALUE,UNIT_MULT').replace(b'-0.5', b'-0.5,3')),
     ('EUR', ESTR.replace(b'03-01', b'02-31')),
+    *(('EUR', ESTR.replace(b'OBS_VALUE', b'OBS_VALUE,' + key).replace(b'-0.5', b'-0.5,' + value))
+      for key, value in [(b'FREQ', b'M'), (b'CURRENCY', b'USD'), (b'BENCHMARK_ITEM', b'OTHER'),
+                         (b'DATA_TYPE_EST', b'OTHER'), (b'UNIT', b'Index'), (b'UNIT_MEASURE', b'Index')]),
+    *(('GBP', SONIA.replace(b'IUDSOIA', b'IUDSOIA,' + key).replace(b'1.25', b'1.25,' + value))
+      for key, value in [(b'PROV_VALUE', b'1.23'), (b'OBS_CONF', b'Y'), (b'SCODE', b'OTHER'), (b'CURRENCY', b'EUR')]),
     ('GBP', SONIA.replace(b'IUDSOIA', b'IUDSOIA,IUDSOIA').replace(b'1.25', b'1.25,2.5')),
     ('USD', b'{"refRates":[{"effectiveDate":"2024-03-01","type":"SOFR","percentRate":1,"percentRate":2}]}'),
 ])
@@ -177,6 +183,7 @@ def test_xml_loaders_require_explicit_registry_admission(routes):
         b'', xml_curve(START)]
     result = rate_feeds.overnight('GBP', START, END)
     assert result.require() == {START: Decimal('1.25')}
+    assert all(call.kwargs['redirects'] is False for call in wire.call_args_list)
     assert result.source.provider == 'boe-xml' and result.source.fallback == Failure.INVALID
     curve = rate_feeds.treasury(2024)
     assert curve.require()[START]['3 Mo'] == '2.1'
