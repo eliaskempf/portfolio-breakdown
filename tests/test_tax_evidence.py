@@ -380,3 +380,41 @@ def test_saved_fixing_corrections_require_authority_and_order(tmp_path, clock, p
     assert ('error' not in saved) == accepted
     assert saved['fixing_source']['provider'] == (current if accepted else prior)
     assert saved['fixings']['2025-01-02']['units_per_eur'] == ('1.2' if accepted else '1.1')
+
+
+def test_pending_tax_conversion_reopens_once_after_an_ecb_release(tmp_path, monkeypatch, clock):
+    from dataclasses import asdict
+    from datetime import datetime, timezone
+    from portfolio_app.market.acquisition import Coverage, Provenance
+    from portfolio_app.taxes import tax_evidence as service
+
+    clock.day = '2025-12-31'
+    now = [datetime(2025, 12, 31, 14, 58, tzinfo=timezone.utc)]
+    monkeypatch.setattr(service, '_now', lambda: now[0], raising=False)
+    jobs = Jobs()
+    calls = []
+    first, end = '2025-01-02', clock.day
+
+    def download(ticker, year):
+        calls.append(ticker)
+        close = end if len(calls) == 2 else '2025-12-30'
+        data = market_from_frame(frame([(first, 100, 0, 0), (end, 300, 0, 0)]), 'USD', year, end,
+                                 {first: {'USD': D(2)}, close: {'USD': D(3)}})
+        return dict(data, ticker=ticker, fetched_on=end,
+                    fixing_source=asdict(Provenance('ecb-xml', 'ECB', 'ECB daily reference, foreign units per EUR',
+                        now[0].isoformat(), Coverage(currency='USD', first=first, last=close))),
+                    fixings={first: dict(effective=first, units_per_eur='2'),
+                             end: dict(effective=close, units_per_eur='3')})
+
+    def submit():
+        return request_market(tmp_path, 2025, 'invented', 'SYN', jobs=jobs, download=download)
+
+    assert submit()
+    jobs.run()
+    assert not submit()
+    now[0] = datetime(2025, 12, 31, 15, 30, tzinfo=timezone.utc)
+    assert submit()
+    jobs.run()
+    assert not submit()
+    assert calls == ['SYN', 'SYN']
+    assert read_market(tmp_path, 2025, 'invented', 'SYN')['fixings'][end]['effective'] == end

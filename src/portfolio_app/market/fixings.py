@@ -20,6 +20,7 @@ from portfolio_app.market.feeds import (
 from portfolio_app.market.fixing_mirrors import bundesbank, frankfurter
 from portfolio_app.market.official_feeds import _day, _decimal, ecb_exr
 from portfolio_app.market.rate_evidence import can_correct, check_rates
+from portfolio_app.market.target_calendar import FRANKFURT, fixing_expected, fixing_release, target_day
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
 
@@ -144,7 +145,7 @@ class SavedFixings:
                     raise Unavailable(Failure.CONFLICT)
 
 
-def _selection(gateway, currency, first, last, days, saved):
+def _selection(gateway, currency, first, last, days, saved, *, alternate):
     """Compare exact decimals before applying the seven-day lookback.
 
     A partial primary is evidence for rows it did supply. Never take its
@@ -168,8 +169,11 @@ def _selection(gateway, currency, first, last, days, saved):
     def select(source, document):
         current = {}
         for offset in range((last - first).days + 1):
-            key = (first + timedelta(days=offset)).isoformat()
+            day = first + timedelta(days=offset)
+            key = day.isoformat()
             if (rate := document.value.get(key, {}).get(currency)) is not None:
+                if day >= _FIRST and not target_day(day):
+                    raise Unavailable(Failure.CONFLICT)
                 current[key] = rate
         if saved:
             # Check even partial responses before allowing them to restrict
@@ -184,10 +188,19 @@ def _selection(gateway, currency, first, last, days, saved):
         for known in partials:
             check(known, current)
 
+        # A mirror may be behind the original publication. A usable lookback
+        # alone does not establish that it has the most recent due fixing.
+        now = gateway.now()
+        complete = all(day.isoformat() in current or fixing_expected(day, now).isoformat() in current
+                       for day in days)
+        if not complete and (source != ECB_XML or alternate):
+            if source == ECB_XML:
+                partials.append(current)
+            raise Unavailable(Failure.INCOMPLETE)
         check_rates(gateway, Capability.FIXING, currency, current, document.source, ECB_XML,
                     first=first.isoformat(), last=last.isoformat())
         return ({day: {currency: rate} for day, rate in current.items()},
-                Coverage(currency=currency, first=min(current), last=max(current)))
+                Coverage(currency=currency, first=min(current), last=max(current), complete=complete))
 
     return select
 
@@ -201,20 +214,28 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
     if (not re.fullmatch('[A-Z]{3}', currency) or currency == 'EUR'
             or today > date.today() or last < start or any(not start <= d <= last for d in days)):
         raise DataError('Invalid ECB fixing request.')
-    publications = {ECB_XML: (today, _bulk_xml)}
+    registry = feeds or public_feeds()
+    now = registry.gateway.now().astimezone(FRANKFURT)
+    # A missing event-day rate can be finalised while an earlier document
+    # is still within its regular one-hour lifetime. Other years and currencies
+    # can keep sharing the original file. Never put event dates on the wire.
+    after_release = year == today.year and today == now.date() and target_day(today) and now >= fixing_release(today)
+    edition = (today, 'after release') if after_release else today
+    publications = {ECB_XML: (edition, _bulk_xml)}
     if (currency in _EXR_CODES and first >= _FIRST and last <= _END.get(currency, last)
             and (currency != 'ISK' or first >= date(2018, 2, 1))):
         fetch = partial(get_bytes, hosts={'data-api.ecb.europa.eu'}, limit=32 * 1024**2, timeout=20, redirects=False)
-        publications[ECB_EXR] = (today, partial(ecb_exr, fetch))
-    if currency in {'USD', 'GBP', 'JPY', 'CHF'}:
+        publications[ECB_EXR] = (edition, partial(ecb_exr, fetch))
+    if currency in {'USD', 'GBP', 'JPY', 'CHF'} and first >= _FIRST:
         for route, loader, host in ((BUNDESBANK, bundesbank, 'api.statistiken.bundesbank.de'),
                                     (FRANKFURTER, frankfurter, 'api.frankfurter.dev')):
             # The request is part of the proof of origin. A redirect could
             # drop the central-bank selector and return blended rates.
             fetch = partial(get_bytes, hosts={host}, limit=128 * 1024, timeout=15, redirects=False)
-            publications[route] = ((currency, first, last, today), partial(loader, currency, first, last, fetch))
-    registry = feeds or public_feeds()
+            publications[route] = ((currency, first, last, edition), partial(loader, currency, first, last, fetch))
+    policy = registry.policies.get((Capability.FIXING, 'EUR'))
+    alternate = not pin and bool(policy and any(s != ECB_XML and s in publications for s in policy.active))
     return registry.select(
         Capability.FIXING, 'EUR', _BASIS, publications, pin=pin,
-        select=_selection(registry.gateway, currency, first, last, days, saved),
+        select=_selection(registry.gateway, currency, first, last, days, saved, alternate=alternate),
         validate=_coverage, ttl=3600, size=_size, timeout=50)

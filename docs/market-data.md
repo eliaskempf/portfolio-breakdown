@@ -262,6 +262,14 @@ source fields. Revaluation replaces the map, including for manual prices.
   the last scheduled release. The [ECB calendar](https://www.ecb.europa.eu/ecb/contacts/working-hours/html/index.en.html)
   distinguishes TARGET closures from local office holidays. Keep the prior
   record on delay. Never construct a rate from the publication calendar.
+* [ECB reference FX](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)
+  normally updates near 16:00 Frankfurt time on TARGET days. At 16:15,
+  after a local grace period, a current-year conversion still using an
+  earlier rate for today may recheck once. Keep failure cooldowns and
+  historical file lifetimes. Reject holiday rows. Under a multi-source
+  policy require the due fixing for each event, including the previous
+  TARGET day for a weekend. An XML-only request preserves the original
+  seven-day lookback and flags missing scheduled observations as incomplete.
 * Valuation normally rechecks prices after 15 minutes. Price history
   normally uses an hour, monitoring five minutes and analytics a day.
   Reading an existing delivery does not reset its age. A converted chart

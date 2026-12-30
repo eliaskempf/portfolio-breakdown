@@ -57,7 +57,7 @@ def test_archive_reused_for_other_currencies_without_sharing_local_selection(mon
 def test_partial_deliveries_are_never_mixed_and_pins_are_absolute(monkeypatch):
     policy = choose(ECB_XML, ECB_EXR, FRANKFURTER)
     supplied = []
-    dates = ['2025-01-03', '2025-06-02']
+    dates = ['2025-01-02', '2025-06-02']
     def fetch(req, **kw):
         supplied.append(req.host)
         if req.host == 'www.ecb.europa.eu':
@@ -127,21 +127,22 @@ def test_parallel_fixing_batch_checks_coverage_and_pins_per_selection(monkeypatc
         if req.host == 'www.ecb.europa.eu':
             return BytesIO(XML)
         return BytesIO(b'KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE\n'
-                       b'EXR.D.GBP.EUR.SP00.A,D,GBP,EUR,SP00,A,2025-12-30,4\n')
+                       b'EXR.D.GBP.EUR.SP00.A,D,GBP,EUR,SP00,A,2025-12-31,4\n')
     monkeypatch.setattr('portfolio_app.market.transport._open', fetch)
     batch = FixingBatch()
     ready = Barrier(4, timeout=5)
     def lookup(currency):
         ready.wait()
         with fresh_request():
-            return dated_fixings(currency, 2025, TODAY, ['2025-12-31'], feeds=batch)
+            day = '2025-12-31' if currency == 'GBP' else '2025-12-30'
+            return dated_fixings(currency, 2025, TODAY, [day], feeds=batch)
     with ThreadPoolExecutor(4) as pool:
         results = list(pool.map(lookup, ('GBP', 'USD', 'USD', 'GBP')))
     assert requests == ['www.ecb.europa.eu', 'data-api.ecb.europa.eu']
     assert [r.source.provider for r in results] == ['ecb-exr', 'ecb-xml', 'ecb-xml', 'ecb-exr']
     assert results[0].source.fallback == Failure.INCOMPLETE
     results[0].require().clear()
-    assert results[-1].require() == {'2025-12-30': {'GBP': Decimal(4)}}
+    assert results[-1].require() == {'2025-12-31': {'GBP': Decimal(4)}}
     with fresh_request():
         denied = dated_fixings('GBP', 2025, TODAY, ['2025-12-31'], feeds=batch, pin='ecb-xml')
     assert denied.value is None and len(requests) == 2
@@ -332,7 +333,7 @@ def test_mirror_may_not_move_a_known_effective_fixing_by_inserting_an_interior_d
     monkeypatch.setattr('portfolio_app.market.fixings._bulk_xml', lambda: primary)
     monkeypatch.setattr('portfolio_app.market.fixings.ecb_exr', lambda _: alternative)
     if not partial:
-        dated_fixings('USD', 2025, TODAY, ['2025-01-03'], feeds=policy).require()
+        dated_fixings('USD', 2025, TODAY, ['2025-01-03'], feeds=policy, pin=ECB_XML.id).require()
         policy.policies[Capability.FIXING, 'EUR'] = Policy((ECB_EXR,))
     answer = dated_fixings('USD', 2025, TODAY, ['2025-01-03', '2025-06-02'], feeds=policy)
     assert answer.value is None and answer.failures[-1].reason == Failure.CONFLICT
@@ -344,10 +345,12 @@ def test_tax_selection_after_restart_checks_saved_dates_before_using_a_mirror(mo
     from portfolio_app.market import fixings
     from portfolio_app.market.contracts import DailyBars
 
-    prices = frame([('2025-01-03', 100, 0, 0), ('2025-12-31', 300, 0, 0)])
+    # New Year's Day uses the prior TARGET close. A newly inserted
+    # holiday rate would revise the saved seven-day lookback.
+    prices = frame([('2025-01-01', 100, 0, 0), ('2025-12-31', 300, 0, 0)])
     reader = SimpleNamespace(daily=lambda _: DailyBars(prices, 'USD'))
     monkeypatch.setattr('portfolio_app.taxes.tax_evidence.current_market', lambda *_: reader)
-    first = {'2025-01-02': {'USD': Decimal(2)}, '2025-12-31': {'USD': Decimal(3)}}
+    first = {'2024-12-31': {'USD': Decimal(2)}, '2025-12-31': {'USD': Decimal(3)}}
     wires = []
     args = (tmp_path, 2025, 'invented', 'SYN')
     jobs = Jobs()
@@ -365,16 +368,16 @@ def test_tax_selection_after_restart_checks_saved_dates_before_using_a_mirror(mo
     assert Decimal(previous['start_price']) == 50 and Decimal(previous['end_price']) == 100
     changed = dict(first)
     if bad == 'inserted':
-        changed['2025-01-03'] = {'USD': Decimal(4)}
+        changed['2025-01-01'] = {'USD': Decimal(4)}
     elif bad == 'changed':
         changed['2025-12-31'] = {'USD': Decimal('3.00000000000000001')}
     elif bad == 'regressed':
         changed['2025-12-30'] = changed.pop('2025-12-31')
     elif bad == 'missing':
-        del changed['2025-01-02']
-        changed['2025-01-03'] = {'USD': Decimal(4)}
+        del changed['2024-12-31']
+        changed['2025-01-01'] = {'USD': Decimal(4)}
     elif bad == 'incomplete':
-        changed['2025-01-03'] = {'USD': Decimal(4)}
+        changed['2025-01-01'] = {'USD': Decimal(4)}
         del changed['2025-12-31']
 
     def unavailable():
@@ -439,10 +442,96 @@ def test_prior_filing_choices_are_local_to_each_selection(monkeypatch):
                         Coverage(currency='USD', last='2025-01-02'))
 
     def select(known):
-        prior = SavedFixings(source, (('2025-01-03', '2025-01-02', Decimal(known)),))
-        return dated_fixings('USD', 2025, TODAY, ['2025-01-03'], feeds=policy, saved=prior)
+        prior = SavedFixings(source, (('2025-01-02', '2025-01-02', Decimal(known)),))
+        return dated_fixings('USD', 2025, TODAY, ['2025-01-02'], feeds=policy, saved=prior)
 
     assert select(3).value is None
     assert select(2).require() == delivery
     assert select(3).value is None
     assert calls == [1]
+
+
+@pytest.mark.parametrize(('event', 'effective', 'bad', 'reason'), [
+    ('2025-12-26', '2025-12-24', '2025-12-26', Failure.CONFLICT),
+    ('2025-04-21', '2025-04-17', '2025-04-18', Failure.CONFLICT),
+    ('2025-05-01', '2025-04-30', '2025-05-01', Failure.CONFLICT),
+    ('2025-12-31', '2025-12-31', '2025-12-30', Failure.INCOMPLETE),
+    ('2025-03-30', '2025-03-28', '2025-03-27', Failure.INCOMPLETE),
+])
+def test_cold_alternate_cannot_move_a_conversion_onto_a_holiday_or_lose_the_due_date(
+        monkeypatch, event, effective, bad, reason):
+    from portfolio_app.market import fixings
+    from portfolio_app.taxes.tax_evidence import to_eur
+
+    correct = {effective: {'USD': Decimal(2)}}
+    missing = {bad: {'USD': Decimal(4)}}
+    if bad > effective:
+        missing.update(correct)
+    monkeypatch.setattr(fixings, '_bulk_xml', lambda: {})
+    monkeypatch.setattr(fixings, 'ecb_exr', lambda _: missing)
+    monkeypatch.setattr(fixings, 'bundesbank', lambda *_: correct)
+    result = dated_fixings('USD', 2025, TODAY, [event], feeds=choose(ECB_XML, ECB_EXR, BUNDESBANK))
+    assert to_eur(Decimal(100), 'USD', event, result.require()) == 50
+    assert result.source.provider == BUNDESBANK.id and result.failures[-1].reason == reason
+    assert result.source.coverage.last == effective
+
+
+@pytest.mark.parametrize('day,utc_hour', [('2025-12-31', 15), ('2025-07-08', 14)])
+@pytest.mark.parametrize('batch', [True, False])
+def test_pending_release_can_advance_without_reloading_unrelated_history(monkeypatch, day, utc_hour, batch):
+    from datetime import datetime, timedelta, timezone
+    from portfolio_app.market import fixings
+
+    event = date.fromisoformat(day)
+    prior = (event - timedelta(days=1)).isoformat()
+    clock = [datetime.fromisoformat(day).replace(hour=utc_hour - 1, minute=59, tzinfo=timezone.utc)]
+    policy = Feeds(Gateway(now=lambda: clock[0]), {(Capability.FIXING, 'EUR'): Policy((ECB_EXR,))})
+    monkeypatch.setattr(fixings, 'public_feeds', lambda: policy)
+    feeds = FixingBatch() if batch else policy
+    calls = []
+
+    def delivery(_):
+        calls.append(1)
+        values = {prior: {'USD': Decimal(2)}, '2024-12-30': {'USD': Decimal(2)}}
+        if len(calls) > 1:
+            values[day] = {'USD': Decimal(4)}
+        return values
+
+    monkeypatch.setattr(fixings, 'ecb_exr', delivery)
+    assert dated_fixings('USD', 2024, event, ['2024-12-30'], feeds=feeds).source.coverage.last == '2024-12-30'
+    assert dated_fixings('USD', 2025, event, [day], feeds=feeds).source.coverage.last == prior
+    assert len(calls) == 1
+    clock[0] += timedelta(minutes=31)
+    assert dated_fixings('USD', 2024, event, ['2024-12-30'], feeds=feeds).cached
+    assert dated_fixings('USD', 2025, event, [day], feeds=feeds).source.coverage.last == day
+    assert dated_fixings('USD', 2025, event, [day], feeds=feeds).cached
+    assert len(calls) == 2
+
+
+def test_legacy_authority_lookback_is_labelled_and_does_not_authorize_an_incomplete_mirror(monkeypatch):
+    from portfolio_app.market import fixings
+
+    data = {'2025-01-02': {'USD': Decimal(2)}}
+    monkeypatch.setattr(fixings, '_bulk_xml', lambda: data)
+    monkeypatch.setattr(fixings, 'ecb_exr', lambda _: data)
+    registry = choose(ECB_XML, ECB_EXR)
+    primary = dated_fixings('USD', 2025, TODAY, ['2025-01-03'], feeds=registry, pin=ECB_XML.id)
+    assert primary.require() == data and primary.source.coverage.complete is False
+    mirror = dated_fixings('USD', 2025, TODAY, ['2025-01-03'], feeds=registry, pin=ECB_EXR.id)
+    assert mirror.value is None and mirror.failures[-1].reason == Failure.INCOMPLETE
+
+
+@pytest.mark.parametrize('conflicting', [True, False])
+def test_qualified_alternative_can_complete_a_delayed_xml_release(monkeypatch, conflicting):
+    from portfolio_app.market import fixings
+
+    original = {'2025-12-30': {'USD': Decimal(2)}}
+    current = {'2025-12-30': {'USD': Decimal(3 if conflicting else 2)}, '2025-12-31': {'USD': Decimal(4)}}
+    monkeypatch.setattr(fixings, '_bulk_xml', lambda: original)
+    monkeypatch.setattr(fixings, 'ecb_exr', lambda _: current)
+    result = dated_fixings('USD', 2025, TODAY, ['2025-12-31'], feeds=choose(ECB_XML, ECB_EXR))
+    if conflicting:
+        assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
+    else:
+        assert result.require() == current and result.source.provider == ECB_EXR.id
+        assert result.source.coverage.complete and result.source.fallback == Failure.INCOMPLETE

@@ -1,6 +1,6 @@
 """Private, revision-guarded tax inputs and bounded public market observations."""
 from dataclasses import asdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from functools import partial
 from hashlib import sha256
@@ -12,6 +12,7 @@ from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.service import current_market, market_scope
 from portfolio_app.market.acquisition import Unavailable, read_source
 from portfolio_app.market.fixings import FixingBatch, SavedFixings, dated_fixings, parse_ecb as parse_ecb
+from portfolio_app.market.target_calendar import fixing_release, target_day
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import save_document, revision
 from portfolio_app.taxes.vorabpauschale import FundInputs, number, ZERO
@@ -321,6 +322,20 @@ def _lost_coverage(previous, data, year):
             or len(data['splits']) < len(previous['splits']))
 
 
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _pending_fixing(data, today):
+    stamp = today.isoformat()
+    selected = data.get('fixings', {}).get(stamp)
+    if not selected or selected['effective'] == stamp or not target_day(today):
+        return False
+    release = fixing_release(today)
+    source = data['fixing_source']
+    return datetime.fromisoformat(source.get('started') or source['retrieved']) < release <= _now()
+
+
 def request_market(directory, year, instrument, ticker, *, force=False, download=download_market, jobs=None, cached=None):
     from portfolio_app.market.market_data import Refreshable, coordinator
     if not ticker:
@@ -336,8 +351,12 @@ def request_market(directory, year, instrument, ticker, *, force=False, download
     def attempted(data, today, refresh):
         # A nearby holiday close supports an estimate. These bars have no
         # proof of session completeness, so allow a fresh check each day.
-        return (not refresh and data.get('year') == year and data.get('instrument') == instrument
-                and data.get('ticker') == ticker and today.isoformat() in (data.get('fetched_on'), data.get('failed_on')))
+        if (refresh or data.get('year') != year or data.get('instrument') != instrument
+                or data.get('ticker') != ticker):
+            return False
+        if data.get('failed_on') == today.isoformat():
+            return True
+        return data.get('fetched_on') == today.isoformat() and not _pending_fixing(data, today)
 
     if attempted(cached if cached is not None else read_market(directory, year, instrument, ticker), date.today(), force):
         return False

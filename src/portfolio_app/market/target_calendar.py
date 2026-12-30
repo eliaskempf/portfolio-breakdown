@@ -1,5 +1,5 @@
-"""TARGET settlement days and scheduled €STR observations in Frankfurt time."""
-from datetime import date, datetime, timedelta
+"""TARGET settlement days and ECB publication schedules in Frankfurt time."""
+from datetime import date, datetime, time, timedelta
 from functools import lru_cache
 from zoneinfo import ZoneInfo
 
@@ -28,6 +28,19 @@ def _on_or_before(day):
     while not target_day(day):
         day -= timedelta(days=1)
     return day
+
+
+def fixing_release(day: date) -> datetime:
+    # The ECB normally publishes around 16:00 local time. The extra 15
+    # minutes are our grace period, not a publisher guarantee.
+    return datetime.combine(day, time(16, 15), FRANKFURT)
+
+
+def fixing_expected(day: date, now: datetime) -> date:
+    """Most recent scheduled fixing available for this event by the cutoff."""
+    local = now.astimezone(FRANKFURT)
+    latest = local.date() - timedelta(days=int(local < fixing_release(local.date())))
+    return _on_or_before(min(day, latest))
 
 
 def estr_expected(today: date, now: datetime) -> date:
