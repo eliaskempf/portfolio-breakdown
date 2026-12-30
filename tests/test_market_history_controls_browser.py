@@ -33,7 +33,7 @@ class History:
                 return HistoryResult(('2024-01-01','2024-01-02'), (100.,110.), 'EUR', 'stale')
             return HistoryResult(note='Invented pending history')
         currency = {'^FTSE': 'GBP', '^GDAXI': 'EUR', 'USDEUR=X': 'EUR', 'GBPEUR=X': 'EUR',
-                    'MSCI:990100:NETR:EUR': 'EUR', 'EUNL.DE': 'EUR'}.get(
+                    'EUNL.DE': 'EUR'}.get(
             ticker, 'GBP' if period == '6M' else 'USD')
         fx = ticker.endswith('EUR=X')
         return HistoryResult(('2024-01-01','2024-01-02'), (.9,.8) if fx else (100.,110.),
@@ -120,16 +120,12 @@ dialog()
                 page.mouse.move(0, 0)
                 dialog.get_by_role('combobox', name='Contract market').click()
                 page.get_by_role('option', name='FMWN', exact=False).click()
-                dialog.get_by_text('MSCI World · Net total return · EUR').wait_for(timeout=6000)
-                dialog.get_by_role('radio', name='ETF comparison', exact=True).click()
-                dialog.get_by_text('iShares Core MSCI World UCITS ETF · EUNL.DE · EUR').wait_for(timeout=6000)
+                dialog.get_by_text('iShares Core MSCI World UCITS ETF · EUNL.DE · EUR · ETF proxy').wait_for(timeout=6000)
+                assert not dialog.get_by_role('radio', name='Index', exact=True).count()
                 dialog.get_by_role('radio', name='6M', exact=True).click()
                 settle(page)
                 playwright.expect(chart).to_have_count(1)
                 assert chart.evaluate('el => el.layout.yaxis.tickprefix') == '€'
-                dialog.get_by_role('radio', name='Index', exact=True).click()
-                dialog.get_by_text('MSCI World · Net total return · EUR').wait_for(timeout=6000)
-                playwright.expect(chart).to_have_count(1)
             assert (tmp_path/'renders').read_text().splitlines() == ['dialog']
             assert not page.get_by_test_id('stException').count()
             browser.close()

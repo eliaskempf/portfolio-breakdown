@@ -71,7 +71,7 @@ STEPS = (
         'The plan shows suggested purchases and their allocation impact. It does not place trades or change your holdings.',
         ('.st-key-tour_plan_results',), 'Plan', calculate_plan=True),
     TourStep('Monitoring', 'Explore a trend before tracking it',
-        'Browse starts with MSCI World in EUR and a 200-session SMA. The threshold is blank: prices and SMA are visible, but no rule or alert exists. This tour uses invented history.',
+        'Browse starts with an MSCI World ETF in EUR and a 200-session SMA. The threshold is blank: prices and SMA are visible, but no rule or alert exists. This tour uses invented history.',
         ('.st-key-tour_monitoring_chart',), 'Browse'),
     TourStep('Monitoring', 'Configure and save a rule',
         'This example chooses below +10%, a 1-point approaching band, a name and pop-up alerts. Track rule saves these settings. Next saves this example only in the temporary tour workspace.',

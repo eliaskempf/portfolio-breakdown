@@ -34,7 +34,14 @@ def _monitoring_document(directory):
     from portfolio_app.interface.shared.input_cache import monitoring_document
     from portfolio_app.portfolio.holdings import DataError
     try:
-        return monitoring_document(directory)
+        from portfolio_app.monitoring.monitoring_store import retired_rule
+        doc = monitoring_document(directory)
+        retired = {r['id'] for r in doc['rules'] if retired_rule(r)}
+        if not retired:
+            return doc
+        # The full notification history remains in Monitoring. Archived index
+        # triggers are no longer active alerts or unread items on the bell.
+        return {**doc, 'events': [e for e in doc['events'] if e['rule_id'] not in retired]}
     except DataError:
         return {'events': [], 'notice_seen': [], 'rules': []}
 

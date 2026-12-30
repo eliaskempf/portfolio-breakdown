@@ -2,6 +2,9 @@
 from collections.abc import Callable
 from typing import TypeVar
 
+INDEX_NAMES = {'990100': 'MSCI World', '891800': 'MSCI Emerging Markets', '892400': 'MSCI ACWI'}
+RETIRED_INDEX = 'Direct MSCI history has been retired. Choose an ETF or another market ticker.'
+
 # Yahoo exchange symbols, not Reuters codes. All track net-return benchmarks.
 _LISTINGS = {
     '990100': {'EUR': 'EUNL.DE', 'USD': 'IWDA.L', 'GBP': 'SWDA.L'},  # World

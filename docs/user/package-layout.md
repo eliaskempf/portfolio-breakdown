@@ -336,7 +336,6 @@ than extend this historical map.
 | `monitoring_service.py` | `monitoring/monitoring_service.py` | No |
 | `monitoring_store.py` | `monitoring/monitoring_store.py` | No |
 | `monitoring_ui.py` | `interface/views/monitoring/monitoring_ui.py` | No |
-| `msci_history.py` | `market/msci_history.py` | No |
 | `notification_model.py` | `interface/shared/notification_model.py` | No |
 | `notifications_ui.py` | `interface/shared/notifications_ui.py` | No |
 | `onboarding.py` | `interface/views/onboarding/onboarding.py` | No |

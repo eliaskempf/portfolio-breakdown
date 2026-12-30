@@ -68,7 +68,7 @@ def test_position_presets_details_and_risk(sample_data_dir):
     by_label(app.get('button_group'), 'Position view').set_value('Risk').run()
     assert not app.exception
     assert by_label(app.button, 'Refresh risk').disabled
-    assert by_label(app.text_input, 'Benchmark ticker').value == 'MSCI:892400:NETR'
+    assert by_label(app.text_input, 'Benchmark ticker').value == 'IUSQ.DE'
     by_label(app.selectbox, 'History window').set_value(1).run()
     assert not app.exception
     activate(app, 'Overview')
@@ -264,14 +264,14 @@ assert 'eur' in result.holdings.index and result.correlations.loc['eur'].isna().
 def test_calculate_risk_uses_fresh_histories_and_refresh_reloads_them(tmp_path, monkeypatch):
     from portfolio_app.analytics.risk_data import DEFAULT_BENCHMARK, DemoRiskHistoryProvider, RiskHistoryService
     from portfolio_app.interface.views.analytics import portfolio_analytics_ui
-    benchmark = DEFAULT_BENCHMARK + ':EUR'
+    benchmark = DEFAULT_BENCHMARK
     provider = DemoRiskHistoryProvider()
     RiskHistoryService(provider, tmp_path / '.cache' / 'risk-history').get(benchmark)
     calls = []
     def fetch(self, ticker, years):
         calls.append(ticker)
         return provider.fetch(ticker, years)
-    monkeypatch.setattr('portfolio_app.analytics.risk_data.MarketRiskHistoryProvider.fetch', fetch)
+    monkeypatch.setattr('portfolio_app.analytics.risk_data.YahooRiskHistoryProvider.fetch', fetch)
     monkeypatch.setattr(portfolio_analytics_ui, 'view_metrics', lambda *args, **kwargs: {})
     app = AppTest.from_string(f"""
 from pathlib import Path

@@ -17,7 +17,7 @@ def test_catalog_references_match_contract_currency(product):
     contract = make_contract(product, '2027-03-19')
     reference = reference_for(contract)
     assert reference.currency == contract.currency
-    assert reference.index_points
+    assert reference.index_points == (product not in {'FMWN','FMWO','FMWB'})
     assert reference_for(replace(contract, exchange='CUSTOM')) is None
     assert reference_for(replace(contract, return_convention='unknown')) is None
     assert reference_for(replace(contract, currency='USD' if contract.currency != 'USD' else 'GBP')) is None
@@ -28,7 +28,7 @@ def start_chart(tmp_path, monkeypatch, *, product='FMWN', currency='EUR', status
     def get(ticker, period, **kwargs):
         calls.append((ticker, period, kwargs))
         denomination = ('EUR' if ticker.endswith('EUR=X') else
-                        supplied_currency or (ticker.rsplit(':',1)[-1] if ticker.startswith('MSCI:') else {'^FTSE':'GBP'}.get(ticker,'EUR')))
+                        supplied_currency or {'^FTSE':'GBP', 'IWDA.L':'USD', 'SWDA.L':'GBP'}.get(ticker,'EUR'))
         values = (.9, .91) if ticker == 'USDEUR=X' else (1.2, 1.21) if ticker == 'GBPEUR=X' else (100., 110.)
         return HistoryResult(('2026-01-02','2026-01-03'), values, denomination, status,
                              '2026-01-04', 'Synthetic saved history' if status=='stale' else '')
@@ -53,21 +53,6 @@ def figure(app):
     return json.loads(app.get('plotly_chart')[0].proto.spec)
 
 
-@pytest.mark.parametrize('product,currency', [('FMWN','EUR'),('FMWO','USD'),('FMWB','GBP')])
-def test_msci_uses_direct_net_index_in_contract_currency(tmp_path, monkeypatch, product, currency):
-    app,calls=start_chart(tmp_path,monkeypatch,product=product,currency='EUR')
-    symbol=f'MSCI:990100:NETR:{currency}'
-    assert figure(app)['layout']['yaxis']['title']['text']=='Index points'
-    assert {c[0] for c in calls}=={symbol}
-    assert not app.expander
-    assert any('Source: MSCI' in item.proto.help and currency in item.proto.help for item in app.caption)
-    assert any('Net total return' in item.value for item in app.caption)
-    assert not any('ETF' in item.value for item in app.caption)
-    by_label(app.get('button_group'),'Period').set_value('5Y').run()
-    assert calls[-1][:2]==(symbol,'5Y')
-    assert not app.exception
-
-
 def test_index_keeps_points_and_return_convention_without_fx_conversion(tmp_path, monkeypatch):
     app,calls=start_chart(tmp_path,monkeypatch,product='FDAX',currency='USD')
     assert figure(app)['layout']['yaxis']['title']['text']=='Index points'
@@ -80,29 +65,9 @@ def test_index_keeps_points_and_return_convention_without_fx_conversion(tmp_path
 def test_stale_chart_and_retry_are_visible(tmp_path, monkeypatch):
     app,calls=start_chart(tmp_path,monkeypatch,status='stale')
     assert len(app.get('plotly_chart'))==1
-    assert any('Saved MSCI index through' in item.value and 'Refresh failed' in item.value for item in app.warning)
+    assert any('Synthetic saved history' in item.value for item in app.warning)
     by_label(app.button,'Retry history').click().run()
     assert any(kwargs.get('refresh') for _,_,kwargs in calls)
-
-
-@pytest.mark.parametrize('saved', [False, True])
-def test_access_denial_is_a_warning_even_without_a_saved_chart(tmp_path, monkeypatch, saved):
-    from portfolio_app.market.history import MSCI_ACCESS_DENIED
-
-    result = HistoryResult(('2026-01-02',) if saved else (), (100.,) if saved else (),
-                           'EUR', 'stale' if saved else 'unavailable', note=MSCI_ACCESS_DENIED)
-    monkeypatch.setattr('portfolio_app.interface.views.history.market_history_ui.history_for',
-                        lambda _: SimpleNamespace(get=lambda *args, **kw: result, pending=lambda *args: False))
-    app = AppTest.from_string(f'''
-from pathlib import Path
-from portfolio_app.derivatives.derivative_market import make_contract
-from portfolio_app.interface.views.derivatives.futures_chart_ui import render_futures_chart
-render_futures_chart(Path({str(tmp_path)!r}), [make_contract("FMWN", "2027-03-19")], key="denied_")
-''').run()
-    assert not app.exception
-    assert len(app.warning) == 1 and '403' in app.warning[0].value
-    assert ('Saved MSCI index through' in app.warning[0].value) == saved
-    assert bool(app.get('plotly_chart')) == saved
 
 
 def test_wrong_source_currency_is_not_silently_relabelled(tmp_path, monkeypatch):
@@ -122,13 +87,13 @@ def test_unknown_contract_requires_explicit_reference_and_preserves_journal(tmp_
     app,journal=start(tmp_path)
     assert not calls
     assert by_label(app.selectbox,'Chart reference').value is None
-    by_label(app.selectbox,'Chart reference').set_value('MSCI:990100:NETR:EUR').run()
-    assert calls==['MSCI:990100:NETR:EUR']
+    by_label(app.selectbox,'Chart reference').set_value('EUNL.DE').run()
+    assert calls==['EUNL.DE']
     assert len(app.get('plotly_chart')) >= 1
     assert any('Unverified comparison' in caption.value for caption in app.caption)
     by_label(app.get('button_group'),'Futures position view').set_value('Settlements').run()
     by_label(app.get('button_group'),'Futures position view').set_value('Chart').run()
-    assert by_label(app.selectbox,'Chart reference').value=='MSCI:990100:NETR:EUR'
+    assert by_label(app.selectbox,'Chart reference').value=='EUNL.DE'
     assert load_journal(tmp_path)[0]==journal
     assert not app.exception
 
@@ -157,11 +122,12 @@ def test_unmapped_index_futures_do_not_inherit_chart_proxies():
 
 @pytest.mark.parametrize('product,currency,ticker', [
     ('FMWN', 'EUR', 'EUNL.DE'), ('FMWO', 'USD', 'IWDA.L'), ('FMWB', 'GBP', 'SWDA.L')])
-def test_world_etf_is_an_explicit_separate_price_chart(tmp_path, monkeypatch, product, currency, ticker):
+def test_world_etf_is_the_only_price_chart(tmp_path, monkeypatch, product, currency, ticker):
     app, calls = start_chart(tmp_path, monkeypatch, product=product, currency=currency,
                              supplied_currency=currency, status='stale')
-    assert all(symbol.startswith('MSCI:') for symbol, *_ in calls)
-    by_label(app.get('button_group'), 'Chart series').set_value('ETF comparison').run()
+    assert {symbol for symbol, *_ in calls} == {ticker}
+    assert not any(w.label == 'Chart series' for w in app.get('button_group'))
+    assert any('ETF proxy' in item.value for item in app.caption)
     assert not app.exception
     assert calls[-1][:2] == (ticker, '1Y')
     assert any(ticker in item.value and currency in item.value for item in app.caption)
@@ -169,6 +135,3 @@ def test_world_etf_is_an_explicit_separate_price_chart(tmp_path, monkeypatch, pr
     assert figure(app)['layout']['yaxis']['tickprefix'] == currency_symbol(currency)
     by_label(app.get('button_group'), 'Period').set_value('6M').run()
     assert calls[-1][:2] == (ticker, '6M')
-    by_label(app.get('button_group'), 'Chart series').set_value('Index').run()
-    assert calls[-1][0] == f'MSCI:990100:NETR:{currency}'
-    assert figure(app)['layout']['yaxis']['title']['text'] == 'Index points'

@@ -26,9 +26,7 @@ def fundamentals_refresh_reason(holdings, demo):
 
 
 def benchmark_name(symbol):
-    if symbol == DEFAULT_BENCHMARK or symbol.startswith(DEFAULT_BENCHMARK + ':'):
-        return 'MSCI ACWI · Net return'
-    return 'MSCI ACWI · ETF proxy' if symbol == 'IUSQ.DE' else symbol
+    return 'MSCI ACWI · ETF proxy' if symbol == DEFAULT_BENCHMARK else symbol
 
 
 def display_value(metric, key):
@@ -49,17 +47,20 @@ def display_value(metric, key):
 
 
 def benchmark_required():
-    return format_message('Enter a benchmark ticker in Risk settings. Use {ticker} for MSCI ACWI Net Return.',
+    return format_message('Enter a benchmark ticker in Risk settings. Use {ticker} for the MSCI ACWI ETF.',
                           ticker=DEFAULT_BENCHMARK)
 
 
 def risk_settings(key):
-    benchmark = st.text_input(tr('Benchmark ticker'), DEFAULT_BENCHMARK, help=tr('MSCI:892400:NETR selects the MSCI ACWI net-return index in the reporting currency. Alternatively enter a quote ticker. This does not add a holding.'), key=key + '_benchmark').strip().upper()
+    benchmark = st.text_input(tr('Benchmark ticker'), DEFAULT_BENCHMARK, help=tr('IUSQ.DE tracks MSCI ACWI. Enter another ticker to change the comparison without adding a holding.'), key=key + '_benchmark').strip().upper()
     years = st.selectbox(tr('History window'), [1, 3, 5], help=tr('Historical period used to estimate returns and risk; insufficient data remains visible.'), index=1,
                          format_func=lambda years: f'{years} year' + ('s' if years != 1 else ''), key=key + '_years')
-    st.caption(format_message('Default: MSCI ACWI Net Return · {reporting_currency}. IUSQ.DE is a disclosed fallback when '
-        'index history is unavailable.',
-        reporting_currency=reporting_currency()))
+    if benchmark.startswith('MSCI:'):
+        st.warning(benchmark_required())
+        benchmark = ''
+    elif benchmark == DEFAULT_BENCHMARK:
+        st.caption(format_message('MSCI ACWI · ETF proxy · Adjusted prices in {reporting_currency}',
+                                  reporting_currency=reporting_currency()))
     return benchmark, years
 
 

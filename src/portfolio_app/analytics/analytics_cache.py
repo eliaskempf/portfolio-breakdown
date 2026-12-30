@@ -78,11 +78,6 @@ class AnalyticsCache:
     def _path(self, key):
         return self.directory / (sha256(key.encode()).hexdigest() + '.json') if self.directory else None
 
-    def disk_revision(self, key):
-        """Identity of the saved entry for consumers retaining a derived view."""
-        path = self._path(key)
-        return self._version(path) if path else None
-
     def cached(self, key, *, ttl=timedelta(hours=24), observed=None):
         """Read dated evidence without contacting a provider. Return the result and whether it is due."""
         path = self._path(key)

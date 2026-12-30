@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from portfolio_app.workspace.atomic_file import replace_when_readers_close, staged_text
 from portfolio_app.portfolio.holdings import DataError
-from portfolio_app.monitoring.monitoring import Rule, SeriesSpec, Evaluation, utc_now
+from portfolio_app.monitoring.monitoring import Rule, SeriesSpec, Evaluation, retired_index, utc_now
 from portfolio_app.workspace.storage import load_finite_json, revision as file_revision, save_document
 from portfolio_app.workspace.workspace_lock import workspace_lock
 
@@ -15,6 +15,10 @@ FILE = 'monitoring.json'
 
 def empty_document():
     return {'version': 1, 'rules': [], 'definitions': {}, 'observations': [], 'events': [], 'states': {}, 'notice_seen': []}
+
+
+def retired_rule(raw):
+    return retired_index((raw.get('series') or {}).get('symbol', ''), raw.get('source_mode', 'direct'))
 
 
 def rule_from_dict(raw):

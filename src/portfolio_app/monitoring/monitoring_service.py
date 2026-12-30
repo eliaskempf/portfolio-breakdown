@@ -31,10 +31,6 @@ class _AccountSources:
     rate: Callable[[str], 'PriceResult']
 
 
-def _series_key(spec, mode, age):
-    return (spec, mode, age if mode == 'auto' else None)
-
-
 class MonitoringService:
     def __init__(self, directory, *, demo=False, now=utc_now):
         self.directory, self.demo, self.now = directory, demo, now
@@ -46,16 +42,15 @@ class MonitoringService:
         self.error = ''
         self.lock = RLock()
 
-    def browse(self, spec, *, refresh=False, mode='direct', max_age_minutes=10080):
-        key = _series_key(spec, mode, max_age_minutes)
+    def browse(self, spec, *, refresh=False, mode='direct'):
+        key = (spec, mode)
         with self.lock:
             series = self.series.get(key)
             attempted = self.browse_attempts.get(key)
         due = attempted is None or self.now()-attempted >= timedelta(minutes=5)
         if due or refresh:
             def fetch():
-                load = cache(partial(self.market.get, refresh=refresh))
-                value = select_series(spec, load, mode=mode, max_age_minutes=max_age_minutes, now=self.now())
+                value = select_series(spec, partial(self.market.get, refresh=refresh), mode=mode)
                 with self.lock:
                     self.series[key] = value
             if coordinator.request(self.directory, ('monitoring-browse', key), fetch, channel='monitoring'):
@@ -80,9 +75,9 @@ class MonitoringService:
                 return self.market.get(spec, refresh=refresh)
 
             @cache
-            def selected_series(key):
-                spec, mode, age = key
-                series = select_series(spec, fetch_series, mode=mode, max_age_minutes=age, now=self.now())
+            def selected_series(spec, mode):
+                key = (spec, mode)
+                series = select_series(spec, fetch_series, mode=mode)
                 with self.lock:
                     self.series[key] = series
                     self.browse_attempts[key] = self.now()
@@ -107,7 +102,9 @@ class MonitoringService:
                 previous = last_valid.get('observed_at') if last_valid else None
                 try:
                     if rule.kind == 'sma':
-                        series = selected_series(_series_key(rule.series, rule.source_mode, rule.max_age_minutes))
+                        if rule.retired_index:
+                            continue
+                        series = selected_series(rule.series, rule.source_mode)
                         latest, frame = evaluate_with_history(rule, series, now=self.now(), frame_for=frame_for)
                         # An exchange close can lag the index. Don't reopen a completed
                         # day, or reconstruct missed alerts from a different instrument.

@@ -10,7 +10,7 @@ import pandas as pd
 
 from portfolio_app.analytics.analytics_cache import AnalyticsCache
 from portfolio_app.market.currencies import quote_unit
-from portfolio_app.market.index_sources import index_etf, select_history
+from portfolio_app.market.index_sources import index_etf, RETIRED_INDEX
 from portfolio_app.market.listing_quality import quote_issue
 from portfolio_app.monitoring.monitoring import MarketSeries, SeriesSpec, utc_now
 
@@ -88,43 +88,22 @@ def yahoo_series(frame, metadata, basis, now):
                         'stale' if incomplete else 'valid', note, zone)
 
 
-def select_series(spec, fetch, *, mode, max_age_minutes, now):
-    """Resolve the rule's source without caching a proxy under the original identity."""
-    ticker = index_etf(spec.symbol)
-    if mode == 'direct':
+def select_series(spec, fetch, *, mode):
+    """Legacy Auto rules already permitted the ETF. Exact-only rules require an edit."""
+    if not spec.symbol.startswith('MSCI:'):
         return fetch(spec)
-    if not ticker or spec.currency != spec.symbol.split(':')[-1]:
-        raise ValueError('Unsupported ETF comparison.')
-
-    def usable(series):
-        if series.quality != 'valid' or series.currency != spec.currency or not series.dates:
-            return False
-        stamp = pd.Timestamp(series.dates[-1]).tz_localize(series.timezone)
-        return timedelta(0) <= pd.Timestamp(now) - stamp <= timedelta(minutes=max_age_minutes)
-
-    def proxy():
-        value = fetch(SeriesSpec(ticker, currency=spec.currency))
-        if value.dates and value.currency != spec.currency:
-            value = MarketSeries(note='ETF currency does not match the selected index.')
-        return replace(value, proxy_ticker=ticker)
-
-    selected, _ = select_history(mode, lambda: fetch(spec), proxy, usable)
-    if mode == 'auto' and not selected.dates:
-        original = fetch(spec)
-        if original.dates and original.currency == spec.currency:
-            return replace(original, quality='stale',
-                           note=f'Index and ETF proxy {ticker} unavailable. Showing saved index history.')
-    return selected
+    ticker = index_etf(spec.symbol)
+    if mode not in {'etf', 'auto'} or not ticker or spec.currency != spec.symbol.split(':')[-1]:
+        return MarketSeries(note=RETIRED_INDEX)
+    value = fetch(SeriesSpec(ticker, currency=spec.currency))
+    if value.dates and value.currency != spec.currency:
+        value = MarketSeries(note='ETF currency does not match the selected index.')
+    return replace(value, proxy_ticker=ticker)
 
 
 class MonitoringProvider:
     def fetch(self, spec, *, now=None):
         now = now or utc_now()
-        if spec.symbol.startswith('MSCI:'):
-            from portfolio_app.market.msci_history import MarketHistoryProvider
-            result = MarketHistoryProvider().history(spec.symbol, 'max')
-            return MarketSeries(result.dates, result.prices, (True,)*len(result.dates), result.currency,
-                                now.isoformat(), quality='valid', note=result.note)
         if issue := quote_issue(spec.symbol):
             raise ValueError(issue)
         import yfinance as yf
@@ -171,6 +150,8 @@ class MonitoringMarket:
         self.cache = AnalyticsCache(directory / '.cache' / 'monitoring', now=now)
 
     def get(self, spec, *, refresh=False):
+        if spec.symbol.startswith('MSCI:'):
+            return MarketSeries(note=RETIRED_INDEX)
         key = series_cache_key(spec)
         with self.lock:
             source_lock = self.source_locks.setdefault(key, RLock())

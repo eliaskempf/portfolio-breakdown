@@ -93,8 +93,6 @@ def position_metric_toolbar(holdings, data_dir, *, demo=False, account_valued=No
             st.caption(format_message('{benchmark_label} · {years}-year window · {reporting_currency} weekly returns · {observations}'
                 ' common observations',
                 benchmark_label=benchmark_label, years=years, reporting_currency=reporting_currency(), observations=risk.observations))
-            if status.attrs.get('benchmark_fallback'):
-                st.caption(tr('ETF benchmark fallback · Direct index history unavailable or insufficient'))
             if risk.excluded:
                 st.caption(format_message('{excluded_count} instruments lack comparable history or valuation. Open data details for '
                     'exclusions.',

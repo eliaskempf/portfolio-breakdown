@@ -9,18 +9,14 @@ For an individual trade's recorded charges, open the holding and choose **Transa
 
 ## Historical risk {#risk}
 
-Choose **Calculate risk**. The default is three years against **MSCI ACWI Net
-Return**, using direct index levels in the portfolio reporting currency. Net
-return reinvests dividends after index-assumed withholding tax, without ETF fees
-or personal taxes. Currency translation does not hedge currency risk.
-**Risk settings** offers the benchmark and one-, three- or five-year windows.
+Choose **Calculate risk**. The default is three years against the accumulating
+iShares MSCI ACWI ETF (`IUSQ.DE`). The calculation uses adjusted exchange prices
+in the reporting currency. ETF costs and tracking differences affect returns.
+Currency translation does not hedge currency risk.
 
-Usable cached index history takes priority over switching sources. If direct
-index history is unavailable or has fewer than 52 weekly returns, the calculation
-uses the adjusted `IUSQ.DE` ETF history in the reporting currency. The benchmark
-label changes to **MSCI ACWI · ETF proxy** and **ETF benchmark fallback** appears
-beside the estimate. Sources are never stitched. Custom benchmark tickers do not
-fall back automatically. The direct reference is `MSCI:892400:NETR`.
+**Risk settings** offers a custom benchmark ticker and one-, three- or five-year
+windows. Each benchmark uses one history. If the selected ticker has insufficient
+coverage, try a longer window or choose another benchmark.
 
 Coverage and exclusions appear in a compact status beside **Details**, which
 contains the sample dates, calculation basis and sources. The correlation heatmap

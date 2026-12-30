@@ -318,7 +318,7 @@ def test_tour_monitoring_completion_uses_canonical_workspace(tmp_path, monkeypat
         started.set()
         return get_series(*args, **kwargs)
     monkeypatch.setattr(service.market, 'get', fetch)
-    spec = SeriesSpec('MSCI:990100:NETR:EUR', currency='EUR')
+    spec = SeriesSpec('INVENTED', currency='EUR')
     try:
         assert service.browse(spec) is None
         assert started.wait(timeout=5), 'Synthetic monitoring worker did not start'

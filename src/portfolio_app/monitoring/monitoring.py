@@ -13,6 +13,10 @@ def utc_now():
     return datetime.now(timezone.utc)
 
 
+def retired_index(symbol, mode):
+    return mode == 'direct' and symbol.startswith('MSCI:')
+
+
 @dataclass(frozen=True)
 class SeriesSpec:
     symbol: str
@@ -26,7 +30,7 @@ class SeriesSpec:
         if not self.symbol.strip() or self.basis not in {'close', 'adjusted'}:
             raise DataError('Choose an instrument and a supported price basis.')
         if self.symbol.startswith('MSCI:') and self.basis != 'close':
-            raise DataError('MSCI references retain their published index return convention.')
+            raise DataError('Index comparisons use closing prices.')
 
 
 @dataclass(frozen=True)
@@ -53,6 +57,10 @@ class Rule:
     max_age_minutes: int = 10080
     comparison_window: int | None = None  # None compares the observed price with the reference SMA.
     source_mode: str = 'direct'  # Legacy rules remain pinned to their original source.
+
+    @property
+    def retired_index(self):
+        return bool(self.series and retired_index(self.series.symbol, self.source_mode))
 
     def __post_init__(self):
         if self.source_mode != 'direct' and (
@@ -82,7 +90,7 @@ class Rule:
             if self.developing and self.cadence != 'intraday':
                 raise DataError('Developing periods require intraday evaluation.')
             if self.series.symbol.startswith('MSCI:') and self.cadence == 'intraday':
-                raise DataError('This MSCI source supplies daily levels, not intraday observations.')
+                raise DataError('Index comparisons use completed closes.')
         elif not self.account_id or self.currency not in {'EUR', 'USD', 'GBP'}:
             raise DataError('Choose an account and its monitoring currency.')
         if self.kind == 'ltv' and (self.direction != 'above' or self.threshold <= 0 or self.warning_band > self.threshold):

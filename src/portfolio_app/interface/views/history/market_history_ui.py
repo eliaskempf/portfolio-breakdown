@@ -11,7 +11,7 @@ from portfolio_app.interface.shared.render_sections import render_sections
 
 from portfolio_app.interface.shared.charts import chart_config, style_figure, PALETTE
 from portfolio_app.interface.shared.currency_display import reporting_currency
-from portfolio_app.market.history import HistoryResult, HistoryService, DemoHistoryProvider, MSCI_ACCESS_DENIED, PERIODS
+from portfolio_app.market.history import HistoryResult, HistoryService, DemoHistoryProvider, PERIODS
 from portfolio_app.market.market_data import BackgroundHistory, history_for
 
 
@@ -113,11 +113,9 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
                 if reading.pending:
                     details['market_note'].caption(label)
                 else:
-                    reason = (tr('Request denied (HTTP 403)') if result.note == MSCI_ACCESS_DENIED
-                              else tr('Refresh failed'))
-                    details['market_note'].warning(reason + ' · ' + label)
+                    details['market_note'].warning(tr('Refresh failed') + ' · ' + label)
             elif result.note and (not compact or result.status not in {'fresh', 'cached'}):
-                failed = result.status == 'stale' or (reference_source and result.status == 'unavailable' and not reading.pending)
+                failed = result.status == 'stale' or ((reference_source or expected_currency) and result.status == 'unavailable' and not reading.pending)
                 message = details['market_note'].warning if failed else details['market_note'].info
                 message(tr(result.note) if reference_source else result.note)
             with details['market_refresh']:

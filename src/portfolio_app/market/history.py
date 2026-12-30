@@ -17,8 +17,6 @@ import pandas as pd
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.listing_quality import quote_issue
 
-MSCI_ACCESS_DENIED = 'MSCI index request denied (HTTP 403).'
-
 PERIODS = {"1M": "1mo", "6M": "6mo", "1Y": "1y", "5Y": "5y", "Max": "max"}
 
 
@@ -179,10 +177,6 @@ class HistoryService:
             cached = self._read_history(key, path, version)
             if cached:
                 if cached.attempted_at and cached.status in {'stale', 'unavailable'}:
-                    # A refusal is not a transient price failure. Wait for an
-                    # explicit retry rather than polling every time the chart opens.
-                    if cached.note == MSCI_ACCESS_DENIED:
-                        return cached, False
                     age = self.now() - datetime.fromisoformat(cached.attempted_at)
                     if timedelta(0) <= age < timedelta(seconds=60):
                         return cached, False
@@ -206,11 +200,9 @@ class HistoryService:
                 raise ValueError('Refresh returned no market prices')
             stamp = self.now().isoformat()
             result = replace(result, fetched_at=stamp, attempted_at=stamp)
-        except Exception as exc:
+        except Exception:
             note = ('Refresh failed; showing cached market prices.' if cached.prices else
                     'Market-price history could not be loaded. Try again later.')
-            if ticker.startswith('MSCI:') and getattr(getattr(exc, 'response', None), 'status_code', None) == 403:
-                note = MSCI_ACCESS_DENIED
             result = replace(cached, status='stale' if cached.prices else 'unavailable',
                              attempted_at=self.now().isoformat(), note=note)
         if path:

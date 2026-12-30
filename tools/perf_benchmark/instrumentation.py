@@ -154,7 +154,6 @@ def observe_server(trial):
         import socket
         import sys
         from portfolio_app.market import history
-        from portfolio_app.market.msci_history import MarketHistoryProvider
         directory = (trial.parent / 'synthetic' / '.cache' / 'history').resolve()
         names = {path.name for path in directory.glob('*.json')}
         def observe(event, args):
@@ -177,7 +176,7 @@ def observe_server(trial):
         def unexpected_fetch(self, ticker, period):
             record('unexpected_market_fetch')
             raise AssertionError('The benchmark should use saved prices and FX')
-        MarketHistoryProvider.history = unexpected_fetch
+        history.YahooHistoryProvider.history = unexpected_fetch
         from streamlit.runtime.app_session import AppSession
         from streamlit.runtime.scriptrunner_utils.script_run_context import ScriptRunContext
 
@@ -226,7 +225,7 @@ def observe_server(trial):
         return
     if scenario.startswith('risk'):
         from portfolio_app.analytics import analytics_service
-        from portfolio_app.analytics.risk_data import DemoRiskHistoryProvider, MarketRiskHistoryProvider
+        from portfolio_app.analytics.risk_data import DemoRiskHistoryProvider, YahooRiskHistoryProvider
         def adjusted(self, ticker, years):
             started = time.monotonic_ns() / 1e6
             time.sleep(.03)
@@ -239,7 +238,7 @@ def observe_server(trial):
                 friday = history.prices.index[history.prices.index.dayofweek == 4][-1]
                 history.prices.loc[friday] *= 1.35
             return history
-        MarketRiskHistoryProvider.fetch = adjusted
+        YahooRiskHistoryProvider.fetch = adjusted
         analytics_service.risk_analytics = counted(analytics_service.risk_analytics, 'risk_calculated')
         return
     if scenario == 'exposure':

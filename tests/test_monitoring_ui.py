@@ -89,7 +89,7 @@ if not event['acknowledged']:
 def launch(tmp_path, *, seed='INVENTED'):
     service=monitoring_for(tmp_path,demo=True)
     spec=SeriesSpec('INVENTED','Invented security','', 'close','Yahoo Finance','Closing price')
-    service.series[(spec, 'direct', None)]=service.market.get(spec)
+    service.series[(spec, 'direct')]=service.market.get(spec)
     app=AppTest.from_string('''
 from pathlib import Path
 import pandas as pd
@@ -101,7 +101,8 @@ held=pd.DataFrame([dict(position_id='invented',ticker='INVENTED',name='Invented 
 render_monitoring(root,held,Journal(),demo=True)
 ''',default_timeout=15)
     app.session_state.directory=str(tmp_path)
-    service.browse=lambda spec, **kwargs:service.market.get(spec)
+    from portfolio_app.monitoring.monitoring_market import select_series
+    service.browse=lambda spec, **kwargs:select_series(spec, service.market.get, mode=kwargs.get('mode','direct'))
     if seed:
         app.session_state['monitoring_seed_symbol']=seed
     return app.run()
@@ -196,7 +197,8 @@ def test_switching_index_portfolio_and_crypto_keeps_price_bases_valid(tmp_path):
     app=launch(tmp_path)
     app.session_state['monitoring_seed_symbol']='MSCI:891800:NETR:USD'
     app.run()
-    assert by_label(app.selectbox,'History source').options==['Auto · index first', 'Index only', 'ETF · IEMA.L']
+    assert not any(control.label == 'History source' for control in app.selectbox)
+    assert any('IEMA.L' in item.value for item in app.caption)
     app.session_state['monitoring_seed_symbol']='INVENTED'
     app.run()
     assert 'Dividend-adjusted history' in by_label(app.selectbox,'Price basis').options
@@ -346,14 +348,14 @@ def test_saved_index_requires_explicit_change_and_keeps_thresholds(tmp_path):
     app.session_state['monitoring_route'] = saved.id
     app.run()
     by_label(app.button, 'Edit rule').click().run()
-    source = by_label(app.selectbox, 'History source')
-    assert source.value == 'direct'
-    source.select('auto').run()
+    assert by_label(app.button,'Save changes').disabled
+    assert any('Alerts are paused' in item.value for item in app.warning)
+    by_label(app.checkbox, 'Use EUNL.DE for this rule').check().run()
     assert rule_from_dict(load_monitoring(tmp_path)[0]['rules'][0]) == saved
     by_label(app.button, 'Save changes').click().run()
     assert not app.exception
     revised = rule_from_dict(load_monitoring(tmp_path)[0]['rules'][0])
-    assert revised.source_mode == 'auto' and not revised.enabled
+    assert revised.source_mode == 'etf' and not revised.enabled
     assert (revised.window,revised.comparison_window,revised.threshold,revised.warning_band) == (140,8,-4.5,2.)
     by_label(app.button, 'Edit rule').click().run()
-    assert by_label(app.selectbox, 'History source').value == 'auto'
+    assert not any('Use EUNL.DE' in c.label for c in app.checkbox)

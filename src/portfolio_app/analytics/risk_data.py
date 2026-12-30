@@ -17,7 +17,7 @@ from portfolio_app.market.currencies import quote_unit
 from portfolio_app.workspace.workspace_lock import in_workspace_transaction
 
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, ObservedCacheInput, utc_now
-from portfolio_app.market.index_sources import ACWI_RISK_ETF, select_history
+from portfolio_app.market.index_sources import RETIRED_INDEX, select_history
 from portfolio_app.analytics.risk import DEFAULT_BENCHMARK, MIN_OBSERVATIONS, daily_prices, eur_prices, weekly_returns
 
 
@@ -50,10 +50,12 @@ def equity_risk_history(service, ticker, isin, target, benchmark, years=3, *, re
         returns = weekly_returns(prices, today=end).reindex(bench.index)
         return int((returns.notna() & bench.notna()).sum())
 
-    if observations(original.prices) >= MIN_OBSERVATIONS:
-        return original
     symbol = alternative[1]
-    fallback = service.in_currency(symbol, target, years, refresh=refresh, memo=memo)
+    fallback, switched = select_history('auto', lambda: original,
+        lambda: service.in_currency(symbol, target, years, refresh=refresh, memo=memo),
+        lambda value: observations(value.prices) >= MIN_OBSERVATIONS)
+    if not switched:
+        return original
     if observations(fallback.prices) < MIN_OBSERVATIONS:
         return replace(original, note=(original.note + f' Alternative {symbol} history lacks sufficient comparable returns.').strip())
     return replace(fallback, note=(f'Risk history: {ticker} → {symbol}, reviewed same-share listing; '
@@ -87,54 +89,6 @@ class YahooRiskHistoryProvider:
         return AdjustedHistory(daily_prices(frame.Close), currency)
 
 
-class MarketRiskHistoryProvider:
-    """Direct ACWI net-return benchmark; held instruments keep adjusted prices."""
-    def __init__(self, *, fetch=None, today=date.today, yahoo=None):
-        from portfolio_app.market.msci_history import fetch_levels
-        self.fetch_levels = fetch or fetch_levels
-        self.today = today
-        self.yahoo = yahoo if yahoo is not None else YahooRiskHistoryProvider()
-
-    def fetch(self, ticker, years):
-        if not ticker.startswith('MSCI:'):
-            return self.yahoo.fetch(ticker, years)
-        from portfolio_app.market.msci_history import parse_levels
-        parts = ticker.split(':')
-        if (len(parts) != 4 or ':'.join(parts[:3]) != DEFAULT_BENCHMARK
-                or len(parts[3]) != 3 or not parts[3].isascii() or not parts[3].isalpha() or not parts[3].isupper()):
-            raise ValueError('Unsupported MSCI risk benchmark.')
-        currency = parts[3]
-        end = self.today()
-        start = (pd.Timestamp(end) - pd.DateOffset(years=years) - pd.Timedelta(days=14)).date()
-        raw = self.fetch_levels(dict(currency_symbol=currency, index_variant='NETR',
-            start_date=start.strftime('%Y%m%d'), end_date=end.strftime('%Y%m%d'),
-            data_frequency='DAILY', index_codes='892400'))
-        result = parse_levels(raw, currency, start, end, index_code='892400')
-        return AdjustedHistory(pd.Series(result.prices, index=pd.to_datetime(result.dates)), currency,
-            note='MSCI ACWI · Net return index · ' + currency + ' · ' + result.note)
-
-
-def benchmark_risk_history(service, benchmark, target, years, *, refresh=False, memo=None, today=None):
-    """Prefer cached or live direct index levels; disclose any whole-series proxy."""
-    symbol = f'{benchmark}:{target}' if benchmark == DEFAULT_BENCHMARK else benchmark
-    def load(ticker):
-        return service.in_currency(ticker, target, years, refresh=refresh, memo=memo)
-
-    def sufficient(history):
-        end = pd.Timestamp(today or date.today())
-        returns = weekly_returns(history.prices, today=end)
-        return not returns.empty and returns.loc[returns.index >= end - pd.DateOffset(years=years)].count() >= MIN_OBSERVATIONS
-
-    # Keep one EUR listing for risk across reporting currencies. The risk
-    # service converts the entire adjusted history using dated FX.
-    history, proxy = select_history('auto' if benchmark == DEFAULT_BENCHMARK else 'direct',
-                                    lambda: load(symbol), lambda: load(ACWI_RISK_ETF), sufficient)
-    if not proxy:
-        return history, symbol
-    return replace(history, note=(f'MSCI ACWI ETF fallback · {ACWI_RISK_ETF} · Direct net-return index history '
-        'unavailable or insufficient. Uses adjusted ETF history in ' + target + '. ' + history.note).strip()), ACWI_RISK_ETF
-
-
 class DemoRiskHistoryProvider:
     def fetch(self, ticker, years):
         end = pd.Timestamp(date.today())
@@ -146,10 +100,9 @@ class DemoRiskHistoryProvider:
         seed = int(sha256(ticker.encode()).hexdigest()[:8], 16)
         market = np.random.default_rng(41).normal(.0002, .009, len(dates))
         noise = np.random.default_rng(seed).normal(0, .004, len(dates))
-        is_index = ticker.startswith(DEFAULT_BENCHMARK + ':')
-        returns = market if ticker == ACWI_RISK_ETF or is_index else market * (.5 + seed % 100 / 100) + noise
+        returns = market if ticker == DEFAULT_BENCHMARK else market * (.5 + seed % 100 / 100) + noise
         return AdjustedHistory(pd.Series(100 * np.cumprod(1 + returns), index=dates),
-                               ticker.split(':')[-1] if is_index else 'EUR', note='Synthetic adjusted history')
+                               'EUR', note='Synthetic adjusted history')
 
 
 # The requesting thread can always acquire its own missing histories. Additional
@@ -196,7 +149,7 @@ class RiskHistoryService:
 
     @classmethod
     def for_workspace(cls, directory, demo, *, track_inputs=False, cached_read=None, before_fetch=None):
-        return cls(DemoRiskHistoryProvider() if demo else MarketRiskHistoryProvider(),
+        return cls(DemoRiskHistoryProvider() if demo else YahooRiskHistoryProvider(),
                    None if demo else directory / '.cache' / 'risk-history', track_inputs=track_inputs,
                    cached_read=cached_read, before_fetch=before_fetch)
 
@@ -230,8 +183,12 @@ class RiskHistoryService:
         keys = {ticker: f'adjusted-daily-v1:{ticker}:{years}' for ticker in tickers}
         if years not in (1, 3, 5, 10) or any(not ticker for ticker in keys):
             raise ValueError('A listing ticker and 1, 3, 5 or 10 years are required')
+        blocked = {ticker: AdjustedHistory(pd.Series(dtype=float), '', 'unavailable', note=RETIRED_INDEX)
+                   for ticker in keys if ticker.upper().startswith('MSCI:')}
         results, missing = {}, []
         for ticker, key in keys.items():
+            if ticker in blocked:
+                continue
             if self.cached_read is None:
                 results[ticker] = self.cache.get(key, partial(self._fetch, ticker, years),
                     refresh=refresh and key not in self.acquired, preserve_updates=True, before_fetch=self.before_fetch)
@@ -248,7 +205,8 @@ class RiskHistoryService:
 
         results.update(_acquire_missing(missing, acquire))
         self.acquired.update(keys[ticker] for ticker in missing)
-        return {ticker: self._history(key, results[ticker]) for ticker, key in keys.items()}
+        return {ticker: blocked[ticker] if ticker in blocked else self._history(key, results[ticker])
+                for ticker, key in keys.items()}
 
     def _history(self, key, result):
         if self._inputs is not None:

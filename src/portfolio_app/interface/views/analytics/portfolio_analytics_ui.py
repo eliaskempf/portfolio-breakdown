@@ -165,11 +165,7 @@ def render_benchmark(symbol, years):
     with st.popover(format_message(period_title,
         label=label, reporting_currency=reporting_currency(), years=years), help=tr('Benchmark and return methodology')):
         st.markdown(f'**{label}**')
-        if symbol.startswith('MSCI:892400:NETR'):
-            st.write(tr('Direct MSCI ACWI net total return index levels in the portfolio reporting currency. '
-                     'Dividends are reinvested after index-assumed withholding taxes; ETF fees and personal taxes are not deducted.'))
-            st.link_button(tr('MSCI ACWI index'), 'https://www.msci.com/indexes/index/892400/msci-acwi-index')
-        elif symbol == 'IUSQ.DE':
+        if symbol == 'IUSQ.DE':
             st.caption(tr('iShares MSCI ACWI UCITS ETF USD (Acc) · IUSQ.DE'))
             st.write(tr('Adjusted ETF history, including fund costs and tracking differences. '
                      'The ETF tracks the MSCI ACWI Net Return index; these are ETF returns, not direct index levels.'))
@@ -233,8 +229,6 @@ def render_risk_dashboard(result, status, holdings, *, future=None, scoped=False
             parts.append('Incomplete valuation')
         if result.excluded:
             parts.append(f'{len(result.excluded)} excluded')
-        if status.attrs.get('benchmark_fallback'):
-            parts.append('ETF benchmark fallback')
         if status.Status.eq('stale').any():
             parts.append('Cached fallback data')
         summary, details = st.columns([5, 1], vertical_alignment='center')
