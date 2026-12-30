@@ -4,6 +4,7 @@ from portfolio_app.performance.history_diagnostics import issue_kind, issue_tree
 from datetime import date
 
 from portfolio_app.performance.history_observations import HistoryScope, active_observations
+from portfolio_app.performance.history_valuation import option_subjects
 from portfolio_app.performance.history_view import full_history_summary
 from portfolio_app.performance.personal_performance import HistoryCalculation
 from portfolio_app.ledger.security_history import current_records
@@ -34,7 +35,7 @@ def position_history_statuses(holdings, journal, observations, *, target='EUR', 
     calculation = HistoryCalculation(journal, observations)
     books = {book.position_id: book for book in journal.securities}
     owners = {item.position_id: item.account_id for item in journal.cash_links}
-    owners.update({item.id: item.account_id for item in (*journal.positions, *journal.investments)})
+    owners.update({item.id: item.account_id for item in (*journal.positions, *journal.investments, *journal.option_strategies)})
     owners.update({pool.id: owners[pool.members[0]] for pool in journal.active_strategies})
     account_ids = {a.id for a in journal.accounts}
     latest_prices, latest_values = {}, {}
@@ -74,6 +75,8 @@ def position_history_statuses(holdings, journal, observations, *, target='EUR', 
             subjects.update(b.instrument_id for b in journal.securities if b.position_id in scope.positions)
             subjects.update(p.id for p in journal.positions if p.account_id in scope.accounts)
             subjects.update(p.contract_id for p in journal.positions if p.account_id in scope.accounts)
+            if journal.option_strategies:
+                subjects.update(option_subjects(calculation._account_events, scope.accounts))
             latest = max([dates[0], *(stamp for stamp in dates if stamp <= end),
                           *(latest_prices[subject] for subject in subjects if subject in latest_prices),
                           latest_values.get(scope.key, '')])

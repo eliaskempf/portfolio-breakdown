@@ -91,3 +91,33 @@ Wählen Sie bei einer einzelnen Transaktion **Bearbeiten**, um die Quelle, eine 
 ## Futures-Strategien {#futures-strategies}
 
 Wählen Sie bei einem neuen Future **Kapital teilen mit** für eine vorhandene Strategie desselben Kontos und derselben Währung. **Separate Strategie** führt Kapital und Rendite unabhängig. Der Pfeil zeigt einzelne Produkte. Öffnen Sie die Strategie für Verlauf, Kennzahlen, Transaktionen und Details.
+
+## Börsengehandelte Optionen {#options}
+
+Öffnen Sie **Positionen → Optionen → Option hinzufügen** für Calls und Puts auf Aktien oder ETFs. Eine Strategie fasst ein oder mehrere Beine in einem Depot und einer Prämienwährung zusammen. Wählen Sie den vorhandenen Basiswert oder geben Sie seinen Ticker ein. Bei USD können Sie online US-Kontrakte nach Verfallstag und Basispreis suchen. Für frühere Geschäfte können Sie alle Bedingungen manuell eingeben.
+
+### Geschäft erfassen
+
+1. Wählen Sie Depot und Handelstag. Erfassen Sie bei einem neuen Konto den tatsächlichen Saldo vor dem ersten Geschäft. Vermeiden Sie eine doppelte Erfassung von Guthaben.
+2. Wählen Sie Einzeloption, vertikalen Spread, Butterfly oder individuelle Kombination. Käufe sind positiv, Verkäufe negativ. Geben Sie die tatsächlichen Prämien je Einheit ein und prüfen Sie den Multiplikator.
+3. Bei einer gemeinsamen Abrechnung können Sie vor Kosten eine Gutschrift positiv oder eine Belastung negativ angeben. Das Gesamtergebnis bleibt erhalten. Ergebnisse einzelner Beine können offenbleiben. Die App verteilt gemeinsame Kosten nach der absoluten Kontraktzahl auf den Cent genau.
+4. Wählen Sie **Transaktion prüfen**. Prüfen Sie Beine, Kosten, Nettozahlung, Konto und Valuta. Bei späterer Valuta bleibt die Forderung oder Verbindlichkeit bis zur Bestätigung unter **Zahlung buchen** offen.
+
+Ein gekaufter Call zu 35 und ein verkaufter Call zu 15 kosten bei Multiplikator 100 zusammen 2.000. Das Schließen zu 55 und 23 bringt 3.200 ein. Auch ohne historische Kurse ergibt sich ein Gewinn von 1.200 vor Kosten.
+
+### Strategie verwalten
+
+Nutzen Sie **Anpassen** für weitere Käufe, Teilverkäufe oder Richtungswechsel. **Rollen** erfasst Schließen und Eröffnen gemeinsam. Schließen Sie gegenläufige Bestände derselben Serie in anderen Strategien zuerst ausdrücklich. Innerhalb des gewählten Beins gilt FIFO. **Korrigieren** erhält den ursprünglichen Beleg. **Bedingungen ersetzen** überträgt die Kosten jedes Loses auf angepasste Standardkontrakte mit ganzzahligen Mengen. Prüfen Sie deren Kurse manuell.
+
+Bestätigen Sie unter **Abwickeln** wertlosen Verfall, Barausgleich, Ausübung oder Zuteilung. Ohne Bestätigung bleibt die Bewertung nach Verfall offen. Wählen Sie für die Lieferung den passenden Aktienbestand, auch bei anfänglich null Stück. Verknüpfen Sie gegebenenfalls ein bereits erfasstes Geschäft zum Basispreis. Die Differenz zwischen Übertragungspreis und Basispreis entfällt auf die Option, die Aktien werden zum Übertragungspreis bewertet. Der gemeinsame Zahlungsbetrag entspricht vor Kosten der Abrechnung zum Basispreis. Für gebuchte Lieferungen können Sie den Übertragungspreis nachreichen. Bei fehlendem Aktienbestand ist eine tatsächlich gleichzeitige Deckung erforderlich. Komplexe Lieferbedingungen, Leerverkäufe von Aktien, Steuern und Margin erfordern eine gesonderte Prüfung.
+
+### Kurse, Rendite und Exposure
+
+- **Kurse und Greeks** erfasst datierte Bewertungen, Kassakurs und Sensitivitäten je Long-Einheit. Das Put-Delta ist negativ. Am selben Tag hat der manuelle Kurs Vorrang. Gelistete Kontrakte aktualisieren sich im Hintergrund. Der letzte Handel darf höchstens vier Kalendertage zurückliegen. Für einen Mittelkurs sind ein eigener Zeitstempel innerhalb von 15 Minuten und positive, ungekreuzte Kurse mit einer Spanne von höchstens 20 % des Mittelkurses erforderlich. Für automatische Berechnungen darf der Kassakurs höchstens 30 Minuten abweichen.
+- Verfügbare Schlusskurse werden für die Haltedauer nachgeladen. Ergänzen Sie Lücken unter **Tagesschluss** oder per CSV mit `contract,date,close,currency`. Geben Sie die angezeigte Kontraktkennung, das ISO-Datum, den positiven Schlusskurs je Einheit und die Währung ein. Prüfen Sie die Vorschau. Die aktuelle Bewertung kann als vorläufiger Endwert für heute dienen. Historische Schlusskurse bleiben davon unberührt.
+- **Wertentwicklung** zeigt Zeiträume und die gesamte Historie einschließlich geschlossener Positionen. Lücken kennzeichnen fehlende Belege. Guthaben, offene Zahlungen und Optionswerte gehen mit ihrem Vorzeichen einmal ins Portfolio ein. Für den Ergebnisbeitrag zählt der Wechselkurs am jeweiligen Ausführungs- oder Bewertungstag. Unter **Kapital** ordnen Sie vorhandenes Guthaben ab spätestens dem ersten Handelstag für Strategiewert, zeitgewichtete Rendite und annualisierten XIRR zu. Eine vereinnahmte Prämie bildet keine Renditebasis. Die Rendite auf die Anfangsbelastung umfasst Kosten und entfällt bei weiteren Eröffnungen.
+- Das Marktexposure ergibt sich aus Kontraktzahl mit Vorzeichen × Einheiten je Kontrakt × Delta je Long-Einheit × Kassakurs, umgerechnet in die Portfoliowährung. Zwei gekaufte Calls mit Delta 0,80 und je 100 Einheiten entsprechen 160 effektiven Aktien. Bei einem Kurs von 200 beträgt das Exposure 32.000, bei einer Prämie von 60 der Optionswert 12.000. Die ETF-Aufschlüsselung gilt für den Basiswert. Auch bei einem Nettoexposure von null kann das Bruttoexposure erheblich sein.
+
+### Szenario untersuchen
+
+**Simulieren** vergleicht eine Vorlage oder Kopie offener Beine mit Aktien und einem Call am Geld. Ändern Sie Datum, Kurs und Volatilität. Der hypothetische Kauf wird aus Guthaben bezahlt. Andere Positionen bleiben konstant. Der Portfoliovergleich setzt vollständige Exposure-Daten in der Szenariowährung voraus. Es erfolgt keine Buchung. Das Auszahlungsprofil bei Verfall erfordert einen gemeinsamen Basiswert und Verfallstag. Vorher verwendet die App Black–Scholes–Merton oder ein Binomialmodell mit vorzeitiger Ausübung und 365 Tagen pro Jahr. Automatische USD-Schätzungen verwenden interpolierte [US-Staatsanleiherenditen](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve) als Näherung für stetige Zinsen und schreiben die Ausschüttungsrendite des letzten Jahres fort. Prüfen Sie diese Annahmen besonders bei langen Laufzeiten.

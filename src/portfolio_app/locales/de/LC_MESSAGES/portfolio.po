@@ -15035,3 +15035,522 @@ msgstr "Prioritäten gespeichert."
 
 msgid "Saving a 100% split replaces buy and sell priorities with member targets."
 msgstr "Wenn Sie die Aufteilung von 100 % speichern, ersetzen die Zielanteile der Positionen die Kauf- und Verkaufsprioritäten."
+
+msgid "open"
+msgstr "Eröffnen"
+
+msgid "close"
+msgstr "Schließen"
+
+msgid "expire"
+msgstr "Verfallen"
+
+msgid "assign"
+msgstr "Zuteilen"
+
+msgid "exercise"
+msgstr "Ausüben"
+
+msgid "settle"
+msgstr "Abrechnen"
+
+msgid "reverse"
+msgstr "Umkehren"
+
+msgid "Option-derived"
+msgstr "Aus Optionen"
+
+msgid "Allocate capital to calculate funded returns."
+msgstr "Kapital für die Renditeberechnung zuordnen."
+
+msgid "Missing funding FX."
+msgstr "Wechselkurs für Kapitalzuordnung fehlt."
+
+msgid "Missing execution FX."
+msgstr "Wechselkurs für Ausführung fehlt."
+
+msgid "Negative strategy equity."
+msgstr "Negatives Strategieeigenkapital."
+
+msgid "Portfolio changed. Review the transaction again."
+msgstr "Portfolio geändert. Transaktion erneut prüfen."
+
+msgid "Strategies"
+msgstr "Strategien"
+
+msgid "Add option"
+msgstr "Option hinzufügen"
+
+msgid "Simulate"
+msgstr "Simulieren"
+
+msgid "No option trades yet."
+msgstr "Noch keine Optionsgeschäfte."
+
+msgid "Return on opening debit"
+msgstr "Rendite auf Anfangsbelastung"
+
+msgid "Legs & payoff"
+msgstr "Beine und Auszahlung"
+
+msgid "Prices & Greeks"
+msgstr "Kurse und Greeks"
+
+msgid "Adjust"
+msgstr "Anpassen"
+
+msgid "Roll"
+msgstr "Rollen"
+
+msgid "Resolve"
+msgstr "Abwickeln"
+
+msgid "Correct"
+msgstr "Korrigieren"
+
+msgid "Post cash"
+msgstr "Zahlung buchen"
+
+msgid "Strategy details"
+msgstr "Strategiedetails"
+
+msgid "Find expiries"
+msgstr "Verfallstage suchen"
+
+msgid "Listed expiry"
+msgstr "Gelisteter Verfall"
+
+msgid "Load strikes"
+msgstr "Basispreise laden"
+
+msgid "Single option"
+msgstr "Einzeloption"
+
+msgid "Vertical spread"
+msgstr "Vertikaler Spread"
+
+msgid "Butterfly"
+msgstr "Butterfly"
+
+msgid "Structure"
+msgstr "Struktur"
+
+msgid "Number of legs"
+msgstr "Anzahl der Beine"
+
+msgid "Enter ticker"
+msgstr "Ticker eingeben"
+
+msgid "Underlying"
+msgstr "Basiswert"
+
+msgid "Listing ticker"
+msgstr "Börsenticker"
+
+msgid "Select the exact holding."
+msgstr "Bitte den genauen Bestand auswählen."
+
+msgid "Check the underlying identity."
+msgstr "Identität des Basiswerts prüfen."
+
+msgid "Choose listed US contracts"
+msgstr "US-Kontrakte auswählen"
+
+msgid "Expiration"
+msgstr "Verfallstag"
+
+msgid "Contract terms · standard 100"
+msgstr "Kontraktbedingungen · Standard 100"
+
+msgid "Units per contract"
+msgstr "Einheiten je Kontrakt"
+
+msgid "Exercise"
+msgstr "Ausübung"
+
+msgid "American"
+msgstr "Amerikanisch"
+
+msgid "European"
+msgstr "Europäisch"
+
+msgid "Settlement"
+msgstr "Abwicklung"
+
+msgid "Delivery"
+msgstr "Lieferung"
+
+msgid "Different maturities"
+msgstr "Unterschiedliche Laufzeiten"
+
+msgid "Buy + / sell − · premium per unit"
+msgstr "Kauf + / Verkauf − · Prämie je Einheit"
+
+msgid "Right"
+msgstr "Typ"
+
+msgid "No matching standard contracts."
+msgstr "Keine passenden Standardkontrakte."
+
+msgid "Strike"
+msgstr "Basispreis"
+
+msgid "Premium"
+msgstr "Prämie"
+
+msgid "New broker account"
+msgstr "Neues Depot"
+
+msgid "Premium currency"
+msgstr "Prämienwährung"
+
+msgid "Cash opening date"
+msgstr "Datum des Anfangsbestands"
+
+msgid "Actual opening cash"
+msgstr "Tatsächlicher Anfangssaldo"
+
+msgid "Use cash already held at this broker. Avoid duplicating an existing balance."
+msgstr "Vorhandenes Guthaben beim Broker angeben. Bestehende Salden nicht doppelt erfassen."
+
+msgid "Allocate existing cash for returns (optional)"
+msgstr "Guthaben für Renditen zuordnen (optional)"
+
+msgid "Confirm the opening cash before trading."
+msgstr "Anfangssaldo vor dem Handel bestätigen."
+
+msgid "Signed change"
+msgstr "Änderung mit Vorzeichen"
+
+msgid "Fill price"
+msgstr "Ausführungspreis"
+
+msgid "Use Adjust to add or reverse."
+msgstr "Zum Erhöhen oder Umkehren Anpassen wählen."
+
+msgid "**Review changes**"
+msgstr "**Änderungen prüfen**"
+
+msgid "Net cash"
+msgstr "Nettozahlung"
+
+msgid "Share delivery"
+msgstr "Aktienlieferung"
+
+msgid "Posted cash"
+msgstr "Gebuchtes Guthaben"
+
+msgid "Pending cash"
+msgstr "Ausstehende Zahlungen"
+
+msgid "Allocated capital"
+msgstr "Zugeordnetes Kapital"
+
+msgid "Holdings changed. Review again."
+msgstr "Bestände geändert. Erneut prüfen."
+
+msgid "Expired worthless"
+msgstr "Wertlos verfallen"
+
+msgid "Exercise / assignment"
+msgstr "Ausübung / Zuteilung"
+
+msgid "Cash settlement"
+msgstr "Barausgleich"
+
+msgid "Confirmed outcome"
+msgstr "Bestätigtes Ergebnis"
+
+msgid "Share transfer price"
+msgstr "Übertragungspreis der Aktie"
+
+msgid "Notice date"
+msgstr "Mitteilungsdatum"
+
+msgid "Confirmed simultaneous cover at this price"
+msgstr "Gleichzeitige Deckung zu diesem Preis bestätigt"
+
+msgid "Add the underlying holding first. Use zero shares if opening it through delivery."
+msgstr "Zuerst den Basiswert anlegen. Bei Eröffnung durch Lieferung null Stück angeben."
+
+msgid "Delivery holding"
+msgstr "Lieferbestand"
+
+msgid "New delivery"
+msgstr "Neue Lieferung"
+
+msgid "Link existing trade"
+msgstr "Vorhandenen Handel verknüpfen"
+
+msgid "Shares confirmed on"
+msgstr "Bestand bestätigt am"
+
+msgid "Review transaction"
+msgstr "Transaktion prüfen"
+
+msgid "Settlement per unit"
+msgstr "Abrechnung je Einheit"
+
+msgid "Correct execution"
+msgstr "Ausführung korrigieren"
+
+msgid "Net premium"
+msgstr "Nettoprämie"
+
+msgid "Allocate + / release −"
+msgstr "Zuordnen + / freigeben −"
+
+msgid "Review allocation"
+msgstr "Zuordnung prüfen"
+
+msgid "Confirm posting"
+msgstr "Buchung bestätigen"
+
+msgid "Settlement date and reference"
+msgstr "Valuta und Referenz"
+
+msgid "Deferred cash date"
+msgstr "Späteres Zahlungsdatum"
+
+msgid "Broker reference"
+msgstr "Brokerreferenz"
+
+msgid "One net premium for all legs"
+msgstr "Eine Nettoprämie für alle Beine"
+
+msgid "Credit + / debit − before charges"
+msgstr "Gutschrift + / Belastung − vor Kosten"
+
+msgid "Add new legs"
+msgstr "Neue Beine hinzufügen"
+
+msgid "Enter complete terms, quantities and actual premiums."
+msgstr "Bedingungen, Mengen und tatsächliche Prämien vollständig eingeben."
+
+msgid "Select a leg to close."
+msgstr "Ein zu schließendes Bein wählen."
+
+msgid "Unlimited"
+msgstr "Unbegrenzt"
+
+msgid "Realized"
+msgstr "Realisiert"
+
+msgid "Unrealized"
+msgstr "Unrealisiert"
+
+msgid "Effective shares"
+msgstr "Effektive Stücke"
+
+msgid "Confirm the outcome of expired legs."
+msgstr "Ergebnis abgelaufener Beine bestätigen."
+
+msgid "A single payoff requires one underlying and maturity."
+msgstr "Ein Auszahlungsprofil erfordert einen Basiswert und Verfallstag."
+
+msgid "Max profit"
+msgstr "Maximaler Gewinn"
+
+msgid "Max loss"
+msgstr "Maximaler Verlust"
+
+msgid "Break-even"
+msgstr "Gewinnschwelle"
+
+msgid "Underlying at expiry"
+msgstr "Basiswert bei Verfall"
+
+msgid "Days left"
+msgstr "Resttage"
+
+msgid "Notional"
+msgstr "Nominalwert"
+
+msgid "Intrinsic / unit"
+msgstr "Innerer Wert je Einheit"
+
+msgid "Extrinsic / unit"
+msgstr "Zeitwert je Einheit"
+
+msgid "Rate"
+msgstr "Zins"
+
+msgid "Dividend yield"
+msgstr "Dividendenrendite"
+
+msgid "Assumptions"
+msgstr "Annahmen"
+
+msgid "Moneyness"
+msgstr "Geldnähe"
+
+msgid "Bid–ask spread"
+msgstr "Geld-Brief-Spanne"
+
+msgid "Signed totals. Delta in shares, gamma per price unit, theta per day, vega and rho per percentage point. Mixed dates are indicative."
+msgstr "Summen mit Vorzeichen. Delta in Stück, Gamma je Preiseinheit, Theta je Tag, Vega und Rho je Prozentpunkt. Unterschiedliche Stichtage sind indikativ."
+
+msgid "Performance period"
+msgstr "Renditezeitraum"
+
+msgid "Funded equity"
+msgstr "Strategiewert mit Guthaben"
+
+msgid "Lifetime contribution"
+msgstr "Gesamtbeitrag"
+
+msgid "Cumulative gain"
+msgstr "Kumulierter Gewinn"
+
+msgid "Daily closes and coverage"
+msgstr "Tagesschluss und Abdeckung"
+
+msgid "Current mark"
+msgstr "Aktuelle Bewertung"
+
+msgid "Daily close"
+msgstr "Tagesschluss"
+
+msgid "Confirm expiry or enter a historical close."
+msgstr "Verfall bestätigen oder historischen Schlusskurs eingeben."
+
+msgid "Long unit delta"
+msgstr "Delta je Long-Einheit"
+
+msgid "Estimate Greeks"
+msgstr "Greeks schätzen"
+
+msgid "Annual rate (%)"
+msgstr "Jahreszins (%)"
+
+msgid "Dividend yield (%)"
+msgstr "Dividendenrendite (%)"
+
+msgid "Save quote"
+msgstr "Kurs speichern"
+
+msgid "Enter a premium or delta."
+msgstr "Prämie oder Delta eingeben."
+
+msgid "Option closes"
+msgstr "Optionsschlusskurse"
+
+msgid "Closing premium"
+msgstr "Schlussprämie"
+
+msgid "Confirm closes and corrections"
+msgstr "Schlusskurse und Korrekturen bestätigen"
+
+msgid "Hypothetical purchase from cash. Other holdings stay fixed. Nothing is saved."
+msgstr "Hypothetischer Kauf aus Guthaben. Andere Positionen bleiben konstant. Es wird nichts gespeichert."
+
+msgid "New scenario"
+msgstr "Neues Szenario"
+
+msgid "Copy open legs"
+msgstr "Offene Beine kopieren"
+
+msgid "Entry debit + / credit −"
+msgstr "Einstieg Belastung + / Gutschrift −"
+
+msgid "Select unexpired contracts."
+msgstr "Nicht verfallene Kontrakte wählen."
+
+msgid "Starting spot"
+msgstr "Anfangskurs"
+
+msgid "Scenario spot"
+msgstr "Szenariokurs"
+
+msgid "Scenario date"
+msgstr "Szenariodatum"
+
+msgid "Portfolio comparison requires complete exposure in the scenario currency."
+msgstr "Depotvergleich erfordert vollständige Exposition in der Szenariowährung."
+
+msgid "ATM call"
+msgstr "Call am Geld"
+
+msgid "Debit"
+msgstr "Belastung"
+
+msgid "Underlying / equity"
+msgstr "Basiswert / Eigenkapital"
+
+msgid "Gross leverage"
+msgstr "Bruttohebel"
+
+msgid "Model estimate"
+msgstr "Modellschätzung"
+
+msgid "At first expiry"
+msgstr "Bei erstem Verfall"
+
+msgid "Expiration payoff"
+msgstr "Auszahlung bei Verfall"
+
+msgid "Capital"
+msgstr "Kapital"
+
+msgid "Closed"
+msgstr "Geschlossen"
+
+msgid "Realized"
+msgstr "Realisiert"
+
+msgid "Unrealized"
+msgstr "Unrealisiert"
+
+msgid "Option strategies"
+msgstr "Optionsstrategien"
+
+msgid "Option"
+msgstr "Option"
+
+msgid "Check the trade direction."
+msgstr "Handelsrichtung prüfen."
+
+msgid "Use daily closes for earlier dates."
+msgstr "Für frühere Daten Schlusskurse verwenden."
+
+msgid "Spot"
+msgstr "Kassakurs"
+
+msgid "IV (%)"
+msgstr "IV (%)"
+
+msgid "Missing share transfer price."
+msgstr "Übertragungspreis der Aktie fehlt."
+
+msgid "No individual fill allocation."
+msgstr "Keine Zuordnung einzelner Ausführungen."
+
+msgid "Capital belongs to the whole strategy."
+msgstr "Kapital ist der gesamten Strategie zugeordnet."
+
+msgid "Latest mark used for the current endpoint."
+msgstr "Letzte Bewertung für den aktuellen Endwert verwendet."
+
+msgid "Broker Greeks per long unit"
+msgstr "Greeks des Brokers je Long-Einheit"
+
+msgid "Theta per day. Vega and rho per percentage point."
+msgstr "Theta pro Tag. Vega und Rho je Prozentpunkt."
+
+msgid "New deliverable revision"
+msgstr "Neue Version der Lieferbedingungen"
+
+msgid "Replace terms"
+msgstr "Bedingungen ersetzen"
+
+msgid "replace_out"
+msgstr "Ausbuchung"
+
+msgid "replace_in"
+msgstr "Einbuchung"
+
+msgid "Supply individual fill prices"
+msgstr "Einzelne Ausführungspreise ergänzen"
+
+msgid "Individual prices and charges must reconcile to recorded cash."
+msgstr "Einzelpreise und Kosten müssen mit der erfassten Zahlung übereinstimmen."

@@ -248,8 +248,11 @@ current** for a changed CSV transaction upgrades the journal to version 6 to
 retain those source facts and the comparison receipt. Dated allocations require
 at least version 2. Creating a named checking, savings or term-deposit account
 requires at least journal version 7. It stores the account currency, type, category and
-optional maturity alongside its dated cash entries. Combining futures investments into a strategy saves journal version 8. Splitting the strategy preserves its history and version. Collateral targets and funding rules live separately in `futures-policy.json`.
-Saves retain a private backup. Versions 1–8 remain readable,
+optional maturity alongside its dated cash entries. Combining futures investments into a strategy requires at least journal version 8. Splitting the strategy preserves its history and version. Collateral targets and funding rules live separately in `futures-policy.json`.
+Option records require journal version 9. Each execution keeps its strategy and
+individual fills together. The journal derives one net cash movement from those
+fills and preserves the original event when a correction replaces it.
+Saves retain a private backup. Versions 1–9 remain readable,
 and existing native futures events preserve their meaning. Older
 application versions may not read the current journal;
 use a compatible application or restore the complete pre-upgrade backup into a

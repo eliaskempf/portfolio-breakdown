@@ -59,6 +59,11 @@ def _consume_position_event(path, snapshot, journal=None):
         actual = identity in {link.position_id for link in journal.cash_links} or (journal.accounts and str(identity).startswith('account-'))
         current = event.get('context') == list_context(path) and event.get('revision') == snapshot.revision
         future_position = identity in journal.future_ids
+        if current and str(identity).startswith('leg:') and journal.option_strategies:
+            from portfolio_app.ledger.account_journal import replay
+            if leg := next((b for b in replay(journal).options.values() if b.id == identity), None):
+                st.session_state.update(positions_workflow_request='Options', option_requested=leg.strategy.id)
+            return
         if current and event.get('history_target') == 'accounts' and not journal.accounts:
             st.session_state['positions_workflow_request'] = 'Accounts & futures'
             st.session_state['position_edit_dialog'] = False
@@ -91,7 +96,7 @@ def _has_position_draft():
 
 
 def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False, allocation=None,
-                           valued=None, account_valued=None, percent=False, defer_dialog=False, has_accounts=False, journal=None, account_state=None, hide_empty=False):
+                           valued=None, account_valued=None, percent=False, defer_dialog=False, has_accounts=False, journal=None, account_state=None, hide_empty=False, exposure_result=None):
     dialog_baseline = position_dialog_sources(path.parent) if not defer_dialog else None
     account_valued = account_valued if account_valued is not None else valued
     _consume_position_event(path, snapshot, journal)
@@ -107,7 +112,10 @@ def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False,
                   on_click=_open_position_task, args=('Positions',))
     if workflow == 'Import':
         st.subheader(workflow)
-    if workflow == 'Accounts & futures':
+    if workflow == 'Options':
+        from portfolio_app.interface.views.derivatives.options_ui import render_options
+        render_options(path.parent, snapshot, allocation, account_valued, demo=demo, exposure=exposure_result, funds=funds)
+    elif workflow == 'Accounts & futures':
         if has_accounts:
             st.session_state.update(accounts_open_requested=True, accounts_return_tab='Positions',
                                     accounts_requested_position='', positions_workflow_request='Positions')
@@ -145,6 +153,7 @@ def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False,
                 if statement_request:
                     st.session_state['position_edit_fields_entry_mode'] = 'Existing holding'
                 st.session_state.update(position_edit_action='Add position', position_edit_dialog=True)
+            st.button(tr('Options'), on_click=_open_position_task, args=('Options',))
             st.button(tr('Import'), on_click=_open_position_task, args=('Import',),
                       help=tr('Transaction CSV, statement PDFs or holdings snapshot.'))
             with command_menu(tr('More actions'), key='positions_actions'):
@@ -227,7 +236,9 @@ def _reload_dialog_values(directory, *, demo, prices=None, inputs=None, journal_
         from portfolio_app.interface.shared.input_cache import current_account_state
         state = current_account_state(directory, journal, revision)
         valuations, rates = load_valuations(directory, journal, state=state)
+        from portfolio_app.interface.views.derivatives.option_refresh import portfolio_marks
         valued = journal_positions(valued, journal, prices, reporting_currency=reporting_currency(),
+                                  option_marks=portfolio_marks(directory, journal, state),
                                   valuations=valuations, fx_rates=rates, state=state)
     return inputs.snapshot, inputs.allocation, valued
 

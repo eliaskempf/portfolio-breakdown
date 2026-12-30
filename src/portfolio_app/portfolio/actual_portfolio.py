@@ -72,7 +72,7 @@ def assert_cash_editable(path, position_ids):
 
 
 def journal_positions(valued, journal, prices, *, reporting_currency='EUR', marks=None, fx_rates=None, valuations=None, now=None, state=None,
-                      index_proxies=()):
+                      index_proxies=(), option_marks=None):
     from portfolio_app.derivatives.index_proxies import DEFAULT_PROXIES, listed_product
     proxies = {**DEFAULT_PROXIES, **dict(index_proxies)}
     from portfolio_app.ledger.account_journal import replay
@@ -162,6 +162,27 @@ def journal_positions(valued, journal, prices, *, reporting_currency='EUR', mark
         if amount:
             row(f'account-loan:{account}:{currency}:{loan}', account, currency, -amount,
                 f'{accounts[account]} · {loan}', 'liability')
+    if state.options:
+        from portfolio_app.derivatives.option_valuation import value_leg
+        from datetime import date
+        today = (now.date() if now else date.today()).isoformat()
+        for leg in state.options.values():
+            if not leg.quantity:
+                continue
+            contract, strategy = leg.contract, leg.strategy
+            result_leg = value_leg(leg, option_marks or {}, today)
+            mark = result_leg.mark
+            row(leg.id, strategy.account_id, contract.currency, result_leg.value,
+                f'{strategy.name} · {contract.label}', 'option',
+                contracts=leg.quantity, strategy_id=strategy.id, option_strategy_name=strategy.name, bucket_id=strategy.bucket_id,
+                exposure_kind='equity', contract_id=contract.id, underlying_id=contract.underlying_id,
+                underlying_name=contract.listing, effective_shares=result_leg.effective_shares,
+                delta_exposure_reporting=converted(result_leg.market_exposure, contract.currency),
+                price_status=('unavailable' if result_leg.value is None else 'stale' if mark.date < today
+                              else 'manual' if mark.source == 'Manual' else 'fresh'),
+                price_source=mark.source if mark else '',
+                quote_date=mark.date if mark else '',
+                valuation_note='Signed option value. Premium cash is in the account balance.')
     for identity, balance in state.positions.items():
         contract, spec = balance.contract, balance.spec
         valuation = valuations[identity]

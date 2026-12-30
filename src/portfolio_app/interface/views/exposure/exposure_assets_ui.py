@@ -36,7 +36,7 @@ def preview_facts(exposures, selected):
         names[row.position_id] = f'{name} · {account}' if pd.notna(account) and account else name
 
     translate = option_labels()
-    prefixes = top.Exposure.where(top.Exposure.isin(('Direct', 'Future', 'Futures proxy')), '')
+    prefixes = top.Exposure.where(top.Exposure.isin(('Direct', 'Future', 'Futures proxy', 'Option')), '')
     label_ids = {}
     source_labels = {}
     by_asset = {}
@@ -221,6 +221,12 @@ def render_assets(exposures, selected, holdings, funds, classifications, *, quer
                 render_asset_sources(exposures, selected, asset, key=key, measure=measure)
                 if not active:
                     return
+                if 'effective_shares' in source_positions:
+                    options = source_positions.loc[source_positions.instrument_type.eq('option')]
+                    if not options.empty:
+                        st.dataframe(options[['name', 'effective_shares', 'quote_date']].rename(columns={
+                            'name':tr('Contract'), 'effective_shares':tr('Effective shares'), 'quote_date':tr('Date')}),
+                            hide_index=True)
                 geography = load_geography()
                 labels = geographic_labels(geography)
                 with st.expander(tr('Classifications')):
