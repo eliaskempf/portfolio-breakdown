@@ -5,7 +5,7 @@ the local selection of observations are never part of a bulk request.
 """
 from concurrent.futures import Future
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from functools import partial
 from io import BytesIO
@@ -13,12 +13,13 @@ import re
 from threading import Lock
 from xml.etree import ElementTree as ET
 
-from portfolio_app.market.acquisition import Attempt, Capability, Coverage, Failure, Request, Result, Unavailable
+from portfolio_app.market.acquisition import Attempt, Capability, Coverage, Failure, Result, Unavailable
 from portfolio_app.market.feeds import (
     BUNDESBANK, ECB_EXR, ECB_XML, FRANKFURTER, Feeds, public_feeds,
 )
 from portfolio_app.market.fixing_mirrors import bundesbank, frankfurter
 from portfolio_app.market.official_feeds import _day, _decimal, ecb_exr
+from portfolio_app.market.rate_evidence import can_correct, check_rates
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
 
@@ -110,25 +111,27 @@ def _size(book):
     return 256 + sum(320 + 220 * len(row) for row in book.values())
 
 
+def can_correct_fixing(prior, current):
+    return can_correct(prior, current, ECB_XML)
+
+
 def _selection(gateway, currency, first, last, days):
     """Compare exact decimals before applying the seven-day lookback.
 
     A partial primary is evidence for rows it did supply. Never take its
     prices to fill an alternate file, or silently move to an older fixing.
     """
-    year = last.year
     intervals = [tuple((day - timedelta(days=i)).isoformat() for i in range(8)) for day in days]
     partials = []
 
-    def check(known, current, *, correction=False):
+    def check(known, current):
         for window in intervals:
             prior = next((stamp for stamp in window if stamp in known), None)
             if prior and prior not in current:
                 raise Unavailable(Failure.INCOMPLETE)
         changed = any(rate != current[stamp] for stamp, rate in known.items() if stamp in current)
-        if changed and not correction:
+        if changed:
             raise Unavailable(Failure.CONFLICT)
-        return changed
 
     def select(source, document):
         current = {}
@@ -143,19 +146,8 @@ def _selection(gateway, currency, first, last, days):
         for known in partials:
             check(known, current)
 
-        def compare(route, _rows, key, saved):
-            if key[:2] != (currency, year):
-                return False
-            known = dict(saved.value)
-            if any(day <= str(last) and day not in current for day in known):
-                raise Unavailable(Failure.INCOMPLETE)
-            earlier = saved.source
-            current_at = datetime.fromisoformat(document.source.started or document.source.retrieved)
-            prior_at = datetime.fromisoformat(earlier.started or earlier.retrieved)
-            return check(known, current, correction=route == ECB_XML and current_at >= prior_at)
-
-        gateway.check_projection(Request(Capability.FIXING, (currency, year, last), _BASIS), source, document.source,
-                                 tuple(current.items()), compare=compare, size=384 + len(current) * 256)
+        check_rates(gateway, Capability.FIXING, currency, current, document.source, ECB_XML,
+                    first=first.isoformat(), last=last.isoformat())
         return ({day: {currency: rate} for day, rate in current.items()},
                 Coverage(currency=currency, first=min(current), last=max(current)))
 

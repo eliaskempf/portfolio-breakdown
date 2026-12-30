@@ -453,6 +453,8 @@ class Gateway:
         self._loading = set()
         self._lock = RLock()
         self._publication = RLock()
+        self._projections = OrderedDict()
+        self._projection_size = 0
         self._counts = Counter()
 
     def counts(self):
@@ -597,25 +599,27 @@ class Gateway:
                 retire.append((query, route))
         return retire
 
-    def check_projection(self, request: Request, source: Source, lineage: Provenance,
-                         evidence, *, compare, size: int):
-        """Check a public projection that can come from different file shapes.
+    def check_projection(self, request: Request, reconcile: Callable[[T | None], tuple[T, int]]):
+        """Atomically check and retain public facts that span response shapes.
 
-        Retain only immutable public evidence for subsequent comparisons, in
-        the same bounded cache as the underlying files. This is never a route
-        to a cached answer. Explicit pins still check the same published facts.
+        Reconcile must leave the previous record untouched on failure. Never
+        answer a request from these facts. Keep their budget separate so one
+        large archive download cannot erase its own comparison evidence.
         """
-        if request.capability == Capability.ACCOUNT or lineage.provider != source.id or size <= 0:
-            raise ValueError('Invalid projection evidence.')
-        key = replace(request, basis='evidence: ' + request.basis, pin='')
+        if request.capability not in {Capability.FIXING, Capability.BENCHMARK}:
+            raise ValueError('Expected public reference rates.')
+        key = replace(request, pin='')
+        limit = 16 * 1024**2
         with self._publication:
-            started = datetime.fromisoformat(lineage.started or lineage.retrieved)
-            retire = self._check_prior(key, source, evidence, compare, started)
-            with self._lock:
-                if self._newer((key, source), started):
-                    raise Unavailable(Failure.CONFLICT)
-                self._retire(retire)
-                self._remember((key, source), Result(evidence, lineage), size)
+            previous, old_size = self._projections.get(key, (None, 0))
+            value, size = reconcile(previous)
+            if not 0 < size <= limit:
+                raise Unavailable(Failure.BUDGET)
+            self._projections[key] = value, size
+            self._projections.move_to_end(key)
+            self._projection_size += size - old_size
+            while len(self._projections) > 64 or self._projection_size > limit:
+                self._projection_size -= self._projections.popitem(last=False)[1][1]
 
     def _cached(self, request, source, ttl, stale, project, validate, compare):
         now = self.clock()

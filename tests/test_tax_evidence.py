@@ -347,3 +347,36 @@ def test_annual_refresh_after_restart_preserves_dated_conversion_evidence(tmp_pa
     publish(corrected)
     recovered = read_market(*args)
     assert recovered['start_price'] == '110' and 'error' not in recovered
+
+
+@pytest.mark.parametrize('prior,current,earlier,accepted', [
+    ('frankfurter-ecb', 'frankfurter-ecb', False, False),
+    ('ecb-xml', 'ecb-exr', False, False),
+    ('frankfurter-ecb', 'ecb-xml', True, False),
+    ('ecb-xml', 'ecb-xml', True, False),
+    ('frankfurter-ecb', 'ecb-xml', False, True),
+])
+def test_saved_fixing_corrections_require_authority_and_order(tmp_path, clock, prior, current, earlier, accepted):
+    from dataclasses import asdict
+    from portfolio_app.market.acquisition import Coverage, Provenance
+
+    args = (tmp_path, 2025, 'invented', 'SYN')
+    def publish(provider, rate, start):
+        data = observations('SYN', clock.day)
+        source = Provenance(provider, 'ECB', 'Foreign units per EUR', clock.day+'T15:00:00Z',
+                            Coverage(currency='USD'), started=start)
+        fixings = {day: dict(effective=day, units_per_eur=rate)
+                   for day in [data['start_date'], *data['distribution_dates'], data['end_date']]}
+        data.update(original_currency='USD', fixing_source=asdict(source), fixings=fixings)
+        jobs = Jobs()
+        assert request_market(*args, jobs=jobs, force=True, download=lambda *a: data)
+        jobs.run()
+
+    day = clock.day
+    publish(prior, '1.1', day+'T11:00:00Z')
+    clock.day = '2026-01-03'
+    publish(current, '1.2', (day if earlier else clock.day)+'T10:00:00Z')
+    saved = read_market(*args)
+    assert ('error' not in saved) == accepted
+    assert saved['fixing_source']['provider'] == (current if accepted else prior)
+    assert saved['fixings']['2025-01-02']['units_per_eur'] == ('1.2' if accepted else '1.1')

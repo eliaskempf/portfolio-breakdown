@@ -281,3 +281,43 @@ def test_later_primary_can_correct_but_an_older_mirror_cannot_undo_that_correcti
         assert lookup(ECB_XML.id).require() == newer
     assert lookup(ECB_EXR.id).failures[-1].reason == Failure.CONFLICT
     assert lookup(ECB_XML.id).require() == newer
+
+
+@pytest.mark.parametrize('reverse', [True, False])
+@pytest.mark.parametrize('bad', ['changed', 'missing', 'none'])
+def test_effective_day_is_consistent_across_annual_lookbacks_and_archive_evictions(monkeypatch, reverse, bad):
+    policy = choose(ECB_XML, ECB_EXR)
+    policy.gateway.entries = 1
+    old = {'2024-01-03': {'USD': Decimal(1)}, '2024-12-30': {'USD': Decimal(2)},
+           '2024-12-31': {'USD': Decimal(3)}, '2025-01-02': {'USD': Decimal(4)}}
+    later = old.copy()
+    if bad == 'changed':
+        later['2024-12-31'] = {'USD': Decimal('3.00001')}
+    if bad == 'missing':
+        later.pop('2024-12-31')
+    monkeypatch.setattr('portfolio_app.market.fixings._bulk_xml', lambda: old)
+    monkeypatch.setattr('portfolio_app.market.fixings.ecb_exr', lambda _: later)
+    first, second = (2025, 2024) if reverse else (2024, 2025)
+    days = {2024: ['2024-12-31'], 2025: ['2025-01-01']}
+    dated_fixings('USD', first, TODAY, days[first], feeds=policy, pin=ECB_XML.id).require()
+    result = dated_fixings('USD', second, TODAY, days[second], feeds=policy, pin=ECB_EXR.id)
+    if bad == 'none':
+        assert result.require()['2024-12-31']['USD'] == 3
+    else:
+        assert result.value is None
+        assert result.failures[-1].reason == (Failure.INCOMPLETE if bad == 'missing' else Failure.CONFLICT)
+
+
+def test_later_official_correction_of_overlap_keeps_earlier_year_protected(monkeypatch):
+    policy = choose(ECB_XML, ECB_EXR)
+    body = {'2024-01-03': {'USD': Decimal(1)}, '2024-12-31': {'USD': Decimal(2)}}
+    monkeypatch.setattr('portfolio_app.market.fixings._bulk_xml', lambda: body.copy())
+    dated_fixings('USD', 2024, TODAY, ['2024-01-03'], feeds=policy, pin=ECB_XML.id).require()
+    body['2024-12-31'] = {'USD': Decimal(3)}
+    with fresh_request():
+        assert dated_fixings('USD', 2025, TODAY, ['2025-01-01'], feeds=policy,
+                             pin=ECB_XML.id).require()['2024-12-31']['USD'] == 3
+    monkeypatch.setattr('portfolio_app.market.fixings.ecb_exr',
+                        lambda _: {**body, '2024-01-03': {'USD': Decimal(5)}})
+    result = dated_fixings('USD', 2024, TODAY, ['2024-01-03'], feeds=policy, pin=ECB_EXR.id)
+    assert result.value is None and result.failures[-1].reason == Failure.CONFLICT

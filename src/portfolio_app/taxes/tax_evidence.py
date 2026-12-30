@@ -11,7 +11,7 @@ from portfolio_app.market.contracts import Basis, DailyRequest
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.service import current_market, market_scope
 from portfolio_app.market.acquisition import fresh_request, read_source
-from portfolio_app.market.fixings import FixingBatch, dated_fixings, parse_ecb as parse_ecb
+from portfolio_app.market.fixings import FixingBatch, can_correct_fixing, dated_fixings, parse_ecb as parse_ecb
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import save_document, revision
 from portfolio_app.taxes.vorabpauschale import FundInputs, number, ZERO
@@ -108,10 +108,12 @@ def _validate_observations(data, year, ticker, as_of):
         if (not source or source.origin != 'ECB' or source.coverage.currency != data['original_currency']
                 or not isinstance(data['fixings'], dict) or data['original_currency'] == 'EUR'):
             raise DataError('Invalid tax reference source')
+        published = {}
         for day, fixing in data['fixings'].items():
+            rate = number(fixing['units_per_eur'])
             if (not first <= _day(day) <= last
                     or not 0 <= (_day(day) - _day(fixing['effective'])).days <= 7
-                    or number(fixing['units_per_eur']) <= 0):
+                    or rate <= 0 or published.setdefault(fixing['effective'], rate) != rate):
                 raise DataError('Invalid tax reference fixing')
     dates = data['distribution_dates']
     if (not isinstance(dates, list) or not isinstance(data['splits'], list) or len(dates) != data['distribution_count']
@@ -287,14 +289,15 @@ def _lost_coverage(previous, data, year):
     old_rates, new_rates = previous.get('fixings', {}), data.get('fixings', {})
     if old_rates and not new_rates:
         return True
-    # A shorter delivery can still pass a seven-day lookback. Never move
-    # an already observed event to an older fixing after a restart. Allow
-    # same-delivery revisions, but reject contradictory mirror values.
+    # Keep the lookback for each event and the value for each effective
+    # fixing date, even if a different event now depends on that rate.
     for event in old_rates.keys() & new_rates.keys():
-        old, new = old_rates[event], new_rates[event]
-        if (new['effective'] < old['effective'] or new['effective'] == old['effective']
-                and previous['fixing_source']['provider'] != data['fixing_source']['provider']
-                and number(old['units_per_eur']) != number(new['units_per_eur'])):
+        if new_rates[event]['effective'] < old_rates[event]['effective']:
+            return True
+    known = {row['effective']: number(row['units_per_eur']) for row in old_rates.values()}
+    for row in new_rates.values():
+        if (row['effective'] in known and number(row['units_per_eur']) != known[row['effective']]
+                and not can_correct_fixing(read_source(previous['fixing_source']), read_source(data['fixing_source']))):
             return True
     # A late provisional bar can disappear from the completed year. Only
     # compare closing dates when both snapshots use the same price basis.
