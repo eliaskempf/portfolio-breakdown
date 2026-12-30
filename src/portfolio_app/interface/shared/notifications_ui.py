@@ -157,6 +157,8 @@ def render_notifications(directory, valued, status, doc, refresh_messages, settl
             from portfolio_app.monitoring.monitoring_store import rule_from_dict
             value_text = comparison_observation(rule_from_dict(definition), event['evaluation'])
         message = f"{event['condition'].title()} · {value_text} · Trigger {definition.get('threshold', '—')}%"
+        if proxy := event['evaluation'].get('inputs', {}).get('proxy_ticker'):
+            message += ' · ' + format_message('ETF proxy · {ticker}', ticker=proxy)
         if value is None and event['evaluation'].get('note'):
             message += ' · '+event['evaluation']['note']
         if event.get('recovered'):

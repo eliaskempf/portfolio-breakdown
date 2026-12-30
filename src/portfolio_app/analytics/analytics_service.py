@@ -7,6 +7,7 @@ from portfolio_app.analytics.fundamentals import (PUBLIC_FEES, DemoFundamentalsP
     FundamentalsService, FundFee, Metric, YahooFundamentalsProvider, apply_fund_metadata, fee_key,
     load_fee_overrides, finite)
 from portfolio_app.analytics.risk import risk_analytics, native_future_weekly_returns
+from portfolio_app.market.index_sources import ACWI_RISK_ETF
 from portfolio_app.analytics.risk_data import RiskHistoryService, benchmark_risk_history, equity_risk_history
 
 
@@ -220,5 +221,5 @@ def load_risk(valued, data_dir, demo, benchmark, years, refresh=False, *, future
         result.note += ' Futures replay native weekly moves at current native notional, converting variation at historical week-end FX; cash, debt and unsettled claims carry separate FX risk.'
     sources = pd.DataFrame(status).drop_duplicates('Instrument')
     sources.attrs['benchmark_symbol'] = benchmark_symbol
-    sources.attrs['benchmark_fallback'] = benchmark.startswith('MSCI:') and benchmark_symbol == 'IUSQ.DE'
+    sources.attrs['benchmark_fallback'] = benchmark.startswith('MSCI:') and benchmark_symbol == ACWI_RISK_ETF
     return result, sources

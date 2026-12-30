@@ -3,7 +3,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from functools import cache, partial
-import json
 from threading import RLock
 from typing import TYPE_CHECKING
 
@@ -13,7 +12,7 @@ from portfolio_app.market.market_data import coordinator
 from portfolio_app.monitoring import monitoring
 from portfolio_app.monitoring.monitoring import (SeriesSpec, completed_evaluation, evaluate_with_history,
     evaluate_account, unavailable, utc_now)
-from portfolio_app.monitoring.monitoring_market import MonitoringMarket, SyntheticMonitoringProvider
+from portfolio_app.monitoring.monitoring_market import MonitoringMarket, SyntheticMonitoringProvider, select_series
 from portfolio_app.monitoring.monitoring_store import EvaluationWriter
 
 
@@ -32,6 +31,10 @@ class _AccountSources:
     rate: Callable[[str], 'PriceResult']
 
 
+def _series_key(spec, mode, age):
+    return (spec, mode, age if mode == 'auto' else None)
+
+
 class MonitoringService:
     def __init__(self, directory, *, demo=False, now=utc_now):
         self.directory, self.demo, self.now = directory, demo, now
@@ -43,15 +46,16 @@ class MonitoringService:
         self.error = ''
         self.lock = RLock()
 
-    def browse(self, spec, *, refresh=False):
-        key = json.dumps(vars(spec), sort_keys=True)
+    def browse(self, spec, *, refresh=False, mode='direct', max_age_minutes=10080):
+        key = _series_key(spec, mode, max_age_minutes)
         with self.lock:
             series = self.series.get(key)
             attempted = self.browse_attempts.get(key)
         due = attempted is None or self.now()-attempted >= timedelta(minutes=5)
         if due or refresh:
             def fetch():
-                value = self.market.get(spec, refresh=refresh)
+                load = cache(partial(self.market.get, refresh=refresh))
+                value = select_series(spec, load, mode=mode, max_age_minutes=max_age_minutes, now=self.now())
                 with self.lock:
                     self.series[key] = value
             if coordinator.request(self.directory, ('monitoring-browse', key), fetch, channel='monitoring'):
@@ -73,8 +77,12 @@ class MonitoringService:
             rules = writer.enabled_rules()
             @cache
             def fetch_series(spec):
-                series = self.market.get(spec, refresh=refresh)
-                key = json.dumps(vars(spec), sort_keys=True)
+                return self.market.get(spec, refresh=refresh)
+
+            @cache
+            def selected_series(key):
+                spec, mode, age = key
+                series = select_series(spec, fetch_series, mode=mode, max_age_minutes=age, now=self.now())
                 with self.lock:
                     self.series[key] = series
                     self.browse_attempts[key] = self.now()
@@ -90,17 +98,28 @@ class MonitoringService:
             def frame_for(rule, series, *, now):
                 # fetch_series fixes one source snapshot per spec for this evaluation pass.
                 day = pd.Timestamp(now).tz_convert(series.timezone).date()
-                key = (rule.series, rule.period, rule.window, rule.comparison_window, rule.cadence, day)
+                key = (rule.series, series.proxy_ticker, rule.period, rule.window, rule.comparison_window, rule.cadence, day)
                 if key not in frames:
                     frames[key] = monitoring.indicator_frame(rule, series, now=now)
                 return frames[key]
 
-            for rule, previous in rules:
+            for rule, last_valid in rules:
+                previous = last_valid.get('observed_at') if last_valid else None
                 try:
                     if rule.kind == 'sma':
-                        series = fetch_series(rule.series)
+                        series = selected_series(_series_key(rule.series, rule.source_mode, rule.max_age_minutes))
                         latest, frame = evaluate_with_history(rule, series, now=self.now(), frame_for=frame_for)
-                        if rule.cadence != 'intraday' and latest.quality == 'valid' and previous and previous < latest.observed_at:
+                        # An exchange close can lag the index. Don't reopen a completed
+                        # day, or reconstruct missed alerts from a different instrument.
+                        changed = (rule.source_mode == 'auto' and last_valid is not None
+                                   and last_valid.get('inputs', {}).get('proxy_ticker', '') != series.proxy_ticker)
+                        if rule.source_mode == 'auto' and previous and latest.quality == 'valid':
+                            if latest.observed_at < previous:
+                                latest = unavailable('Selected source is behind the last recorded close.', quality='stale')
+                            elif changed and latest.observed_at == previous:
+                                continue
+                        if (not changed and rule.cadence != 'intraday' and latest.quality == 'valid'
+                                and previous and previous < latest.observed_at):
                             after = max(str(previous)[:10], rule.created_at[:10])
                             history = frame.loc[(frame.index > pd.Timestamp(after)) & (frame.index < pd.Timestamp(latest.observed_at))]
                             recovered = [

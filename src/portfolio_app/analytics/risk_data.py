@@ -17,6 +17,7 @@ from portfolio_app.market.currencies import quote_unit
 from portfolio_app.workspace.workspace_lock import in_workspace_transaction
 
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, ObservedCacheInput, utc_now
+from portfolio_app.market.index_sources import ACWI_RISK_ETF, select_history
 from portfolio_app.analytics.risk import DEFAULT_BENCHMARK, MIN_OBSERVATIONS, daily_prices, eur_prices, weekly_returns
 
 
@@ -116,16 +117,22 @@ class MarketRiskHistoryProvider:
 def benchmark_risk_history(service, benchmark, target, years, *, refresh=False, memo=None, today=None):
     """Prefer cached or live direct index levels; disclose any whole-series proxy."""
     symbol = f'{benchmark}:{target}' if benchmark == DEFAULT_BENCHMARK else benchmark
-    history = service.in_currency(symbol, target, years, refresh=refresh, memo=memo)
-    if benchmark != DEFAULT_BENCHMARK:
+    def load(ticker):
+        return service.in_currency(ticker, target, years, refresh=refresh, memo=memo)
+
+    def sufficient(history):
+        end = pd.Timestamp(today or date.today())
+        returns = weekly_returns(history.prices, today=end)
+        return not returns.empty and returns.loc[returns.index >= end - pd.DateOffset(years=years)].count() >= MIN_OBSERVATIONS
+
+    # Keep one EUR listing for risk across reporting currencies. The risk
+    # service converts the entire adjusted history using dated FX.
+    history, proxy = select_history('auto' if benchmark == DEFAULT_BENCHMARK else 'direct',
+                                    lambda: load(symbol), lambda: load(ACWI_RISK_ETF), sufficient)
+    if not proxy:
         return history, symbol
-    end = pd.Timestamp(today or date.today())
-    returns = weekly_returns(history.prices, today=end)
-    if not returns.empty and returns.loc[returns.index >= end - pd.DateOffset(years=years)].count() >= MIN_OBSERVATIONS:
-        return history, symbol
-    fallback = service.in_currency('IUSQ.DE', target, years, refresh=refresh, memo=memo)
-    return replace(fallback, note=('MSCI ACWI ETF fallback · IUSQ.DE · Direct net-return index history '
-        'unavailable or insufficient. Uses adjusted ETF history in ' + target + '. ' + fallback.note).strip()), 'IUSQ.DE'
+    return replace(history, note=(f'MSCI ACWI ETF fallback · {ACWI_RISK_ETF} · Direct net-return index history '
+        'unavailable or insufficient. Uses adjusted ETF history in ' + target + '. ' + history.note).strip()), ACWI_RISK_ETF
 
 
 class DemoRiskHistoryProvider:
@@ -140,7 +147,7 @@ class DemoRiskHistoryProvider:
         market = np.random.default_rng(41).normal(.0002, .009, len(dates))
         noise = np.random.default_rng(seed).normal(0, .004, len(dates))
         is_index = ticker.startswith(DEFAULT_BENCHMARK + ':')
-        returns = market if ticker == 'IUSQ.DE' or is_index else market * (.5 + seed % 100 / 100) + noise
+        returns = market if ticker == ACWI_RISK_ETF or is_index else market * (.5 + seed % 100 / 100) + noise
         return AdjustedHistory(pd.Series(100 * np.cumprod(1 + returns), index=dates),
                                ticker.split(':')[-1] if is_index else 'EUR', note='Synthetic adjusted history')
 

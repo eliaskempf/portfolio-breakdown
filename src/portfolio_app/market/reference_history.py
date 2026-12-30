@@ -16,7 +16,7 @@ def _monitoring_levels(directory, key, currency, version):
     try:
         entry, _ = AnalyticsCache(directory).cached(key)
         raw = entry.data
-        if not raw or raw['quality'] != 'valid' or raw['currency'] != currency:
+        if not raw or raw.get('proxy_ticker') or raw['quality'] != 'valid' or raw['currency'] != currency:
             return None
         dates, levels, complete = map(tuple, (raw['dates'], raw['closes'], raw['complete']))
         if not dates or not len(dates) == len(levels) == len(complete):
@@ -30,7 +30,7 @@ def _monitoring_levels(directory, key, currency, version):
         if dates[-1] > datetime.fromisoformat(entry.fetched_at).date().isoformat():
             return None
         return HistoryResult(dates, levels, currency, 'stale', entry.fetched_at)
-    except (ValueError, KeyError, TypeError, OverflowError):
+    except (ValueError, KeyError, TypeError, OverflowError, AttributeError):
         return None
 
 

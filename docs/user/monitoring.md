@@ -60,10 +60,35 @@ Provider split adjustments remain part of the chosen history. An index retains
 its named currency and price/net/gross-return convention. Rules retain their
 native series currency when the portfolio reporting currency changes.
 
-Direct MSCI references provide daily net-return levels, not intraday
-quotes. Choose an alternative instrument explicitly if you want intraday tracking;
-the app never silently substitutes an ETF. Regular-session provider quotes may
-be delayed. Freshness limits are editable: defaults are 30 minutes for intraday
+### Index and ETF history
+
+For a saved MSCI rule, open **Tracked rules → Edit rule → History source**.
+Older rules keep **Index only** until you change and save each one. The choice
+applies to that rule alone. Check the preview before saving. Saving starts a
+new rule revision and its first valid check can alert immediately.
+
+- **Auto · index first** is the default for new rules. If the index request fails,
+  its currency is wrong or its data is stale, the app tries the ETF in the
+  selected currency. A fresh index takes precedence on subsequent checks.
+- **Index only** keeps the original net-return levels and waits for valid data.
+- **ETF** uses only the listed accumulating fund’s exchange closes from Yahoo
+  Finance. The app identifies the ETF on the chart and in alerts.
+
+| Net-return index | EUR | USD | GBP |
+|---|---|---|---|
+| [World](https://www.ishares.com/uk/individual/en/products/251882/ishares-msci-world-ucits-etf-acc-fund) | EUNL.DE | IWDA.L | SWDA.L |
+| [Emerging Markets](https://www.ishares.com/uk/individual/en/products/251858/ishares-msci-emerging-markets-ucits-etf-acc-fund) | EUNM.DE | IEMA.L | SEMA.L |
+| [ACWI](https://www.ishares.com/uk/individual/en/products/251850/ishares-msci-acwi-ucits-etf) | IUSQ.DE | ISAC.L | SSAC.L |
+
+The entire indicator uses one history at a time. Exchange hours, holidays and
+fund tracking differences can change alert dates or whether a rule triggers.
+After a source change, the next decision requires a newer close. The app skips
+retrospective alerts across that change. If the provider omits the latest close,
+the chart can show earlier data while alerts wait for a complete observation.
+Changing a monitoring rule leaves futures charts and the risk benchmark independent.
+
+For intraday monitoring choose **Provider ticker** directly. Regular-session
+provider quotes may be delayed. Freshness limits are editable: defaults are 30 minutes for intraday
 rules and seven days for close/account rules, entered in minutes, hours or days.
 Intraday rules can therefore show
 stale outside trading hours. Missing metadata, insufficient history, stale inputs

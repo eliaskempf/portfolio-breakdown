@@ -5,6 +5,7 @@ import math
 
 import pandas as pd
 
+from portfolio_app.market.index_sources import index_etf
 from portfolio_app.portfolio.holdings import DataError
 
 
@@ -51,8 +52,13 @@ class Rule:
     created_at: str = ''
     max_age_minutes: int = 10080
     comparison_window: int | None = None  # None compares the observed price with the reference SMA.
+    source_mode: str = 'direct'  # Legacy rules remain pinned to their original source.
 
     def __post_init__(self):
+        if self.source_mode != 'direct' and (
+                self.source_mode not in ('auto', 'etf') or self.kind != 'sma' or not self.series
+                or not index_etf(self.series.symbol) or self.series.currency != self.series.symbol.split(':')[-1]):
+            raise DataError('Choose a supported index, currency and history source.')
         if self.comparison_window is not None:
             if type(self.comparison_window) is not int or not 2 <= self.comparison_window <= 1000:
                 raise DataError('Choose a comparison SMA window from 2 to 1000 sessions.')
@@ -101,6 +107,7 @@ class MarketSeries:
     quality: str = 'unavailable'
     note: str = ''
     timezone: str = 'UTC'
+    proxy_ticker: str = ''
 
 
 @dataclass(frozen=True)
@@ -181,6 +188,9 @@ def indicator_frame(rule, series, *, now=None):
 
 def completed_evaluation(rule, series, stamp, row, *, note):
     inputs = {'currency': series.currency, 'basis': rule.series.basis}
+    if series.proxy_ticker:
+        inputs['proxy_ticker'] = series.proxy_ticker
+        note = f'ETF proxy · {series.proxy_ticker} · {note}'
     if rule.comparison_window is not None:
         inputs['comparison_sma'] = float(row.comparison_sma)
     value = float(row.distance)

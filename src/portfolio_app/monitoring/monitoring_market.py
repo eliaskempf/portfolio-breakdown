@@ -10,8 +10,9 @@ import pandas as pd
 
 from portfolio_app.analytics.analytics_cache import AnalyticsCache
 from portfolio_app.market.currencies import quote_unit
+from portfolio_app.market.index_sources import index_etf, select_history
 from portfolio_app.market.listing_quality import quote_issue
-from portfolio_app.monitoring.monitoring import MarketSeries, utc_now
+from portfolio_app.monitoring.monitoring import MarketSeries, SeriesSpec, utc_now
 
 
 def _provider_timestamp(value):
@@ -30,11 +31,20 @@ def yahoo_series(frame, metadata, basis, now):
     if frame.index.has_duplicates:
         raise ValueError('Duplicate trading dates')
     # Yahoo includes empty placeholders (holidays and absent bars) in max history.
-    # They are not closing observations. Never fill prices or drop partial bars.
+    # Omit empty rows only. Handle a partial final bar explicitly below.
     empty = frame[['Open', 'High', 'Low', 'Close']].isna().all(axis=1) & frame['Volume'].fillna(0).eq(0) if all(
         c in frame for c in ('Open', 'High', 'Low', 'Close', 'Volume')) else pd.Series(False, index=frame.index)
     omitted = int(empty.sum())
     frame = frame.loc[~empty]
+    # A partial final bar must not erase the chart or authorize decisions.
+    # An interior gap still invalidates the response, even for adjusted prices.
+    fields = ['Close', 'Adj Close'] if basis == 'adjusted' else ['Close']
+    incomplete = ''
+    if len(frame) > 1 and frame[fields].iloc[-1].isna().any():
+        incomplete = pd.Timestamp(frame.index[-1]).date().isoformat()
+        frame = frame.iloc[:-1]
+    if frame[fields].isna().any().any():
+        raise ValueError('Missing closing observation in source history')
     raw = frame['Close']
     if basis == 'adjusted':
         adjusted = frame['Adj Close']
@@ -54,8 +64,6 @@ def yahoo_series(frame, metadata, basis, now):
         day = pd.Timestamp(stamp).date()
         if day > local.date():
             continue
-        if pd.isna(value):
-            raise ValueError('Missing closing observation in source history')
         if not math.isfinite(value) or value <= 0:
             raise ValueError('Invalid closing observation')
         dates.append(day.isoformat()); values.append(float(value)*factor)
@@ -74,8 +82,39 @@ def yahoo_series(frame, metadata, basis, now):
     note = 'Provider observations may be delayed. Regular-session quotes only.'
     if omitted:
         note += f' {omitted} empty source rows omitted; no prices filled. Averages use available closing observations.'
+    if incomplete:
+        note = f'Missing closing price for {incomplete}. Showing earlier history. Alerts are paused.'
     return MarketSeries(tuple(dates), tuple(values), tuple(complete), unit, now.isoformat(), quote, stamp,
-                        'valid', note, zone)
+                        'stale' if incomplete else 'valid', note, zone)
+
+
+def select_series(spec, fetch, *, mode, max_age_minutes, now):
+    """Resolve the rule's source without caching a proxy under the original identity."""
+    ticker = index_etf(spec.symbol)
+    if mode == 'direct':
+        return fetch(spec)
+    if not ticker or spec.currency != spec.symbol.split(':')[-1]:
+        raise ValueError('Unsupported ETF comparison.')
+
+    def usable(series):
+        if series.quality != 'valid' or series.currency != spec.currency or not series.dates:
+            return False
+        stamp = pd.Timestamp(series.dates[-1]).tz_localize(series.timezone)
+        return timedelta(0) <= pd.Timestamp(now) - stamp <= timedelta(minutes=max_age_minutes)
+
+    def proxy():
+        value = fetch(SeriesSpec(ticker, currency=spec.currency))
+        if value.dates and value.currency != spec.currency:
+            value = MarketSeries(note='ETF currency does not match the selected index.')
+        return replace(value, proxy_ticker=ticker)
+
+    selected, _ = select_history(mode, lambda: fetch(spec), proxy, usable)
+    if mode == 'auto' and not selected.dates:
+        original = fetch(spec)
+        if original.dates and original.currency == spec.currency:
+            return replace(original, quality='stale',
+                           note=f'Index and ETF proxy {ticker} unavailable. Showing saved index history.')
+    return selected
 
 
 class MonitoringProvider:
@@ -139,8 +178,14 @@ class MonitoringMarket:
             return self._get(spec, key, refresh)
 
     def _get(self, spec, key, refresh):
-        result = self.cache.get(key, lambda: asdict(self.provider.fetch(spec, now=self.now())),
-                                refresh=refresh, ttl=timedelta(minutes=5))
+        def fetch():
+            raw = asdict(self.provider.fetch(spec, now=self.now()))
+            # Source selection belongs to a rule, never to the shared instrument cache.
+            if raw.pop('proxy_ticker'):
+                raise ValueError('Expected an original market series.')
+            return raw
+
+        result = self.cache.get(key, fetch, refresh=refresh, ttl=timedelta(minutes=5))
         if result.data is None:
             return MarketSeries(note=result.note or 'Market history unavailable.')
         try:
@@ -148,6 +193,8 @@ class MonitoringMarket:
             for name in ('dates', 'closes', 'complete'):
                 raw[name] = tuple(raw[name])
             series = MarketSeries(**raw)
+            if series.proxy_ticker:
+                raise ValueError('Unexpected proxy in an instrument cache.')
             if result.status == 'stale':
                 series = replace(series, quality='stale', note=result.note)
             return series

@@ -2,7 +2,8 @@
 from portfolio_app.interface.shared.language import format_message, tr
 import streamlit as st
 
-from portfolio_app.derivatives.futures_chart_reference import REFERENCES, WORLD_ETF_LISTINGS, reference_for
+from portfolio_app.derivatives.futures_chart_reference import REFERENCES, reference_for
+from portfolio_app.market.index_sources import index_etf
 from portfolio_app.interface.views.history.market_history_ui import render_market_history
 
 
@@ -40,12 +41,12 @@ def _render_futures_chart(directory, contracts, key):
         if not reference:
             return
 
-    if verified and reference.ticker.startswith('MSCI:990100:NETR:'):
+    ticker = index_etf(reference.ticker)
+    if verified and ticker:
         selection = st.segmented_control(tr('Chart series'), ['Index', 'ETF comparison'],
             format_func=tr, default='Index', required=True, label_visibility='collapsed',
             key=key+reference.ticker+'_series')
         if selection == 'ETF comparison':
-            ticker = WORLD_ETF_LISTINGS[reference.currency]
 
             def etf_details(result):
                 label = f'iShares Core MSCI World UCITS ETF · {ticker} · {result.currency or reference.currency}'

@@ -15087,3 +15087,24 @@ msgstr "ETF-Vergleich"
 
 msgid "Closing prices from Yahoo Finance. Fund expenses, trading hours and tracking differences can cause returns to differ from the index. This chart has no effect on settlements, strategy returns, risk or alerts."
 msgstr "Schlusskurse von Yahoo Finance. Fondskosten, Handelszeiten und Nachbildungsabweichungen können zu unterschiedlichen Renditen führen. Dieser Chart hat keinen Einfluss auf Abrechnungen, Strategierenditen, Risiko oder Alarme."
+
+msgid "Auto · index first"
+msgstr "Auto · Index bevorzugt"
+
+msgid "Index only"
+msgstr "Nur Index"
+
+msgid "History source"
+msgstr "Kursquelle"
+
+msgid "Auto uses a same-currency ETF when index data is unavailable or stale. Each average uses one complete series. ETF prices can trigger alerts on different dates."
+msgstr "Bei fehlenden oder veralteten Indexdaten verwendet Auto einen ETF in derselben Währung. Jeder Durchschnitt basiert auf einer einzigen Zeitreihe. ETF-Kurse können Alarme an anderen Tagen auslösen."
+
+msgid "Currency of the index and its ETF comparison. Portfolio currency does not affect this rule."
+msgstr "Währung von Index und Vergleichs-ETF. Die Portfoliowährung hat keinen Einfluss auf diese Regel."
+
+msgid "ETF closing prices can differ from the index. The displayed averages use ETF history only."
+msgstr "ETF-Schlusskurse können vom Index abweichen. Die gezeigten Durchschnitte basieren ausschließlich auf ETF-Kursen."
+
+msgid "ETF proxy · {ticker}"
+msgstr "Vergleichs-ETF · {ticker}"

@@ -87,10 +87,9 @@ if not event['acknowledged']:
 
 
 def launch(tmp_path, *, seed='INVENTED'):
-    import json
     service=monitoring_for(tmp_path,demo=True)
     spec=SeriesSpec('INVENTED','Invented security','', 'close','Yahoo Finance','Closing price')
-    service.series[json.dumps(vars(spec),sort_keys=True)]=service.market.get(spec)
+    service.series[(spec, 'direct', None)]=service.market.get(spec)
     app=AppTest.from_string('''
 from pathlib import Path
 import pandas as pd
@@ -197,7 +196,7 @@ def test_switching_index_portfolio_and_crypto_keeps_price_bases_valid(tmp_path):
     app=launch(tmp_path)
     app.session_state['monitoring_seed_symbol']='MSCI:891800:NETR:USD'
     app.run()
-    assert by_label(app.selectbox,'Price basis').options==['Published index levels']
+    assert by_label(app.selectbox,'History source').options==['Auto · index first', 'Index only', 'ETF · IEMA.L']
     app.session_state['monitoring_seed_symbol']='INVENTED'
     app.run()
     assert 'Dividend-adjusted history' in by_label(app.selectbox,'Price basis').options
@@ -333,3 +332,28 @@ def test_account_rule_name_follows_account_and_metric_until_edited(tmp_path):
     by_label(app.selectbox, 'Account metric').set_value('ltv').run()
     assert name().value == 'My account alert'
     assert not app.exception
+
+
+def test_saved_index_requires_explicit_change_and_keeps_thresholds(tmp_path):
+    from portfolio_app.monitoring.monitoring import Rule
+    from portfolio_app.monitoring.monitoring_store import save_rule, rule_from_dict
+    from test_index_sources import WORLD
+
+    saved = Rule('monitor', 'Example', series=WORLD, window=140, threshold=-4.5,
+                 warning_band=2., comparison_window=8, enabled=False)
+    save_rule(tmp_path, saved)
+    app = launch(tmp_path, seed=None)
+    app.session_state['monitoring_route'] = saved.id
+    app.run()
+    by_label(app.button, 'Edit rule').click().run()
+    source = by_label(app.selectbox, 'History source')
+    assert source.value == 'direct'
+    source.select('auto').run()
+    assert rule_from_dict(load_monitoring(tmp_path)[0]['rules'][0]) == saved
+    by_label(app.button, 'Save changes').click().run()
+    assert not app.exception
+    revised = rule_from_dict(load_monitoring(tmp_path)[0]['rules'][0])
+    assert revised.source_mode == 'auto' and not revised.enabled
+    assert (revised.window,revised.comparison_window,revised.threshold,revised.warning_band) == (140,8,-4.5,2.)
+    by_label(app.button, 'Edit rule').click().run()
+    assert by_label(app.selectbox, 'History source').value == 'auto'
