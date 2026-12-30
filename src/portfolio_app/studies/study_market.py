@@ -47,6 +47,8 @@ class RateHistory:
     day_count: str
     qualification: str = ''
     provenance: Provenance | None = None
+    requested: tuple[str, str] | None = None
+    published: tuple[tuple[str, str], ...] = ()  # Exact percentages, before float conversion.
 
     def __post_init__(self):
         if self.currency not in BENCHMARKS or not self.benchmark or not self.source:
@@ -73,7 +75,7 @@ def manual_rate_history(currency, observations, *, source='Manual study assumpti
                        day_count or BENCHMARKS[currency][1], 'User-entered assumptions; not observed benchmark rates.')
 
 
-def _observations(currency, points, provenance=None):
+def _observations(currency, points, provenance=None, requested=None):
     benchmark, convention, source = BENCHMARKS[currency]
     series = pd.Series([float(rate)/100 for rate in points.values()], index=pd.to_datetime(list(points)))
     qualification = ''
@@ -81,7 +83,8 @@ def _observations(currency, points, provenance=None):
         qualification = 'Free database publication is delayed; automatic access may be unavailable.'
     elif currency == 'USD' and provenance and provenance.provider == 'ofr':
         qualification = 'OFR republishes New York Fed rates later in the day and may miss subsequent revisions.'
-    return RateHistory(currency, benchmark, series, source, convention, qualification, provenance)
+    published = tuple((day.isoformat(), str(rate)) for day, rate in points.items()) if provenance else ()
+    return RateHistory(currency, benchmark, series, source, convention, qualification, provenance, requested, published)
 
 
 def parse_benchmark_history(currency, content):
@@ -97,7 +100,7 @@ def benchmark_history(currency, start, end, fetch=None):
     try:
         first, last = date.fromisoformat(str(start)), date.fromisoformat(str(end))
         result = overnight(currency, first, last, fetch=fetch)
-        return _observations(currency, result.require(), result.source)
+        return _observations(currency, result.require(), result.source, (first.isoformat(), last.isoformat()))
     except (ValueError, TypeError, OSError) as exc:
         raise DataError('Free rate history is unavailable. Retain saved observations or enter manual study assumptions.') from exc
 

@@ -65,8 +65,10 @@ Kurse erhalten bleiben, die die App für neue Berechnungen nicht mehr verwendet.
 
 Öffnen Sie in den [erweiterten Futures-Studien](futures.md) **Guthaben,
 Sicherheiten und Währung**. Der Abruf aktualisiert den Bankzins für die
-gewählte Währung an den gelieferten Stichtagen. Andere Stichtage sowie
-die Soll- und Habenzinsen beim Broker bleiben unverändert.
+gewählte Währung an den gelieferten Stichtagen. Manuelle Bankzinsen und die
+Soll- und Habenzinsen beim Broker bleiben unverändert. Bei Widersprüchen
+zu gespeicherten Beobachtungen bleibt die bisherige Tabelle erhalten.
+Entfernen Sie die manuelle Vorgabe, um den Stichtag erneut zu importieren.
 Die App teilt den veröffentlichten Jahreszins in Prozent durch 100.
 Aus 2 % wird so der Dezimalwert 0,02. Der Satz gilt ab dem angegebenen Datum
 bis zur nächsten Änderung. Eine Projektion kann den letzten bekannten Zins

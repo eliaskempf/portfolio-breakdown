@@ -15771,3 +15771,9 @@ msgstr "Bereinigte EUR-Schlusskurse von EUNL.DE · {start_date} bis {end_date} �
 
 msgid "Snapshot saved"
 msgstr "Datenstand gespeichert"
+
+msgid "The benchmark conflicts with saved rates. The schedule is unchanged."
+msgstr "Der Referenzzins widerspricht den gespeicherten Zinssätzen. Die Tabelle bleibt unverändert."
+
+msgid "Could not verify the saved bank rates. The schedule is unchanged."
+msgstr "Die gespeicherten Bankzinsen konnten nicht geprüft werden. Die Tabelle bleibt unverändert."

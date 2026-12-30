@@ -19,7 +19,7 @@ from portfolio_app.market.official_feeds import (_MONTHS, _TENORS, _boe_date, _c
                                                  _percent, check_nominal_curve, check_sonia_metadata, sonia_xml,
                                                  treasury_terms, treasury_xml)
 from portfolio_app.market.ofr import historical_sofr
-from portfolio_app.market.rate_evidence import check_rates
+from portfolio_app.market.rate_evidence import can_correct, check_rates
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
 
@@ -113,6 +113,14 @@ def _load_overnight(currency, start, end, fetch=None):
 def _coverage(currency, rows):
     first, last = min(rows).isoformat(), max(rows).isoformat()
     return Coverage(currency=currency, observed=last, first=first, last=last)
+
+
+def can_correct_overnight(currency, prior, current):
+    """Apply the same revision authority when reopening an attributed schedule."""
+    authority = _PRIMARY[currency]
+    if not current or current.provider != authority.id or current.origin != authority.origin:
+        return False
+    return prior is None or can_correct(prior, current, authority)
 
 
 def _revision(source, primary, started, prior):

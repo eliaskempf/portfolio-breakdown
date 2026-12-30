@@ -59,7 +59,9 @@ the app stops using them for new calculations.
 
 In [advanced futures studies](futures.md), open **Cash, collateral and currency**.
 A benchmark updates the bank yield for its currency on the dates returned.
-Other dates and your broker credit and debit rates stay as entered.
+Manual bank rates and your broker credit and debit rates stay as entered.
+If a download conflicts with saved observations, the schedule stays intact.
+Delete a manual override to let the next import fill that date.
 The app divides the published annual percentage by
 100, so 2% appears as 0.02 in the schedule. The rate applies from its effective
 date until another rate replaces it. A prospective run can therefore carry the

@@ -20,6 +20,10 @@ from portfolio_app.interface.views.studies.study_validation import (
     COHORTS, FORWARD, MODES, MONTE_CARLO, PROXY, ROLLING, SETTLEMENTS,
     _integer, active_currencies, policy, study_issues,
 )
+from portfolio_app.studies.bank_rates import (
+    bank_evidence as _bank_evidence, bank_rate_rows as _bank_rate_rows,
+    retain_bank_evidence as _retain_bank_evidence,
+)
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import load_finite_json, save_document
 
@@ -93,68 +97,6 @@ def _benchmark_period(config):
             start, end = min(dates), max(dates)
     last = min(end, date.today())
     return min(start, last-timedelta(days=30)), last
-
-
-def _bank_rate_rows(existing, observed, pool):
-    """Update observed bank rates while preserving other dated assumptions."""
-    if pool is None or any(pd.isna(pool.get(field)) for field in ('broker_credit', 'broker_debit')):
-        raise DataError(f'Enter broker credit and debit rates for {observed.currency} in the cash table.')
-    updates = {stamp.date().isoformat(): float(rate) for stamp, rate in observed.values.items()}
-    rows = []
-    matched = set()
-    for row in existing:
-        day = row.get('date')
-        if row.get('currency') == observed.currency and day in updates:
-            row = {**row, 'bank_credit': updates[day], 'source': observed.source}
-            matched.add(day)
-        rows.append(row)
-    for day, rate in updates.items():
-        if day not in matched:
-            rows.append(dict(date=day, currency=observed.currency, bank_credit=rate,
-                broker_credit=pool['broker_credit'], broker_debit=pool['broker_debit'], source=observed.source))
-    return rows
-
-
-def _bank_evidence(observed):
-    # Keep one record per publication request, including only its actual effective dates.
-    return dict(currency=observed.currency, benchmark=observed.benchmark, source=observed.source,
-                day_count=observed.day_count, qualification=observed.qualification,
-                provenance=asdict(observed.provenance) if observed.provenance else None,
-                dates=observed.values.index.strftime('%Y-%m-%d').tolist())
-
-
-def _retain_bank_evidence(records, previous, rows):
-    """Keep only unchanged bank observations. Broker assumptions have no publisher."""
-    from portfolio_app.studies.study_market import BENCHMARKS
-
-    def key(row):
-        return row.get('currency'), row.get('date'), row.get('source')
-
-    before = {key(row): row.get('bank_credit') for row in previous}
-    downloaded = {record['source'] for record in records}
-    # Earlier versions saved only the benchmark URL in the editable table.
-    downloaded.update(url for _, _, url in BENCHMARKS.values())
-    reset = False
-    valid = set()
-    for row in rows:
-        if row.get('source') in downloaded:
-            if key(row) in before and row.get('bank_credit') == before[key(row)]:
-                valid.add(key(row))
-            else:
-                row['source'] = 'Manual'
-                reset = True
-    kept = []
-    # New imports come first. Repeated downloads may overlap by just a few days.
-    for record in records:
-        days = []
-        for day in record['dates']:
-            identity = record['currency'], day, record['source']
-            if identity in valid:
-                days.append(day)
-                valid.remove(identity)
-        if days:
-            kept.append({**record, 'dates': days})
-    return kept, reset
 
 
 def _proxy_help(evidence):
@@ -532,11 +474,11 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
                 first, last = _benchmark_period(config)
                 observed = benchmark_history(benchmark_currency, first.isoformat(), last.isoformat())
                 current = next((r for r in pools if r['currency'] == benchmark_currency), None)
-                rows = _bank_rate_rows(draft.get('rate_schedule', ()), observed, current)
+                rows = _bank_rate_rows(draft.get('rate_schedule', ()), observed, current, draft.get('bank_evidence', ()))
                 draft['bank_evidence'] = [_bank_evidence(observed), *draft.get('bank_evidence', ())]
                 import_table('rate_schedule', rows)
             except (DataError, ValueError, TypeError, OSError, ImportError) as exc:
-                st.error(str(exc))
+                st.error(tr(str(exc)))
         previous = draft.get('rate_schedule', ())
         rows = table('Dated annual rate overrides by effective date', 'rate_schedule',
             [dict(date='', currency=reporting_currency, bank_credit=0., broker_credit=0., broker_debit=0., source='Manual')],
