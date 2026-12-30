@@ -233,3 +233,93 @@ evidence(st.session_state.directory, None, st.session_state.strategy, quotes, re
     assert SUMMARY in app.caption[1].value
     for caption in app.caption[:2]:
         assert 'treasury-xml' not in caption.value and 'treasury-xml' in caption.proto.help
+
+
+@pytest.mark.parametrize('trade_offset,provider_id,premium,expected,conflict', [
+    (-60, 'alternate', 10, 18, False), (-15, 'other', 22, 18, False),
+    (0, 'other', 11, 18, True), (0, 'alternate', 19, 19, False),
+    (0, 'other', 18, 18, False), (10, 'other', 11, 11, False),
+])
+def test_same_day_marks_compare_observation_times_across_restarts(
+        tmp_path, trade_offset, provider_id, premium, expected, conflict):
+    state = SimpleNamespace(options={CONTRACT.id: SimpleNamespace(contract=CONTRACT, quantity=1)})
+    provider = Provider()
+    assert options.refresh_quotes(tmp_path, state, provider, TIMES[2]) == []
+    old, rev = options.read_quotes(tmp_path)
+    assert old[CONTRACT.id].premium_time == NOW
+    provider.offset = timedelta(hours=2)
+    chain = provider.chain('SYN', CONTRACT.expiry)
+    chain.calls['lastPrice'] = premium
+    chain.calls['lastTradeDate'] = NOW + timedelta(minutes=trade_offset)
+    chain = replace(chain, source=replace(chain.source, provider=provider_id))
+    update = SimpleNamespace(chain=lambda *_: chain)
+    errors = options.refresh_quotes(tmp_path, state, update, TIMES[2] + provider.offset)
+    assert bool(errors) == conflict
+    if errors:
+        assert 'Conflicting premiums' in errors[0]
+    saved, revision = options.read_quotes(tmp_path)
+    assert saved[CONTRACT.id].premium == expected
+    if conflict or trade_offset < 0:
+        assert (saved, revision) == (old, rev)
+    else:
+        assert revision != rev
+        assert provider_id in saved[CONTRACT.id].source
+
+
+def test_legacy_and_invalid_premium_times_are_distinct():
+    q = options.select_quote(CONTRACT, quote(CONTRACT), 400, TIMES[0], spot_time=NOW)
+    old = replace(q, assumptions='Legacy', retrieved=NOW.isoformat())
+    assert old.premium_time is None and options._can_replace(old, q)
+    assert not options._can_replace(q, old)
+    for evidence in ['bad', '2025-01-07T12:00:00', '2025-01-06T12:00:00-05:00']:
+        with pytest.raises(DataError, match='premium time'):
+            options._can_replace(replace(old, assumptions='Manual example\nPremium · ' + evidence), q)
+
+
+@pytest.mark.parametrize('failed', [2024, 2025])
+def test_failed_january_annual_file_blocks_all_dependent_contracts_once_per_batch(tmp_path, failed):
+    provider = Provider()
+    calls = []
+
+    def load(year):
+        calls.append(year)
+        if year == failed:
+            return Result()
+        return provider.curve(year)
+
+    state = SimpleNamespace(options={c.id: SimpleNamespace(contract=c, quantity=1) for c in SERIES})
+    model = options.ModelInputs(provider, load)
+    errors = options.refresh_quotes(tmp_path, state, provider, TIMES[2], model)
+    assert len(errors) == len(SERIES) and all('Missing dated Treasury yields' in s for s in errors)
+    assert calls.count(failed) == 1 and len(calls) == len(set(calls))
+    assert 'history' not in provider.calls
+    saved, _ = options.read_quotes(tmp_path)
+    assert len(saved) == len(SERIES)
+    assert all(mark.premium == 18 and mark.rate is None and mark.delta is None for mark in saved.values())
+    # A subsequent batch can recover independently, including December lookback.
+    assert not options.refresh_quotes(tmp_path, state, provider, TIMES[2], options.ModelInputs(provider, provider.curve))
+    assert all(mark.delta is not None for mark in options.read_quotes(tmp_path)[0].values())
+
+
+@pytest.mark.parametrize('downgrade', ['rate', 'spot'])
+def test_preserve_complete_mark_without_splicing_inputs_into_a_new_trade(tmp_path, downgrade):
+    state = SimpleNamespace(options={CONTRACT.id: SimpleNamespace(contract=CONTRACT, quantity=1)})
+    provider = Provider()
+    full = options.ModelInputs(provider, provider.curve)
+    assert not options.refresh_quotes(tmp_path, state, provider, TIMES[2], full)
+    saved, revision = options.read_quotes(tmp_path)
+    assert saved[CONTRACT.id].delta is not None
+    chain = provider.chain('SYN', CONTRACT.expiry)
+    if downgrade == 'spot':
+        chain.underlying.clear()
+    partial = SimpleNamespace(chain=lambda *_: chain)
+    model = options.ModelInputs(partial, lambda _: Result())
+    errors = options.refresh_quotes(tmp_path, state, partial, TIMES[2], model)
+    assert bool(errors) == (downgrade == 'rate')
+    assert options.read_quotes(tmp_path) == (saved, revision)
+    chain.calls['lastTradeDate'] = NOW + timedelta(seconds=1)
+    options.refresh_quotes(tmp_path, state, partial, TIMES[2], model)
+    records, changed = options.read_quotes(tmp_path)
+    assert changed != revision
+    assert records[CONTRACT.id].premium_time > saved[CONTRACT.id].premium_time
+    assert records[CONTRACT.id].delta is records[CONTRACT.id].rate is None

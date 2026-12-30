@@ -26,6 +26,7 @@ from portfolio_app.workspace.storage import save_document
 
 FILE = 'option-marks.json'
 NY = ZoneInfo('America/New_York')
+_PREMIUM_TIME = 'Premium · '
 
 
 def positive(value):
@@ -97,6 +98,26 @@ class Quote:
         if self.contract_id != contract.id:
             raise DataError('Mismatched option series.')
         return OptionMark(contract, self.date, self.premium, self.spot, self.delta, self.source)
+
+    @property
+    def premium_time(self):
+        """Read the recorded observation instant from the v1 evidence lines.
+
+        Older v1 records only carry a trading date. The retrieval timestamp
+        cannot establish when a delayed premium traded.
+        """
+        times = [line[len(_PREMIUM_TIME):] for line in str(self.assumptions).splitlines()[1:]
+                 if line.startswith(_PREMIUM_TIME)]
+        if not times:
+            return None
+        try:
+            raw, = times
+            stamp = datetime.fromisoformat(raw)
+            if stamp.tzinfo and stamp.astimezone(NY).date().isoformat() == self.date:
+                return stamp
+        except (ValueError, OverflowError):
+            pass
+        raise DataError('Invalid recorded option premium time.')
 
 
 def read_quotes(directory):
@@ -196,7 +217,7 @@ def select_quote(series, row, spot, now, *, quote_time=None, spot_time=None, pro
     iv = iv if iv and 0.0001 < iv < 10 else None
     # The first line remains the compact assumption shown in the table.
     # The chain does not timestamp IV separately from the trade or spot.
-    details = ['', f'Option chain · {_delivery(provenance)}', f'Premium · {stamp.astimezone(NY).isoformat()}']
+    details = ['', f'Option chain · {_delivery(provenance)}', _PREMIUM_TIME + stamp.astimezone(NY).isoformat()]
     if aligned:
         details.append(f'Spot · {spot_time.astimezone(NY).isoformat()}')
     if iv is not None:
@@ -282,6 +303,32 @@ def _symbols(series):
     return symbols
 
 
+def _can_replace(old, quote):
+    if not old or old.date < quote.date:
+        return True
+    if old.date > quote.date or old.source == 'Manual':
+        return False
+    before, after = old.premium_time, quote.premium_time
+    if before is None:
+        # A dated legacy mark can gain a precise observation on refresh.
+        return datetime.fromisoformat(quote.retrieved) >= datetime.fromisoformat(old.retrieved)
+    if after is None or after < before:
+        return False
+    if after == before:
+        if old.premium != quote.premium and old.source != quote.source:
+            raise DataError('Conflicting premiums for the same option trade.')
+        if datetime.fromisoformat(quote.retrieved) < datetime.fromisoformat(old.retrieved):
+            return False
+    return True
+
+
+def _lost_inputs(old, quote):
+    """Keep the original complete record whole during a partial repeat read."""
+    return (old.date == quote.date and old.premium == quote.premium
+            and quote.premium_time is not None and old.premium_time == quote.premium_time
+            and (old.spot is not None and quote.spot is None or old.delta is not None and quote.delta is None))
+
+
 def refresh_quotes(directory, state, provider, now, enrich=None):
     quotes, revision = read_quotes(directory)
     errors, groups = [], {}
@@ -314,11 +361,11 @@ def refresh_quotes(directory, state, provider, now, enrich=None):
                         same_unit = underlying.get('currency', c.currency) == c.currency
                         q = select_quote(c, row, underlying.get('regularMarketPrice'), now,
                                          spot_time=spot_time if same_unit else None, provenance=chain.source)
+                        old = quotes.get(c.id)
+                        if not q or not _can_replace(old, q):
+                            continue
                     except (DataError, KeyError, TypeError, ValueError) as exc:
                         errors.append(f'{c.label}: {exc}')
-                        continue
-                    old = quotes.get(c.id)
-                    if not q or old and (old.date > q.date or old.source == 'Manual' and old.date == q.date):
                         continue
                     quotes[c.id] = q
                     if enrich and q.spot is not None:
@@ -326,7 +373,7 @@ def refresh_quotes(directory, state, provider, now, enrich=None):
                             quotes[c.id] = enrich(c, q)
                         except Exception as exc:
                             errors.append(f'{c.label}: {exc}')
-                    if old and _same_mark(old, quotes[c.id]):
+                    if old and (_same_mark(old, quotes[c.id]) or _lost_inputs(old, quotes[c.id])):
                         quotes[c.id] = old
         except Exception as exc:
             errors.append(f'{symbol} {expiry}: {exc}')
@@ -496,7 +543,7 @@ def model_rate(curve, day, expiry):
 class ModelInputs:
     def __init__(self, provider, curve=None):
         self.provider, self.curve = provider, curve
-        self.loaded = set()
+        self.loaded, self.failed = set(), set()
         self.curves, self.curve_sources, self.histories = {}, {}, {}
 
     def __call__(self, c, q):
@@ -505,12 +552,20 @@ class ModelInputs:
         if not q.spot or c.currency != 'USD' or q.date >= c.expiry:
             return q
         day = date.fromisoformat(q.date)
-        for year in {day.year, (day - timedelta(days=7)).year}:
+        for year in sorted({day.year, (day - timedelta(days=7)).year}):
+            if year in self.failed:
+                raise DataError('Missing dated Treasury yields.')
             if year not in self.loaded:
-                self.loaded.add(year)
-                rows, source = _curve_input(year, self.curve)
+                try:
+                    rows, source = _curve_input(year, self.curve)
+                except Exception:
+                    # Preserve the premium, but do not value a later contract
+                    # from a partial set of years after an unavailable file.
+                    self.failed.add(year)
+                    raise
                 self.curves.update(rows)
                 self.curve_sources.update(dict.fromkeys(rows, source))
+                self.loaded.add(year)
         # A January quote may use a December yield. Attribute the exact row
         # selected by the model, never just the most recently fetched file.
         rate, label, observed = _dated_rate(self.curves, day, date.fromisoformat(c.expiry))
