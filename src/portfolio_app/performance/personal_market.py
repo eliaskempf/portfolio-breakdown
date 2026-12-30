@@ -46,7 +46,7 @@ def fetch_security_prices(ticker, position_id, start, end, *, factory=None):
     from portfolio_app.performance.history_valuation import listing_calendar, exchange_calendar
     from datetime import datetime, timezone
     calendar, zone = listing_calendar(bars)
-    now = datetime.now(timezone.utc)
+    now = bars.source.as_of(datetime.now(timezone.utc))
     def completed(stamp):
         if stamp < now.date().isoformat():
             return True

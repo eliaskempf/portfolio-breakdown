@@ -145,10 +145,103 @@ def test_source_and_date_survive_price_and_chart_cache_reopens(tmp_path):
 
 def test_provider_failure_never_erases_published_price_or_currency(tmp_path):
     state = ['JPY']
-    market = readers(lambda r: bars(r, currency=state[0]))
+    market = readers(lambda r: bars(r, currency=state[0]), priorities={Capability.QUOTE: (A,)})
     service = PriceService(ListingPrices(market=market), tmp_path / '.cache/prices.json')
     before = service.price('SYN')
     state[0] = 'EUR'
     after = service.price('SYN', refresh=True)
     assert after.status == 'cached fallback' and after.quote == before.quote
     assert service.price('SYN').quote.source == before.quote.source
+
+
+def test_mutable_adapter_cannot_revise_an_accepted_value():
+    table = bars(ALL)
+    market = readers(lambda request: table)
+    assert market.daily(ALL).frame.Close.iloc[0] == 100
+    table.frame.loc[:, 'Close'] = -1.
+    assert market.daily(ALL).frame.Close.iloc[0] == 100
+
+
+@pytest.mark.parametrize('value', [True, '10', complex(1)])
+def test_wrong_numeric_types_fail_before_cache_or_calculations(value):
+    market = readers(lambda r: replace(bars(r), frame=bars(r).frame.assign(Close=value)))
+    assert market.daily(ALL).source.provider == 'b'
+
+
+def test_complete_fallback_must_agree_with_the_previous_publisher():
+    live = [True]
+    market = readers(lambda request: bars(request) if live[0] else None,
+                     lambda request: bars(request, prices=(110., 110., 130.)))
+    assert market.daily(ALL).source.provider == 'a'
+    live[0] = False
+    with fresh_request():
+        result = market.daily_result(ALL)
+        assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
+    compatible = readers(lambda request: bars(request) if live[0] else None)
+    live[0] = True
+    assert compatible.daily(ALL).source.provider == 'a'
+    live[0] = False
+    with fresh_request():
+        assert compatible.daily(ALL).source.provider == 'b'
+
+
+def test_reject_incomplete_or_impossible_trading_dates():
+    market = readers(bars)
+    assert market.daily_result(replace(ALL, start='2025-01-03')).value is None
+    market.gateway.now = lambda: datetime(2025, 1, 4, tzinfo=timezone.utc)
+    assert market.daily_result(DailyRequest('SYN', period='5d')).value is None
+
+
+def test_foreign_provenance_cannot_be_relabelled_as_the_pinned_route():
+    foreign = readers(bars).daily(replace(ALL, pin='b'))
+    result = readers(lambda r: foreign).daily_result(replace(ALL, pin='a'))
+    assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
+
+
+def test_pre_close_request_is_never_certified_by_later_reuse(tmp_path, monkeypatch):
+    from datetime import date
+    from portfolio_app.exposure import contribution_market
+    from portfolio_app.monitoring.monitoring_market import monitoring_series
+    clock = [datetime(2025, 1, 6, 20, 59, tzinfo=timezone.utc)]
+    monkeypatch.setattr(contribution_market, 'utc_now', lambda: clock[0])
+    calls = []
+
+    def data(request):
+        calls.append(request)
+        result = bars(request, venue='NYQ', zone='America/New_York')
+        result.frame.index = result.frame.index.tz_localize(None).tz_localize('America/New_York')
+        clock[0] = datetime(2025, 1, 6, 21, 1, tzinfo=timezone.utc)
+        return replace(result, regular_end=datetime(2025, 1, 6, 21, tzinfo=timezone.utc))
+
+    market = readers(data)
+    market.gateway.now = lambda: clock[0]
+    contribution = contribution_market.ContributionMarket(tmp_path, 'JPY')
+    contribution.market = market
+    for start in [date(2025, 1, 1), date(2025, 1, 2)]:
+        row = contribution._fetch('SYN', start=start)
+        assert row['through'] < '2025-01-06' and '2025-01-06' not in row['prices']
+    assert len(calls) == 1
+    request = DailyRequest('SYN', Basis.ACTIONS, period='max', include_session=True)
+    market.daily(request)
+    clock[0] = datetime(2025, 1, 6, 21, 17, tzinfo=timezone.utc)
+    shared = market.daily(replace(request, required=('Adj Close',)))
+    assert not monitoring_series(shared, 'adjusted', clock[0]).complete[-1]
+    assert len(calls) == 2
+
+
+def test_future_price_cannot_block_a_valid_correction_on_restart(tmp_path):
+    import json
+    from portfolio_app.market.prices import Quote
+
+    now = datetime(2026, 1, 5, tzinfo=timezone.utc)
+    future = datetime(2099, 1, 2, tzinfo=timezone.utc)
+    cache = tmp_path / '.cache/prices.json'
+    cache.parent.mkdir()
+    cache.write_text(json.dumps({'price:SYN': {'attempted_at': now.isoformat(),
+                   'quote': {'price': 23, 'currency': 'EUR', 'observed_at': future.isoformat()}}}))
+    provider = SimpleNamespace(price=lambda _: Quote(12, 'EUR', now))
+    reader = PriceService(provider, cache, now=lambda: now)
+    assert reader.price('SYN').quote.price == 12
+    provider.price = lambda _: Quote(80, 'EUR', future)
+    assert reader.price('SYN', refresh=True).status == 'cached fallback'
+    assert PriceService(provider, cache, now=lambda: now).price('SYN').quote.price == 12

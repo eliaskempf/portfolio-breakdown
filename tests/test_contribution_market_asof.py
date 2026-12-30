@@ -40,7 +40,8 @@ def venue(monkeypatch, tmp_path):
             values = [1., 1., 1.] if ticker.endswith('=X') else [100., 110., 130.]
             frame = pd.DataFrame({'Close': values, 'Adj Close': values, 'Stock Splits': 0.}, index=days)
             return frame[[d.date() not in state.missing for d in days]]
-        metadata = {'exchangeName': 'NYQ', 'exchangeTimezoneName': 'America/New_York', 'currency': state.unit}
+        unit = ticker[3:6] if ticker.endswith('=X') else state.unit
+        metadata = {'exchangeName': 'NYQ', 'exchangeTimezoneName': 'America/New_York', 'currency': unit}
         return SimpleNamespace(history=history, history_metadata=metadata)
 
     monkeypatch.setattr(yf, 'Ticker', instrument)

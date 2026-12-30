@@ -138,7 +138,10 @@ class ContributionMarket:
         now = utc_now()
         market = self.market
         if ticker.endswith('=X'):
-            frame = market.daily(DailyRequest(FXPair(ticker[:3], ticker[3:6]), Basis.FX, str(start))).frame
+            bars = market.daily(DailyRequest(FXPair(ticker[:3], ticker[3:6]), Basis.FX, str(start)))
+            frame = bars.frame
+            if bars.source:
+                now = bars.source.as_of(now)
             # FX has no equity bell. Wait for the labelled daily bar to finish in
             # both UTC and the timezone supplied with the provider's daily index.
             fx_zone = frame.index.tz or timezone.utc
@@ -153,6 +156,8 @@ class ContributionMarket:
                 raise ValueError('Missing historical exchange rates.')
             return dict(currency=ticker[3:6], calendar='', zone=zone, through=str(through), prices=rows)
         bars = market.daily(DailyRequest(ticker, Basis.ACTIONS, str(start), required=('Adj Close', 'Stock Splits')))
+        if bars.source:
+            now = bars.source.as_of(now)
         frame = bars.frame
         unit, factor = quote_unit(bars.currency)
         if len(unit) != 3 or 'Adj Close' not in frame:

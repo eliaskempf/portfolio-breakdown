@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 from threading import RLock
 from typing import TYPE_CHECKING
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from portfolio_app.market.acquisition import (
     Admission, Capability, Coverage, Failure, Gateway, Request, Result, Route, Source, Unavailable,
@@ -49,7 +50,16 @@ def capability(request: DailyRequest) -> Capability:
     return _BASES[request.basis]
 
 
-def _check_daily(request: DailyRequest, bars: DailyBars) -> Coverage:
+def _zone(bars):
+    if bars.zone:
+        try:
+            return ZoneInfo(bars.zone)
+        except ZoneInfoNotFoundError:
+            pass  # Unknown exchange zones still allow dated historical closes.
+    return bars.frame.index.tz or 'UTC'
+
+
+def _check_daily(request: DailyRequest, bars: DailyBars, now) -> Coverage:
     """Check identity and units before the cache. Features decide session completion."""
     import numpy as np
     import pandas as pd
@@ -81,11 +91,15 @@ def _check_daily(request: DailyRequest, bars: DailyBars) -> Coverage:
     if local.has_duplicates:
         raise Unavailable(Failure.CONFLICT)
     first, last = local[0].date().isoformat(), local[-1].date().isoformat()
-    if request.end and last >= request.end:
+    today = pd.Timestamp(now).tz_convert(_zone(bars)).date().isoformat()
+    if last > today or request.start and first < request.start or request.end and last >= request.end:
         raise Unavailable(Failure.CONFLICT)
     partial = False
     for field in fields:
-        values = pd.to_numeric(frame[field], errors='raise').to_numpy(dtype=float, na_value=np.nan)
+        if (not pd.api.types.is_numeric_dtype(frame[field]) or pd.api.types.is_bool_dtype(frame[field])
+                or pd.api.types.is_complex_dtype(frame[field])):
+            raise Unavailable(Failure.INVALID)
+        values = frame[field].to_numpy(dtype=float, na_value=np.nan)
         missing = np.isnan(values)
         if missing.all() or np.isinf(values).any():
             raise Unavailable(Failure.INVALID)
@@ -99,12 +113,46 @@ def _check_daily(request: DailyRequest, bars: DailyBars) -> Coverage:
     return Coverage(last, bars.currency, first, last, False if partial else None)
 
 
+def _consistent(request, provider, bars, previous):
+    """Reject regressing units, coverage and conflicting completed histories.
+
+    The same publisher may issue corrections. When switching providers, a
+    change to any established completed observation needs separate review.
+    """
+    import pandas as pd
+
+    prior = previous.value
+    if (bars.currency != prior.currency or prior.venue and prior.venue != bars.venue
+            or bars.frame.index[-1].date() < prior.frame.index[-1].date()):
+        raise Unavailable(Failure.CONFLICT)
+    if provider.id == previous.source.provider:
+        return
+    if _zone(prior) != _zone(bars) or (not isinstance(request.instrument, FXPair)
+                                       and (not bars.venue or not bars.zone or prior.venue != bars.venue)):
+        raise Unavailable(Failure.INCOMPLETE)
+    before, after = prior.frame.copy(deep=False), bars.frame.copy(deep=False)
+    before.index = before.index.tz_localize(None).normalize()
+    after.index = after.index.tz_localize(None).normalize()
+    cutoff = pd.Timestamp(previous.source.started or previous.source.retrieved).tz_convert(
+        _zone(bars)).tz_localize(None).normalize()
+    before = before.loc[(before.index < cutoff) & (before.index >= after.index[0])]
+    if not request.period and after.index[0] > prior.frame.index[0].tz_localize(None).normalize():
+        raise Unavailable(Failure.INCOMPLETE)
+    columns = {'Close', 'Adj Close', 'Dividends', 'Stock Splits'} & set(before) & set(after)
+    for column in columns:
+        known = before[column].dropna()
+        if not known.empty and not after[column].reindex(known.index).eq(known).fillna(False).all():
+            raise Unavailable(Failure.CONFLICT)
+
+
 def _project(request: DailyRequest, previous: DailyRequest, bars: DailyBars):
     """Reuse only an entire same-basis interval. Never splice histories.
 
     Keep the end anchor for actions and adjusted closes. A later split can
     affect every older value. Periods and session snapshots depend on wall time.
     """
+    if request.period and replace(request, required=previous.required) == previous:
+        return bars  # Identical wire request. Revalidate every required field.
     if (not request.start or not previous.start or previous.start > request.start
             or previous.instrument != request.instrument or previous.basis != request.basis
             or previous.currency != request.currency or previous.venue != request.venue
@@ -136,7 +184,15 @@ class Market:
                           (_LISTED if priorities is None else priorities).items()}
 
     def _routes(self, cap, method, *args):
-        return tuple(Route(source, lambda fn=fn: fn(*args))
+        def load(source, fn):
+            value = fn(*args)
+            # Adapters return raw observations. They may not smuggle a stored
+            # result from a different provider through a pin or renew its age.
+            if method in ('daily', 'chain') and getattr(value, 'source', None) is not None:
+                raise Unavailable(Failure.CONFLICT)
+            return value
+
+        return tuple(Route(source, lambda source=source, fn=fn: load(source, fn))
                      for source in self._priority.get(cap, ())
                      if (fn := getattr(self._adapters.get(source.id), method, None)) is not None)
 
@@ -151,7 +207,8 @@ class Market:
         ttl = 60 if cap in {Capability.QUOTE, Capability.MONITOR, Capability.FX} else 300
         result = self.gateway.acquire(
             Request(cap, key, request.basis.value, request.pin), routes, ttl=ttl,
-            validate=lambda bars: _check_daily(request, bars),
+            validate=lambda bars: _check_daily(request, bars, self.gateway.now()),
+            compare=lambda source, bars, old: _consistent(request, source, bars, old),
             project=lambda previous, bars: _project(request, previous[0], bars) if previous[1] == key[1] else None,
             copy=lambda bars: replace(bars, frame=bars.frame.copy(deep=True)),
             size=lambda bars: _frame_bytes(bars.frame) + 1024,

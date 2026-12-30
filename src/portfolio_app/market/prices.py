@@ -240,6 +240,8 @@ class PriceService:
                 record = entry["quote"]
                 cached = Quote(float(record["price"]), record["currency"], parse_time(record["observed_at"]),
                                read_source(record.get('source')))
+                if cached.observed_at > self.now() + timedelta(minutes=1):
+                    return PriceResult(None, 'missing', 'Quote is dated in the future.'), True
             attempted_at = parse_time(entry["attempted_at"])
             error = str(entry.get("error", ""))
         except (KeyError, TypeError, ValueError, AttributeError):
@@ -256,6 +258,8 @@ class PriceService:
         try:
             with fresh_request(refresh):
                 quote = fetch()
+            if quote.observed_at > self.now() + timedelta(minutes=1):
+                raise ValueError('Quote is dated in the future.')
             if cached and (quote.currency != cached.currency or quote.observed_at < cached.observed_at):
                 raise ValueError('The quote currency changed or the observation is older than the saved quote.')
             record = asdict(quote)

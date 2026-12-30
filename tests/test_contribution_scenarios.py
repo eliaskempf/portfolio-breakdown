@@ -237,7 +237,7 @@ def test_remote_bars_use_market_close_even_after_midnight_in_user_timezone(tmp_p
     metadata = {'exchangeName': 'NYQ', 'exchangeTimezoneName': 'America/New_York', 'currency': 'EUR'}
     listing = SimpleNamespace(history=lambda **kwargs: bars, history_metadata=metadata)
     monkeypatch.setattr(yf, 'Ticker', lambda ticker: listing)
-    market = ContributionMarket(tmp_path, 'EUR')
+    market = ContributionMarket(tmp_path, 'EUR', start=date(2024, 7, 5))
     assert set(market._fetch('STOCK')['prices']) == {'2024-07-05'}
     assert set(market._fetch('USDEUR=X')['prices']) == {'2024-07-05'}
     now[0] = datetime(2024, 7, 8, 20, 1, tzinfo=timezone.utc)
@@ -263,7 +263,7 @@ def test_unknown_venue_and_empty_provider_responses_preserve_only_completed_evid
     metadata = {'exchangeName': 'OTHER', 'exchangeTimezoneName': 'Unknown/Venue', 'currency': 'EUR'}
     listing = SimpleNamespace(history=lambda **kwargs: bars, history_metadata=metadata)
     monkeypatch.setattr(yf, 'Ticker', lambda ticker: listing)
-    market = ContributionMarket(tmp_path, 'EUR')
+    market = ContributionMarket(tmp_path, 'EUR', start=date(2024, 7, 5))
     day = date(2024, 7, 5)
     assert market.price('STOCK', day) == 100
     assert market.price('STOCK', date(2024, 7, 8)) is None  # It is still Monday in UTC−12.

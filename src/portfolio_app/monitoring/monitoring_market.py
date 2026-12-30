@@ -42,6 +42,8 @@ def monitoring_series(bars, basis, now):
     unit, factor = quote_unit(bars.currency)
     if len(unit) != 3 or not zone or 'Close' not in frame:
         raise ValueError('Currency, exchange timezone or closing prices are missing.')
+    if isinstance(bars.source, Provenance):
+        now = bars.source.as_of(now)
     local = pd.Timestamp(now).tz_convert(zone)
     frame = frame.sort_index()
     if frame.index.has_duplicates:
