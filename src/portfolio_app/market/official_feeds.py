@@ -142,6 +142,12 @@ def _published_terms(day):
     return terms
 
 
+def treasury_terms(row):
+    """Canonical percent values for every reported term, including unused terms."""
+    return tuple((term, _percent(row[term])) for term in _TENORS.values()
+                 if row.get(term) not in (None, '', 'N/A'))
+
+
 def check_nominal_curve(curve):
     """Keep actual gaps in the Treasury's historical CSV and XML publications.
 

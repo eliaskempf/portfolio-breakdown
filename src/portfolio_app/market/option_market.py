@@ -14,7 +14,10 @@ from zoneinfo import ZoneInfo
 
 from portfolio_app.market.acquisition import Provenance, Result
 from portfolio_app.market.contracts import Basis, DailyRequest
+from portfolio_app.market.official_feeds import treasury_terms
+from portfolio_app.market.option_curves import CurveInput, check_curve_input
 from portfolio_app.market.option_symbols import matches_contract, verified_chain
+from portfolio_app.market.provider_json import decode_json
 from portfolio_app.market.service import current_market, market_for
 from portfolio_app.derivatives.derivative_types import decimal, identifier, iso_date
 from portfolio_app.derivatives.option_valuation import OptionMark
@@ -58,6 +61,7 @@ class Quote:
     theta: Decimal | None = None
     vega: Decimal | None = None
     rho: Decimal | None = None
+    curve: CurveInput | None = None
 
     def __post_init__(self):
         identifier(self.contract_id)
@@ -65,6 +69,10 @@ class Quote:
         iso_date(self.date)
         if datetime.fromisoformat(self.retrieved).tzinfo is None:
             raise DataError('Include the quote retrieval time zone.')
+        if self.curve:
+            if self.rate is None or self.source == 'Manual':
+                raise DataError('Unexpected Treasury evidence for this mark.')
+            self.curve.verify(self.date)
         for name in (
             'premium',
             'spot',
@@ -126,17 +134,36 @@ def read_quotes(directory):
         return {}, None
     try:
         raw = path.read_bytes()
-        doc = json.loads(raw)
+        doc = decode_json(raw)
         if doc['version'] != 1:
             raise DataError('Unsupported options file version.')
-        quotes = [Quote(**item) for item in doc['quotes']]
-        return {q.contract_id: q for q in quotes}, sha256(raw).hexdigest()
+        curves = doc.get('curve_inputs', {})
+        if not isinstance(curves, dict):
+            raise DataError('Invalid Treasury evidence.')
+        quotes = {}
+        for item in doc['quotes']:
+            key = item['contract_id']
+            if key in quotes:
+                raise DataError('Duplicate option mark.')
+            curve = CurveInput.read(curves[key]) if key in curves else None
+            quotes[key] = Quote(**item, curve=curve)
+        if curves.keys() - quotes.keys():
+            raise DataError('Unmatched Treasury evidence.')
+        return quotes, sha256(raw).hexdigest()
     except (OSError, KeyError, TypeError, ValueError) as exc:
         raise DataError(f'Cannot load option marks: {exc}') from exc
 
 
 def write_quotes(directory, quotes, revision):
-    content = json.dumps(dict(version=1, quotes=[asdict(q) for q in quotes.values()]), default=str, indent=2)
+    # Older v1 readers unpack each quote directly. Keep the optional evidence
+    # alongside those rows in the same atomically written document.
+    doc = dict(version=1, quotes=[])
+    for q in quotes.values():
+        row = asdict(q)
+        if curve := row.pop('curve'):
+            doc.setdefault('curve_inputs', {})[q.contract_id] = curve
+        doc['quotes'].append(row)
+    content = json.dumps(doc, default=str, indent=2)
     save_document(Path(directory) / FILE, content + '\n', revision)
 
 
@@ -177,7 +204,8 @@ def _same_mark(old, new):
     def evidence(quote):
         return [line.rsplit(' · Retrieved ', 1)[0] for line in str(quote.assumptions).splitlines()]
 
-    return (replace(new, retrieved=old.retrieved, assumptions=old.assumptions) == old
+    return ((new.curve.same_as(old.curve) if new.curve else not old.curve)
+            and replace(new, retrieved=old.retrieved, assumptions=old.assumptions, curve=old.curve) == old
             and evidence(new) == evidence(old))
 
 
@@ -325,12 +353,16 @@ def _can_replace(old, quote):
 def _lost_inputs(old, quote):
     """Keep the original complete record whole during a partial repeat read."""
     return (old.date == quote.date and old.premium == quote.premium
-            and quote.premium_time is not None and old.premium_time == quote.premium_time
+            and (old.premium_time is None or old.premium_time == quote.premium_time)
             and (old.spot is not None and quote.spot is None or old.delta is not None and quote.delta is None))
 
 
 def refresh_quotes(directory, state, provider, now, enrich=None):
     quotes, revision = read_quotes(directory)
+    retained = {}
+    for mark in quotes.values():
+        if mark.curve:
+            retained.setdefault(mark.curve.day, set()).add(mark.curve)
     errors, groups = [], {}
     symbols = _symbols(leg.contract for leg in state.options.values())
     for leg in state.options.values():
@@ -370,7 +402,10 @@ def refresh_quotes(directory, state, provider, now, enrich=None):
                     quotes[c.id] = q
                     if enrich and q.spot is not None:
                         try:
-                            quotes[c.id] = enrich(c, q)
+                            enriched = enrich(c, q)
+                            prior = retained.get(enriched.curve.day, ()) if enriched.curve else ()
+                            check_curve_input(old, enriched, prior)
+                            quotes[c.id] = enriched
                         except Exception as exc:
                             errors.append(f'{c.label}: {exc}')
                     if old and (_same_mark(old, quotes[c.id]) or _lost_inputs(old, quotes[c.id])):
@@ -598,7 +633,9 @@ class ModelInputs:
         details = q.assumptions.splitlines()[1:]
         if q.iv is None:
             details.append('IV · Implied by premium')
-        details.append(f'Rate · {observed} · {_delivery(self.curve_sources[observed])}')
+        origin = self.curve_sources[observed]
+        curve = CurveInput(observed.isoformat(), treasury_terms(self.curves[observed]), origin) if origin else None
+        details.append(f'Rate · {observed} · {_delivery(origin)}')
         span = f'{trailing.index.min().date()} – {trailing.index.max().date()}'
         details.append(f'Dividend history · {span} · {_delivery(dividend_source)}')
         return with_greeks(
@@ -606,6 +643,7 @@ class ModelInputs:
             replace(
                 q,
                 rate=rate,
+                curve=curve,
                 dividend=dividend,
                 assumptions='\n'.join([summary, *details]),
             ),

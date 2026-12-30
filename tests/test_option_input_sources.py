@@ -2,6 +2,7 @@
 from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
+import json
 from types import SimpleNamespace
 
 import pandas as pd
@@ -342,3 +343,118 @@ def test_preserve_complete_mark_without_splicing_inputs_into_a_new_trade(tmp_pat
     assert changed != revision
     assert records[CONTRACT.id].premium_time > saved[CONTRACT.id].premium_time
     assert records[CONTRACT.id].delta is records[CONTRACT.id].rate is None
+
+
+@pytest.mark.parametrize(('replacement', 'allowed'), [
+    ('identical', True), ('correction', True), ('changed', False),
+    ('irrelevant', False), ('older', False), ('late', False),
+])
+def test_curve_comparison_survives_restart(monkeypatch, tmp_path, replacement, allowed):
+    from test_rate_feeds import CURVE, xml_curve
+
+    provider = Provider()
+    csv = CURVE.replace(b'03/01/2024', b'01/07/2025')
+    replies = [csv]
+    later = TIMES[2] + timedelta(hours=1)
+
+    def serve(url, **_):
+        return replies.pop(0)
+
+    def restart(clock):
+        routes = {(Capability.CURVE, 'USD'): Policy((TREASURY_CSV, TREASURY_XML))}
+        registry = Feeds(Gateway(now=lambda: clock), routes)
+        monkeypatch.setattr(rate_feeds, 'public_feeds', lambda: registry)
+
+    monkeypatch.setattr(rate_feeds, 'get_bytes', serve)
+    restart(TIMES[2])
+    saved, revision = refresh(tmp_path, provider)
+    assert not replies
+    restart(NOW if replacement == 'late' else later)
+    provider.offset = timedelta(hours=1)
+    if replacement in ('correction', 'late'):
+        replies.append(csv.replace(b'2.5,', b'3.2,'))
+    else:
+        source = xml_curve(date(2025, 1, 6) if replacement == 'older' else NOW.date())
+        if replacement == 'changed':
+            source = source.replace(b'>2.5<', b'>3.3<')
+        if replacement == 'irrelevant':
+            source = source.replace(b'>4.1<', b'>4.7<')
+        replies.extend([b'Unavailable', source])
+    state = SimpleNamespace(options={c.id: SimpleNamespace(contract=c, quantity=1) for c in SERIES})
+    errors = options.refresh_quotes(tmp_path, state, provider, later, options.ModelInputs(provider))
+    assert not replies
+    records, current = options.read_quotes(tmp_path)
+    if allowed:
+        assert not errors and current != revision
+        new = records[CONTRACT.id]
+        assert (new.rate == saved.rate) == (replacement == 'identical')
+        assert ('treasury-xml' in new.assumptions) == (replacement == 'identical')
+    else:
+        assert len(errors) == len(SERIES) and all('Treasury' in e for e in errors)
+        assert current == revision and records[CONTRACT.id] == saved
+
+
+def test_curve_evidence_is_optional_and_v1_quote_rows_remain_readable(monkeypatch, tmp_path):
+    provider = Provider()
+    monkeypatch.setattr(rate_feeds, 'treasury', provider.curve)
+    saved, revision = refresh(tmp_path, provider)
+    path = tmp_path / options.FILE
+    raw = json.loads(path.read_bytes())
+    assert raw['version'] == 1 and all('curve' not in row for row in raw['quotes'])
+    legacy = {row['contract_id']: options.Quote(**row) for row in raw['quotes']}
+    assert legacy[CONTRACT.id] == replace(saved, curve=None)
+    raw.pop('curve_inputs')
+    path.write_text(json.dumps(raw))
+    assert options.read_quotes(tmp_path)[0] == legacy
+    # A legacy mark cannot be silently repriced by an unverified substitute.
+    from portfolio_app.market.option_curves import check_curve_input
+    with pytest.raises(DataError, match='Conflicting Treasury'):
+        check_curve_input(legacy[CONTRACT.id], replace(saved, rate=saved.rate + 1))
+    updated, current = refresh(tmp_path, provider)
+    assert updated == saved and revision == current
+
+
+@pytest.mark.parametrize('bad', ['day', 'terms', 'delivery', 'orphan', 'duplicate'])
+def test_damaged_saved_curve_is_never_an_implicit_missing_mark(monkeypatch, tmp_path, bad):
+    provider = Provider()
+    monkeypatch.setattr(rate_feeds, 'treasury', provider.curve)
+    refresh(tmp_path, provider)
+    path = tmp_path / options.FILE
+    raw = json.loads(path.read_bytes())
+    point = raw['curve_inputs'][CONTRACT.id]
+    if bad == 'day':
+        point['day'] = '2024-12-30'
+    elif bad == 'terms':
+        point['terms'].append(point['terms'][0])
+    elif bad == 'delivery':
+        point['source']['coverage']['currency'] = 'EUR'
+    elif bad == 'orphan':
+        raw['curve_inputs']['other'] = point
+    else:
+        raw['quotes'].append(raw['quotes'][0])
+    blob = json.dumps(raw).encode()
+    path.write_bytes(blob)
+    with pytest.raises(DataError, match='Cannot load option marks'):
+        refresh(tmp_path, provider)
+    assert path.read_bytes() == blob
+
+
+def test_new_contract_respects_curve_evidence_from_another_saved_series(monkeypatch, tmp_path):
+    provider = Provider()
+    monkeypatch.setattr(rate_feeds, 'treasury', provider.curve)
+    saved, revision = refresh(tmp_path, provider)
+    options.write_quotes(tmp_path, {CONTRACT.id: saved}, revision)
+    other = SERIES[1]
+    state = SimpleNamespace(options={other.id: SimpleNamespace(contract=other, quantity=1)})
+
+    def inconsistent(year):
+        annual = provider.curve(year)
+        if year == 2024:
+            annual.value[date(2024, 12, 31)]['1 Yr'] = '3'
+        return annual
+
+    errors = options.refresh_quotes(tmp_path, state, provider, TIMES[2], options.ModelInputs(provider, inconsistent))
+    assert len(errors) == 1 and 'Conflicting Treasury' in errors[0]
+    records, _ = options.read_quotes(tmp_path)
+    assert records[CONTRACT.id] == saved
+    assert records[other.id].premium == 18 and records[other.id].delta is None

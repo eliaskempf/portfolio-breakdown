@@ -16,7 +16,8 @@ from portfolio_app.market.acquisition import Capability, Coverage, Failure, Resu
 from portfolio_app.market.feeds import (BOE_CSV, BOE_XML, ECB_ESTR, ECB_SNAPSHOT, NY_FED, OFR, TREASURY_CSV,
                                         TREASURY_XML, public_feeds)
 from portfolio_app.market.official_feeds import (_MONTHS, _TENORS, _boe_date, _check_range, _daily,
-                                                 _percent, check_nominal_curve, check_sonia_metadata, sonia_xml, treasury_xml)
+                                                 _percent, check_nominal_curve, check_sonia_metadata, sonia_xml,
+                                                 treasury_terms, treasury_xml)
 from portfolio_app.market.ofr import historical_sofr
 from portfolio_app.market.rate_evidence import check_rates
 from portfolio_app.market.transport import get_bytes
@@ -273,9 +274,7 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
     def points(rows):
         # A date carries the full set of published tenors, even on a day
         # with no yields. Never combine partial term sets across deliveries.
-        return {day.isoformat(): tuple((term, Decimal(row[term])) for term in _TENORS.values()
-                                       if row.get(term) not in (None, '', 'N/A'))
-                for day, row in rows.items()}
+        return {day.isoformat(): treasury_terms(row) for day, row in rows.items()}
 
     def compare(source, rows, key, prior):
         if key != ('USD', year):

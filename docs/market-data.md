@@ -231,6 +231,12 @@ success or 15 seconds on failure.
   and FX caches, charts, risk, monitoring, studies, tax and fund snapshots.
   Preserve the previous record when a refresh conflicts or lacks coverage.
   A legacy record without provenance stays unattributed.
+* Option marks can include a separate `curve_inputs` map alongside the
+  original version-one quote rows. It records the selected Treasury day,
+  all reported maturities in percent and delivery metadata. A January
+  estimate only requests the earlier year when the mark year has no
+  eligible row and the seven-day lookback includes December. An older
+  writer can discard this optional evidence while retaining the estimates.
 * Valuation normally rechecks prices after 15 minutes. Price history
   normally uses an hour, monitoring five minutes and analytics a day.
   Calendar boundaries, errors, changed evidence and explicit refreshes
