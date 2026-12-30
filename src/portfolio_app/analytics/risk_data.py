@@ -225,8 +225,8 @@ def _acquire_missing(tickers, acquire):
 
 class RiskHistoryService:
     @staticmethod
-    def make_cache(directory=None, *, now=None):
-        return AnalyticsCache(directory, now=now or utc_now, expires=_week_due)
+    def make_cache(directory=None, *, now=None, track_inputs=True):
+        return AnalyticsCache(directory, now=now or utc_now, expires=_week_due, capture_digest=track_inputs)
 
     def __init__(self, provider: RiskHistoryProvider, directory=None, *, now=None, track_inputs=False,
                  cached_read=None, before_fetch=None, cache=None):
@@ -236,7 +236,7 @@ class RiskHistoryService:
         # AdjustedRiskReader requests local calendar days. Cache ages use UTC.
         self._today = date.today if now is None else lambda: now().date()
         self.provider = provider
-        self.cache = cache if cache is not None else self.make_cache(directory, now=now)
+        self.cache = cache if cache is not None else self.make_cache(directory, now=now, track_inputs=track_inputs)
         self._inputs = {} if track_inputs else None
 
     @classmethod

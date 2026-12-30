@@ -246,7 +246,8 @@ def test_overlapping_history_acquisitions_share_only_the_same_listing(tmp_path, 
         assert calls == [1, 1]
 
 
-def test_repeated_risk_validation_decodes_only_changed_evidence(tmp_path, monkeypatch):
+@pytest.mark.parametrize('restart', [False, True])
+def test_repeated_risk_validation_decodes_only_changed_evidence(tmp_path, monkeypatch, restart):
     import os
     from portfolio_app.analytics.risk_data import RiskHistoryService
 
@@ -254,12 +255,15 @@ def test_repeated_risk_validation_decodes_only_changed_evidence(tmp_path, monkey
     service = RiskHistoryService(DemoRiskHistoryProvider(), tmp_path, now=lambda: now, track_inputs=True)
     service.get('SYNTH-A', 1)
     service.get('SYNTH-B', 1)
-    assert service.inputs_current()
+    if restart:
+        service = RiskHistoryService(DemoRiskHistoryProvider(), tmp_path, now=lambda: now, track_inputs=True)
+        assert all(item.status == 'cached' for item in service.get_many(['SYNTH-A', 'SYNTH-B'], 1).values())
     decode, calls = json.loads, []
     def counted(raw):
         calls.append(1)
         return decode(raw)
     monkeypatch.setattr(json, 'loads', counted)
+    assert service.inputs_current()
     assert service.inputs_current()
     assert not calls
     now += timedelta(days=2)

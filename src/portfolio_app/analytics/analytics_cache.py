@@ -1,6 +1,6 @@
 """Small atomic, per-request cache for optional analytics providers."""
 from contextlib import nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import json
@@ -37,6 +37,7 @@ class CachedResult:
     status: str
     fetched_at: str = ''
     note: str = ''
+    _digest: bytes | None = field(default=None, compare=False, repr=False)
 
 
 class ObservedCacheInput:
@@ -44,6 +45,11 @@ class ObservedCacheInput:
     def __init__(self, result):
         self.result = result
         self._document = None
+        # A successfully read or published snapshot already decoded these
+        # exact bytes. Recheck the file content and expiry even on first use.
+        if result._digest is not None:
+            self._document = result._digest, dict(data=result.data, fetched_at=result.fetched_at,
+                                                  attempted_at=result.fetched_at, error='')
 
     def read_document(self, path):
         content = path.read_bytes()
@@ -61,9 +67,10 @@ class ObservedCacheInput:
 
 
 class AnalyticsCache:
-    def __init__(self, directory: Path | None = None, *, now=utc_now, expires=None):
+    def __init__(self, directory: Path | None = None, *, now=utc_now, expires=None, capture_digest=False):
         self.directory, self.now = directory, now
         self.expires = expires
+        self.capture_digest = capture_digest
         self.memory = {}
         self._unsaved = {}
         self._save_lock = RLock()
@@ -84,11 +91,15 @@ class AnalyticsCache:
         """Read dated evidence without contacting a provider. Return the result and whether it is due."""
         path = self._path(key)
         entry = self.memory.get(key, {})
+        content = None
         try:
             pending = self._unsaved.get(key)
             unsaved = pending is not None and pending[0] == self._version(path)
             if unsaved:
                 entry = pending[1]
+            elif path and observed is None and self.capture_digest:
+                content = path.read_bytes()
+                entry = json.loads(content)
             elif path:
                 entry = observed.read_document(path) if observed is not None else json.loads(path.read_text())
             now = self.now()
@@ -102,7 +113,10 @@ class AnalyticsCache:
                 due = self.expires(data, datetime.fromisoformat(entry['fetched_at']), now)
             status = 'unavailable' if data is None else 'stale' if due or entry.get('error') else 'cached'
             note = 'Analytics cache could not be saved.' if unsaved else entry.get('error', '')
-            return CachedResult(data, status, entry.get('fetched_at', ''), note), due
+            digest = None
+            if content and status == 'cached' and note == '' and entry['attempted_at'] == entry['fetched_at']:
+                digest = sha256(content).digest()
+            return CachedResult(data, status, entry.get('fetched_at', ''), note, digest), due
         except OSError as exc:
             if strict_read and not isinstance(exc, FileNotFoundError):
                 raise
@@ -173,6 +187,8 @@ class AnalyticsCache:
                 if not _publish_json(path, write, version):
                     return self.cached(key, ttl=ttl)[0]
                 self._unsaved.pop(key, None)
+                if self.capture_digest and content is not None:
+                    result = replace(result, _digest=sha256(content.encode('utf-8')).digest())
             except OSError:
                 self._unsaved[key] = (version if version is not None else self._version(path), entry)
                 result = CachedResult(result.data, result.status, result.fetched_at, 'Analytics cache could not be saved.')
