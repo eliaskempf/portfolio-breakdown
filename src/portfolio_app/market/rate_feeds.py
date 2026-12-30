@@ -24,7 +24,7 @@ from portfolio_app.market.rate_evidence import can_correct, check_rates
 from portfolio_app.market.rate_windows import calendar_for, scheduled_rates
 from portfolio_app.market.target_calendar import FRANKFURT, estr_edition, estr_expected, target_day
 from portfolio_app.market.transport import get_bytes
-from portfolio_app.market.us_publications import NEW_YORK, THROUGH, check_curve_dates, curve_cutoff
+from portfolio_app.market.us_publications import NEW_YORK, THROUGH, check_curve_dates, curve_cutoff, curve_latest
 from portfolio_app.portfolio.holdings import DataError
 
 
@@ -357,8 +357,7 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
     feeds = public_feeds()
     now = feeds.gateway.now()
     today = now.astimezone(NEW_YORK).date()
-    policy = feeds.policies.get((Capability.CURVE, 'USD'))
-    scheduled = year <= THROUGH and policy and any(s != TREASURY_CSV for s in policy.active)
+    scheduled = year <= THROUGH
     edition = min(curve_cutoff(now), date(year, 12, 31)) if scheduled else None
     key = year, edition
     publications = {TREASURY_CSV: (key, lambda: _treasury_csv(year))}
@@ -367,7 +366,7 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
             url, hosts={_TREASURY}, limit=2 * 1024**2, timeout=8, redirects=False)))
     # This mirror has no row for the all-blank Treasury publication on
     # October 11, 2010. The model must never step back through that date.
-    if scheduled and YIELDWATCH in policy.active and year != 2010 and year <= today.year:
+    if scheduled and year != 2010 and year <= today.year:
         path = 'rates/2y.json' if year >= today.year - 1 else 'rates.json'
 
         def snapshot():
@@ -388,19 +387,22 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
         points = {day.isoformat(): treasury_terms(row) for day, row in rows.items()}
         if any(day in points and points[day] != terms for day, terms in partial.items()):
             raise Unavailable(Failure.CONFLICT)
-        if scheduled:
-            try:
-                check_curve_dates(rows.keys(), year, feeds.gateway.now())
-            except Unavailable as exc:
-                # A late official file can still contradict a mirror on
-                # the observations both have. Never splice those files.
-                if exc.reason == Failure.INCOMPLETE and source != YIELDWATCH:
-                    partial.update(points)
-                raise
-        coverage = _curve_coverage(rows)
-        origin = replace(document.source, coverage=coverage)
-        check_rates(feeds.gateway, Capability.CURVE, ('USD', year), points, origin, TREASURY_CSV,
-                    first=f'{year}-01-01', last=f'{year}-12-31', sequence=document.sequence)
+        current = feeds.gateway.now()
+        if max(rows) > curve_latest(document.source.as_of(current)):
+            raise Unavailable(Failure.CONFLICT)
+        try:
+            if scheduled:
+                check_curve_dates(rows.keys(), year, current)
+            coverage = _curve_coverage(rows)
+            origin = replace(document.source, coverage=coverage)
+            check_rates(feeds.gateway, Capability.CURVE, ('USD', year), points, origin, TREASURY_CSV,
+                        first=f'{year}-01-01', last=f'{year}-12-31', sequence=document.sequence)
+        except Unavailable as exc:
+            # Compare valid rows even if the missing publication is known
+            # only to the ledger. Never use another file to fill its gaps.
+            if exc.reason == Failure.INCOMPLETE and source != YIELDWATCH:
+                partial.update(points)
+            raise
         return rows, coverage
 
     return feeds.select(Capability.CURVE, 'USD', 'nominal par percent', publications,

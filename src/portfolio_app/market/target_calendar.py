@@ -38,6 +38,12 @@ def fixing_release(day: date) -> datetime:
     return datetime.combine(day, time(16, 15), FRANKFURT)
 
 
+def fixing_latest(now: datetime) -> date:
+    """Conservative lower time bound from the ECB's usual 14:10 concertation."""
+    local = now.astimezone(FRANKFURT)
+    return local.date() - timedelta(days=int(local.time() < time(14, 10)))
+
+
 def fixing_expected(day: date, now: datetime) -> date:
     """Most recent scheduled fixing available for this event by the cutoff."""
     local = now.astimezone(FRANKFURT)

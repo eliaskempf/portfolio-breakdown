@@ -552,3 +552,74 @@ def test_qualified_alternative_can_complete_a_delayed_xml_release(monkeypatch, c
     else:
         assert result.require() == current and result.source.provider == ECB_EXR.id
         assert result.source.coverage.complete and result.source.fallback == Failure.INCOMPLETE
+
+
+@pytest.mark.parametrize('restart', [True, False])
+@pytest.mark.parametrize('same', [True, False])
+def test_partial_authority_limits_backup_after_lost_coverage(monkeypatch, restart, same):
+    from datetime import datetime, timedelta
+    from portfolio_app.market import fixings
+
+    days = ('2025-01-02', '2025-01-03')
+    today = date.fromisoformat(days[1])
+    complete = {day: {'USD': Decimal(2)} for day in days}
+    part = {days[0]: {'USD': Decimal(2 if same else 3)}}
+    now = [datetime.fromisoformat('2025-01-03T15:02:00Z')]
+    policies = {(Capability.FIXING, 'EUR'): Policy((ECB_XML, ECB_EXR))}
+    registry = Feeds(Gateway(now=lambda: now[0]), policies)
+    monkeypatch.setattr(fixings, '_bulk_xml', lambda: complete)
+    accepted = dated_fixings('USD', 2025, today, days, feeds=registry)
+    assert accepted.require() == complete
+    saved = None
+    if restart:
+        saved = fixings.SavedFixings(accepted.source, tuple((d, d, Decimal(2)) for d in days))
+        registry = Feeds(Gateway(now=lambda: now[0]), policies)
+    now[0] += timedelta(minutes=1)
+    monkeypatch.setattr(fixings, '_bulk_xml', lambda: part)
+    monkeypatch.setattr(fixings, 'ecb_exr', lambda _: complete)
+    with fresh_request():
+        result = dated_fixings('USD', 2025, today, days, feeds=registry, saved=saved)
+    if same:
+        assert result.require() == complete and result.source.provider == ECB_EXR.id
+    else:
+        assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
+    assert result.failures[0].reason == Failure.INCOMPLETE
+    # The unaccepted partial is local to this selection, never global evidence.
+    recovered = dated_fixings('USD', 2025, today, days, feeds=registry, pin=ECB_EXR.id)
+    assert recovered.require() == complete
+
+
+@pytest.mark.parametrize('route', [ECB_XML, ECB_EXR])
+@pytest.mark.parametrize('day', ['2025-01-03', '2025-07-08'])
+def test_publication_cannot_predate_the_frankfurt_consultation(monkeypatch, route, day):
+    from datetime import datetime, time
+    from portfolio_app.market import fixings
+    from portfolio_app.market.target_calendar import FRANKFURT
+
+    today = date.fromisoformat(day)
+    publication = {day: {'USD': Decimal('1.01')}}
+    now = [datetime.combine(today, time(2), FRANKFURT)]
+    registry = Feeds(Gateway(now=lambda: now[0]), {(Capability.FIXING, 'EUR'): Policy((route,))})
+    monkeypatch.setattr(fixings, '_bulk_xml', lambda: publication)
+    monkeypatch.setattr(fixings, 'ecb_exr', lambda _: publication)
+    early = dated_fixings('USD', 2025, today, [day], feeds=registry)
+    assert early.value is None and early.failures[-1].reason == Failure.CONFLICT
+    now[0] = datetime.combine(today, time(16, 20), FRANKFURT)
+    assert dated_fixings('USD', 2025, today, [day], feeds=registry).require() == publication
+
+
+def test_cached_early_xml_does_not_become_valid_after_consultation(monkeypatch):
+    from datetime import datetime
+    from portfolio_app.market import fixings
+
+    today = date(2025, 1, 3)
+    now = [datetime.fromisoformat('2025-01-03T13:09:59Z')]
+    registry = Feeds(Gateway(now=lambda: now[0]), {(Capability.FIXING, 'EUR'): Policy((ECB_XML,))})
+    publication = {str(today): {'USD': Decimal(2)}}
+    monkeypatch.setattr(fixings, '_bulk_xml', lambda: publication)
+    for _ in range(2):
+        attempt = dated_fixings('USD', 2025, today, [str(today)], feeds=registry)
+        assert attempt.value is None and attempt.failures[-1].reason == Failure.CONFLICT
+        now[0] = datetime.fromisoformat('2025-01-03T13:10:01Z')
+    with fresh_request():
+        assert dated_fixings('USD', 2025, today, [str(today)], feeds=registry).require() == publication

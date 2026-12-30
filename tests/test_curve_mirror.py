@@ -192,3 +192,49 @@ def test_incomplete_official_file_still_protects_overlapping_terms(monkeypatch, 
         assert set(response.require()) == {FIRST, SECOND}
         assert response.source.provider == 'yieldwatch'
     assert wire.call_count == 3
+
+
+@pytest.mark.parametrize('changed', [True, False])
+def test_annual_file_losing_an_early_publication_still_constrains_mirror(monkeypatch, changed):
+    _, wire = setup(monkeypatch, feeds.TREASURY_CSV, feeds.YIELDWATCH)
+    full = CSV + CSV.splitlines(keepends=True)[1].replace(b'01/02/', b'01/05/')
+    partial = CSV.replace(b'1,1.5,', b'1,2.5,') if changed else CSV
+    wire.side_effect = [full, partial, blob(FIRST, SECOND)]
+    assert set(rate_feeds.treasury(2026).require()) == {FIRST, SECOND}
+    with fresh_request():
+        second = rate_feeds.treasury(2026)
+    if changed:
+        assert second.value is None and second.failures[-1].reason == Failure.CONFLICT
+    else:
+        assert set(second.require()) == {FIRST, SECOND} and second.source.provider == feeds.YIELDWATCH.id
+    assert second.failures[0].reason == Failure.INCOMPLETE
+
+
+@pytest.mark.parametrize('when, reason', [('2026-01-05T13:00:00Z', Failure.CONFLICT),
+                                           ('2026-01-05T23:00:00Z', Failure.INCOMPLETE)])
+def test_first_annual_csv_alone_checks_publication_schedule(monkeypatch, when, reason):
+    clock, wire = setup(monkeypatch, feeds.TREASURY_CSV)
+    clock[0] = datetime.fromisoformat(when)
+    today = CSV.splitlines(keepends=True)[1].replace(b'01/02/', b'01/05/')
+    wire.side_effect = [CSV + today if reason == Failure.CONFLICT else CSV]
+    result = rate_feeds.treasury(2026)
+    assert result.value is None and result.failures[-1].reason == reason
+    assert wire.call_count == 1
+
+
+def test_slow_download_does_not_legitimize_a_pre_noon_curve(monkeypatch):
+    clock, wire = setup(monkeypatch, feeds.TREASURY_CSV)
+    clock[0] = datetime.fromisoformat('2026-01-05T16:59:58Z')
+    full = CSV + CSV.splitlines(keepends=True)[1].replace(b'01/02/', b'01/05/')
+
+    def response(*args, **kwargs):
+        clock[0] = datetime.fromisoformat('2026-01-05T17:00:01Z')
+        return full
+
+    wire.side_effect = response
+    for _ in range(2):
+        attempt = rate_feeds.treasury(2026)
+        assert attempt.value is None and attempt.failures[-1].reason == Failure.CONFLICT
+    assert wire.call_count == 1
+    with fresh_request():
+        assert set(rate_feeds.treasury(2026).require()) == {FIRST, SECOND}

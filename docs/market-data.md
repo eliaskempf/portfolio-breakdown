@@ -283,14 +283,21 @@ source fields. Revaluation replaces the map, including for manual prices.
   window can refresh at the database deadline. Keep the original percent
   and effective day, with the delayed status visible to the reader.
 * [ECB reference FX](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)
-  normally updates near 16:00 Frankfurt time on TARGET days. At 16:15,
+  normally updates near 16:00 Frankfurt time on TARGET days. To limit
+  premature observations the app rejects a same-day fixing requested
+  before the usual 14:10 central bank consultation. At 16:15,
   after a local grace period, a current-year conversion still using an
   earlier rate for today may recheck once. Keep failure cooldowns and
   historical file lifetimes. Reject holiday rows. Under a multi-source
   policy require the due fixing for each event, including the previous
   TARGET day for a weekend. An XML-only request preserves the original
   seven-day lookback and flags missing scheduled observations as incomplete.
-* The independent Treasury mirror uses one two-year file for the current
+* The US calendar also applies when only the Treasury CSV is available.
+  Until noon in New York the app rejects same-day curves as premature.
+  From 18:00 it requires all dates due that day. These local cutoffs
+  allow for early closes and delays. The app checks the original request
+  time for premature rows and the current time for missing publications.
+  The independent Treasury mirror uses one two-year file for the current
   and previous year and one full archive for older years. Select an
   entire annual curve from one file. Recheck dates even on warm reads.
   A late official file can still expose a conflict on overlapping terms.

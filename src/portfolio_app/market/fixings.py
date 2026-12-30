@@ -20,7 +20,7 @@ from portfolio_app.market.feeds import (
 from portfolio_app.market.fixing_mirrors import bundesbank, frankfurter
 from portfolio_app.market.official_feeds import _day, _decimal, ecb_exr
 from portfolio_app.market.rate_evidence import can_correct, check_rates
-from portfolio_app.market.target_calendar import FRANKFURT, fixing_expected, fixing_release, target_day
+from portfolio_app.market.target_calendar import FRANKFURT, fixing_expected, fixing_latest, fixing_release, target_day
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
 
@@ -169,15 +169,7 @@ def _selection(gateway, currency, first, last, days, saved, *, alternate):
             if prior and any(prior < stamp <= through and stamp in current for stamp in window):
                 raise Unavailable(Failure.CONFLICT)
 
-    def select(source, document):
-        current = {}
-        for offset in range((last - first).days + 1):
-            day = first + timedelta(days=offset)
-            key = day.isoformat()
-            if (rate := document.value.get(key, {}).get(currency)) is not None:
-                if day >= _FIRST and not target_day(day):
-                    raise Unavailable(Failure.CONFLICT)
-                current[key] = rate
+    def checked(source, document, current, now):
         if saved:
             # Check even partial responses before allowing them to restrict
             # another delivery. Do not poison the shared public comparison.
@@ -185,24 +177,40 @@ def _selection(gateway, currency, first, last, days, saved, *, alternate):
                 raise Unavailable(Failure.CONFLICT)
             saved.check(document.source, current, full_file=True)
         if not current or any(not any(day in current for day in window) for window in intervals):
-            if current:
-                partials.append((source, current))
             raise Unavailable(Failure.INCOMPLETE)
         for earlier, known in partials:
             check(earlier, known, current)
 
         # A mirror may be behind the original publication. A usable lookback
         # alone does not establish that it has the most recent due fixing.
-        now = gateway.now()
         complete = all(day.isoformat() in current or fixing_expected(day, now).isoformat() in current
                        for day in days)
         if not complete and (source != ECB_XML or alternate):
-            partials.append((source, current))
             raise Unavailable(Failure.INCOMPLETE)
         check_rates(gateway, Capability.FIXING, currency, current, document.source, ECB_XML,
                     first=first.isoformat(), last=last.isoformat(), sequence=document.sequence)
         return ({day: {currency: rate} for day, rate in current.items()},
                 Coverage(currency=currency, first=min(current), last=max(current), complete=complete))
+
+    def select(source, document):
+        now = gateway.now()
+        latest = fixing_latest(document.source.as_of(now))
+        current = {}
+        for offset in range((last - first).days + 1):
+            day = first + timedelta(days=offset)
+            key = day.isoformat()
+            if (rate := document.value.get(key, {}).get(currency)) is not None:
+                if day > latest or day >= _FIRST and not target_day(day):
+                    raise Unavailable(Failure.CONFLICT)
+                current[key] = rate
+        try:
+            return checked(source, document, current, now)
+        except Unavailable as exc:
+            # Saved inputs, the public ledger and scheduled dates can each
+            # reveal an omission. Compare supplied rows in every such case.
+            if current and exc.reason == Failure.INCOMPLETE:
+                partials.append((source, current))
+            raise
 
     return select
 

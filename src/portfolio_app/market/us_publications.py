@@ -64,14 +64,18 @@ def curve_cutoff(now: datetime) -> date:
     return local.date() - timedelta(days=int(local.hour < 18))
 
 
+def curve_latest(now: datetime) -> date:
+    """Even on a short trading day, do not accept a pre-noon closing curve."""
+    local = now.astimezone(NEW_YORK)
+    return local.date() - timedelta(days=int(local.hour < 12))
+
+
 def check_curve_dates(days, year: int, now: datetime):
     expected = publication_dates(year)
     if year == _BLANK_DATE.year:
         expected = expected | {_BLANK_DATE}
-    local = now.astimezone(NEW_YORK)
-    latest = local.date() - timedelta(days=int(local.hour < 12))
     due = curve_cutoff(now)
-    if not days or days - expected or max(days) > latest:
+    if not days or days - expected or max(days) > curve_latest(now):
         raise Unavailable(Failure.CONFLICT)
     if any(day <= due and day not in days for day in expected):
         raise Unavailable(Failure.INCOMPLETE)

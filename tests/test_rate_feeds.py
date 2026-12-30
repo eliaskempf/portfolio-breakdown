@@ -150,8 +150,16 @@ def test_only_requested_effective_days_can_enter_a_cached_sofr_window(routes):
 
 
 def test_treasury_cache_isolated_and_model_uses_existing_terms(routes):
-    _, wire = routes
-    wire.side_effect = [CURVE]
+    from datetime import datetime
+    from portfolio_app.market.us_publications import publication_dates
+
+    registry, wire = routes
+    # Monday morning before the close. The file is complete through Friday.
+    registry.gateway.now = lambda: datetime.fromisoformat('2024-03-04T15:00:00Z')
+    header, row = CURVE.splitlines(keepends=True)
+    wire.side_effect = [header + b''.join(
+        row.replace(b'03/01/2024', day.strftime('%m/%d/%Y').encode())
+        for day in sorted(publication_dates(2024)) if day <= START)]
     curve = treasury_curve(2024)
     rate, label = model_rate(curve, END, date(2024, 3, 15))
     assert rate == pytest.approx(0.0208905, abs=1e-6)
