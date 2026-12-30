@@ -389,7 +389,8 @@ def test_pinning_the_same_source_cannot_bypass_a_daily_cooldown_or_lose_successf
     assert len(calls) == 2
 
 
-def test_late_wider_refresh_cannot_undo_a_correction_or_replace_a_pinned_view():
+@pytest.mark.parametrize('tied', [True, False])
+def test_late_wider_refresh_cannot_undo_a_correction_or_replace_a_pinned_view(tied):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
 
@@ -405,6 +406,8 @@ def test_late_wider_refresh_cannot_undo_a_correction_or_replace_a_pinned_view():
         return replace(response, frame=response.frame.loc[request.start:])
 
     market = readers(data, priorities={Capability.ACTIONS: (A,)})
+    if tied:
+        market.gateway.now = lambda: datetime(2025, 1, 8, 21, tzinfo=timezone.utc)
     with ThreadPoolExecutor(max_workers=1) as pool:
         initial = pool.submit(market.daily_result, ALL)
         try:

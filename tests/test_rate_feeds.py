@@ -223,11 +223,15 @@ def test_a_partial_response_cannot_remove_a_known_rate_inside_its_window(routes)
     assert rate_feeds.overnight('EUR', START, START).require()[START] == Decimal('-.5')
 
 
-def test_slower_earlier_request_cannot_undo_a_correction(routes):
+@pytest.mark.parametrize('tied', [True, False])
+def test_slower_earlier_request_cannot_undo_a_correction(routes, tied):
     from concurrent.futures import ThreadPoolExecutor
+    from datetime import UTC, datetime
     from threading import Event
 
-    _, wire = routes
+    registry, wire = routes
+    if tied:
+        registry.gateway.now = lambda: datetime(2024, 3, 5, 11, tzinfo=UTC)
     blocked, resume = Event(), Event()
 
     def respond(url, **kwargs):

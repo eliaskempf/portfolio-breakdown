@@ -34,7 +34,7 @@ def _edition(currency, now):
     return sofr_due(now)
 
 
-def scheduled_rates(feeds, currency, start, end, loaders, *, calendar, compare, publish, coverage, ttl):
+def scheduled_rates(feeds, currency, start, end, loaders, *, calendar, commit, coverage, ttl):
     """Coalesce on the actual publication, then check each reader's interval.
 
     Raw documents may be incomplete. They become evidence only after the
@@ -65,7 +65,12 @@ def scheduled_rates(feeds, currency, start, end, loaders, *, calendar, compare, 
         variant, window = previous
         if (variant == currency and len(window) == 4 and window[2:] == key[2:]
                 and window[0] <= start and window[1] >= end):
-            return {d: r for d, r in rows.items() if start <= d <= end} or None
+            candidate = {d: r for d, r in rows.items() if start <= d <= end}
+            if candidate:
+                # Missing dates must lead to the exact request. Otherwise a
+                # rejected wider document could mask an available smaller one.
+                calendar(candidate, start, end, gateway.now())
+                return candidate
 
     def select(source, document):
         rows = document.value
@@ -93,7 +98,7 @@ def scheduled_rates(feeds, currency, start, end, loaders, *, calendar, compare, 
             raise
         covered = coverage(chosen)
         selected = replace(document, value=chosen, source=replace(document.source, coverage=covered))
-        gateway.publish_projection(request, source, selected, compare=compare, publish=publish)
+        commit(request, source, selected)
         return chosen, covered
 
     return feeds.select(Capability.BENCHMARK, currency, basis, documents, validate=coverage, select=select,

@@ -15,6 +15,12 @@ class _Point:
     value: _Value
     source: Provenance
     since: str  # Earliest covered date in a window containing this observation.
+    sequence: int
+    authorities: tuple[str, ...]
+
+    @property
+    def order(self):
+        return _started(self.source), self.sequence
 
 
 def _started(source):
@@ -28,7 +34,7 @@ def can_correct(prior: Provenance, current: Provenance, authority: Source) -> bo
 
 
 def check_rates(gateway: Gateway, series: Capability, key: Hashable, rates: Mapping[str, _Value],
-                source: Provenance, authority: Source, *, first: str, last: str, same_delivery=False):
+                source: Provenance, authority: Source, *, first: str, last: str, same_delivery=False, sequence=0):
     """Check all overlapping effective dates, including cross-year lookbacks.
 
     Dates are ISO calendar days. Values within a series are always in the
@@ -37,9 +43,12 @@ def check_rates(gateway: Gateway, series: Capability, key: Hashable, rates: Mapp
     Preserve interior gaps, but do not assume two disjoint requests covered
     the dates between them or that trailing days have already been published.
     """
+    order = _started(source), sequence
+    confirmed = (source.provider,) if source.provider == authority.id and source.origin == authority.origin else ()
+
     def require_correction(prior):
-        if (same_delivery and prior.provider != source.provider
-                or not can_correct(prior, source, authority)):
+        if (same_delivery and prior.authorities and source.provider not in prior.authorities
+                or not can_correct(prior.source, source, authority) or order < prior.order):
             raise Unavailable(Failure.CONFLICT)
 
     def reconcile(previous):
@@ -47,18 +56,23 @@ def check_rates(gateway: Gateway, series: Capability, key: Hashable, rates: Mapp
         if any(first <= day <= last and day not in rates for day in known):
             raise Unavailable(Failure.INCOMPLETE)
         merged = known.copy()
-        started = _started(source)
         dates = None
         for day, rate in rates.items():
-            since, latest = first, source
+            since, latest, index_at, authorities = first, source, sequence, confirmed
             if old := known.get(day):
                 since = min(first, old.since)
                 if old.value != rate:
-                    require_correction(old.source)
-                elif old.source is source or _started(old.source) >= started:
-                    if since == old.since:
-                        continue
-                    latest = old.source
+                    require_correction(old)
+                else:
+                    # Remember which official deliveries confirmed the same
+                    # value independently of the newest matching copy.
+                    authorities = old.authorities
+                    if confirmed and source.provider not in authorities:
+                        authorities = (*authorities, source.provider)
+                    if old.order >= order:
+                        if since == old.since and authorities == old.authorities:
+                            continue
+                        latest, index_at = old.source, old.sequence
             elif known:
                 # The next known date tells us whether an earlier delivery
                 # covered this day without reporting an observation on it.
@@ -68,9 +82,9 @@ def check_rates(gateway: Gateway, series: Capability, key: Hashable, rates: Mapp
                 if index < len(dates):
                     successor = known[dates[index]]
                     if successor.since <= day:
-                        require_correction(successor.source)
+                        require_correction(successor)
                         since = min(first, successor.since)
-            merged[day] = _Point(rate, latest, since)
+            merged[day] = _Point(rate, latest, since, index_at, authorities)
         per_date = 3584 if series == Capability.CURVE else 512
         return merged, 512 + per_date * len(merged)
 

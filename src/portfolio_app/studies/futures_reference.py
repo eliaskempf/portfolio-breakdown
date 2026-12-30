@@ -8,7 +8,8 @@ from zoneinfo import ZoneInfo
 
 from portfolio_app.derivatives.contract_margin import IBKR_URL, TableRows, download_overnight, parse_overnight
 from portfolio_app.market.acquisition import Failure, Unavailable, read_source
-from portfolio_app.market.feeds import ECB_SNAPSHOT, public_feeds
+from portfolio_app.market.feeds import ADH_EUR, ECB_ESTR, ECB_SNAPSHOT, public_feeds
+from portfolio_app.market.rate_evidence import can_correct
 from portfolio_app.market.rate_feeds import as_annual_fraction, estr_publication
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
@@ -89,6 +90,11 @@ def _check_rate(previous, incoming):
     if 'estr_percent' in previous:
         changed |= Decimal(incoming['estr_percent']) != Decimal(previous['estr_percent'])
     if incoming['estr_reference_date'] == before and changed:
+        if new and new.provider == ADH_EUR.id:
+            raise DataError('Conflicting ECB rates for the same reference date.')
+        if old and old.provider == ADH_EUR.id and new and incoming['ecb_source'] == _origin(new):
+            if any(can_correct(old, new, authority) for authority in (ECB_SNAPSHOT, ECB_ESTR)):
+                return
         if (incoming['ecb_source'] != previous.get('ecb_source') or old and
                 (not new or (old.provider, old.origin) != (new.provider, new.origin) or
                  datetime.fromisoformat(new.started or new.retrieved) < datetime.fromisoformat(old.started or old.retrieved))):

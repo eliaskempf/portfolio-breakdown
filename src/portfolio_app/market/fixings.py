@@ -200,7 +200,7 @@ def _selection(gateway, currency, first, last, days, saved, *, alternate):
             partials.append((source, current))
             raise Unavailable(Failure.INCOMPLETE)
         check_rates(gateway, Capability.FIXING, currency, current, document.source, ECB_XML,
-                    first=first.isoformat(), last=last.isoformat())
+                    first=first.isoformat(), last=last.isoformat(), sequence=document.sequence)
         return ({day: {currency: rate} for day, rate in current.items()},
                 Coverage(currency=currency, first=min(current), last=max(current), complete=complete))
 

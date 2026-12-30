@@ -185,7 +185,9 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=
             # Raw documents are not comparison evidence. Retire a superseded
             # one only after check_rates accepts the newer public observations.
             if last == date.max:
-                last = max(old)  # OFR only covers its past confirmed dates.
+                # The last OFR row proves closure. Its value cannot enter
+                # the retained study, so a change to it supersedes nothing.
+                last = max(old) - timedelta(days=1)
             return any(first <= day <= last and old.get(day) != rate for day, rate in rows.items())
         lo, hi = span(rows)
         left = max(lo, min(first, min(old)))
@@ -202,14 +204,26 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=
             return _revision(source, source if snapshot else _PRIMARY[currency], started, prior)
         return any(left <= day <= right and day > previous_end for day in rows)
 
-    def publish(rows, source):
+    def publish(result):
+        rows, source = result.value, result.source
         first, last = span(rows)
         # Do not let a snapshot lag a newer known reference day.
         authority = ECB_SNAPSHOT if snapshot and source.provider == ECB_SNAPSHOT.id else _PRIMARY[currency]
         check_rates(feeds.gateway, Capability.BENCHMARK, currency,
                     {day.isoformat(): rate for day, rate in rows.items()}, source, authority,
                     first=first.isoformat(), last=(end if snapshot else last).isoformat(),
-                    same_delivery=snapshot)
+                    same_delivery=snapshot, sequence=result.sequence)
+
+    def commit(request, source, answer):
+        def retire(provider, rows, key, saved):
+            # A newer raw response might never have passed coverage. An
+            # earlier answer cannot retire it. The comparison ledger still
+            # protects every correction already accepted from any provider.
+            if key[1][-1] == 'document' and saved.order > answer.order:
+                return False
+            return compare(provider, rows, key, saved)
+
+        feeds.gateway.publish_projection(request, source, answer, compare=retire, publish=publish)
 
     def due(rows):
         expected = estr_expected(end + timedelta(days=1), feeds.gateway.now())
@@ -235,6 +249,7 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=
         edition = estr_edition(started) if today == started.astimezone(FRANKFURT).date() else None
         key = (start, end, estr_expected(today, started), edition)
         request = Request(Capability.BENCHMARK, ('snapshot', key), 'overnight percent')
+        official = set()
 
         def select(source, document):
             # A waiting reader may resume on the other side of 08:00,
@@ -244,17 +259,23 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=
                 sent = estr_edition(datetime.fromisoformat(document.source.started))
                 if sent != estr_edition(feeds.gateway.now()) and sent[0] == day:
                     raise Unavailable(Failure.INCOMPLETE)
+            if source in (ECB_ESTR, ECB_SNAPSHOT):
+                official.add((day, document.value[day]))
+            elif official and official != {(day, document.value[day])}:
+                # A mirror that repeats a saved value cannot conceal a
+                # different official observation rejected during this read.
+                raise Unavailable(Failure.CONFLICT)
             if accept:
                 accept(day, document.value[day], document.source)
-            feeds.gateway.publish_projection(request, source, document, compare=compare, publish=publish)
+            commit(request, source, document)
             return dict(document.value), document.source.coverage
 
         return feeds.select(Capability.BENCHMARK, 'snapshot', request.basis,
                             {source: (key, load) for source, load in loaders.items()},
                             validate=validate, select=select, ttl=0, size=None, timeout=24.)
     if calendar:
-        return scheduled_rates(feeds, currency, start, end, loaders, calendar=calendar, compare=compare,
-                               publish=publish, coverage=lambda rows: _coverage(currency, rows), ttl=_TTL)
+        return scheduled_rates(feeds, currency, start, end, loaders, calendar=calendar, commit=commit,
+                               coverage=lambda rows: _coverage(currency, rows), ttl=_TTL)
     return feeds.read(Capability.BENCHMARK, currency, (start, end), 'overnight percent', loaders,
                       validate=validate, ttl=_TTL, size=lambda rows: 256 * len(rows),
                       copy=dict, project=project, compare=compare, publish=publish)
@@ -379,7 +400,7 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
         coverage = _curve_coverage(rows)
         origin = replace(document.source, coverage=coverage)
         check_rates(feeds.gateway, Capability.CURVE, ('USD', year), points, origin, TREASURY_CSV,
-                    first=f'{year}-01-01', last=f'{year}-12-31')
+                    first=f'{year}-01-01', last=f'{year}-12-31', sequence=document.sequence)
         return rows, coverage
 
     return feeds.select(Capability.CURVE, 'USD', 'nominal par percent', publications,

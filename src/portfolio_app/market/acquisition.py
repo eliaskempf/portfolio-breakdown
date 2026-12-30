@@ -193,6 +193,16 @@ class Result(Generic[T]):
     failures: tuple[Attempt, ...] = ()
     cached: bool = False
     stale: bool = False
+    # Break ties on coarse clocks in this gateway. Never add process
+    # ordering to the delivered financial observation or saved provenance.
+    sequence: int = field(default=0, compare=False, repr=False)
+
+    @property
+    def order(self):
+        source = self.source
+        if source is None:
+            raise ValueError('Missing acquisition time.')
+        return datetime.fromisoformat(source.started or source.retrieved), self.sequence
 
     def require(self) -> T:
         if self.value is None or self.stale:
@@ -507,6 +517,7 @@ class Gateway:
         self._next_request = {}
         self._flights = {}
         self._loading = set()
+        self._sequence = 0
         self._lock = RLock()
         self._publication = RLock()
         self._projections = OrderedDict()
@@ -582,7 +593,7 @@ class Gateway:
                 size: Callable[[T], int] | None = None, copy: Callable[[T], T] | None = None,
                 project: Callable[[Hashable, T], T | None] | None = None,
                 compare: Callable[[Source, T, Hashable, Result[T]], bool] | None = None,
-                publish: Callable[[T, Provenance], None] | None = None) -> Result[T]:
+                publish: Callable[[Result[T]], None] | None = None) -> Result[T]:
         """Resolve in declared order. A projection must supply the entire request.
 
         Use a stable key including the complete semantic contract. No caching
@@ -666,7 +677,7 @@ class Gateway:
             result = replace(result, value=copy(result.value))
         return result
 
-    def _check_prior(self, request, source, value, compare, started=None):
+    def _check_prior(self, request, source, value, compare, order=None):
         """Check compatible ranges, including evidence past its reuse TTL."""
         with self._lock:
             evidence = [(query, route, entry.result) for (query, route), entry in self._cache.items()
@@ -677,8 +688,7 @@ class Gateway:
         retire = []
         for query, route, saved in evidence:
             if compare(source, value, query.key, saved):
-                if (started is not None and route == source and
-                        started < datetime.fromisoformat(saved.source.started or saved.source.retrieved)):
+                if order is not None and route == source and order < saved.order:
                     raise Unavailable(Failure.CONFLICT)
                 retire.append((query, route))
         return retire
@@ -694,11 +704,10 @@ class Gateway:
                 or not answer.source or answer.source.provider != source.id
                 or answer.source.origin != source.origin or answer.source.basis != request.basis):
             raise ValueError('Expected a verified public rate.')
-        started = datetime.fromisoformat(answer.source.started or answer.source.retrieved)
         with self._publication:
-            retire = self._check_prior(request, source, answer.value, compare, started)
+            retire = self._check_prior(request, source, answer.value, compare, answer.order)
             with self._lock:
-                publish(answer.value, answer.source)
+                publish(answer)
                 self._retire(retire)
 
     def check_projection(self, request: Request, reconcile: Callable[[T | None], tuple[T, int]]):
@@ -839,7 +848,9 @@ class Gateway:
 
                 meter = _wire_charge.set(charge)
                 limit = _budget.set(allowance)
-                started = self.now()
+                with self._lock:
+                    self._sequence += 1
+                    started, sequence = self.now(), self._sequence
                 try:
                     value = route.load()
                     if rejected := _rejection.get():
@@ -856,7 +867,7 @@ class Gateway:
                     # when different windows finish on separate worker threads.
                     # No cache lock is held during I/O or frame comparisons.
                     with self._publication if compare or publish else nullcontext():
-                        retire = self._check_prior(request, source, value, compare, started) if compare else ()
+                        retire = self._check_prior(request, source, value, compare, (started, sequence)) if compare else ()
                         if self.clock() > allowance.until:
                             raise Unavailable(Failure.BUDGET)
                         received = self.now()
@@ -864,12 +875,12 @@ class Gateway:
                             raise Unavailable(Failure.CONFLICT)
                         provenance = Provenance(source.id, source.origin, request.basis, received.isoformat(),
                                                 coverage, _fallback(failures, source), started.isoformat())
-                        result = Result(value, provenance, tuple(failures))
+                        result = Result(value, provenance, tuple(failures), sequence=sequence)
                         with self._lock:
                             if source in flight.superseded or self._newer(key, started):
                                 raise Unavailable(Failure.CONFLICT)
                             if publish:
-                                publish(value, provenance)
+                                publish(result)
                             self._supersede(identity, key)
                             self._stops.pop(key, None)
                             self._retire(retire)

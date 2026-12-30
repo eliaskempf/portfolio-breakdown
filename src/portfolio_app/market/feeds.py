@@ -92,8 +92,9 @@ class Feeds:
     def read(self, capability, variant, key, basis, loaders: Mapping[Source, Callable[[], T]], *,
              validate: Callable[[T], Coverage], ttl, retry=True, pin='', **options) -> Result[T]:
         policy = self.policies.get((capability, variant), _UNSUPPORTED)
+        intervals = {GOLD_API: 30., OFR: 86400.}
         routes = [Route(source, loaders[source], retry and source not in {GOLD_API, OFR, ADH_EUR},
-                        minimum_interval=30. if source == GOLD_API else 0.)
+                        minimum_interval=intervals.get(source, 0.))
                   for source in policy.active if source in loaders]
         request = Request(capability, (variant, key), basis, pin)
         return self.gateway.acquire(request, routes, validate=validate, ttl=ttl, **options)
@@ -133,7 +134,7 @@ class Feeds:
                     continue
                 origin = replace(document.source, coverage=coverage,
                                  fallback=failures[0].reason if failures else document.source.fallback)
-                return Result(value, origin, (*failures, *document.failures), cached=document.cached)
+                return replace(document, value=value, source=origin, failures=(*failures, *document.failures))
             failures.extend(document.failures)
         return Result(failures=tuple(failures) or (Attempt(pin, Failure.UNSUPPORTED),))
 
