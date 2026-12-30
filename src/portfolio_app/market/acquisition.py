@@ -1,0 +1,605 @@
+"""Common acquisition contract. Only validated observations enter the shared cache.
+
+This layer never writes a portfolio, polls a feature or schedules a worker. The
+requesting worker owns a miss. Other workers can join it without submitting a
+second job to a saturated pool. Broker data must use the private boundary.
+"""
+from __future__ import annotations
+
+from collections import Counter, OrderedDict, deque
+from collections.abc import Callable, Hashable, Sequence
+from concurrent.futures import Future
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from enum import StrEnum
+import math
+import random
+from threading import Condition, RLock, get_ident
+import time
+from typing import Generic, TypeVar
+from urllib.error import HTTPError, URLError
+
+T = TypeVar('T')
+
+
+class Capability(StrEnum):
+    QUOTE = 'quote'
+    DAILY = 'daily'
+    FX = 'market-fx'
+    ADJUSTED = 'adjusted'
+    ACTIONS = 'actions'
+    MONITOR = 'session'
+    DIVIDENDS = 'distributions'
+    PREMIUM = 'option-premium'
+    EXPIRIES = 'expiries'
+    CHAIN = 'chain'
+    STATISTICS = 'fundamentals'
+    SEARCH = 'listing-search'
+    DETAILS = 'listing-details'
+    IDENTIFIERS = 'identifiers'
+    METAL = 'spot-metal'
+    FIXING = 'ecb-reference'
+    BENCHMARK = 'overnight-benchmark'
+    CURVE = 'treasury-curve'
+    REGISTER = 'firds'
+    FUND = 'fund-directory'
+    HOLDINGS = 'fund-holdings'
+    PRODUCT = 'futures-product'
+    SETTLEMENT = 'futures-statistics'
+    DELAYED = 'delayed-futures'
+    MARGIN = 'indicative-margin'
+    ACCOUNT = 'private-margin'
+
+
+class Failure(StrEnum):
+    MISSING = 'no observations'
+    UNSUPPORTED = 'unsupported request'
+    INCOMPLETE = 'incomplete observations'
+    INVALID = 'invalid response'
+    CONFLICT = 'inconsistent observations'
+    DENIED = 'access denied'
+    LIMITED = 'rate limited'
+    TEMPORARY = 'temporarily unavailable'
+    BUSY = 'request limit reached'
+    BUDGET = 'request budget exhausted'
+
+
+class Unavailable(ValueError):
+    """Only safe, bounded failure categories may cross the provider boundary."""
+    def __init__(self, reason: Failure, retry_after: float = 0):
+        self.reason = reason
+        self.retry_after = retry_after
+        super().__init__(str(reason))
+
+
+class _Dependency(Unavailable):
+    """The failed route has already charged its own publisher's cooldown."""
+
+
+class _LocalLimit(Unavailable):
+    """The rolling quota tracks its own reset. Do not start a second cooldown."""
+
+
+@dataclass(frozen=True)
+class Request:
+    capability: Capability
+    key: Hashable = field(repr=False)
+    basis: str = ''
+    # Explicit pins are part of the evidence. They exclude every other route.
+    pin: str = ''
+
+
+@dataclass(frozen=True)
+class Source:
+    id: str
+    origin: str   # Original publisher. Two deliveries need not be independent.
+    host: str = ''  # Shared quota or authorization realm, never a URL or key.
+
+    @property
+    def scope(self):
+        return self.host or self.id
+
+
+@dataclass(frozen=True)
+class Route(Generic[T]):
+    source: Source
+    load: Callable[[], T] = field(repr=False)
+    # Only idempotent public operations are eligible for a transient retry.
+    retry: bool = True
+
+
+@dataclass(frozen=True)
+class Coverage:
+    observed: str = ''
+    currency: str = ''
+    first: str = ''
+    last: str = ''
+    complete: bool | None = None
+    published: str = ''
+
+
+@dataclass(frozen=True)
+class Attempt:
+    provider: str
+    reason: Failure
+    suppressed: bool = False
+
+
+@dataclass(frozen=True)
+class Provenance:
+    provider: str
+    origin: str
+    basis: str
+    retrieved: str
+    coverage: Coverage = Coverage()
+    fallback: Failure | None = None
+
+
+def read_source(record) -> Provenance | None:
+    """Older records lack lineage. Never infer a provider from today's policy."""
+    if record is None:
+        return None
+    if not isinstance(record, dict):
+        raise ValueError('Invalid source metadata.')
+    values = dict(record)
+    coverage = Coverage(**values.pop('coverage', {}))
+    if values.get('fallback') is not None:
+        values['fallback'] = Failure(values['fallback'])
+    source = Provenance(**values, coverage=coverage)
+    if (not source.provider or not source.origin or
+            not all(isinstance(s, str) and len(s) <= 256 for s in (
+                source.provider, source.origin, source.retrieved, source.basis, coverage.observed,
+                coverage.currency, coverage.first, coverage.last, coverage.published))
+            or coverage.complete is not None and type(coverage.complete) is not bool
+            or datetime.fromisoformat(source.retrieved).tzinfo is None):
+        raise ValueError('Invalid source metadata.')
+    return source
+
+
+@dataclass(frozen=True)
+class Result(Generic[T]):
+    value: T | None = field(default=None, repr=False)
+    source: Provenance | None = None
+    failures: tuple[Attempt, ...] = ()
+    cached: bool = False
+    stale: bool = False
+
+    def require(self) -> T:
+        if self.value is None or self.stale:
+            raise _Dependency(self.failures[-1].reason if self.failures else Failure.MISSING)
+        return self.value
+
+
+def retry_after(value, now):
+    if not value:
+        return 0
+    try:
+        if str(value).strip().isdecimal():
+            delay = int(value)
+        else:
+            delay = (parsedate_to_datetime(value) - now).total_seconds()
+        return max(0, float(delay))
+    except (ValueError, TypeError, OverflowError, IndexError):
+        return 0
+
+
+def status_failure(status: int, headers, now):
+    reason = Failure.INVALID
+    if status in {401, 403, 407, 451}:
+        reason = Failure.DENIED
+    elif status == 429:
+        reason = Failure.LIMITED
+    elif status in {408, 425, 500, 502, 503, 504}:
+        reason = Failure.TEMPORARY
+    elif status in {404, 410}:
+        reason = Failure.MISSING
+    # urllib and the SDK expose different case-insensitive header containers.
+    hint = next((v for k, v in (headers or {}).items() if k.lower() == 'retry-after'), None)
+    return Unavailable(reason, retry_after(hint, now))
+
+
+def classify(exc, now):
+    if isinstance(exc, _Dependency):
+        return Unavailable(Failure.MISSING)
+    if isinstance(exc, Unavailable):
+        return exc
+    if isinstance(exc, HTTPError):
+        return status_failure(exc.code, exc.headers, now)
+    response = getattr(exc, 'response', None)
+    if response is not None and type(getattr(response, 'status_code', None)) is int:
+        return status_failure(response.status_code, getattr(response, 'headers', None), now)
+    if isinstance(exc, (TimeoutError, ConnectionError, URLError)):
+        return Unavailable(Failure.TEMPORARY)
+    return Unavailable(Failure.INVALID)
+
+
+@dataclass
+class Budget:
+    """Shared across retries, redirects, nested SDK calls and fallback routes."""
+    until: float
+    clock: Callable[[], float]
+    remaining: int
+
+    def timeout(self, requested: float):
+        if stop := _rejection.get():
+            raise stop
+        left = self.until - self.clock()
+        if self.remaining <= 0 or left <= 0:
+            raise Unavailable(Failure.BUDGET)
+        if charge := _wire_charge.get():
+            charge()
+        self.remaining -= 1
+        return min(requested, left)
+
+
+_rejection: ContextVar[Unavailable | None] = ContextVar('market_rejection', default=None)
+_wire_charge: ContextVar[Callable | None] = ContextVar('market_wire_charge', default=None)
+_budget: ContextVar[Budget | None] = ContextVar('market_budget', default=None)
+_refresh: ContextVar[bool] = ContextVar('market_refresh', default=False)
+
+
+def wire_timeout(seconds: float) -> float:
+    current = _budget.get()
+    return current.timeout(seconds) if current else seconds
+
+
+def reject_response(status, headers=None):
+    """Stop an SDK that would otherwise retry a denied or throttled response."""
+    failure = status_failure(status, headers, datetime.now(timezone.utc))
+    current = _budget.get()
+    if current and (failure.reason in {Failure.DENIED, Failure.LIMITED} or failure.retry_after):
+        _rejection.set(failure)
+    raise failure
+
+
+@contextmanager
+def fresh_request(force=True):
+    """Invalidate ordinary freshness only. Access and failure stops still apply."""
+    token = _refresh.set(force or _refresh.get())
+    try:
+        yield
+    finally:
+        _refresh.reset(token)
+
+
+@dataclass(frozen=True)
+class _Stop:
+    reason: Failure
+    until: float
+    count: int
+
+
+class Admission:
+    """Host pressure is shared even across workspaces. No instrument data here."""
+    def __init__(self, *, capacity=4, per_host=2):
+        self.capacity, self.per_host = capacity, per_host
+        self._active = Counter()
+        self._stops = {}
+        self._failures = Counter()
+        self._probes = {}
+        self._limits = {}
+        self._timestamps = {}
+        self._lock = RLock()
+        self._available = Condition(self._lock)
+
+    def limit(self, host, requests, seconds):
+        with self._lock:
+            if requests <= 0 or seconds <= 0:
+                raise ValueError('Provider rate limits must be positive.')
+            self._limits.setdefault(host, {})[seconds] = requests
+
+    def blocked(self, scope, now):
+        with self._lock:
+            stop = self._stops.get(scope)
+            if stop and (stop.until > now or scope in self._probes):
+                return stop.reason
+
+    def charge(self, scope, now, first=False):
+        with self._lock:
+            if reason := self.blocked(scope, now):
+                if self._probes.get(scope) != get_ident():
+                    raise _LocalLimit(reason)
+            if not first:
+                self._charge(scope, now)
+
+    def _charge(self, scope, now):
+        for window, count in self._limits.get(scope, {}).items():
+            stamps = self._timestamps.setdefault((scope, window), deque())
+            while stamps and now - stamps[0] >= window:
+                stamps.popleft()
+            if len(stamps) >= count:
+                raise _LocalLimit(Failure.LIMITED, window - (now - stamps[0]))
+        for window in self._limits.get(scope, ()):
+            self._timestamps[scope, window].append(now)
+
+    def enter(self, scope, now, wait=0., clock=None):
+        with self._available:
+            # Synchronous callers outside the coordinator can overlap with all
+            # four workers. Wait for a slot for at most the remaining budget.
+            def ready():
+                return (self._active.total() < self.capacity and self._active[scope] < self.per_host
+                        or self.blocked(scope, now))
+
+            if not self._available.wait_for(ready, timeout=wait):
+                raise Unavailable(Failure.BUSY)
+            if clock:
+                now = clock()
+            if reason := self.blocked(scope, now):
+                raise Unavailable(reason)
+            self._charge(scope, now)
+            if scope in self._stops:
+                self._probes[scope] = get_ident()
+            self._active[scope] += 1
+
+    def leave(self, scope, now, failure):
+        with self._lock:
+            self._active[scope] -= 1
+            self._available.notify_all()
+            probe = self._probes.get(scope) == get_ident()
+            if probe:
+                self._probes.pop(scope)
+            stop = self._stops.get(scope)
+            # Other work admitted before a hard failure cannot reopen the host.
+            if not failure:
+                if probe and stop and stop.until <= now:
+                    self._stops.pop(scope)
+                self._failures[scope] = 0
+                return
+            if isinstance(failure, _LocalLimit):
+                return
+            reason = failure.reason
+            if reason == Failure.DENIED:
+                self._stops[scope] = _Stop(reason, math.inf, 1)
+            elif reason == Failure.LIMITED or failure.retry_after or reason == Failure.TEMPORARY:
+                self._failures[scope] += 1
+                if reason == Failure.TEMPORARY and not failure.retry_after and not probe and self._failures[scope] < 3:
+                    return
+                count = (stop.count if stop else 0) + 1
+                delay = max(failure.retry_after, _backoff(count))
+                if not stop or stop.until < now + delay:
+                    self._stops[scope] = _Stop(reason, now + delay, count)
+            elif probe and stop and stop.until <= now:
+                self._stops.pop(scope)
+
+
+def _backoff(count):
+    return (60, 300, 900, 3600)[min(count - 1, 3)]
+
+
+@dataclass
+class _Entry:
+    result: Result
+    at: float
+    size: int
+
+
+def _utc():
+    return datetime.now(timezone.utc)
+
+
+class Gateway:
+    """Bounded, workspace-local observations with process-wide provider limits."""
+    def __init__(self, *, admission=None, clock=time.monotonic, now=_utc, pause=time.sleep,
+                 entries=128, max_bytes=32 * 1024**2):
+        self.admission = admission or Admission()
+        self.clock, self.now, self.pause = clock, now, pause
+        self.entries, self.max_bytes = entries, max_bytes
+        self._cache = OrderedDict()
+        self._size = 0
+        self._stops = OrderedDict()
+        self._flights = {}
+        self._loading = set()
+        self._lock = RLock()
+        self._counts = Counter()
+
+    def counts(self):
+        with self._lock:
+            return dict(self._counts)
+
+    def _record(self, capability, provider, event):
+        with self._lock:
+            self._counts[capability, provider, event] += 1
+
+    def _remember(self, key, result, size):
+        with self._lock:
+            if previous := self._cache.pop(key, None):
+                self._size -= previous.size
+            if not self.entries or size > self.max_bytes:
+                return
+            self._size += size
+            self._cache[key] = _Entry(result, self.clock(), size)
+            while len(self._cache) > self.entries or self._size > self.max_bytes:
+                self._size -= self._cache.popitem(last=False)[1].size
+
+    def _block(self, key, error):
+        if error.reason in {Failure.BUSY, Failure.BUDGET, Failure.DENIED, Failure.LIMITED}:
+            return
+        with self._lock:
+            previous = self._stops.pop(key, None)
+            count = previous.count + 1 if previous else 1
+            delay = max(error.retry_after, _backoff(count))
+            self._stops[key] = _Stop(error.reason, self.clock() + delay, count)
+            while len(self._stops) > 1024:
+                self._stops.popitem(last=False)
+
+    def acquire(self, request: Request, routes: Sequence[Route[T]], *,
+                validate: Callable[[T], Coverage], ttl: float, stale: float = 0,
+                refresh=False, timeout=24., max_attempts=3, wire_limit=12,
+                size: Callable[[T], int] | None = None, copy: Callable[[T], T] | None = None,
+                project: Callable[[Hashable, T], T | None] | None = None) -> Result[T]:
+        """Resolve in declared order. A projection must supply the entire request.
+
+        Use a stable key including the complete semantic contract. No caching
+        without an explicit size bound. Mutable values require a copy function.
+        """
+        if request.capability == Capability.ACCOUNT:
+            raise ValueError('Private broker observations cannot enter the public cache.')
+        routes = tuple(r for r in routes if not request.pin or r.source.id == request.pin)
+        if not routes:
+            return Result(failures=(Attempt('', Failure.UNSUPPORTED),))
+        scopes = tuple(r.source for r in routes)
+        if len(set(s.id for s in scopes)) != len(scopes):
+            raise ValueError('Duplicate provider route.')
+        timeout = min(60., max(.1, timeout))
+        refresh = refresh or _refresh.get()
+        identity = request, scopes, ttl, stale, refresh
+        with self._lock:
+            running = self._flights.get(identity)
+            other = (*identity[:-1], not refresh)
+            if not running and (not refresh or other in self._loading):
+                running = self._flights.get(other)
+            if not running:
+                if len(self._flights) >= 256:
+                    return Result(failures=(Attempt('', Failure.BUSY, True),))
+                future = Future()
+                self._flights[identity] = get_ident(), future
+            else:
+                owner, future = running
+                self._record(request.capability, '', 'coalesced')
+                if owner == get_ident():
+                    raise RuntimeError('Recursive market acquisition.')
+        if running:
+            if parent := _budget.get():
+                timeout = max(0., min(timeout, parent.until - parent.clock()))
+            try:
+                result = future.result(timeout)
+            except TimeoutError:
+                return Result(failures=(Attempt('', Failure.BUDGET, True),))
+        else:
+            budget = _budget.get() or Budget(self.clock() + timeout, self.clock, min(32, wire_limit))
+            token = _budget.set(budget)
+            try:
+                result = self._resolve(request, routes, validate, ttl, stale, refresh,
+                                       min(max_attempts, 3), budget, size, project, identity)
+                future.set_result(result)
+            except BaseException as exc:
+                future.set_exception(exc)
+                raise
+            finally:
+                _budget.reset(token)
+                with self._lock:
+                    self._flights.pop(identity, None)
+                    self._loading.discard(identity)
+        if copy and result.value is not None:
+            result = replace(result, value=copy(result.value))
+        return result
+
+    def _cached(self, request, source, ttl, stale, project, validate):
+        now = self.clock()
+        key = request, source
+        with self._lock:
+            entry = self._cache.get(key)
+            retained = None
+            if entry and now - entry.at < ttl + stale:
+                self._cache.move_to_end(key)
+                retained = replace(entry.result, cached=True, stale=now - entry.at >= ttl)
+                if not retained.stale:
+                    return retained
+            if not project:
+                return retained
+            candidates = [(r.key, item.result) for (r, s), item in reversed(self._cache.items())
+                          if s == source and r.capability == request.capability and r.basis == request.basis
+                          and r.pin == request.pin and now - item.at < ttl]
+        for other, result in candidates:
+            try:
+                projected = project(other, result.value)
+                if projected is not None:
+                    coverage = validate(projected)
+                    return replace(result, value=projected, cached=True,
+                                   source=replace(result.source, coverage=coverage))
+            except (TypeError, ValueError, KeyError):
+                continue  # The wider delivery need not cover a narrower contract.
+        return retained
+
+    def _resolve(self, request, routes, validate, ttl, stale, refresh, attempts, budget, size, project, identity):
+        failures = []
+        previous = None
+        for route in routes:
+            source = route.source
+            key = replace(request, pin=''), source
+            cached = self._cached(request, source, ttl, stale, project, validate)
+            with self._lock:
+                stop = self._stops.get(key)
+            if cached and not refresh and not cached.stale and not stop:
+                self._record(request.capability, source.id, 'hit')
+                return replace(cached, failures=tuple(failures), source=replace(
+                    cached.source, fallback=failures[0].reason if failures else None))
+            if cached and stale and previous is None:
+                previous = source
+            now = self.clock()
+            reason = self.admission.blocked(source.scope, now)
+            if not reason and stop and stop.until > now:
+                reason = stop.reason
+            if reason:
+                self._record(request.capability, source.id, 'suppressed')
+                failures.append(Attempt(source.id, reason, True))
+                continue
+            for index in range(2 if route.retry else 1):
+                if not attempts or self.clock() >= budget.until or budget.remaining <= 0:
+                    failures.append(Attempt(source.id, Failure.BUDGET, True))
+                    break
+                try:
+                    self.admission.enter(source.scope, self.clock(),
+                                         0. if _wire_charge.get() else min(budget.until - self.clock(), 10.),
+                                         self.clock)
+                except Unavailable as exc:
+                    failures.append(Attempt(source.id, exc.reason, True))
+                    self._record(request.capability, source.id, 'suppressed')
+                    break
+                with self._lock:
+                    self._loading.add(identity)
+                self._record(request.capability, source.id, 'attempt')
+                attempts -= 1
+                error = None
+                rejection = _rejection.set(None)
+                first = True
+
+                def charge():
+                    # Admission already reserved the first request. Count the
+                    # SDK's additional HTTP operations and redirects as well.
+                    nonlocal first
+                    self.admission.charge(source.scope, self.clock(), first)
+                    first = False
+
+                meter = _wire_charge.set(charge)
+                try:
+                    value = route.load()
+                    if rejected := _rejection.get():
+                        raise rejected
+                    if value is None:
+                        raise Unavailable(Failure.MISSING)
+                    coverage = validate(value)
+                    if self.clock() > budget.until:
+                        raise Unavailable(Failure.BUDGET)
+                except Exception as exc:
+                    error = _rejection.get() or classify(exc, self.now())
+                finally:
+                    _wire_charge.reset(meter)
+                    _rejection.reset(rejection)
+                    self.admission.leave(source.scope, self.clock(), error)
+                if not error:
+                    with self._lock:
+                        self._stops.pop(key, None)
+                    provenance = Provenance(source.id, source.origin, request.basis, self.now().isoformat(),
+                                            coverage, failures[0].reason if failures else None)
+                    result = Result(value, provenance, tuple(failures))
+                    if ttl > 0 and size:
+                        self._remember((request, source), result, max(1, size(value)))
+                    self._record(request.capability, source.id, 'success')
+                    return result
+                self._record(request.capability, source.id, error.reason)
+                failures.append(Attempt(source.id, error.reason))
+                if (index or not route.retry or error.reason != Failure.TEMPORARY or error.retry_after
+                        or attempts <= 0 or budget.remaining <= 0 or budget.until - self.clock() < .5
+                        or self.admission.blocked(source.scope, self.clock())):
+                    self._block(key, error)
+                    break
+                self.pause(random.uniform(.06, .16))
+        if previous:
+            saved = self._cached(request, previous, ttl, stale, project, validate)
+            if saved:
+                return replace(saved, failures=tuple(failures), stale=True)
+        return Result(failures=tuple(failures))

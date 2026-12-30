@@ -1,0 +1,253 @@
+"""Cross-provider faults, retention, privacy and budgets. No network."""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from threading import Event
+from urllib.error import HTTPError
+
+import pytest
+
+from portfolio_app.market.acquisition import (
+    Admission, Capability, Coverage, Failure, Gateway, Request, Route, Source, Unavailable,
+    fresh_request, reject_response, retry_after, wire_timeout,
+)
+
+START = datetime(2026, 2, 1, tzinfo=timezone.utc)
+ONE = Source('public-one', 'primary')
+TWO = Source('public-two', 'secondary')
+OTHER = Source('other-route', 'primary', 'public-one')
+QUERY = Request(Capability.FIXING, ('EUR', 'GBP'), 'published reference')
+
+
+class Clock:
+    elapsed = 0
+
+    def now(self):
+        return START + timedelta(seconds=self.elapsed)
+
+    def advance(self, seconds):
+        self.elapsed += seconds
+
+    def gateway(self, **kw):
+        return Gateway(clock=lambda: self.elapsed, now=self.now, pause=self.advance, **kw)
+
+
+def validate(value):
+    if value <= 0:
+        raise Unavailable(Failure.CONFLICT)
+    return Coverage('2026-01-30', 'GBP', complete=True)
+
+
+def get(gateway, *routes, request=QUERY, ttl=600, **options):
+    return gateway.acquire(request, routes, validate=validate, ttl=ttl, size=lambda _: 8, **options)
+
+
+def test_validate_before_cache_fallback_is_whole_and_pinned_means_pinned():
+    calls = []
+    clock = Clock()
+    gateway = clock.gateway()
+    routes = Route(ONE, lambda: calls.append(1) or -1), Route(TWO, lambda: calls.append(2) or 3)
+    result = get(gateway, *routes)
+    assert result.require() == 3
+    assert result.source.provider == TWO.id and result.source.origin == 'secondary'
+    assert result.source.coverage.observed == '2026-01-30'
+    assert result.source.coverage.complete and result.source.retrieved == START.isoformat()
+    assert result.source.basis == QUERY.basis and result.source.fallback == Failure.CONFLICT
+    assert get(gateway, *routes).cached
+    assert calls == [1, 2]
+    pinned = Request(QUERY.capability, QUERY.key, QUERY.basis, pin=ONE.id)
+    assert get(gateway, *routes, request=pinned).value is None
+    assert calls == [1, 2]  # A pin cannot bypass the failed route's cooldown.
+    assert get(gateway, *routes, request=Request(QUERY.capability, QUERY.key, pin='none')).value is None
+    clock.advance(61)
+    assert get(gateway, Route(ONE, lambda: 4), routes[1]).require() == 4
+
+
+def test_only_transient_errors_retry_and_total_attempts_are_bounded():
+    clock = Clock()
+    gateway = clock.gateway()
+    calls = []
+
+    def fail():
+        calls.append(1)
+        raise TimeoutError('secret token and an entire response body')
+
+    result = get(gateway, Route(ONE, fail), Route(TWO, fail), Route(Source('third', 'third'), fail))
+    assert len(calls) == 3 and .05 < clock.elapsed < .17
+    with pytest.raises(Unavailable) as error:
+        result.require()
+    assert 'secret' not in str(error.value) + repr(result) + repr(gateway.counts())
+    assert 'GBP' not in repr(QUERY) + repr(gateway.counts())
+    assert get(gateway, Route(ONE, fail), refresh=True).failures[0].suppressed
+    assert len(calls) == 3
+
+
+@pytest.mark.parametrize('status,reason', [
+    (404, Failure.MISSING), (403, Failure.DENIED), (401, Failure.DENIED),
+    (429, Failure.LIMITED), (503, Failure.TEMPORARY), (400, Failure.INVALID),
+])
+def test_untrusted_http_error_messages_do_not_escape_or_retry_on_server_delays(status, reason):
+    calls = []
+    gateway = Clock().gateway()
+
+    def fail():
+        calls.append(1)
+        raise HTTPError('https://example.invalid/?password=secret', status, 'secret', {'Retry-After': '1500'}, None)
+
+    result = get(gateway, Route(ONE, fail))
+    assert len(calls) == 1 and result.failures[0].reason == reason
+    assert 'secret' not in repr(result)
+    with pytest.raises(Unavailable) as error:
+        result.require()
+    assert 'secret' not in str(error.value)
+
+
+def test_hard_stops_are_global_within_a_quota_realm_and_expiry_uses_server_clock():
+    clock = Clock()
+    quota = Admission()
+    first, second = [clock.gateway(admission=quota) for _ in range(2)]
+    delayed = 'Sun, 01 Feb 2026 02:00:00 GMT'
+    assert retry_after(delayed, clock.now()) == 7200
+    assert retry_after('invalid', clock.now()) == 0
+
+    def fail():
+        raise HTTPError('https://example.invalid', 429, '', {'Retry-After': delayed}, None)
+
+    assert get(first, Route(ONE, fail)).value is None
+    clock.advance(7199)
+    with fresh_request():
+        assert get(second, Route(OTHER, lambda: 5), request=Request(Capability.METAL, 'XAU')).value is None
+        assert get(second, Route(TWO, lambda: 7)).require() == 7
+    clock.advance(1)
+    assert get(second, Route(OTHER, lambda: 5)).require() == 5
+    assert get(first, Route(ONE, lambda: reject_response(401))).value is None
+    clock.advance(86400)
+    assert get(second, Route(OTHER, lambda: 9), refresh=True).value is None
+    assert get(clock.gateway(), Route(ONE, lambda: 8)).require() == 8
+
+
+def test_hidden_sdk_retry_after_is_sticky_even_if_swallowed_and_fallback_has_its_own_host():
+    gateway = Clock().gateway()
+
+    def hidden():
+        try:
+            reject_response(429, {'Retry-After': '1000'})
+        except Unavailable:
+            pass
+        with pytest.raises(Unavailable):
+            wire_timeout(2)
+        return 2
+
+    assert get(gateway, Route(ONE, hidden), Route(TWO, lambda: 9)).require() == 9
+    assert get(gateway, Route(ONE, lambda: 2), refresh=True).value is None
+
+
+def test_attempt_deadline_includes_preflights_and_redirects():
+    clock = Clock()
+    gateway = clock.gateway()
+    seen = []
+
+    def slow():
+        seen.append(wire_timeout(30))
+        clock.advance(1)
+        seen.append(wire_timeout(30))
+        wire_timeout(30)
+        return 1
+
+    result = get(gateway, Route(ONE, slow), timeout=5, wire_limit=2)
+    assert result.value is None and result.failures[-1].reason == Failure.BUDGET
+    assert seen == [5, 4]
+    assert wire_timeout(60) == 60
+
+
+def test_failed_refresh_never_confirms_or_extends_stale_evidence():
+    clock = Clock()
+    gateway = clock.gateway()
+    initial = get(gateway, Route(ONE, lambda: 3), ttl=10, stale=30)
+    clock.advance(11)
+    result = get(gateway, Route(ONE, lambda: None), ttl=10, stale=30)
+    assert result.value == 3 and result.cached and result.stale and result.source == initial.source
+    with pytest.raises(Unavailable):
+        result.require()
+    clock.advance(30)
+    assert get(gateway, Route(ONE, lambda: 9), ttl=10, stale=30).value is None
+
+
+def test_cache_is_bounded_and_isolated():
+    gateway = Clock().gateway(entries=5, max_bytes=16)
+    calls = []
+    route = Route(ONE, lambda: calls.append(1) or 2)
+    for symbol in 'AABBCCBA':
+        get(gateway, route, request=Request(Capability.STATISTICS, symbol))
+    assert len(calls) == 4
+    get(Clock().gateway(), route, request=Request(Capability.STATISTICS, 'A'))
+    assert len(calls) == 5
+    with pytest.raises(ValueError):
+        get(gateway, route, request=Request(Capability.ACCOUNT, ''))
+    assert len(calls) == 5
+
+
+def test_pressure_is_bounded_and_local_rate_caps_apply_to_different_requests():
+    clock = Clock()
+    quota = Admission()
+    quota.limit(ONE.id, 2, 10)
+    gateway = clock.gateway(admission=quota)
+    route = Route(ONE, lambda: 1)
+    for _ in range(2):
+        assert get(gateway, route, refresh=True).require() == 1
+    result = get(gateway, route, request=Request(Capability.DETAILS, 'another'))
+    assert result.value is None and result.failures[0].reason == Failure.LIMITED
+    clock.advance(10)
+    assert get(gateway, route, refresh=True).require() == 1
+
+
+def test_concurrent_misses_join_in_place_without_other_workers_or_shared_mutation():
+    gateway = Gateway()
+    started = Event()
+    release = Event()
+    calls = []
+
+    def load():
+        calls.append(1)
+        started.set()
+        assert release.wait(5)
+        return [1]
+
+    def read():
+        return gateway.acquire(QUERY, (Route(ONE, load),), ttl=20, validate=lambda _: Coverage(),
+                               size=lambda _: 4, copy=list).require()
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = [pool.submit(read) for _ in range(8)]
+        assert started.wait(5)
+        release.set()
+        results = [f.result(timeout=5) for f in futures]
+    results[0].append(99)
+    assert all(value == [1] for value in results[1:])
+    assert read() == [1] and calls == [1]
+
+
+def test_long_and_short_rate_windows_are_cumulative():
+    clock = Clock()
+    gateway = clock.gateway()
+    gateway.admission.limit(ONE.id, 1, 10)
+    gateway.admission.limit(ONE.id, 2, 60)
+    route = Route(ONE, lambda: 1)
+    for _ in range(2):
+        assert get(gateway, route, refresh=True).require() == 1
+        assert get(gateway, route, refresh=True).value is None
+        clock.advance(10)
+    assert get(gateway, route, refresh=True).value is None
+    clock.advance(40)
+    assert get(gateway, route, refresh=True).require() == 1
+
+
+def test_nested_required_failure_charges_the_denied_host_only():
+    clock = Clock()
+    gateway = clock.gateway()
+
+    def composite():
+        return get(gateway, Route(TWO, lambda: reject_response(403))).require()
+
+    assert get(gateway, Route(ONE, composite)).value is None
+    assert gateway.admission.blocked(ONE.scope, clock.elapsed) is None
+    assert gateway.admission.blocked(TWO.scope, clock.elapsed) == Failure.DENIED
