@@ -492,11 +492,13 @@ def test_estr_date_guard_uses_berlin_day_and_still_withholds_future_readings(rou
     from datetime import datetime, timedelta, timezone
 
     registry, wire = routes
-    today = date.today()
+    today = date(2026, 1, 4)
     registry.gateway.now = lambda: datetime.combine(today, datetime.min.time(), timezone.utc) + timedelta(hours=23)
     tomorrow = today + timedelta(days=1)
-    result = rate_feeds.estr_snapshot(registry, tomorrow, lambda: {today: Decimal('1.5')})
-    assert result.require() == (str(today), .015)
+    # Berlin has reached Monday, before publication. Friday's published
+    # reference day was Wednesday, because January 1 was closed.
+    result = rate_feeds.estr_snapshot(registry, tomorrow, lambda: {date(2025, 12, 31): Decimal('1.5')})
+    assert result.require() == ('2025-12-31', .015)
     with pytest.raises(DataError, match='date range'):
         rate_feeds.estr_snapshot(registry, tomorrow + timedelta(days=1), pytest.fail)
     registry.gateway.now = lambda: datetime.combine(today, datetime.min.time(), timezone.utc)
@@ -565,3 +567,39 @@ def test_treasury_comparison_survives_response_eviction(routes, delivery, expect
         assert result.source.provider == feeds.TREASURY_XML.id
     else:
         assert result.value is None and result.failures[-1].reason == expected
+
+
+@pytest.mark.parametrize('utc,expected', [
+    ('2026-01-01T10:00:00Z', '2025-12-30'),
+    ('2026-01-02T06:59:59Z', '2025-12-30'),
+    ('2026-01-02T07:00:00Z', '2025-12-31'),
+    ('2026-04-06T15:00:00Z', '2026-04-01'),
+    ('2026-04-07T05:59:59Z', '2026-04-01'),
+    ('2026-04-07T06:00:00Z', '2026-04-02'),
+    ('2026-05-01T09:00:00Z', '2026-04-29'),
+    ('2026-05-04T06:00:00Z', '2026-04-30'),
+    ('2026-12-27T23:15:00Z', '2026-12-23'),
+    ('2026-12-28T07:00:00Z', '2026-12-24'),
+    ('2027-01-01T11:00:00Z', '2026-12-30'),
+    ('2027-01-04T07:00:00Z', '2026-12-31'),
+    ('2027-03-30T06:00:00Z', '2027-03-25'),
+])
+def test_estr_release_boundary_follows_target_days_and_local_clock(utc, expected):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    now = datetime.fromisoformat(utc)
+    requested = now.astimezone(ZoneInfo('Europe/Berlin')).date()
+    stamp = date.fromisoformat(expected)
+    for offset in (0, -1, 1):
+        for delivery in (feeds.ECB_SNAPSHOT, feeds.ECB_ESTR):
+            candidate = stamp + timedelta(days=offset)
+            policy = {(Capability.BENCHMARK, 'snapshot'): feeds.Policy((delivery,))}
+            registry = feeds.Feeds(Gateway(now=lambda: now), policy)
+            point = {candidate: Decimal('1.50')}
+            with pytest.MonkeyPatch.context() as m:
+                m.setattr(rate_feeds, '_load_overnight', lambda *args: point)
+                answer = rate_feeds.estr_snapshot(registry, requested, lambda: point)
+            assert (answer.value is not None) == (offset == 0)
+            if offset == 0:
+                assert answer.require() == (expected, .015)

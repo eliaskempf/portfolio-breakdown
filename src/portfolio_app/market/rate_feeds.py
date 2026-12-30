@@ -10,7 +10,6 @@ from decimal import Decimal
 from io import StringIO
 import json
 from urllib.parse import urlencode
-from zoneinfo import ZoneInfo
 
 from portfolio_app.market.acquisition import Capability, Coverage, Failure, Result, Unavailable
 from portfolio_app.market.feeds import (BOE_CSV, BOE_XML, ECB_ESTR, ECB_SNAPSHOT, NY_FED, OFR, TREASURY_CSV,
@@ -20,6 +19,7 @@ from portfolio_app.market.official_feeds import (_MONTHS, _TENORS, _boe_date, _c
                                                  treasury_terms, treasury_xml)
 from portfolio_app.market.ofr import historical_sofr
 from portfolio_app.market.rate_evidence import can_correct, check_rates
+from portfolio_app.market.target_calendar import FRANKFURT, estr_expected, target_day
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
 
@@ -160,6 +160,7 @@ def overnight(currency: str, start: date, end: date, *, fetch=None) -> Result[di
 def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False):
     """Use one series and percent basis for a dated history and the latest release."""
     started = feeds.gateway.now()
+    expected = estr_expected(end + timedelta(days=1), started) if snapshot else None
 
     def project(key, rows):
         # A single latest release is never a historical delivery.
@@ -213,6 +214,10 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False):
     def validate(rows):
         if snapshot and (len(rows) != 1 or not start <= max(rows) <= end or not -10 < rows[max(rows)] < 100):
             raise DataError('Stale or invalid ECB rate.')
+        if snapshot and max(rows) != expected:
+            if max(rows) > expected or not target_day(max(rows)):
+                raise Unavailable(Failure.CONFLICT)
+            raise Unavailable(Failure.INCOMPLETE)
         return _coverage(currency, rows)
 
     variant = 'snapshot' if snapshot else currency
@@ -223,7 +228,7 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False):
 
 def estr_snapshot(feeds, today: date, page):
     """A freshly selected ECB observation using the history comparison policy."""
-    publisher_day = feeds.gateway.now().astimezone(ZoneInfo('Europe/Berlin')).date()
+    publisher_day = feeds.gateway.now().astimezone(FRANKFURT).date()
     _check_range(today, today, through=publisher_day)
     start, end = today - timedelta(days=7), today - timedelta(days=1)
 

@@ -237,6 +237,11 @@ success or 15 seconds on failure.
   estimate only requests the earlier year when the mark year has no
   eligible row and the seven-day lookback includes December. An older
   writer can discard this optional evidence while retaining the estimates.
+* A fresh €STR snapshot must have the [scheduled reference date](https://www.ecb.europa.eu/stats/financial_markets_and_interest_rates/euro_short-term_rate/html/eurostr_overview.en.html).
+  Check Frankfurt time at 08:00, then count back one TARGET day from
+  the last scheduled release. The [ECB calendar](https://www.ecb.europa.eu/ecb/contacts/working-hours/html/index.en.html)
+  distinguishes TARGET closures from local office holidays. Keep the prior
+  record on delay. Never construct a rate from the publication calendar.
 * Valuation normally rechecks prices after 15 minutes. Price history
   normally uses an hour, monitoring five minutes and analytics a day.
   Calendar boundaries, errors, changed evidence and explicit refreshes

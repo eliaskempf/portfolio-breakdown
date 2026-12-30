@@ -149,7 +149,7 @@ def test_scanner_joining_an_older_request_cannot_undo_a_later_revision(monkeypat
 def test_whole_saved_reference_survives_conflicting_refresh(monkeypatch, tmp_path, restart, bad):
     from dataclasses import replace
     from datetime import datetime, timedelta, timezone
-    from zoneinfo import ZoneInfo
+    from portfolio_app.market.target_calendar import FRANKFURT, estr_expected
     from portfolio_app.market.feeds import ECB_ESTR, ECB_SNAPSHOT, Policy, Capability
 
     def registry():
@@ -157,7 +157,7 @@ def test_whole_saved_reference_survives_conflicting_refresh(monkeypatch, tmp_pat
 
     feeds = registry()
     now = datetime.now(timezone.utc)
-    effective = now.astimezone(ZoneInfo('Europe/Berlin')).date() - timedelta(days=1)
+    effective = estr_expected(now.astimezone(FRANKFURT).date(), now)
     ecb, ibkr = synthetic_reference_html()
     point = [effective, '1.25']
     book = [margins.parse_overnight(ibkr, observed=now)]
