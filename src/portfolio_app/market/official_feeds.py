@@ -118,6 +118,27 @@ _TENORS = {
 }
 
 
+def check_nominal_curve(curve):
+    """Keep actual gaps in the Treasury's historical CSV and XML publications.
+
+    On three dates there is no 3-month yield. The existing model interpolates
+    available terms. The all-blank dated row must stay blank so the model
+    cannot silently step back to a different publication on that day.
+    """
+    available = False
+    for day, point in curve.items():
+        present = {term for term in _TENORS.values() if point.get(term) not in (None, '', 'N/A')}
+        if not present and day == date(2010, 10, 11):
+            continue
+        if not {'3 Mo', '10 Yr'} <= present:
+            if not (day.year == 2008 and day.month == 12 and day.day in {10, 18, 24}
+                    and present == {'1 Mo', '6 Mo', '1 Yr', '2 Yr', '3 Yr', '5 Yr', '7 Yr', '10 Yr', '20 Yr', '30 Yr'}):
+                raise DataError('Incomplete nominal Treasury curve.')
+        available = True
+    if not available:
+        raise DataError('No published Treasury observations.')
+
+
 def treasury_xml(year: int, fetch: Fetch) -> dict[date, dict[str, str]]:
     """US nominal par yields with the same tenor names and percent units as CSV."""
     today = date.today()
@@ -143,12 +164,8 @@ def treasury_xml(year: int, fetch: Fetch) -> dict[date, dict[str, str]]:
             value = fields.get(field)
             if value is not None:
                 row[term] = str(_percent(value))
-        # Both core points predate the optional 1.5, 2 and 4 month columns.
-        if not {'3 Mo', '10 Yr'}.issubset(row):
-            raise DataError('Incomplete nominal Treasury curve.')
         curve[day] = row
-    if not curve:
-        raise DataError('No Treasury observations.')
+    check_nominal_curve(curve)
     return curve
 
 

@@ -15,7 +15,7 @@ from portfolio_app.market.acquisition import Capability, Coverage, Failure, Resu
 from portfolio_app.market.feeds import (BOE_CSV, BOE_XML, ECB_ESTR, NY_FED, OFR, TREASURY_CSV,
                                         TREASURY_XML, public_feeds)
 from portfolio_app.market.official_feeds import (_MONTHS, _TENORS, _boe_date, _check_range, _daily,
-                                                 _percent, sonia_xml, treasury_xml)
+                                                 _percent, check_nominal_curve, sonia_xml, treasury_xml)
 from portfolio_app.market.ofr import historical_sofr
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
@@ -193,8 +193,6 @@ def _treasury_csv(year):
             raise DataError('Duplicate or invalid Treasury date.')
         if row.get('CURRENCY', 'USD') != 'USD':
             raise DataError('Unexpected Treasury yield currency.')
-        if any(row.get(term) in (None, '', 'N/A') for term in ('3 Mo', '10 Yr')):
-            raise DataError('Incomplete nominal Treasury curve.')
         # Keep only recognized nominal terms and bound retained text even
         # when the response contains additional publication metadata.
         points = {'Date': row['Date']}
@@ -206,8 +204,7 @@ def _treasury_csv(year):
                     _percent(row[term])
                 points[term] = row[term]
         curve[day] = points
-    if not curve:
-        raise DataError('No published Treasury observations.')
+    check_nominal_curve(curve)
     return curve
 
 
@@ -238,7 +235,12 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
             return _revision(source, TREASURY_CSV, started, prior)
         return max(rows) > previous_end
 
+    def coverage(rows):
+        incomplete = any(row.get(key) in (None, '', 'N/A') for row in rows.values() for key in ('3 Mo', '10 Yr'))
+        observed = max(day for day, point in rows.items() if point.get('10 Yr') not in (None, '', 'N/A'))
+        return replace(_coverage('USD', rows), observed=observed.isoformat(), complete=False if incomplete else None)
+
     return feeds.read(Capability.CURVE, 'USD', year, 'nominal par percent', loaders,
-                      validate=lambda rows: _coverage('USD', rows), ttl=_TTL,
+                      validate=coverage, ttl=_TTL,
                       size=lambda rows: 2048 * len(rows), compare=compare,
                       copy=lambda rows: {day: row.copy() for day, row in rows.items()})

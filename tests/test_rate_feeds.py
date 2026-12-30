@@ -280,3 +280,62 @@ def test_qualified_alternate_can_extend_a_matching_history_by_a_publication(rout
     assert bank.require()[END] == Decimal('1.30') and bank.source.provider == 'boe-xml'
     assert curve.require()[END]['3 Mo'] == '2.1' and curve.source.provider == 'treasury-xml'
     assert bank.source.fallback == curve.source.fallback == Failure.INVALID
+
+
+def old_curve(rows, source):
+    """Invented yields on the publisher's documented historical layouts."""
+    fields = {code: name for code, name in rate_feeds._TENORS.items()
+              if name not in {'1.5 Month', '2 Mo', '4 Mo'}}
+    if source == feeds.TREASURY_XML:
+        entries = ''
+        for day, term in rows:
+            values = ''.join(f'<{code}>{term}</{code}>' for code, label in fields.items()
+                             if term and label != '3 Mo')
+            entries += f'<entry><content><properties><NEW_DATE>{day}</NEW_DATE>{values}</properties></content></entry>'
+        return f'<feed>{entries}</feed>'.encode()
+    records = [','.join(['Date', *fields.values()])]
+    for day, term in rows:
+        records.append(','.join([day.strftime('%m/%d/%Y'), *(term if label != '3 Mo' else '' for label in fields.values())]))
+    return '\n'.join(records).encode()
+
+
+@pytest.mark.parametrize('day', [10, 18, 24])
+@pytest.mark.parametrize('source', [feeds.TREASURY_CSV, feeds.TREASURY_XML])
+def test_three_unpublished_terms_do_not_erase_a_year_or_create_a_yield(routes, day, source):
+    registry, wire = routes
+    registry.policies[Capability.CURVE, 'USD'] = feeds.Policy((source,))
+    stamp = date(2008, 12, day)
+    wire.side_effect = [old_curve([(stamp, '2')], source)]
+    result = rate_feeds.treasury(2008)
+    curve = result.require()
+    assert result.source.coverage.complete is False
+    assert not curve[stamp].get('3 Mo')
+    assert model_rate(curve, stamp, date(2009, 3, 10))[0] == pytest.approx(.01990066)
+
+
+@pytest.mark.parametrize('source', [feeds.TREASURY_CSV, feeds.TREASURY_XML])
+def test_dated_empty_placeholder_does_not_authorize_an_earlier_curve(routes, source):
+    registry, wire = routes
+    registry.policies[Capability.CURVE, 'USD'] = feeds.Policy((source,))
+    before, gap = date(2010, 10, 8), date(2010, 10, 11)
+    raw = old_curve([(before, '2'), (gap, '')], source)
+    if source == feeds.TREASURY_XML:
+        raw = raw.replace(b'</NEW_DATE>', b'</NEW_DATE><BC_3MONTH>2</BC_3MONTH>', 1)
+    else:
+        raw = raw.replace(b'2,,2', b'2,2,2', 1)
+    wire.side_effect = [raw]
+    answer = rate_feeds.treasury(2010)
+    assert answer.source.coverage.complete is False
+    assert answer.source.coverage.observed == before.isoformat()
+    assert model_rate(answer.require(), before, gap)[0] == pytest.approx(.01990066)
+    with pytest.raises(DataError, match='Missing Treasury maturities'):
+        model_rate(answer.require(), gap, date(2010, 12, 31))
+
+
+@pytest.mark.parametrize('day', [date(2008, 12, 12), date(2010, 10, 11)])
+@pytest.mark.parametrize('source', [feeds.TREASURY_CSV, feeds.TREASURY_XML])
+def test_unrecognized_partial_date_or_an_entirely_empty_curve_still_fails(routes, source, day):
+    registry, wire = routes
+    registry.policies[Capability.CURVE, 'USD'] = feeds.Policy((source,))
+    wire.side_effect = [old_curve([(day, '' if day.year == 2010 else '2')], source)]
+    assert rate_feeds.treasury(day.year).value is None
