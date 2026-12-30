@@ -3,36 +3,85 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from http.client import HTTPException, HTTPSConnection
+from ipaddress import ip_address
 import json
 import os
 import re
 import ssl
+from time import monotonic
 
 from portfolio_app.derivatives.derivative_types import currency, decimal
 from portfolio_app.ledger.account_journal import MarginRequirement
+from portfolio_app.market.acquisition import Failure, Unavailable, status_failure
 from portfolio_app.portfolio.holdings import DataError
 
 
-def _gateway(path):
+_LIMIT = 2_000_000
+_LOCAL = 'ibkr-local'
+
+
+def _request(path):
+    """Only the fixed local Client Portal understands these authenticated GETs."""
     try:
         context = ssl.create_default_context(cafile=os.environ.get('IBKR_GATEWAY_CA') or None)
     except (OSError, ValueError):
         raise DataError('Check the IBKR Gateway certificate file.') from None
     connection = HTTPSConnection('localhost', 5000, timeout=5, context=context)
     try:
+        connection.connect()
+        if not ip_address(connection.sock.getpeername()[0]).is_loopback:
+            raise Unavailable(Failure.DENIED)
         connection.request('GET', '/v1/api/portfolio/' + path)
         response = connection.getresponse()
         if response.status != 200:
-            raise DataError('Margin request declined. Check access and try again.')
-        return json.loads(response.read(2_000_000), parse_float=Decimal)
-    except (HTTPException, OSError, ValueError):
-        raise DataError('Could not read the margin source. Check the connection and certificate.') from None
+            failure = status_failure(response.status, response.headers, datetime.now(timezone.utc))
+            if response.status == 401:
+                # The local user can sign back in without restarting the app.
+                raise Unavailable(Failure.TEMPORARY, max(60, failure.retry_after))
+            # IBKR documents a possible ten-minute IP penalty for rate limits.
+            delay = 600 if response.status == 429 else 60
+            raise Unavailable(failure.reason, max(delay, failure.retry_after))
+        raw = response.read(_LIMIT + 1)
+        if len(raw) > _LIMIT or response.length not in (0, None):
+            raise ValueError
+        return json.loads(raw, parse_float=Decimal)
     finally:
         connection.close()
 
 
-def gateway_accounts(fetch=_gateway):
-    data = fetch('accounts')
+def _gateway(path, parse):
+    """One explicit read. Share pacing and cooldowns, never private responses or IDs."""
+    from portfolio_app.market.service import _ADMISSION
+
+    if path != 'accounts' and not re.fullmatch('[A-Za-z0-9_-]+/summary', path):
+        raise DataError('Select an IBKR account.')
+    try:
+        _ADMISSION.enter(_LOCAL, monotonic())
+    except Unavailable:
+        raise DataError('IBKR Gateway is busy or paused. Check access and try again later.') from None
+    failure = None
+    try:
+        if path == 'accounts':
+            _ADMISSION.charge('ibkr-accounts', monotonic())
+        return parse(_request(path))
+    except Unavailable as exc:
+        failure = exc
+        raise DataError('Margin request declined. Check access and try again later.') from None
+    except DataError:
+        failure = Unavailable(Failure.INVALID, 60)
+        raise
+    except (HTTPException, OSError, ValueError, ArithmeticError, RecursionError):
+        failure = Unavailable(Failure.INVALID, 60)
+        raise DataError('Could not read the margin source. Check the connection and certificate.') from None
+    finally:
+        _ADMISSION.leave(_LOCAL, monotonic(), failure)
+
+
+def gateway_accounts(fetch=None):
+    return _accounts(fetch('accounts')) if fetch is not None else _gateway('accounts', _accounts)
+
+
+def _accounts(data):
     if not isinstance(data, list):
         raise DataError('Sign in to the local IBKR Client Portal Gateway.')
     accounts = tuple(dict.fromkeys(item['accountId'] for item in data if isinstance(item, dict)
@@ -62,11 +111,19 @@ class BrokerSnapshot:
         return replace(journal, margin_requirements=others+(updated,))
 
 
-def broker_snapshot(identifier, *, fetch=_gateway, now=None):
+def broker_snapshot(identifier, *, fetch=None, now=None):
     """Use only the universal account fields, never sum regulatory segment totals."""
-    if not re.fullmatch('[A-Za-z0-9_-]+', identifier):
+    if not isinstance(identifier, str) or not re.fullmatch('[A-Za-z0-9_-]+', identifier):
         raise DataError('Select an IBKR account.')
-    value = fetch(identifier+'/summary')
+    path = identifier + '/summary'
+
+    def parse(value):
+        return _snapshot(identifier, value, now)
+
+    return parse(fetch(path)) if fetch is not None else _gateway(path, parse)
+
+
+def _snapshot(identifier, value, now):
     now = now or datetime.now(timezone.utc)
     try:
         if value['accountcode']['value'] != identifier:

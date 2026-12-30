@@ -1,17 +1,19 @@
 """Public overnight estimates. A single anonymous table covers both sides and all products."""
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from decimal import Decimal
 from html.parser import HTMLParser
 import re
 from threading import Lock
 from time import monotonic
-from urllib.request import Request, urlopen
 
 from portfolio_app.derivatives.derivative_market import CATALOG, _known_product
 from portfolio_app.derivatives.derivative_types import decimal
 from portfolio_app.derivatives.futures_clock import business_date
+from portfolio_app.market.acquisition import Capability, Coverage
+from portfolio_app.market.feeds import IBKR_TABLE, public_feeds
+from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
 
 IBKR_URL = 'https://www.interactivebrokers.ie/en/trading/margin-futures-fops.php?ex=eu&hm=eu&pm=0&rgt=0&rsk=1&rst=040404040404040104'
@@ -117,37 +119,67 @@ def parse_overnight(html, *, observed=None):
     return Overnight(observed or datetime.now(timezone.utc), rates)
 
 
-def download_overnight():
-    with urlopen(Request(IBKR_URL, headers={'User-Agent': 'Mozilla/5.0'}), timeout=8) as response:
-        return parse_overnight(response.read(5_000_000).decode('utf-8'))
+def _read_table():
+    html = get_bytes(IBKR_URL, hosts={'www.interactivebrokers.ie'}, limit=5_000_000, timeout=8,
+                     headers={'User-Agent': 'Mozilla/5.0'})
+    return parse_overnight(html.decode('utf-8'))
+
+
+def _copy_book(book):
+    return replace(book, rates=book.rates.copy())
+
+
+def _public_table(refresh):
+    result = public_feeds().read(
+        Capability.MARGIN, 'IBKR', 'EUREX', 'overnight per contract by direction',
+        {IBKR_TABLE: _read_table}, validate=lambda book: Coverage(observed=book.observed.isoformat()),
+        ttl=3600, timeout=8, refresh=refresh, copy=_copy_book, size=lambda book: 256 + 640 * len(book.rates))
+    if result.value is None or result.stale:
+        raise DataError('Could not verify the IBKR overnight margin table.')
+    return result.value
 
 
 class PublicMargins:
     """One bounded, in-memory public snapshot. Never cache portfolio or account data here."""
 
-    def __init__(self, fetch=download_overnight, clock=monotonic):
+    def __init__(self, fetch=None, clock=monotonic):
         self._fetch, self._clock = fetch, clock
         self._lock = Lock()
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix='public-margin')
         self._task = self._last = None
-        self._started = self._retry = 0
+        self._retry = 0
         self._failed = False
+
+    def download(self, *, refresh=False):
+        """Publish the same dated snapshot to studies and to the nonblocking views."""
+        try:
+            book = self._fetch() if self._fetch else _public_table(refresh)
+        except Exception:
+            with self._lock:
+                self._failed = True
+                self._retry = self._clock() + 300
+            raise
+        with self._lock:
+            self._last = _copy_book(book)
+            self._failed = False
+            # A hit in the shared feed must not restart the one-hour lifetime.
+            age = 0 if self._fetch else (datetime.now(timezone.utc) - book.observed).total_seconds()
+            self._retry = self._clock() + max(0, 3600 - max(0, age))
+        return book
 
     def read(self, *, refresh=False):
         with self._lock:
             now = self._clock()
             if self._task is not None and self._task.done():
-                try:
-                    self._last = self._task.result()
-                    self._failed = False
-                except Exception:
-                    self._failed = True
                 self._task = None
-                self._retry = now+300 if self._failed else self._started+3600
             if self._task is None and (refresh or now >= self._retry):
-                self._started = now
-                self._task = self._pool.submit(self._fetch)
-            return self._last, self._task is not None, self._failed
+                self._task = self._pool.submit(self.download, refresh=refresh)
+            return _copy_book(self._last) if self._last else None, self._task is not None, self._failed
 
 
 public_margins = PublicMargins()
+
+
+def download_overnight(*, refresh=False):
+    """Read the public table synchronously for a dated reference snapshot."""
+    return public_margins.download(refresh=refresh)
