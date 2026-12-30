@@ -1,11 +1,13 @@
 """Opt-in market observations for personal history; never reconstruct trades."""
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from itertools import groupby
 from uuid import uuid4
 
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
 from portfolio_app.market.fx import completed_fx_day
+from portfolio_app.market.sessions import first_open_day
 from portfolio_app.market.service import current_market, market_scope
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.performance.history_observations import Observation, active_observations
@@ -38,26 +40,47 @@ def _publisher(bars):
     return 'Yahoo' if bars.source.provider == 'yahoo' else bars.source.origin
 
 
-def fetch_security_prices(ticker, position_id, start, end, *, factory=None):
-    bars = current_market(factory).daily(DailyRequest(
-        ticker, Basis.ACTIONS, start, (date.today() + timedelta(days=1)).isoformat(), required=('Stock Splits',)))
-    frame = bars.frame
-    from portfolio_app.market.currencies import quote_unit
-    currency, multiplier = quote_unit(bars.currency)
-    from portfolio_app.performance.history_valuation import listing_calendar, exchange_calendar
-    from datetime import datetime, timezone
-    calendar, zone = listing_calendar(bars)
+def _completed_prices(bars, calendar, end):
+    from portfolio_app.performance.history_valuation import exchange_calendar
+
     now = bars.source.as_of(datetime.now(timezone.utc))
-    def completed(stamp):
-        if stamp < now.date().isoformat():
-            return True
-        if not calendar:
-            return False
-        exchange = exchange_calendar(calendar, now.year)
-        return exchange.is_session(stamp) and exchange.session_close(stamp).to_pydatetime() <= now
+    # Reverse all splits through the adjustment anchor before excluding an
+    # open session or a date outside the requested historical window.
+    prices = as_traded_prices(bars.frame)
+    if not calendar:
+        # A dated observation needs no calendar to stand on its own. Without
+        # a verified closing bell wait for the full labelled day to elapse.
+        today = first_open_day(bars, now).isoformat()
+        yield from ((stamp, amount) for stamp, amount in prices if stamp <= end and stamp < today)
+        return
+
+    # Compare scheduled closes with the start of the actual request. Older
+    # holidays and weekends are never evidence of a separate exchange close.
+    for year, rows in groupby(prices, key=lambda row: row[0][:4]):
+        if year > end[:4]:
+            break
+        try:
+            closes = exchange_calendar(calendar, int(year)).closes.loc[year]
+        except (ValueError, KeyError, OverflowError) as exc:
+            # Do not publish a partial replacement or assume a session exists
+            # when the requested history exceeds calendar coverage.
+            raise DataError('Calendar coverage unavailable for historical prices.') from exc
+        completed = {day.date().isoformat() for day in closes[closes <= now].index}
+        yield from ((stamp, amount) for stamp, amount in rows if stamp <= end and stamp in completed)
+
+
+def fetch_security_prices(ticker, position_id, start, end, *, factory=None):
+    from portfolio_app.market.currencies import quote_unit
+    from portfolio_app.performance.history_valuation import listing_calendar
+
+    # Let the provider use the present instant. The app host's tomorrow may
+    # already be today's split date at the exchange, and end is exclusive.
+    bars = current_market(factory).daily(DailyRequest(ticker, Basis.ACTIONS, start, required=('Stock Splits',)))
+    currency, multiplier = quote_unit(bars.currency)
+    calendar, zone = listing_calendar(bars)
     return tuple(Observation(uuid4().hex, 'price', position_id, stamp, amount*Decimal(str(multiplier)), currency,
         source=f'{_publisher(bars)} Close, split normalization reversed', listing=ticker, calendar=calendar, exchange_timezone=zone)
-        for stamp, amount in as_traded_prices(frame) if stamp <= end and completed(stamp))
+        for stamp, amount in _completed_prices(bars, calendar, end))
 
 
 def fetch_fx(source, target, start, end, *, factory=None):

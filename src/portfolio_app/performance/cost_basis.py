@@ -577,7 +577,7 @@ def resolve_cost(parts, target, historical=None):
                 first_pending = issue
                 continue
             total += amount * Decimal(str(conversion.rate))
-            notes.append(f'Historical market FX ({conversion.observed_on})')
+            notes.append(f'Historical FX ({conversion.observed_on})')
         else:
             return first_pending or ResolvedCost(None, note='Missing purchase date or converted cost; excluded from gains')
     if first_pending is not None:

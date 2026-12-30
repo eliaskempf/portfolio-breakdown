@@ -1,6 +1,6 @@
 """Versioned dated valuation evidence and coverage attestations, never cash posts."""
 from collections import OrderedDict
-from dataclasses import asdict, dataclass, field, fields, replace
+from dataclasses import asdict, dataclass, fields, replace
 from decimal import Decimal
 from hashlib import sha256
 from functools import cached_property, lru_cache
@@ -198,13 +198,20 @@ class _ObservationIndex:
 
     @cached_property
     def reciprocal_closing_pairs(self):
-        """Currency pairs whose closing conversion may need the reciprocal check in rate()."""
+        """Either conversion direction needs validation when multiple closes exist."""
         reciprocal = set()
-        for day in self.fx.values():
-            if len(day) < 2:
+        for observations in self.fx.values():
+            if len(observations) < 2:
                 continue
-            pairs = {(o.currency, o.target) for o in day if o.side == 'close'}
-            reciprocal.update((source, target) for source, target in pairs if (target, source) in pairs)
+            seen = set()
+            for row in observations:
+                if row.side != 'close':
+                    continue
+                pair = row.currency, row.target
+                reverse = row.target, row.currency
+                if pair in seen or reverse in seen:
+                    reciprocal.update((pair, reverse))
+                seen.add(pair)
         return frozenset(reciprocal)
 
 
@@ -361,19 +368,34 @@ def add_observation(store, observation):
     return replace(store, observations=(*store.observations, observation))
 
 
-def rate(store, source, target, stamp, *, side=None):
+def _rate_evidence(store, source, target, stamp, side):
     if source == target:
-        return Decimal(1)
+        return Decimal(1), ()
     index = _existing_index(store)
     values = (index.fx.get(stamp, ()) if index is not None else
               [o for o in active_observations(store) if o.kind == 'fx' and o.date == stamp])
-    if side is not None:
-        values = [o for o in values if o.side == side]
-    direct = [o for o in values if o.currency == source and o.target == target]
-    inverse = [o for o in values if o.currency == target and o.target == source]
+    direct, inverse = [], []
+    for row in values:
+        if row.side != side:
+            continue
+        if row.currency == source and row.target == target:
+            direct.append(row)
+        elif row.currency == target and row.target == source:
+            inverse.append(row)
+    # Legacy subjects can differ even when the economic pair is identical.
+    for rows in (direct, inverse):
+        if len(rows) > 1 and any(row.amount != rows[0].amount for row in rows[1:]):
+            raise DataError('Conflicting historical FX observations for the same currency pair.')
     if direct and inverse and abs(direct[0].amount*inverse[0].amount-1) > Decimal('1e-8'):
         raise DataError('Conflicting direct and inverse historical FX observations.')
-    return direct[0].amount if direct else 1/inverse[0].amount if inverse else None
+    if direct:
+        return direct[0].amount, direct
+    return (1/inverse[0].amount, inverse) if inverse else (None, ())
+
+
+def rate(store, source, target, stamp, *, side='close'):
+    """Flow-specific before and after values never supply a dated conversion."""
+    return _rate_evidence(store, source, target, stamp, side)[0]
 
 
 def lookup(store, kind, subject, stamp, *, side='close', boundary='', currency=None):
@@ -408,7 +430,17 @@ class ObservationFX:
 
     def get(self, source, target, stamp):
         from portfolio_app.market.fx import DatedRate
-        value = rate(self.store, source, target, stamp)
+        value, rows = _rate_evidence(self.store, source, target, stamp, 'close')
         if value is not None:
-            return DatedRate(float(value), stamp, 'Saved dated FX')
+            if not rows:
+                return DatedRate(1., stamp, 'Same currency')
+            pair = f'{rows[0].currency}/{rows[0].target}'
+            label = f'Saved {pair} close' if rows[0].currency == source else f'Inverse of saved {pair} close'
+            # Keep free-form notes in the original record. Only attribute
+            # the automatic download label when every selected row agrees.
+            if all(row.source == 'Yahoo historical FX' for row in rows):
+                label += ' · Yahoo historical FX'
+            elif all(row.source == 'manual' or row.source.startswith('manual: ') for row in rows):
+                label += ' · Manual'
+            return DatedRate(float(value), stamp, label)
         return self.fallback.get(source, target, stamp) if self.fallback else DatedRate(note='Supply dated FX for cost comparison.')
