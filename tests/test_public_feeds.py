@@ -1,5 +1,5 @@
 """Only invented transport responses. Candidate routes are explicitly enrolled per test."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.client import HTTPResponse
 from io import BufferedReader, BytesIO, RawIOBase
 import json
@@ -214,7 +214,7 @@ def test_metals_interval_applies_across_manual_refreshes_and_eviction(monkeypatc
                                        updatedAt=NOW.isoformat())).encode())
 
     monkeypatch.setattr(transport, '_open', fetch)
-    feeds = Feeds(Gateway(entries=1, clock=lambda: clock[0]))
+    feeds = Feeds(Gateway(entries=1, clock=lambda: clock[0], now=lambda: NOW))
     with fresh_request():
         assert fetch_spot_quote('XAU', feeds=feeds).price == 1201
         clock[0] = 29.99
@@ -246,3 +246,36 @@ def test_metals_host_quota_and_no_immediate_repeat_after_timeout(monkeypatch):
         with fresh_request(), pytest.raises(Unavailable):
             fetch_spot_quote('XPT')
     assert calls == [1]
+
+
+@pytest.mark.parametrize('age,valid', [(-61, False), (-60, True), (120, True), (121, False), (86400, False)])
+def test_receipt_checks_the_primary_metal_update_in_both_directions(monkeypatch, age, valid):
+    feed = Feeds(Gateway(now=lambda: NOW))
+    payload = dict(symbol='XAU', currency='USD', price=1201, updatedAt=(NOW - timedelta(seconds=age)).isoformat())
+    monkeypatch.setattr(transport, '_open', lambda *a, **k: BytesIO(json.dumps(payload).encode()))
+    if valid:
+        assert fetch_spot_quote('XAU', feeds=feed).observed_at == NOW - timedelta(seconds=age)
+    else:
+        with pytest.raises(Unavailable, match='invalid response'):
+            fetch_spot_quote('XAU', feeds=feed)
+        assert not feed.gateway._cache
+
+
+@pytest.mark.parametrize('lag', [-1, 0, 1])
+def test_alternate_spot_cannot_revise_an_equal_time_or_go_backwards(monkeypatch, lag):
+    current = NOW - timedelta(seconds=15)
+    payload = dict(symbol='XAU', currency='USD', price=1201, updatedAt=current.isoformat())
+    newer = dict(symbol='XAU', currency='USD', unit='toz', stale=False, price=1202,
+                 timestamp=(current - timedelta(seconds=lag)).isoformat())
+    deliveries = iter([payload, newer])
+    monkeypatch.setattr(transport, '_open', lambda *a, **k: BytesIO(json.dumps(next(deliveries)).encode()))
+    registry = Feeds(Gateway(now=lambda: NOW))
+    assert fetch_spot_quote('XAU', feeds=registry).price == 1201
+    registry.policies[Capability.METAL, 'XAU'] = Policy((METALCHARTS,))
+    if lag < 0:
+        assert fetch_spot_quote('XAU', feeds=registry).price == 1202
+    else:
+        with pytest.raises(Unavailable, match='inconsistent observations'):
+            fetch_spot_quote('XAU', feeds=registry)
+        registry.policies[Capability.METAL, 'XAU'] = Policy((GOLD_API,))
+        assert fetch_spot_quote('XAU', feeds=registry).price == 1201

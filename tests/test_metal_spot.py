@@ -95,6 +95,8 @@ def test_manual_physical_assets_are_not_automatically_repriced():
 
 @pytest.mark.parametrize('metal,symbol', [('gold', 'XAU'), ('silver', 'XAG'), ('platinum', 'XPT'), ('palladium', 'XPD')])
 def test_spot_adapter_preserves_metadata_and_delegates_other_requests(monkeypatch, metal, symbol):
+    from portfolio_app.market.feeds import public_feeds
+    monkeypatch.setattr(public_feeds().gateway, 'now', lambda: NOW)
     payload = dict(symbol=symbol, currency='USD', price=2000., updatedAt=NOW.isoformat())
     class Response:
         def __enter__(self): return self

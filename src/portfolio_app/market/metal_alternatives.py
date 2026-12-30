@@ -11,7 +11,7 @@ from portfolio_app.portfolio.physical_assets import METALS
 Fetch = Callable[[str], bytes]
 _SYMBOLS = frozenset(metal.symbol for metal in METALS.values())
 # Conservative qualification windows. A delayed observation keeps its source time.
-_MAX_LIVE_AGE = timedelta(minutes=2)
+MAX_LIVE_AGE = timedelta(minutes=2)
 _DELAY = timedelta(minutes=15)
 _MAX_DELAYED_AGE = _DELAY + timedelta(minutes=5)
 
@@ -49,7 +49,7 @@ def metalcharts_quote(symbol: str, *, fetch: Fetch, now: datetime) -> Quote:
             or data.get('unit') != 'toz' or data.get('stale') is not False):
         raise ValueError('Invalid or stale MetalCharts quote.')
     observed = _timestamp(data.get('timestamp'))
-    if not timedelta(0) <= now.astimezone(UTC) - observed <= _MAX_LIVE_AGE:
+    if not timedelta(0) <= now.astimezone(UTC) - observed <= MAX_LIVE_AGE:
         raise ValueError('MetalCharts timestamp outside the live window.')
     return Quote(_price(data.get('price')), 'USD', observed)
 

@@ -1,10 +1,10 @@
 """Current precious-metal quotes in USD per troy ounce."""
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
-from portfolio_app.market.acquisition import Capability, Coverage
+from portfolio_app.market.acquisition import Capability, Coverage, Failure, Unavailable
 from portfolio_app.market.feeds import GOLD_API, METALCHARTS, public_feeds
-from portfolio_app.market.metal_alternatives import metalcharts_quote
+from portfolio_app.market.metal_alternatives import MAX_LIVE_AGE, metalcharts_quote
 from portfolio_app.market.provider_json import decode_json
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.physical_assets import METALS
@@ -29,27 +29,41 @@ def parse_spot_quote(payload, symbol):
     return Quote(float(payload['price']), 'USD', parse_time(payload['updatedAt']))
 
 
-def fetch_spot_quote(symbol, *, feeds=None, now=lambda: datetime.now(timezone.utc)):
+def fetch_spot_quote(symbol, *, feeds=None, now=None):
     if symbol not in {metal.symbol for metal in METALS_BY_KEY.values()}:
         raise ValueError('Unsupported precious metal.')
+    feeds = feeds or public_feeds()
+    now = now or feeds.gateway.now
 
     def download(url, host):
         return get_bytes(url, hosts={host}, limit=65536, timeout=10, redirects=False,
                          headers={'Accept': 'application/json', 'User-Agent': 'PortfolioBreakdown/0.1'})
 
     def check(quote):
-        if quote.currency != 'USD' or quote.observed_at > now() + timedelta(minutes=1):
+        # Gold API refreshes upstream every 30 seconds. Its timestamp is
+        # upstream retrieval time, not an exchange trade or last close.
+        age = now() - quote.observed_at
+        if quote.currency != 'USD' or not -timedelta(minutes=1) <= age <= MAX_LIVE_AGE:
             raise ValueError('Unexpected spot quote currency or observation time.')
         return Coverage(quote.observed_at.isoformat(), quote.currency)
+
+    def compare(source, quote, key, prior):
+        if key != (symbol, symbol):
+            return False
+        old = prior.value
+        if (quote.observed_at < old.observed_at or quote.observed_at == old.observed_at
+                and quote.price != old.price and source.id != prior.source.provider):
+            raise Unavailable(Failure.CONFLICT)
+        return quote.observed_at > old.observed_at
 
     loaders = {GOLD_API: lambda: parse_spot_quote(decode_json(
         download(f'https://api.gold-api.com/price/{symbol}', 'api.gold-api.com')), symbol)}
     if symbol == 'XAU':
         loaders[METALCHARTS] = lambda: metalcharts_quote(
             symbol, fetch=lambda url: download(url, 'api.metalcharts.org'), now=now())
-    result = (feeds or public_feeds()).read(
+    result = feeds.read(
         Capability.METAL, symbol, symbol, 'USD per troy ounce', loaders,
-        validate=check, ttl=60, size=lambda quote: 512)
+        validate=check, ttl=60, size=lambda quote: 512, compare=compare)
     return replace(result.require(), source=result.source)
 
 
