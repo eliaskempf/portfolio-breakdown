@@ -238,3 +238,37 @@ def test_manual_price_still_wins_when_automatic_quote_changes_denomination():
     prior = Observation('manual', 'price', 'position-0', '2024-01-02', 7, 'EUR', source='manual: bulletin')
     saved = ObservationStore((prior,))
     assert merge_download(saved, (replace(prior, id='new', source='Other', currency='USD'),)) is saved
+
+
+def test_one_forced_pass_publishes_one_listing_value_with_independent_position_evidence(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import pandas as pd
+    from portfolio_app.market import service
+    from portfolio_app.market.contracts import DailyBars
+    from portfolio_app.market.market_data import Refreshable
+
+    calls = []
+
+    def data(request):
+        calls.append(request)
+        frame = pd.DataFrame({'Close': [100. * len(calls)], 'Stock Splits': [0.]},
+                             index=pd.to_datetime(['2024-01-03']))
+        return DailyBars(frame, 'EUR', zone='UTC', instrument=request.instrument, basis=request.basis)
+
+    market = service.Market(adapters={'yahoo': SimpleNamespace(daily=data)})
+    monkeypatch.setattr(service, 'market_for', lambda directory: market)
+    (tmp_path/'holdings.csv').write_text('id,name,ticker,shares\na,First,SYN,1\nb,Second,SYN,1\n')
+    scope = HistoryScope(('position-0', 'position-1'))
+
+    def download(force):
+        assert force
+        return download_scope_observations(tmp_path, Journal(), scope, ObservationStore(),
+                                           '2024-01-02', '2024-01-03', 'EUR')
+
+    for i in [1, 2]:
+        store, errors = Refreshable(download, True)()
+        assert not errors
+        assert {o.subject for o in store.active} == set(scope.positions)
+        assert len({o.id for o in store.active}) == 2
+        assert {o.amount for o in store.active} == {D(100 * i)}
+        assert len(calls) == i

@@ -162,8 +162,15 @@ one consistent valuation snapshot. A manual request upgrades matching
 queued work in place. A running feature job finishes once. At the gateway,
 a forced read can join a live-only producer or another forced read. It
 bypasses ordinary freshness, observes minimum update intervals and cannot
-clear an active stop. An older response or interrupted retry cannot overwrite
-a newer success or turn a failed refresh into a fresh cached value.
+clear an active stop. Matching positions in that pass can reuse the same
+verified delivery while it is fresh and retained. The next forced pass
+asks again. An older response or interrupted retry cannot overwrite a
+newer success or turn a failed refresh into a fresh cached value.
+
+Check both the monotonic timer and retrieval time before reuse, including
+for narrower windows. A suspended device may pause the timer. If the
+system clock moves behind a retained delivery, suppress replacement at
+an earlier time. Preserve saved evidence as stale until recovery.
 
 These budgets bound app work and limit socket timeouts. They cannot guarantee
 that the OS resolver, TLS stack or a blocked header read returns within a hard

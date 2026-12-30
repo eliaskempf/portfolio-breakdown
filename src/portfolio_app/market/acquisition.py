@@ -21,6 +21,7 @@ from threading import Condition, RLock, get_ident
 import time
 from typing import Generic, TypeVar
 from urllib.error import HTTPError, URLError
+from weakref import WeakSet
 
 T = TypeVar('T')
 
@@ -280,10 +281,19 @@ class Budget:
 _rejection: ContextVar[Unavailable | None] = ContextVar('market_rejection', default=None)
 _wire_charge: ContextVar[Callable | None] = ContextVar('market_wire_charge', default=None)
 _budget: ContextVar[Budget | None] = ContextVar('market_budget', default=None)
-_refresh: ContextVar[object | None] = ContextVar('market_refresh', default=None)
 
 
-def refresh_group() -> object | None:
+class _Refresh:
+    def __init__(self):
+        # A forced pass must not extend cache lifetimes or retain evicted
+        # responses. Waiters and owners can belong to independent passes.
+        self.deliveries: WeakSet[_Entry] = WeakSet()
+
+
+_refresh: ContextVar[_Refresh | None] = ContextVar('market_refresh', default=None)
+
+
+def refresh_group() -> _Refresh | None:
     """Identity of a single forced refresh pass, including nested lookups."""
     return _refresh.get()
 
@@ -321,7 +331,7 @@ def reject_response(status, headers=None):
 @contextmanager
 def fresh_request(force=True):
     """Invalidate ordinary freshness only. Access and failure stops still apply."""
-    token = _refresh.set(refresh_group() or (object() if force else None))
+    token = _refresh.set(refresh_group() or (_Refresh() if force else None))
     try:
         yield
     finally:
@@ -451,7 +461,7 @@ def _backoff(count):
     return (60, 300, 900, 3600)[min(count - 1, 3)]
 
 
-@dataclass
+@dataclass(eq=False)
 class _Entry:
     result: Result
     at: float
@@ -644,6 +654,14 @@ class Gateway:
                 with self._lock:
                     self._flights.pop(identity, None)
                     self._loading.discard(identity)
+        group = refresh_group()
+        if group and result.value is not None and not result.cached and not result.stale:
+            with self._lock:
+                for source in scopes:
+                    entry = self._cache.get((request, source))
+                    if entry and entry.result is result:
+                        group.deliveries.add(entry)
+                        break
         if copy and result.value is not None:
             result = replace(result, value=copy(result.value))
         return result
@@ -758,7 +776,10 @@ class Gateway:
                     cached = self._cached(request, source, ttl, stale, None, validate, compare)
                 stop = self._stops.get(key)
                 wait = route.minimum_interval and self._next_request.get(key, 0.) > self.clock()
-                if cached and not cached.stale and not stop and (not refresh or wait):
+                group = refresh_group()
+                shared = (group and entry and cached and not entry.failed and entry.result.source is cached.source
+                          and entry in group.deliveries)
+                if cached and not cached.stale and not stop and (not refresh or wait or shared):
                     self._record(request.capability, source.id, 'hit')
                     return replace(cached, failures=tuple(failures), source=replace(
                         cached.source, fallback=_fallback(failures, source)))

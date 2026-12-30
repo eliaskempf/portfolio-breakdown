@@ -409,3 +409,58 @@ def test_clock_rewound_during_delivery_cannot_issue_inverted_provenance():
     result = get(gateway, Route(ONE, lambda: clock.advance(-10) or 1))
     assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
     assert get(gateway, Route(ONE, pytest.fail)).failures[-1].suppressed
+
+
+def test_forced_reads_share_only_the_same_verified_unexpired_entry():
+    clock = Clock()
+    gateway = clock.gateway(entries=1)
+    calls = []
+
+    def read(request=QUERY):
+        return get(gateway, Route(ONE, lambda: calls.append(request) or len(calls)), request=request)
+
+    other = Request(Capability.FIXING, ('EUR', 'JPY'), QUERY.basis)
+    assert read().require() == 1
+    with fresh_request():
+        assert read().require() == 2
+        assert read().cached and read().require() == 2
+        clock.advance(601)
+        assert read().require() == 3
+        assert read(other).require() == 4
+        assert read().require() == 5
+    with fresh_request():
+        assert read().require() == 6
+        assert read().cached
+    assert len(calls) == 6
+
+
+def test_separate_forced_passes_can_reuse_the_same_coalesced_delivery(monkeypatch):
+    gateway = Gateway()
+    started, joined = Event(), Event()
+    calls = []
+    record = gateway._record
+
+    def track(capability, provider, event):
+        if event == 'coalesced':
+            joined.set()
+        record(capability, provider, event)
+
+    def load():
+        calls.append(1)
+        started.set()
+        assert joined.wait(4)
+        return len(calls)
+
+    def refresh():
+        with fresh_request():
+            first = get(gateway, Route(ONE, load))
+            again = get(gateway, Route(ONE, load))
+            return first.require(), again.require(), again.cached
+
+    monkeypatch.setattr(gateway, '_record', track)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(refresh)
+        assert started.wait(4)
+        other = pool.submit(refresh)
+        assert first.result() == other.result() == (1, 1, True)
+    assert calls == [1]

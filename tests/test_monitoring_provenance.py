@@ -276,3 +276,28 @@ def test_account_read_rejects_an_incompatible_basis_even_for_automatic_selection
     service.evaluate()
     state = load_monitoring(tmp_path)[0]['states'][saved.id]
     assert state['quality'] != 'valid'
+
+
+def test_account_and_named_series_share_one_forced_delivery_per_pass(tmp_path):
+    from portfolio_app.market.market_data import Refreshable
+    from portfolio_app.monitoring.monitoring import SeriesSpec
+
+    calls = []
+
+    def daily(request):
+        calls.append(request)
+        frame = pd.DataFrame({'Close': [100. * len(calls)] * 3}, index=pd.to_datetime(DATES[-3:]))
+        return DailyBars(frame, 'EUR', zone='UTC', instrument=request.instrument, basis=request.basis)
+
+    gateway = Market(adapters={'yahoo': SimpleNamespace(daily=daily)})
+    gateway.gateway.now = lambda: NOW
+    market = MonitoringMarket(tmp_path, provider=MonitoringProvider(gateway), now=lambda: NOW)
+
+    def evaluate(force):
+        return [market.get(SeriesSpec('SYN', name, source=''), refresh=force) for name in ('SYN', '')]
+
+    for count in (1, 2):
+        rule_series, account = Refreshable(evaluate, True)()
+        assert account.quality == rule_series.quality == 'valid'
+        assert account.closes == rule_series.closes == (100. * count,) * 3
+        assert len(calls) == count
