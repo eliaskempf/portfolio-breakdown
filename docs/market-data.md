@@ -252,7 +252,10 @@ source fields. Revaluation replaces the map, including for manual prices.
   original version-one quote rows. It records the selected Treasury day,
   all reported maturities in percent and delivery metadata. A January
   estimate only requests the earlier year when the mark year has no
-  eligible row and the seven-day lookback includes December. An older
+  eligible row and the seven-day lookback includes December. In that case
+  the December yield remains the rate input. The separate `mark_year`
+  field preserves which January publication established the missing dates.
+  An alternative delivery cannot fill those gaps after restart. An older
   writer can discard this optional evidence while retaining the estimates.
 * A fresh €STR snapshot must have the [scheduled reference date](https://www.ecb.europa.eu/stats/financial_markets_and_interest_rates/euro_short-term_rate/html/eurostr_overview.en.html).
   Check Frankfurt time at 08:00, then count back one TARGET day from

@@ -414,7 +414,7 @@ def test_curve_evidence_is_optional_and_v1_quote_rows_remain_readable(monkeypatc
     assert updated == saved and revision == current
 
 
-@pytest.mark.parametrize('bad', ['day', 'terms', 'delivery', 'orphan', 'duplicate'])
+@pytest.mark.parametrize('bad', ['day', 'terms', 'delivery', 'orphan', 'duplicate', 'origin', 'year', 'gap'])
 def test_damaged_saved_curve_is_never_an_implicit_missing_mark(monkeypatch, tmp_path, bad):
     provider = Provider()
     monkeypatch.setattr(rate_feeds, 'treasury', provider.curve)
@@ -430,6 +430,12 @@ def test_damaged_saved_curve_is_never_an_implicit_missing_mark(monkeypatch, tmp_
         point['source']['coverage']['currency'] = 'EUR'
     elif bad == 'orphan':
         raw['curve_inputs']['other'] = point
+    elif bad == 'origin':
+        point['mark_year']['origin'] = 'Unrelated publisher'
+    elif bad == 'year':
+        point['mark_year']['coverage']['last'] = '2026-01-08'
+    elif bad == 'gap':
+        point['mark_year']['coverage']['first'] = '2025-01-07'
     else:
         raw['quotes'].append(raw['quotes'][0])
     blob = json.dumps(raw).encode()
@@ -458,3 +464,79 @@ def test_new_contract_respects_curve_evidence_from_another_saved_series(monkeypa
     records, _ = options.read_quotes(tmp_path)
     assert records[CONTRACT.id] == saved
     assert records[other.id].premium == 18 and records[other.id].delta is None
+
+
+@pytest.mark.parametrize('outcome', ['mirror', 'new contract', 'legacy', 'revision', 'same', 'earlier'])
+def test_january_checked_dates_survive_a_prior_year_curve_and_restart(monkeypatch, tmp_path, outcome):
+    from test_rate_feeds import CURVE, xml_curve
+
+    provider = Provider()
+    csv = CURVE.replace(b'03/01/2024', b'01/08/2025')
+    previous_csv = CURVE.replace(b'03/01/2024', b'12/31/2024')
+    replies = [csv, previous_csv]
+    clock = TIMES[2] + timedelta(days=2)
+    later = clock + timedelta(hours=1)
+    first, second = SERIES[:2]
+
+    def restart(stamp):
+        routes = {(Capability.CURVE, 'USD'): Policy((TREASURY_CSV, TREASURY_XML))}
+        registry = Feeds(Gateway(now=lambda: stamp), routes)
+        monkeypatch.setattr(rate_feeds, 'public_feeds', lambda: registry)
+
+    def update(contract):
+        state = SimpleNamespace(options={contract.id: SimpleNamespace(contract=contract, quantity=1)})
+        return options.refresh_quotes(tmp_path, state, provider, later, options.ModelInputs(provider))
+
+    monkeypatch.setattr(rate_feeds, 'get_bytes', lambda *a, **k: replies.pop(0))
+    restart(clock)
+    assert not update(first) and not replies
+    path = tmp_path / options.FILE
+    if outcome == 'legacy':
+        raw = json.loads(path.read_bytes())
+        raw['curve_inputs'][first.id].pop('mark_year', None)
+        path.write_text(json.dumps(raw))
+    saved, revision = options.read_quotes(tmp_path)
+    assert saved[first.id].curve.day == '2024-12-31'
+    assert saved[first.id].curve.source.coverage.last == '2024-12-31'
+    provider.offset = timedelta(hours=1)
+    restart(clock - timedelta(minutes=1) if outcome == 'earlier' else later)
+    if outcome == 'same':
+        replies.extend([b'Unavailable', xml_curve(date(2025, 1, 8)), previous_csv])
+    elif outcome in ('revision', 'earlier'):
+        replies.append(csv + csv.splitlines(keepends=True)[1].replace(b'01/08/2025', b'01/07/2025'))
+    else:
+        replies.extend([b'Unavailable', xml_curve(date(2025, 1, 7), date(2025, 1, 8))])
+    errors = update(second if outcome == 'new contract' else first)
+    assert not replies
+    new, current = options.read_quotes(tmp_path)
+    if outcome == 'revision':
+        assert not errors and current != revision and new[first.id].curve.day == '2025-01-07'
+    elif outcome == 'same':
+        assert not errors and new[first.id].curve.day == saved[first.id].curve.day
+        assert new[first.id].rate == saved[first.id].rate
+    else:
+        assert len(errors) == 1 and 'Treasury' in errors[0]
+        assert saved[first.id] == new[first.id]
+        if outcome == 'new contract':
+            assert not new[second.id].rate and new[second.id].premium
+        else:
+            assert current == revision
+    if outcome != 'legacy':
+        assert saved[first.id].curve.mark_year.coverage.first == '2025-01-08'
+
+
+def test_new_trailing_observation_is_not_a_revision_of_the_preceding_day(tmp_path, monkeypatch):
+    from test_rate_feeds import CURVE, xml_curve
+
+    replies = [CURVE.replace(b'03/01/2024', b'01/06/2025'), b'Unavailable',
+               xml_curve(date(2025, 1, 6), date(2025, 1, 7))]
+    monkeypatch.setattr(rate_feeds, 'get_bytes', lambda *a, **k: replies.pop(0))
+    provider = Provider()
+    for day in (6, 7):
+        routes = {(Capability.CURVE, 'USD'): Policy((TREASURY_CSV, TREASURY_XML))}
+        registry = Feeds(Gateway(now=lambda: TIMES[2] + provider.offset), routes)
+        monkeypatch.setattr(rate_feeds, 'public_feeds', lambda: registry)
+        saved, _ = refresh(tmp_path, provider)
+        assert saved.curve.day == f'2025-01-0{day}' and saved.curve.mark_year is None
+        provider.offset += timedelta(hours=1)
+    assert not replies

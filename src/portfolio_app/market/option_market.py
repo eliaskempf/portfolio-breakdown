@@ -161,6 +161,8 @@ def write_quotes(directory, quotes, revision):
     for q in quotes.values():
         row = asdict(q)
         if curve := row.pop('curve'):
+            if curve['mark_year'] is None:
+                curve.pop('mark_year')
             doc.setdefault('curve_inputs', {})[q.contract_id] = curve
         doc['quotes'].append(row)
     content = json.dumps(doc, default=str, indent=2)
@@ -359,10 +361,12 @@ def _lost_inputs(old, quote):
 
 def refresh_quotes(directory, state, provider, now, enrich=None):
     quotes, revision = read_quotes(directory)
-    retained = {}
+    retained, gaps = {}, {}
     for mark in quotes.values():
         if mark.curve:
             retained.setdefault(mark.curve.day, set()).add(mark.curve)
+            for point, source in mark.curve.checked_gaps(mark.date):
+                gaps.setdefault(point, set()).add(source)
     errors, groups = [], {}
     symbols = _symbols(leg.contract for leg in state.options.values())
     for leg in state.options.values():
@@ -404,7 +408,8 @@ def refresh_quotes(directory, state, provider, now, enrich=None):
                         try:
                             enriched = enrich(c, q)
                             prior = retained.get(enriched.curve.day, ()) if enriched.curve else ()
-                            check_curve_input(old, enriched, prior)
+                            excluded = gaps.get(enriched.curve.day, ()) if enriched.curve else ()
+                            check_curve_input(old, enriched, prior, excluded)
                             quotes[c.id] = enriched
                         except Exception as exc:
                             errors.append(f'{c.label}: {exc}')
@@ -580,6 +585,7 @@ class ModelInputs:
         self.provider, self.curve = provider, curve
         self.loaded, self.failed = set(), set()
         self.curves, self.curve_sources, self.histories = {}, {}, {}
+        self.annual_sources = {}
 
     def _load_year(self, year):
         if year in self.failed:
@@ -597,6 +603,9 @@ class ModelInputs:
             raise
         self.curves.update(rows)
         self.curve_sources.update(dict.fromkeys(rows, source))
+        if source:
+            coverage = replace(source.coverage, first=min(rows).isoformat(), last=max(rows).isoformat())
+            self.annual_sources[year] = replace(source, coverage=coverage)
         self.loaded.add(year)
 
     def __call__(self, c, q):
@@ -634,7 +643,8 @@ class ModelInputs:
         if q.iv is None:
             details.append('IV · Implied by premium')
         origin = self.curve_sources[observed]
-        curve = CurveInput(observed.isoformat(), treasury_terms(self.curves[observed]), origin) if origin else None
+        mark_year = self.annual_sources.get(day.year) if observed.year != day.year else None
+        curve = CurveInput(observed.isoformat(), treasury_terms(self.curves[observed]), origin, mark_year) if origin else None
         details.append(f'Rate · {observed} · {_delivery(origin)}')
         span = f'{trailing.index.min().date()} – {trailing.index.max().date()}'
         details.append(f'Dividend history · {span} · {_delivery(dividend_source)}')

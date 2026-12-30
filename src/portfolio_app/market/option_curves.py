@@ -1,6 +1,6 @@
 """Dated US Treasury evidence retained with automatic option estimates."""
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from portfolio_app.market.acquisition import Provenance, read_source
@@ -15,10 +15,13 @@ class CurveInput:
     day: str
     terms: tuple[tuple[str, Decimal], ...]
     source: Provenance
+    # A December curve used in January also relies on the absence of an
+    # eligible row in the successfully checked January publication.
+    mark_year: Provenance | None = None
 
     @classmethod
     def read(cls, record):
-        if not isinstance(record, dict) or set(record) != {'day', 'terms', 'source'}:
+        if not isinstance(record, dict) or set(record) - {'mark_year'} != {'day', 'terms', 'source'}:
             raise DataError('Missing Treasury evidence.')
         source = read_source(record['source'])
         terms = record['terms']
@@ -28,7 +31,7 @@ class CurveInput:
         canonical = treasury_terms(dict(terms))
         if len(terms) != len(canonical):
             raise DataError('Invalid Treasury terms.')
-        return cls(record['day'], canonical, source)
+        return cls(record['day'], canonical, source, read_source(record.get('mark_year')))
 
     def verify(self, mark_day):
         when = date.fromisoformat(self.day)
@@ -38,16 +41,43 @@ class CurveInput:
                 or coverage.currency not in ('', 'USD') or coverage.first and self.day < coverage.first
                 or coverage.last and self.day > coverage.last):
             raise DataError('Invalid Treasury observation for this mark.')
+        if self.mark_year:
+            scope = self.mark_year.coverage
+            first, last = date.fromisoformat(scope.first), date.fromisoformat(scope.last)
+            day = date.fromisoformat(mark_day)
+            if (when.year == day.year or not day < first <= last or last.year != day.year
+                    or scope.currency not in ('', 'USD') or self.mark_year.basis != self.source.basis
+                    or self.mark_year.origin != self.source.origin):
+                raise DataError('Invalid Treasury coverage for this mark.')
+
+    def checked_gaps(self, mark_day):
+        """Only dates between the selected curve and the mark can change this estimate."""
+        selected, end = date.fromisoformat(self.day), date.fromisoformat(mark_day)
+        for offset in range(1, (end - selected).days + 1):
+            point = (selected + timedelta(days=offset)).isoformat()
+            if point[:4] != self.day[:4]:
+                # Older combined readers checked January first but only kept
+                # the December provenance. Do not authorize a mirror revision.
+                yield point, self.mark_year or self.source
+            elif point <= self.source.coverage.last:
+                yield point, self.source
 
     def same_as(self, prior):
         # Refresh timestamps alone do not turn an unchanged mark into a new one.
-        return prior is not None and self.day == prior.day and self.terms == prior.terms and replace(
-            self.source, started=prior.source.started, retrieved=prior.source.retrieved) == prior.source
+        def same(current, old):
+            if current is None or old is None:
+                return current is old
+            return replace(current, started=old.started, retrieved=old.retrieved) == old
+
+        return (prior is not None and self.day == prior.day and self.terms == prior.terms
+                and same(self.source, prior.source) and same(self.mark_year, prior.mark_year))
 
 
-def check_curve_input(previous, candidate, retained=()):
+def check_curve_input(previous, candidate, retained=(), gaps=()):
     """Apply the publication rules again at the saved evidence boundary."""
     new = candidate.curve
+    if any(not can_correct(source, new.source, TREASURY_CSV) for source in gaps):
+        raise DataError('Conflicting Treasury observation for this mark.')
     for saved in retained:
         if saved.terms != new.terms and not can_correct(saved.source, new.source, TREASURY_CSV):
             raise DataError('Conflicting Treasury observation for this mark.')
@@ -66,11 +96,9 @@ def check_curve_input(previous, candidate, retained=()):
         return
     if new.day < old.day:
         raise DataError('The Treasury observation date moved backwards.')
-    if new.day == old.day:
-        revision = old.terms != new.terms
-    else:
-        # A newly released curve can advance an old estimate. Adding an
-        # interior point to a previously covered interval is a revision.
-        revision = new.day <= min(previous.date, old.source.coverage.last)
-    if revision and not can_correct(old.source, new.source, TREASURY_CSV):
+    # A newly released curve can advance an old estimate. Adding an
+    # interior point to a previously covered interval is a revision.
+    prior = (old.source if new.day == old.day and old.terms != new.terms
+             else dict(old.checked_gaps(previous.date)).get(new.day))
+    if prior and not can_correct(prior, new.source, TREASURY_CSV):
         raise DataError('Conflicting Treasury observation for this mark.')
