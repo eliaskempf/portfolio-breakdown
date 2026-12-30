@@ -314,7 +314,7 @@ class Market:
 def _new_admission():
     admission = Admission()
     for host, count, window in (
-            ('openfigi', 25, 60), ('metalcharts', 30, 60), ('metalcharts', 1500, 86400),
+            ('openfigi', 25, 60), ('gold-api', 6, 1), ('metalcharts', 30, 60), ('metalcharts', 1500, 86400),
             ('ibkr-accounts', 1, 5), ('ibkr-local', 10, 1)):
         admission.limit(host, count, window)
     return admission

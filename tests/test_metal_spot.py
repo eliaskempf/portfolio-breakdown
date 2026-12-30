@@ -114,11 +114,12 @@ def test_spot_adapter_preserves_metadata_and_delegates_other_requests(monkeypatc
     assert market.requests == ['INVENTED']
     assert provider.fx('USD').price == .8
     payload['currency'] = 'EUR'
-    with fresh_request(), pytest.raises(ValueError):
-        fetch_spot_quote(symbol)
+    with fresh_request():
+        assert fetch_spot_quote(symbol) == quote
 
 
 @pytest.mark.parametrize('change', [dict(symbol='XAG'), dict(currency='EUR'), dict(price=-1),
+    dict(unit='oz'), dict(unit='gram'), dict(stale=True), dict(delayed_minutes=15),
     dict(price=True), dict(price=float('nan')), dict(updatedAt='2026-01-05')])
 def test_invalid_provider_quotes_are_rejected(change):
     with pytest.raises(ValueError):

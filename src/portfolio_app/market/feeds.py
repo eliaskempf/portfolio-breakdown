@@ -87,7 +87,9 @@ class Feeds:
     def read(self, capability, variant, key, basis, loaders: Mapping[Source, Callable[[], T]], *,
              validate: Callable[[T], Coverage], ttl, retry=True, pin='', **options) -> Result[T]:
         policy = self.policies[capability, variant]
-        routes = [Route(source, loaders[source], retry) for source in policy.active if source in loaders]
+        routes = [Route(source, loaders[source], retry and source not in {GOLD_API, OFR},
+                        minimum_interval=30. if source == GOLD_API else 0.)
+                  for source in policy.active if source in loaders]
         request = Request(capability, (variant, key), basis, pin)
         return self.gateway.acquire(request, routes, validate=validate, ttl=ttl, **options)
 

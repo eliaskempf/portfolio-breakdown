@@ -113,6 +113,8 @@ class Route(Generic[T]):
     load: Callable[[], T] = field(repr=False)
     # Only idempotent public operations are eligible for a transient retry.
     retry: bool = True
+    # Hard minimum interval per public request, including forced refreshes.
+    minimum_interval: float = 0.
 
 
 @dataclass(frozen=True)
@@ -433,6 +435,7 @@ class Gateway:
         self._cache = OrderedDict()
         self._size = 0
         self._stops = OrderedDict()
+        self._next_request = {}
         self._flights = {}
         self._loading = set()
         self._lock = RLock()
@@ -482,7 +485,8 @@ class Gateway:
         Use a stable key including the complete semantic contract. No caching
         without an explicit size bound. Mutable values require a copy function.
         A comparator rejects conflicts before publication and can retire a
-        superseded delivery from the same provider by returning True.
+        superseded delivery by returning True. The comparator must reject
+        incompatible evidence with Unavailable before allowing replacement.
         """
         if request.capability == Capability.ACCOUNT:
             raise ValueError('Private broker observations cannot enter the public cache.')
@@ -549,7 +553,7 @@ class Gateway:
                         and query.pin == request.pin]
         retire = []
         for query, route, saved in evidence:
-            if compare(source, value, query.key, saved) and route == source:
+            if compare(source, value, query.key, saved):
                 retire.append((query, route))
         return retire
 
@@ -587,13 +591,14 @@ class Gateway:
                  copy, compare):
         failures = []
         previous = None
-        for route in routes:
+        for position, route in enumerate(routes):
             source = route.source
             key = replace(request, pin=''), source
             cached = self._cached(request, source, ttl, stale, project, validate, compare)
             with self._lock:
                 stop = self._stops.get(key)
-            if cached and not refresh and not cached.stale and not stop:
+                wait = route.minimum_interval and self._next_request.get(key, 0.) > self.clock()
+            if cached and not cached.stale and not stop and (not refresh or wait):
                 self._record(request.capability, source.id, 'hit')
                 return replace(cached, failures=tuple(failures), source=replace(
                     cached.source, fallback=failures[0].reason if failures else None))
@@ -603,11 +608,22 @@ class Gateway:
             reason = self.admission.blocked(source.scope, now)
             if not reason and stop and stop.until > now:
                 reason = stop.reason
+            if not reason and route.minimum_interval:
+                # The underlying value can be evicted during a large bulk
+                # download. Keep the reservation independent of the cache.
+                with self._lock:
+                    self._next_request = {k: t for k, t in self._next_request.items() if t > now}
+                    if key in self._next_request or len(self._next_request) >= 1024:
+                        reason = Failure.LIMITED
+                    else:
+                        self._next_request[key] = now + route.minimum_interval
             if reason:
                 self._record(request.capability, source.id, 'suppressed')
                 failures.append(Attempt(source.id, reason, True))
                 continue
-            for index in range(2 if route.retry else 1):
+            # Give an eligible third source a chance within the same cap.
+            retry = route.retry and not route.minimum_interval and attempts > len(routes) - position
+            for index in range(2 if retry else 1):
                 if not attempts or self.clock() >= budget.until or budget.remaining <= 0:
                     failures.append(Attempt(source.id, Failure.BUDGET, True))
                     break
@@ -663,6 +679,9 @@ class Gateway:
                 except Exception as exc:
                     error = _rejection.get() or classify(exc, self.now())
                 finally:
+                    if route.minimum_interval:
+                        with self._lock:
+                            self._next_request[key] = self.clock() + route.minimum_interval
                     _wire_charge.reset(meter)
                     _rejection.reset(rejection)
                     self.admission.leave(source.scope, self.clock(), error)
@@ -671,7 +690,7 @@ class Gateway:
                     return result
                 self._record(request.capability, source.id, error.reason)
                 failures.append(Attempt(source.id, error.reason))
-                if (index or not route.retry or error.reason != Failure.TEMPORARY or error.retry_after
+                if (index or not retry or error.reason != Failure.TEMPORARY or error.retry_after
                         or attempts <= 0 or budget.remaining <= 0 or budget.until - self.clock() < .5
                         or self.admission.blocked(source.scope, self.clock())):
                     self._block(key, error)

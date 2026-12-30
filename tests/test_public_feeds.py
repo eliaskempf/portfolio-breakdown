@@ -159,3 +159,61 @@ def test_redirect_does_not_drain_an_unbounded_response():
     assert redirects.http_error_302(req, response, 302, 'moved', {'Location': '/current'}) == (
         'https://invented.invalid/current', 3)
     assert response.closed
+
+
+def test_quota_disallows_redirect_even_to_same_host(monkeypatch):
+    def open_redirect(redirect):
+        def redirecting(req, timeout):
+            req.timeout = timeout
+            return redirect.redirect_request(req, None, 301, 'new name', {}, URL+'/v3')
+        return SimpleNamespace(open=redirecting)
+
+    monkeypatch.setattr(transport, 'build_opener', open_redirect)
+    with pytest.raises(Unavailable, match='unsupported'):
+        transport.get_bytes(URL, hosts={HOST}, limit=128, timeout=1, redirects=False)
+
+
+def test_metals_interval_applies_across_manual_refreshes_and_eviction(monkeypatch):
+    calls = []
+    clock = [0.]
+
+    def fetch(request, **options):
+        symbol = request.full_url.rsplit('/', 1)[-1]
+        calls.append(symbol)
+        assert not options['hosts']   # one request, no redirect
+        return BytesIO(json.dumps(dict(symbol=symbol, currency='USD', price=1200+len(calls),
+                                       updatedAt=NOW.isoformat())).encode())
+
+    monkeypatch.setattr(transport, '_open', fetch)
+    feeds = Feeds(Gateway(entries=1, clock=lambda: clock[0]))
+    with fresh_request():
+        assert fetch_spot_quote('XAU', feeds=feeds).price == 1201
+        clock[0] = 29.99
+        assert fetch_spot_quote('XAU', feeds=feeds).price == 1201
+        assert fetch_spot_quote('XAG', feeds=feeds).price == 1202
+        with pytest.raises(Unavailable, match='rate limited'):
+            fetch_spot_quote('XAU', feeds=feeds)
+        clock[0] = 30.
+        assert fetch_spot_quote('XAU', feeds=feeds).price == 1203
+    assert calls == ['XAU', 'XAG', 'XAU']
+
+
+def test_metals_host_quota_and_no_immediate_repeat_after_timeout(monkeypatch):
+    from portfolio_app.market.service import _new_admission
+    admission = _new_admission()
+    for _ in range(6):
+        admission.charge(GOLD_API.scope, 0)
+    with pytest.raises(Unavailable, match='rate limited'):
+        admission.charge(GOLD_API.scope, .99)
+    admission.charge(GOLD_API.scope, 1)
+    calls = []
+
+    def interrupted(*args, **kwargs):
+        calls.append(1)
+        raise TimeoutError
+
+    monkeypatch.setattr(transport, '_open', interrupted)
+    for _ in range(2):
+        with fresh_request(), pytest.raises(Unavailable):
+            fetch_spot_quote('XPT')
+    assert calls == [1]

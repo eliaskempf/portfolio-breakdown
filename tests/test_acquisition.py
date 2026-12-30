@@ -72,13 +72,35 @@ def test_only_transient_errors_retry_and_total_attempts_are_bounded():
         raise TimeoutError('secret token and an entire response body')
 
     result = get(gateway, Route(ONE, fail), Route(TWO, fail), Route(Source('third', 'third'), fail))
-    assert len(calls) == 3 and .05 < clock.elapsed < .17
+    assert len(calls) == 3 and clock.elapsed == 0
+    assert [attempt.provider for attempt in result.failures] == [ONE.id, TWO.id, 'third']
     with pytest.raises(Unavailable) as error:
         result.require()
     assert 'secret' not in str(error.value) + repr(result) + repr(gateway.counts())
     assert 'GBP' not in repr(QUERY) + repr(gateway.counts())
     assert get(gateway, Route(ONE, fail), refresh=True).failures[0].suppressed
     assert len(calls) == 3
+
+
+def test_retry_once_when_it_still_leaves_room_for_the_backup():
+    clock = Clock()
+    gateway = clock.gateway()
+
+    def fail():
+        raise TimeoutError
+
+    result = get(gateway, Route(ONE, fail), Route(TWO, lambda: 4))
+    assert result.require() == 4 and .05 < clock.elapsed < .17
+    assert [attempt.provider for attempt in result.failures] == [ONE.id, ONE.id]
+
+
+def test_authoritative_correction_can_retire_a_conflicting_cached_mirror():
+    gateway = Clock().gateway()
+    assert get(gateway, Route(TWO, lambda: 3)).require() == 3
+    correct = get(gateway, Route(ONE, lambda: 4),
+                  compare=lambda source, value, key, saved: source == ONE and saved.value != value)
+    assert correct.require() == 4
+    assert get(gateway, Route(TWO, lambda: None)).value is None
 
 
 @pytest.mark.parametrize('status,reason', [

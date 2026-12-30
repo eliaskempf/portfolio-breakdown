@@ -132,7 +132,8 @@ def read_bounded(response, *, limit, deadline, clock):
             response._fp = inner
 
 
-def get_bytes(url: str, *, hosts, limit, timeout, headers=None, json_body=None, cookies=False) -> bytes:
+def get_bytes(url: str, *, hosts, limit, timeout, headers=None, json_body=None, cookies=False,
+              redirects=True) -> bytes:
     """Bound downloads even without Content-Length. Never retain response objects."""
     _check_url(url, hosts)
     options = {'User-Agent': 'Portfolio local research', **(headers or {})}
@@ -143,7 +144,9 @@ def get_bytes(url: str, *, hosts, limit, timeout, headers=None, json_body=None, 
     request = Request(url, data=body, headers=options)
     timeout = wire_timeout(timeout)
     deadline = monotonic() + timeout
-    with _open(request, timeout=timeout, hosts=hosts, cookies=cookies) as response:
+    # The initial URL was checked above. A single-request quota permits no
+    # second delivery, even from the same host.
+    with _open(request, timeout=timeout, hosts=hosts if redirects else (), cookies=cookies) as response:
         status = getattr(response, 'status', 200)
         if status != 200:
             reject_response(status, getattr(response, 'headers', None))

@@ -16,8 +16,14 @@ METALS_BY_KEY = {metal.quote_key: metal for metal in METALS.values()}
 
 
 def parse_spot_quote(payload, symbol):
-    if payload.get('symbol') != symbol or payload.get('currency') != 'USD':
+    if not isinstance(payload, dict) or payload.get('symbol') != symbol or payload.get('currency') != 'USD':
         raise ValueError(f'Spot response must identify {symbol} in USD.')
+    # The standard response omits the unit. Reject conflicting metadata if
+    # it appears instead of converting grams or an ordinary ounce by guess.
+    if (payload.get('unit', 'toz') not in ('toz', 'troy_ounce', 'troy oz', 'troy ounce')
+            or payload.get('stale', False) is not False or payload.get('delayed_minutes', 0) != 0
+            or 'error' in payload):
+        raise ValueError('Expected current USD spot per troy ounce.')
     if isinstance(payload.get('price'), bool):
         raise ValueError('Invalid metal spot price.')
     return Quote(float(payload['price']), 'USD', parse_time(payload['updatedAt']))
@@ -28,7 +34,7 @@ def fetch_spot_quote(symbol, *, feeds=None, now=lambda: datetime.now(timezone.ut
         raise ValueError('Unsupported precious metal.')
 
     def download(url, host):
-        return get_bytes(url, hosts={host}, limit=65536, timeout=10,
+        return get_bytes(url, hosts={host}, limit=65536, timeout=10, redirects=False,
                          headers={'Accept': 'application/json', 'User-Agent': 'PortfolioBreakdown/0.1'})
 
     def check(quote):
