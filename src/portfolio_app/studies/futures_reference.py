@@ -7,9 +7,9 @@ import math
 from zoneinfo import ZoneInfo
 
 from portfolio_app.derivatives.contract_margin import IBKR_URL, TableRows, download_overnight, parse_overnight
-from portfolio_app.market.acquisition import read_source
+from portfolio_app.market.acquisition import Failure, Unavailable, read_source
 from portfolio_app.market.feeds import ECB_SNAPSHOT, public_feeds
-from portfolio_app.market.rate_feeds import estr_snapshot
+from portfolio_app.market.rate_feeds import as_annual_fraction, estr_publication
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import revision, save_document
@@ -48,31 +48,58 @@ def _reference(point, book, origin=ECB_URL):
 
 def parse_references(ecb_html: str, ibkr_html: str) -> dict:
     day, rate = next(iter(_parse_estr(ecb_html).items()))
-    return _reference((day.isoformat(), float(rate) / 100), parse_overnight(ibkr_html))
+    result = _reference((day.isoformat(), float(rate) / 100), parse_overnight(ibkr_html))
+    return dict(result, estr_percent=str(rate))
 
 
-def _snapshot(today):
+def _origin(source):
+    from portfolio_app.studies.study_market import BENCHMARKS
+
+    return ECB_URL if source.provider == ECB_SNAPSHOT.id else BENCHMARKS['EUR'][2]
+
+
+def _publication(today, previous=None):
     def page():
         raw = get_bytes(ECB_URL, hosts={'www.ecb.europa.eu'}, limit=2*1024**2, timeout=15, redirects=False)
         return _parse_estr(raw.decode('utf-8'))
 
-    return estr_snapshot(public_feeds(), today, page)
+    def accept(day, rate, source):
+        if previous:
+            try:
+                _check_rate(previous, dict(estr_reference_date=day.isoformat(), estr_rate=float(rate) / 100,
+                                           estr_percent=str(rate), ecb_source=_origin(source),
+                                           rate_provenance=asdict(source)))
+            except DataError:
+                raise Unavailable(Failure.CONFLICT) from None
+
+    return estr_publication(public_feeds(), today, page, accept=accept)
+
+
+def _snapshot(today):
+    return as_annual_fraction(_publication(today))
+
+
+def _check_rate(previous, incoming):
+    before = previous['estr_reference_date']
+    if incoming['estr_reference_date'] < before:
+        raise DataError('The ECB reference date moved backwards.')
+    old = read_source(previous.get('rate_provenance'))
+    new = read_source(incoming.get('rate_provenance'))
+    changed = incoming['estr_rate'] != previous['estr_rate']
+    if 'estr_percent' in previous:
+        changed |= Decimal(incoming['estr_percent']) != Decimal(previous['estr_percent'])
+    if incoming['estr_reference_date'] == before and changed:
+        if (incoming['ecb_source'] != previous.get('ecb_source') or old and
+                (not new or (old.provider, old.origin) != (new.provider, new.origin) or
+                 datetime.fromisoformat(new.started or new.retrieved) < datetime.fromisoformat(old.started or old.retrieved))):
+            raise DataError('Conflicting ECB rates for the same reference date.')
 
 
 def _check_replacement(previous, incoming):
     """Keep the saved benchmark and both sides of the margin book together."""
     if not previous:
         return
-    before = previous['estr_reference_date']
-    if incoming['estr_reference_date'] < before:
-        raise DataError('The ECB reference date moved backwards.')
-    old = read_source(previous.get('rate_provenance'))
-    new = read_source(incoming.get('rate_provenance'))
-    if incoming['estr_reference_date'] == before and incoming['estr_rate'] != previous['estr_rate']:
-        if (incoming['ecb_source'] != previous.get('ecb_source') or old and
-                (not new or (old.provider, old.origin) != (new.provider, new.origin) or
-                 datetime.fromisoformat(new.started or new.retrieved) < datetime.fromisoformat(old.started or old.retrieved))):
-            raise DataError('Conflicting ECB rates for the same reference date.')
+    _check_rate(previous, incoming)
     if previous.get('ibkr_observed'):
         before = datetime.fromisoformat(previous['ibkr_observed'])
         after = datetime.fromisoformat(incoming['ibkr_observed'])
@@ -88,13 +115,12 @@ def refresh_references(directory, fetch=None):
     if fetch is not None:
         result = parse_references(fetch(ECB_URL), fetch(IBKR_URL))
     else:
-        from portfolio_app.studies.study_market import BENCHMARKS
-
-        point = _snapshot(datetime.now(ZoneInfo('Europe/Berlin')).date())
+        raw = _publication(datetime.now(ZoneInfo('Europe/Berlin')).date(), previous)
+        point = as_annual_fraction(raw)
         if point.value is None:
             raise DataError('Could not verify the current ECB rate.')
-        origin = ECB_URL if point.source.provider == ECB_SNAPSHOT.id else BENCHMARKS['EUR'][2]
-        result = _reference(point.require(), download_overnight(refresh=True), origin)
+        result = _reference(point.require(), download_overnight(refresh=True), _origin(point.source))
+        result['estr_percent'] = str(next(iter(raw.value.values())))
         result['rate_provenance'] = asdict(point.source)
     _check_replacement(previous, result)
     save_document(path, json.dumps(result, indent=2) + '\n', expected)
@@ -112,11 +138,15 @@ def load_references(directory):
                 raise ValueError('Invalid reference number')
         datetime.fromisoformat(raw['fetched_at'])
         datetime.fromisoformat(raw['estr_reference_date'])
+        if 'estr_percent' in raw:
+            rate = Decimal(raw['estr_percent'])
+            if not rate.is_finite() or not -10 < rate < 100 or float(rate) / 100 != raw['estr_rate']:
+                raise ValueError('Invalid saved ECB observation.')
         if raw.get('ibkr_observed') and datetime.fromisoformat(raw['ibkr_observed']).tzinfo is None:
             raise ValueError('Missing margin time zone.')
         read_source(raw.get('rate_provenance'))
         return raw
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, InvalidOperation) as exc:
         raise DataError(f'Invalid saved futures reference: {exc}') from exc
 
 

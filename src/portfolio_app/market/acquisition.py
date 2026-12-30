@@ -657,6 +657,24 @@ class Gateway:
                 retire.append((query, route))
         return retire
 
+    def publish_projection(self, request, source, answer, *, compare, publish):
+        """Commit a selected public rate after each caller checks its own evidence.
+
+        Share the underlying download independently of this decision. Only
+        public facts can retire a history or enter the comparison ledger.
+        No saved workspace records or consumer failures enter the gateway.
+        """
+        if (request.capability != Capability.BENCHMARK or answer.value is None or answer.stale
+                or not answer.source or answer.source.provider != source.id
+                or answer.source.origin != source.origin or answer.source.basis != request.basis):
+            raise ValueError('Expected a verified public rate.')
+        started = datetime.fromisoformat(answer.source.started or answer.source.retrieved)
+        with self._publication:
+            retire = self._check_prior(request, source, answer.value, compare, started)
+            with self._lock:
+                publish(answer.value, answer.source)
+                self._retire(retire)
+
     def check_projection(self, request: Request, reconcile: Callable[[T | None], tuple[T, int]]):
         """Atomically check and retain public facts that span response shapes.
 

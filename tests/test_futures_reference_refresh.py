@@ -205,3 +205,112 @@ def test_snapshot_rejects_regression_then_accepts_authoritative_correction(monke
     clock[0] += 86400
     assert futures_reference._snapshot(day).value == ('2025-01-02', .0126)
     assert wire.call_count == 3
+
+
+@pytest.mark.parametrize('bad', ['2.50', '1.2500000000000000001'])
+def test_rejected_snapshot_after_restart_cannot_block_recovery(monkeypatch, tmp_path, bad):
+    from datetime import datetime, timezone
+    from portfolio_app.market.feeds import ECB_ESTR, ECB_SNAPSHOT, Policy, Capability
+    from portfolio_app.market.target_calendar import FRANKFURT, estr_expected
+
+    tick = [0.]
+    now = datetime.now(timezone.utc)
+    effective = estr_expected(now.astimezone(FRANKFURT).date(), now)
+    ecb, ibkr = synthetic_reference_html()
+    ecb = ecb.replace('02-01-2025', effective.strftime('%d-%m-%Y')).encode()
+    point = f'KEY,TIME_PERIOD,OBS_VALUE\nEST.B.EU000A2X2A25.WT,{effective},{bad}\n'.encode()
+    page = Mock(side_effect=[ecb, Unavailable(Failure.MISSING), ecb])
+    alternate = Mock(side_effect=[point, Unavailable(Failure.MISSING)])
+    margin = Mock(return_value=margins.parse_overnight(ibkr, observed=now))
+    policy = {(Capability.BENCHMARK, 'snapshot'): Policy((ECB_SNAPSHOT, ECB_ESTR))}
+    registry = Feeds(Gateway(now=lambda: now, clock=lambda: tick[0]), policy)
+    monkeypatch.setattr(futures_reference, 'download_overnight', margin)
+    monkeypatch.setattr(futures_reference, 'get_bytes', page)
+    monkeypatch.setattr('portfolio_app.market.rate_feeds.get_bytes', alternate)
+    monkeypatch.setattr(futures_reference, 'public_feeds', lambda: registry)
+    initial = futures_reference.refresh_references(tmp_path)
+    registry = Feeds(Gateway(now=lambda: now, clock=lambda: tick[0]), policy)
+    path = tmp_path / futures_reference.REFERENCE_FILE
+    saved = path.read_bytes()
+    with pytest.raises(DataError):
+        futures_reference.refresh_references(tmp_path)
+    assert path.read_bytes() == saved
+    tick[0] += 3600.
+    restored = futures_reference.refresh_references(tmp_path)
+    assert restored['estr_rate'] == initial['estr_rate'] == .0125
+    assert margin.call_count == 2 and alternate.call_count == 1 and page.call_count == 3
+
+
+def test_saved_consumer_can_reject_page_and_select_matching_data_portal(monkeypatch, tmp_path):
+    from datetime import datetime, timezone
+    from portfolio_app.market.feeds import ECB_ESTR, ECB_SNAPSHOT, Policy, Capability
+    from portfolio_app.market.target_calendar import FRANKFURT, estr_expected
+
+    now = datetime.now(timezone.utc)
+    effective = estr_expected(now.astimezone(FRANKFURT).date(), now)
+    ecb, ibkr = synthetic_reference_html()
+    ecb = ecb.replace('02-01-2025', effective.strftime('%d-%m-%Y')).replace('1.25', '2.5').encode()
+    point = f'KEY,TIME_PERIOD,OBS_VALUE\nEST.B.EU000A2X2A25.WT,{effective},1.25\n'.encode()
+    policy = {(Capability.BENCHMARK, 'snapshot'): Policy((ECB_SNAPSHOT, ECB_ESTR))}
+    page = Mock(side_effect=[Unavailable(Failure.MISSING), ecb])
+    alternate = Mock(return_value=point)
+    monkeypatch.setattr(futures_reference, 'download_overnight', lambda **_: margins.parse_overnight(ibkr, observed=now))
+    monkeypatch.setattr(futures_reference, 'get_bytes', page)
+    monkeypatch.setattr('portfolio_app.market.rate_feeds.get_bytes', alternate)
+    for reason in (Failure.MISSING, Failure.CONFLICT):
+        registry = Feeds(Gateway(now=lambda: now), policy)
+        monkeypatch.setattr(futures_reference, 'public_feeds', lambda: registry)
+        reference = futures_reference.refresh_references(tmp_path)
+        assert reference['rate_provenance']['provider'] == ECB_ESTR.id
+        assert reference['rate_provenance']['fallback'] == reason
+        assert reference['estr_percent'] == '1.25'
+    assert page.call_count == alternate.call_count == 2
+
+
+@pytest.mark.parametrize('reject_first', [False, True])
+def test_shared_snapshot_download_respects_each_saved_constraint(monkeypatch, reject_first):
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import datetime, timezone
+    from decimal import Decimal
+    from threading import Event
+
+    from portfolio_app.market import rate_feeds
+    from portfolio_app.market.feeds import ECB_SNAPSHOT, Policy, Capability
+
+    joined = Event()
+    started = Event()
+    day = date(2026, 12, 31)
+    expected = date(2026, 12, 30)
+    gateway = Gateway(now=lambda: datetime(2026, 12, 31, 12, tzinfo=timezone.utc))
+    reader = Feeds(gateway, {(Capability.BENCHMARK, 'snapshot'): Policy((ECB_SNAPSHOT,))})
+    record = gateway._record
+    calls = []
+
+    def track(capability, provider, event):
+        if event == 'coalesced':
+            joined.set()
+        record(capability, provider, event)
+
+    def page():
+        calls.append(1)
+        started.set()
+        assert joined.wait(4)
+        return {expected: Decimal('1.25')}
+
+    def fresh(reject):
+        def check(stamp, rate, source):
+            assert stamp == expected and rate == Decimal('1.25') and source.provider == ECB_SNAPSHOT.id
+            if reject:
+                raise Unavailable(Failure.CONFLICT)
+
+        return rate_feeds.estr_publication(reader, day, page, accept=check)
+
+    monkeypatch.setattr(gateway, '_record', track)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(fresh, reject_first)
+        assert started.wait(4)
+        second = pool.submit(fresh, not reject_first)
+        rejected, accepted = (first, second) if reject_first else (second, first)
+        assert rejected.result().failures[-1].reason == Failure.CONFLICT
+        assert accepted.result().require() == {expected: Decimal('1.25')}
+    assert calls == [1]

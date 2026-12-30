@@ -11,7 +11,7 @@ from io import StringIO
 import json
 from urllib.parse import urlencode
 
-from portfolio_app.market.acquisition import Capability, Coverage, Failure, Result, Unavailable
+from portfolio_app.market.acquisition import Capability, Coverage, Failure, Request, Result, Unavailable
 from portfolio_app.market.feeds import (BOE_CSV, BOE_XML, ECB_ESTR, ECB_SNAPSHOT, NY_FED, OFR, TREASURY_CSV,
                                         TREASURY_XML, public_feeds)
 from portfolio_app.market.official_feeds import (_MONTHS, _TENORS, _boe_date, _check_range, _daily,
@@ -157,7 +157,7 @@ def overnight(currency: str, start: date, end: date, *, fetch=None) -> Result[di
     return replace(result, value=selected, source=replace(result.source, coverage=_coverage(currency, selected)))
 
 
-def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False):
+def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=None):
     """Use one series and percent basis for a dated history and the latest release."""
     started = feeds.gateway.now()
     expected = estr_expected(end + timedelta(days=1), started) if snapshot else None
@@ -176,17 +176,9 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False):
     def compare(source, rows, key, prior):
         variant, window = key
         old = prior.value
-        if variant == 'snapshot' and currency == 'EUR':
-            first = last = max(old)
-            if snapshot:
-                if max(rows) < last:
-                    raise Unavailable(Failure.CONFLICT)
-                if max(rows) > last:
-                    return True
-        elif variant == currency:
-            first, last = window
-        else:
+        if variant != currency:
             return False
+        first, last = window
         lo, hi = span(rows)
         left = max(lo, min(first, min(old)))
         right = min(hi, max(last, max(old)))
@@ -220,13 +212,28 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False):
             raise Unavailable(Failure.INCOMPLETE)
         return _coverage(currency, rows)
 
-    variant = 'snapshot' if snapshot else currency
-    return feeds.read(Capability.BENCHMARK, variant, (start, end), 'overnight percent', loaders,
-                      validate=validate, ttl=_TTL, refresh=snapshot, size=lambda rows: 256 * len(rows),
-                      copy=dict, project=None if snapshot else project, compare=compare, publish=publish)
+    if snapshot:
+        # A fresh publication is a shared read. A saved rate constrains
+        # selection for one requesting workspace only. Keep the two stages
+        # separate so a rejected delivery cannot block future recovery.
+        key = (start, end, expected)
+        request = Request(Capability.BENCHMARK, ('snapshot', key), 'overnight percent')
+
+        def select(source, document):
+            if accept:
+                accept(expected, document.value[expected], document.source)
+            feeds.gateway.publish_projection(request, source, document, compare=compare, publish=publish)
+            return dict(document.value), document.source.coverage
+
+        return feeds.select(Capability.BENCHMARK, 'snapshot', request.basis,
+                            {source: (key, load) for source, load in loaders.items()},
+                            validate=validate, select=select, ttl=0, size=None, timeout=24.)
+    return feeds.read(Capability.BENCHMARK, currency, (start, end), 'overnight percent', loaders,
+                      validate=validate, ttl=_TTL, size=lambda rows: 256 * len(rows),
+                      copy=dict, project=project, compare=compare, publish=publish)
 
 
-def estr_snapshot(feeds, today: date, page):
+def estr_publication(feeds, today: date, page, *, accept=None):
     """A freshly selected ECB observation using the history comparison policy."""
     publisher_day = feeds.gateway.now().astimezone(FRANKFURT).date()
     _check_range(today, today, through=publisher_day)
@@ -237,7 +244,16 @@ def estr_snapshot(feeds, today: date, page):
         day = max(rows)
         return {day: rows[day]}
 
-    result = _read_rates(feeds, 'EUR', start, end, {ECB_SNAPSHOT: page, ECB_ESTR: data}, snapshot=True)
+    return _read_rates(feeds, 'EUR', start, end, {ECB_SNAPSHOT: page, ECB_ESTR: data}, snapshot=True,
+                       accept=accept)
+
+
+def estr_snapshot(feeds, today: date, page):
+    return as_annual_fraction(estr_publication(feeds, today, page))
+
+
+def as_annual_fraction(result):
+    """Convert a single verified €STR observation once for the study."""
     if result.value is None:
         return result
     day, rate = next(iter(result.value.items()))
