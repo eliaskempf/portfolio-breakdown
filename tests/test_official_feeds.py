@@ -145,6 +145,17 @@ def test_bad_identity_and_out_of_range_request(adapter, feed):
         adapter(FIRST, date.max, lambda _: pytest.fail('No future requests'))
 
 
+@pytest.mark.parametrize('level', ['series', 'frequency', 'entry'])
+@pytest.mark.parametrize('field', ['CURRENCY="USD"', 'FREQ_CODE="M"', 'FREQ_NAME="Weekly"',
+                                   'OBS_CONF="U"', 'UNIT_MULT="2"', 'UNIT="Index"'])
+def test_sonia_checks_all_levels_of_the_published_dataset(level, field):
+    attrs = {key: field if key == level else '' for key in ('series', 'frequency', 'entry')}
+    payload = (f'<Envelope><Cube SCODE="IUDSOIA" {attrs["series"]}><Cube {attrs["frequency"]}>'
+               f'<Cube TIME="{FIRST}" OBS_VALUE="1" {attrs["entry"]}/></Cube></Cube></Envelope>')
+    with pytest.raises(DataError):
+        sonia_xml(FIRST, LAST, lambda _: payload.encode())
+
+
 def test_sonia_suppressed_or_provisional_cells_are_unavailable():
     for item in (b'PROV_VALUE=', b'OBS_CONF="Y" OBS_VALUE=', b'UNKNOWN='):
         payload = boe([(str(FIRST), 1)]).replace(b'OBS_VALUE=', item)

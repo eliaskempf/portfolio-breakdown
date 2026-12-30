@@ -10,12 +10,13 @@ from decimal import Decimal
 from io import StringIO
 import json
 from urllib.parse import urlencode
+from zoneinfo import ZoneInfo
 
 from portfolio_app.market.acquisition import Capability, Coverage, Failure, Result, Unavailable
 from portfolio_app.market.feeds import (BOE_CSV, BOE_XML, ECB_ESTR, ECB_SNAPSHOT, NY_FED, OFR, TREASURY_CSV,
                                         TREASURY_XML, public_feeds)
 from portfolio_app.market.official_feeds import (_MONTHS, _TENORS, _boe_date, _check_range, _daily,
-                                                 _percent, check_nominal_curve, sonia_xml, treasury_xml)
+                                                 _percent, check_nominal_curve, check_sonia_metadata, sonia_xml, treasury_xml)
 from portfolio_app.market.ofr import historical_sofr
 from portfolio_app.market.rate_evidence import check_rates
 from portfolio_app.market.transport import get_bytes
@@ -66,10 +67,8 @@ def _points(currency, content):
             yield row['TIME_PERIOD'], row['OBS_VALUE']
     elif currency == 'GBP':
         for row in _csv(content):
+            check_sonia_metadata(row)
             fields = {k.upper(): v for k, v in row.items()}
-            if (len(fields) != len(row) or 'PROV_VALUE' in fields or fields.get('OBS_CONF', 'N') != 'N'
-                    or fields.get('CURRENCY', 'GBP') != 'GBP' or fields.get('SCODE', 'IUDSOIA') != 'IUDSOIA'):
-                raise DataError('Unexpected or provisional Bank of England observation.')
             stamp = fields['DATE'].strip()
             if ' ' in stamp:
                 day, month, year = stamp.split()
@@ -215,7 +214,8 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False):
 
 def estr_snapshot(feeds, today: date, page):
     """A freshly selected ECB observation using the history comparison policy."""
-    _check_range(today, today)
+    publisher_day = feeds.gateway.now().astimezone(ZoneInfo('Europe/Berlin')).date()
+    _check_range(today, today, through=publisher_day)
     start, end = today - timedelta(days=7), today - timedelta(days=1)
 
     def data():

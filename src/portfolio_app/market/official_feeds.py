@@ -189,8 +189,8 @@ def treasury_xml(year: int, fetch: Fetch) -> dict[date, dict[str, str]]:
     return curve
 
 
-def _check_range(start: date, end: date) -> None:
-    if type(start) is not date or type(end) is not date or not start <= end <= date.today():
+def _check_range(start: date, end: date, *, through: date | None = None) -> None:
+    if type(start) is not date or type(end) is not date or not start <= end <= (through or date.today()):
         raise DataError('Invalid overnight benchmark date range.')
 
 
@@ -213,6 +213,20 @@ def _boe_date(day: date) -> str:
     return f'{day.day:02}/{_MONTHS[day.month - 1]}/{day.year:04}'
 
 
+_SONIA_FIELDS = {
+    'SCODE': 'IUDSOIA', 'CURRENCY': 'GBP', 'FREQ_CODE': 'D', 'FREQ_NAME': 'Daily', 'FREQ': 'D',
+    'OBS_CONF': 'N', 'UNIT': 'PC', 'UNIT_MEASURE': 'PC', 'UNIT_MULT': '0', 'TIME_FORMAT': 'P1D',
+}
+
+
+def check_sonia_metadata(raw):
+    """Validate metadata wherever it appears in the XML hierarchy or CSV row."""
+    fields = {name.split('}')[-1].upper(): value for name, value in raw.items()}
+    if (len(fields) != len(raw) or 'PROV_VALUE' in fields
+            or any(fields.get(name, expected) != expected for name, expected in _SONIA_FIELDS.items())):
+        raise DataError('Unexpected or provisional Bank of England observation.')
+
+
 def sonia_xml(start: date, end: date, fetch: Fetch) -> dict[date, Decimal]:
     """Delayed Bank of England database SONIA, in percent by effective date."""
     _check_range(start, end)
@@ -225,8 +239,7 @@ def sonia_xml(start: date, end: date, fetch: Fetch) -> dict[date, Decimal]:
 
     def observations():
         for node in series[0].iter():
-            if 'PROV_VALUE' in node.attrib or node.get('OBS_CONF') == 'Y':
-                raise DataError('Unconfirmed SONIA observation.')
+            check_sonia_metadata(node.attrib)
             if 'TIME' in node.attrib or 'OBS_VALUE' in node.attrib:
                 yield node.get('TIME'), node.get('OBS_VALUE')
 

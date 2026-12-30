@@ -1,4 +1,5 @@
 """Only synthetic local references and study paths."""
+from dataclasses import asdict
 from datetime import date
 import json
 
@@ -6,6 +7,7 @@ import pandas as pd
 from streamlit.testing.v1 import AppTest
 
 from portfolio_app.interface.views.studies.benchmark_notices import estr_inputs
+from portfolio_app.market.acquisition import Coverage, Provenance
 from portfolio_app.studies.futures_comparison import ComparisonSettings
 from portfolio_app.studies.futures_funding import FundingPolicy, FundingStudy
 from portfolio_app.studies.futures_funding_data import save_funding_settings
@@ -14,14 +16,19 @@ from portfolio_app.studies.futures_reference import estr_reference_for_start
 from test_futures_history import synthetic_history_snapshot
 
 
+def _rate_source(provider, day):
+    return asdict(Provenance(provider, 'ECB', 'overnight percent', day + 'T10:00:00+00:00',
+                             Coverage(currency='EUR')))
+
+
 def test_source_follows_effective_reference_and_manual_selection(tmp_path):
     snapshot = synthetic_history_snapshot()
-    snapshot['rate_provenance'] = dict(origin='Synthetic bank', provider='stub', retrieved='2003-10-02')
+    snapshot['rate_provenance'] = _rate_source('stub', '2003-10-02')
     (tmp_path/HISTORY_FILE).write_text(json.dumps(snapshot))
     current = dict(estr_rate=.02, estr_reference_date='2003-10-01')
     point = estr_reference_for_start(tmp_path, current, date(2003, 9, 30))
     funding = estr_inputs(ComparisonSettings(benchmark_source='manual'), point)
-    assert '2003-09-30' in funding and 'Synthetic bank' in funding
+    assert '2003-09-30' in funding and 'ECB · stub' in funding and '2003-10-02' in funding
     assert 'Financing source' in funding and 'Cash benchmark' not in funding
     assert not estr_inputs(ComparisonSettings(benchmark_source='manual', financing_source='manual'), point)
     assert not estr_inputs(ComparisonSettings(), None)
@@ -64,7 +71,7 @@ render_funding(position, settings, dict(dated_reference=point), Path({str(tmp_pa
 
 def test_historical_and_forward_exports_use_their_own_sources(tmp_path):
     snapshot = synthetic_history_snapshot()
-    snapshot['rate_provenance'] = dict(origin='Synthetic bank', provider='history', retrieved='2003-10-01')
+    snapshot['rate_provenance'] = _rate_source('history', '2003-10-01')
     (tmp_path/HISTORY_FILE).write_text(json.dumps(snapshot))
     script = f"""
 from pathlib import Path
@@ -78,7 +85,7 @@ position = FuturePosition(quote_date='2003-09-30', contract_expiry='2003-12-19',
                           entry_price=100., mark_price=100., margin_per_contract=1000., maintenance_per_contract=500.)
 settings = ComparisonSettings(historical_drift=False, start_date='2003-09-30')
 reference = dict(estr_rate=.03, estr_reference_date='2003-09-29',
-                 rate_provenance=dict(origin='Synthetic bank', provider='snapshot', retrieved='2003-09-30'))
+                 rate_provenance={_rate_source('snapshot', '2003-09-30')!r})
 if st.checkbox('Forward'):
     provenance = dict(estimate=None, financing_label='Synthetic financing', dated_reference=reference,
                       financing_error=None, benchmark_error=None)
@@ -89,10 +96,10 @@ else:
     app = AppTest.from_string(script).run(timeout=20)
     assert not app.exception and not app.error
     legs, = app.dataframe
-    assert 'Synthetic bank · history' in legs.value['ECB €STR'].iloc[0]
+    assert 'ECB · history' in legs.value['ECB €STR'].iloc[0]
     assert any('Adjusted closes' in c.value and 'Retrieval details unavailable' in c.help for c in app.caption)
     app.checkbox[0].check().run(timeout=20)
     assert not app.exception and not app.error
     assert len(app.dataframe) == 2
     for table in app.dataframe:
-        assert 'Synthetic bank · snapshot' in table.value['ECB €STR'].iloc[0]
+        assert 'ECB · snapshot' in table.value['ECB €STR'].iloc[0]

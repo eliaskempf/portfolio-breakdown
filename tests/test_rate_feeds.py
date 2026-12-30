@@ -116,7 +116,8 @@ def test_final_sonia_keeps_the_release_gap_and_delay_label(routes):
       for key, value in [(b'FREQ', b'M'), (b'CURRENCY', b'USD'), (b'BENCHMARK_ITEM', b'OTHER'),
                          (b'DATA_TYPE_EST', b'OTHER'), (b'UNIT', b'Index'), (b'UNIT_MEASURE', b'Index')]),
     *(('GBP', SONIA.replace(b'IUDSOIA', b'IUDSOIA,' + key).replace(b'1.25', b'1.25,' + value))
-      for key, value in [(b'PROV_VALUE', b'1.23'), (b'OBS_CONF', b'Y'), (b'SCODE', b'OTHER'), (b'CURRENCY', b'EUR')]),
+      for key, value in [(b'PROV_VALUE', b'1.23'), (b'OBS_CONF', b'Y'), (b'SCODE', b'OTHER'), (b'CURRENCY', b'EUR'),
+                         (b'FREQ_CODE', b'M'), (b'FREQ_NAME', b'Weekly'), (b'UNIT_MULT', b'2'), (b'OBS_CONF', b'U')]),
     ('GBP', SONIA.replace(b'IUDSOIA', b'IUDSOIA,IUDSOIA').replace(b'1.25', b'1.25,2.5')),
     ('USD', b'{"refRates":[{"effectiveDate":"2024-03-01","type":"SOFR","percentRate":1,"percentRate":2}]}'),
 ])
@@ -485,3 +486,20 @@ def test_stale_snapshot_misses_a_newer_publication_in_the_history(routes):
     rate_feeds.overnight('EUR', START, END).require()
     stale = rate_feeds.estr_snapshot(registry, date(2024, 3, 5), lambda: {START: Decimal('-.5')})
     assert stale.value is None and stale.failures[-1].reason == Failure.INCOMPLETE
+
+
+def test_estr_date_guard_uses_berlin_day_and_still_withholds_future_readings(routes):
+    from datetime import datetime, timedelta, timezone
+
+    registry, wire = routes
+    today = date.today()
+    registry.gateway.now = lambda: datetime.combine(today, datetime.min.time(), timezone.utc) + timedelta(hours=23)
+    tomorrow = today + timedelta(days=1)
+    result = rate_feeds.estr_snapshot(registry, tomorrow, lambda: {today: Decimal('1.5')})
+    assert result.require() == (str(today), .015)
+    with pytest.raises(DataError, match='date range'):
+        rate_feeds.estr_snapshot(registry, tomorrow + timedelta(days=1), pytest.fail)
+    registry.gateway.now = lambda: datetime.combine(today, datetime.min.time(), timezone.utc)
+    with pytest.raises(DataError, match='date range'):
+        rate_feeds.estr_snapshot(registry, tomorrow, pytest.fail)
+    wire.assert_not_called()
