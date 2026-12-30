@@ -5,6 +5,7 @@ from time import monotonic
 
 import streamlit as st
 
+from portfolio_app.market.acquisition import fresh_request
 from portfolio_app.market.market_data import coordinator
 from portfolio_app.market.option_market import current_marks, update_market
 
@@ -22,7 +23,8 @@ def portfolio_marks(directory, journal, state, *, online=False, force=False):
         if history or monotonic() - last >= 900:
 
             def work():
-                changed, _ = update_market(directory, journal, state, history=history)
+                with fresh_request(force):
+                    changed, _ = update_market(directory, journal, state, history=history)
                 return changed
 
             if coordinator.request(workspace, 'option marks', work, channel='valuation'):

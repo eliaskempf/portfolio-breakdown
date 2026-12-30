@@ -259,23 +259,17 @@ class Market:
             validate=check, copy=tuple, size=lambda days: len(days) * 96 + 64).require()
 
     def chain(self, ticker: str, expiry: str) -> OptionChain:
-        def check(chain):
-            if (str(chain.underlying.get('symbol', ticker)).upper() != ticker.upper()
-                    or chain.expiry != expiry):
-                raise Unavailable(Failure.CONFLICT)
-            seen = set()
-            for table in (chain.calls, chain.puts):
-                if table is None:
-                    continue
-                for symbol in table['contractSymbol']:
-                    if not isinstance(symbol, str) or not symbol or symbol in seen:
-                        raise Unavailable(Failure.CONFLICT)
-                    seen.add(symbol)
-            if not seen:
-                raise Unavailable(Failure.MISSING)
-            return Coverage()
+        from portfolio_app.market.option_symbols import verified_chain
+
+        def checked(route):
+            def load():
+                chain = route.load()
+                return verified_chain(chain, ticker, expiry) if chain is not None else None
+            return replace(route, load=load)
+
+        routes = self._routes(Capability.CHAIN, 'chain', ticker, expiry)
         result = self.gateway.acquire(Request(Capability.CHAIN, (ticker, expiry)),
-            self._routes(Capability.CHAIN, 'chain', ticker, expiry), ttl=30, validate=check, copy=deepcopy,
+            [checked(route) for route in routes], ttl=30, validate=lambda chain: Coverage(), copy=deepcopy,
             size=lambda data: _frame_bytes(data.calls) + _frame_bytes(data.puts) + 4 * len(repr(data.underlying)))
         return replace(result.require(), source=result.source)
 

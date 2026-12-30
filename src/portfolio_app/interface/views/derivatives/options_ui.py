@@ -18,7 +18,8 @@ from portfolio_app.interface.views.derivatives.option_analysis_ui import (
 )
 from portfolio_app.interface.views.derivatives.option_trade_ui import edit_trade, review
 from portfolio_app.ledger.account_journal import load_journal
-from portfolio_app.market.option_market import read_quotes
+from portfolio_app.market.option_market import read_quotes, recorded_marks
+from portfolio_app.market.service import market_scope
 from portfolio_app.portfolio.holdings import DataError
 
 
@@ -38,7 +39,7 @@ def _render(directory, snapshot, allocation, demo, exposure, valued, funds):
     journal, revision = load_journal(directory)
     state = current_account_state(directory, journal, revision)
     quotes, quote_rev = read_quotes(directory)
-    marks = {c.id: quotes[c.id].mark(c) for c in journal.option_series if c.id in quotes}
+    marks = recorded_marks(journal, quotes)
     results = strategy_results(state, date.today().isoformat(), marks)
     key = f'options_{directory.resolve()}_'
     context = (key, revision, snapshot.revision)
@@ -133,17 +134,18 @@ def _render(directory, snapshot, allocation, demo, exposure, valued, funds):
         if action == 'Evidence':
             evidence(directory, journal, result, quotes, quote_rev)
             return
-    candidate, owner = edit_trade(
-        journal,
-        state,
-        snapshot,
-        allocation,
-        strategy,
-        result,
-        action,
-        key + action + (strategy.id if strategy else ''),
-        demo,
-    )
+    with market_scope(directory):
+        candidate, owner = edit_trade(
+            journal,
+            state,
+            snapshot,
+            allocation,
+            strategy,
+            result,
+            action,
+            key + action + (strategy.id if strategy else ''),
+            demo,
+        )
     if candidate is not None:
         st.session_state.option_review = (context, candidate, owner)
         st.rerun()

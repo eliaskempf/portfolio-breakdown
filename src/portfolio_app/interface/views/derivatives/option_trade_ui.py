@@ -36,16 +36,20 @@ def uid():
 
 def _chain(listing, key):
     provider = OptionReader()
-    cache = key + listing
+    cache = f'{key}_expiries_{listing}'
+    chain_key = f'{key}_chain_{listing}'
     if st.button(tr('Find expiries')):
+        st.session_state.pop(cache, None)
+        st.session_state.pop(chain_key, None)
         st.session_state[cache] = provider.expiries(listing)
     dates = st.session_state.get(cache, ())
     if not dates:
         return None, None
     expiry = st.selectbox(tr('Listed expiry'), dates)
     if st.button(tr('Load strikes')):
-        st.session_state[cache + 'chain'] = expiry, provider.chain(listing, expiry)
-    stamp, data = st.session_state.get(cache + 'chain', (None, None))
+        st.session_state.pop(chain_key, None)
+        st.session_state[chain_key] = expiry, provider.chain(listing, expiry)
+    stamp, data = st.session_state.get(chain_key, (None, None))
     return expiry, data if expiry == stamp else None
 
 
@@ -120,12 +124,15 @@ def leg_editor(holdings, currency, key, *, offline, net=False, simulation=False)
                 individual = st.checkbox(tr('Different maturities'))
     st.caption(tr('Buy + / sell − · premium per unit'))
     rows = []
+    choices = {}
     for i, qty in enumerate(defaults, 1):
         prefix = f'{key}_{i}_'
         a, b, d, e = st.columns(4)
         right = a.selectbox(f'{tr("Right")} {i}', ['call', 'put'], key=prefix + 'right')
         if chain is not None:
-            series = chain_series(chain, listing, aid, expiry, right)
+            if right not in choices:
+                choices[right] = chain_series(chain, listing, aid, expiry, right)
+            series = choices[right]
             if not series:
                 raise DataError(tr('No matching standard contracts.'))
             c = b.selectbox(
