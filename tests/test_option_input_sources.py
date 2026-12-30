@@ -276,6 +276,24 @@ def test_legacy_and_invalid_premium_times_are_distinct():
             options._can_replace(replace(old, assumptions='Manual example\nPremium · ' + evidence), q)
 
 
+@pytest.mark.parametrize('offset', [0, 1, 5])
+def test_january_uses_latest_available_quote_year_curve_first(tmp_path, offset):
+    provider = Provider()
+    years = []
+
+    def annual(year):
+        years.append(year)
+        if year == 2024:
+            return Result()
+        return {NOW.date() - timedelta(days=offset): {'1 Mo': '3', '1 Yr': '4'}}
+
+    state = SimpleNamespace(options={c.id: SimpleNamespace(contract=c, quantity=1) for c in SERIES})
+    errors = options.refresh_quotes(tmp_path, state, provider, TIMES[2], options.ModelInputs(provider, annual))
+    assert not errors and years == [2025]
+    saved, _ = options.read_quotes(tmp_path)
+    assert len(saved) == len(SERIES) and all(q.delta is not None for q in saved.values())
+
+
 @pytest.mark.parametrize('failed', [2024, 2025])
 def test_failed_january_annual_file_blocks_all_dependent_contracts_once_per_batch(tmp_path, failed):
     provider = Provider()
@@ -292,6 +310,7 @@ def test_failed_january_annual_file_blocks_all_dependent_contracts_once_per_batc
     errors = options.refresh_quotes(tmp_path, state, provider, TIMES[2], model)
     assert len(errors) == len(SERIES) and all('Missing dated Treasury yields' in s for s in errors)
     assert calls.count(failed) == 1 and len(calls) == len(set(calls))
+    assert calls == ([2025] if failed == 2025 else [2025, 2024])
     assert 'history' not in provider.calls
     saved, _ = options.read_quotes(tmp_path)
     assert len(saved) == len(SERIES)

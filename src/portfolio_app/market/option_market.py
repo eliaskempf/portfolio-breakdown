@@ -546,26 +546,34 @@ class ModelInputs:
         self.loaded, self.failed = set(), set()
         self.curves, self.curve_sources, self.histories = {}, {}, {}
 
+    def _load_year(self, year):
+        if year in self.failed:
+            raise DataError('Missing dated Treasury yields.')
+        if year in self.loaded:
+            return
+        try:
+            rows, source = _curve_input(year, self.curve)
+            if not rows or any(key.year != year for key in rows):
+                raise DataError('Missing dated Treasury yields.')
+        except Exception:
+            # Keep the premium. A failed annual delivery cannot establish
+            # that there was no more recent yield in the missing year.
+            self.failed.add(year)
+            raise
+        self.curves.update(rows)
+        self.curve_sources.update(dict.fromkeys(rows, source))
+        self.loaded.add(year)
+
     def __call__(self, c, q):
         from portfolio_app.derivatives.option_model import with_greeks
 
         if not q.spot or c.currency != 'USD' or q.date >= c.expiry:
             return q
         day = date.fromisoformat(q.date)
-        for year in sorted({day.year, (day - timedelta(days=7)).year}):
-            if year in self.failed:
-                raise DataError('Missing dated Treasury yields.')
-            if year not in self.loaded:
-                try:
-                    rows, source = _curve_input(year, self.curve)
-                except Exception:
-                    # Preserve the premium, but do not value a later contract
-                    # from a partial set of years after an unavailable file.
-                    self.failed.add(year)
-                    raise
-                self.curves.update(rows)
-                self.curve_sources.update(dict.fromkeys(rows, source))
-                self.loaded.add(year)
+        self._load_year(day.year)
+        first = day - timedelta(days=7)
+        if first.year != day.year and not any(d.year == day.year and d <= day for d in self.curves):
+            self._load_year(first.year)
         # A January quote may use a December yield. Attribute the exact row
         # selected by the model, never just the most recently fetched file.
         rate, label, observed = _dated_rate(self.curves, day, date.fromisoformat(c.expiry))

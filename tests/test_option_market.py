@@ -133,7 +133,7 @@ def test_estimated_greeks_use_dated_inputs_once_per_batch():
         result = inputs(c, q)
         assert 0 < result.delta < 1 and '2025-01-06' in result.assumptions
         assert 0.03 < float(result.rate) < 0.04 and result.dividend == 0
-    assert calls.count(2025) == calls.count('dividends') == 1
+    assert calls == [2025, 'dividends']
 
 
 def test_restored_options_keep_reviewed_marks_and_closes(tmp_path):
