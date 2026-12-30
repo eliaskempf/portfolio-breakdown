@@ -117,4 +117,7 @@ def estr_reference_for_start(directory, reference, start):
     known = rates.loc[:start.isoformat()]
     if known.empty or (start-known.index[-1].date()).days > 7:
         return None
-    return dict(estr_rate=float(known.iloc[-1]), estr_reference_date=known.index[-1].date().isoformat())
+    point = dict(estr_rate=float(known.iloc[-1]), estr_reference_date=known.index[-1].date().isoformat())
+    if history.get('rate_provenance'):
+        point['rate_provenance'] = history['rate_provenance']
+    return point

@@ -1,0 +1,130 @@
+# Market data sources
+
+Check the **observation date** before using a value. A benchmark can be
+published the following business day and downloaded several days later.
+A retrieval time tells you when the app received the data. A saved value can
+survive a failed refresh. Older snapshots may lack delivery details.
+
+## Prices, FX and listing selection
+
+The app contacts external providers directly from your computer. A request can
+reveal a search term, ticker, identifier, currency pair or date range. The
+providers can also see your IP address. Automatic data sources receive no
+account balances, position sizes or acquisition costs. A separate local broker
+connection handles the accounts you request.
+
+* [Yahoo Finance](https://finance.yahoo.com/) supplies listing searches,
+  daily prices, market FX, company metrics and listed option chains.
+  [Business Insider Markets](https://markets.businessinsider.com/) can suggest
+  identifiers. A suggestion needs a separate listing or issuer check. Verify the
+  exchange and currency before connecting a listing. Unresolved identifiers
+  can be entered manually.
+* [Gold API](https://gold-api.com/) supplies USD prices per troy ounce for
+  physical precious metals. Its update time describes the upstream reading.
+  An exchange-traded metal product has its own listing and fees.
+* [Prices and performance](performance.md) use different observations for
+  current value, transaction-day conversions and total returns. During the
+  trading day a current quote can still change. Dated FX waits for the daily
+  bar to finish in both UTC and the source time zone. Before you save an
+  estimate, check the date on the oldest FX input. A new estimate requires
+  a successful lookup and an observation no more than seven days old.
+
+Matching requests can share a download. **Refresh prices** requests new data
+within provider limits. A rate limit or temporary failure can pause requests
+across views. Access refusal stops automatic use of that route for the rest
+of the process. A saved price may still be visible with its original date.
+The app keeps manual values, selected proxies, approved conversions and
+recorded transactions. It does not replace a missing close with an index,
+nearby contract or reference fixing. Check [Monitoring](monitoring.md)
+before acting on a rule whose data is stale or unavailable.
+
+Availability in the app is separate from permission to collect or reuse
+the data. [Yahoo's EMEA terms](https://legal.yahoo.com/ie/en/yahoo/terms/otos/index.html)
+restrict automated collection. Permission for this use of Yahoo Finance
+and Business Insider remains unconfirmed. Review applicable terms before
+using an automated route or sharing its output.
+
+## Bank interest in studies
+
+In [advanced futures studies](futures.md), open **Cash, collateral and currency**.
+A benchmark fills the bank yield for its currency. Broker credit and debit rates
+remain your assumptions. The app divides the published annual percentage by
+100, so 2% appears as 0.02 in the schedule. The rate applies from its effective
+date until another rate replaces it. A prospective run can therefore carry the
+latest known rate far into the future. Check the last observation before running.
+
+| Currency | Published overnight rate | Days in the annual divisor |
+| --- | --- | --- |
+| EUR | [European Central Bank, €STR](https://data.ecb.europa.eu/data/datasets/EST/EST.B.EU000A2X2A25.WT) | 360 |
+| USD | [Federal Reserve Bank of New York, Secured Overnight Financing Rate (SOFR)](https://www.newyorkfed.org/markets/reference-rates/sofr) | 360 |
+| GBP | [Bank of England, SONIA](https://www.bankofengland.co.uk/markets/sonia-benchmark) | 365 |
+
+The free [SONIA database publication](https://www.bankofengland.co.uk/markets/sonia-benchmark/sonia-key-features-and-policies)
+lags the first release by another working day. A historical study uses the
+effective dates available now. Revisions and publication delays can make those
+inputs different from what you could have known at the time.
+
+Use the help beside a benchmark for delivery details. The read-only **Bank rate
+details** column travels with downloaded observations in the grid CSV.
+Changing the bank rate, currency or date removes its downloaded attribution.
+Changing only a broker rate keeps the bank evidence. **Bank rate inputs** in
+the results identifies the imported schedule. A particular path may use only
+some dates. The sample path CSV carries the notice once, on its first row.
+
+## Publisher notices
+
+- **European Central Bank.** The ECB makes the original statistics available
+  free of charge. The app converts units and calculates interest, financing
+  spreads and scenarios. See the [ECB conditions](https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html)
+  and [ESCB statistical terms](https://www.bundesbank.de/en/homepage/user-information/terms-of-use-regarding-the-reuse-of-escb-statistics-621188).
+- **SOFR © Federal Reserve Bank of New York.** The [New York Fed terms and
+  reference rate disclaimers](https://www.newyorkfed.org/privacy/termsofuse)
+  apply. The New York Fed has no affiliation with Portfolio Breakdown and
+  provides no approval, endorsement or recommendation. It accepts no
+  responsibility for republication or liability for use. DTCC Solutions LLC,
+  its affiliates and data suppliers also disclaim liability.
+- **SONIA © Governor and Company of the Bank of England.** The Bank of
+  England holds the registered trade marks “Bank of England” and “SONIA”.
+  See the [database terms](https://www.bankofengland.co.uk/legal) and the
+  [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+
+## Tax and fund evidence
+
+In [Taxes](taxes.md), choose **Include sources in CSV** to distinguish your
+corrections, recorded observations and downloaded data for each input.
+
+- The [ECB reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)
+  give foreign units per euro. The app divides a foreign amount by the fixing
+  on the relevant date or up to seven calendar days earlier. Check the actual
+  fixing date. Your broker may have executed a different exchange rate.
+- The German annual *Basiszins* follows [§ 18 InvStG](https://www.gesetze-im-internet.de/invstg_2018/__18.html).
+  Check the [Deutsche Bundesbank series](https://statistiken.bundesbank.de/statistiken-de/zeitreihen/BBSIS/D.I.ZAR.ZI.EUR.S1311.B.A604.R15XX.R.A.A._Z._Z.A)
+  against the ministry announcement for the selected year, for example [2026](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Investmentsteuer/2026-01-13-basiszins-berechnung-vorabpauschale.html).
+- [ESMA FIRDS](https://registers.esma.europa.eu/publication/searchRegister?core=esma_registers_firds_files)
+  is freely accessible. The app interprets the classification code to infer
+  distribution policy. Verify the share class and payments with the issuer.
+  [ESMA reuse conditions](https://registers.esma.europa.eu/publication/legalNoticePage) apply.
+
+For fund costs and holdings, check the exact ISIN, portfolio date and any proxy
+label. Issuer documents and data have their own terms, including
+[iShares](https://www.blackrock.com/de/privatanleger/compliance/terms-and-conditions),
+[Xtrackers](https://etf.dws.com/de-de/footer/nutzungsbedingungen/),
+[Vanguard](https://www.vanguard.co.uk/professional/terms-and-conditions),
+[State Street](https://www.ssga.com/de/en_gb/footer/terms-and-conditions),
+[Amundi](https://www.amundietf.lu/en/individual/terms-of-use) and
+[VanEck](https://www.vaneck.com/corp/en/legal).
+
+## Derivatives
+
+[US Treasury daily nominal par yields](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve)
+supply an option model input. The app takes a curve up to seven days old,
+interpolates between available maturities, holds the nearest yield outside
+that range and estimates a continuously compounded rate.
+
+Check the maturity and business date for [Eurex settlements](https://www.eurex.com/ex-en/data/statistics/market-statistics-online).
+A reconstructed futures path uses a proxy. [IBKR overnight margins](https://www.interactivebrokers.ie/en/trading/margin-futures-fops.php)
+are indicative per-contract requirements. Your account totals can differ.
+
+Before sharing a CSV, report or backup, remove personal information and check
+the original provider's terms for your audience, including any required wording.
+Free access alone gives no assurance that you may republish the data.

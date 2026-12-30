@@ -63,3 +63,45 @@ def test_price_import_replaces_old_browser_fields_and_survives_save(synthetic_im
     assert persisted['history_currency'] == 'USD' and persisted['history_convention'] == 'unknown'
     assert not persisted['history_benchmark']
     assert persisted['other_inputs']['bank_evidence'][0]['dates'] == ['2026-01-01', '2026-01-02']
+
+
+@pytest.mark.parametrize('language,width', [('en', 1440), ('de', 390)])
+def test_downloaded_rate_evidence_in_native_csv(request, language, width):
+    import csv
+    from portfolio_app.localization import catalog, save_choice
+    from portfolio_app.studies.study_market import BENCHMARKS
+
+    save_choice('language', language)
+    tr = catalog(language).gettext
+    page, root, *_ = request.getfixturevalue('synthetic_imports')
+    page.set_viewport_size(dict(width=width, height=950))
+    page.evaluate('delete window.showSaveFilePicker')
+    benchmark, convention, source = BENCHMARKS['GBP']
+    row = dict(date='2026-01-02', currency='GBP', bank_credit=.02, broker_credit=0., broker_debit=0., source=source)
+    evidence = dict(currency='GBP', benchmark=benchmark, day_count=convention, source=source, dates=[row['date']],
+                    provenance=dict(origin='Synthetic bank', provider='stub', retrieved='2026-01-06'),
+                    qualification='Synthetic delay')
+    saved = dict(config(), rate_schedule=[row], other_inputs=dict(bank_evidence=[evidence]))
+    save_study_settings(root, 'manual:EUR', saved, None)
+    select_tab(page, tr('Futures'))
+    for option in ('Studies', 'Advanced studies'):
+        page.get_by_role('radio', name=tr(option), exact=True).click()
+        settle(page)
+    select(page, tr('Strategy or investment'), tr('Manual contract'))
+    page.get_by_text(tr('Cash, collateral and currency'), exact=True).click()
+    settle(page)
+    caption = page.get_by_text('GBP · SONIA · ACT/365F', exact=True)
+    playwright.expect(caption).to_be_visible()
+    grid = caption.locator('xpath=ancestor::details[1]').get_by_test_id('stDataFrame').last
+    grid.scroll_into_view_if_needed()
+    download = grid.get_by_role('button', name=tr('Download as CSV'), exact=True)
+    download.focus()
+    playwright.expect(grid.get_by_test_id('stElementToolbar')).to_have_css('opacity', '1')
+    with page.expect_download() as downloading:
+        page.keyboard.press('Enter')
+    with downloading.value.path().open(encoding='utf-8-sig') as file:
+        record, = csv.DictReader(file)
+    details = next(value for value in record.values() if 'Open Government Licence' in value)
+    assert 'Synthetic delay' in details and '2026-01-06' in details
+    assert ('eingetragenen Marken' if language == 'de' else 'registered trade marks') in details
+    assert not page.get_by_test_id('stException').count()

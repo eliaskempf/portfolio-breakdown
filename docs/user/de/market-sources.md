@@ -1,0 +1,144 @@
+# Quellen der Marktdaten
+
+Prüfen Sie zuerst den **Stichtag**. Ein Referenzzins kann erst am folgenden
+Geschäftstag veröffentlicht werden. Der Abrufzeitpunkt zeigt, wann die App
+die Daten erhalten hat. Bei einem fehlgeschlagenen Abruf kann der zuletzt
+gespeicherte Wert erhalten bleiben. Bei älteren Daten fehlen mitunter Angaben
+zum Abruf.
+
+## Kurse, Währungen und Handelsplätze
+
+Die App ruft Daten direkt von Ihrem Computer aus ab. Die Anbieter sehen Ihre
+IP-Adresse und je nach Anfrage etwa einen Suchbegriff, ein Kürzel, eine
+Kennnummer, ein Währungspaar oder einen Zeitraum. Die Marktdatenanbieter
+erhalten weder Kontostände noch Stückzahlen oder Anschaffungskosten. Der
+Abruf ausgewählter Brokerkonten läuft über eine eigene lokale Verbindung.
+
+* [Yahoo Finance](https://finance.yahoo.com/) liefert Suchergebnisse,
+  Tageskurse, Wechselkurse, Unternehmenskennzahlen und Optionsketten.
+  [Business Insider Markets](https://markets.businessinsider.com/) liefert
+  Vorschläge für Kennnummern. Die App prüft sie zusätzlich anhand der Notierung
+  oder der Angaben des Emittenten. Prüfen Sie beim Verknüpfen den Handelsplatz
+  und die Währung. Fehlende Kennnummern können Sie manuell eintragen.
+* [Gold API](https://gold-api.com/) liefert für physische Edelmetalle Kurse in
+  USD je Feinunze. Der Zeitstempel bezeichnet die Aktualisierung beim Anbieter.
+  Ein börsengehandeltes Edelmetallprodukt hat einen eigenen Kurs und eigene Kosten.
+* Für die [Bewertung und Wertentwicklung](performance.md) verwendet die App je
+  nach Berechnung aktuelle Kurse, historische Wechselkurse oder bereinigte
+  Kursreihen. Ein laufender Tageskurs kann sich noch ändern. Historische
+  Wechselkurse zählen erst nach Tagesende in UTC und in der Zeitzone der
+  Kursreihe. Eine neue Schätzung erfordert einen erfolgreichen Abruf. Der
+  älteste verwendete Wechselkurs darf höchstens sieben Tage alt sein.
+
+Passende Anfragen können denselben Abruf nutzen. Auch beim manuellen
+Aktualisieren gelten die Grenzen der Anbieter. Bei einer Störung oder einem
+erreichten Abruflimit kann die App Anfragen in mehreren Ansichten pausieren.
+Nach einer Zugriffsverweigerung stoppt sie automatische Abrufe über diesen
+Zugang für die verbleibende Laufzeit des Prozesses. Ein gespeicherter Kurs
+bleibt mit seinem ursprünglichen Datum erkennbar. Manuelle Werte, ausgewählte
+Näherungen, bestätigte Umrechnungen und Buchungen bleiben erhalten. Die App
+ersetzt fehlende Schlusskurse weder durch Indexstände oder andere Laufzeiten
+noch durch Referenzwechselkurse. Prüfen Sie bei veralteten oder fehlenden
+Daten die [Überwachung](monitoring.md).
+
+Eine verfügbare Funktion ist keine Erlaubnis zur automatischen Erhebung
+oder Weiterverwendung der Daten. Die [EMEA-Bedingungen von Yahoo](https://legal.yahoo.com/ie/en/yahoo/terms/otos/index.html)
+schränken den automatischen Abruf ein. Für diese Nutzung von Yahoo Finance
+und Business Insider ist die Erlaubnis ungeklärt. Prüfen Sie die Bedingungen,
+bevor Sie Daten automatisch abrufen oder Ergebnisse weitergeben.
+
+## Bankzinsen in Studien
+
+Öffnen Sie in den [erweiterten Futures-Studien](futures.md) **Guthaben,
+Sicherheiten und Währung**. Der Referenzzins gilt für das Bankguthaben der
+gewählten Währung. Die Soll- und Habenzinsen beim Broker geben Sie getrennt
+vor. Die App teilt den veröffentlichten Jahreszins in Prozent durch 100.
+Aus 2 % wird so der Dezimalwert 0,02. Der Satz gilt ab dem angegebenen Datum
+bis zur nächsten Änderung. Eine Projektion kann den letzten bekannten Zins
+also weit in die Zukunft fortschreiben. Prüfen Sie vor dem Start das letzte
+Beobachtungsdatum.
+
+| Währung | Veröffentlichter Tagesgeldsatz | Tage im Zinsjahr |
+| --- | --- | --- |
+| EUR | [Europäische Zentralbank, €STR](https://data.ecb.europa.eu/data/datasets/EST/EST.B.EU000A2X2A25.WT) | 360 |
+| USD | [Federal Reserve Bank of New York, Secured Overnight Financing Rate (SOFR)](https://www.newyorkfed.org/markets/reference-rates/sofr) | 360 |
+| GBP | [Bank of England, SONIA](https://www.bankofengland.co.uk/markets/sonia-benchmark) | 365 |
+
+Die kostenlose [SONIA-Datenbank](https://www.bankofengland.co.uk/markets/sonia-benchmark/sonia-key-features-and-policies)
+veröffentlicht den Satz einen weiteren Geschäftstag nach der ersten
+Bekanntgabe. Historische Studien verwenden die heute verfügbaren Werte zum
+jeweiligen Stichtag. Durch spätere Korrekturen und die Veröffentlichung mit
+Verzug können sie vom damaligen Kenntnisstand abweichen.
+
+Die Hilfe am Referenzzins zeigt die Quelle. Bei abgerufenen Werten enthält
+auch die CSV-Datei der Tabelle die schreibgeschützte Spalte **Details zum
+Bankzins**. Wenn Sie Bankzins, Datum oder Währung ändern, entfällt die
+Zuordnung zur abgerufenen Quelle. Eine Änderung der Brokerzinsen lässt die
+Zuordnung bestehen. **Bankzinsvorgaben** in den Ergebnissen nennt die
+importierten Zinsreihen. Ein einzelner Verlauf kann nur einen Teil davon
+verwenden. In der CSV-Datei zum Beispielverlauf steht der Hinweis einmal
+in der ersten Zeile.
+
+## Hinweise der Herausgeber
+
+- **Europäische Zentralbank.** Die EZB stellt die Originalstatistiken kostenlos
+  bereit. Die App rechnet Einheiten um und berechnet Zinsen, Aufschläge und
+  Szenarien. Beachten Sie die [Bedingungen der EZB](https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html)
+  und die [Regeln für ESZB-Statistiken](https://www.bundesbank.de/en/homepage/user-information/terms-of-use-regarding-the-reuse-of-escb-statistics-621188).
+- **SOFR © Federal Reserve Bank of New York.** Es gelten die [Nutzungsbedingungen
+  und Haftungsausschlüsse für Referenzzinssätze](https://www.newyorkfed.org/privacy/termsofuse).
+  Die New York Fed steht mit Portfolio Breakdown in keiner Verbindung und hat
+  die Anwendung weder genehmigt noch unterstützt oder empfohlen. Sie übernimmt
+  keine Verantwortung für die Weiterveröffentlichung und keine Haftung für die
+  Nutzung. Auch DTCC Solutions LLC, verbundene Unternehmen und Datenlieferanten
+  schließen eine Haftung aus.
+- **SONIA © Governor and Company of the Bank of England.** Die Bank of England
+  ist Inhaberin der eingetragenen Marken „Bank of England“ und „SONIA“.
+  Beachten Sie die [Datenbankbedingungen](https://www.bankofengland.co.uk/legal)
+  und die [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+
+## Steuer- und Fondsdaten
+
+Wählen Sie unter [Steuern](taxes.md) **Quellen in CSV aufnehmen**, um bei
+jeder Eingabe eigene Korrekturen, gespeicherte Beobachtungen und abgerufene
+Daten unterscheiden zu können.
+
+- Die [EZB-Referenzkurse](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)
+  geben Einheiten der Fremdwährung je Euro an. Die App teilt den Betrag in
+  Fremdwährung durch den Kurs vom jeweiligen Tag oder von höchstens sieben
+  Kalendertagen zuvor. Prüfen Sie das Kursdatum. Der Abrechnungskurs Ihres
+  Brokers kann abweichen.
+- Für den jährlichen Basiszins gilt [§ 18 InvStG](https://www.gesetze-im-internet.de/invstg_2018/__18.html).
+  Vergleichen Sie die [Zeitreihe der Deutschen Bundesbank](https://statistiken.bundesbank.de/statistiken-de/zeitreihen/BBSIS/D.I.ZAR.ZI.EUR.S1311.B.A604.R15XX.R.A.A._Z._Z.A)
+  mit dem Schreiben des Bundesfinanzministeriums für das gewählte Jahr, etwa [2026](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Investmentsteuer/2026-01-13-basiszins-berechnung-vorabpauschale.html).
+- [ESMA FIRDS](https://registers.esma.europa.eu/publication/searchRegister?core=esma_registers_firds_files)
+  ist kostenlos zugänglich. Die App leitet die Ertragsverwendung aus dem
+  Klassifizierungscode ab. Prüfen Sie Anteilklasse und Ausschüttungen beim
+  Anbieter. Es gelten die [Nutzungsbedingungen der ESMA](https://registers.esma.europa.eu/publication/legalNoticePage).
+
+Prüfen Sie bei Fondskosten und Beständen die genaue ISIN, den Stichtag und
+Hinweise auf Ersatzfonds. Für Dokumente und Daten gelten die jeweiligen
+Bedingungen der Anbieter, darunter
+[iShares](https://www.blackrock.com/de/privatanleger/compliance/terms-and-conditions),
+[Xtrackers](https://etf.dws.com/de-de/footer/nutzungsbedingungen/),
+[Vanguard](https://www.vanguard.co.uk/professional/terms-and-conditions),
+[State Street](https://www.ssga.com/de/en_gb/footer/terms-and-conditions),
+[Amundi](https://www.amundietf.lu/en/individual/terms-of-use) und
+[VanEck](https://www.vaneck.com/corp/en/legal).
+
+## Derivate
+
+Das Optionsmodell nutzt die [täglichen nominalen Par-Renditen des US-Finanzministeriums](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve).
+Die App verwendet eine höchstens sieben Tage alte Kurve, interpoliert zwischen
+verfügbaren Laufzeiten und hält außerhalb dieses Bereichs die nächstgelegene
+Rendite konstant. Daraus schätzt sie einen stetig verzinsten Zinssatz.
+
+Prüfen Sie bei [Eurex-Abrechnungspreisen](https://www.eurex.com/ex-en/data/statistics/market-statistics-online)
+Laufzeit und Geschäftstag. Die historische Rekonstruktion verwendet einen
+Ersatzwert. Die [Übernacht-Margins von IBKR](https://www.interactivebrokers.ie/en/trading/margin-futures-fops.php)
+sind Richtwerte je Kontrakt. Die Anforderungen für Ihr Konto können abweichen.
+
+Entfernen Sie persönliche Angaben, bevor Sie CSV-Dateien, Berichte oder
+Sicherungen weitergeben. Prüfen Sie die Bedingungen der Datenanbieter für
+den jeweiligen Empfängerkreis einschließlich vorgeschriebener Hinweise.
+Die kostenlose Verfügbarkeit allein garantiert kein Recht zur Weitergabe.

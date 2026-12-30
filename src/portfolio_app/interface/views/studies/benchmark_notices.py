@@ -1,0 +1,78 @@
+"""Attribution for study inputs. Keep presentation metadata out of the scenario."""
+from portfolio_app.interface.shared.language import tr
+from portfolio_app.studies.study_market import BENCHMARKS
+
+
+def source_detail(source):
+    if not isinstance(source, dict) or not all(isinstance(source.get(field), str) and source[field]
+                                               for field in ('origin', 'provider', 'retrieved')):
+        return tr('Source as recorded. Retrieval details unavailable.')
+    parts = [source['origin'], source['provider'], tr('Retrieved')+' '+source['retrieved']]
+    if source.get('fallback'):
+        parts.append(tr('Alternative'))
+    return ' · '.join(parts)
+
+
+def publisher_notice(currency):
+    """Terms follow the publisher even when a different service delivers the rate."""
+    if currency == 'EUR':
+        return ' · '.join(('€STR © European Central Bank',
+            tr('The ECB provides the original statistics free of charge.'),
+            'https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html'))
+    if currency == 'USD':
+        return ' · '.join(('Secured Overnight Financing Rate (SOFR) © Federal Reserve Bank of New York',
+            'Terms of Use https://www.newyorkfed.org/privacy/termsofuse',
+            tr('The New York Fed has no affiliation with Portfolio Breakdown and does not approve, endorse or recommend it. '
+               'The New York Fed accepts no responsibility for republication or liability for use. '
+               'DTCC Solutions LLC, its affiliates and data suppliers also disclaim liability.')))
+    if currency == 'GBP':
+        return ' · '.join(('SONIA © Governor and Company of the Bank of England',
+            tr('The Bank of England holds the registered trade marks “Bank of England” and “SONIA”.'),
+            'https://www.bankofengland.co.uk/legal',
+            'Open Government Licence v3.0 https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/'))
+    return ''
+
+
+def bank_details(record):
+    currency = record['currency']
+    lines = [currency, record['benchmark'], record['day_count'], source_detail(record.get('provenance')),
+             record['source']]
+    if record.get('qualification'):
+        lines.append(tr(record['qualification']))
+    identity = record['benchmark'], record['day_count'], record['source']
+    if BENCHMARKS.get(currency) == identity:
+        lines.extend([tr('Annual fraction from the published percentage. Broker rates are separate assumptions.'),
+                      publisher_notice(currency)])
+    return ' · '.join(lines)
+
+
+def bank_cells(rows, records):
+    """Match only the bank observations with evidence, preferring the newest import."""
+    details = {}
+    for record in records:
+        notice = bank_details(record)
+        for day in record['dates']:
+            details.setdefault((record['currency'], day, record['source']), notice)
+    return [details.get((row.get('currency'), row.get('date'), row.get('source')), '') for row in rows]
+
+
+def estr_inputs(settings, reference):
+    """Only credit the ECB when the study uses the dated reference."""
+    roles = []
+    if settings.benchmark_source == 'ecb':
+        roles.append(tr('Cash benchmark'))
+    if settings.financing_source == 'ecb':
+        roles.append(tr('Financing source'))
+    if not roles or not reference:
+        return ''
+    return ' · '.join([*roles, reference['estr_reference_date'], publisher_notice('EUR'),
+                       reference.get('ecb_source') or BENCHMARKS['EUR'][2], source_detail(reference.get('rate_provenance'))])
+
+
+def with_input_notice(frame, notice, *, column='ECB €STR'):
+    """Attach the study-wide inputs once per export, including long sample paths."""
+    if not notice or frame.empty:
+        return frame
+    result = frame.copy(deep=False)
+    result[column] = [notice] + ['']*(len(frame)-1)
+    return result

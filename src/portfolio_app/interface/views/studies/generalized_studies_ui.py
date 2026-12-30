@@ -1,6 +1,7 @@
 """Normal-workspace studies; settings writes never touch the actual journal."""
-from portfolio_app.interface.shared.language import format_message, option_labels, tr
+from portfolio_app.interface.shared.language import format_message, option_labels, preferences, tr
 from portfolio_app.interface.shared.money import format_money
+from portfolio_app.interface.views.studies.benchmark_notices import bank_cells, bank_details, source_detail
 from dataclasses import asdict
 from datetime import date, timedelta
 from hashlib import sha256
@@ -156,19 +157,13 @@ def _retain_bank_evidence(records, previous, rows):
     return kept, reset
 
 
-def _source_detail(source):
-    if not source:
-        return ''
-    return ' · '.join([source['origin'], source['provider'], tr('Retrieved')+' '+source['retrieved']])
-
-
 def _proxy_help(evidence):
     lines = [tr('Adjusted prices include fund costs and tracking differences. FX uses exact price dates. Check the index and return convention.')]
     if evidence['price']:
-        lines.append(_source_detail(evidence['price']))
+        lines.append(source_detail(evidence['price']))
     for unit, source in evidence['fx'].items():
         if source:
-            lines.append(f"{tr('FX')} {unit} → {evidence['reporting']} · {_source_detail(source)}")
+            lines.append(f"{tr('FX')} {unit} → {evidence['reporting']} · {source_detail(source)}")
     return '\n\n'.join(lines)
 
 
@@ -284,11 +279,16 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
         # A change in the cash grid's visible FX column remounts Streamlit's editor.
         # Seed the new layout from the same complete draft, including filtered columns.
         layout = '_dated_fx' if name == 'pools' and mode in (SETTLEMENTS, PROXY) else ''
+        if name == 'rate_schedule' and draft.get('bank_evidence') and preferences().language != 'en':
+            # The editor's read-only publication notes follow the selected language.
+            layout = '_'+preferences().language
         widget = prefix+field+layout+str(generation)
         bases = st.session_state.setdefault(prefix+'table_bases', {})
         if widget not in st.session_state or field not in bases:
             values = draft.get(field, defaults)
             bases[field] = pd.DataFrame(values) if values else pd.DataFrame(columns=defaults[0])
+            if name == 'rate_schedule' and draft.get('bank_evidence'):
+                bases[field]['bank_rate_details'] = bank_cells(values, draft['bank_evidence'])
             if name == 'history' and mode in (PROXY, COHORTS):
                 bases[field] = bases[field].drop(columns=['roll_entry', 'next_expiry'], errors='ignore')
             if name == 'history':
@@ -296,9 +296,14 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
                     if column in bases[field]:
                         bases[field][column] = bases[field][column].astype(float)
         labels = {c: tr(c.replace('_', ' ').capitalize()) for c in bases[field] if c not in CURRENCIES}
+        disabled = ['currency'] if name == 'pools' else False
+        if name == 'rate_schedule' and 'bank_rate_details' in bases[field]:
+            disabled = ['bank_rate_details']
         frame = st.data_editor(bases[field], num_rows='fixed' if name == 'pools' else 'dynamic',
-                               disabled=['currency'] if name == 'pools' else False,
+                               disabled=disabled,
                                hide_index=True, key=widget, column_config=labels | (columns or {}))
+        if name == 'rate_schedule' and 'bank_rate_details' in frame:
+            frame = frame.drop(columns='bank_rate_details')
         return remember(name, _records(frame))
 
     def import_table(name, rows):
@@ -537,18 +542,16 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
             [dict(date='', currency=reporting_currency, bank_credit=0., broker_credit=0., broker_debit=0., source='Manual')],
             columns={'source': tr('Bank rate source')}, help='Publication may follow the effective date.')
         if importing_rates or (previous and previous != rows):
-            draft['bank_evidence'], reset = _retain_bank_evidence(draft.get('bank_evidence', ()), previous, rows)
-            if reset:
+            prior = draft.get('bank_evidence', [])
+            draft['bank_evidence'], reset = _retain_bank_evidence(prior, previous, rows)
+            if reset or (not importing_rates and prior != draft['bank_evidence']):
                 # Remount the editor so its visible and exported source labels match the draft.
                 import_table('rate_schedule', rows)
                 st.rerun()
         with st.container():
             for record in draft.get('bank_evidence', ()):
-                details = [_source_detail(record['provenance']), record['source']]
-                if record['qualification']:
-                    details.append(tr(record['qualification']))
                 st.caption(' · '.join([record['currency'], record['benchmark'], record['day_count']]),
-                           help='\n\n'.join(filter(None, details)))
+                           help=bank_details(record))
         st.caption(tr('Downloaded benchmark rates apply only to bank yield; broker credit/debit assumptions remain explicit. '
                    'A prospective run holds the latest known input rate; historical overrides are never applied before their date.'))
     if selected_contract:
@@ -605,7 +608,7 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
                 st.info(tr('Inputs changed. Run the study to refresh the results.'))
                 return
             from portfolio_app.interface.views.studies.study_results_ui import comparison
-            comparison(cached[1], prefix, reporting_currency)
+            comparison(cached[1], prefix, reporting_currency, draft.get('bank_evidence', ()))
 
 
 def prepare_study(config, contract, reporting_currency):

@@ -429,3 +429,40 @@ render_generalized_studies(Path(st.session_state.root), positions=(position,))
     assert (field('initial_margin').value, field('maintenance_margin').value) == expected
     field('initial_margin').set_value(None).run()
     assert field('initial_margin').value is None
+
+
+@pytest.mark.parametrize('currency,credit', [
+    ('EUR', 'European Central Bank'), ('USD', 'Federal Reserve Bank of New York'),
+    ('GBP', 'Open Government Licence v3.0')])
+def test_bank_notice_on_rates_and_results_stays_out_of_settings(tmp_path, currency, credit):
+    from portfolio_app.studies.study_market import BENCHMARKS
+
+    benchmark, day_count, source = BENCHMARKS[currency]
+    row = dict(date='2026-01-02', currency=currency, source=source,
+               bank_credit=.02, broker_credit=.01, broker_debit=.05)
+    record = dict(currency=currency, benchmark=benchmark, source=source, day_count=day_count,
+                  dates=[row['date']], qualification='Synthetic delay',
+                  provenance=dict(origin='Synthetic bank', provider='stub', retrieved='2026-01-06'))
+    inputs = dict(config(), rate_schedule=[row], other_inputs=dict(bank_evidence=[record]))
+    save_study_settings(tmp_path, 'manual:EUR', inputs, None)
+    script = ('from pathlib import Path\n'
+              'from portfolio_app.interface.views.studies.generalized_studies_ui import render_generalized_studies\n'
+              f'render_generalized_studies(Path({str(tmp_path)!r}))')
+    app = AppTest.from_string(script).run()
+    next(b for b in app.button if b.label == 'Run study').click().run(timeout=20)
+    assert not app.exception and not app.error
+    schedule, = (df.value for df in app.dataframe if 'bank_rate_details' in df.value)
+    details = schedule.bank_rate_details.iloc[0]
+    assert all(v in details for v in (credit, day_count, 'Synthetic delay', '2026-01-06', 'stub', source))
+    assert any(c.help and details in c.help for c in app.caption)
+    exports = [df.value for df in app.dataframe if 'Bank rate inputs' in df.value]
+    assert len(exports) == 4 and all(df['Bank rate inputs'].iloc[0] == details for df in exports)
+    next(b for b in app.button if b.label == 'Save study settings').click().run()
+    assert load_study_settings(tmp_path)[0]['manual:EUR']['rate_schedule'] == [row]
+
+    key = next(k for k in app.session_state.to_dict() if k.endswith('_rate_schedule0'))
+    app.session_state[key] = {'edited_rows': {0: {'source': 'My assumption'}}, 'added_rows': [], 'deleted_rows': []}
+    app.run()
+    assert not app.exception
+    assert all('bank_rate_details' not in df.value for df in app.dataframe)
+    assert all(credit not in (c.help or '') for c in app.caption)

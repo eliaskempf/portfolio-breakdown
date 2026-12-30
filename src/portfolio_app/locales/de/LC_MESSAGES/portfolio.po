@@ -15688,3 +15688,34 @@ msgstr "Importierter Portfoliokurs"
 
 msgid "Include sources in CSV"
 msgstr "Quellen in CSV aufnehmen"
+
+msgid "Bank rate details"
+msgstr "Details zum Bankzins"
+
+msgid "Bank rate inputs"
+msgstr "Bankzinsvorgaben"
+
+msgid "Annual fraction from the published percentage. Broker rates are separate assumptions."
+msgstr "Jahreszins als Dezimalzahl aus dem veröffentlichten Prozentsatz. Für Brokerzinsen gelten eigene Annahmen."
+
+msgid "Source as recorded. Retrieval details unavailable."
+msgstr "Gespeicherte Quelle. Angaben zum Abruf fehlen."
+
+msgid "Adjusted closes"
+msgstr "Bereinigte Schlusskurse"
+
+msgid "The ECB provides the original statistics free of charge."
+msgstr "Die EZB stellt die Originalstatistiken kostenlos bereit."
+
+msgid "The New York Fed has no affiliation with Portfolio Breakdown and does not approve, endorse or recommend it. The New York Fed accepts no responsibility for republication or liability for use. DTCC Solutions LLC, its affiliates and data suppliers also disclaim liability."
+msgstr "Die New York Fed steht mit Portfolio Breakdown in keiner Verbindung und hat die Anwendung weder genehmigt noch unterstützt oder empfohlen. Sie übernimmt keine Verantwortung für die Weiterveröffentlichung und keine Haftung für die Nutzung. Auch DTCC Solutions LLC, verbundene Unternehmen und Datenlieferanten schließen eine Haftung aus."
+
+msgid "The Bank of England holds the registered trade marks “Bank of England” and “SONIA”."
+msgstr "Die Bank of England ist Inhaberin der eingetragenen Marken „Bank of England“ und „SONIA“."
+
+msgid "A security listing could not be verified. Its contribution is unavailable."
+msgstr "Ein Handelsplatz konnte nicht bestätigt werden. Der zugehörige Beitrag ist nicht verfügbar."
+
+#, python-brace-format
+msgid "ECB €STR · {first} – {last}"
+msgstr "EZB €STR · {first} – {last}"

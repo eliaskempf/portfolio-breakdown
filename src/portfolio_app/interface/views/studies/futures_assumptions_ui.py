@@ -268,4 +268,4 @@ def render_shared_assumptions(position, directory, context, reference, settings_
                 st.session_state[f'futures_shared_saved_{context}'] = True
                 st.rerun()
     return settings, dict(estimate=return_estimate, error=return_error, financing_error=financing_error,
-                          financing_label=financing_label, benchmark_error=benchmark_error)
+                          financing_label=financing_label, benchmark_error=benchmark_error, dated_reference=dated_reference)

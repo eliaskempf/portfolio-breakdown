@@ -76,7 +76,8 @@ it and performance is available at the combined account level.
 Each purchase, including fees, is converted separately. A supplied converted cost
 takes precedence over a supplied rate, which takes precedence over historical
 market FX. Historical lookup uses the purchase date or the most recent available
-observation within the preceding seven days. It never uses a future observation.
+completed observation within the preceding seven days. It never uses a future observation.
+See [market data sources](market-sources.md) for FX timing, provider limits and access terms.
 Market rates can differ from actual broker settlement rates. Same-currency costs
 need no purchase date or conversion.
 

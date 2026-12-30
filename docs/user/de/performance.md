@@ -2,6 +2,9 @@
 
 ## Bewertung und Datenstand {#valuation}
 
+Die [Quellen der Marktdaten](market-sources.md) erläutern Tagesgrenzen,
+Abruflimits und Nutzungsbedingungen.
+
 Die Bewertung verwendet Stückzahl und Kurs in der Kurswährung. Für die Darstellung in der Berichtswährung wird bei Bedarf ein Wechselkurs benötigt. In den Details finden Sie Quelle, Stichtag und Hinweise auf fehlende oder geschätzte Werte. Ein fehlender Kurs unterscheidet sich von einem Kurs von null.
 
 ## Gewinn/Verlust und Rendite {#performance}

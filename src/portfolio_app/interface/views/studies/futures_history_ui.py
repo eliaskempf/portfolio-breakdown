@@ -8,6 +8,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from portfolio_app.interface.shared.money import euros
 from portfolio_app.interface.shared.charts import chart_config
+from portfolio_app.interface.views.studies.benchmark_notices import publisher_notice, source_detail
 
 from portfolio_app.studies.futures_history import HistoricalSettings, historical_projection
 from portfolio_app.studies.futures_history_data import ESTR_SOURCE, load_history, refresh_history, unpack_history
@@ -42,9 +43,13 @@ def render_historical(position, directory, context, comparison, settings_area):
             else:
                 st.rerun()
         if history:
-            st.caption(format_message('Observed proxy: {ticker} via Yahoo adjusted daily closes; snapshot through {as_of}; retrieved '
-                '{fetched_at}. The shared source selections determine how the rates are used.',
-                ticker=history['ticker'], as_of=history['as_of'], fetched_at=history['fetched_at']))
+            price_days = history['price_dates']
+            rate_days = history['rate_dates']
+            st.caption(f"{history['ticker']} · {tr('Adjusted closes')} · {price_days[0]} – {price_days[-1]}",
+                       help=source_detail(history.get('price_provenance')))
+            estr = ' · '.join([publisher_notice('EUR'), ESTR_SOURCE, source_detail(history.get('rate_provenance'))])
+            st.caption(format_message('ECB €STR · {first} – {last}', first=rate_days[0], last=rate_days[-1]), help=estr)
+            st.caption(tr('Retrieved')+' · '+history['fetched_at'])
         settings = HistoricalSettings(quarters, end.isoformat())
         if st.button(tr('Save historical comparison')):
             try:
@@ -96,9 +101,11 @@ def render_historical(position, directory, context, comparison, settings_area):
         '{maintenance_margin}. This is one historical path, not a breach probability.',
         margin=euros(position.margin * comparison.margin_stress), maintenance_margin=euros(position.maintenance_margin * comparison.margin_stress)))
     with st.expander(tr('Quarterly contract details')):
-        st.dataframe(legs.rename(columns=dict(start='Model entry date', end='Model close / roll date', expiry='Model maturity',
-                                              entry_points='Reconstructed entry (points)', exit_points='Reconstructed exit (points)')),
-                     hide_index=True, width='stretch')
+        details = legs.rename(columns=dict(start='Model entry date', end='Model close / roll date', expiry='Model maturity',
+                                           entry_points='Reconstructed entry (points)', exit_points='Reconstructed exit (points)'))
+        if comparison.financing_source == 'ecb':
+            details['ECB €STR'] = estr
+        st.dataframe(details, hide_index=True, width='stretch')
         st.caption(tr('Prices describe the scheduled legs even when the account model exits early.'))
     with st.expander(tr('Reconstruction method')):
         st.markdown(tr('The EUR MSCI World ETF return path is scaled to the saved FMWN settlement. A flat financing curve uses '
