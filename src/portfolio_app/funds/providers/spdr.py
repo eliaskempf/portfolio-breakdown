@@ -2,7 +2,6 @@
 from datetime import datetime
 from functools import partial
 from io import BytesIO
-import json
 import re
 from urllib.parse import urljoin, urlparse
 from zipfile import BadZipFile, ZipFile
@@ -11,13 +10,14 @@ import pandas as pd
 
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.funds.issuer_data import Holdings, documents_for
+from portfolio_app.market.provider_json import decode_json
 from portfolio_app.funds.providers.provider_data import ProductHTML, published_frame, security_id, weight
 
 CATALOG = 'https://www.ssga.com/bin/v1/ssmp/fund/fundfinder?country=de&language=en_gb&role=intermediary&product=&ui=fund-finder'
 
 
 def catalog(fetch):
-    rows = json.loads(fetch(CATALOG))['data']['funds']['etfs']['datas']
+    rows = decode_json(fetch(CATALOG))['data']['funds']['etfs']['datas']
     return [(set(re.findall(r'\b[A-Z]{2}[A-Z0-9]{9}\d\b', row['keywords'])),
              urljoin('https://www.ssga.com', row['fundUri'])) for row in rows]
 

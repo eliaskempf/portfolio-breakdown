@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 from urllib.parse import urlparse
 
 from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.market.provider_json import DuplicateField, decode_json
 from portfolio_app.funds.providers.provider_data import published_frame, security_id, weight
 
 API_URL = 'https://www.vanguard.co.uk/gpx/graphql'
@@ -27,8 +28,14 @@ HOLDINGS_QUERY = 'query($ids:[String!]!, $cursor:String) { funds(portIds:$ids) {
 
 
 def query(fetch, text, variables):
-    doc = json.loads(fetch(API_URL, json_body={'query': text, 'variables': variables},
-                           request_headers={'x-consumer-id': 'uk2'}))
+    payload = fetch(API_URL, json_body={'query': text, 'variables': variables},
+                    request_headers={'x-consumer-id': 'uk2'})
+    try:
+        doc = decode_json(payload)
+    except DuplicateField:
+        raise
+    except ValueError:
+        raise DataError('Vanguard returned an incomplete or invalid response') from None
     if doc.get('errors') or not isinstance(doc.get('data'), dict):
         raise DataError('Vanguard returned an incomplete or invalid response')
     return doc['data']
@@ -121,6 +128,7 @@ def load_holdings(pid, isin, fetch):
 
 def parse_holdings(content, *, expected_isin):
     try:
+        # load_holdings assembles this document locally after checking each GraphQL response.
         doc = json.loads(content)
         if doc['isin'] != expected_isin:
             raise ValueError('Holdings identity mismatch')

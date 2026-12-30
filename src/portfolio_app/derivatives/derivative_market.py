@@ -18,6 +18,7 @@ from portfolio_app.derivatives.eurex_products import INDEX_FUTURES
 from portfolio_app.derivatives.derivative_types import ContractSpec, PriceObservation
 from portfolio_app.market.acquisition import Capability, Coverage, Failure, Result, Unavailable, fresh_request
 from portfolio_app.market.feeds import EUREX, public_feeds
+from portfolio_app.market.provider_json import decode_json
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import revision, save_document
@@ -156,7 +157,7 @@ def statistics_request(html, product):
     try:
         pattern = r'<script\b[^>]*data-product="' + re.escape(product.statistics_id) + r'"[^>]*>(.*?)</script>'
         for script in re.findall(pattern, html, re.S):
-            raw = json.loads(script)
+            raw = decode_json(script)
             if 'busDate' in raw and 'productId' in raw:
                 if str(raw['productId']) != product.statistics_id:
                     continue
@@ -200,13 +201,6 @@ def _rows(raw, product, day):
         raise DataError(f'Could not verify Eurex observations: {exc}') from exc
 
 
-def _unique_pairs(rows):
-    obj = dict(rows)
-    if len(obj) != len(rows):
-        raise ValueError('Duplicate Eurex field.')
-    return obj
-
-
 def statistics(product, day, fetch=download):
     """One verified product/day document across positions, planning and studies.
 
@@ -218,12 +212,12 @@ def statistics(product, day, fetch=download):
         raise DataError('Invalid Eurex product or business date.')
     url = _url(product, day)
     if fetch is not download:
-        return Result(json.loads(fetch(url), object_pairs_hook=_unique_pairs))
+        return Result(decode_json(fetch(url)))
 
     def load():
         # The exact query selects a business date. A redirect could drop it
         # while still advertising that date in the selector.
-        raw = json.loads(_get(url, redirects=False), object_pairs_hook=_unique_pairs)
+        raw = decode_json(_get(url, redirects=False))
         meta = raw['meta']
         if (meta['productCode'] != product.product or meta['isin'] != product.product_isin
                 or meta.get('productType', 'F') != 'F'):

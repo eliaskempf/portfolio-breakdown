@@ -17,6 +17,7 @@ from websockets.exceptions import WebSocketException
 from portfolio_app.derivatives.derivative_market import _known_product, _rows, download, statistics, statistics_request
 from portfolio_app.market.acquisition import Capability, Coverage, Unavailable, reject_response, wire_timeout
 from portfolio_app.market.feeds import EUREX_WIDGET, public_feeds
+from portfolio_app.market.provider_json import decode_json
 from portfolio_app.derivatives.derivative_types import PriceObservation, decimal
 from portfolio_app.derivatives.futures_clock import business_date, instant, utc_now
 from portfolio_app.portfolio.holdings import DataError
@@ -54,7 +55,7 @@ class WebsiteSession:
                 cache_authentication_salt={'value': []},
                 cache_authentication_encrypted_secret={'encrypted_secret': []})))
             self.token = ''
-            reply = json.loads(self.connection.recv(timeout=remaining))
+            reply = decode_json(self.connection.recv(timeout=remaining))
             if reply.get('Message') != 'Foundation::AuthenticationByTokenResponse':
                 raise DataError('Public quote session is unavailable.')
             return self
@@ -83,7 +84,7 @@ class WebsiteSession:
             remaining = deadline - monotonic()
             if remaining <= 0:
                 break
-            raw = json.loads(self.connection.recv(timeout=remaining))
+            raw = decode_json(self.connection.recv(timeout=remaining))
             if raw.get('Message') == 'Foundation::ErrorResponse':
                 raise DataError('Public quote request failed; saved prices are retained.')
             if raw.get('header', {}).get('id_job') != self.job:
@@ -91,7 +92,7 @@ class WebsiteSession:
             status = raw.get('status_code', {}).get('value')
             if status != 200:
                 reject_response(status)
-            result = json.loads(raw['body']['value'])
+            result = decode_json(raw['body']['value'])
             return result['data']
         raise DataError('Public quote response timed out.')
 
@@ -164,7 +165,7 @@ def _read_quote(contract, fetch, session, now):
     product = _known_product(contract)
     try:
         html = fetch(product.source)
-        settings = [json.loads(value) for value in re.findall(
+        settings = [decode_json(value) for value in re.findall(
             r'<script\b[^>]*data-product="' + re.escape(product.statistics_id) + r'"[^>]*>(.*?)</script>', html, re.S)]
         settings = [s for s in settings if s.get('isin') == product.product_isin and s.get('factsetHostUrl') == HOST]
         if len(settings) != 1:

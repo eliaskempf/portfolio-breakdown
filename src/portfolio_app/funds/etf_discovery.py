@@ -2,12 +2,12 @@
 from dataclasses import replace
 from functools import partial
 from datetime import date, datetime
-import json
 import math
 import re
 from urllib.parse import urlparse
 import xml.etree.ElementTree as ET
 
+from portfolio_app.market.provider_json import DuplicateField, decode_json
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.funds.providers import ishares; from portfolio_app.funds.providers import dws; from portfolio_app.funds.providers import amundi; from portfolio_app.funds.providers import vanguard; from portfolio_app.funds.providers import spdr
 
@@ -51,7 +51,7 @@ def ishares_metadata(product_id, fetch, *, german=False):
            f'&locale=en_GB&portfolioId={product_id}&targetSite=ishares-uk&userType=individual')
     if german:
         url = url.replace('locale=en_GB', 'locale=de_DE').replace('targetSite=ishares-uk', 'targetSite=de-ishares-v2')
-    doc = json.loads(fetch(url))
+    doc = decode_json(fetch(url))
     components = doc['componentsByNameMap']
     facts = {item['name']: item.get('value') for item in walk(components.get('keyFundFacts', {}))
              if 'name' in item and 'value' in item}
@@ -115,7 +115,7 @@ def source_from_url(url, fetch, *, expected_isin=''):
             raise DataError('Use an official Xtrackers product page containing its ISIN.')
         slug = match[1]
         base = 'https://etf.dws.com/api/pdp/en-gb/etf/' + slug + '/'
-        doc = json.loads(fetch(base + 'pdpMetaTagsTealium'))['pdpResult']
+        doc = decode_json(fetch(base + 'pdpMetaTagsTealium'))['pdpResult']
         header = doc['pageFrame']['productHeader']
         facts = {x['key']: x['value'] for x in walk(doc['pageSections'].get('keyFacts', {})) if 'key' in x and 'value' in x}
         isin = str(facts.get('ISIN', ''))
@@ -175,7 +175,7 @@ class Discovery:
                 return replace(source, wkn=wkn)
         elif source.provider == 'Xtrackers':
             url = source.url.rsplit('/', 1)[0].replace('/en-gb/', '/de-de/') + '/pdpMetaTagsTealium'
-            facts = {x['key']: x['value'] for x in walk(json.loads(self.fetch(url))) if 'key' in x and 'value' in x}
+            facts = {x['key']: x['value'] for x in walk(decode_json(self.fetch(url))) if 'key' in x and 'value' in x}
             if facts.get('ISIN') == isin and facts.get('WKN') == wkn:
                 summary = share_class_summary(isin, url, facts.get('Ertragsverwendung'),
                     facts.get('Klassifizierung Investmentsteuergesetz (Teilfreistellung)'))
@@ -197,7 +197,9 @@ class Discovery:
             if ticker.endswith('.DE'):
                 if self._german_catalog is None:
                     try:
-                        self._german_catalog = json.loads(self.fetch(ISHARES_GERMAN_CATALOG))
+                        self._german_catalog = decode_json(self.fetch(ISHARES_GERMAN_CATALOG))
+                    except DuplicateField:
+                        raise
                     except (OSError, ValueError):
                         self._german_catalog = {}
                 catalogues.append(self._german_catalog)
@@ -217,6 +219,9 @@ class Discovery:
                         verified[isin] = confirmed_source
                 elif not wkn and ticker in source.tickers:
                     verified[isin] = source
+            except DuplicateField:
+                # Skipping a conflicting candidate could manufacture a unique match.
+                raise
             except (DataError, OSError, ValueError, KeyError, TypeError):
                 continue
         if len(verified) != 1:
@@ -246,7 +251,9 @@ class Discovery:
             return amundi.discover(self.fetch)
         if self._catalog is None:
             try:
-                self._catalog = json.loads(self.fetch(ISHARES_CATALOG))
+                self._catalog = decode_json(self.fetch(ISHARES_CATALOG))
+            except DuplicateField:
+                raise
             except (OSError, ValueError):
                 self._catalog = {}
         matches = [row for row in self._catalog.values() if isinstance(row, dict) and 'etf' in row.get('productView', [])
@@ -279,6 +286,8 @@ class Discovery:
                 if catalogue is None:
                     catalogue = provider.catalog(self.fetch)
                     setattr(self, attribute, catalogue)
+            except DuplicateField:
+                raise
             except (OSError, ValueError, KeyError, TypeError, ET.ParseError) as exc:
                 errors.append(str(exc))
                 continue
@@ -292,6 +301,8 @@ class Discovery:
                 return source_from_url(urls.pop(), self.fetch, expected_isin=isin)
         try:
             result = amundi.lookup(isin, self.fetch)
+        except DuplicateField:
+            raise
         except (OSError, ValueError, KeyError, TypeError) as exc:
             errors.append(str(exc))
         else:

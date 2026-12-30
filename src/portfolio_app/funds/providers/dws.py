@@ -1,13 +1,13 @@
 """Narrow parser for the Xtrackers MSCI World public holdings JSON."""
 
 from datetime import date, datetime
-import json
 import math
 import re
 
 import pandas as pd
 
 from portfolio_app.funds.etf import validate_constituents
+from portfolio_app.market.provider_json import decode_json
 from portfolio_app.portfolio.holdings import DataError
 
 SOURCE = 'https://etf.dws.com/api/pdp/en-gb/etf/IE00BJ0KDQ92-msci-world-ucits-etf-1c/holdings'
@@ -15,7 +15,7 @@ SOURCE = 'https://etf.dws.com/api/pdp/en-gb/etf/IE00BJ0KDQ92-msci-world-ucits-et
 
 def parse_holdings(content: bytes, *, allow_signed: bool = False) -> tuple[date, pd.DataFrame, str]:
     try:
-        tables = json.loads(content)['tables']
+        tables = decode_json(content)['tables']
         table = next(t for t in tables if t['id'] == 'securitiesheldtable-securitiesholding')
         headers = {c['key']: c['value'] for c in table['columns']}
         expected = {'header': 'ISIN', 'column_0': 'Name', 'column_1': '% Weight',

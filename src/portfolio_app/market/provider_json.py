@@ -3,10 +3,14 @@
 import json
 
 
+class DuplicateField(ValueError):
+    """A conflicting record cannot be treated as an unavailable catalogue."""
+
+
 def _unique_fields(pairs):
     fields = dict(pairs)
     if len(fields) != len(pairs):
-        raise ValueError('Duplicate provider response field.')
+        raise DuplicateField('Duplicate provider response field.')
     return fields
 
 
