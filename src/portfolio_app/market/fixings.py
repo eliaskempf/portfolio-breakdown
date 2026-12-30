@@ -96,7 +96,7 @@ def parse_ecb(payload):
 
 
 def _bulk_xml():
-    return parse_ecb(get_bytes(_XML, hosts={'www.ecb.europa.eu'}, limit=16 * 1024**2, timeout=20))
+    return parse_ecb(get_bytes(_XML, hosts={'www.ecb.europa.eu'}, limit=16 * 1024**2, timeout=20, redirects=False))
 
 
 def _coverage(book):
@@ -132,12 +132,14 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
     publications = {ECB_XML: (today, _bulk_xml)}
     if (currency in _EXR_CODES and first >= _FIRST and last <= _END.get(currency, last)
             and (currency != 'ISK' or first >= date(2018, 2, 1))):
-        fetch = partial(get_bytes, hosts={'data-api.ecb.europa.eu'}, limit=32 * 1024**2, timeout=20)
+        fetch = partial(get_bytes, hosts={'data-api.ecb.europa.eu'}, limit=32 * 1024**2, timeout=20, redirects=False)
         publications[ECB_EXR] = (today, partial(ecb_exr, fetch))
     if currency in {'USD', 'GBP', 'JPY', 'CHF'}:
         for route, loader, host in ((BUNDESBANK, bundesbank, 'api.statistiken.bundesbank.de'),
                                     (FRANKFURTER, frankfurter, 'api.frankfurter.dev')):
-            fetch = partial(get_bytes, hosts={host}, limit=128 * 1024, timeout=15)
+            # The request is part of the proof of origin. A redirect could
+            # drop the central-bank selector and return blended rates.
+            fetch = partial(get_bytes, hosts={host}, limit=128 * 1024, timeout=15, redirects=False)
             publications[route] = ((currency, first, last, today), partial(loader, currency, first, last, fetch))
     return (feeds or public_feeds()).select(
         Capability.FIXING, 'EUR', _BASIS, publications, pin=pin,

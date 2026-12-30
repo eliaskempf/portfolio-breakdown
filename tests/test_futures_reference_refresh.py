@@ -142,3 +142,65 @@ def test_scanner_joining_an_older_request_cannot_undo_a_later_revision(monkeypat
         assert first.result().observed_at == now.isoformat()
         assert second.result()[day]['status'] == 'checked'
     assert archive.latest(contract, day) == revision and archive.load(contract, day) == original
+
+
+@pytest.mark.parametrize('restart', [True, False])
+@pytest.mark.parametrize('bad', ['older rate', 'older margins', 'conflicting margins', 'contradictory alternative'])
+def test_whole_saved_reference_survives_conflicting_refresh(monkeypatch, tmp_path, restart, bad):
+    from dataclasses import replace
+    from datetime import datetime, timedelta, timezone
+    from zoneinfo import ZoneInfo
+    from portfolio_app.market.feeds import ECB_ESTR, ECB_SNAPSHOT, Policy, Capability
+
+    def registry():
+        return Feeds(Gateway(pause=lambda _: None))
+
+    feeds = registry()
+    now = datetime.now(timezone.utc)
+    effective = now.astimezone(ZoneInfo('Europe/Berlin')).date() - timedelta(days=1)
+    ecb, ibkr = synthetic_reference_html()
+    point = [effective, '1.25']
+    book = [margins.parse_overnight(ibkr, observed=now)]
+
+    def read_page(url, **options):
+        assert url == futures_reference.ECB_URL and not options['redirects']
+        return ecb.replace('02-01-2025', point[0].strftime('%d-%m-%Y')).replace('1.25', point[1]).encode()
+
+    monkeypatch.setattr(futures_reference, 'get_bytes', read_page)
+    monkeypatch.setattr(futures_reference, 'download_overnight', lambda **kwargs: book[0])
+    monkeypatch.setattr(futures_reference, 'public_feeds', lambda: feeds)
+    before = futures_reference.refresh_references(tmp_path)
+    path = tmp_path / futures_reference.REFERENCE_FILE
+    saved = path.read_bytes()
+    if restart:
+        feeds = registry()
+    if bad == 'older rate':
+        point[0] -= timedelta(days=1)
+    elif bad == 'older margins':
+        book[0] = replace(book[0], observed=now - timedelta(minutes=5))
+    elif bad == 'conflicting margins':
+        book[0] = margins.parse_overnight(ibkr.replace('2000', '1900'), observed=now)
+    else:
+        feeds.policies[Capability.BENCHMARK, 'snapshot'] = Policy((ECB_SNAPSHOT, ECB_ESTR))
+        monkeypatch.setattr(futures_reference, 'get_bytes', Mock(side_effect=Unavailable(Failure.DENIED)))
+        monkeypatch.setattr(futures_reference, 'estr_snapshot', lambda _: (effective.isoformat(), .02))
+    with pytest.raises(DataError):
+        futures_reference.refresh_references(tmp_path)
+    assert path.read_bytes() == saved and futures_reference.load_references(tmp_path) == before
+
+
+def test_snapshot_rejects_regression_then_accepts_authoritative_correction(monkeypatch):
+    clock = [0.]
+    feeds = Feeds(Gateway(clock=lambda: clock[0]))
+    ecb, _ = synthetic_reference_html()
+    payloads = [ecb, ecb.replace('02-01', '01-01'), ecb.replace('1.25', '1.26')]
+    wire = Mock(side_effect=[html.encode() for html in payloads])
+    monkeypatch.setattr(futures_reference, 'public_feeds', lambda: feeds)
+    monkeypatch.setattr(futures_reference, 'get_bytes', wire)
+    day = date(2025, 1, 3)
+    assert futures_reference._snapshot(day).value == ('2025-01-02', .0125)
+    assert futures_reference._snapshot(day).failures[-1].reason == Failure.CONFLICT
+    assert futures_reference._snapshot(day).failures[-1].suppressed
+    clock[0] += 86400
+    assert futures_reference._snapshot(day).value == ('2025-01-02', .0126)
+    assert wire.call_count == 3

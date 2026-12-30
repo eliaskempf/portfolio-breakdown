@@ -201,3 +201,38 @@ def test_firds_download_is_public_dated_and_retains_prior_evidence_when_denied(m
         if not force:
             firds.download(DAY).clear()
     assert urls == [firds.archive_url(DAY)] * 2
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+@pytest.mark.parametrize('blocked', [Failure.LIMITED, Failure.DENIED])
+def test_ecb_web_cooldown_shared_by_fixings_and_benchmark(monkeypatch, blocked, reverse):
+    from portfolio_app.studies import futures_reference
+
+    feeds = Feeds(Gateway())
+    sent = []
+
+    def denied(url, **kw):
+        sent.append(url)
+        raise Unavailable(blocked, 600)
+
+    monkeypatch.setattr(futures_reference, 'public_feeds', lambda: feeds)
+    monkeypatch.setattr(futures_reference, 'get_bytes', denied)
+    monkeypatch.setattr('portfolio_app.market.fixings.get_bytes', denied)
+    first = lambda: dated_fixings('USD', 2025, TODAY, ['2025-01-02'], feeds=feeds)
+    second = lambda: futures_reference._snapshot(TODAY)
+    if reverse:
+        first, second = second, first
+    assert first().failures[0].reason == blocked
+    failure = second().failures[0]
+    assert failure.reason == blocked and failure.suppressed and len(sent) == 1
+
+
+def test_mirror_provider_parameter_cannot_be_removed_by_redirect(monkeypatch):
+    def read(req, **options):
+        assert 'providers=ecb' in req.full_url
+        assert options['hosts'] == ()
+        raise Unavailable(Failure.DENIED)
+
+    monkeypatch.setattr('portfolio_app.market.transport._open', read)
+    result = dated_fixings('USD', 2025, TODAY, ['2025-01-02'], feeds=choose(FRANKFURTER))
+    assert result.failures[0].reason == Failure.DENIED
