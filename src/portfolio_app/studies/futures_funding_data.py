@@ -7,7 +7,10 @@ from pathlib import Path
 
 import pandas as pd
 
+from portfolio_app.market.acquisition import Provenance
+from portfolio_app.market.provider_json import decode_json
 from portfolio_app.studies.futures_funding import FundingPolicy, FundingStudy, validate_prices
+from portfolio_app.studies.futures_market import proxy_source
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import save_document
 
@@ -20,6 +23,7 @@ class FundingHistory:
     digest: str
     source: str
     qualification: str
+    price_provenance: Provenance | None = None
 
 
 def load_funding_history(path):
@@ -35,10 +39,13 @@ def load_funding_history(path):
         content = path.read_bytes()
         if len(content) > 20_000_000:
             raise DataError('History exceeds the supported 20 MB file size.')
-        if path.suffix == '.json':
-            raw = json.loads(content)
-            if raw.get('version') != 1 or raw.get('currency') != 'EUR' or not raw.get('ticker'):
+        evidence = None
+        if path.suffix.lower() == '.json':
+            raw = decode_json(content)
+            if (not isinstance(raw, dict) or raw.get('version') != 1 or raw.get('currency') != 'EUR'
+                    or not isinstance(raw.get('ticker'), str) or not raw['ticker'].strip()):
                 raise DataError('Choose an identified EUR return-history snapshot.')
+            evidence = proxy_source(raw)
             prices = pd.Series(raw['prices'], index=pd.to_datetime(raw['dates']), dtype=float)
             source = f"Adjusted EUR ETF proxy · {raw['ticker']}"
             qualification = 'Adjusted ETF prices include fund costs and tracking differences; not futures settlements.'
@@ -52,7 +59,7 @@ def load_funding_history(path):
         validate_prices(prices)
         if len(prices) > 20000:
             raise DataError('Choose at most 20,000 daily observations.')
-        return FundingHistory(prices, sha256(content).hexdigest(), source, qualification)
+        return FundingHistory(prices, sha256(content).hexdigest(), source, qualification, evidence)
     except (OSError, ValueError, TypeError, KeyError, UnicodeError) as exc:
         raise DataError(f'Cannot load funding history: {exc}') from exc
 

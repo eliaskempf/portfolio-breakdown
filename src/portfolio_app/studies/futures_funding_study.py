@@ -103,6 +103,8 @@ def run_funding_study(position, settings, study, history):
     identity, snapshot = run_identity(position, settings, study, history.digest)
     metadata.update(snapshot, identity=identity, source=history.source, qualification=history.qualification,
                     source_start=str(history.prices.index[0].date()), source_end=str(history.prices.index[-1].date()))
+    if history.price_provenance is not None:
+        metadata['price_provenance'] = asdict(history.price_provenance)
     return FundingResult(frame, summarize_windows(frame), metadata)
 
 

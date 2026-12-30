@@ -9,7 +9,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from portfolio_app.interface.shared.money import euros
 from portfolio_app.interface.shared.charts import chart_config
-from portfolio_app.interface.views.studies.benchmark_notices import estr_inputs, with_input_notice
+from portfolio_app.interface.views.studies.benchmark_notices import estr_inputs, source_detail, with_input_notice
 
 from portfolio_app.studies.futures_funding import FundingPolicy, FundingStudy, trailing_volatility
 from portfolio_app.studies.futures_funding_data import load_funding_history, load_funding_settings, save_funding_settings
@@ -160,6 +160,8 @@ def render_funding(position, settings, provenance, directory, context, settings_
         render_summary(result, run_study, notice)
     with st.expander(tr('Run assumptions & model')):
         st.caption(f"{run_history.source} · {result.metadata['source_start']} → {result.metadata['source_end']}")
+        if evidence := result.metadata.get('price_provenance'):
+            st.caption(source_detail(evidence))
         st.caption(format_message('Model {model} · Run {identity}',
             model=result.metadata['model'], identity=result.metadata['identity'][:10]))
         st.caption(run_history.qualification)
