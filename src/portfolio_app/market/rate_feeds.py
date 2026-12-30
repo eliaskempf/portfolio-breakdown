@@ -1,0 +1,184 @@
+"""Published overnight rates and nominal Treasury par yields in percent.
+
+Dates identify observations. The consumer controls accrual, permissible
+lookback, publication lag and any interpolation between Treasury maturities.
+"""
+import csv
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from io import StringIO
+import json
+from urllib.parse import urlencode
+
+from portfolio_app.market.acquisition import Capability, Coverage, Result
+from portfolio_app.market.feeds import (BOE_CSV, BOE_XML, ECB_ESTR, NY_FED, TREASURY_CSV,
+                                        TREASURY_XML, public_feeds)
+from portfolio_app.market.official_feeds import (_MONTHS, _TENORS, _boe_date, _check_range, _daily,
+                                                 _percent, sonia_xml, treasury_xml)
+from portfolio_app.market.transport import get_bytes
+from portfolio_app.portfolio.holdings import DataError
+
+
+_PRIMARY = {'EUR': ECB_ESTR, 'USD': NY_FED, 'GBP': BOE_CSV}
+_BOE = 'www.bankofengland.co.uk'
+_TREASURY = 'home.treasury.gov'
+_TTL = 15 * 60
+
+
+def _csv(content):
+    rows = csv.DictReader(StringIO(content.lstrip('\ufeff')), strict=True)
+    rows.fieldnames = [name.strip() for name in rows.fieldnames or ()]
+    if not rows.fieldnames or len(set(rows.fieldnames)) != len(rows.fieldnames):
+        raise DataError('Missing or duplicate rate columns.')
+    for row in rows:
+        if None in row or None in row.values():
+            raise DataError('Incomplete rate observation.')
+        yield row
+
+
+def _sofr_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise DataError('Duplicate SOFR field.')
+    return fields
+
+
+def _points(currency, content):
+    if currency == 'USD':
+        rows = json.loads(content, parse_float=Decimal, object_pairs_hook=_sofr_fields)['refRates']
+        for row in rows:
+            if row['type'] != 'SOFR':
+                raise DataError('Unexpected New York Fed series.')
+            yield row['effectiveDate'], row['percentRate']
+    elif currency == 'EUR':
+        for row in _csv(content):
+            if (row['KEY'] != 'EST.B.EU000A2X2A25.WT' or row.get('OBS_STATUS', 'A') != 'A'
+                    or row.get('UNIT_MULT', '0') != '0'):
+                raise DataError('Unexpected ECB rate series or status.')
+            yield row['TIME_PERIOD'], row['OBS_VALUE']
+    elif currency == 'GBP':
+        for row in _csv(content):
+            fields = {k.upper(): v for k, v in row.items()}
+            if len(fields) != len(row):
+                raise DataError('Duplicate Bank of England fields.')
+            stamp = fields['DATE'].strip()
+            if ' ' in stamp:
+                day, month, year = stamp.split()
+                stamp = date(int(year), _MONTHS.index(month.title()) + 1, int(day)).isoformat()
+            yield stamp, fields['IUDSOIA']
+    else:
+        raise DataError('Unsupported benchmark currency.')
+
+
+def parse_overnight(currency, content) -> dict[date, Decimal]:
+    """Parse native responses before clipping. Reject duplicate effective dates."""
+    try:
+        if isinstance(content, bytes):
+            content = content.decode('utf-8-sig')
+        return _daily(_points(currency, content), date.min, date.max)
+    except (AttributeError, ArithmeticError, csv.Error, KeyError, TypeError, ValueError) as exc:
+        raise DataError('Could not verify overnight observations.') from exc
+
+
+def _load_overnight(currency, start, end, fetch=None):
+    if currency == 'EUR':
+        host, path = 'data-api.ecb.europa.eu', '/service/data/EST/B.EU000A2X2A25.WT'
+        params = {'startPeriod': start, 'endPeriod': end, 'format': 'csvdata'}
+    elif currency == 'USD':
+        host, path = 'markets.newyorkfed.org', '/api/rates/secured/sofr/search.json'
+        params = {'startDate': start, 'endDate': end}
+    else:
+        host, path = _BOE, '/boeapps/database/_iadb-fromshowcolumns.asp'
+        params = {'csv.x': 'yes', 'Datefrom': _boe_date(start), 'Dateto': _boe_date(end),
+                  'SeriesCodes': 'IUDSOIA', 'CSVF': 'TN', 'UsingCodes': 'Y', 'VPD': 'N', 'VFD': 'N'}
+    url = f'https://{host}{path}?{urlencode(params)}'
+    content = fetch(url) if fetch is not None else get_bytes(url, hosts={host}, limit=8 * 1024**2, timeout=20)
+    rows = parse_overnight(currency, content)
+    clipped = {day: rate for day, rate in rows.items() if start <= day <= end}
+    if not clipped:
+        raise DataError('No published rates in the requested period.')
+    return clipped
+
+
+def _coverage(currency, rows):
+    first, last = min(rows).isoformat(), max(rows).isoformat()
+    return Coverage(currency=currency, observed=last, first=first, last=last)
+
+
+def overnight(currency: str, start: date, end: date, *, fetch=None) -> Result[dict[date, Decimal]]:
+    """One public cache for identical and covered subranges across studies."""
+    _check_range(start, end)
+    if currency not in _PRIMARY:
+        raise DataError('Unsupported benchmark currency.')
+    if fetch is not None:
+        # Caller-supplied observations never enter the public cache.
+        return Result(_load_overnight(currency, start, end, fetch))
+
+    def project(key, rows):
+        variant, (first, last) = key
+        if variant == currency and first <= start <= end <= last and min(rows) <= start and max(rows) >= end:
+            return {day: value for day, value in rows.items() if start <= day <= end} or None
+
+    loaders = {_PRIMARY[currency]: lambda: _load_overnight(currency, start, end)}
+    if currency == 'GBP':
+        loaders[BOE_XML] = lambda: sonia_xml(start, end, lambda url: get_bytes(
+            url, hosts={_BOE}, limit=8 * 1024**2, timeout=20))
+    # OFR stays disabled until the single daily series download can be enforced
+    # across date ranges, processes and restarts.
+    return public_feeds().read(Capability.BENCHMARK, currency, (start, end), 'overnight percent', loaders,
+                               validate=lambda rows: _coverage(currency, rows), ttl=_TTL,
+                               size=lambda rows: 256 * len(rows), copy=dict, project=project)
+
+
+def estr_snapshot(as_of: date) -> tuple[str, float]:
+    """Raw loader for the latest €STR snapshot, under the snapshot route's budget."""
+    _check_range(as_of, as_of)
+    # A reference day's rate is first published on a later business day.
+    rows = _load_overnight('EUR', as_of - timedelta(days=7), as_of - timedelta(days=1))
+    day = max(rows)
+    return day.isoformat(), float(rows[day]) / 100
+
+
+def _treasury_csv(year):
+    url = (f'https://{_TREASURY}/resource-center/data-chart-center/interest-rates/'
+           f'daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve'
+           f'&field_tdr_date_value={year}&page&_format=csv')
+    content = get_bytes(url, hosts={_TREASURY}, limit=1024**2, timeout=8)
+    curve = {}
+    today = date.today()
+    for row in _csv(content.decode('utf-8-sig')):
+        day = datetime.strptime(row['Date'], '%m/%d/%Y').date()
+        if day in curve or day.year != year or day > today:
+            raise DataError('Duplicate or invalid Treasury date.')
+        if row.get('CURRENCY', 'USD') != 'USD':
+            raise DataError('Unexpected Treasury yield currency.')
+        if any(row.get(term) in (None, '', 'N/A') for term in ('3 Mo', '10 Yr')):
+            raise DataError('Incomplete nominal Treasury curve.')
+        # Keep only recognized nominal terms and bound retained text even
+        # when the response contains additional publication metadata.
+        points = {'Date': row['Date']}
+        for term in _TENORS.values():
+            if term in row:
+                if len(row[term]) > 32:
+                    raise DataError('Invalid Treasury yield.')
+                if row[term] not in ('', 'N/A'):
+                    _percent(row[term])
+                points[term] = row[term]
+        curve[day] = points
+    if not curve:
+        raise DataError('No published Treasury observations.')
+    return curve
+
+
+def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
+    if type(year) is not int or not 1990 <= year <= date.today().year:
+        raise DataError('Invalid Treasury curve year.')
+    loaders = {
+        TREASURY_CSV: lambda: _treasury_csv(year),
+        TREASURY_XML: lambda: treasury_xml(year, lambda url: get_bytes(
+            url, hosts={_TREASURY}, limit=2 * 1024**2, timeout=8)),
+    }
+    return public_feeds().read(Capability.CURVE, 'USD', year, 'nominal par percent', loaders,
+                               validate=lambda rows: _coverage('USD', rows), ttl=_TTL,
+                               size=lambda rows: 2048 * len(rows),
+                               copy=lambda rows: {day: row.copy() for day, row in rows.items()})

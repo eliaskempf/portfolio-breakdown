@@ -1,31 +1,28 @@
 """Private snapshots of observed EUR equity-proxy prices and historical €STR."""
+from dataclasses import asdict
 from datetime import date, datetime, timezone
-from io import StringIO
 import json
 
 import numpy as np
 import pandas as pd
 
-from portfolio_app.studies.futures_market import PROXY_TICKER, download
+from portfolio_app.studies.futures_market import PROXY_TICKER
+from portfolio_app.studies.study_market import BENCHMARKS, benchmark_history, parse_benchmark_history
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import revision, save_document
 
 HISTORY_FILE = 'futures-history.json'
-ESTR_SOURCE = 'https://data.ecb.europa.eu/data/datasets/EST/EST.B.EU000A2X2A25.WT'
+ESTR_SOURCE = BENCHMARKS['EUR'][2]
+
+
+def _estr_values(history):
+    if not history.values.between(-.1, .2).all():
+        raise DataError('Invalid ECB observations.')
+    return history.values
 
 
 def parse_estr_history(content):
-    try:
-        frame = pd.read_csv(StringIO(content))
-        if frame.empty or not frame['KEY'].eq('EST.B.EU000A2X2A25.WT').all():
-            raise ValueError('Wrong or empty ECB series')
-        series = pd.Series(pd.to_numeric(frame['OBS_VALUE']).to_numpy()/100,
-                           index=pd.to_datetime(frame['TIME_PERIOD'])).sort_index()
-        if series.index.has_duplicates or not np.isfinite(series).all() or not series.between(-.1, .2).all():
-            raise ValueError('Invalid ECB observations')
-        return series
-    except (ValueError, KeyError, TypeError) as exc:
-        raise DataError(f'Could not verify historical €STR: {exc}') from exc
+    return _estr_values(parse_benchmark_history('EUR', content))
 
 
 def unpack_history(raw):
@@ -58,7 +55,7 @@ def load_history(directory):
         raise DataError(f'Could not load futures history: {exc}') from exc
 
 
-def refresh_history(directory, as_of, *, service=None, fetch=download):
+def refresh_history(directory, as_of, *, service=None, fetch=None):
     from portfolio_app.market.service import market_for_cache
     from portfolio_app.analytics.risk_data import RiskHistoryService, AdjustedRiskReader
     cutoff = pd.Timestamp(as_of)
@@ -75,14 +72,16 @@ def refresh_history(directory, as_of, *, service=None, fetch=download):
     if len(prices) < 250 or (cutoff-prices.index[-1]).days > 7:
         raise DataError('Insufficient or stale equity history.')
     first = (prices.index[0]-pd.Timedelta(days=10)).date().isoformat()
-    url = f'https://data-api.ecb.europa.eu/service/data/EST/B.EU000A2X2A25.WT?startPeriod={first}&endPeriod={as_of}&format=csvdata'
-    rates = parse_estr_history(fetch(url)).loc[:cutoff]
+    history = benchmark_history('EUR', first, cutoff.date(), fetch=fetch)
+    rates = _estr_values(history)
     if rates.empty or rates.index[0] > prices.index[0] or (cutoff-rates.index[-1]).days > 7:
         raise DataError('Historical €STR does not cover the equity history; previous snapshot retained.')
     raw = dict(version=1, ticker=PROXY_TICKER, as_of=as_of,
                price_dates=prices.index.strftime('%Y-%m-%d').tolist(), prices=prices.tolist(),
                rate_dates=rates.index.strftime('%Y-%m-%d').tolist(), rates=rates.tolist(),
                rate_source=ESTR_SOURCE, fetched_at=datetime.now(timezone.utc).isoformat())
+    if history.provenance is not None:
+        raw['rate_provenance'] = asdict(history.provenance)
     unpack_history(raw)
     save_document(path, json.dumps(raw) + '\n', expected)
     return raw

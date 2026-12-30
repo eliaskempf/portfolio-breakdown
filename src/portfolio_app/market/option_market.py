@@ -370,16 +370,12 @@ def backfill(directory, journal, provider, through):
 
 def treasury_curve(year):
     """Daily USD par yields. Read once per year within a refresh batch."""
-    from urllib.request import urlopen
+    from portfolio_app.market.rate_feeds import treasury
 
-    url = (
-        'https://home.treasury.gov/resource-center/data-chart-center/interest-rates/'
-        f'daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve'
-        f'&field_tdr_date_value={year}&page&_format=csv'
-    )
-    with urlopen(url, timeout=8) as response:
-        records = csv.DictReader(StringIO(response.read().decode('utf-8-sig')))
-    return {datetime.strptime(row['Date'], '%m/%d/%Y').date(): row for row in records}
+    try:
+        return treasury(year).require()
+    except ValueError as exc:
+        raise DataError('Missing dated Treasury yields.') from exc
 
 
 def model_rate(curve, day, expiry):

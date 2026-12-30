@@ -7,14 +7,13 @@ is made. Downloaded CSV is provider transport, not a transaction-import feature.
 from dataclasses import dataclass
 from datetime import date
 from hashlib import sha256
-from io import StringIO
 import json
-from urllib.parse import urlencode
 
 import numpy as np
 import pandas as pd
 
-from portfolio_app.derivatives.derivative_market import download
+from portfolio_app.market.acquisition import Provenance
+from portfolio_app.market.rate_feeds import overnight, parse_overnight
 from portfolio_app.portfolio.holdings import DataError
 
 
@@ -47,6 +46,7 @@ class RateHistory:
     source: str
     day_count: str
     qualification: str = ''
+    provenance: Provenance | None = None
 
     def __post_init__(self):
         if self.currency not in BENCHMARKS or not self.benchmark or not self.source:
@@ -73,54 +73,28 @@ def manual_rate_history(currency, observations, *, source='Manual study assumpti
                        day_count or BENCHMARKS[currency][1], 'User-entered assumptions; not observed benchmark rates.')
 
 
+def _observations(currency, points, provenance=None):
+    benchmark, convention, source = BENCHMARKS[currency]
+    series = pd.Series([float(rate)/100 for rate in points.values()], index=pd.to_datetime(list(points)))
+    return RateHistory(currency, benchmark, series, source, convention,
+                       'Free database publication is delayed; automatic access may be unavailable.' if currency == 'GBP' else '',
+                       provenance)
+
+
 def parse_benchmark_history(currency, content):
-    """Parse official native responses; all provider rates arrive in percent."""
+    """Parse official native responses. Convert published percent to annual fractions once."""
     try:
-        benchmark, convention, source = BENCHMARKS[currency]
-        if currency == 'EUR':
-            frame = pd.read_csv(StringIO(content))
-            if frame.empty or not frame['KEY'].eq('EST.B.EU000A2X2A25.WT').all():
-                raise ValueError('Wrong ECB series')
-            dates, rates = frame.TIME_PERIOD, frame.OBS_VALUE
-        elif currency == 'USD':
-            frame = pd.DataFrame(json.loads(content)['refRates'])
-            if frame.empty or not frame['type'].eq('SOFR').all():
-                raise ValueError('Wrong NY Fed series')
-            dates, rates = frame.effectiveDate, frame.percentRate
-        else:
-            frame = pd.read_csv(StringIO(content))
-            frame.columns = frame.columns.str.strip().str.upper()
-            if frame.empty or 'IUDSOIA' not in frame or 'DATE' not in frame:
-                raise ValueError('Wrong BoE series')
-            dates, rates = frame.DATE, frame.IUDSOIA
-        series = pd.Series(pd.to_numeric(rates).to_numpy()/100,
-                           index=pd.to_datetime(dates).to_numpy()).sort_index()
-        return RateHistory(currency, benchmark, series, source, convention,
-                           'Free database publication is delayed; automatic access may be unavailable.' if currency == 'GBP' else '')
+        return _observations(currency, parse_overnight(currency, content))
     except (KeyError, ValueError, TypeError) as exc:
         raise DataError(f'Could not verify {currency} benchmark history. Manual assumptions are available.') from exc
 
 
-def benchmark_history(currency, start, end, fetch=download):
+def benchmark_history(currency, start, end, fetch=None):
     """Retrieve only the requested observed dates, with no constant backfill."""
     try:
         first, last = date.fromisoformat(str(start)), date.fromisoformat(str(end))
-        if currency not in BENCHMARKS or first > last or last > date.today():
-            raise ValueError('Invalid currency or date range')
-        if currency == 'EUR':
-            url = 'https://data-api.ecb.europa.eu/service/data/EST/B.EU000A2X2A25.WT?' + urlencode(
-                {'startPeriod': first.isoformat(), 'endPeriod': last.isoformat(), 'format': 'csvdata'})
-        elif currency == 'USD':
-            url = 'https://markets.newyorkfed.org/api/rates/secured/sofr/search.json?' + urlencode(
-                {'startDate': first.isoformat(), 'endDate': last.isoformat()})
-        else:
-            url = 'https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp?' + urlencode(
-                {'csv.x': 'yes', 'Datefrom': first.strftime('%d/%b/%Y'), 'Dateto': last.strftime('%d/%b/%Y'),
-                 'SeriesCodes': 'IUDSOIA', 'CSVF': 'TN', 'UsingCodes': 'Y', 'VPD': 'Y', 'VFD': 'N'})
-        result = parse_benchmark_history(currency, fetch(url))
-        clipped = result.values.loc[first.isoformat():last.isoformat()]
-        return RateHistory(result.currency, result.benchmark, clipped, result.source,
-                           result.day_count, result.qualification)
+        result = overnight(currency, first, last, fetch=fetch)
+        return _observations(currency, result.require(), result.source)
     except (ValueError, TypeError, OSError) as exc:
         raise DataError('Free rate history is unavailable. Retain saved observations or enter manual study assumptions.') from exc
 
