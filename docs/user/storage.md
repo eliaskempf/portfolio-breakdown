@@ -19,13 +19,18 @@ Choose **Manage portfolios** in the selector, then **Actions** beside a portfoli
 - **Rename** changes the display name without moving files.
 - **Duplicate** opens an independent copy of the saved holdings, transaction
   history, categories, targets, fund data and settings. Edits to either
-  portfolio stay separate.
+  portfolio stay separate. A funding study that uses the local
+  `futures-return-history.json` or `funding-history.csv` reads the copy’s
+  file. A path you selected outside the portfolio still points to that
+  external file. Save the settings again before moving an older workspace
+  to make either standard local path portable.
 - **Archive** hides a portfolio without removing its data. Expand **Archived
   portfolios** and choose **Unarchive** to bring it back.
 - **Delete** asks for confirmation with the name and folder. **Archive instead**
   keeps the data. **Delete permanently** removes recognized portfolio files,
   including local document backups. Exported backups and unrelated files
-  remain. The folder itself may remain on disk. If cleanup is interrupted,
+  remain, as do imported CSV files such as `funding-history.csv`.
+  The folder itself may remain on disk. If cleanup is interrupted,
   restart the app to finish it. If the folder is missing, **Remove from list**
   forgets the entry without deleting files.
 - Clear **Show demo portfolio in selector** to hide the temporary demo across

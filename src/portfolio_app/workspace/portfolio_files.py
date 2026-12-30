@@ -12,6 +12,7 @@ import yaml
 
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.atomic_file import staged_text
+from portfolio_app.workspace.funding_paths import CSV_REFERENCE, HISTORY_CSV, SETTINGS_FILE, history_reference
 from portfolio_app.workspace.workspace_selection import selection, selection_file
 from portfolio_app.workspace.backup import _copy_file, validate_portable
 from portfolio_app.workspace.workspace import inventory, workspace_files
@@ -88,14 +89,51 @@ def _portfolio_paths(directory):
     return result
 
 
+def _duplicate_paths(source):
+    names = _portfolio_paths(source)
+    # A user import is eligible for copying only when selected by the
+    # study or used as its implicit default. Never include it in deletion.
+    reference = ''
+    if SETTINGS_FILE in names:
+        try:
+            settings = json.loads((source / SETTINGS_FILE).read_bytes())
+            reference = history_reference(source, settings['history_path'])
+        except (ValueError, KeyError, TypeError) as exc:
+            raise DataError('Invalid funding-study settings.') from exc
+    csv = source / HISTORY_CSV
+    if reference == CSV_REFERENCE or not reference and 'futures-sandbox.json' in names:
+        if csv.is_symlink():
+            raise DataError('Workspace copies do not follow symbolic links. Use ordinary files.')
+        if csv.is_file():
+            names.add(HISTORY_CSV)
+    return names
+
+
+def _localize_funding(source, destination):
+    """Rebase an old local reference in the verified copy. Keep the original unchanged."""
+    path = destination / SETTINGS_FILE
+    if not path.is_file():
+        return
+    settings = json.loads(path.read_bytes())
+    old = settings['history_path']
+    if (reference := history_reference(source, old)) == old:
+        return
+    settings['history_path'] = reference
+    with staged_text(path, lambda handle: json.dump(settings, handle, indent=2), sync=True) as staged:
+        if json.loads(staged.read_bytes()) != settings:
+            raise DataError('Funding-study copy verification failed.')
+        staged.replace(path)
+
+
 def duplicate(source: Path, destination: Path):
     """The caller reserved a fresh private destination and locked the source."""
-    before = inventory(source, names=_portfolio_paths(source))
+    before = inventory(source, names=_duplicate_paths(source))
     validate_portable(source)
     for name in before:
         _copy_file(source / name, destination / name)
-    if inventory(destination) != before or inventory(source, names=_portfolio_paths(source)) != before:
+    if inventory(destination) != before or inventory(source, names=_duplicate_paths(source)) != before:
         raise DataError('Portfolio changed during duplication. Try again.')
+    _localize_funding(source, destination)
     validate_portable(destination)
 
 

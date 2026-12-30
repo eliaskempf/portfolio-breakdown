@@ -16,12 +16,18 @@ Wählen Sie unter **Portfolios verwalten** neben einem Portfolio **Aktionen** au
 - **Umbenennen** ändert nur den angezeigten Namen.
 - **Duplizieren** erstellt eine unabhängige Kopie mit den gespeicherten
   Beständen, Buchungen, Kategorien, Zielen, Fondsdaten und Einstellungen.
+  Eine Finanzierungsstudie mit der lokalen Datei `futures-return-history.json`
+  oder `funding-history.csv` liest die jeweilige Kopie. Ein selbst gewählter
+  externer Pfad verweist weiterhin auf dieselbe Datei. Speichern Sie vor
+  dem Verschieben eines älteren Portfolios die Studieneinstellungen erneut,
+  damit die beiden lokalen Standardpfade mit dem Portfolio umziehen.
 - **Archivieren** blendet das Portfolio aus und erhält alle Daten. Unter
   **Archivierte Portfolios** können Sie es mit **Aus Archiv holen** wieder einblenden.
 - **Löschen** zeigt vor der Bestätigung den Namen und den Ordner an.
   **Stattdessen archivieren** erhält die Daten. **Endgültig löschen** entfernt
   die erkannten Portfoliodateien samt lokalen Dateisicherungen. Exportierte
-  Sicherungen und andere Dateien bleiben erhalten. Der Ordner kann bestehen
+  Sicherungen, importierte CSV-Dateien wie `funding-history.csv` und andere
+  Dateien bleiben erhalten. Der Ordner kann bestehen
   bleiben. Starten Sie die App nach einer Unterbrechung neu, um den Vorgang
   abzuschließen. Bei fehlendem Ordner entfernt **Aus Liste entfernen** nur
   den Eintrag, ohne Dateien zu löschen.

@@ -15,6 +15,7 @@ from portfolio_app.studies.futures_funding import FundingPolicy, FundingStudy, t
 from portfolio_app.studies.futures_funding_data import load_funding_history, load_funding_settings, save_funding_settings
 from portfolio_app.studies.futures_funding_study import paired_window, run_funding_study, run_identity, short_horizon_moves
 from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.workspace.funding_paths import HISTORY_FILES, resolved_history
 
 
 @st.cache_data(show_spinner=False, max_entries=3)
@@ -79,9 +80,9 @@ def funding_controls(directory, context, *, details_area=None):
                    'Outgoing sweeps are immediate; incoming transfers arrive after the margin check and earn no interest in transit.'))
     with details_area.expander(tr('History, cohort & margin stress'), expanded=not bool(source)):
         if not source:
-            for name in ('funding-history.csv', 'futures-return-history.json'):
+            for name in HISTORY_FILES:
                 if (Path(directory)/name).is_file():
-                    source = str(Path(directory)/name); break
+                    source = str(Path(directory).resolve()/name); break
         source = st.text_input(tr('History CSV, EUR return snapshot, or handoff directory'), value=source, key=key+'source')
         st.caption(tr('CSV columns: date, eur_index. Reads local data without changing it. Archived scripts are never executed.'))
         a, b = st.columns(2)
@@ -122,7 +123,7 @@ def render_funding(position, settings, provenance, directory, context, settings_
     history, error, identity = None, None, None
     if source:
         try:
-            history = load_funding_history(source)
+            history = load_funding_history(resolved_history(directory, source))
         except DataError as exc:
             error = str(exc)
     else:
