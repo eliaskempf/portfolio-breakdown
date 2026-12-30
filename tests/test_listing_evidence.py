@@ -9,7 +9,7 @@ import pytest
 
 from portfolio_app.exposure.contribution_market import ContributionMarket
 from portfolio_app.market import instruments, openfigi, transport
-from portfolio_app.market.acquisition import Capability, Failure, Gateway
+from portfolio_app.market.acquisition import Capability, Failure, Gateway, Unavailable
 from portfolio_app.market.contracts import ListingDetails
 from portfolio_app.market.feeds import Feeds, OPENFIGI, Policy
 from portfolio_app.market.instruments import Instrument, InstrumentSearch, lookup_isin_candidates
@@ -107,13 +107,15 @@ def test_failed_identity_refresh_preserves_mapping_but_does_not_value_constituen
 
 
 @pytest.mark.parametrize('key', ['', 'invented-placeholder'])
-def test_optional_personal_header_does_not_enable_mapping_or_enter_cache(monkeypatch, key):
-    monkeypatch.setenv('PORTFOLIO_OPENFIGI_KEY', key)
+def test_optional_personal_header_does_not_enable_mapping_or_enter_cache(tmp_path, monkeypatch, key):
+    path = tmp_path / 'invented-local-only'
+    environment = {'PORTFOLIO_OPENFIGI_KEY_FILE': str(path)} if key else {}
+    monkeypatch.setattr(openfigi, 'os', SimpleNamespace(environ=environment))
     requests = []
     def serve(request, **options):
         requests.append(request)
         assert request.full_url == 'https://api.openfigi.com/v3/mapping'
-        assert options['hosts'] == {'api.openfigi.com'}
+        assert not options['hosts']  # Never follow a redirect with credentials.
         assert request.get_header('X-openfigi-apikey') == (key or None)
         assert len(json.loads(request.data)) == 2
         return BytesIO(json.dumps([HIT, HIT]).encode())
@@ -123,14 +125,32 @@ def test_optional_personal_header_does_not_enable_mapping_or_enter_cache(monkeyp
     def match():
         return openfigi.listing_evidence(*LISTING, security_type='Common Stock', registry=registry)
     assert match().failures[0].reason == Failure.UNSUPPORTED and not requests
+    if key:
+        path.write_bytes(key.encode()+b'\r\n')
     registry.policies[Capability.IDENTIFIERS, 'verify'] = Policy((OPENFIGI,))
     assert match().require() is True and match().cached
     assert len(requests) == 1 and 'invented-placeholder' not in repr(registry.gateway._cache)
+    assert str(path) not in repr(registry.gateway._cache)
+    assert 'invented-placeholder' not in environment.values()
 
 
-def test_disallowed_key_stops_before_transport(monkeypatch):
-    monkeypatch.setenv('PORTFOLIO_OPENFIGI_KEY', 'invalid\nvalue')
+@pytest.mark.parametrize('content', [b'invalid\nvalue', b'a\0b', b' ', b'', b'A'*257, b'a\n\n', None])
+def test_disallowed_key_stops_before_transport(tmp_path, monkeypatch, content):
+    path = tmp_path / 'unavailable-local-file'
+    if content is not None:
+        path.write_bytes(content)
+    monkeypatch.setenv('PORTFOLIO_OPENFIGI_KEY_FILE', str(path))
     monkeypatch.setattr(transport, '_open', lambda *a, **k: pytest.fail('unexpected transport'))
     registry = Feeds(Gateway(), {(Capability.IDENTIFIERS, 'verify'): Policy((OPENFIGI,))})
     result = openfigi.listing_evidence(*LISTING, security_type='Common Stock', registry=registry)
-    assert result.failures[-1].reason == Failure.DENIED
+    assert result.failures[-1].reason == Failure.UNSUPPORTED
+    assert str(path) not in repr(result)
+
+
+def test_relative_key_file_and_other_service_rejected_before_opening(monkeypatch):
+    monkeypatch.setenv('PORTFOLIO_OPENFIGI_KEY_FILE', 'relative')
+    with pytest.raises(Unavailable, match='unsupported'):
+        openfigi._personal_key()
+    monkeypatch.setattr(openfigi, '_personal_key', lambda: pytest.fail('unexpected credential read'))
+    with pytest.raises(Unavailable, match='unsupported'):
+        openfigi._post('https://api.openfigi.com/v3/unknown', [])

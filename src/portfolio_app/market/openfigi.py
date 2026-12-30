@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 import os
+from pathlib import Path
 import re
 
 from portfolio_app.market.acquisition import Capability, Coverage, Failure, Result, Unavailable
@@ -89,17 +90,34 @@ def verify_listing(
     return all(by_isin.get(key) and by_isin[key] == by_symbol.get(key) for key in ('exchCode', 'ticker'))
 
 
+def _personal_key() -> str:
+    """Only a path may be inherited by desktop helpers. Read after route admission."""
+    location = os.environ.get('PORTFOLIO_OPENFIGI_KEY_FILE')
+    if not location:
+        return ''
+    try:
+        path = Path(location)
+        if (not path.is_absolute() or path.as_posix().startswith('//')
+                or path.is_symlink() or not path.is_file()):
+            raise ValueError
+        with path.open('rb') as stream:
+            data = stream.read(259)
+        if match := re.fullmatch(rb'([!-~]{1,256})(?:\r?\n)?', data):
+            return match[1].decode('ascii')
+    except (OSError, ValueError):
+        pass
+    raise Unavailable(Failure.UNSUPPORTED)
+
+
 def _post(url, jobs):
     headers = {'Accept': 'application/json'}
-    # Optional personal credentials are read only after route admission.
-    # Never include these in a URL, cache key, result, exception or log.
-    key = os.environ.get('PORTFOLIO_OPENFIGI_KEY', '')
-    if key:
-        if not re.fullmatch(r'[!-~]{1,256}', key):
-            raise Unavailable(Failure.DENIED)
+    if url != _MAPPING:
+        raise Unavailable(Failure.UNSUPPORTED)
+    # Never include a key in a URL, cache key, result, exception or log.
+    if key := _personal_key():
         headers['X-OPENFIGI-APIKEY'] = key
     return get_bytes(url, hosts={'api.openfigi.com'}, json_body=jobs, headers=headers,
-                     limit=1_048_576, timeout=10)
+                     limit=1_048_576, timeout=10, redirects=False)
 
 
 def listing_evidence(isin, ticker, mic, currency, *, security_type, registry=None) -> Result[bool]:
