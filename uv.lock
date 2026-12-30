@@ -1463,7 +1463,7 @@ requires-dist = [
     { name = "scipy", specifier = ">=1.14,<2" },
     { name = "streamlit", specifier = ">=1.65,<2" },
     { name = "websockets", specifier = ">=15,<18" },
-    { name = "yfinance", specifier = ">=0.2.65,<2" },
+    { name = "yfinance", specifier = ">=1.8,<2" },
 ]
 provides-extras = ["window"]
 

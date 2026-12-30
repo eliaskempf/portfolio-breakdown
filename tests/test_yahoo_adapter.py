@@ -93,3 +93,27 @@ def test_adapter_fails_closed_on_conflicting_identity():
         provider.details('ONE')
     with pytest.raises(ValueError, match='wrong underlying'):
         provider.chain('ONE', '2025-01-03')
+
+
+def test_sdk_configuration_surfaces_failures_without_deprecated_flags(monkeypatch, tmp_path):
+    import yfinance as yf
+    from portfolio_app.market import yahoo
+
+    seen = []
+    monkeypatch.setattr(yahoo, '_configured', None)
+    monkeypatch.setattr(yahoo, 'provider_cache', lambda: tmp_path)
+    monkeypatch.setattr(yf, 'set_tz_cache_location', seen.append)
+    monkeypatch.setattr(yf, 'config', SimpleNamespace(debug=SimpleNamespace(hide_exceptions=True),
+                                                       network=SimpleNamespace(retries=2)))
+
+    def history(**kwargs):
+        assert 'raise_errors' not in kwargs
+        assert yf.config.debug.hide_exceptions is False
+        assert yf.config.network.retries == 0
+        raise TimeoutError
+
+    monkeypatch.setattr(yf, 'Ticker', lambda symbol: SimpleNamespace(history=history))
+    for basis in [Basis.ADJUSTED, Basis.ACTIONS, Basis.CLOSE]:
+        with pytest.raises(TimeoutError):
+            YahooAdapter().daily(DailyRequest('MADE-UP', basis, period='1mo'))
+    assert seen == [str(tmp_path)]

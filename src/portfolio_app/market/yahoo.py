@@ -35,6 +35,10 @@ def _sdk():
             location = provider_cache()
             location.mkdir(parents=True, exist_ok=True)
             yf.set_tz_cache_location(str(location))
+            # The SDK settings are process-global. Configure once, before
+            # creating any ticker, so concurrent jobs cannot hide failures.
+            yf.config.debug.hide_exceptions = False
+            yf.config.network.retries = 0
             _configured = os.getpid()
     return yf
 
@@ -71,8 +75,6 @@ class YahooAdapter:
             kwargs.update(back_adjust=False, repair=False)
         if request.include_session:
             kwargs['keepna'] = True
-        elif request.basis not in (Basis.PREMIUM, Basis.DIVIDENDS):
-            kwargs['raise_errors'] = True
         frame = ticker.history(**kwargs)
         if pair:
             return DailyBars(frame, pair.target)
