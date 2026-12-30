@@ -119,6 +119,7 @@ def test_browse_save_edit_pause_delete_and_recorded_history(tmp_path):
     assert not app.exception
     doc,_=load_monitoring(tmp_path)
     assert len(doc['rules']) == 1 and doc['rules'][0]['window'] == 10
+    assert doc['rules'][0]['series']['source'] == ''
     assert doc['rules'][0]['period'] == 'months'
     assert app.session_state['monitoring_view'] == 'Tracked rules'
     assert 'strictly above -1.00%' in by_label(app.metric, 'Rule status').help
@@ -131,6 +132,7 @@ def test_browse_save_edit_pause_delete_and_recorded_history(tmp_path):
     by_label(app.button,'Save changes').click().run()
     assert not app.exception
     assert load_monitoring(tmp_path)[0]['rules'][0]['revision'] == 2
+    assert load_monitoring(tmp_path)[0]['rules'][0]['series']['source'] == ''
     assert 'strictly below -2.00%' in by_label(app.metric, 'Rule status').help
     by_label(app.button,'Pause rule').click().run()
     assert not load_monitoring(tmp_path)[0]['rules'][0]['enabled']

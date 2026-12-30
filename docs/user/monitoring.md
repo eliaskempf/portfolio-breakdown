@@ -20,6 +20,12 @@ workspace. After you track it, Browse opens a fresh preview.
 pause/resume and deletion. **Track** in position details starts a fresh preview for
 that asset. Account and collateral views offer **Create account alert**.
 
+New rules and automatic backing-asset checks use the eligible services for
+the selected listing. An older rule keeps its saved provider when you edit
+it. A change of provider cannot change the selected ETF or price basis.
+The first observation from another provider must be newer. Earlier gaps
+stay open when the source changes.
+
 For an offline introduction, choose **App menu → Take the tour** and use the chapter
 shortcuts to reach Monitoring. Its trend, saved rule, triggered alert and
 acknowledgment use a fresh temporary synthetic workspace. Your existing rules

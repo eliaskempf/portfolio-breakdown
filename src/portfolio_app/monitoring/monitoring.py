@@ -27,6 +27,8 @@ class SeriesSpec:
     name: str = ''
     currency: str = ''
     basis: str = 'close'
+    # Old saved rules without a source were Yahoo-only. New automatic
+    # selections explicitly save an empty pin and retain their actual source.
     source: str = 'Yahoo Finance'
     convention: str = 'Closing price'
 

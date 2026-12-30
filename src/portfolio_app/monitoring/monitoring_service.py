@@ -214,7 +214,8 @@ class MonitoringService:
         from portfolio_app.portfolio.positions import read_snapshot
         from portfolio_app.portfolio.portfolio_settings import load_settings
         from portfolio_app.portfolio.physical_assets import pricing_key
-        from portfolio_app.portfolio.valuation import value_holdings
+        from portfolio_app.portfolio.valuation import valuation_sources, value_holdings
+        from portfolio_app.market.contracts import Basis
         from portfolio_app.market.service import market_for
         from portfolio_app.market.metal_prices import SpotMetalProvider, METALS_BY_KEY
         from portfolio_app.market.prices import PriceService, StaticProvider, ListingPrices, Quote, QuoteSnapshot
@@ -234,8 +235,8 @@ class MonitoringService:
         self_now = self.now
         class AccountQuotes(ListingPrices):
             def price(self, ticker):
-                series = select_series(SeriesSpec(ticker), fetch_series, mode='direct')
-                if series.quality != 'valid':
+                series = select_series(SeriesSpec(ticker, source=''), fetch_series, mode='direct')
+                if (series.quality != 'valid' or series.source and series.source.basis != Basis.ACTIONS):
                     raise ValueError('Account market source unavailable')
                 if series.quote is not None and series.quote_at:
                     observed = pd.Timestamp(series.quote_at).to_pydatetime()
@@ -257,8 +258,7 @@ class MonitoringService:
             selected = holdings.loc[holdings.position_id.isin(identities)]
             valued = value_holdings(selected, prices, refresh=refresh, reporting_currency=currency)
             valued.attrs['journal_revision'] = journal_revision
-            # Use the same memoized snapshot as valuation, including cache hits.
-            # A manual price must never inherit the provider of a saved ticker.
+            # Use exactly the evidence chosen by valuation, including cache hits.
             evidence = {}
             for row in valued.itertuples():
                 if row.price_status == 'manual':
@@ -266,14 +266,14 @@ class MonitoringService:
                     evidence[row.position_id] = dict(provider='manual', origin=origin)
                 elif row.price_status in {'fresh', 'cached'}:
                     ticker = pricing_key(row._asdict())
-                    quote = prices.price(ticker, refresh=refresh).quote
-                    if quote and quote.source:
+                    source = valuation_sources(valued, row.position_id).price
+                    if source:
                         if ticker in METALS_BY_KEY:
-                            if quote.source.basis != 'USD per troy ounce' or quote.currency != 'USD':
+                            if source.basis != 'USD per troy ounce' or row.quote_currency != 'USD':
                                 raise ValueError('Backing quote does not match the metal unit.')
-                        elif not SeriesSpec(ticker).accepts(quote.source):
+                        elif source.basis != Basis.ACTIONS or not SeriesSpec(ticker, source='').accepts(source):
                             raise ValueError('Backing quote does not match the selected source.')
-                        evidence[row.position_id] = dict(provider=quote.source.provider, origin=quote.source.origin)
+                        evidence[row.position_id] = dict(provider=source.provider, origin=source.origin)
             valued.attrs['price_sources'] = evidence
             return valued
 

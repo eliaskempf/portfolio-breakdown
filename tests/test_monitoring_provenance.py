@@ -220,3 +220,59 @@ def test_account_evidence_uses_only_the_actual_valuation_source(tmp_path, manual
     expected = dict(provider='manual', origin='Manual') if manual else dict(provider='yahoo', origin='Yahoo Finance')
     assert event['evaluation']['inputs']['price_sources'] == {'security': expected}
     assert len(doc['observations']) == 1
+
+
+def test_legacy_missing_source_is_still_pinned_and_new_automatic_rules_use_current_order(tmp_path):
+    from portfolio_app.monitoring.monitoring_store import rule_from_dict
+
+    old = asdict(rule())
+    old['series'].pop('source')
+    assert rule_from_dict(old).series.provider_pin == 'yahoo'
+    old['series']['source'] = ''
+    automatic = rule_from_dict(old)
+    assert automatic.series.provider_pin == ''
+    save_rule(tmp_path, automatic)
+    saved = rule_from_dict(load_monitoring(tmp_path)[0]['rules'][0])
+    assert not saved.series.provider_pin
+    requests = []
+
+    def daily(request):
+        requests.append(request)
+        return DailyBars(pd.DataFrame({'Close': [100., 110., 120.]}, index=pd.to_datetime(DATES[-3:])),
+                         'EUR', zone='UTC', instrument=request.instrument, basis=request.basis)
+
+    gateway = Market(adapters={'alternate': SimpleNamespace(daily=daily)},
+                     priorities={Capability.MONITOR: (Source('alternate', 'Listing'),)})
+    market = MonitoringMarket(tmp_path, provider=MonitoringProvider(gateway), now=lambda: NOW)
+    assert market.get(saved.series).source.provider == 'alternate'
+    assert market.get(rule().series).quality == 'unavailable'
+    assert len(requests) == 1 and not requests[0].pin
+
+
+def test_new_account_reads_are_automatic_and_reuse_the_actual_delivery(tmp_path):
+    saved = account_workspace(tmp_path, manual=False)
+    calls = []
+
+    def fetch(spec, **kwargs):
+        calls.append((spec.symbol, spec.provider_pin))
+        return history(quote=100., quote_at=NOW.isoformat(), source=OTHER)
+
+    for _ in range(2):
+        service = MonitoringService(tmp_path, now=lambda: NOW)
+        service.market.get = fetch
+        service.evaluate()
+        doc = load_monitoring(tmp_path)[0]
+        latest = doc['states'][saved.id]['latest']
+        assert latest['quality'] == 'valid'
+        assert latest['inputs']['price_sources']['security'] == dict(provider='alternate', origin='Invented exchange')
+    assert calls == [('INVENTED', '')]
+
+
+def test_account_read_rejects_an_incompatible_basis_even_for_automatic_selection(tmp_path):
+    saved = account_workspace(tmp_path, manual=False)
+    service = MonitoringService(tmp_path, now=lambda: NOW)
+    service.market.get = lambda *a, **k: history(quote=101., quote_at=NOW.isoformat(),
+                                                  source=replace(OTHER, basis=Basis.ADJUSTED))
+    service.evaluate()
+    state = load_monitoring(tmp_path)[0]['states'][saved.id]
+    assert state['quality'] != 'valid'

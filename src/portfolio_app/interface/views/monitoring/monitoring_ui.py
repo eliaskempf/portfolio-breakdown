@@ -311,7 +311,8 @@ def _browse(directory, holdings, *, demo=False, existing=None):
     else:
         basis = basis_column.selectbox(tr('Price basis'), basis_options, index=basis_options.index(existing.series.basis) if existing else 0,
                              format_func=lambda x: 'Published index levels' if reference else 'Closing prices (split adjusted)' if x == 'close' else 'Dividend-adjusted history', key=key+'basis_'+('index' if reference else 'market'), help=tr('Indices use their published return convention. Closing prices include provider split adjustments; dividend-adjusted history is a separate choice.'))
-    provider = existing.series.source if existing else 'Yahoo Finance'
+    # A user-selected instrument or ETF does not pin the data delivery.
+    provider = existing.series.source if existing else ''
     spec = SeriesSpec(symbol, reference.name if reference else name,
         reference.currency if reference else existing.series.currency if existing else '', basis,
         provider, reference.convention if reference else 'Dividend adjusted' if basis == 'adjusted' else 'Closing price')
