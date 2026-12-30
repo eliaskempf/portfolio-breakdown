@@ -321,3 +321,18 @@ def test_later_official_correction_of_overlap_keeps_earlier_year_protected(monke
                         lambda _: {**body, '2024-01-03': {'USD': Decimal(5)}})
     result = dated_fixings('USD', 2024, TODAY, ['2024-01-03'], feeds=policy, pin=ECB_EXR.id)
     assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
+
+
+@pytest.mark.parametrize('partial', [True, False])
+def test_mirror_may_not_move_a_known_effective_fixing_by_inserting_an_interior_day(monkeypatch, partial):
+    policy = choose(ECB_XML, ECB_EXR)
+    policy.gateway.entries = 1
+    primary = {'2025-01-02': {'USD': Decimal(2)}, '2025-01-06': {'USD': Decimal(3)}}
+    alternative = {**primary, '2025-01-03': {'USD': Decimal(4)}, '2025-06-02': {'USD': Decimal(5)}}
+    monkeypatch.setattr('portfolio_app.market.fixings._bulk_xml', lambda: primary)
+    monkeypatch.setattr('portfolio_app.market.fixings.ecb_exr', lambda _: alternative)
+    if not partial:
+        dated_fixings('USD', 2025, TODAY, ['2025-01-03'], feeds=policy).require()
+        policy.policies[Capability.FIXING, 'EUR'] = Policy((ECB_EXR,))
+    answer = dated_fixings('USD', 2025, TODAY, ['2025-01-03', '2025-06-02'], feeds=policy)
+    assert answer.value is None and answer.failures[-1].reason == Failure.CONFLICT

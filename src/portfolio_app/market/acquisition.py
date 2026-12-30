@@ -621,7 +621,7 @@ class Gateway:
         answer a request from these facts. Keep their budget separate so one
         large archive download cannot erase its own comparison evidence.
         """
-        if request.capability not in {Capability.FIXING, Capability.BENCHMARK}:
+        if request.capability not in {Capability.FIXING, Capability.BENCHMARK, Capability.CURVE}:
             raise ValueError('Expected public reference rates.')
         key = replace(request, pin='')
         limit = 16 * 1024**2

@@ -125,10 +125,13 @@ def _selection(gateway, currency, first, last, days):
     partials = []
 
     def check(known, current):
+        through = max(known)
         for window in intervals:
             prior = next((stamp for stamp in window if stamp in known), None)
             if prior and prior not in current:
                 raise Unavailable(Failure.INCOMPLETE)
+            if prior and any(prior < stamp <= through and stamp in current for stamp in window):
+                raise Unavailable(Failure.CONFLICT)
         changed = any(rate != current[stamp] for stamp, rate in known.items() if stamp in current)
         if changed:
             raise Unavailable(Failure.CONFLICT)

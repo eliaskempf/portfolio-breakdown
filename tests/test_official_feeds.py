@@ -87,6 +87,12 @@ def test_nominal_curve_preserves_tenors_zero_and_missing_points_for_model():
     TREASURY_ENTRY.replace('<m:properties>', '<m:properties><d:CURRENCY>EUR</d:CURRENCY>'),
     TREASURY_ENTRY.replace('BC_', 'TC_'), TREASURY_ENTRY.replace('BC_4MONTH', 'BC_1MONTH'),
     TREASURY_ENTRY.replace('3.25', 'NaN'), TREASURY_ENTRY.replace('3.25', ''),
+    TREASURY_ENTRY.replace('<d:NEW_DATE>', '<d:NEW_DATE m:null="true">'),
+    TREASURY_ENTRY.replace('<d:BC_1MONTH>', '<d:BC_1MONTH m:null="true">'),
+    TREASURY_ENTRY.replace('<d:BC_1MONTH>', '<d:BC_1MONTH m:null="maybe">'),
+    TREASURY_ENTRY.replace('m:null="true"', 'm:null="false"'),
+    TREASURY_ENTRY.replace('m:null="true"', 'm:null="true" null="false"'),
+    TREASURY_ENTRY.replace('3.25', '3.25<d:other>9</d:other>'),
     TREASURY_ENTRY.replace('T00:', 'T15:'), TREASURY_ENTRY[:-9],
 ])
 def test_treasury_rejects_wrong_year_non_nominal_duplicates_and_partial_rows(entries):

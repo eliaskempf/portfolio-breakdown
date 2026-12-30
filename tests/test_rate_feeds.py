@@ -503,3 +503,65 @@ def test_estr_date_guard_uses_berlin_day_and_still_withholds_future_readings(rou
     with pytest.raises(DataError, match='date range'):
         rate_feeds.estr_snapshot(registry, tomorrow, pytest.fail)
     wire.assert_not_called()
+
+
+@pytest.mark.parametrize('day, expected', [
+    ('2024-02-29', None), ('2024-03-02', Failure.CONFLICT), ('2024-03-05', None),
+])
+def test_mirrors_respect_historical_gaps_after_documents_leave_the_cache(routes, day, expected):
+    registry, wire = routes
+    registry.gateway.entries = 1
+    registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))
+    wire.side_effect = [SONIA + b'04 Mar 2024,1.40\n', ESTR, b'',
+                        f'<root><series SCODE="IUDSOIA"><obs TIME="{day}" OBS_VALUE="1.30"/>'
+                        '</series></root>'.encode()]
+    rate_feeds.overnight('GBP', START, END).require()
+    rate_feeds.overnight('EUR', START, END).require()
+    stamp = date.fromisoformat(day)
+    result = rate_feeds.overnight('GBP', stamp, stamp)
+    if expected is None:
+        assert result.require() == {stamp: Decimal('1.30')}
+    else:
+        assert result.value is None and result.failures[-1].reason == expected
+
+
+def test_new_authoritative_point_inside_an_earlier_gap_preserves_the_rest_of_the_gap(routes):
+    from portfolio_app.market.acquisition import fresh_request
+
+    registry, wire = routes
+    registry.gateway.entries = 1
+    registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))
+    wire.side_effect = [SONIA + b'04 Mar 2024,1.40\n', b'DATE,IUDSOIA\n03 Mar 2024,1.30\n',
+                        b'', b'<root><series SCODE="IUDSOIA">'
+                        b'<obs TIME="2024-03-02" OBS_VALUE="1.30"/></series></root>']
+    rate_feeds.overnight('GBP', START, END).require()
+    third = date(2024, 3, 3)
+    with fresh_request():
+        assert rate_feeds.overnight('GBP', third, third).require() == {third: Decimal('1.30')}
+    second = date(2024, 3, 2)
+    result = rate_feeds.overnight('GBP', second, second)
+    assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
+
+
+@pytest.mark.parametrize('delivery,expected', [
+    (xml_curve(START, END, point='<BC_4MONTH>1.50</BC_4MONTH>'), None),
+    (xml_curve(START, END, point='<BC_4MONTH>1.501</BC_4MONTH>'), Failure.CONFLICT),
+    (xml_curve(START), Failure.INCOMPLETE),
+    (xml_curve(END), Failure.INCOMPLETE),
+    (xml_curve(START, date(2024, 3, 2), END), Failure.CONFLICT),
+    (xml_curve(START, END, date(2024, 3, 5)), None),
+])
+def test_treasury_comparison_survives_response_eviction(routes, delivery, expected):
+    registry, wire = routes
+    registry.gateway.entries = 1
+    registry.policies[Capability.CURVE, 'USD'] = feeds.Policy((feeds.TREASURY_CSV, feeds.TREASURY_XML))
+    prior = CURVE + CURVE.splitlines(keepends=True)[1].replace(b'03/01', b'03/04')
+    wire.side_effect = [prior, ESTR, b'', delivery]
+    assert len(rate_feeds.treasury(2024).require()) == 2
+    rate_feeds.overnight('EUR', START, END).require()
+    result = rate_feeds.treasury(2024)
+    if expected is None:
+        assert result.require()[START]['3 Mo'] == '2.1'
+        assert result.source.provider == feeds.TREASURY_XML.id
+    else:
+        assert result.value is None and result.failures[-1].reason == expected

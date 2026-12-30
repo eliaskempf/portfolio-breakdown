@@ -170,7 +170,14 @@ def treasury_xml(year: int, fetch: Fetch) -> dict[date, dict[str, str]]:
         props = entry.findall('{*}content/{*}properties')
         if len(props) != 1:
             raise DataError('Incomplete Treasury entry.')
-        fields = {child.tag.split('}')[-1]: child.text for child in props[0]}
+        fields = {}
+        for child in props[0]:
+            field = child.tag.split('}')[-1]
+            if field in _TENORS or field in {'NEW_DATE', 'CURRENCY'}:
+                flags = [value for key, value in child.attrib.items() if key.split('}')[-1] == 'null']
+                if len(child) or flags and flags != (['true'] if child.text is None else ['false']):
+                    raise DataError('Contradictory Treasury XML value.')
+            fields[field] = child.text
         if len(fields) != len(props[0]) or not fields.get('NEW_DATE'):
             raise DataError('Missing or duplicate Treasury fields.')
         if fields.get('CURRENCY', 'USD') != 'USD':

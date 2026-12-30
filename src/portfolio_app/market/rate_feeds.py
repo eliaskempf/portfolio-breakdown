@@ -271,21 +271,26 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
     started = feeds.gateway.now()
 
     def points(rows):
-        return {(day, term): Decimal(row[term]) for day, row in rows.items()
-                for term in _TENORS.values() if row.get(term) not in (None, '', 'N/A')}
+        # A date carries the full set of published tenors, even on a day
+        # with no yields. Never combine partial term sets across deliveries.
+        return {day.isoformat(): tuple((term, Decimal(row[term])) for term in _TENORS.values()
+                                       if row.get(term) not in (None, '', 'N/A'))
+                for day, row in rows.items()}
 
     def compare(source, rows, key, prior):
         if key != ('USD', year):
             return False
-        current, previous = points(rows), points(prior.value)
-        if not rows.keys() >= prior.value.keys() or not current.keys() >= previous.keys():
+        if not rows.keys() >= prior.value.keys():
             raise Unavailable(Failure.INCOMPLETE)
-        previous_end = max(prior.value)
-        if (any(day <= previous_end and day not in prior.value for day in rows)
-                or any(current[point] != value for point, value in previous.items())
-                or any(day <= previous_end and (day, term) not in previous for day, term in current)):
+        current, previous = points(rows), points(prior.value)
+        previous_end = max(previous)
+        if any(day <= previous_end and previous.get(day) != value for day, value in current.items()):
             return _revision(source, TREASURY_CSV, started, prior)
-        return max(rows) > previous_end
+        return max(current) > previous_end
+
+    def publish(rows, source):
+        check_rates(feeds.gateway, Capability.CURVE, ('USD', year), points(rows), source, TREASURY_CSV,
+                    first=f'{year}-01-01', last=f'{year}-12-31')
 
     def coverage(rows):
         incomplete = any(row.get(key) in (None, '', 'N/A') for row in rows.values() for key in ('3 Mo', '10 Yr'))
@@ -294,5 +299,5 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
 
     return feeds.read(Capability.CURVE, 'USD', year, 'nominal par percent', loaders,
                       validate=coverage, ttl=_TTL,
-                      size=lambda rows: 2048 * len(rows), compare=compare,
+                      size=lambda rows: 2048 * len(rows), compare=compare, publish=publish,
                       copy=lambda rows: {day: row.copy() for day, row in rows.items()})
