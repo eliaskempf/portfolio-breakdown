@@ -37,7 +37,9 @@ def as_traded_prices(frame):
 
 
 def _publisher(bars):
-    return 'Yahoo' if bars.source.provider == 'yahoo' else bars.source.origin
+    if bars.source.provider == 'yahoo':
+        return 'Yahoo'
+    return f'{bars.source.origin} ({bars.source.provider})'
 
 
 def _completed_prices(bars, calendar, end):
@@ -107,9 +109,14 @@ class _DownloadMerge:
         self.store = store
         self.by_id = None
         self.by_key = None
+        self.price_days = None
+
+    @staticmethod
+    def _price_day(row):
+        return row.subject, row.date, row.side, row.boundary
 
     def add(self, observations):
-        additions, changes = {}, {}
+        additions, changes, price_days = {}, {}, {}
         explicit_correction = False
         for observation in observations:
             if self.by_id is None:
@@ -117,12 +124,29 @@ class _DownloadMerge:
                 self.by_id = {o.id: o for o in self.store.observations}
             key = observation.key
             previous = changes.get(key) or self.by_key.get(key)
+            if observation.kind == 'price' and not previous and not observation.replaces:
+                # The durable key includes denomination. A currency change
+                # could otherwise introduce a competing close and make a
+                # saved manual correction ambiguous.
+                if self.price_days is None:
+                    self.price_days = {self._price_day(row): row for row in self.by_key.values() if row.kind == 'price'}
+                day = self._price_day(observation)
+                previous = price_days.get(day) or self.price_days.get(day)
             if previous:
                 if previous.source == 'manual' or previous.source.startswith('manual: '):
                     continue
+                if (previous.currency != observation.currency
+                        or previous.listing and previous.listing != observation.listing
+                        or previous.calendar and previous.calendar != observation.calendar
+                        or previous.exchange_timezone and previous.exchange_timezone != observation.exchange_timezone
+                        or previous.basis != observation.basis
+                        or previous.amount != observation.amount and previous.source != observation.source):
+                    raise DataError('Downloaded history conflicts with previously verified observations.')
                 if (previous.amount == observation.amount and previous.listing == observation.listing
                         and previous.calendar == observation.calendar and previous.exchange_timezone == observation.exchange_timezone):
                     continue
+                if key in changes:
+                    raise DataError('Conflicting observations inside one download.')
                 observation = replace(observation, replaces=previous.id)
             existing = additions.get(observation.id) or self.by_id.get(observation.id)
             if existing:
@@ -137,14 +161,19 @@ class _DownloadMerge:
                 explicit_correction = True
             additions[observation.id] = observation
             changes[key] = observation
+            if observation.kind == 'price':
+                price_days[self._price_day(observation)] = observation
         if not additions:
             return
         if explicit_correction:
             verified = replace(self.store, observations=(*self.by_id.values(), *additions.values()))
             self.by_key = {o.key: o for o in active_observations(verified)}
+            self.price_days = None
             self.store = verified
         else:
             self.by_key.update(changes)
+            if self.price_days is not None:
+                self.price_days.update(price_days)
         self.by_id.update(additions)
 
     def active_rows(self):

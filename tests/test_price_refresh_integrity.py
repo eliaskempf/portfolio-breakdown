@@ -139,3 +139,64 @@ def test_fresher_observation_can_win_even_when_its_request_started_earlier(tmp_p
     PriceService(SimpleNamespace(fx=lambda _: old_rate), path, now=lambda: now).fx('USD')
     publish()
     assert PriceService(None, path, now=lambda: now).fx('USD').quote == new_rate
+
+
+@pytest.mark.parametrize('kind', ['price', 'fx'])
+@pytest.mark.parametrize('variant', [
+    'publisher', 'delivery', 'earlier', 'venue', 'zone', 'basis', 'unit', 'lost-source',
+    'eligible-newer-day', 'eligible-revision', 'eligible-agreement',
+])
+def test_refresh_checks_prior_quote_after_restart(tmp_path, now, kind, variant):
+    from dataclasses import replace
+    from portfolio_app.market.acquisition import Coverage
+
+    path = tmp_path / 'prices.json'
+    symbol = 'SYN' if kind == 'price' else 'USD'
+    source = Provenance('feed', 'Publisher', Basis.CLOSE if kind == 'price' else Basis.FX, now.isoformat(),
+                        Coverage(currency='EUR', venue='EXM', zone='UTC'),
+                        started=(now - timedelta(minutes=5)).isoformat())
+    prior = Quote(100., 'EUR', now - timedelta(days=1), source)
+
+    def publish(quote):
+        reader = PriceService(SimpleNamespace(**{kind: lambda _: quote}), path, now=lambda: now)
+        return getattr(reader, kind)(symbol, refresh=True)
+
+    assert publish(prior).quote == prior
+    candidate = replace(source, started=now.isoformat())
+    if variant in {'publisher', 'eligible-newer-day', 'eligible-agreement'}:
+        candidate = replace(candidate, origin='Independent')
+    elif variant == 'delivery':
+        candidate = replace(candidate, provider='mirror')
+    elif variant == 'earlier':
+        candidate = replace(candidate, started=(now - timedelta(minutes=6)).isoformat())
+    elif variant == 'basis':
+        candidate = replace(candidate, basis='a different observation')
+    elif variant in {'venue', 'zone', 'unit'}:
+        field = 'currency' if variant == 'unit' else variant
+        candidate = replace(candidate, coverage=replace(candidate.coverage, **{field: 'USD'}))
+    elif variant == 'lost-source':
+        candidate = None
+    incoming = Quote(100. if variant == 'eligible-agreement' else 65., 'EUR',
+                     now if variant == 'eligible-newer-day' else prior.observed_at, candidate)
+    result = publish(incoming)
+    accept = variant.startswith('eligible')
+    assert result.quote == (incoming if accept else prior)
+    assert result.status == ('fresh' if accept else 'cached fallback')
+    assert getattr(PriceService(None, path, now=lambda: now), kind)(symbol).quote == result.quote
+
+
+def test_independent_detached_writer_cannot_undo_a_same_day_quote(tmp_path, now):
+    from dataclasses import replace
+
+    path = tmp_path / 'prices.json'
+    source = Provenance('first', 'Publisher', Basis.CLOSE, now.isoformat(),
+                        started=(now - timedelta(minutes=1)).isoformat())
+    prior = Quote(100., 'EUR', now, source)
+    other = Quote(80., 'EUR', now, replace(source, provider='second', started=now.isoformat()))
+    pending = PriceService(SimpleNamespace(price=lambda _: other), path, now=lambda: now)
+    pending.price('SYN', defer_save=True)
+    save = pending.take_cache_write()
+    PriceService(SimpleNamespace(price=lambda _: prior), path, now=lambda: now).price('SYN')
+    save()
+    assert pending.price('SYN').quote == prior
+    assert PriceService(None, path, now=lambda: now).price('SYN').quote == prior

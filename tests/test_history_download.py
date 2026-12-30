@@ -193,3 +193,48 @@ def test_explicit_cross_key_corrections_validate_at_each_source(tmp_path, monkey
     assert calls == ['GBP']
     assert updated.observations == (original, moved, restored, rate)
     assert updated.active == (moved, restored, rate)
+
+
+@pytest.mark.parametrize('conflict', [
+    dict(source='Other feed', amount=D(8)), dict(listing='OTHER'), dict(calendar='OTHER'),
+    dict(exchange_timezone='UTC'), dict(currency='GBP'),
+])
+def test_saved_price_conflict_rejects_the_whole_contradictory_download(tmp_path, monkeypatch, conflict):
+    from portfolio_app.performance import personal_market
+    from portfolio_app.performance.history_observations import save_observations
+
+    (tmp_path/'holdings.csv').write_text('id,name,ticker,shares\na,First,FAKE-A,1\nb,Second,FAKE-B,1\n')
+    original = Observation('old', 'price', 'position-0', '2024-01-02', 7, 'EUR', source='A feed',
+                           listing='FAKE-A', calendar='XETR', exchange_timezone='Europe/Berlin')
+    save_observations(tmp_path, ObservationStore((original,)), None)
+    saved, revision = load_observations(tmp_path)
+    extra = replace(original, id='extra', date='2024-01-03')
+    invalid = replace(original, id='conflict', **conflict)
+    accepted = replace(original, id='independent', subject='position-1', listing='FAKE-B')
+    groups = {'FAKE-A': (extra, invalid), 'FAKE-B': (accepted,)}
+    monkeypatch.setattr(personal_market, 'fetch_security_prices', lambda ticker, *_: groups[ticker])
+    scope = HistoryScope(('position-0', 'position-1'))
+    merged, errors = download_scope_observations(tmp_path, Journal(), scope, saved,
+                                                '2024-01-02', '2024-01-03', 'EUR')
+    assert errors == ['position-0: DataError; retry historical prices']
+    assert merged.observations == (original, accepted)
+    assert load_observations(tmp_path) == (saved, revision)
+
+
+def test_confirmed_conversion_is_protected_but_same_publisher_can_correct_it():
+    from portfolio_app.performance.personal_market import merge_download
+    from portfolio_app.portfolio.holdings import DataError
+    original = Observation('old', 'fx', 'USD/EUR', '2024-01-02', D('0.8'), 'USD', target='EUR', source='Feed')
+    saved = ObservationStore((original,))
+    assert merge_download(saved, (replace(original, id='agree', source='Other'),)) is saved
+    revised = replace(original, id='new', amount=D('0.81'))
+    with pytest.raises(DataError, match='conflicts'):
+        merge_download(saved, (replace(revised, source='Other'),))
+    assert merge_download(saved, (revised,)).active == (replace(revised, replaces='old'),)
+
+
+def test_manual_price_still_wins_when_automatic_quote_changes_denomination():
+    from portfolio_app.performance.personal_market import merge_download
+    prior = Observation('manual', 'price', 'position-0', '2024-01-02', 7, 'EUR', source='manual: bulletin')
+    saved = ObservationStore((prior,))
+    assert merge_download(saved, (replace(prior, id='new', source='Other', currency='USD'),)) is saved

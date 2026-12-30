@@ -53,12 +53,32 @@ class PriceResult:
     error: str = ""
 
 
+def _can_follow(old: Quote, new: Quote) -> bool:
+    if old.currency != new.currency or old.observed_at > new.observed_at:
+        return False
+    before, after = old.source, new.source
+    if not before:
+        return True  # Legacy results did not record the publisher.
+    if not after or before.basis != after.basis:
+        return False
+    a, b = before.coverage, after.coverage
+    if (a.venue and a.venue != b.venue or a.zone and a.zone != b.zone
+            or a.currency and quote_unit(a.currency) != quote_unit(b.currency)):
+        return False
+    # A developing bar from the original delivery can change without
+    # advancing its session label. A different feed cannot revise it.
+    if old.observed_at == new.observed_at and old.price != new.price:
+        return ((before.provider, before.origin) == (after.provider, after.origin)
+                and parse_time(before.started or before.retrieved) <= parse_time(after.started or after.retrieved))
+    return True
+
+
 def _keep_concurrent(current: PriceResult, incoming: PriceResult) -> bool:
     """Prefer the newest comparable observation, protecting successful refreshes."""
     old, new = current.quote, incoming.quote
     if old is None:
         return False
-    if new is None or old.currency != new.currency:
+    if new is None or not _can_follow(old, new):
         return True
     if old.observed_at != new.observed_at:
         return old.observed_at > new.observed_at
@@ -268,6 +288,9 @@ class PriceService:
         if key.startswith('fx:') and (quote.currency != 'EUR' or
                 quote.source and quote.source.coverage.currency not in ('', 'EUR')):
             raise ValueError('FX quote must be in EUR.')
+        if (quote.source and quote.source.coverage.currency
+                and quote_unit(quote.source.coverage.currency)[0] != quote.currency):
+            raise ValueError('Quote and source have different currencies.')
         if quote.observed_at > self.now() + timedelta(minutes=1):
             raise ValueError('Quote is dated in the future.')
 
@@ -310,8 +333,8 @@ class PriceService:
             with fresh_request(refresh):
                 quote = fetch()
             self._validate_quote(key, quote)
-            if cached and (quote.currency != cached.currency or quote.observed_at < cached.observed_at):
-                raise ValueError('The quote currency changed or the observation is older than the saved quote.')
+            if cached and not _can_follow(cached, quote):
+                raise ValueError('The quote is older than or conflicts with the saved observation.')
             record = asdict(quote)
             record["observed_at"] = quote.observed_at.isoformat()
             entry = {"quote": record, "attempted_at": self.now().isoformat(), "error": ""}
