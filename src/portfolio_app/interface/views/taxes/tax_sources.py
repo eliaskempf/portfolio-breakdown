@@ -55,7 +55,9 @@ def observation_source(market, field, *, display=False):
     else:
         days = [market.get(field.replace('price', 'date'))]
     if field in market.get('recorded_fields', ()):
-        return _join(_label('Recorded EUR close', display), _date(days[0], display))
+        record = market.get('recorded_sources', {}).get(field, {})
+        origin = _label('Manually set', display) if record.get('manual') else record.get('origin')
+        return _join(_label('Recorded EUR close', display), record.get('listing'), origin, _date(days[0], display))
 
     source = market.get('price_source') or {}
     legacy = market.get('history_source')

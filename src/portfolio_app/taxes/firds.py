@@ -20,6 +20,8 @@ from portfolio_app.market.acquisition import (
 from portfolio_app.market.feeds import ESMA, public_feeds
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.workspace.atomic_file import staged_text, replace_when_readers_close
+from portfolio_app.workspace.storage import revision
+from portfolio_app.workspace.workspace_lock import workspace_lock
 
 REGISTER = 'https://registers.esma.europa.eu/publication/searchRegister?core=esma_registers_firds_files'
 _CODES = {'G': 'Accumulating', 'I': 'Distributing', 'J': 'Mixed'}
@@ -113,6 +115,7 @@ def read_snapshot(directory, year):
         failed = date.fromisoformat(raw['failed_on']) if raw['failed_on'] else None
         policies = raw['policies']
         if (stamp and (stamp.year != year or stamp.weekday() != 5 or stamp > date.today())
+                or failed and failed > date.today()
                 or not isinstance(policies, dict) or bool(policies) != bool(stamp)
                 or any(value not in _POLICIES for value in policies.values())):
             return Snapshot()
@@ -149,7 +152,12 @@ def request_snapshot(directory, year, cached, *, today=None, force=False, jobs=N
         return Snapshot(day, result.require(), failed, result.source)
 
     def work():
-        updated = Snapshot(cached.as_of, cached.policies, today, cached.source)
+        expected = revision(path)
+        previous_snapshot = read_snapshot(directory, year)
+        if (previous_snapshot.as_of and previous_snapshot.as_of > stamp
+                or not force and (previous_snapshot.as_of == stamp or previous_snapshot.failed_on == today)):
+            return False
+        updated = Snapshot(previous_snapshot.as_of, previous_snapshot.policies, today, previous_snapshot.source)
         try:
             updated = resolve(stamp)
         except (HTTPError, Unavailable) as exc:
@@ -158,16 +166,24 @@ def request_snapshot(directory, year, cached, *, today=None, force=False, jobs=N
             previous = stamp - timedelta(days=7)
             missing = exc.code == 404 if isinstance(exc, HTTPError) else exc.reason == Failure.MISSING
             if (missing and previous.year == year
-                    and (not cached.as_of or cached.as_of < previous)):
+                    and (not previous_snapshot.as_of or previous_snapshot.as_of < previous)):
                 try:
                     updated = resolve(previous, today)
                 except Exception:
                     pass
         except Exception:
             pass
-        path.parent.mkdir(parents=True, exist_ok=True)
         body = dict(vars(updated), source=asdict(updated.source) if updated.source else None)
-        with staged_text(path, lambda handle: json.dump(body, handle, default=str)) as temp:
-            replace_when_readers_close(temp, path)
+        with workspace_lock(directory):
+            actual = revision(path)
+            if actual != expected:
+                # Another process finished first. Only a strictly newer
+                # successful publication may supersede its snapshot.
+                current = read_snapshot(directory, year)
+                if actual is None or updated.failed_on or current.as_of and current.as_of >= updated.as_of:
+                    return False
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with staged_text(path, lambda handle: json.dump(body, handle, default=str)) as temp:
+                replace_when_readers_close(temp, path)
 
     return jobs.request(directory, key, work) or jobs.pending(directory, key)

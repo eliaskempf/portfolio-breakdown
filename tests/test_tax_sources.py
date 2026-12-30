@@ -98,3 +98,46 @@ def test_absence_policy_and_manual_distribution_assumptions_are_distinct():
     assert details['Payout source'] == 'Accumulating · payouts €0'
     assert details['Distribution policy source'] == 'Accumulating · 2024-06-03 · Saved fund profile'
     assert sources(accumulating, payout_override='1')['Payout source'] == 'Unavailable'
+
+
+@pytest.mark.parametrize('listing', ['NEW', ''])
+def test_recorded_history_excludes_a_different_listing_without_changing_user_evidence(listing):
+    from portfolio_app.performance.history_observations import Observation, ObservationStore
+    from portfolio_app.taxes.tax_service import observation_market
+
+    candidate = SimpleNamespace(holding=SimpleNamespace(positions=('fixture',), splits=()), ticker=listing)
+    downloaded = 'Yahoo Close, split normalization reversed'
+    entries = [
+        Observation('one', 'price', 'fixture', '2025-01-02', Decimal(100), 'EUR', listing='OLD', source=downloaded),
+        Observation('two', 'price', 'fixture', '2025-12-30', Decimal(125), 'EUR', listing='NEW', source=downloaded),
+    ]
+
+    def build():
+        return merge_market(observation_market(candidate, ObservationStore(tuple(entries)), 2025, '2025-12-31'), {})
+
+    market = build()
+    assert market.get('start_price') is None
+    if listing:
+        assert market['end_price'] == '125'
+        assert observation_source(market, 'end_price') == 'Recorded EUR close · NEW · Yahoo Finance · 2025-12-30'
+    else:
+        assert market.get('end_price') is None
+    entries.append(Observation('three', 'price', 'fixture', '2025-01-03', Decimal(110), 'EUR'))
+    market = build()
+    assert market['start_price'] == '110'
+    assert observation_source(market, 'start_price') == 'Recorded EUR close · Manually set · 2025-01-03'
+    assert entries[0].listing == 'OLD' and entries[1].amount == Decimal(125)
+
+
+def test_same_day_disagreement_in_depot_requires_review_and_keeps_private_notes_out():
+    from portfolio_app.performance.history_observations import Observation, ObservationStore
+    from portfolio_app.taxes.tax_service import observation_market
+
+    observations = ObservationStore(tuple(Observation(str(i), 'price', p, date, Decimal(n), 'EUR',
+        source='private note') for i, (p, date, n) in enumerate((
+            ('a', '2025-01-02', 100), ('b', '2025-01-02', 101), ('a', '2025-12-30', 103)))))
+    for positions in (('a', 'b'), ('b', 'a')):
+        candidate = SimpleNamespace(holding=SimpleNamespace(positions=positions, splits=()), ticker='SYN')
+        market = merge_market(observation_market(candidate, observations, 2025, '2025-12-31'), {})
+        assert market.get('start_price') is None and market['end_price'] == '103'
+        assert 'private note' not in observation_source(market, 'end_price')

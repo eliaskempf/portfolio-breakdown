@@ -89,3 +89,30 @@ def test_coalesced_download_refresh_and_offline_recovery(tmp_path):
     assert firds.read_snapshot(tmp_path, 2025) == firds.Snapshot(DAY, {ISIN: 'Distributing'}, today)
     firds.cache_path(tmp_path, 2025).write_text('{"incomplete": true}')
     assert firds.read_snapshot(tmp_path, 2025) == firds.Snapshot()
+
+
+@pytest.mark.parametrize('outcome', ['timeout', 'older-success', 'queued'])
+def test_firds_parallel_update_preserves_newer_publication(tmp_path, outcome):
+    slow, fast = Queue(), Queue()
+
+    def schedule(queue, day, loader):
+        assert firds.request_snapshot(tmp_path, 2025, firds.read_snapshot(tmp_path, 2025),
+            today=day, jobs=queue, force=True, fetch=loader)
+
+    def publish_newer():
+        schedule(fast, date(2025, 12, 30), lambda day: {ISIN: 'Distributing'})
+        fast.finish()
+
+    def delayed(day):
+        if outcome == 'queued':
+            pytest.fail('A newer publication was already saved')
+        publish_newer()
+        if outcome == 'timeout':
+            raise TimeoutError
+        return {ISIN: 'Accumulating'}
+
+    schedule(slow, date(2025, 12, 23), delayed)
+    if outcome == 'queued':
+        publish_newer()
+    slow.finish()
+    assert firds.read_snapshot(tmp_path, 2025) == firds.Snapshot(DAY, {ISIN: 'Distributing'})

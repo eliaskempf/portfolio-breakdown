@@ -117,6 +117,14 @@ def observation_market(candidate, observations, year, as_of):
     indexed = observations if isinstance(observations, Mapping) else index_observations(observations)
     prices = sorted((o for p in candidate.holding.positions for o in indexed.get(p, ())
                      if f'{year}-01-01' <= o.date <= as_of), key=lambda o: o.date)
+    # A depot can group several positions in one share class. Do not mix
+    # explicit listings. Older observations and manual closes can be untagged.
+    listing = candidate.ticker.upper()
+    if not listing:
+        known = {o.listing.upper() for o in prices if o.listing}
+        if len(known) == 1:
+            listing, = known
+    prices = [o for o in prices if not o.listing or o.listing.upper() == listing]
     if not prices:
         return {}
     def normalized(observation):
@@ -126,9 +134,20 @@ def observation_market(candidate, observations, year, as_of):
                 amount /= ratio
         return str(amount)
     first, last = prices[0], prices[-1]
-    return {'start_price': normalized(first) if first.date <= f'{year}-01-10' else None,
-            'end_price': normalized(last) if (date.fromisoformat(as_of)-date.fromisoformat(last.date)).days <= 10 else None,
+    def endpoint(observation):
+        # Two positions can disagree on a day's close. The order of the
+        # journal must not silently decide which amount is taxable.
+        if any(o.date == observation.date and o.amount != observation.amount for o in prices):
+            return None
+        return normalized(observation)
+    def evidence(observation):
+        # The source of a manual entry can be a private free-text note.
+        origin = 'Yahoo Finance' if observation.source == 'Yahoo Close, split normalization reversed' else ''
+        return {'listing': observation.listing, 'origin': origin, 'manual': observation.source == 'manual'}
+    return {'start_price': endpoint(first) if first.date <= f'{year}-01-10' else None,
+            'end_price': endpoint(last) if (date.fromisoformat(as_of)-date.fromisoformat(last.date)).days <= 10 else None,
             'start_date': first.date, 'end_date': last.date,
+            'recorded_sources': {'start_price': evidence(first), 'end_price': evidence(last)},
             'source': 'Recorded EUR price observations', 'splits': [(d, str(r)) for d, r in candidate.holding.splits]}
 
 

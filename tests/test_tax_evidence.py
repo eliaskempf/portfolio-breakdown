@@ -301,3 +301,49 @@ def test_amount_override_is_independent_of_detection_and_conflicts_require_revie
     assert prepare_inputs(2025, dict(manual, payout_override='0'), observed).distributions == 0
     assert prepare_inputs(2025, manual, dict(distribution_policy='Accumulating')).issues
     assert prepare_inputs(2025, manual, dict(distribution_policy='Conflict')).distributions is None
+
+
+@pytest.mark.parametrize('bad', ['opening', 'distribution', 'closing', 'older', 'conflicting', 'denomination'])
+def test_annual_refresh_after_restart_preserves_dated_conversion_evidence(tmp_path, clock, bad):
+    from dataclasses import asdict
+    from portfolio_app.market.acquisition import Coverage, Provenance
+
+    args = (tmp_path, 2025, 'invented', 'SYN')
+    jobs = Jobs()
+
+    def converted():
+        data = observations('SYN', clock.day)
+        source = Provenance('ecb-xml', 'ECB', 'Foreign units per EUR', clock.day+'T10:00:00Z',
+                            Coverage(currency='USD'))
+        fixings = {day: dict(effective=day, units_per_eur='1.1')
+                   for day in [data['start_date'], *data['distribution_dates'], data['end_date']]}
+        return dict(data, original_currency='USD', fixing_source=asdict(source), fixings=fixings)
+
+    def publish(data):
+        assert request_market(*args, jobs=jobs, force=True, download=lambda *a: data)
+        jobs.run()
+
+    publish(converted())
+    prior = read_market(*args)
+    assert prior['start_price'] == '100' and 'error' not in prior
+    clock.day = '2026-01-03'
+    revised = converted()
+    if bad == 'older':
+        revised['fixings']['2025-01-02'].update(effective='2024-12-31', units_per_eur='1.2')
+    elif bad == 'conflicting':
+        revised['fixing_source']['provider'] = 'ecb-exr'
+        revised['fixings']['2025-01-02']['units_per_eur'] = '1.2'
+    elif bad == 'denomination':
+        revised = observations('SYN', clock.day)
+    else:
+        del revised['fixings'][dict(opening='2025-01-02', distribution='2025-07-07', closing='2025-12-30')[bad]]
+    revised['start_price'] = '90'
+    publish(revised)
+    held = read_market(*args)
+    assert held.pop('failed_on') == clock.day and held.pop('error') and held == prior
+    corrected = converted()
+    corrected['fixings']['2025-01-02']['units_per_eur'] = '1'
+    corrected['start_price'] = '110'
+    publish(corrected)
+    recovered = read_market(*args)
+    assert recovered['start_price'] == '110' and 'error' not in recovered

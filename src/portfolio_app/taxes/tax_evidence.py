@@ -119,6 +119,11 @@ def _validate_observations(data, year, ticker, as_of):
             or any(not first <= _day(day) <= last or number(ratio) <= 0
                    for day, ratio in data['splits'])):
         raise DataError('Invalid tax market actions')
+    if 'fixings' in data or 'fixing_source' in data:
+        converted = set(dates)
+        converted.update(data[side+'_date'] for side in ('start', 'end') if data[side+'_price'] is not None)
+        if not data.get('fixing_source') or set(data['fixings']) != converted:
+            raise DataError('Incomplete tax fixing evidence')
 
 
 def _snapshot(directory, year, instrument, ticker, today):
@@ -277,6 +282,20 @@ def market_download_batch():
 def _lost_coverage(previous, data, year):
     if not previous.get('fetched_on'):
         return False
+    if previous.get('original_currency') and data.get('original_currency') != previous['original_currency']:
+        return True
+    old_rates, new_rates = previous.get('fixings', {}), data.get('fixings', {})
+    if old_rates and not new_rates:
+        return True
+    # A shorter delivery can still pass a seven-day lookback. Never move
+    # an already observed event to an older fixing after a restart. Allow
+    # same-delivery revisions, but reject contradictory mirror values.
+    for event in old_rates.keys() & new_rates.keys():
+        old, new = old_rates[event], new_rates[event]
+        if (new['effective'] < old['effective'] or new['effective'] == old['effective']
+                and previous['fixing_source']['provider'] != data['fixing_source']['provider']
+                and number(old['units_per_eur']) != number(new['units_per_eur'])):
+            return True
     # A late provisional bar can disappear from the completed year. Only
     # compare closing dates when both snapshots use the same price basis.
     rollover = previous['fetched_on'] <= f'{year}-12-31' < data['fetched_on']
