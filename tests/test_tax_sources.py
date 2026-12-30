@@ -169,3 +169,17 @@ def test_forecast_price_origin_and_failed_refresh_survive_normal_valuation(statu
     assert 'Backup source' in result and now.isoformat() in result
     assert 'Invented' not in repr(quote_evidence(dict(quote, price_status='manual'), valued))
     assert sources(market, forecast=True, price='105', end_price='105')['Year-end price source'] == 'Manually set'
+
+
+def test_tax_field_help_names_the_actual_fx_delivery_when_used():
+    market = merge_market({}, history())
+    for provider, name in [('ecb-xml', 'ECB XML'), ('ecb-exr', 'ECB EXR'),
+                           ('bundesbank-ecb', 'Deutsche Bundesbank'), ('frankfurter-ecb', 'Frankfurter')]:
+        market['fixing_source'].update(provider=provider,
+                                       fallback='temporarily unavailable' if provider != 'ecb-xml' else None)
+        label = observation_source(market, 'start_price', display=True)
+        assert name in label and market['fixing_source']['retrieved'] in label
+        assert ('Backup source' in label) == (provider != 'ecb-xml')
+        original = dict(market, original_currency='EUR')
+        assert name not in observation_source(original, 'start_price', display=True)
+        assert provider in observation_source(market, 'start_price')

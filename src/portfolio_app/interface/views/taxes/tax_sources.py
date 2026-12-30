@@ -7,6 +7,8 @@ from portfolio_app.portfolio.valuation import valuation_sources
 from portfolio_app.taxes.vorabpauschale import RULES, number
 
 _OLD_HISTORY = 'Yahoo unadjusted market history; ECB reference FX'
+_FIXING_LABELS = {'ecb-xml': 'ECB XML', 'ecb-exr': 'ECB EXR',
+                  'bundesbank-ecb': 'Deutsche Bundesbank', 'frankfurter-ecb': 'Frankfurter'}
 
 
 def merge_market(recorded, fetched):
@@ -107,6 +109,11 @@ def observation_source(market, field, *, display=False):
             label = _join(label, source['provider'], 'retrieved ' + source['retrieved'])
         if converted and (fixing := market.get('fixing_source')):
             label = _join(label, fixing['provider'], 'retrieved ' + fixing['retrieved'])
+    elif converted and (fixing := market.get('fixing_source')):
+        delivery = fixing['provider']
+        label = _join(label, _FIXING_LABELS.get(delivery, delivery),
+                      tr('Backup source') if fixing.get('fallback') else '',
+                      tr('Retrieved') + ' ' + fixing['retrieved'])
     return _join(label, ', '.join(events))
 
 
