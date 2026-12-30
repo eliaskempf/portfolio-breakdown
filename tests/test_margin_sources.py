@@ -1,6 +1,6 @@
 """Synthetic public tables, HTTP replies and account data. Never connect to a broker."""
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from threading import Event
 
@@ -9,7 +9,7 @@ import pytest
 from portfolio_app.derivatives.contract_margin import Margins, PublicMargins, parse_overnight
 from portfolio_app.derivatives.derivative_market import make_contract
 from portfolio_app.derivatives.margin_sources import broker_snapshot, gateway_accounts
-from portfolio_app.ledger.account_journal import load_journal, replay, save_journal
+from portfolio_app.ledger.account_journal import Account, load_journal, replay, save_journal
 from portfolio_app.ledger.futures_strategy import combine_investments
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.studies.collateral_stress import stress
@@ -124,6 +124,55 @@ def test_account_snapshot_separates_whole_account_and_segments():
             broker_snapshot('SYNTHETIC', fetch=lambda path: broken, now=STAMP)
     with pytest.raises(DataError):
         broker_snapshot('WRONG', fetch=lambda path: summary(), now=STAMP)
+
+
+@pytest.mark.parametrize('missing', ['isNull', 'isNone'])
+def test_missing_account_code_is_not_an_identity_even_with_matching_text(missing):
+    value = summary()
+    value['accountcode'][missing] = True
+    with pytest.raises(DataError):
+        broker_snapshot('SYNTHETIC', fetch=lambda path: value, now=STAMP)
+
+
+def test_ibkr_review_respects_same_account_instants_after_journal_round_trip(tmp_path):
+    journal, _, _ = fixture()
+    journal = replace(journal, accounts=journal.accounts+(Account('other', 'Another broker'),))
+    current = broker_snapshot('SYNTHETIC', fetch=lambda path: summary(), now=STAMP)
+    previous = current.apply(journal, 'broker')
+    save_journal(tmp_path, previous, None)
+    saved, revision = load_journal(tmp_path)
+    candidate = replace(current, observed=STAMP-timedelta(milliseconds=1), initial=Decimal('250'))
+    with pytest.raises(DataError, match='newer'):
+        candidate.apply(saved, 'broker')
+    assert load_journal(tmp_path) == (saved, revision)
+    assert current.apply(saved, 'broker') == saved
+    advanced = replace(candidate, observed=STAMP+timedelta(milliseconds=1)).apply(saved, 'broker')
+    assert advanced.margin_requirements[0].initial == 250
+    distinct = candidate.apply(saved, 'other')
+    assert distinct.margin_requirements[0] == saved.margin_requirements[0]
+    assert distinct.margin_requirements[1].account_id == 'other'
+
+
+@pytest.mark.parametrize('source', [
+    'manual', 'IBKR · paper statement', 'Other broker · 2026-02-20T14:00:00+00:00',
+    'IBKR · 2026-02-20T13:00:00+02:00',
+])
+def test_manual_notes_other_sources_and_earlier_instants_can_still_be_reviewed(source):
+    journal, _, _ = fixture()
+    current = broker_snapshot('SYNTHETIC', fetch=lambda path: summary(), now=STAMP)
+    target = current.apply(journal, 'broker')
+    prior = replace(target.margin_requirements[0], source=source, initial=Decimal('250'))
+    assert current.apply(replace(target, margin_requirements=(prior,)), 'broker') == target
+
+
+@pytest.mark.parametrize('time', ['11:00:00-02:00', '13:00:00', '25:01:00+00:00'])
+def test_later_or_ambiguous_ibkr_source_timestamp_cannot_be_overwritten(time):
+    journal, _, _ = fixture()
+    current = broker_snapshot('SYNTHETIC', fetch=lambda path: summary(), now=STAMP)
+    target = current.apply(journal, 'broker')
+    prior = replace(target.margin_requirements[0], source='IBKR · 2026-02-20T'+time)
+    with pytest.raises(DataError):
+        current.apply(replace(target, margin_requirements=(prior,)), 'broker')
 
 
 def test_import_requires_review_and_explicit_save(tmp_path, monkeypatch):

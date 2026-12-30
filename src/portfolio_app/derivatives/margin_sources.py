@@ -19,6 +19,18 @@ from portfolio_app.portfolio.holdings import DataError
 
 _LIMIT = 2_000_000
 _LOCAL = 'ibkr-local'
+_SOURCE = 'IBKR · '
+
+
+def _unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError('Duplicate broker field.')
+    return fields
+
+
+def _invalid_constant(_):
+    raise ValueError('Invalid JSON number.')
 
 
 def _request(path, admission, reservation):
@@ -52,7 +64,7 @@ def _request(path, admission, reservation):
         raw = read_bounded(response, limit=_LIMIT, deadline=deadline, clock=monotonic)
         if response.length not in (0, None):
             raise ValueError
-        return json.loads(raw, parse_float=Decimal)
+        return json.loads(raw, parse_float=Decimal, parse_constant=_invalid_constant, object_pairs_hook=_unique_fields)
     finally:
         connection.close()
 
@@ -97,6 +109,22 @@ def _accounts(data):
     return accounts
 
 
+def _newer(existing: MarginRequirement, observed: datetime) -> bool:
+    if existing.as_of > observed.date().isoformat():
+        return True
+    # A source can also be a manual note. Only interpret the timestamp
+    # form written by BrokerSnapshot, and compare instants including offsets.
+    if not existing.source.startswith(_SOURCE):
+        return False
+    stamp = existing.source.removeprefix(_SOURCE)
+    if not re.match(r'\d{4}-\d{2}-\d{2}T', stamp):
+        return False
+    try:
+        return datetime.fromisoformat(stamp) > observed
+    except (TypeError, ValueError):
+        raise DataError('Reconcile existing margin entries before importing a whole account total.') from None
+
+
 @dataclass(frozen=True)
 class BrokerSnapshot:
     initial: Decimal
@@ -108,11 +136,11 @@ class BrokerSnapshot:
         totals = [m for m in journal.margin_requirements if m.account_id == account]
         if len(totals) > 1 or any(m.position_id or m.currency != self.unit for m in totals):
             raise DataError('Reconcile existing margin entries before importing a whole account total.')
-        if totals and totals[0].as_of > self.observed.date().isoformat():
+        if totals and _newer(totals[0], self.observed):
             raise DataError('A newer margin requirement is already recorded.')
         identity = totals[0].id if totals else f'account-total:{account}:{self.unit}'
         updated = MarginRequirement(identity, account, self.unit, self.initial, self.maintenance,
-                                    self.observed.date().isoformat(), 'IBKR · '+self.observed.isoformat())
+                                    self.observed.date().isoformat(), _SOURCE+self.observed.isoformat())
         others = tuple(m for m in journal.margin_requirements if m.account_id != account)
         return replace(journal, margin_requirements=others+(updated,))
 
@@ -132,7 +160,8 @@ def broker_snapshot(identifier, *, fetch=None, now=None):
 def _snapshot(identifier, value, now):
     now = now or datetime.now(timezone.utc)
     try:
-        if value['accountcode']['value'] != identifier:
+        account = value['accountcode']
+        if account.get('isNull') or account.get('isNone') or account['value'] != identifier:
             raise ValueError
         pair = [value[key] for key in ('initmarginreq', 'maintmarginreq')]
         unit = currency(pair[0]['currency'])

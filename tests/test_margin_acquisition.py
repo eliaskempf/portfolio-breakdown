@@ -167,6 +167,33 @@ def test_oversized_valid_json_is_never_accepted_as_a_truncated_snapshot(portal):
     assert portal.closed == 1
 
 
+@pytest.mark.parametrize(('field', 'extra'), [
+    ('"accountcode":', '"accountcode": {"value":"OTHER"},'),
+    ('"value":', '"value":"OTHER",'),
+    ('"initmarginreq":', '"initmarginreq": null,'),
+    ('"currency":', '"currency":"USD",'),
+    ('"timestamp":', '"timestamp":1,'),
+    ('"amount":', '"amount":9999,'),
+    ('"amount":', r'"\u0061mount":9999,'),
+    ('"amount":', '"ignored":NaN,'),
+])
+def test_ambiguous_summary_never_reaches_review_or_leaks_details(portal, caplog, field, extra):
+    portal.body = json.dumps(summary()).replace(field, extra + field, 1).encode()
+    with pytest.raises(DataError) as error:
+        broker.broker_snapshot('SYNTHETIC', now=STAMP)
+    with pytest.raises(DataError):
+        broker.gateway_accounts()
+    assert 'SYNTHETIC' not in str(error.value) + caplog.text + repr(vars(portal.admission))
+    assert len(portal.calls) == portal.closed == 1
+
+
+def test_duplicate_account_identity_rejects_the_whole_account_list(portal):
+    portal.body = b'[{"accountId":"ONE"}, {"accountId":"OTHER","accountId":"SYNTHETIC"}]'
+    with pytest.raises(DataError):
+        broker.gateway_accounts()
+    assert len(portal.calls) == portal.closed == 1
+
+
 @pytest.fixture
 def public(monkeypatch):
     fake = SimpleNamespace(now=0., calls=[], body=synthetic_reference_html()[1].encode())
