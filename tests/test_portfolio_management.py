@@ -65,13 +65,43 @@ def test_archive_everything_and_start_again(tmp_path):
         assert app.current.directory != launch and not inventory(app.current.directory)
 
 
+def seed_monitoring_prices(directory):
+    from portfolio_app.monitoring.monitoring_service import MonitoringService
+
+    sources = MonitoringService(directory, demo=True)._account_sources(refresh=True)
+    assert sources.rate('USD').quote is not None
+    assert (directory / '.cache' / 'monitoring-account-prices.json').is_file()
+    # Keep distinct legacy and valuation documents alongside the active cache.
+    (directory / 'monitoring-account-prices.json').write_text('{}\n')
+    (directory / '.cache' / 'prices.json').write_text('{}')
+
+
+def test_monitoring_prices_survive_workspace_copy_and_portable_restore(tmp_path):
+    from portfolio_app.workspace.backup import commit_restore, create_backup, inspect_backup
+    from portfolio_app.workspace.workspace import copy_workspace
+
+    source = create_demo_data(tmp_path / 'source')
+    seed_monitoring_prices(source)
+    before = inventory(source)
+    copied = copy_workspace(source, tmp_path / 'copy')
+    draft = inspect_backup(create_backup(copied))
+    try:
+        restored = commit_restore(draft, tmp_path / 'restored', copied)
+        assert inventory(restored) == inventory(copied) == inventory(source) == before
+    finally:
+        draft.close()
+
+
 def test_duplicate_is_independent_and_delete_is_scoped(tmp_path):
     launch = create_demo_data(tmp_path / 'personal')
+    seed_monitoring_prices(launch)
     save_settings(launch, 'GBP', None)
     before = inventory(launch)
     before.pop('.synthetic-demo')
     other = launch / 'other.txt'
     other.write_text('unrelated')
+    unrelated = '.cache/monitoring-account-prices-other.json'
+    (launch / unrelated).write_text('unrelated')
     with WorkspaceActivation(launch) as app:
         app.manage('duplicate', 0, key='My portfolio', name='Trial')
         trial = app.current.active
@@ -80,10 +110,11 @@ def test_duplicate_is_independent_and_delete_is_scoped(tmp_path):
         assert load_settings(launch).reporting_currency == 'GBP'
         exported = trial.directory / 'saved.portfolio-backup.zip'
         exported.write_bytes(b'example')
+        (trial.directory / unrelated).write_text('unrelated')
         with pytest.raises(DataError):
             app.manage('delete', 1, key=trial.key, name='different')
         app.manage('delete', 1, key=trial.key, name='Trial')
-        assert inventory(trial.directory).keys() == {exported.name}
+        assert inventory(trial.directory).keys() == {exported.name, unrelated}
         assert app.current.directory == launch
         assert other.read_text() == 'unrelated'
         assert all(inventory(launch)[name] == digest for name, digest in before.items())
@@ -228,6 +259,7 @@ def test_interrupted_deletion_recovers_at_catalog_commit(tmp_path, published):
     import sys
 
     launch = create_demo_data(tmp_path / 'personal')
+    seed_monitoring_prices(launch)
     unrelated = launch / 'export.zip'
     unrelated.write_bytes(b'keep')
     original = inventory(launch)

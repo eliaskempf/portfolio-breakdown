@@ -39,7 +39,8 @@ def _portfolio_paths(directory):
             stem = re.sub(r'-(?:[0-9a-f]{32}|\d+T\d+Z-[0-9a-f]{8})$', '', path.stem)
             if stem != path.stem and stem + path.suffix in _DOCUMENTS:
                 result.add(name)
-        if name in {'.cache/prices.json', '.cache/history-views/summary.json', '.cache/history-views/chart.json',
+        if name in {'.cache/prices.json', '.cache/monitoring-account-prices.json',
+                    '.cache/history-views/summary.json', '.cache/history-views/chart.json',
                     '.cache/etf-refresh/status.json', '.cache/etf-refresh/preferences.json'} or re.fullmatch(
                 r'\.cache/(?:tax/firds-\d{4}|[^/]+/[0-9a-f]{64})\.json', name):
             result.add(name)
