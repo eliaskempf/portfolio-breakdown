@@ -5,6 +5,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
+from portfolio_app.market.fx import completed_fx_day
 from portfolio_app.market.service import current_market, market_scope
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.performance.history_observations import Observation, active_observations
@@ -65,8 +66,11 @@ def fetch_fx(source, target, start, end, *, factory=None):
     bars = current_market(factory).daily(DailyRequest(
         FXPair(source, target), Basis.FX, start, (date.fromisoformat(end) + timedelta(days=1)).isoformat()))
     frame = bars.frame
+    through = min(completed_fx_day(bars), date.fromisoformat(end))
     result = []
     for stamp, value in frame.Close.items():
+        if stamp.date() > through:
+            continue
         amount = Decimal(str(value))
         if amount.is_finite() and amount > 0:
             result.append(Observation(uuid4().hex, 'fx', f'{source}/{target}', stamp.date().isoformat(),

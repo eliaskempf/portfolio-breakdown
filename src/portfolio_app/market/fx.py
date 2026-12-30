@@ -1,6 +1,6 @@
 """Current cross rates and dated cost conversions, independent of rendering."""
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 import math
 import re
 
@@ -78,16 +78,29 @@ class DatedRate:
     pending: bool = False
 
 
+def completed_fx_day(bars, now=None):
+    """Wait for the FX observation date to end in UTC and in its index zone."""
+    now = now or datetime.now(timezone.utc)
+    if source := getattr(bars, 'source', None):
+        now = source.as_of(now)
+    utc_day = now.astimezone(timezone.utc).date()
+    local_day = now.astimezone(bars.frame.index.tz or timezone.utc).date()
+    return min(utc_day, local_day) - timedelta(days=1)
+
+
 class PurchaseRates:
     def __init__(self, market=None):
         self.market = market or current_market()
 
     def fetch(self, currency, start, end):
         bars = self.market.daily(DailyRequest(FXPair(currency), Basis.FX, start, end))
+        through = completed_fx_day(bars)
         result = pd.to_numeric(bars.frame['Close'], errors='coerce')
         result.index = pd.DatetimeIndex(result.index).tz_localize(None).normalize()
         result = result[~result.index.duplicated(keep='last')].sort_index()
+        result = result.loc[:through.isoformat()]
         result.attrs['source'] = getattr(bars, 'source', None)
+        result.attrs['through'] = through
         return result
 
 
@@ -95,14 +108,23 @@ class PurchaseRates:
 YahooFXHistory = PurchaseRates
 
 
-def _dated_rate(raw, when, note=''):
+def _dated_rate(result, when):
+    raw = result.data
     rate, observed = float(raw['rate']), date.fromisoformat(raw['observed_on'])
-    if not math.isfinite(rate) or rate <= 0 or not when - timedelta(days=7) <= observed <= when:
+    acquired = datetime.fromisoformat(result.fetched_at).astimezone(timezone.utc)
+    through = acquired.date() - timedelta(days=1)
+    if 'through' in raw:
+        through = min(through, date.fromisoformat(raw['through']))
+    if (isinstance(raw['rate'], bool) or not math.isfinite(rate) or rate <= 0
+            or not when - timedelta(days=7) <= observed <= min(when, through)):
         raise ValueError
     label = raw.get('source', DatedRate.source)
     if not isinstance(label, str) or not label.strip():
         raise ValueError
-    return DatedRate(rate, observed.isoformat(), label, note=note)
+    return DatedRate(rate, observed.isoformat(), label, note=result.note), through
+
+
+_HISTORY_TTL = timedelta(days=3650)
 
 
 class HistoricalFX:
@@ -123,46 +145,60 @@ class HistoricalFX:
             start, end = when - timedelta(days=7), when + timedelta(days=1)
             days = pd.date_range(start, when)
             legs, evidence = [], []
+            through = self.cache.now().astimezone(timezone.utc).date() - timedelta(days=1)
             for currency in (source, target):
                 series = pd.Series(1., index=days) if currency == 'EUR' else self.provider.fetch(currency, start.isoformat(), end.isoformat())
                 legs.append(series.reindex(days))
                 evidence.append(_leg(currency, series.attrs.get('source')))
+                through = min(through, series.attrs.get('through', through))
             rates = (legs[0] / legs[1]).replace([math.inf, -math.inf], float('nan')).dropna()
-            rates = rates.loc[rates.gt(0)]
+            rates = rates.loc[rates.gt(0) & (rates.index <= pd.Timestamp(through))]
             if rates.empty:
                 raise ValueError('No historical FX within seven days')
             return dict(rate=float(rates.iloc[-1]), observed_on=rates.index[-1].date().isoformat(),
-                        source=_rate_label(evidence))
-        result = self.cache.get(f'purchase-fx-v1:{source}:{target}:{day}', fetch, refresh=refresh, ttl=timedelta(days=3650))
+                        source=_rate_label(evidence), through=through.isoformat())
+        key = f'purchase-fx-v1:{source}:{target}:{day}'
+        if not refresh:
+            cached, expired = self.cache.cached(key, ttl=_HISTORY_TTL)
+            previous, due = self._cached_rate(cached, expired, when)
+            if not due:
+                return previous
+            # A legacy, invalid or preliminary acquisition can be younger
+            # than the normal history TTL and still need a corrected reading.
+            refresh = not expired
+        result = self.cache.get(key, fetch, refresh=refresh, ttl=_HISTORY_TTL, preserve_updates=True)
         if result.data is None:
             return DatedRate(note='Historical FX unavailable; supply a rate or converted cost.')
         try:
-            return _dated_rate(result.data, when, result.note)
-        except (ValueError, TypeError, KeyError):
+            return _dated_rate(result, when)[0]
+        except (ValueError, TypeError, KeyError, OverflowError):
             return DatedRate(note='Invalid historical FX cache; refresh or supply a conversion.')
+
+    def _cached_rate(self, result, due, when):
+        if result.data is not None:
+            try:
+                rate, through = _dated_rate(result, when)
+                now = self.cache.now().astimezone(timezone.utc)
+                acquired = datetime.fromisoformat(result.fetched_at).astimezone(timezone.utc)
+                if through < when < now.date() and not result.note:
+                    due |= acquired.date() < now.date() or now - acquired >= timedelta(minutes=15)
+                if not due:
+                    return rate, False
+            except (ValueError, KeyError, TypeError, OverflowError):
+                due |= not result.note
+        if not due:
+            return DatedRate(note='Historical FX unavailable; supply a rate or converted cost.'), False
+        return DatedRate(note='Historical FX loading; gains remain unavailable until it is ready.'), True
 
     def cached(self, source, target, day):
         """Nonblocking validated cache read for the existing request coordinator."""
-        import json
-        from datetime import timezone
-        from hashlib import sha256
-        key = f'purchase-fx-v1:{source}:{target}:{day}'
         try:
             when = date.fromisoformat(day)
             if when > date.today() or not valid_currency(source) or not valid_currency(target):
-                return DatedRate(note='Invalid purchase date or currency.'), False
-            if source == target:
-                return DatedRate(1., day, 'Same currency'), False
-            entry = self.cache.memory.get(key)
-            if entry is None and self.cache.directory:
-                path = self.cache.directory / (sha256(key.encode()).hexdigest() + '.json')
-                entry = json.loads(path.read_text())
-            if entry and entry.get('data'):
-                return _dated_rate(entry['data'], when), False
-            if entry:
-                age = datetime.now(timezone.utc) - datetime.fromisoformat(entry['attempted_at'])
-                if timedelta(0) <= age < timedelta(minutes=15):
-                    return DatedRate(note='Historical FX unavailable; supply a rate or converted cost.'), False
-        except (OSError, ValueError, TypeError, KeyError):
-            pass
-        return DatedRate(note='Historical FX loading; gains remain unavailable until it is ready.'), True
+                raise ValueError
+        except (TypeError, ValueError):
+            return DatedRate(note='Invalid purchase date or currency.'), False
+        if source == target:
+            return DatedRate(1., day, 'Same currency'), False
+        cached = self.cache.cached(f'purchase-fx-v1:{source}:{target}:{day}', ttl=_HISTORY_TTL)
+        return self._cached_rate(*cached, when)

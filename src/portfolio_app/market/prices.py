@@ -38,7 +38,7 @@ class Quote:
     source: Provenance | None = None
 
     def __post_init__(self) -> None:
-        if not math.isfinite(self.price) or self.price <= 0:
+        if isinstance(self.price, bool) or not math.isfinite(self.price) or self.price <= 0:
             raise ValueError("A quote must have a finite positive price.")
         if len(self.currency) != 3 or not self.currency.isalpha() or not self.currency.isupper():
             raise ValueError("A quote must have a three-letter currency.")
@@ -51,6 +51,24 @@ class PriceResult:
     quote: Quote | None
     status: str
     error: str = ""
+
+
+def _keep_concurrent(current: PriceResult, incoming: PriceResult) -> bool:
+    """Prefer the newest comparable observation, protecting successful refreshes."""
+    old, new = current.quote, incoming.quote
+    if old is None:
+        return False
+    if new is None or old.currency != new.currency:
+        return True
+    if old.observed_at != new.observed_at:
+        return old.observed_at > new.observed_at
+    if bool(current.error) != bool(incoming.error):
+        return bool(incoming.error)
+    if old.source and new.source:
+        # A developing bar can change while retaining the same date label.
+        return parse_time(old.source.started or old.source.retrieved) >= parse_time(
+            new.source.started or new.source.retrieved)
+    return True
 
 
 class QuoteSnapshot:
@@ -166,6 +184,9 @@ class PriceService:
                 self._entries = loaded
             except (OSError, ValueError) as exc:
                 self.cache_warning = f"Price cache could not be read; fetching fresh data: {exc}"
+        # Entries are replaced wholesale. A detached batch may already be visible
+        # in memory while the last published revision is still on disk.
+        self._published = self._entries.copy()
 
     def take_cache_write(self):
         """Detach complete background evidence without file I/O under the coordinator lock."""
@@ -201,12 +222,28 @@ class PriceService:
                         saved = json.loads(self.cache_path.read_text())
                         if not isinstance(saved, dict):
                             saved = {}
-                    except (OSError, ValueError):
+                    except (FileNotFoundError, ValueError):
                         saved = {}
+                    for key, (version, entry) in list(changes.items()):
+                        current = saved.get(key)
+                        if current == self._published.get(key):
+                            continue
+                        if _keep_concurrent(self._cached_entry(key, current)[0], self._cached_entry(key, entry)[0]):
+                            # A different writer published while this request was
+                            # in flight. Adopt its evidence unless we refreshed again.
+                            with self._lock:
+                                if self._entries.get(key) is entry:
+                                    self._entries[key] = self._published[key] = current
+                                    self._snapshot_reader = None
+                            self._saved_versions[key] = version
+                            del changes[key]
+                    if not changes:
+                        return
                     saved.update((key, entry) for key, (_, entry) in changes.items())
                     with staged_text(self.cache_path, lambda handle: json.dump(saved, handle)) as temporary:
                         temporary.replace(self.cache_path)
                     self._saved_versions.update((key, version) for key, (version, _) in changes.items())
+                    self._published.update((key, entry) for key, (_, entry) in changes.items())
         except (OSError, DataError) as exc:
             self.cache_warning = f"Price cache could not be saved: {exc}"
 
@@ -227,6 +264,13 @@ class PriceService:
                 self._snapshot_reader = read
             return self._snapshot_reader
 
+    def _validate_quote(self, key, quote):
+        if key.startswith('fx:') and (quote.currency != 'EUR' or
+                quote.source and quote.source.coverage.currency not in ('', 'EUR')):
+            raise ValueError('FX quote must be in EUR.')
+        if quote.observed_at > self.now() + timedelta(minutes=1):
+            raise ValueError('Quote is dated in the future.')
+
     def _cached_entry(self, key, entry):
         if key.startswith('price:') and (issue := quote_issue(key.removeprefix('price:'))):
             return PriceResult(None, 'missing', issue), False
@@ -236,30 +280,36 @@ class PriceService:
         attempted_at = None
         error = ""
         try:
-            if entry.get("quote"):
+            if entry.get("quote") is not None:
                 record = entry["quote"]
-                cached = Quote(float(record["price"]), record["currency"], parse_time(record["observed_at"]),
-                               read_source(record.get('source')))
-                if cached.observed_at > self.now() + timedelta(minutes=1):
-                    return PriceResult(None, 'missing', 'Quote is dated in the future.'), True
+                if isinstance(record['price'], bool):
+                    raise ValueError('Invalid cached quote.')
+                quote = Quote(float(record["price"]), record["currency"], parse_time(record["observed_at"]),
+                              read_source(record.get('source')))
+                try:
+                    self._validate_quote(key, quote)
+                except ValueError as exc:
+                    return PriceResult(None, 'missing', str(exc)), True
+                cached = quote
             attempted_at = parse_time(entry["attempted_at"])
             error = str(entry.get("error", ""))
-        except (KeyError, TypeError, ValueError, AttributeError):
+        except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
             pass
         due = not (attempted_at and timedelta(0) <= self.now() - attempted_at < self.ttl)
         status = 'cached fallback' if cached and error else 'stale' if cached and due else 'cached' if cached else 'missing'
         return PriceResult(cached, status, error), bool(due)
 
     def _get(self, key: str, fetch: Callable[[], Quote], refresh: bool, defer_save: bool) -> PriceResult:
-        previous, due = self.cached(key)
+        with self._lock:
+            baseline = self._entries.get(key)
+        previous, due = self._cached_entry(key, baseline)
         if not refresh and not due:
             return previous
         cached = previous.quote
         try:
             with fresh_request(refresh):
                 quote = fetch()
-            if quote.observed_at > self.now() + timedelta(minutes=1):
-                raise ValueError('Quote is dated in the future.')
+            self._validate_quote(key, quote)
             if cached and (quote.currency != cached.currency or quote.observed_at < cached.observed_at):
                 raise ValueError('The quote currency changed or the observation is older than the saved quote.')
             record = asdict(quote)
@@ -275,6 +325,11 @@ class PriceService:
             entry = {"quote": record, "attempted_at": self.now().isoformat(), "error": error}
             result = PriceResult(cached, "cached fallback" if cached else "missing", error)
         with self._lock:
+            current = self._entries.get(key)
+            if current is not baseline:
+                latest, _ = self._cached_entry(key, current)
+                if _keep_concurrent(latest, result):
+                    return latest
             self._entries[key] = entry
             self._snapshot_reader = None
             if self.cache_path is None:
@@ -288,7 +343,9 @@ class PriceService:
         # Persistence may wait on another process's writer; cached UI reads
         # must stay available while that happens.
         self._save({key: update})
-        return result
+        with self._lock:
+            current = self._entries.get(key)
+        return result if current is entry else self._cached_entry(key, current)[0]
 
     def price(self, ticker: str, *, refresh: bool = False, defer_save: bool = False) -> PriceResult:
         if issue := quote_issue(ticker):
