@@ -1,12 +1,13 @@
 """Reviewable, atomic option operations in Positions."""
 
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from uuid import uuid4
 
 import streamlit as st
 
 from portfolio_app.interface.shared.language import option_labels, tr
+from portfolio_app.interface.views.derivatives.option_expiry_ui import expiry_groups, listed_expiry
 from portfolio_app.interface.views.derivatives.option_underlying_ui import choose_underlying
 from portfolio_app.ledger.account_journal import (
     Event,
@@ -19,7 +20,7 @@ from portfolio_app.ledger.account_journal import (
 )
 from portfolio_app.ledger.option_commands import allocate_charges, deliver
 from portfolio_app.ledger.options import OptionFill, OptionSeries, execution_cash
-from portfolio_app.market.option_market import YahooOptions, chain_series
+from portfolio_app.market.option_market import NY, YahooOptions, chain_series
 from portfolio_app.performance.option_performance import fund_strategy
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.portfolio.positions import read_snapshot
@@ -34,16 +35,17 @@ def _chain(listing, key):
     """Fetch once on request. Keep only the active listing and selected expiry."""
     cache_key = key + 'lookup'
     cache = st.session_state.get(cache_key, {})
-    if cache.get('listing') != listing:
-        cache = {'listing': listing}
+    today = datetime.now(NY).date()
+    if cache.get('listing') != listing or cache.get('date') != today:
+        cache = {'listing': listing, 'date': today}
         st.session_state[cache_key] = cache
         try:
             cache['dates'] = YahooOptions().expiries(listing)
         except Exception as exc:
             cache['error'] = str(exc)
-    dates = cache.get('dates')
-    if dates:
-        expiry = st.selectbox(tr('Listed expiry'), dates, index=None, key=key + 'listed_expiry_' + listing)
+    remaining, groups = expiry_groups(cache.get('dates') or (), today)
+    if remaining:
+        expiry = listed_expiry(remaining, groups, key + 'listed_expiry_' + listing)
         if not expiry:
             return None, None
         if expiry != cache.get('expiry'):
@@ -71,9 +73,28 @@ def leg_editor(
     net=False,
     simulation=False,
     contracts_only=False,
-    structure=st,
+    mode_box=st,
 ):
     """Signed quantities and premiums per share. Any template can be edited."""
+    aid, listing, listed = choose_underlying(
+        holdings,
+        key,
+        directory,
+        listed_available=currency == 'USD' and not offline,
+        simulation=simulation,
+        compact=contracts_only,
+        mode_box=mode_box,
+    )
+    chain = None
+    if listed:
+        if not listing or not aid:
+            return []
+        expiry, chain = _chain(listing, key)
+        if chain is None:
+            return []
+    if chain is None:
+        st.session_state.setdefault(key + 'expiry', date.today() + timedelta(days=365))
+        expiry = st.date_input(tr('Expiration'), key=key + 'expiry').isoformat()
     templates = {
         'single': tr('Single option'),
         'spread': tr('Vertical spread'),
@@ -82,7 +103,7 @@ def leg_editor(
     }
     st.session_state.setdefault(key + 'template', 'single')
     template = (
-        structure.segmented_control(
+        st.segmented_control(
             tr('Structure'),
             list(templates),
             required=True,
@@ -92,30 +113,11 @@ def leg_editor(
         )
         or 'single'
     )
-    selector_key = key if contracts_only else key + template
     key += template
     defaults = {'single': [1], 'spread': [1, -1], 'fly': [1, -2, 1], 'custom': [1]}[template]
     if template == 'custom':
         st.session_state.setdefault(key + 'count', 2)
         defaults *= st.number_input(tr('Number of legs'), 1, 24, key=key + 'count')
-    aid, listing, listed = choose_underlying(
-        holdings,
-        selector_key,
-        directory,
-        listed_available=currency == 'USD' and not offline,
-        simulation=simulation,
-        compact=contracts_only,
-    )
-    chain = None
-    if listed:
-        if not listing or not aid:
-            return []
-        expiry, chain = _chain(listing, selector_key)
-        if chain is None:
-            return []
-    if chain is None:
-        st.session_state.setdefault(selector_key + 'expiry', date.today() + timedelta(days=365))
-        expiry = st.date_input(tr('Expiration'), key=selector_key + 'expiry').isoformat()
     multiplier, style, settlement = 100, 'american', 'physical'
     individual = False
     if chain is None:

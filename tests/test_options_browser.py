@@ -43,10 +43,31 @@ def exercise_options(page, root):
     playwright.expect(popup.get_by_role('radio', name='Option', exact=True)).to_be_checked()
     playwright.expect(popup.get_by_role('radio', name='Listed US contracts')).to_be_checked()
     search = popup.get_by_role('searchbox', name='Underlying')
+    frame = popup.bounding_box()
     search.fill('amzn')
+    playwright.expect(popup.locator('.results-heading')).to_have_text('Search results')
     popup.get_by_role('button', name='Select AMZN · Example issuer').click()
     settle(page)
-    playwright.expect(popup.get_by_role('combobox', name='Listed expiry')).to_be_visible()
+    playwright.expect(popup.get_by_text('Structure', exact=True)).to_have_count(0)
+    grid = popup.locator('.st-key-option_expiry_grid')
+    playwright.expect(grid).to_be_visible()
+    assert popup.bounding_box() == frame
+    bounds = grid.bounding_box()
+    assert bounds['y'] + bounds['height'] <= frame['y'] + frame['height']
+    click('Short · 1–30d')
+    playwright.expect(grid.get_by_text('7 DTE', exact=False)).to_be_visible()
+    playwright.expect(grid.get_by_text('0 DTE', exact=False)).to_have_count(0)
+    click('0DTE')
+    playwright.expect(grid.get_by_text('0 DTE', exact=False)).to_be_visible()
+    playwright.expect(grid.get_by_text('7 DTE', exact=False)).to_have_count(0)
+    grid.get_by_role('radio').click()
+    settle(page)
+    click('Vertical spread')
+    playwright.expect(popup.get_by_role('combobox', name='Strike 2')).to_be_visible()
+    click('Over 1 year')
+    playwright.expect(grid.get_by_text('400 DTE', exact=False)).to_be_visible()
+    playwright.expect(grid.get_by_role('radio', checked=True)).to_have_count(0)
+    playwright.expect(popup.get_by_role('combobox', name='Strike 2')).to_have_count(0)
     click('Change underlying')
     search.fill('x')
     popup.get_by_role('button', name='Select X · Look up US contracts').click()
@@ -62,10 +83,13 @@ def exercise_options(page, root):
     click('Back to positions')
     click('Add position')
     dialog = page.get_by_role('dialog')
+    before = dialog.bounding_box()
     dialog.get_by_role('radio', name='Option', exact=True).click()
     settle(page)
-    click('Vertical spread')
+    assert dialog.bounding_box() == before
+    playwright.expect(dialog.get_by_text('Structure', exact=True)).to_have_count(0)
     click('Manual entry')
+    click('Vertical spread')
     fill('Listing ticker', 'SYN')
     for i, strike in enumerate([400, 450], 1):
         fill(f'Strike {i}', strike)
@@ -153,9 +177,16 @@ def test_option_review_mark_close_reload(tmp_path):
         'from pathlib import Path\nfrom portfolio_app.interface.ui import render_app\n'
         'from portfolio_app.market.prices import PriceService, StaticProvider\n'
         'from portfolio_app.market.instruments import Instrument, InstrumentSearch\n'
-        'from portfolio_app.market.option_market import YahooOptions\n'
+        'from portfolio_app.market.option_market import NY, YahooOptions\n'
+        'from types import SimpleNamespace\n'
+        'import pandas as pd\n'
         'InstrumentSearch.search = lambda self, q: [Instrument("AMZN", "Example issuer")] if q == "amzn" else []\n'
-        'YahooOptions.expiries = lambda self, ticker: ("2033-12-16",) if ticker == "AMZN" else ()\n'
+        'from datetime import datetime, timedelta\n'
+        'today = datetime.now(NY).date()\n'
+        'dates = tuple((today + timedelta(days=n)).isoformat() for n in (0, 7, 45, 200, 400))\n'
+        'YahooOptions.expiries = lambda self, ticker: dates if ticker == "AMZN" else ()\n'
+        'frame = pd.DataFrame([dict(strike=100, currency="USD", contractSymbol="SYN", contractSize="REGULAR")])\n'
+        'YahooOptions.chain = lambda self, ticker, expiry: SimpleNamespace(calls=frame, puts=frame)\n'
         f'root = Path({str(root)!r})\n'
         'render_app(root, ignore_selection=True, price_service=PriceService(StaticProvider(root/"demo_prices.json")))\n'
     )

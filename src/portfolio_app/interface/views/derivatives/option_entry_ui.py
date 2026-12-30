@@ -46,7 +46,7 @@ def _cancel():
 def _choose_contracts(directory, snapshot, demo):
     from portfolio_app.interface.views.positions.position_ui import _remember_draft
 
-    structure, currency_box = st.columns([3, 1])
+    mode_box, currency_box = st.columns([3, 1])
     st.session_state.setdefault(FIELDS + 'currency', 'USD')
     currency = currency_box.selectbox(tr('Premium currency'), CURRENCIES, key=FIELDS + 'currency')
     rows = leg_editor(
@@ -56,7 +56,7 @@ def _choose_contracts(directory, snapshot, demo):
         directory=directory,
         offline=demo,
         contracts_only=True,
-        structure=structure,
+        mode_box=mode_box,
     )
     with st.container(horizontal=True):
         submit = st.button(tr('Continue to trade details'), type='primary', disabled=not rows)

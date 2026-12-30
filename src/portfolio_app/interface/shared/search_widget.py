@@ -36,11 +36,27 @@ section{padding:0;min-width:min(380px,70vw)}label{font-size:14px;margin-bottom:6
 .compact-listing:hover,.compact-listing:focus-visible{background:var(--st-secondary-background-color);border-color:var(--st-primary-color);outline:none}
 .compact-listing[aria-pressed=true]{border-color:var(--st-primary-color)}
 .compact-listing strong{font-size:14px}.compact-listing small{font-size:12px;opacity:.7}
+.picker{min-width:0;container-type:inline-size}
+.picker .results:not(:empty){display:flex;flex-direction:column;gap:0;max-height:clamp(174px,38dvh,370px);padding:0;
+ margin-top:10px;border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:8px;overscroll-behavior:contain}
+.results-heading{background:var(--st-secondary-background-color);font-size:13px;font-weight:600;padding:9px 14px}
+.picker .compact-listing{display:grid;grid-template-columns:104px 1fr auto;align-items:center;gap:14px;min-height:50px;
+ padding:10px 14px;border:0;border-top:1px solid color-mix(in srgb,currentColor 10%,transparent);border-radius:0;
+ font-size:14px;overflow-wrap:anywhere;flex-shrink:0}
+.picker .compact-listing strong{font-variant-numeric:tabular-nums;color:var(--st-primary-color)}
+.picker .compact-listing:is(:hover,:focus-visible){background:color-mix(in srgb,var(--st-primary-color) 7%,transparent);
+ box-shadow:inset 3px 0 var(--st-primary-color)}
+.picker .compact-listing:focus-visible{outline:2px solid var(--st-primary-color);outline-offset:-2px}
+@container(max-width:620px){
+ .picker .compact-listing{grid-template-columns:78px 1fr;gap:4px 8px;padding:10px;min-height:auto}
+ .picker .compact-listing small{grid-column:2}
+}
 """
 JS = """
 export default function(component) {
  const {parentElement:root,data,setStateValue,setTriggerValue}=component;
  const input=root.querySelector('input'), results=root.querySelector('.results'), status=root.querySelector('#status');
+ root.querySelector('section').classList.toggle('picker',!!data.resultsLabel);
  if(data.compact){root.querySelector('label').textContent=data.label||'Search listings';input.placeholder='Name, ticker or ISIN…';}
  const normalize=text=>text.normalize('NFKC').trim().replace(/\\s+/g,' ').toLowerCase();
  if(input.dataset.context!==data.context){clearTimeout(input.searchTimer);input.value=data.query||'';input.dataset.context=data.context;if(data.compact)queueMicrotask(()=>input.focus());}
@@ -57,16 +73,19 @@ export default function(component) {
  if(normalize(input.value)!==normalize(data.query||''))return;
  status.textContent=data.message;results.replaceChildren();
  if(data.compact){
-  const add=(ticker,title,meta)=>{
+  if(data.resultsLabel&&data.groups.length)results.appendChild(element('div',data.resultsLabel,'results-heading'));
+  const add=(ticker,title,meta,name)=>{
    const button=element('button','','compact-listing');button.type='button';
    button.setAttribute('aria-label',ticker?'Select '+[title,meta].filter(Boolean).join(' · '):title);
    button.setAttribute('aria-pressed',String(data.selected===ticker));
-   button.appendChild(element('strong',title));if(meta)button.appendChild(element('small',meta));
+   button.appendChild(element('strong',data.resultsLabel?ticker:title));
+   if(data.resultsLabel)button.appendChild(element('span',name));
+   if(meta)button.appendChild(element('small',meta));
    button.onclick=()=>{if(normalize(input.value)===normalize(data.query))setTriggerValue('selected',{ticker,query:data.query});};
    results.appendChild(button);
   };
   for(const group of data.groups)for(const listing of group.listings){
-   add(listing.ticker,listing.ticker+' · '+group.name,[listing.currency,listing.exchange,group.isin].filter(Boolean).join(' · '));
+   add(listing.ticker,listing.ticker+' · '+group.name,[listing.currency,listing.exchange,group.isin].filter(Boolean).join(' · '),group.name);
   }
   if(data.allowClear)add('','No price listing','');
   results.onkeydown=event=>{
@@ -124,13 +143,13 @@ export default function(component) {
 """
 
 def render_search_box(query: str, groups: list[dict], message: str, selected: str = "", *, key: str = SEARCH_KEY,
-                      compact: bool = False, allow_clear: bool = False, label: str = "", on_selected_change=None) -> dict | None:
+                      compact: bool = False, allow_clear: bool = False, label: str = "", results_label: str = "", on_selected_change=None) -> dict | None:
     # Registration is idempotent for identical definitions, and must happen in
     # the current runtime (AppTest and server restarts use separate registries).
     _search_box = st.components.v2.component("listing_picker_search" if compact else "instrument_search",
                                            html=HTML, css=CSS+(COMPACT_CSS if compact else ''), js=JS)
     generation = st.session_state.setdefault(key+"_generation", uuid4().hex)
     result = _search_box(key=key, data={"query": query, "groups": groups, "message": message, "selected": selected, "context": generation,
-                                      "compact": compact, "allowClear": allow_clear, "label": label},
+                                      "compact": compact, "allowClear": allow_clear, "label": label, "resultsLabel": results_label},
                          default={"query": query}, on_query_change=lambda: None, on_selected_change=on_selected_change or (lambda: None))
     return result.get("selected")

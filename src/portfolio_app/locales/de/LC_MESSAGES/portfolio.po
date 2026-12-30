@@ -15117,6 +15117,30 @@ msgstr "Strategiedetails"
 msgid "Find expiries"
 msgstr "Verfallstage suchen"
 
+msgid "In your portfolio"
+msgstr "Im Portfolio"
+
+msgid "Search results"
+msgstr "Suchergebnisse"
+
+msgid "Days to expiry"
+msgstr "Tage bis zum Verfall"
+
+msgid "Short · 1–30d"
+msgstr "Kurz · 1–30 T."
+
+msgid "Medium · 31–180d"
+msgstr "Mittel · 31–180 T."
+
+msgid "Long · 181–365d"
+msgstr "Lang · 181–365 T."
+
+msgid "Over 1 year"
+msgstr "Über 1 Jahr"
+
+msgid "Calendar days from today in New York. 0DTE means the contract expires today."
+msgstr "Kalendertage ab dem heutigen Datum in New York. 0DTE bedeutet, dass der Kontrakt heute verfällt."
+
 msgid "Listed expiry"
 msgstr "Gelisteter Verfall"
 

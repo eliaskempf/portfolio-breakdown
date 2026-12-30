@@ -33,8 +33,8 @@ def entry(root, *, shortcut=False):
 
 def test_spread_popup_back_review_and_save(tmp_path):
     app = entry(tmp_path)
-    by_label(app.get('button_group'), 'Structure').set_value('spread').run()
     by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
+    by_label(app.get('button_group'), 'Structure').set_value('spread').run()
     by_label(app.text_input, 'Listing ticker').set_value('SYN')
     by_label(app.number_input, 'Strike 1').set_value(100.0)
     by_label(app.number_input, 'Strike 2').set_value(110.0)
@@ -77,8 +77,8 @@ def test_shortcut_single_contract_and_cancel(tmp_path):
 
 def test_combined_credit_with_fees_and_custom_name(tmp_path):
     app = entry(tmp_path, shortcut=True)
-    by_label(app.get('button_group'), 'Structure').set_value('spread').run()
     by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
+    by_label(app.get('button_group'), 'Structure').set_value('spread').run()
     by_label(app.text_input, 'Listing ticker').set_value('SYN')
     by_label(app.number_input, 'Strike 1').set_value(110.0)
     by_label(app.number_input, 'Strike 2').set_value(100.0)
@@ -124,14 +124,14 @@ def test_listing_lookup_is_scoped_to_symbol_and_expiry(tmp_path, monkeypatch):
     app.session_state.position_edit_fields_option_chosen = Instrument('SYN', 'Synthetic')
     app.run()
     assert calls == ['SYN']
-    by_label(app.selectbox, 'Listed expiry').select_index(1).run()
+    by_label(app.get('button_group'), 'Listed expiry').set_value('2033-12-16').run()
     by_label(app.selectbox, 'Strike 1').select_index(0).run()
     by_label(app.number_input, 'Contracts 1').set_value(3).run()
     assert calls == ['SYN', ('SYN', '2033-12-16')]
     click(app, 'Change underlying')
     app.session_state.position_edit_fields_option_chosen = Instrument('XYZ', 'Other')
     app.run()
-    assert by_label(app.selectbox, 'Listed expiry').value is None
+    assert by_label(app.get('button_group'), 'Listed expiry').value is None
     assert calls[-1] == 'XYZ'
 
     by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
@@ -158,4 +158,16 @@ def test_retry_failed_lookup_keeps_selected_underlying(tmp_path, monkeypatch):
     app.session_state.position_edit_fields_option_chosen = Instrument('SYN', 'Synthetic')
     app.run()
     click(app, 'Retry lookup')
-    assert by_label(app.selectbox, 'Listed expiry').options == ['2033-06-17']
+    assert len(by_label(app.get('button_group'), 'Listed expiry').options) == 1
+
+
+def test_expiry_ranges_use_calendar_days_and_exclude_expired_contracts():
+    from datetime import date, timedelta
+    from portfolio_app.interface.views.derivatives.option_expiry_ui import expiry_groups
+
+    today = date(2028, 2, 29)
+    dates = [(today + timedelta(days=n)).isoformat() for n in (-1, 0, 1, 30, 31, 180, 181, 365, 366)]
+    remaining, groups = expiry_groups([*reversed(dates), dates[1]], today)
+    assert list(remaining.values()) == [0, 1, 30, 31, 180, 181, 365, 366]
+    assert groups == dict(today=dates[1:2], short=dates[2:4], medium=dates[4:6],
+                          long=dates[6:8], extended=dates[8:])

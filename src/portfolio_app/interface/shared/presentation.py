@@ -18,6 +18,20 @@ CSS = """
 <style>
 [data-stale="true"][data-portfolio-superseded] {display:none!important;}
 [class*="st-key-position_dialog_dismissal_"] {display:none;}
+/* Keep the Add position frame steady across instrument types and steps. */
+.stDialog:has([class*="st-key-position_dialog_"][class*="_Add-position"]) {padding:0;}
+.stDialog > div:has([class*="st-key-position_dialog_"][class*="_Add-position"]) {margin:24px auto;}
+[role="dialog"]:has([class*="st-key-position_dialog_"][class*="_Add-position"]) {
+  display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;height:min(56rem,calc(100dvh - 48px));
+}
+[role="dialog"]:has([class*="st-key-position_dialog_"][class*="_Add-position"]) > div:last-child {
+  min-height:0;overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain;
+}
+.st-key-option_expiry_grid [role="radiogroup"] {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,174px),1fr));
+  gap:6px;max-height:clamp(136px,24dvh,248px);overflow-y:auto;padding:3px;
+}
+.st-key-option_expiry_grid [role="radio"] {width:100%;border-radius:6px;font-variant-numeric:tabular-nums;}
 .block-container {max-width:1440px;padding:2rem 2.5rem 3rem;}
 [data-testid="stHeader"] {background:transparent;}
 /* Settings uses Streamlit’s per-viewer theme handlers. Keep them mounted. */

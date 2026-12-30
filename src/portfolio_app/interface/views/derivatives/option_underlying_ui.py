@@ -18,9 +18,9 @@ def _listed_underlying(eligible, key, directory):
         def clear():
             st.session_state[chosen_key] = None
 
-        with st.container(horizontal=True, vertical_alignment='center'):
+        with st.container(horizontal=True, vertical_alignment='center', border=True):
             st.text(f'{chosen.ticker} · {chosen.name}')
-            st.button(tr('Change underlying'), on_click=clear)
+            st.button(tr('Change underlying'), on_click=clear, type='tertiary')
         return chosen.ticker
 
     # Only the confirmed selection belongs in the position draft, never component triggers.
@@ -54,6 +54,7 @@ def _listed_underlying(eligible, key, directory):
         key=search_key,
         compact=True,
         label=tr('Underlying'),
+        results_label=tr('Search results') if query else tr('In your portfolio'),
         on_selected_change=choose,
     )
     if error and st.button(tr('Retry search'), key=search_key + '_retry'):
@@ -62,7 +63,7 @@ def _listed_underlying(eligible, key, directory):
     return ''
 
 
-def choose_underlying(holdings, key, directory, *, listed_available, simulation, compact):
+def choose_underlying(holdings, key, directory, *, listed_available, simulation, compact, mode_box):
     eligible = holdings.loc[holdings.instrument_type.isin(['equity', 'etf'])]
     existing = {r.id: f'{r.name} · {r.ticker}' for r in eligible.itertuples()}
     listed = False
@@ -70,7 +71,7 @@ def choose_underlying(holdings, key, directory, *, listed_available, simulation,
         modes = {'listed': tr('Listed US contracts'), 'manual': tr('Manual entry')}
         st.session_state.setdefault(key + 'mode', 'listed')
         listed = (
-            st.segmented_control(
+            mode_box.segmented_control(
                 tr('Contract entry'), list(modes), format_func=modes.get, required=True, key=key + 'mode'
             )
             == 'listed'
