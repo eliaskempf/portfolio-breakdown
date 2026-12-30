@@ -19,6 +19,7 @@ from portfolio_app.taxes.tax_service import candidates, result_for, combined, ob
 from portfolio_app.taxes.vorabpauschale import RULES, CHURCH_RATES, GUIDANCE, LAW, number, estimate_tax, cents
 
 from portfolio_app.interface.views.taxes.tax_editor import close_edit, edit_inputs, legacy_zero
+from portfolio_app.interface.views.taxes.tax_sources import export_sources, merge_market, quote_label
 
 
 def money(value):
@@ -172,6 +173,18 @@ def _fund_rows(prepared, labels, forecast, church):
     return fund_rows, display_rows
 
 
+def _fund_csv(rows, columns, prepared, forecast, include_sources):
+    # Keep the original result columns first. Build the per-fund evidence only
+    # on download, without sending private source notes to the result list.
+    records = []
+    for row, (item, manual, market, inputs, *_) in zip(rows, prepared, strict=True):
+        record = {column.key: row[column.key] for column in columns}
+        if include_sources:
+            record.update(export_sources(item, manual, market, inputs, forecast))
+        records.append(record)
+    return pd.DataFrame(records).to_csv(index=False)
+
+
 def _scope_multiselect(label, options, key):
     """Keep the chosen scope even while some holdings are temporarily ineligible."""
     intent_key = 'tax_filter_intent_' + key
@@ -209,6 +222,7 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
         fund_isins = frozenset((fund.isin, tuple(fund.tickers)) for fund in funds)
         all_items = cached_input('tax_candidates', (fingerprint, boundary, fund_isins),
             lambda: candidates(holdings, journal, boundary, funds, valued), immutable=True)
+        quote_sources = {}
         if forecast and valued is not None:
             from dataclasses import replace
             prices = {r['position_id']: r for r in valued.to_dict('records')}
@@ -220,6 +234,10 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
                     price = number(price) if price is not None else None
                 except DataError:
                     price = None
+                if price is not None:
+                    evidence = valued.attrs.get('price_sources', {}).get(quote['position_id'], {})
+                    quote_sources[item.key] = dict(quote_label=quote_label(quote),
+                        quote_origin=evidence.get('origin') if quote.get('price_status') != 'manual' else None)
                 refreshed.append(replace(item, current_price=price, quote_date=str(quote.get('price_observed_at', ''))[:10]))
             all_items = tuple(refreshed)
         names = position_names(holdings, account='separate')
@@ -303,7 +321,8 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
                 lambda: read_market(directory, year, item.instrument, item.ticker))
             recorded = observation_market(item, observations, year, boundary)
             # A failed fetch must not hide valid observations already in history.
-            market = dict(recorded, **{k: v for k, v in fetched.items() if v is not None})
+            market = merge_market(recorded, fetched)
+            market.update(quote_sources.get(item.key, {}))
             market = distribution_evidence(item, market, policies, year=year, reference=references.get(item.isin),
                                            profile=profiles.get(item.isin or item.instrument))
             inputs, result, lots = result_for(item, year, manual, market, forecast=forecast,
@@ -353,8 +372,9 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
         render_list(display_rows, columns, title=tr('Fund tax estimates'), key=list_key, context=context,
                     on_open=review_holding, open_label=tr('Review inputs'))
         with st.expander(tr('Calculation and sources')):
+            include_sources = st.checkbox(tr('Include sources in CSV'), key='tax_export_sources')
             st.download_button(tr('Download fund estimates'),
-                data=lambda: pd.DataFrame(fund_rows, columns=[column.key for column in columns]).to_csv(index=False),
+                data=lambda: _fund_csv(fund_rows, columns, prepared, forecast, include_sources),
                 file_name=f'fund-tax-estimates-{year}.csv', mime='text/csv', on_click='ignore')
             _component_table(tax, RULES[year].basis_rate, count, total)
             if references:

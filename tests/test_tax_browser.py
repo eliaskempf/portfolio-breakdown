@@ -18,7 +18,7 @@ playwright = pytest.importorskip('playwright.sync_api')
 
 
 @contextmanager
-def tax_server(tmp_path, *, simulate_lookup=False):
+def tax_server(tmp_path, *, simulate_lookup=False, mixed_sources=False):
     data = tmp_path/'synthetic-tax-data'
     create_tax_sample(data)
     app = tmp_path/'app.py'
@@ -26,7 +26,39 @@ def tax_server(tmp_path, *, simulate_lookup=False):
 from portfolio_app.interface.ui import render_app
 directory = Path({str(data)!r})
 """
-    if simulate_lookup:
+    if mixed_sources:
+        from portfolio_app.taxes.tax_evidence import save_inputs
+        raw, revision = load_inputs(data)
+        raw['funds']['2025:SYNTHETIC001'] = {'distribution_mode': 'Accumulating / no distributions'}
+        raw['funds']['2025:SYNTHETIC002'] = {'distribution_mode': 'Distributing'}
+        save_inputs(data, raw, revision)
+        setup += """
+import streamlit as st
+from portfolio_app.ledger.account_journal import load_journal
+from portfolio_app.portfolio.positions import read_snapshot
+from portfolio_app.interface.views.taxes import tax_ui
+
+def downloaded(directory, year, instrument, ticker):
+    history = dict(start_price='101', start_date='2025-01-03', original_currency='USD',
+        price_source=dict(origin='Invented provider', provider='invented', retrieved='2026-01-05T06:00:00Z'),
+        fixing_source=dict(origin='ECB', provider='ecb-xml', retrieved='2026-01-05T05:00:00Z'),
+        fixings={'2025-01-03': {'effective': '2025-01-02'}, '2025-06-02': {'effective': '2025-05-30'},
+                 '2025-12-30': {'effective': '2025-12-30'}})
+    if ticker == 'SYN-A':
+        return dict(history, end_price=None)
+    return dict(history, end_price='115', end_date='2025-12-30', distributions='0.5',
+                distribution_dates=['2025-06-02'], distribution_count=1)
+
+st.set_page_config(layout='wide')
+st.session_state.setdefault('tax_year', 2025)
+tax_ui.read_market = downloaded
+tax_ui.request_market = lambda *a, **kw: False
+tax_ui._references = lambda *a, **kw: ({}, set())
+tax_ui.observation_market = lambda *a: dict(end_price='110', end_date='2025-12-29',
+                                            source='Recorded EUR price observations')
+tax_ui.render_taxes(directory, read_snapshot(directory/'holdings.csv').holdings, load_journal(directory)[0])
+"""
+    elif simulate_lookup:
         from test_etf_discovery import invented_isin
         from portfolio_app.taxes.tax_evidence import save_inputs
         isin = invented_isin(121)
@@ -86,6 +118,74 @@ def choose_input(page, dialog, field, choice):
     dialog.get_by_role('combobox', name=field, exact=True).click()
     page.get_by_role('option', name=choice, exact=True).click()
     settle(page)
+
+
+@pytest.mark.parametrize('language,width', [('en', 1366), ('de', 390)])
+def test_tax_field_sources_follow_the_selected_values_and_csv(tmp_path, language, width):
+    from datetime import date
+    from portfolio_app.interface.shared.language import display_date
+    from portfolio_app.localization import catalog, save_choice
+
+    region = 'de-DE' if language == 'de' else 'current'
+    save_choice('language', language)
+    save_choice('region', region)
+    tr = catalog(language).gettext
+    def day(value):
+        return display_date(date.fromisoformat(value), region)
+    def conversion(event, fixing):
+        return day(event) + ' · ' + tr('ECB reference date {day}').format(day=day(fixing))
+    with tax_server(tmp_path, mixed_sources=True) as (url, data), browser_session() as runner:
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
+        page = browser.new_page(viewport={'width': width, 'height': 950})
+        open_app(page, url)
+        table = page.get_by_role('table', name=tr('Fund tax estimates'))
+        dialog = page.get_by_role('dialog', name=tr('Fund tax inputs'))
+        def review(fund):
+            name = tr('Review inputs for {holding}').format(holding=f'Invented {fund} · Invented broker A')
+            table.get_by_role('button', name=name).click()
+            playwright.expect(dialog).to_contain_text('Invented ' + fund)
+            settle(page)
+        def verify_help(label, evidence):
+            widget = dialog.get_by_test_id('stTextInput').filter(has=page.get_by_role('textbox', name=label))
+            playwright.expect(widget).to_be_visible()
+            widget.get_by_test_id('stTooltipIcon').hover()
+            playwright.expect(page.get_by_role('tooltip')).to_contain_text(evidence)
+            page.mouse.move(0, 0)
+        def download():
+            with page.expect_download() as downloading:
+                page.get_by_text(tr('Download fund estimates'), exact=True).click()
+            with downloading.value.path().open(newline='') as exported:
+                return {row['Fund']: row for row in csv.DictReader(exported)}
+        review('Alpha')
+        verify_help(tr('Year-start price'), conversion('2025-01-03', '2025-01-02'))
+        verify_help(tr('Year-end price'), tr('Recorded EUR close') + ' · ' + day('2025-12-29'))
+        dialog.get_by_role('button', name=tr('Cancel')).click()
+        playwright.expect(dialog).to_have_count(0)
+        settle(page)
+        review('Beta')
+        payouts = tr('Gross payouts per share (€)')
+        verify_help(payouts, conversion('2025-06-02', '2025-05-30'))
+        field = dialog.get_by_role('textbox', name=payouts)
+        field.fill('1.50')
+        field.press('Enter')
+        playwright.expect(dialog.get_by_role('button', name=tr('Reset payouts'))).to_be_visible()
+        verify_help(payouts, tr('Manually set'))
+        dialog.get_by_role('button', name=tr('Save tax inputs')).click()
+        playwright.expect(dialog).to_have_count(0)
+        page.get_by_text(tr('Calculation and sources'), exact=True).click()
+        original = download()
+        assert list(original['Invented Alpha ETF']) == ['Fund', 'Account', 'Vorabpauschale', 'Tax before allowance', 'Status']
+        page.streamlit_reruns.click(page, page.get_by_text(tr('Include sources in CSV'), exact=True))
+        records = download()
+        for name, row in original.items():
+            assert {key: records[name][key] for key in row} == row
+        alpha = records['Invented Alpha ETF']
+        assert '2025-01-03 · ECB reference date 2025-01-02' in alpha['Year-start price source']
+        assert alpha['Year-end price source'] == 'Recorded EUR close · 2025-12-29'
+        assert records['Invented Beta ETF']['Payout source'] == 'Manually set'
+        assert load_inputs(data)[0]['funds']['2025:SYNTHETIC002']['distributions'] == '1.50'
+        assert not page.get_by_test_id('stException').count()
+        browser.close()
 
 
 def test_tax_year_broker_selection_review_and_navigation(tmp_path):

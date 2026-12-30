@@ -1,6 +1,7 @@
 """Normal-workspace studies; settings writes never touch the actual journal."""
 from portfolio_app.interface.shared.language import format_message, option_labels, tr
 from portfolio_app.interface.shared.money import format_money
+from dataclasses import asdict
 from datetime import date, timedelta
 from hashlib import sha256
 import json
@@ -113,6 +114,64 @@ def _bank_rate_rows(existing, observed, pool):
     return rows
 
 
+def _bank_evidence(observed):
+    # Keep one record per publication request, including only its actual effective dates.
+    return dict(currency=observed.currency, benchmark=observed.benchmark, source=observed.source,
+                day_count=observed.day_count, qualification=observed.qualification,
+                provenance=asdict(observed.provenance) if observed.provenance else None,
+                dates=observed.values.index.strftime('%Y-%m-%d').tolist())
+
+
+def _retain_bank_evidence(records, previous, rows):
+    """Keep only unchanged bank observations. Broker assumptions have no publisher."""
+    from portfolio_app.studies.study_market import BENCHMARKS
+
+    def key(row):
+        return row.get('currency'), row.get('date'), row.get('source')
+
+    before = {key(row): row.get('bank_credit') for row in previous}
+    downloaded = {record['source'] for record in records}
+    # Earlier versions saved only the benchmark URL in the editable table.
+    downloaded.update(url for _, _, url in BENCHMARKS.values())
+    reset = False
+    valid = set()
+    for row in rows:
+        if row.get('source') in downloaded:
+            if key(row) in before and row.get('bank_credit') == before[key(row)]:
+                valid.add(key(row))
+            else:
+                row['source'] = 'Manual'
+                reset = True
+    kept = []
+    # New imports come first. Repeated downloads may overlap by just a few days.
+    for record in records:
+        days = []
+        for day in record['dates']:
+            identity = record['currency'], day, record['source']
+            if identity in valid:
+                days.append(day)
+                valid.remove(identity)
+        if days:
+            kept.append({**record, 'dates': days})
+    return kept, reset
+
+
+def _source_detail(source):
+    if not source:
+        return ''
+    return ' · '.join([source['origin'], source['provider'], tr('Retrieved')+' '+source['retrieved']])
+
+
+def _proxy_help(evidence):
+    lines = [tr('Adjusted prices include fund costs and tracking differences. FX uses exact price dates. Check the index and return convention.')]
+    if evidence['price']:
+        lines.append(_source_detail(evidence['price']))
+    for unit, source in evidence['fx'].items():
+        if source:
+            lines.append(f"{tr('FX')} {unit} → {evidence['reporting']} · {_source_detail(source)}")
+    return '\n\n'.join(lines)
+
+
 def _example(unit):
     return dict(product='SYNTH', currency=unit, multiplier=10., tick=.1, convention='price',
                 expiry=(date.today()+timedelta(days=90)).isoformat(), quantity=2, mark=1000.,
@@ -193,15 +252,27 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
     def number(label, name, default, **kwargs):
         return remember(name, st.number_input(tr(label), value=draft.get(name, default), key=prefix+name, **kwargs))
 
-    def text_input(label, name, default, *, help=None):
-        field = _draft_field(mode, name)
-        return remember(name, st.text_input(tr(label), value=draft.get(field, default), key=prefix+field, help=help))
+    replacements = set()
 
-    def choose(label, name, options, default):
+    def replace_field(name, value):
+        # Set the live widget as well as the draft. Reusing the same key with a
+        # different default alone leaves the previous value in the browser.
+        field = _draft_field(mode, name)
+        draft[field] = st.session_state[prefix+field] = value
+        replacements.add(field)
+
+    def text_input(label, name, default, *, help=None, disabled=False):
+        field = _draft_field(mode, name)
+        value = None if field in replacements else draft.get(field, default)
+        return remember(name, st.text_input(tr(label), value=value, key=prefix+field,
+                                           help=help, disabled=disabled))
+
+    def choose(label, name, options, default, *, disabled=False):
         field = _draft_field(mode, name)
         display = option_labels() if isinstance(default, str) else str
+        index = None if field in replacements else options.index(draft.get(field, default))
         return remember(name, st.selectbox(tr(label), options, format_func=display,
-                        index=options.index(draft.get(field, default)), key=prefix+field))
+                        index=index, key=prefix+field, disabled=disabled))
 
     def checkbox(label, name):
         return remember(name, st.checkbox(tr(label), value=draft.get(name, False), key=prefix+name))
@@ -378,21 +449,23 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
         if mode in (PROXY, COHORTS):
             from portfolio_app.derivatives.derivative_market import CATALOG
             known = CATALOG.get(selected_contract.product if selected_contract else product)
-            text_input('Underlying index identity for this scenario', 'history_benchmark', '',
-                       help=known.underlying if known else None)
+            identity_area = st.container()
             ticker = text_input('Optional free proxy ticker', 'ticker', '')
             years = choose('Proxy history years', 'history_years', [1, 3, 5, 10], 3)
             if st.button(tr('Load free proxy and dated FX'), key=prefix+'load_history', disabled=not ticker.strip(),
                          help=tr('Load dated prices and FX for a public listing. Verify that the index, currency and return convention match the contract.')):
                 try:
-                    rows, provenance = fetch_proxy_rows(ticker, years, reporting_currency, directory)
+                    rows, evidence = fetch_proxy_rows(ticker.strip(), years, reporting_currency, directory)
                     import_table('history', rows)
-                    st.session_state[prefix+'download_provenance'] = provenance
-                    st.rerun()
+                    draft['proxy_evidence'] = evidence
+                    replace_field('history_currency', evidence['currency'])
+                    publisher = evidence['price']['origin'] if evidence['price'] else ''
+                    replace_field('history_source', evidence['ticker']+' · '+publisher if publisher else '')
+                    # The downloaded listing cannot certify either contract assumption.
+                    replace_field('history_benchmark', '')
+                    replace_field('history_convention', 'unknown')
                 except (DataError, ValueError, OSError) as exc:
                     st.error(str(exc))
-            if provenance := st.session_state.get(prefix+'download_provenance'):
-                st.info(provenance)
         if mode not in MONTE_CARLO:
             history_field = _draft_field(mode, 'history')
             # Older Monte Carlo settings could contain manually entered, untyped history.
@@ -401,23 +474,43 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
                              help=tr('Use these rows only if their prices are the evidence required by this study.')):
                     import_table('history', draft['legacy_history'])
                     for name in ('history_source', 'history_currency'):
-                        field = _draft_field(mode, name)
                         if 'legacy_'+name in draft:
-                            draft[field] = draft['legacy_'+name]
-                            st.session_state.pop(prefix+field, None)
-                    st.rerun()
-            source = 'Settlement price source' if mode == SETTLEMENTS else 'Historical proxy source'
-            text_input(source, 'history_source', '')
-            choose('Historical series currency', 'history_currency', CURRENCIES,
-                   selected_contract.currency if selected_contract else currency)
+                            replace_field(name, draft['legacy_'+name])
+            source_area = st.container()
             row = dict(date='', price=0., **{c: 1. if c == reporting_currency else None for c in CURRENCIES})
             if mode == SETTLEMENTS:
                 row.update(roll_entry=None, next_expiry='')
                 label = 'Observed settlements and dated FX. For a roll, enter the new contract price and expiry.'
             else:
-                choose('Historical series return convention', 'history_convention', ['price', 'net', 'gross', 'unknown'], 'unknown')
                 label = 'Proxy index levels and dated FX'
-            table(label, 'history', [row], help=tr('Enter dated FX for the contract, reporting currency and every currency used by cash, collateral or payments.'))
+            previous = draft.get(history_field, ())
+            rows = table(label, 'history', [row], help=tr('Enter dated FX for the contract, reporting currency and every currency used by cash, collateral or payments.'))
+            evidence = draft.get('proxy_evidence') if mode != SETTLEMENTS else None
+            if evidence and rows != previous:
+                # FX edits alone must never unlock the native price unit.
+                if len(rows) != len(previous) or any(
+                        (old.get('date'), old.get('price')) != (new.get('date'), new.get('price'))
+                        for old, new in zip(previous, rows)):
+                    draft.pop('proxy_evidence')
+                    evidence = None
+                    replace_field('history_source', '')
+                    replace_field('history_benchmark', '')
+                    replace_field('history_convention', 'unknown')
+                else:
+                    evidence['fx'] = {unit: source for unit, source in evidence['fx'].items()
+                                      if all(old.get(unit) == new.get(unit) for old, new in zip(previous, rows))}
+            if mode != SETTLEMENTS:
+                with identity_area:
+                    text_input('Underlying index identity for this scenario', 'history_benchmark', '',
+                               help=known.underlying if known else None)
+            with source_area:
+                source = 'Settlement price source' if mode == SETTLEMENTS else 'Historical proxy source'
+                text_input(source, 'history_source', '', disabled=bool(evidence and evidence['price']),
+                           help=_proxy_help(evidence) if evidence else None)
+                choose('Historical series currency', 'history_currency', CURRENCIES,
+                       selected_contract.currency if selected_contract else currency, disabled=bool(evidence))
+                if mode != SETTLEMENTS:
+                    choose('Historical series return convention', 'history_convention', ['price', 'net', 'gross', 'unknown'], 'unknown')
         if mode == COHORTS:
             number('Cohort observations', 'cohort_window', 253, min_value=2, step=1)
             number('Cohort start step', 'cohort_step', 21, min_value=1, step=1)
@@ -427,19 +520,35 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
                        'Overlapping cohorts are dependent observations.'))
     with cash_area:
         benchmark_currency = st.selectbox(tr('Optional free bank-rate benchmark currency'), CURRENCIES, key=prefix+'rate_currency')
-        if st.button(tr('Load free bank benchmark rates'), key=prefix+'load_rates'):
+        importing_rates = st.button(tr('Load free bank benchmark rates'), key=prefix+'load_rates')
+        if importing_rates:
             try:
                 from portfolio_app.studies.study_market import benchmark_history
                 first, last = _benchmark_period(config)
                 observed = benchmark_history(benchmark_currency, first.isoformat(), last.isoformat())
                 current = next((r for r in pools if r['currency'] == benchmark_currency), None)
                 rows = _bank_rate_rows(draft.get('rate_schedule', ()), observed, current)
+                draft['bank_evidence'] = [_bank_evidence(observed), *draft.get('bank_evidence', ())]
                 import_table('rate_schedule', rows)
-                st.rerun()
             except (DataError, ValueError, TypeError, OSError, ImportError) as exc:
                 st.error(str(exc))
-        table('Optional dated annual rate overrides; known only from their effective date', 'rate_schedule',
-            [dict(date='', currency=reporting_currency, bank_credit=0., broker_credit=0., broker_debit=0., source='Manual')])
+        previous = draft.get('rate_schedule', ())
+        rows = table('Dated annual rate overrides by effective date', 'rate_schedule',
+            [dict(date='', currency=reporting_currency, bank_credit=0., broker_credit=0., broker_debit=0., source='Manual')],
+            columns={'source': tr('Bank rate source')}, help='Publication may follow the effective date.')
+        if importing_rates or (previous and previous != rows):
+            draft['bank_evidence'], reset = _retain_bank_evidence(draft.get('bank_evidence', ()), previous, rows)
+            if reset:
+                # Remount the editor so its visible and exported source labels match the draft.
+                import_table('rate_schedule', rows)
+                st.rerun()
+        with st.container():
+            for record in draft.get('bank_evidence', ()):
+                details = [_source_detail(record['provenance']), record['source']]
+                if record['qualification']:
+                    details.append(tr(record['qualification']))
+                st.caption(' · '.join([record['currency'], record['benchmark'], record['day_count']]),
+                           help='\n\n'.join(filter(None, details)))
         st.caption(tr('Downloaded benchmark rates apply only to bank yield; broker credit/debit assumptions remain explicit. '
                    'A prospective run holds the latest known input rate; historical overrides are never applied before their date.'))
     if selected_contract:
@@ -592,6 +701,13 @@ def fetch_proxy_rows(ticker, years, reporting_currency, directory=None, *, servi
     observed = service.get(ticker, years, refresh=True)
     if observed.prices.empty or observed.status not in ('fresh', 'cached') or observed.currency not in CURRENCIES:
         raise DataError('Fresh supported-currency proxy history is unavailable. Enter identified manual observations.')
+
+    def provenance(series):
+        source = getattr(series, 'source', None)
+        return asdict(source) if source else None
+
+    evidence = dict(ticker=ticker, currency=observed.currency, reporting=reporting_currency,
+                    price=provenance(observed), fx={})
     fx = {}
     for currency in CURRENCIES:
         if currency == reporting_currency:
@@ -601,10 +717,9 @@ def fetch_proxy_rows(ticker, years, reporting_currency, directory=None, *, servi
             if rates.status not in ('fresh', 'cached') or rates.currency != reporting_currency:
                 raise DataError('Dated FX is unavailable. Existing observations are retained; manual entry remains available.')
             fx[currency] = rates.prices.reindex(observed.prices.index)
+            evidence['fx'][currency] = provenance(rates)
     frame = pd.DataFrame(dict(price=observed.prices, **fx))
     if frame.isna().any().any():
         raise DataError('Proxy and FX dates do not fully align. Supply exact dated observations; no forward fill is applied.')
-    rows = [dict(date=stamp.date().isoformat(), **row, roll_entry=None, next_expiry='') for stamp, row in frame.to_dict('index').items()]
-    return rows, (f'{ticker}: adjusted history in {observed.currency}; source Yahoo Finance. '
-                  'FX supplied on exact price dates. Fund costs and tracking differences remain in the proxy. '
-                  'Enter this source and confirm identity/currency/return convention before running.')
+    rows = [dict(date=stamp.date().isoformat(), **row) for stamp, row in frame.to_dict('index').items()]
+    return rows, evidence

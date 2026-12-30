@@ -1,0 +1,157 @@
+"""Attribute each tax input to the observation or assumption used for it."""
+from datetime import date
+
+from portfolio_app.interface.shared.language import display_date, tr
+from portfolio_app.taxes.vorabpauschale import RULES, number
+
+_OLD_HISTORY = 'Yahoo unadjusted market history; ECB reference FX'
+
+
+def merge_market(recorded, fetched):
+    """Keep the price, observation day and source together across partial downloads."""
+    market = dict(recorded, **{key: value for key, value in fetched.items() if value is not None})
+    recorded_fields = []
+    for side in ('start', 'end'):
+        field, stamp = side + '_price', side + '_date'
+        if fetched.get(field) is None and recorded.get(field) is not None:
+            recorded_fields.append(field)
+            market[stamp] = recorded.get(stamp)
+        elif market.get(field) is None:
+            market.pop(stamp, None)
+    market.pop('source', None)
+    market['recorded_fields'] = tuple(recorded_fields)
+    market['history_source'] = fetched.get('source')
+    return market
+
+
+def _date(value, display):
+    try:
+        day = date.fromisoformat(value)
+    except (TypeError, ValueError):
+        return ''
+    return display_date(day) if display else day.isoformat()
+
+
+def _join(*parts):
+    return ' · '.join(filter(None, parts))
+
+
+def _label(message, display):
+    return tr(message) if display else message
+
+
+def quote_label(quote):
+    if quote.get('price_status') == 'manual':
+        return 'Imported portfolio price' if quote.get('import_source') == 'snapshot' else 'Manual portfolio price'
+    return 'Latest market price'
+
+
+def observation_source(market, field, *, display=False):
+    """Use only the FX dates for this amount. Older records can lack exact fixings."""
+    if market.get(field) is None:
+        return _label('Unavailable', display)
+    if field == 'distributions':
+        days = market.get('distribution_dates', ())
+    else:
+        days = [market.get(field.replace('price', 'date'))]
+    if field in market.get('recorded_fields', ()):
+        return _join(_label('Recorded EUR close', display), _date(days[0], display))
+
+    source = market.get('price_source') or {}
+    legacy = market.get('history_source')
+    if source or legacy == _OLD_HISTORY:
+        # The old label mentioned ECB even for EUR observations.
+        origin = source['origin'] if source else 'Yahoo Finance'
+        label = _join(origin, _label('Split-normalized market history and actions', display))
+    elif legacy == 'Split-normalized market history and actions':
+        label = _label(legacy, display)
+    else:
+        label = _join(_label('Market history', display), legacy if isinstance(legacy, str) else None)
+    label = _join(label, market.get('ticker'))
+    currency = market.get('original_currency')
+    converted = bool(days and currency and currency != 'EUR')
+    if converted:
+        label = _join(label, _label('Converted from {currency} to EUR', display).format(currency=currency))
+    events = []
+    for day in days:
+        stamp = _date(day, display)
+        if converted:
+            reference = market['fixings'].get(day) if market.get('fixing_source') else None
+            if reference:
+                effective = _date(reference['effective'], display)
+                stamp = _join(stamp, _label('ECB reference date {day}', display).format(day=effective))
+            else:
+                stamp = _join(stamp, 'ECB' if legacy == _OLD_HISTORY or market.get('fixing_source') else '',
+                              _label('Reference date unavailable', display))
+        events.append(stamp)
+    if not display:
+        if source:
+            label = _join(label, source['provider'], 'retrieved ' + source['retrieved'])
+        if converted and (fixing := market.get('fixing_source')):
+            label = _join(label, fixing['provider'], 'retrieved ' + fixing['retrieved'])
+    return _join(label, ', '.join(events))
+
+
+def current_source(item, market, *, display=False):
+    return _join(_label(market.get('quote_label', 'Latest market price'), display), market.get('quote_origin'),
+                 _date(item.quote_date, display))
+
+
+def _policy_source(manual, market):
+    mode = manual.get('distribution_mode', 'Automatic')
+    if mode != 'Automatic':
+        return _join('Manually set', mode)
+    sources = market.get('conflicting_sources', ())
+    if market.get('distribution_source'):
+        sources = [(market['distribution_policy'], market['distribution_verified_on'], market['distribution_source'])]
+    def describe(policy, day, source):
+        publisher = 'ESMA FIRDS · derived from ETF classification codes' if source.startswith('https://firds.esma.europa.eu/') else ''
+        return _join(policy, publisher, day, source if source.startswith('https://') else 'Saved fund profile')
+    return ' / '.join(describe(*entry) for entry in sources) or market.get('distribution_policy', 'Unknown')
+
+
+def _payout_source(manual, market, inputs, forecast):
+    # prepare_inputs already resolved policy conflicts and incomplete evidence.
+    if inputs.distributions is None:
+        return 'Unavailable'
+    mode = manual.get('distribution_mode', 'Automatic')
+    if mode == 'Accumulating / no distributions':
+        return 'Manually set · Accumulating'
+    if mode == 'Automatic' and market.get('distribution_policy') == 'Accumulating':
+        if manual.get('payout_override') not in ('', None):
+            return 'Manually set'
+        return 'Accumulating · payouts €0'
+    if (mode == 'Automatic' and manual.get('payout_override') not in ('', None)
+            or mode in ('Manual total', 'Distributing') and manual.get('distributions') not in ('', None)):
+        source = 'Manually set'
+    elif mode == 'Market history' and not market.get('distribution_count'):
+        source = 'Zero payouts assumed'
+    else:
+        source = observation_source(market, 'distributions')
+    if forecast and number(manual.get('expected_distributions') or '0'):
+        source = _join(source, 'Additional expected payouts · Manually set')
+    return source
+
+
+def export_sources(item, manual, market, inputs, forecast):
+    """Canonical CSV values, independent of the UI locale and free of private notes."""
+    def price(field):
+        if manual.get(field) not in ('', None):
+            return 'Manually set'
+        if field == 'end_price' and forecast and item.current_price is not None:
+            return current_source(item, market)
+        return observation_source(market, field)
+
+    exemption = '0% assumed'
+    if 'exemption' in manual:
+        exemption = 'Manually set'
+    elif 'exemption' in market:
+        exemption = _join('Teilfreistellung', market['exemption_checked'], market['exemption_source'])
+    return {
+        'Calculation year': inputs.year, 'Price basis': inputs.basis,
+        'Year-start price source': price('start_price'), 'Year-end price source': price('end_price'),
+        'Payout source': _payout_source(manual, market, inputs, forecast),
+        'Distribution policy source': _policy_source(manual, market),
+        'Teilfreistellung source': exemption,
+        'Basiszins source': _join('Deutsche Bundesbank', RULES[inputs.year].source),
+    }

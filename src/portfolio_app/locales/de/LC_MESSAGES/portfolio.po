@@ -15647,3 +15647,44 @@ msgstr "Einzelne Ausführungspreise ergänzen"
 
 msgid "Individual prices and charges must reconcile to recorded cash."
 msgstr "Einzelpreise und Kosten müssen mit der erfassten Zahlung übereinstimmen."
+
+msgid "Bank rate source"
+msgstr "Quelle des Bankzinssatzes"
+
+msgid "Dated annual rate overrides by effective date"
+msgstr "Abweichende Jahreszinssätze nach Gültigkeitsdatum"
+
+msgid "Publication may follow the effective date."
+msgstr "Die Veröffentlichung kann nach dem Gültigkeitsdatum erfolgen."
+
+msgid "Free database publication is delayed; automatic access may be unavailable."
+msgstr "Die kostenlose Datenbank veröffentlicht die Daten zeitverzögert. Der automatische Abruf kann ausfallen."
+
+msgid "Adjusted prices include fund costs and tracking differences. FX uses exact price dates. Check the index and return convention."
+msgstr "Bereinigte Kurse enthalten Fondskosten und Abweichungen zur Indexentwicklung. Für die Währungsumrechnung gilt der jeweilige Kurstag. Bitte Index und Renditeart prüfen."
+
+msgid "Recorded EUR close"
+msgstr "Erfasster Schlusskurs in EUR"
+
+msgid "Split-normalized market history and actions"
+msgstr "Splitbereinigte Kurshistorie und Kapitalmaßnahmen"
+
+#, python-brace-format
+msgid "Converted from {currency} to EUR"
+msgstr "Von {currency} in EUR umgerechnet"
+
+#, python-brace-format
+msgid "ECB reference date {day}"
+msgstr "EZB-Referenzdatum {day}"
+
+msgid "Reference date unavailable"
+msgstr "Referenzdatum nicht verfügbar"
+
+msgid "Manual portfolio price"
+msgstr "Manueller Portfoliokurs"
+
+msgid "Imported portfolio price"
+msgstr "Importierter Portfoliokurs"
+
+msgid "Include sources in CSV"
+msgstr "Quellen in CSV aufnehmen"

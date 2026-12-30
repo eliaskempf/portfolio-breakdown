@@ -1,0 +1,100 @@
+"""Tax attribution follows the selected evidence, including manual zeroes."""
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+
+from portfolio_app.interface.views.taxes.tax_sources import export_sources, merge_market, observation_source, quote_label
+from portfolio_app.taxes.tax_evidence import prepare_inputs
+
+
+def history(**overrides):
+    record = dict(start_price='101', start_date='2025-01-03', end_price='115', end_date='2025-12-30',
+        distributions='0.5', distribution_dates=['2025-04-04', '2025-06-02'], distribution_count=2,
+        original_currency='USD', price_source=dict(origin='Invented provider', provider='invented',
+            retrieved='2026-01-06T09:00:00Z'),
+        fixing_source=dict(origin='ECB', provider='ecb-xml', retrieved='2026-01-06T10:00:00Z'),
+        fixings={'2025-01-03': {'effective': '2025-01-02'}, '2025-04-04': {'effective': '2025-04-04'},
+                 '2025-06-02': {'effective': '2025-05-30'}, '2025-12-30': {'effective': '2025-12-30'}})
+    return dict(record, **overrides)
+
+
+def sources(market, *, forecast=False, price=None, **manual):
+    item = SimpleNamespace(current_price=price, quote_date='2025-12-17')
+    inputs = prepare_inputs(2025, manual, market, forecast=forecast, current_price=price)
+    return export_sources(item, manual, market, inputs, forecast)
+
+
+@pytest.mark.parametrize('side', ['start', 'end'])
+def test_observation_date_and_publisher_follow_the_selected_endpoint(side):
+    field = side + '_price'
+    stamp = side + '_date'
+    recorded = dict(start_price='100', start_date='2025-01-02', end_price='110', end_date='2025-12-29',
+                    source='Recorded EUR price observations')
+    market = merge_market(recorded, history(**{field: None, 'distributions': None}))
+    assert market[field] == recorded[field] and market[stamp] == recorded[stamp]
+    assert observation_source(market, field) == 'Recorded EUR close · ' + recorded[stamp]
+    assert sources(market)['Payout source'] == 'Unavailable'
+    remaining = observation_source(market, 'start_price' if side == 'end' else 'end_price')
+    assert 'Invented provider' in remaining and 'ECB reference date' in remaining
+    assert '2025-06-02' not in remaining
+    failed = merge_market(recorded, {'error': 'Unavailable'})
+    assert observation_source(failed, field) == 'Recorded EUR close · ' + recorded[stamp]
+
+
+def test_prices_payouts_and_classification_use_independent_dated_evidence():
+    market = merge_market({}, history(distribution_policy='Distributing',
+        distribution_verified_on='2025-05-01', distribution_source='https://firds.esma.europa.eu/invented',
+        exemption=Decimal('.30'), exemption_checked='2025-01-06', exemption_source='https://example.invalid/profile'))
+    # Legacy Automatic drafts may carry an unused amount.
+    details = sources(market, distributions='42', source='private text')
+    start = details['Year-start price source']
+    assert 'Converted from USD to EUR' in start and '2025-01-03 · ECB reference date 2025-01-02' in start
+    assert '2026-01-06T09:00:00Z' in start and '2026-01-06T10:00:00Z' in start
+    assert '2025-04-04' not in start
+    payouts = details['Payout source']
+    assert '2025-04-04 · ECB reference date 2025-04-04' in payouts
+    assert '2025-06-02 · ECB reference date 2025-05-30' in payouts
+    assert '2025-01-03' not in payouts and 'FIRDS' not in payouts
+    assert 'ESMA FIRDS' in details['Distribution policy source']
+    assert 'https://example.invalid/profile' in details['Teilfreistellung source']
+    assert 'private text' not in repr(details)
+    manual = sources(market, start_price='101', end_price='115', payout_override='0', exemption='0')
+    for key in ('Year-start price source', 'Year-end price source', 'Payout source', 'Teilfreistellung source'):
+        assert manual[key] == 'Manually set'
+    assert manual['Distribution policy source'] == details['Distribution policy source']
+
+
+def test_legacy_eur_cache_does_not_imply_conversion_or_invent_fixing_dates():
+    old = dict(start_price='100', start_date='2025-01-03', source='Yahoo unadjusted market history; ECB reference FX')
+    eur = sources(merge_market({}, dict(old, original_currency='EUR')))['Year-start price source']
+    assert 'ECB' not in eur and 'Yahoo Finance' in eur
+    usd = sources(merge_market({}, dict(old, original_currency='USD')))['Year-start price source']
+    assert 'ECB · Reference date unavailable' in usd
+    assert '2025-01-03' in usd
+    unspecified = observation_source(merge_market({}, dict(old, source=None)), 'start_price')
+    assert 'Yahoo' not in unspecified and 'ECB' not in unspecified
+
+
+def test_forecast_uses_current_eur_quote_and_qualifies_additional_payouts():
+    market = merge_market({}, history())
+    market['quote_label'] = quote_label(dict(price_status='manual', import_source='snapshot'))
+    result = sources(market, forecast=True, price='105', expected_distributions='1')
+    assert result['Year-end price source'] == 'Imported portfolio price · 2025-12-17'
+    assert 'Invented provider' in result['Payout source'] and 'Additional expected payouts' in result['Payout source']
+    override = sources(market, forecast=True, price='105', end_price='105')
+    assert override['Year-end price source'] == 'Manually set'
+    assert 'Imported' not in sources(market, price='105')['Year-end price source']
+
+
+def test_absence_policy_and_manual_distribution_assumptions_are_distinct():
+    empty = merge_market({}, history(distributions='0', distribution_count=0, distribution_dates=[]))
+    assert sources(empty)['Payout source'] == 'Unavailable'
+    assert sources(empty, distribution_mode='Market history')['Payout source'] == 'Zero payouts assumed'
+    assert sources(empty, distribution_mode='Manual total', distributions='0')['Payout source'] == 'Manually set'
+    accumulating = dict(empty, distribution_policy='Accumulating', distribution_source='private note',
+                        distribution_verified_on='2024-06-03')
+    details = sources(accumulating)
+    assert details['Payout source'] == 'Accumulating · payouts €0'
+    assert details['Distribution policy source'] == 'Accumulating · 2024-06-03 · Saved fund profile'
+    assert sources(accumulating, payout_override='1')['Payout source'] == 'Unavailable'

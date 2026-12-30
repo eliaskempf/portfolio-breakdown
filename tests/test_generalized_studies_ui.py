@@ -7,7 +7,8 @@ from streamlit.testing.v1 import AppTest
 
 from portfolio_app.studies.generalized_studies import ScenarioContract
 from portfolio_app.interface.views.studies.generalized_studies_ui import (
-    MODES, _bank_rate_rows, _benchmark_period, fetch_proxy_rows, load_study_settings, prepare_study, save_study_settings,
+    MODES, _bank_rate_rows, _benchmark_period, _retain_bank_evidence, fetch_proxy_rows, load_study_settings,
+    prepare_study, save_study_settings,
 )
 from portfolio_app.portfolio.holdings import DataError
 
@@ -93,7 +94,8 @@ def test_free_history_uses_exact_fx_and_does_not_guess_proxy_identity():
     rows, provenance = fetch_proxy_rows('SYNTHETIC', 3, 'EUR', service=Service())
     assert rows[1]['price'] == 101.
     assert rows[1]['USD'] == .81
-    assert 'USD' in provenance
+    assert provenance == {'ticker': 'SYNTHETIC', 'currency': 'USD', 'reporting': 'EUR',
+                          'price': None, 'fx': {'USD': None, 'GBP': None}}
     class Missing(Service):
         def cash(self, *args, **kwargs):
             return SimpleNamespace(prices=pd.Series([.8,.82],index=dates[[0,2]]),currency='EUR',status='fresh')
@@ -110,6 +112,118 @@ def test_old_results_disappear_when_inputs_change(tmp_path):
     next(n for n in app.number_input if n.label == 'Opening price in points').set_value(110.).run()
     assert any('Inputs changed' in i.value for i in app.info)
     assert not any('Cash reconciliation error' in c.value for c in app.caption)
+
+
+def test_imported_proxy_keeps_native_currency_and_provenance_until_edit(tmp_path, monkeypatch):
+    from portfolio_app.analytics import risk_data
+    from portfolio_app.market.acquisition import Provenance
+
+    price = Provenance('synthetic', 'Invented exchange', 'adjusted', '2026-01-05T00:00:00+00:00')
+    fx = Provenance('synthetic-fx', 'Invented FX', 'fx', '2026-01-06T00:00:00+00:00')
+    dates = pd.date_range('2026-01-01', periods=3)
+
+    class Service:
+        def get(self, *args, **kwargs):
+            return risk_data.AdjustedHistory(pd.Series([101., 102., 103.], index=dates), 'USD', source=price)
+
+        def cash(self, *args, **kwargs):
+            return risk_data.AdjustedHistory(pd.Series([.7, .8, .9], index=dates), 'EUR', source=fx)
+
+    monkeypatch.setattr(risk_data, 'RiskHistoryService', lambda *_: Service())
+    save_study_settings(tmp_path, 'manual:EUR', dict(config('Historical proxy reconstruction'), ticker='TEST'), None)
+    script = ('from pathlib import Path\n'
+              'from portfolio_app.interface.views.studies.generalized_studies_ui import render_generalized_studies\n'
+              f'render_generalized_studies(Path({str(tmp_path)!r}))')
+    app = AppTest.from_string(script).run()
+
+    def field(widgets, label):
+        return next(widget for widget in widgets if widget.label == label)
+
+    field(app.button, 'Load free proxy and dated FX').click().run()
+    assert not app.exception and not app.error
+    unit = field(app.selectbox, 'Historical series currency')
+    assert unit.value == 'USD' and unit.disabled
+    assert field(app.text_input, 'Underlying index identity for this scenario').value == ''
+    assert field(app.selectbox, 'Historical series return convention').value == 'unknown'
+    assert field(app.text_input, 'Historical proxy source').value == 'TEST · Invented exchange'
+    assert field(app.button, 'Run study').disabled
+    assert 'contract currency' in app.warning[0].value
+    field(app.button, 'Save study settings').click().run()
+    saved = load_study_settings(tmp_path)[0]['manual:EUR']
+    evidence = saved['other_inputs']['proxy_evidence']
+    assert evidence['price']['retrieved'] == price.retrieved
+    assert evidence['fx']['USD']['provider'] == fx.provider
+    assert saved['history_currency'] == 'USD'
+    app = AppTest.from_string(script).run()
+    assert field(app.selectbox, 'Historical series currency').disabled
+    assert 'Invented FX' in field(app.text_input, 'Historical proxy source').help
+    monkeypatch.setattr(Service, 'cash', lambda *_a, **_kw: risk_data.AdjustedHistory(pd.Series(dtype=float), '', 'unavailable'))
+    field(app.button, 'Load free proxy and dated FX').click().run()
+    assert app.error and not app.exception
+    assert field(app.text_input, 'Historical proxy source').value == 'TEST · Invented exchange'
+    key = next(k for k in app.session_state.to_dict() if k.endswith('_proxy_history0'))
+    app.session_state[key] = {'edited_rows': {0: {'USD': .82}}, 'added_rows': [], 'deleted_rows': []}
+    app.run()
+    assert field(app.selectbox, 'Historical series currency').disabled
+    assert 'USD → EUR' not in field(app.text_input, 'Historical proxy source').help
+    app.session_state[key] = {'edited_rows': {0: {'USD': .82, 'price': 111.}}, 'added_rows': [], 'deleted_rows': []}
+    app.run()
+    assert not app.exception
+    assert field(app.text_input, 'Historical proxy source').value == ''
+    assert not field(app.selectbox, 'Historical series currency').disabled
+    field(app.button, 'Save study settings').click().run()
+    saved = load_study_settings(tmp_path)[0]['manual:EUR']
+    assert 'proxy_evidence' not in saved['other_inputs']
+    assert saved['history'][0]['price'] == 111.
+
+
+def test_bank_provenance_follows_bank_rates_only(tmp_path, monkeypatch):
+    from portfolio_app.market.acquisition import Provenance
+    from portfolio_app.studies import study_market
+
+    rate = study_market.RateHistory(
+        'EUR', 'SYNTH', pd.Series([.02, .03], index=pd.date_range('2026-01-02', periods=2)),
+        'Invented rates', 'ACT/360', 'Delayed',
+        Provenance('synthetic', 'Invented bank', 'percent', '2026-01-06T00:00:00+00:00'))
+    monkeypatch.setattr(study_market, 'benchmark_history', lambda *_: rate)
+    save_study_settings(tmp_path, 'manual:EUR', config(), None)
+    script = ('from pathlib import Path\n'
+              'from portfolio_app.interface.views.studies.generalized_studies_ui import render_generalized_studies\n'
+              f'render_generalized_studies(Path({str(tmp_path)!r}))')
+    app = AppTest.from_string(script).run()
+    next(b for b in app.button if b.label == 'Load free bank benchmark rates').click().run()
+    assert not app.exception and not app.error
+    assert any('SYNTH · ACT/360' in c.value and 'Delayed' in c.help for c in app.caption)
+    key = next(k for k in app.session_state.to_dict() if k.endswith('_rate_schedule1'))
+    app.session_state[key] = {'edited_rows': {1: {'bank_credit': .05}, 2: {'broker_credit': .04}},
+                              'added_rows': [], 'deleted_rows': []}
+    app.run()
+    assert not app.exception
+    next(b for b in app.button if b.label == 'Save study settings').click().run()
+    saved = load_study_settings(tmp_path)[0]['manual:EUR']
+    assert saved['rate_schedule'][1]['source'] == 'Manual'
+    assert saved['rate_schedule'][1]['bank_credit'] == .05
+    assert saved['rate_schedule'][2]['source'] == 'Invented rates'
+    assert saved['rate_schedule'][2]['broker_credit'] == .04
+    evidence, = saved['other_inputs']['bank_evidence']
+    assert evidence['dates'] == ['2026-01-03']
+    assert evidence['provenance']['origin'] == 'Invented bank'
+    assert evidence['qualification'] == 'Delayed'
+
+
+def test_overlapping_benchmark_imports_and_legacy_source_edits():
+    from portfolio_app.studies.study_market import BENCHMARKS
+
+    url = BENCHMARKS['EUR'][2]
+    days = ['2026-01-02', '2026-01-03', '2026-01-04']
+    rates = [dict(date=day, currency='EUR', bank_credit=.02, source=url) for day in days]
+    latest = dict(currency='EUR', source=url, dates=days[1:])
+    older = dict(currency='EUR', source=url, dates=days[:2])
+    assert _retain_bank_evidence([latest, older], rates, rates) == (
+        [latest, dict(older, dates=days[:1])], False)
+    edited = [dict(rates[0], bank_credit=.05), dict(rates[1], currency='GBP'), dict(rates[2], broker_credit=.07)]
+    assert _retain_bank_evidence([], rates, edited) == ([], True)
+    assert [row['source'] for row in edited] == ['Manual', 'Manual', url]
 
 
 def test_external_settings_change_cannot_overwrite_open_draft(tmp_path):
