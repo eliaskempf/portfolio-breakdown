@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from portfolio_app.market.market_data import coordinator
+from portfolio_app.market.market_data import Refreshable, coordinator
 from portfolio_app.monitoring import monitoring
 from portfolio_app.monitoring.monitoring import (SeriesSpec, completed_evaluation, evaluate_with_history,
     evaluate_account, unavailable, utc_now)
@@ -60,11 +60,12 @@ class MonitoringService:
             attempted = self.browse_attempts.get(key)
         due = attempted is None or self.now()-attempted >= timedelta(minutes=5)
         if due or refresh:
-            def fetch():
-                value = select_series(spec, partial(self.market.get, refresh=refresh), mode=mode)
+            def fetch(force):
+                value = select_series(spec, partial(self.market.get, refresh=force), mode=mode)
                 with self.lock:
                     self.series[key] = value
-            if coordinator.request(self.directory, ('monitoring-browse', key), fetch, channel='monitoring'):
+            if coordinator.request(self.directory, ('monitoring-browse', key),
+                                   Refreshable(fetch, refresh), channel='monitoring'):
                 with self.lock:
                     self.browse_attempts[key] = self.now()
         return series
@@ -74,7 +75,8 @@ class MonitoringService:
         with self.lock:
             if not refresh and self.last_attempt and now-self.last_attempt < timedelta(minutes=5):
                 return
-            if coordinator.request(self.directory, 'monitoring-evaluate', lambda: self.evaluate(refresh=refresh), channel='monitoring'):
+            work = Refreshable(lambda force: self.evaluate(refresh=force), refresh)
+            if coordinator.request(self.directory, 'monitoring-evaluate', work, channel='monitoring'):
                 self.last_attempt = now
 
     def evaluate(self, *, refresh=False):

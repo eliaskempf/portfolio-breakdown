@@ -8,7 +8,7 @@ from threading import RLock
 from portfolio_app.performance.gain_accounting import scope_dates
 from portfolio_app.performance.history_observations import HistoryScope, active_observations, load_observations, save_observations
 from portfolio_app.workspace.locking import write_lock
-from portfolio_app.market.market_data import coordinator
+from portfolio_app.market.market_data import Refreshable, coordinator
 from portfolio_app.performance.personal_market import merge_download
 from portfolio_app.portfolio.positions import read_snapshot
 from portfolio_app.ledger.security_history import history_fingerprint
@@ -39,7 +39,7 @@ class HistoryRefresher:
         dates = scope_dates(journal, scope)
         if not dates:
             return RefreshStatus()
-        if self.pending(directory):
+        if not force and self.pending(directory):
             return RefreshStatus(pending=True)
         start, end = dates[0], (today or date.today()).isoformat()
         if input_revisions is None:
@@ -53,6 +53,8 @@ class HistoryRefresher:
         identity = str(directory), signature
         with self._lock:
             if self.pending(directory):
+                if force:
+                    self.jobs.refresh_pending(directory, 'personal-history', identity)
                 return RefreshStatus(pending=True)
             previous = self._results.get(identity)
             if previous and not force:
@@ -70,8 +72,9 @@ class HistoryRefresher:
                                 and set(scope.positions) <= set(covered.positions)
                                 and set(scope.accounts) <= set(covered.accounts)):
                             return RefreshStatus()
-            started = self.jobs.request(directory, 'personal-history',
-                lambda: self._run(directory, journal, scope, start, end, target, holdings_revision, identity, journal_revision))
+            def work(_refresh):
+                self._run(directory, journal, scope, start, end, target, holdings_revision, identity, journal_revision)
+            started = self.jobs.request(directory, 'personal-history', Refreshable(work, force, identity))
             if started:
                 self._requests[identity] = scope, start, facts
             return RefreshStatus(pending=started, errors=() if started else ('Market-data queue is busy. Try again shortly.',))

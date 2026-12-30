@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
 from portfolio_app.market.acquisition import (
-    Coverage, Capability, Failure, Provenance, Unavailable, fresh_request, read_source,
+    Coverage, Capability, Failure, Provenance, Unavailable, read_source,
 )
 from portfolio_app.market.feeds import ESMA, public_feeds
 from portfolio_app.market.instruments import valid_isin
@@ -164,13 +164,15 @@ def job_key(year):
 
 def request_snapshot(directory, year, cached, *, today=None, force=False, jobs=None, fetch=download):
     """One background job per workspace/year. Retain the last good reference on failure."""
-    from portfolio_app.market.market_data import coordinator
+    from portfolio_app.market.market_data import Refreshable, coordinator
     jobs = jobs or coordinator
     today = today or date.today()
     stamp = publication(year, today)
     path = cache_path(directory, year)
     key = job_key(year)
     if jobs.pending(directory, key):
+        if force:
+            jobs.refresh_pending(directory, key)
         return True
     if stamp.year != year or (not force and (cached.as_of == stamp or cached.failed_on == today)):
         return False
@@ -178,15 +180,14 @@ def request_snapshot(directory, year, cached, *, today=None, force=False, jobs=N
     def resolve(day, failed=None):
         if fetch is not download:
             return Snapshot(day, fetch(day), failed)
-        with fresh_request(force):
-            result = _publication(day)
+        result = _publication(day)
         return Snapshot(day, result.require(), failed, result.source)
 
-    def work():
+    def work(refresh):
         expected = revision(path)
         previous_snapshot = read_snapshot(directory, year)
         if (previous_snapshot.as_of and previous_snapshot.as_of > stamp
-                or not force and (previous_snapshot.as_of == stamp or previous_snapshot.failed_on == today)):
+                or not refresh and (previous_snapshot.as_of == stamp or previous_snapshot.failed_on == today)):
             return False
         updated = Snapshot(previous_snapshot.as_of, previous_snapshot.policies, today, previous_snapshot.source)
         try:
@@ -220,4 +221,4 @@ def request_snapshot(directory, year, cached, *, today=None, force=False, jobs=N
             with staged_text(path, lambda handle: json.dump(body, handle, default=str)) as temp:
                 replace_when_readers_close(temp, path)
 
-    return jobs.request(directory, key, work) or jobs.pending(directory, key)
+    return jobs.request(directory, key, Refreshable(work, force)) or jobs.pending(directory, key)

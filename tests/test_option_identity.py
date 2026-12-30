@@ -232,3 +232,33 @@ def test_forced_marks_propagate_refresh_to_the_background_request(tmp_path, monk
     for force in (False, True):
         option_refresh.portfolio_marks(tmp_path, journal, replay(journal), online=True, force=force)
     assert flags == [False, True] and not refresh_requested()
+
+
+def test_queued_refresh_of_option_marks_includes_history_once(tmp_path, monkeypatch):
+    from datetime import date
+    from threading import Event
+    from portfolio_app.interface.views.derivatives import option_refresh
+    from portfolio_app.market.market_data import RequestCoordinator
+
+    journal = record_options(account(), (ENTRY,), series=(CALL, OTHER), strategies=(SPREAD,))
+    series = tuple(item.provider_symbol for item in journal.option_series)
+    key = str(('option_refresh', str(tmp_path.resolve())))
+    flags = []
+    def update(*args, history):
+        flags.append((refresh_requested(), history))
+        return True, []
+    jobs = RequestCoordinator(workers=1)
+    release = Event()
+    monkeypatch.setattr(option_refresh, 'update_market', update)
+    monkeypatch.setattr(option_refresh, 'st', SimpleNamespace(session_state={key: (series, date.today(), 0)}))
+    monkeypatch.setattr(option_refresh, 'monotonic', lambda: 1000)
+    monkeypatch.setattr(option_refresh, 'coordinator', jobs)
+    try:
+        assert jobs.request('other', 'busy', lambda: release.wait(5))
+        for force in (False, True):
+            option_refresh.portfolio_marks(tmp_path, journal, replay(journal), online=True, force=force)
+        assert not flags
+    finally:
+        release.set()
+        jobs.close()
+    assert flags == [(True, True)]

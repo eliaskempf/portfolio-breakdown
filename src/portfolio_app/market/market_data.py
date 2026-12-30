@@ -1,17 +1,32 @@
 """Nonblocking market-data requests. Workers never access Streamlit state."""
 from collections import OrderedDict, deque
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from contextvars import copy_context
+from dataclasses import dataclass
 from pathlib import Path
 from threading import Condition, RLock
 from weakref import WeakValueDictionary
 
+from portfolio_app.market.acquisition import fresh_request
 from portfolio_app.market.service import market_for
 from portfolio_app.market.yahoo import provider_cache as provider_cache
 from portfolio_app.market.history import HistoryService, DailyHistory
 from portfolio_app.market.metal_prices import SpotMetalProvider
 from portfolio_app.market.prices import PriceService, ListingPrices
+
+
+@dataclass
+class Refreshable:
+    """A queued task may take a stronger refresh request up to worker start."""
+    work: Callable[[bool], object]
+    refresh: bool = False
+    scope: object = None
+
+    def __call__(self):
+        with fresh_request(self.refresh):
+            return self.work(self.refresh)
 
 
 class RequestCoordinator:
@@ -20,7 +35,7 @@ class RequestCoordinator:
         self._pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix='market-data')
         self._lock = RLock()
         self._idle = Condition(self._lock)
-        self._pending = set()
+        self._pending = {}
         self._queue = OrderedDict()
         self._batch_sizes = {}
         self._available_by_channel = dict(channel_limits or {})
@@ -40,9 +55,23 @@ class RequestCoordinator:
     def request(self, workspace, key, work, *, channel=None, capture=None, prepare_write=None):
         identity = str(workspace), key
         with self._lock:
-            if identity in self._pending:
+            if self._join(identity, work):
                 return False
             return self._enqueue(workspace, [(key, work)], identity, channel, capture, prepare_write)
+
+    def refresh_pending(self, workspace, key, scope=None):
+        """Upgrade queued work in place. A running read remains one request."""
+        with self._lock:
+            job = self._pending.get((str(workspace), key))
+            if job is not None and job.scope == scope:
+                job.refresh = True
+
+    def _join(self, identity, work):
+        if identity not in self._pending:
+            return False
+        if isinstance(work, Refreshable) and work.refresh:
+            self.refresh_pending(*identity, work.scope)
+        return True
 
     def request_group(self, workspace, requests, *, channel, capture, prepare_write=None):
         """Admit all newly discovered legs together, even if they outnumber free workers."""
@@ -52,7 +81,11 @@ class RequestCoordinator:
 
     def _enqueue(self, workspace, requests, batch, channel, capture, prepare_write):
         workspace = str(workspace)
-        missing = {key: work for key, work in requests if (workspace, key) not in self._pending}
+        missing = {}
+        for key, work in requests:
+            if not self._join((workspace, key), work):
+                if key not in missing or isinstance(work, Refreshable) and work.refresh:
+                    missing[key] = work
         if not missing:
             return True
         if self._closed or (batch not in self._batch_sizes and len(self._batch_sizes) >= self.capacity):
@@ -70,7 +103,7 @@ class RequestCoordinator:
         self._batch_sizes[batch] = self._batch_sizes.get(batch, 0) + len(missing)
         for key, work in missing.items():
             identity = workspace, key
-            self._pending.add(identity)
+            self._pending[identity] = work if isinstance(work, Refreshable) else None
             queue.append((copy_context(), identity, group, work))
         self._dispatch()
         return True
@@ -94,6 +127,9 @@ class RequestCoordinator:
             self._pool.submit(context.run, self._run, identity, group, batch, work)
 
     def _run(self, identity, group, batch, work):
+        if isinstance(work, Refreshable):
+            with self._lock:
+                self._pending[identity] = None
         try:
             changed = work()
             error = ''
@@ -135,7 +171,7 @@ class RequestCoordinator:
         self._batch_sizes[batch] -= 1
         if not self._batch_sizes[batch]:
             del self._batch_sizes[batch]
-        self._pending.remove(identity)
+        del self._pending[identity]
         if error:
             self._errors[identity] = error
         else:
@@ -187,6 +223,7 @@ class BackgroundPrices:
         self.display_revision, self._cached, _ = coordinator.channel_snapshot(
             self.workspace, 'valuation', service.cached_reader)
         self._results = {}
+        self._forced = set()
         self._deferred = None
         self._waiting = []
 
@@ -228,18 +265,20 @@ class BackgroundPrices:
 
     def _read(self, kind, value, refresh):
         key = f'{kind}:{value}'
-        if key in self._results:
+        if key in self._results and (not refresh or key in self._forced):
             return self._results[key]
+        if refresh:
+            self._forced.add(key)
         result, due = self._cached(key)
         self._results[key] = result
         if due or refresh:
             current, live_due = self.service.cached(key)
             if not live_due and not refresh:
                 return result
-            def update():
-                getattr(self.service, kind)(value, refresh=refresh, defer_save=True)
+            def update(force):
+                getattr(self.service, kind)(value, refresh=force, defer_save=True)
                 return self.service.cached(key)[0] != current
-            self.request_valuation(key, update)
+            self.request_valuation(key, Refreshable(update, refresh))
         return result
 
     def request_valuation(self, key, work):
@@ -267,7 +306,7 @@ class BackgroundHistory:
         key = ('history', ticker, period)
         if ticker and not manual and (due or refresh):
             self.coordinator.request(self.workspace, key,
-                lambda: self.service.get(ticker, period, refresh=refresh))
+                Refreshable(lambda force: self.service.get(ticker, period, refresh=force), refresh))
         return result
 
     def snapshot(self, ticker, period, **options):

@@ -5,8 +5,7 @@ from time import monotonic
 
 import streamlit as st
 
-from portfolio_app.market.acquisition import fresh_request
-from portfolio_app.market.market_data import coordinator
+from portfolio_app.market.market_data import Refreshable, coordinator
 from portfolio_app.market.option_market import current_marks, update_market
 
 
@@ -22,11 +21,10 @@ def portfolio_marks(directory, journal, state, *, online=False, force=False):
         history = force or stamp != now.date() or previous != series
         if history or monotonic() - last >= 900:
 
-            def work():
-                with fresh_request(force):
-                    changed, _ = update_market(directory, journal, state, history=history)
+            def work(refresh):
+                changed, _ = update_market(directory, journal, state, history=history or refresh)
                 return changed
 
-            if coordinator.request(workspace, 'option marks', work, channel='valuation'):
+            if coordinator.request(workspace, 'option marks', Refreshable(work, force, series), channel='valuation'):
                 st.session_state[str(key)] = series, now.date(), monotonic()
     return current_marks(directory, journal, date.today())

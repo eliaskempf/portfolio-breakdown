@@ -6,7 +6,7 @@ from weakref import WeakValueDictionary
 from portfolio_app.market.service import market_for
 from portfolio_app.analytics.analytics_service import compose_metrics
 from portfolio_app.analytics.fundamentals import FundamentalsService, MetricsReader
-from portfolio_app.market.market_data import coordinator
+from portfolio_app.market.market_data import Refreshable, coordinator
 from portfolio_app.workspace.workspace_lock import workspace_context, write_context
 
 
@@ -42,7 +42,8 @@ class BackgroundFundamentals:
         if not due:
             return
         new = {ticker: value for ticker, value in due.items() if ticker not in self._previous}
-        work = [(('fundamentals', ticker), partial(self._fetch, ticker, value, force)) for ticker, value in new.items()]
+        work = [(('fundamentals', ticker), Refreshable(partial(self._fetch, ticker, value), force))
+                for ticker, value in new.items()]
         if self.requests.request_group(self.workspace, work, channel='fundamentals', capture=None):
             self._previous.update(new)
             due.clear()
@@ -58,6 +59,8 @@ class BackgroundFundamentals:
                 nonlocal waiting_on_listing
                 ticker = ticker.strip().upper()
                 if ticker in self._previous:
+                    if refresh:
+                        self.requests.refresh_pending(self.workspace, ('fundamentals', ticker))
                     waiting_on_listing = True
                     return self._previous[ticker]
                 snapshot, expired = self.service.cached(ticker)
@@ -80,6 +83,8 @@ class BackgroundFundamentals:
                     self._sync_batch()
                     for ticker, previous in list(due.items()):
                         if ticker in self._previous:
+                            if refresh:
+                                self.requests.refresh_pending(self.workspace, ('fundamentals', ticker))
                             del due[ticker]
                             continue
                         snapshot, expired = self.service.cached(ticker)

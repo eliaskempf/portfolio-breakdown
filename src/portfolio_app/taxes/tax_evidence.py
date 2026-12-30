@@ -10,7 +10,7 @@ from pathlib import Path
 from portfolio_app.market.contracts import Basis, DailyRequest
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.service import current_market, market_scope
-from portfolio_app.market.acquisition import fresh_request, read_source
+from portfolio_app.market.acquisition import read_source
 from portfolio_app.market.fixings import FixingBatch, can_correct_fixing, dated_fixings, parse_ecb as parse_ecb
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import save_document, revision
@@ -310,34 +310,36 @@ def _lost_coverage(previous, data, year):
 
 
 def request_market(directory, year, instrument, ticker, *, force=False, download=download_market, jobs=None, cached=None):
-    from portfolio_app.market.market_data import coordinator
+    from portfolio_app.market.market_data import Refreshable, coordinator
     if not ticker:
         return False
     jobs = jobs or coordinator
     directory = Path(directory).resolve()
     key = market_key(year, instrument, ticker)
     if jobs.pending(directory, key):
+        if force:
+            jobs.refresh_pending(directory, key)
         return True
 
-    def attempted(data, today):
+    def attempted(data, today, refresh):
         # A nearby holiday close supports an estimate. These bars have no
         # proof of session completeness, so allow a fresh check each day.
-        return (not force and data.get('year') == year and data.get('instrument') == instrument
+        return (not refresh and data.get('year') == year and data.get('instrument') == instrument
                 and data.get('ticker') == ticker and today.isoformat() in (data.get('fetched_on'), data.get('failed_on')))
 
-    if attempted(cached if cached is not None else read_market(directory, year, instrument, ticker), date.today()):
+    if attempted(cached if cached is not None else read_market(directory, year, instrument, ticker), date.today(), force):
         return False
 
-    def work():
+    def work(refresh):
         path = cache_path(directory, year, instrument, ticker)
         expected = revision(path)
         # Another request can finish after rendering and before this job runs.
         today = date.today()
         previous = _snapshot(directory, year, instrument, ticker, today)
-        if attempted(previous, today):
+        if attempted(previous, today, refresh):
             return False
         try:
-            with market_scope(directory), fresh_request(force):
+            with market_scope(directory):
                 data = download(ticker, year)
             _validate_observations(data, year, ticker, today)
             if data['fetched_on'] != today.isoformat() or data.get('error'):
@@ -348,7 +350,7 @@ def request_market(directory, year, instrument, ticker, *, force=False, download
             data = dict(previous, error='Market evidence unavailable. Retry or enter inputs.', failed_on=today.isoformat())
         data = dict(data, year=year, instrument=instrument, ticker=ticker)
         save_document(path, json.dumps(data, indent=2)+'\n', expected)
-    return jobs.request(directory, key, work) or jobs.pending(directory, key)
+    return jobs.request(directory, key, Refreshable(work, force)) or jobs.pending(directory, key)
 
 
 def prepare_inputs(year, manual, market, *, forecast=False, current_price=None):
