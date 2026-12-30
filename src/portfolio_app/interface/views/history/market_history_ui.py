@@ -1,5 +1,6 @@
 """Shared native chart, history controls and loading states for position dialogs."""
 from portfolio_app.interface.shared.language import format_message, tr
+from portfolio_app.interface.shared.quote_sources import describe_source
 from portfolio_app.interface.shared.chart_hover import chart_hover, money_history_axes
 from dataclasses import dataclass
 
@@ -104,7 +105,11 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
             result = reading.display
             details = render_sections(key, 'market_retrieved', 'market_note', 'market_refresh')
             if result.prices and not compact:
-                details['market_retrieved'].caption(format_message('History last retrieved: {fetched_at}', fetched_at=result.fetched_at))
+                if result.source and result.source.provider == 'calculated':
+                    message = format_message('Oldest history input retrieved {fetched_at}', fetched_at=result.fetched_at)
+                else:
+                    message = format_message('History last retrieved: {fetched_at}', fetched_at=result.fetched_at)
+                details['market_retrieved'].caption(message, help=describe_source(result.source))
             if index_points and result.prices and result.status == 'stale':
                 from datetime import date
                 from portfolio_app.interface.shared.language import display_date
@@ -155,7 +160,8 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
                     return
                 previous, reading = reading.display, updated
                 current = updated.display
-                details_changed = render_details and (current.fetched_at, current.note) != (previous.fetched_at, previous.note)
+                details_changed = render_details and (
+                    current.fetched_at, current.note, current.source) != (previous.fetched_at, previous.note, previous.source)
                 if options_changed or details_changed or (current.dates, current.prices, current.currency) != (previous.dates, previous.prices, previous.currency):
                     publication = updated
                     redraw_chart()

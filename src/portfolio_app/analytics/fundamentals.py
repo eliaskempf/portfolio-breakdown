@@ -11,7 +11,8 @@ from portfolio_app.market.acquisition import Provenance, read_source
 from portfolio_app.market.contracts import ListingDetails, verify_listing
 from portfolio_app.market.service import current_market
 from portfolio_app.market.yahoo import normalize_info as normalize_info
-from portfolio_app.analytics.analytics_cache import AnalyticsCache, atomic_json, utc_now
+from portfolio_app.analytics.analytics_cache import AnalyticsCache, atomic_json, source_retrieval, utc_now
+from portfolio_app.market.conversion import timestamp
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.locking import write_lock as _write_lock
 from portfolio_app.workspace.workspace_lock import document_write
@@ -194,9 +195,16 @@ def apply_fund_metadata(snapshot, row, overrides, *, today=None):
     return replace(snapshot, kind='etf', metrics=metrics)
 
 
+def _retrieval(data):
+    profile = (data.get('listing') or {}).get('profile_retrieved', '')
+    if profile and any(m.get('delivery') == 'profile' for m in data.get('metrics', {}).values()):
+        return timestamp((profile, source_retrieval(data)))
+    return source_retrieval(data)
+
+
 class FundamentalsService:
     def __init__(self, provider: FundamentalsProvider, directory: Path | None = None, *, now=utc_now):
-        self.provider, self.cache = provider, AnalyticsCache(directory, now=now)
+        self.provider, self.cache = provider, AnalyticsCache(directory, now=now, retrieval=_retrieval)
 
     def cached(self, ticker: str):
         ticker = ticker.strip().upper()
@@ -247,7 +255,7 @@ class FundamentalsService:
             if any(value.delivery not in {'profile', 'provider', 'verified'}
                    or value.value is not None and finite(value.value) is None for value in metrics.values()):
                 raise ValueError('Invalid cached metric')
-            return Fundamentals(ticker, raw.get('kind', 'unknown'), metrics, result.status, result.fetched_at,
+            return Fundamentals(ticker, raw.get('kind', 'unknown'), metrics, result.status, _retrieval(raw) or result.fetched_at,
                                 result.note or raw.get('note', ''), listing, source)
         except (ValueError, TypeError, AttributeError):
             return Fundamentals(ticker, note='Invalid cached fundamentals; refresh to retry.')

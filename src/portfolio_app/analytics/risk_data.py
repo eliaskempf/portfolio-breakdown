@@ -332,7 +332,7 @@ class RiskHistoryService:
             series, source = _decoded_history(ticker, raw, result.fetched_at)
             if series.empty:
                 raise ValueError('No confirmed prices in legacy history')
-            return AdjustedHistory(series, raw['currency'], result.status, result.fetched_at,
+            return AdjustedHistory(series, raw['currency'], result.status, source.retrieved if source else result.fetched_at,
                                    result.note or raw.get('note', ''), source)
         except (ValueError, TypeError, KeyError, AttributeError):
             return AdjustedHistory(pd.Series(dtype=float), '', 'unavailable', note='Invalid cached history; refresh to retry.')

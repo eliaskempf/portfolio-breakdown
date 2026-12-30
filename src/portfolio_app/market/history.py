@@ -202,6 +202,9 @@ class HistoryService:
             if 'dates' not in raw or 'prices' not in raw:
                 raise ValueError('Incomplete market-price history')
             raw['source'] = read_source(raw.get('source'))
+            if raw['source']:
+                # Older files could use the chart's later local cache time.
+                raw['fetched_at'] = raw['source'].retrieved
             result = _validated_history(HistoryResult(**raw))
             if result.prices:
                 check_history_unit(key[0], result.currency, result.source, normalized=True)
@@ -279,7 +282,8 @@ class HistoryService:
             if cached.prices:
                 _check_refresh(cached, result, period, self.now())
             stamp = self.now().isoformat()
-            result = replace(result, fetched_at=stamp, attempted_at=stamp)
+            received = result.source.retrieved if result.source else stamp
+            result = replace(result, fetched_at=received, attempted_at=stamp)
         except Exception:
             note = ('Refresh failed; showing cached market prices.' if cached.prices else
                     'Market-price history could not be loaded. Try again later.')

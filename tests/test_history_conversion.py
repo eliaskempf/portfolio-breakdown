@@ -1,5 +1,6 @@
 """Synthetic, independently dated raw and converted market histories."""
 from dataclasses import asdict, replace
+from datetime import datetime
 from types import SimpleNamespace
 
 import pandas as pd
@@ -158,6 +159,21 @@ def test_native_source_conflict_rejected_but_normalized_chart_cache_can_reopen(t
     assert RiskHistoryService(provider).get('TEST').status == 'unavailable'
     assert HistoryService(provider).get('TEST').status == 'unavailable'
     provider.history = lambda *_: replace(chart_inputs()['TEST'], currency='GBP', source=pence)
-    assert HistoryService(provider, tmp_path).get('TEST').status == 'fresh'
-    cached = HistoryService(None, tmp_path).get('TEST')
+    def during_cache_lifetime():
+        return datetime.fromisoformat(pence.retrieved)
+
+    assert HistoryService(provider, tmp_path, now=during_cache_lifetime).get('TEST').status == 'fresh'
+    cached = HistoryService(None, tmp_path, now=during_cache_lifetime).get('TEST')
     assert cached.status == 'cached' and cached.source == pence and cached.currency == 'GBP'
+
+
+def test_chart_breakdown_exposes_each_delivery_clock_and_backup():
+    from portfolio_app.interface.shared.quote_sources import describe_source
+
+    raw = chart_inputs()
+    displayed = convert_price_history(raw['TEST'], 'GBP', raw)
+    evidence = describe_source(displayed.source, display=False)
+    assert FIRST in evidence and LAST in evidence
+    assert 'USD/EUR (dollar · Synthetic rates) · Backup source' in evidence
+    assert 'GBP/EUR (pound · Other rates) · Retrieved' in evidence
+    assert displayed.fetched_at == FIRST

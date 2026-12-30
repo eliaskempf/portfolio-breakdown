@@ -16,6 +16,11 @@ def utc_now():
     return datetime.now(timezone.utc)
 
 
+def source_retrieval(data):
+    source = data.get('source')
+    return source.get('retrieved', '') if isinstance(source, dict) else ''
+
+
 def atomic_json(path: Path, value):
     _publish_json(path, lambda handle: json.dump(value, handle, allow_nan=False))
 
@@ -67,9 +72,11 @@ class ObservedCacheInput:
 
 
 class AnalyticsCache:
-    def __init__(self, directory: Path | None = None, *, now=utc_now, expires=None, capture_digest=False):
+    def __init__(self, directory: Path | None = None, *, now=utc_now, expires=None, capture_digest=False,
+                 retrieval=source_retrieval):
         self.directory, self.now = directory, now
         self.expires = expires
+        self.retrieval = retrieval
         self.capture_digest = capture_digest
         self.memory = {}
         self._unsaved = {}
@@ -115,8 +122,14 @@ class AnalyticsCache:
                 raise ValueError('Future cache timestamp')
             cooldown = timedelta(minutes=15) if entry.get('error') else ttl
             due = not timedelta(0) <= age < cooldown
-            if not due and self.expires and data is not None and not entry.get('error'):
-                due = self.expires(data, datetime.fromisoformat(entry['fetched_at']), now)
+            if not due and data is not None and not entry.get('error'):
+                # Keep the local write time for revision checks. Reading an
+                # existing provider response cannot renew the input's age.
+                delivery = self.retrieval(data)
+                if delivery:
+                    due = not timedelta(0) <= now - datetime.fromisoformat(delivery) < ttl
+                if not due and self.expires:
+                    due = self.expires(data, datetime.fromisoformat(delivery or entry['fetched_at']), now)
             status = 'unavailable' if data is None else 'stale' if due or entry.get('error') else 'cached'
             note = 'Analytics cache could not be saved.' if unsaved else entry.get('error', '')
             digest = None

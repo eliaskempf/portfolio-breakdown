@@ -15801,3 +15801,7 @@ msgstr "Zwischengespeicherter Marktpreis"
 
 msgid "Stale market price"
 msgstr "Veralteter Marktpreis"
+
+#, python-brace-format
+msgid "Oldest history input retrieved {fetched_at}"
+msgstr "Älteste verwendete Kursreihe abgerufen am {fetched_at}"

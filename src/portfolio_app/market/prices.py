@@ -318,7 +318,10 @@ class PriceService:
             error = str(entry.get("error", ""))
         except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
             pass
-        due = not (attempted_at and timedelta(0) <= self.now() - attempted_at < self.ttl)
+        now = self.now()
+        due = not (attempted_at and timedelta(0) <= now - attempted_at < self.ttl)
+        if not due and not error and cached and cached.source:
+            due = not timedelta(0) <= now - parse_time(cached.source.retrieved) < self.ttl
         status = 'cached fallback' if cached and error else 'stale' if cached and due else 'cached' if cached else 'missing'
         return PriceResult(cached, status, error), bool(due)
 

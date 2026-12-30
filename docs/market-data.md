@@ -261,6 +261,9 @@ source fields. Revaluation replaces the map, including for manual prices.
   record on delay. Never construct a rate from the publication calendar.
 * Valuation normally rechecks prices after 15 minutes. Price history
   normally uses an hour, monitoring five minutes and analytics a day.
+  Reading an existing delivery does not reset its age. A converted chart
+  uses the oldest input time. Profile fields can predate a fund supplement.
+  Failed attempts have a separate clock for retries.
   Calendar boundaries, errors, changed evidence and explicit refreshes
   can require earlier work. A completed purchase-day FX observation has
   a much longer lifetime than an estimate. Eligibility for calculations

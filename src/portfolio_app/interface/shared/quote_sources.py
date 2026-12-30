@@ -1,5 +1,6 @@
 """Quote and conversion attribution on demand, with stable export labels."""
 from portfolio_app.interface.shared.language import tr
+from portfolio_app.market.conversion import ConvertedSource
 
 
 def describe_source(source, *, display=True, status=''):
@@ -11,7 +12,15 @@ def describe_source(source, *, display=True, status=''):
             parts.append(source.provider)
         if source.fallback:
             parts.append(label('Backup source'))
-        if source.retrieved:
+        if isinstance(source, ConvertedSource):
+            for leg in source.legs:
+                stamp = leg.source.retrieved if leg.source else leg.fetched_at
+                if stamp:
+                    parts.append(leg.label())
+                    if leg.source and leg.source.fallback:
+                        parts.append(label('Backup source'))
+                    parts.append(label('Retrieved') + ' ' + stamp)
+        elif source.retrieved:
             parts.append(label('Retrieved') + ' ' + source.retrieved)
     else:
         parts.append(label('Source not recorded'))
