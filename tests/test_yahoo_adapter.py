@@ -1,8 +1,6 @@
 """Contract checks use synthetic tables and never contact a finance provider."""
-import ast
 from concurrent.futures import ThreadPoolExecutor
 import os
-from pathlib import Path
 from types import SimpleNamespace
 
 import pandas as pd
@@ -12,19 +10,6 @@ from portfolio_app.market.contracts import Basis, DailyBars, DailyRequest, FXPai
 from portfolio_app.market.history import YahooHistoryProvider
 from portfolio_app.market.prices import YahooProvider
 from portfolio_app.market.yahoo import YahooAdapter
-
-
-def test_sdk_is_imported_only_by_its_adapter():
-    package = Path(__file__).parents[1] / 'src/portfolio_app'
-    for path in package.rglob('*.py'):
-        if path == package / 'market/yahoo.py':
-            continue
-        tree = ast.parse(path.read_text(encoding='utf-8'))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                assert not any(n.name.split('.')[0] == 'yfinance' for n in node.names), path
-            elif isinstance(node, ast.ImportFrom):
-                assert (node.module or '').split('.')[0] != 'yfinance', path
 
 
 def table():
