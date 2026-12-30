@@ -16,6 +16,7 @@ from time import monotonic
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urljoin, urlsplit
 from weakref import WeakValueDictionary
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from portfolio_app.market.acquisition import (
     Failure, Unavailable, refresh_group, reject_response, remaining_timeout, wire_timeout,
@@ -286,11 +287,70 @@ def _valid_prices(column, count):
             and all(value is None or _positive_number(value) for value in column))
 
 
+def _event_amounts(events, zone, currency, *, dividends):
+    """Preserve ex-dates before the SDK aligns events to available quote rows."""
+    expected = {}
+    seen = set()
+    if not events:
+        return expected
+    try:
+        local = ZoneInfo(zone)
+        for event in events.values():
+            if type(event.get('date')) is not int:
+                raise Unavailable(Failure.INVALID)
+            day = datetime.fromtimestamp(event['date'], local).date().isoformat()
+            if dividends:
+                # The SDK drops the payout currency even with repair disabled.
+                unit = event.get('currency')
+                if unit not in (None, '') and (not isinstance(unit, str) or quote_unit(unit) != quote_unit(currency)):
+                    raise Unavailable(Failure.CONFLICT)
+                if not _positive_number(event.get('amount')):
+                    raise Unavailable(Failure.INVALID)
+                identity = (event['date'], event['amount'], event.get('dividendType'), event.get('id'))
+                if identity in seen:
+                    raise Unavailable(Failure.CONFLICT)
+                seen.add(identity)
+                # Several cash distributions can legitimately share one ex-date.
+                expected[day] = expected.get(day, 0.) + event['amount']
+            else:
+                if not _positive_number(event.get('numerator')) or not _positive_number(event.get('denominator')):
+                    raise Unavailable(Failure.INVALID)
+                if day in expected:
+                    raise Unavailable(Failure.CONFLICT)
+                ratio = event['numerator'] / event['denominator']
+                if not _positive_number(ratio):
+                    raise Unavailable(Failure.INVALID)
+                if event.get('splitRatio'):
+                    left, right = map(float, event['splitRatio'].split(':'))
+                    if not (left > 0 and right > 0 and math.isclose(ratio, left / right, rel_tol=1e-12)):
+                        raise Unavailable(Failure.CONFLICT)
+                expected[day] = ratio
+    except Unavailable:
+        raise
+    except (ArithmeticError, AttributeError, OSError, TypeError, ValueError, ZoneInfoNotFoundError):
+        raise Unavailable(Failure.INVALID) from None
+    return expected
+
+
+def _check_action(request, column, expected):
+    amounts = {day: amount for day, amount in expected.items()
+               if request.start <= day and (not request.end or day < request.end)}
+    # Events in a price gap can move to an earlier trading day or disappear
+    # when the SDK clips its action table to the available quotes.
+    for stamp, value in column[column != 0].items():
+        amount = amounts.pop(stamp.date().isoformat(), None)
+        if amount is None or not _positive_number(value) or not math.isclose(value, amount, rel_tol=1e-12):
+            raise Unavailable(Failure.CONFLICT)
+    if amounts:
+        raise Unavailable(Failure.INCOMPLETE)
+
+
 @dataclass(repr=False)
 class _Chart:
     """Keep track of inputs that the SDK drops, coerces or fills from another series."""
     excluded: dict[str, Failure] = field(default_factory=dict)
     observed: bool = False
+    expected: dict[str, dict[str, float]] = field(default_factory=dict)
 
     def inspect(self, row):
         stamps = row.get('timestamp')
@@ -314,20 +374,13 @@ class _Chart:
                 or not _valid_prices(adjusted[0].get('adjclose'), len(stamps))):
             self.excluded['Adj Close'] = Failure.INCOMPLETE
         events = row.get('events') or {}
-        currency = (row.get('meta') or {}).get('currency')
-        # History drops the currency column even with repair disabled. Do not
-        # convert or relabel foreign payouts or confuse GBP with GBp.
-        for event in (events.get('dividends') or {}).values():
-            unit = event.get('currency')
-            amount = event.get('amount')
-            if not _positive_number(amount) or type(event.get('date')) is not int:
-                self.excluded['Dividends'] = Failure.INVALID
-            elif unit not in (None, '') and (not isinstance(unit, str) or quote_unit(unit) != quote_unit(currency)):
-                self.excluded['Dividends'] = Failure.CONFLICT
-        for event in (events.get('splits') or {}).values():
-            if (type(event.get('date')) is not int or not _positive_number(event.get('numerator'))
-                    or not _positive_number(event.get('denominator'))):
-                self.excluded['Stock Splits'] = Failure.INVALID
+        meta = row['meta']
+        for field, column in (('dividends', 'Dividends'), ('splits', 'Stock Splits')):
+            try:
+                self.expected[column] = _event_amounts(events.get(field), meta.get('exchangeTimezoneName'),
+                                                       meta.get('currency'), dividends=field == 'dividends')
+            except Unavailable as exc:
+                self.excluded[column] = exc.reason
         self.observed = True
         # A bad optional field can break SDK parsing even with actions=False.
         # Remove it from the SDK input and also discard the filled output.
@@ -348,6 +401,12 @@ class _Chart:
             required.add('Adj Close')
         if request.basis == Basis.DIVIDENDS:
             required.add('Dividends')
+        for name, expected in self.expected.items():
+            if name in frame and name not in self.excluded:
+                try:
+                    _check_action(request, frame[name], expected)
+                except Unavailable as exc:
+                    self.excluded[name] = exc.reason
         for name, reason in self.excluded.items():
             if name in required:
                 raise Unavailable(reason)
