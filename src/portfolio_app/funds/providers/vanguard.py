@@ -2,7 +2,6 @@
 from datetime import date
 from functools import partial
 import json
-import math
 import re
 import xml.etree.ElementTree as ET
 from urllib.parse import urlparse
@@ -150,28 +149,12 @@ def parse_holdings(content, *, expected_isin):
             records.append(dict(constituent_id=identifier, isin=isin, ticker='',
                 name=row['securityLongDescription'], weight=w,
                 instrument_type=instrument, sector=row.get('gicsSectorDescription') or '',
+                source_sedol=row.get('sedol1') or '',
                 country='', source_country=row.get('bloombergIsoCountry') or '', source_ticker=row.get('ticker') or '',
                 maturity=row.get('finalMaturity') or '', issuer=row.get('issuerName') or '',
                 market_currency=row.get('ticker') if kind == 'CRNY' else ''))
-        grouped = {}
-        for record in records:
-            key = record['constituent_id']
-            if key not in grouped:
-                grouped[key] = [record]
-            else:
-                grouped[key].append(record)
-        records = []
-        for lots in grouped.values():
-            record = lots[0].copy()
-            for key in record.keys() - {'constituent_id', 'isin', 'weight'}:
-                if len({lot[key] for lot in lots}) > 1:
-                    if key in {'name', 'instrument_type', 'maturity'}:
-                        raise ValueError('Conflicting metadata for the same security ISIN')
-                    record[key] = ''
-            record['weight'] = math.fsum(lot['weight'] for lot in lots)
-            records.append(record)
         reason = 'the full portfolio includes cash borrowing' if borrowing else ''
-        frame, notes = published_frame(records, partial_reason=reason)
+        frame, notes = published_frame(records, partial_reason=reason, allow_non_equity_lots=True)
         if omitted:
             notes += ' Derivatives and rights are excluded; their economic exposure is not inferred.'
         notes += ' Provider trading-country labels are retained as source metadata, not company-country exposure.'

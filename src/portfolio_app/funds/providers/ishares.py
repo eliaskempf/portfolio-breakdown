@@ -10,12 +10,12 @@ from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 import re
 import json
-import math
 import xml.etree.ElementTree as ET
 
 import pandas as pd
 
 from portfolio_app.funds.etf import validate_constituents
+from portfolio_app.funds.providers.provider_data import combine_listings, LISTING_NOTE
 from portfolio_app.portfolio.holdings import DataError
 
 NS = 'urn:schemas-microsoft-com:office:spreadsheet'
@@ -114,41 +114,6 @@ def parse_holdings(content: bytes) -> tuple[date, pd.DataFrame, str]:
         raise DataError(f'Invalid iShares holdings export: {exc}') from exc
 
 
-def _combine_equity_listings(records):
-    """Keep one stable security ID while preserving the separately valued listings."""
-    from portfolio_app.market.instruments import valid_isin
-
-    securities = {}
-    repeated = {}
-    for row in records:
-        key = row['constituent_id']
-        if key in securities:
-            repeated.setdefault(key, [securities[key]]).append(row)
-        else:
-            securities[key] = row
-
-    for key, rows in repeated.items():
-        if not valid_isin(rows[0]['isin']) or any(r['instrument_type'] != 'equity' for r in rows):
-            raise ValueError(f'Duplicate security identity: {key}')
-        listings = {(r['source_ticker'].strip().upper(), r['market_currency'].strip().upper()) for r in rows}
-        if len(listings) != len(rows) or any(t in {'', '-'} or c in {'', '-'} for t, c in listings):
-            raise ValueError(f'Duplicate or incomplete equity listing: {key}')
-        if any(not r['name'].strip() for r in rows):
-            raise ValueError(f'Missing equity listing name: {key}')
-
-        # Each market value has already been checked in the fund currency.
-        # Avoid attributing the entire security to just one trading currency.
-        rows.sort(key=lambda r: (-r['weight'], r['source_ticker'], r['market_currency']))
-        combined = rows[0].copy()
-        combined['weight'] = math.fsum(r['weight'] for r in rows)
-        for field in ('source_ticker', 'market_currency', 'sector', 'country', 'issuer'):
-            if any(r[field] != combined[field] for r in rows):
-                combined[field] = ''
-        combined['source_listings'] = json.dumps(rows, allow_nan=False, ensure_ascii=False)
-        securities[key] = combined
-    return list(securities.values())
-
-
 def _normalize_rows(parsed, as_of, tolerance, *, partial_bonds=False):
     if not parsed or len({r[1] for r in parsed}) != 1:
         raise ValueError('Expected holdings valued in one fund currency')
@@ -217,10 +182,9 @@ def _normalize_rows(parsed, as_of, tolerance, *, partial_bonds=False):
              'Cash, money-market holdings, collateral and FX form a net liquidity pool. Futures notional exposure is not allocated to companies. '
              'Reviewed nested equity funds remain unresolved fund exposure. Other source local tickers have no '
              'verified exchange; published ISINs are preserved. Issuer tickers are provider identifiers, not price listings.')
-    securities = _combine_equity_listings(records)
+    securities = combine_listings(records)
     if len(securities) < len(records):
-        notes += (' Equity listings with the same ISIN are combined. The source_listings column '
-                  'in the holdings CSV preserves each listing and its share of the fund.')
+        notes += LISTING_NOTE
     return as_of, validate_constituents(pd.DataFrame(securities)), notes
 
 
