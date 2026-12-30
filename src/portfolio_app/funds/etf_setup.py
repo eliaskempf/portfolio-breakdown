@@ -42,7 +42,9 @@ def prepare_draft(directory, identifier, *, product_url='', content=None, as_of=
     directory = Path(directory)
     source = None
     if content is None:
-        isin, source = Discovery(fetch).resolve(identifier, product_url=product_url)
+        from portfolio_app.market.service import market_scope
+        with market_scope(directory):
+            isin, source = Discovery(fetch).resolve(identifier, product_url=product_url)
         stamp, frame, notes, basket = retrieve_snapshot(isin, source, fetch)
         name, wkn = source.name, source.wkn
     else:

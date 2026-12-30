@@ -6,11 +6,12 @@ from pathlib import Path
 import re
 import unicodedata
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
 
-from portfolio_app.market.acquisition import Unavailable
+from portfolio_app.market.acquisition import Capability, Coverage, Unavailable
 from portfolio_app.market.contracts import ListingDetails
-from portfolio_app.market.service import market_for_cache
+from portfolio_app.market.feeds import INSIDER, Feeds
+from portfolio_app.market.service import current_market, market_for_cache, using_market
+from portfolio_app.market.transport import get_bytes
 from portfolio_app.market.yahoo import normalize_results as normalize_results
 from portfolio_app.interface.shared.display_names import display_name
 from portfolio_app.market.currencies import quote_unit
@@ -194,14 +195,20 @@ def parse_isin_candidates(payload: str, *, exact_stock_symbol: str = '') -> list
 
 
 def lookup_isin_candidates(query: str, *, exact_stock_symbol: str = '') -> list[str]:
-    # Same public endpoint used by yfinance.get_isin, but with bounded requests
-    # and explicit candidates instead of accepting its loose name fallback.
-    url = "https://markets.businessinsider.com/ajax/SearchController_Suggest?" + urlencode({"max_results": 10, "query": query})
-    with urlopen(Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=10) as response:
-        payload = response.read(500_001)
-    if len(payload) > 500_000:
+    """Unverified hints only. The caller must independently verify a match."""
+    if not isinstance(query, str) or not query.strip() or len(query) > 160:
         return []
-    return parse_isin_candidates(payload.decode("utf-8"), exact_stock_symbol=exact_stock_symbol)
+    url = "https://markets.businessinsider.com/ajax/SearchController_Suggest?" + urlencode({"max_results": 10, "query": query})
+    def suggestions():
+        payload = get_bytes(url, hosts={'markets.businessinsider.com'}, headers={'User-Agent': 'Mozilla/5.0'},
+                            limit=500_000, timeout=10)
+        return tuple(parse_isin_candidates(payload.decode('utf-8'), exact_stock_symbol=exact_stock_symbol)) or None
+
+    registry = Feeds(current_market().gateway)
+    result = registry.read(Capability.IDENTIFIERS, 'suggestions', (query, exact_stock_symbol),
+                           'Unconfirmed ISIN candidates', {INSIDER: suggestions},
+                           validate=lambda _: Coverage(), ttl=300, retry=False, size=lambda rows: len(rows)*128+256)
+    return list(result.value or ())
 
 
 class InstrumentSearch:
@@ -239,7 +246,10 @@ class InstrumentSearch:
             details = self.market.details(listing.ticker)
         except Exception:
             details = ListingDetails()
-        result = replace(listing, currency=details.currency or listing.currency)
+        if (listing.currency and details.currency and quote_unit(listing.currency) != quote_unit(details.currency)
+                or listing.isin and details.isin and listing.isin != details.isin):
+            return listing
+        result = replace(listing, currency=listing.currency or details.currency)
         if listing.kind == "CRYPTOCURRENCY":
             return result
         # Metadata fetched for this exact ticker can provide an identifier even
@@ -249,13 +259,18 @@ class InstrumentSearch:
             return result
         for query in dict.fromkeys([listing.ticker, listing.name]):
             try:
-                candidates = lookup_isin_candidates(query)
+                with using_market(self.market):
+                    candidates = lookup_isin_candidates(query)
                 # Require a reverse lookup to this exact exchange-qualified symbol;
                 # never substitute an ordinary share for an ADR or another ETF.
+                confirmed = set()
                 for candidate in candidates[:3]:
-                    if any(item.ticker == listing.ticker and item.isin in ('', candidate)
+                    if any(item.ticker == listing.ticker and item.kind == listing.kind and item.isin in ('', candidate)
+                           and (not item.currency or not result.currency or quote_unit(item.currency) == quote_unit(result.currency))
                            for item in self.search(candidate)):
-                        return replace(result, isin=candidate)
+                        confirmed.add(candidate)
+                if confirmed:
+                    return replace(result, isin=confirmed.pop()) if len(confirmed) == 1 else result
             except Exception:
                 break
         return result

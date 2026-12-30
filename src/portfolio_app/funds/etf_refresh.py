@@ -176,7 +176,9 @@ class RefreshCoordinator:
                     records[key] = record
                     write_json(cache / 'status.json', records)
                     try:
-                        isin, source = discover(row)
+                        from portfolio_app.market.service import market_scope
+                        with market_scope(directory):
+                            isin, source = discover(row)
                         existing = next((fund for fund in current if fund.isin == isin), None)
                         updated = record_aliases(existing, source) if existing else self.install(
                             directory / 'etfs', isin, source=source, today=self.now().date())

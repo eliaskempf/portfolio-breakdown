@@ -2,9 +2,14 @@
 
 from collections.abc import Callable
 import json
+import os
 import re
 
+from portfolio_app.market.acquisition import Capability, Coverage, Failure, Result, Unavailable
+from portfolio_app.market.feeds import Feeds, OPENFIGI
 from portfolio_app.market.instruments import valid_isin
+from portfolio_app.market.service import current_market
+from portfolio_app.market.transport import get_bytes
 
 
 _MAPPING = 'https://api.openfigi.com/v3/mapping'
@@ -81,4 +86,32 @@ def verify_listing(
         if (row.get('micCode', mic) != mic or row.get('currency', currency) != currency
                 or row.get('securityType2', security_type) != security_type):
             return False
-    return all(by_isin.get(key) == by_symbol.get(key) for key in ('exchCode', 'ticker'))
+    return all(by_isin.get(key) and by_isin[key] == by_symbol.get(key) for key in ('exchCode', 'ticker'))
+
+
+def _post(url, jobs):
+    headers = {'Accept': 'application/json'}
+    # Optional personal credentials are read only after route admission.
+    # Never include these in a URL, cache key, result, exception or log.
+    key = os.environ.get('PORTFOLIO_OPENFIGI_KEY', '')
+    if key:
+        if not re.fullmatch(r'[!-~]{1,256}', key):
+            raise Unavailable(Failure.DENIED)
+        headers['X-OPENFIGI-APIKEY'] = key
+    return get_bytes(url, hosts={'api.openfigi.com'}, json_body=jobs, headers=headers,
+                     limit=1_048_576, timeout=10)
+
+
+def listing_evidence(isin, ticker, mic, currency, *, security_type, registry=None) -> Result[bool]:
+    """Verify an explicit native listing hypothesis if the route qualifies.
+
+    An unavailable provider and a completed negative check are distinct.
+    No search or reverse-ISIN result can be inferred from this check.
+    """
+    registry = registry or Feeds(current_market().gateway)
+    key = (isin, ticker, mic, currency, security_type)
+    def load():
+        return verify_listing(isin, ticker, mic, currency, security_type=security_type, post=_post)
+    return registry.read(Capability.IDENTIFIERS, 'verify', key, 'Native listing identity',
+                         {OPENFIGI: load}, validate=lambda verified: Coverage(currency=currency, complete=verified),
+                         ttl=3600, retry=False, size=lambda _: 128)

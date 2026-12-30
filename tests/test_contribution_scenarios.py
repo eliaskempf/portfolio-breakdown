@@ -212,12 +212,13 @@ def test_isin_resolution_rejects_unverified_wrong_and_ambiguous_shares(tmp_path,
     assert checks == [('2330.TW', '2330.TW')]
 
     monkeypatch.setattr(instruments, 'lookup_isin_candidates', lambda query, **kwargs: [target])
-    assert market._listing(target) == {'ticker': '2330.TW'}
+    assert market._listing(target) == {
+        'ticker': '2330.TW', 'isin': target, 'verification': 'exact equity symbol and ISIN'}
     quotes.append({'symbol': 'SAFE.TW', 'quoteType': 'EQUITY', 'isin': target})
     monkeypatch.setattr(instruments, 'lookup_isin_candidates', lambda *a, **k: pytest.fail('Unneeded lookup'))
     from portfolio_app.market.acquisition import fresh_request
     with fresh_request():
-        assert market._listing(target) == {'ticker': 'SAFE.TW'}
+        assert market._listing(target) == {'ticker': 'SAFE.TW', 'isin': target, 'verification': 'listing metadata'}
 
 
 def test_remote_bars_use_market_close_even_after_midnight_in_user_timezone(tmp_path, monkeypatch):

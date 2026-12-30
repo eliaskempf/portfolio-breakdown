@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 from math import isfinite
 
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
-from portfolio_app.market.service import market_for
+from portfolio_app.market.service import market_for, using_market
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, utc_now
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.performance.history_valuation import closed_interval, fx_closed_day, listing_calendar
@@ -186,18 +186,19 @@ class ContributionMarket:
         equities = [item for item in matches if item.kind == 'EQUITY']
         for listing in equities:
             if listing.isin == isin:
-                return {'ticker': listing.ticker}
+                return {'ticker': listing.ticker, 'isin': isin, 'verification': 'listing metadata'}
         for listing in equities:
             if listing.isin:
                 continue
             # The yfinance .isin property permits loose name matches. Require
             # one independent, exact-symbol directory row for this equity.
             try:
-                candidates = lookup_isin_candidates(listing.ticker, exact_stock_symbol=listing.ticker)
+                with using_market(self.market):
+                    candidates = lookup_isin_candidates(listing.ticker, exact_stock_symbol=listing.ticker)
             except (OSError, ValueError):
                 continue
             if candidates == [isin]:
-                return {'ticker': listing.ticker}
+                return {'ticker': listing.ticker, 'isin': isin, 'verification': 'exact equity symbol and ISIN'}
         raise ValueError('No verified equity listing.')
 
     def _series(self, ticker, *, start=None):
@@ -215,7 +216,13 @@ class ContributionMarket:
                     symbol = isin
                 else:
                     result = self.cache.get('verified-listing:' + isin, lambda: self._listing(isin))
-                    symbol = (result.data or {}).get('ticker', '')
+                    # Preserve the last confirmed mapping on disk during an
+                    # outage, but never silently re-certify a stale identity.
+                    evidence = result.data or {}
+                    symbol = evidence.get('ticker', '') if (
+                        result.status in {'fresh', 'cached'} and evidence.get('isin', isin) == isin) else ''
+                    if not symbol:
+                        self.notes.add('A security listing could not be verified. Its contribution is unavailable.')
             if start == self.start:
                 range_key = self.range_key
                 fetch = lambda: self._fetch(symbol)

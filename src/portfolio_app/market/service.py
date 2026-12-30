@@ -360,10 +360,15 @@ def current_market(factory=None):
 
 
 @contextmanager
-def market_scope(directory):
-    """Provide an explicitly scoped reader to legacy loader callbacks."""
-    token = _active.set(market_for(directory))
+def using_market(market):
+    """Keep legacy callbacks on the same reader as their calling service."""
+    token = _active.set(market)
     try:
         yield
     finally:
         _active.reset(token)
+
+
+def market_scope(directory):
+    """Provide an explicitly scoped reader to legacy loader callbacks."""
+    return using_market(market_for(directory))
