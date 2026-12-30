@@ -93,3 +93,19 @@ def test_frankfurter_rejects_duplicate_days_fields_and_wrong_schema():
     for payload in [json.dumps([POINT, POINT]), duplicate, '[]', '{}', '[1]', '[{}]', '[']:
         with pytest.raises(DataError):
             frankfurter('USD', START, END, lambda _: payload.encode())
+
+
+def test_frankfurter_clips_exactly_one_previous_publication_at_a_closed_start():
+    rows = [dict(POINT, date=stamp) for stamp in ('2025-12-24', '2025-12-29', '2025-12-30')]
+    result = frankfurter('USD', date(2025, 12, 25), date(2025, 12, 30), lambda _: json.dumps(rows).encode())
+    assert list(result) == ['2025-12-29', '2025-12-30']
+
+
+@pytest.mark.parametrize('days', [
+    ('2025-12-24',), ('2025-12-24', '2025-12-25'), ('2025-12-24', '2025-12-24', '2025-12-29'),
+    ('2025-12-17', '2025-12-29'), ('2025-12-29', '2025-12-24'), ('2025-12-24', '2025-12-31'),
+])
+def test_earlier_observation_does_not_authorize_unbounded_or_empty_mirror_data(days):
+    rows = [dict(POINT, date=stamp) for stamp in days]
+    with pytest.raises(DataError):
+        frankfurter('USD', date(2025, 12, 25), date(2025, 12, 30), lambda _: json.dumps(rows).encode())

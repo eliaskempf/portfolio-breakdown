@@ -25,10 +25,19 @@ def _check_request(currency, start, end):
         raise DataError('Invalid ECB mirror date range.')
 
 
-def _fixings(currency, start, end, rows):
+def _fixings(currency, start, end, rows, *, leading=False):
     rates, seen = {}, set()
+    clipped = False
     for stamp, value in rows:
-        if not start <= _day(stamp) <= end or stamp in seen:
+        day = _day(stamp)
+        # Frankfurter v2 includes one earlier publication if the first
+        # requested day was closed. Never count that row as in-range evidence.
+        if (leading and not seen and 0 < (start - day).days <= 7
+                and value is not None and _decimal(value) > 0):
+            clipped = True
+            seen.add(stamp)
+            continue
+        if not start <= day <= end or stamp in seen or clipped and day == start:
             raise DataError('Duplicate or out-of-range ECB fixing.')
         seen.add(stamp)
         if value is None:
@@ -105,4 +114,4 @@ def frankfurter(currency: str, start: date, end: date, fetch: Fetch) -> dict[str
                 raise DataError('Unexpected Frankfurter series or value.')
             yield row['date'], row['rate']
 
-    return _fixings(currency, start, end, rows())
+    return _fixings(currency, start, end, rows(), leading=True)
