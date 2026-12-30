@@ -304,7 +304,10 @@ def _latest_indicator(rule, series, frame, now):
         return unavailable(f'Need {rule.window} complete {rule.period} of history.', observed_at=stamp)
     # A monthly decision stays current until the next completed month; assess
     # source freshness using the latest daily input, not that decision's date.
-    age_stamp = stamp if rule.cadence == 'intraday' or rule.comparison_window is not None else series.dates[-1]
+    age_stamp = stamp
+    if rule.cadence != 'intraday' and rule.period == 'months':
+        age_stamp = next((day for day, complete in zip(reversed(series.dates), reversed(series.complete))
+                          if complete), stamp)
     observed = pd.Timestamp(age_stamp)
     if observed.tzinfo is None:
         observed = observed.tz_localize(series.timezone)

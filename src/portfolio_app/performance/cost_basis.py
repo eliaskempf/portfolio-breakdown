@@ -5,7 +5,7 @@ All persisted decimals remain strings. A summary fingerprint detects external ed
 """
 from copy import deepcopy
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, DecimalException, InvalidOperation, localcontext
 import json
 import math
@@ -597,7 +597,10 @@ def estimate_missing(parts, target, prices, historical=None):
         if amount is None or not valid_currency(part['currency']):
             raise DataError('Enter the original cost and currency before estimating.')
         rate = current_rate(prices, part['currency'], target)
-        if rate.quote is None or rate.status == 'stale':
+        # A fresh HTTP response can still quote a suspended currency. Use
+        # the same seven-day outer limit as dated cost conversion on both legs.
+        if (rate.quote is None or rate.status == 'stale'
+                or not timedelta(0) <= prices.now() - rate.quote.observed_at <= timedelta(days=7)):
             raise DataError('A current FX lookup is required before confirming an estimate. Refresh prices and retry.')
         part.setdefault('conversions', {})[target] = dict(amount=str(amount * Decimal(str(rate.quote.price))),
             rate=str(rate.quote.price), observed_on=rate.quote.observed_at.isoformat(), method='estimate',

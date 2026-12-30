@@ -79,7 +79,16 @@ def test_currency_change_cancel_then_exclusions_and_roundtrip(tmp_path):
 
 
 def test_currency_estimates_need_review_and_confirmation(tmp_path):
+    from datetime import datetime, timezone
+    import json
+
     directory = create_demo_data(tmp_path / 'demo')
+    # This test reviews current FX. The static prices use an old example date.
+    path = directory / 'demo_prices.json'
+    data = json.loads(path.read_text())
+    for quote in data['fx'].values():
+        quote['observed_at'] = datetime.now(timezone.utc).isoformat()
+    path.write_text(json.dumps(data))
     app = launch(directory, 'Overview')
     change_review(app, 'USD')
     app.multiselect(key='currency_estimate_selection').set_value(['position-0']).run()

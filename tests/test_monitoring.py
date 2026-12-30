@@ -42,6 +42,15 @@ def test_developing_day_does_not_enter_default_sma():
     assert developing.reference == pytest.approx((110+120+90)/3)
 
 
+@pytest.mark.parametrize('period', ['sessions', 'months'])
+def test_unfinished_daily_bar_cannot_renew_expired_sma_signal(period):
+    dates = ('2026-07-31', '2026-08-31', '2026-09-30', '2026-10-12')
+    s = replace(history((110., 110., 50., 110.), dates), complete=(True, True, True, False))
+    result = evaluate_series(rule(period=period, max_age_minutes=1440), s, now=NOW)
+    assert result.observed_at == '2026-09-30'
+    assert result.quality == 'stale' and result.condition == 'normal'
+
+
 def test_ten_month_sma_and_missing_months_never_forward_fill():
     dates = tuple(x.date().isoformat() for x in pd.date_range('2025-12-31','2026-09-30',freq='ME'))
     s = history(tuple(100.+i for i in range(10)), dates)
