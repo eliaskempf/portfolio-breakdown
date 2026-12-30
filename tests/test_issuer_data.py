@@ -202,3 +202,24 @@ def test_vaneck_uses_a_new_cookie_jar_for_each_download(monkeypatch):
     monkeypatch.setattr(transport, 'build_opener', build)
     assert vaneck.download_holdings() == vaneck.download_holdings() == b'invented'
     assert len(jars) == 2 and jars[0] is not jars[1]
+
+
+def test_vaneck_member_size_and_duplicate_names_are_rejected(monkeypatch):
+    from zipfile import ZipFile
+
+    def worksheet(*bodies):
+        output = BytesIO()
+        with ZipFile(output, 'w') as archive:
+            for body in bodies:
+                archive.writestr('xl/sharedStrings.xml', body)
+        return output
+
+    monkeypatch.setattr(vaneck, '_MAX_MEMBER', 32)
+    with pytest.raises(DataError, match='oversized'):
+        vaneck.parse_holdings(worksheet(b'x'*33))
+    with pytest.warns(UserWarning, match='Duplicate name'):
+        duplicate = worksheet(b'<root/>', b'<root/>')
+    with pytest.raises(DataError, match='duplicate'):
+        vaneck.parse_holdings(duplicate)
+    with pytest.raises(DataError, match='Unsupported'):
+        vaneck.parse_holdings(worksheet(b'<!DOCTYPE test><test/>'))

@@ -235,3 +235,27 @@ def test_dws_nets_cash_without_changing_equity_or_total():
         dws.parse_holdings(signed_dws_cash(positive=.5))
     with pytest.raises(DataError):
         dws.parse_holdings(dws_export((-1, 99, 2)))
+
+
+def test_automated_refresh_preserves_same_day_coverage_and_explicit_partial_imports(tmp_path, synthetic_source):
+    from portfolio_app.funds.etf_sources import publish_snapshot
+    fund = install_snapshot(tmp_path, synthetic_source, fetch=lambda _: dws_export())
+    previous = {p.name: p.read_bytes() for p in tmp_path.iterdir() if p.is_file()}
+    with pytest.raises(DataError, match='coverage decreased'):
+        refresh_snapshot(fund, fetch=lambda _: dws_export((1, .5, .5)))
+    assert previous == {p.name: p.read_bytes() for p in tmp_path.iterdir() if p.is_file()}
+    # A reviewed same-day partial breakdown remains available without scaling
+    # its constituents to 100%.
+    day, frame, notes = dws.parse_holdings(dws_export((1, .5, .5)))
+    partial = publish_snapshot(fund, frame, day, notes=notes, prior=fund.manifest_path.read_bytes())
+    assert partial.constituents.weight.sum() == pytest.approx(.02)
+    assert load_funds(tmp_path)[0].constituents.weight.sum() == pytest.approx(.02)
+
+
+def test_same_day_portfolio_cannot_silently_drop_substitute_basket():
+    from portfolio_app.funds.etf_sources import check_refresh_coverage
+    day, frame, _ = dws.parse_holdings(dws_export())
+    fund = FundSnapshot('invented', 'Invented', 'ZZ9999999999', (), day, '', frame, basket=frame)
+    with pytest.raises(DataError, match='basket'):
+        check_refresh_coverage(fund, day, frame)
+    check_refresh_coverage(fund, day, frame, basket=frame)

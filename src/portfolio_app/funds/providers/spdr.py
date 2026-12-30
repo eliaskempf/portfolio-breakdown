@@ -5,6 +5,7 @@ from io import BytesIO
 import json
 import re
 from urllib.parse import urljoin, urlparse
+from zipfile import BadZipFile, ZipFile
 
 import pandas as pd
 
@@ -18,6 +19,24 @@ def catalog(fetch):
     rows = json.loads(fetch(CATALOG))['data']['funds']['etfs']['datas']
     return [(set(re.findall(r'\b[A-Z]{2}[A-Z0-9]{9}\d\b', row['keywords'])),
              urljoin('https://www.ssga.com', row['fundUri'])) for row in rows]
+
+
+_MAX_WORKBOOK = 64 * 1024**2
+
+
+def _workbook(content):
+    """Bound the declared size before handing an issuer archive to Calamine."""
+    data = BytesIO(content)
+    try:
+        with ZipFile(data) as archive:
+            files = archive.infolist()
+            if (len(files) > 512 or len({item.filename for item in files}) != len(files)
+                    or sum(item.file_size for item in files) > _MAX_WORKBOOK):
+                raise DataError('Duplicate files or oversized State Street holdings workbook.')
+    except BadZipFile:
+        raise DataError('Invalid State Street holdings workbook.') from None
+    data.seek(0)
+    return data
 
 
 def source(url, fetch, *, expected_isin=''):
@@ -45,7 +64,7 @@ def source(url, fetch, *, expected_isin=''):
     name = page.meta.get('fundName') or page.meta.get('title') or ''
     # The workbook also confirms the identity and provides the exact share-class name.
     if not name:
-        raw = pd.read_excel(BytesIO(fetch(holdings)), engine='calamine', header=None, nrows=2).fillna('')
+        raw = pd.read_excel(_workbook(fetch(holdings)), engine='calamine', header=None, nrows=2).fillna('')
         if raw.iloc[0, 0] != 'Fund Name:' or raw.iloc[1, 1] != isin:
             raise DataError('State Street workbook identity mismatch')
         name = str(raw.iloc[0, 1])
@@ -55,7 +74,7 @@ def source(url, fetch, *, expected_isin=''):
 
 def parse_holdings(content, *, expected_isin, asset_class):
     try:
-        raw = pd.read_excel(BytesIO(content), engine='calamine', header=None).fillna('')
+        raw = pd.read_excel(_workbook(content), engine='calamine', header=None).fillna('')
         if raw.iloc[0, 0] != 'Fund Name:' or raw.iloc[1, 0] != 'ISIN:' or raw.iloc[1, 1] != expected_isin:
             raise ValueError('Workbook identity does not match the requested ISIN')
         if raw.iloc[3, 0] != 'Holdings As Of:':

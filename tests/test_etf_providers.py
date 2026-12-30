@@ -288,3 +288,10 @@ def test_spdr_rejects_synthetic_and_foreign_download_host():
     fetch.link = 'https://example.com/holdings-daily-emea-en-invented.xlsx'
     with pytest.raises(DataError, match='Untrusted'):
         spdr.source(SS_URL, fetch)
+
+
+def test_state_street_workbook_size_checked_before_loading_any_sheet(monkeypatch):
+    monkeypatch.setattr(spdr, '_MAX_WORKBOOK', 64)
+    monkeypatch.setattr(spdr.pd, 'read_excel', lambda *a, **k: pytest.fail('Oversized workbook parsed'))
+    with pytest.raises(DataError, match='oversized'):
+        spdr.parse_holdings(xlsx(ss_rows(False)), expected_isin=FUND, asset_class='equity')

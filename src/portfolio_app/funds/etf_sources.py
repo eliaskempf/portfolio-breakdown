@@ -10,6 +10,7 @@ from dataclasses import dataclass, field, replace
 from datetime import date
 from functools import partial
 from hashlib import sha256
+from math import fsum
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -187,6 +188,21 @@ def record_aliases(fund: FundSnapshot, source: Source) -> FundSnapshot:
     return publish_snapshot(updated, fund.constituents, fund.as_of, notes=fund.notes, basket=fund.basket, prior=prior)
 
 
+def check_refresh_coverage(fund: FundSnapshot, stamp: date, frame, basket=None):
+    """Avoid silently replacing same-date issuer evidence with a partial export.
+
+    Reviewed imports use publish_snapshot directly. A different portfolio
+    date can have different holdings, weights and disclosure conventions.
+    """
+    if stamp != fund.as_of:
+        return
+    if fsum(frame['weight']) + 1e-12 < fsum(fund.constituents['weight']):
+        raise DataError('Issuer coverage decreased for the same date. Keeping the previous holdings. '
+                        'Review the new breakdown before importing it.')
+    if fund.basket is not None and not fund.basket.empty and (basket is None or basket.empty):
+        raise DataError('The issuer export omitted the saved substitute basket for this date.')
+
+
 def refresh_snapshot(fund: FundSnapshot, *, fetch: Callable[[str], bytes] | None = None,
                      today: date | None = None, source: Source | None = None) -> FundSnapshot:
     fetch = fetch or download
@@ -197,6 +213,7 @@ def refresh_snapshot(fund: FundSnapshot, *, fetch: Callable[[str], bytes] | None
     if source is None:
         raise DataError('No configured provider integration for this ETF')
     stamp, frame, notes, basket = retrieve_snapshot(fund.isin, source, fetch)
+    check_refresh_coverage(fund, stamp, frame, basket)
     return publish_snapshot(fund, frame, stamp, source=source, notes=notes, basket=basket, prior=prior, today=today)
 
 
