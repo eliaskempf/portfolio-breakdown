@@ -21,7 +21,7 @@ from portfolio_app.funds.issuer_data import Holdings, read_document
 from portfolio_app.funds.providers import amundi, dws, ishares, vaneck, vanguard
 from portfolio_app.market import transport
 from portfolio_app.market.acquisition import Capability, Failure, Gateway, Unavailable
-from portfolio_app.market.feeds import Feeds
+from portfolio_app.market.feeds import Feeds, ISSUERS, POLICIES
 from portfolio_app.portfolio.holdings import DataError
 from test_etf_discovery import invented_isin
 from test_etf_providers import AM_URL, FUND, SS_URL, VG_URL, StateStreetProvider, VanguardProvider, amundi_document
@@ -58,6 +58,36 @@ def test_unapproved_issuer_requests_stop_before_admission(url, options, gateway)
     with pytest.raises(DataError):
         download(url, **options)
     assert gateway.counts() == {}
+
+
+def test_each_declared_issuer_operation_has_a_dispatch_path(monkeypatch, gateway):
+    from portfolio_app.funds.etf_discovery import DWS_SITEMAP
+    from portfolio_app.funds.providers import spdr
+
+    monkeypatch.setattr(transport, '_open', lambda *a, **k: BytesIO(b'invented'))
+    amundi_input = dict(json_body=amundi.request_body(FUND))
+    stock = ishares.holdings_url('1234')
+    metadata = stock.replace('component=holdings', 'component=keyFundFacts,fundamentalsAndRisk,exposureBreakdowns,listings')
+    directory = [(ISHARES_CATALOG, {}), (metadata, {}), (DWS_SITEMAP, {}),
+                 (spdr.CATALOG, {}), (vanguard.SITEMAP, {}), (amundi.API_URL, amundi_input)]
+    export = [('iShares', stock, {}), ('Xtrackers', dws.SOURCE, {}),
+              ('State Street/SPDR', 'https://www.ssga.com' + StateStreetProvider().link, {}),
+              ('Amundi', amundi.API_URL, amundi_input), ('VanEck', vaneck.SOURCE, {}),
+              ('Vanguard', vanguard.API_URL, dict(json_body={'query': vanguard.HOLDINGS_QUERY,
+                  'variables': {'ids': ['1234'], 'cursor': None}}, request_headers={'x-consumer-id': 'uk2'}))]
+    reached = set()
+    for url, options in directory:
+        reached.add((Capability.FUND, read_document(url, **options).source.provider))
+    for provider, url, options in export:
+        isin = 'IE00BMC38736' if provider == 'VanEck' else FUND
+        result = read_document(url, holdings=Holdings(isin, provider, url), **options)
+        reached.add((Capability.HOLDINGS, result.source.provider))
+    assert reached == {key for key in POLICIES if key[0] in (Capability.FUND, Capability.HOLDINGS)}
+    for capability, host in [(Capability.FUND, 'www.vaneck.com'), (Capability.HOLDINGS, 'www.ishares.com')]:
+        provider = ISSUERS[host]
+        result = Feeds(gateway).read(capability, provider.id, 'unused', 'unused', {provider: pytest.fail},
+                                     validate=pytest.fail, ttl=0)
+        assert result.failures[0].reason == Failure.UNSUPPORTED
 
 
 def test_one_in_flight_export_per_fund_and_no_raw_cache(monkeypatch, gateway):

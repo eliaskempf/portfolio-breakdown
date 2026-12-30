@@ -54,6 +54,7 @@ class Policy:
     candidates: tuple[Source, ...] = ()
 
 
+_UNSUPPORTED = Policy(())
 POLICIES = {
     (Capability.FIXING, 'EUR'): Policy((ECB_XML,), (ECB_EXR, BUNDESBANK, FRANKFURTER)),
     (Capability.BENCHMARK, 'EUR'): Policy((ECB_ESTR,)),
@@ -73,8 +74,10 @@ POLICIES = {
     (Capability.SETTLEMENT, 'EUREX'): Policy((EUREX,)),
     (Capability.DELAYED, 'EUREX'): Policy((EUREX_WIDGET,)),
     (Capability.MARGIN, 'IBKR'): Policy((IBKR_TABLE,)),
-    **{(cap, issuer.id): Policy((issuer,)) for issuer in ISSUERS.values()
-       for cap in (Capability.FUND, Capability.HOLDINGS)},
+    # iShares publishes its holdings on BlackRock. VanEck supports one
+    # reviewed export without any catalogue discovery.
+    **{(Capability.FUND, issuer.id): Policy((issuer,)) for issuer in ISSUERS.values() if issuer.id != 'vaneck'},
+    **{(Capability.HOLDINGS, issuer.id): Policy((issuer,)) for issuer in ISSUERS.values() if issuer.id != 'ishares'},
 }
 
 
@@ -86,7 +89,7 @@ class Feeds:
 
     def read(self, capability, variant, key, basis, loaders: Mapping[Source, Callable[[], T]], *,
              validate: Callable[[T], Coverage], ttl, retry=True, pin='', **options) -> Result[T]:
-        policy = self.policies[capability, variant]
+        policy = self.policies.get((capability, variant), _UNSUPPORTED)
         routes = [Route(source, loaders[source], retry and source not in {GOLD_API, OFR},
                         minimum_interval=30. if source == GOLD_API else 0.)
                   for source in policy.active if source in loaders]
@@ -102,7 +105,7 @@ class Feeds:
         to satisfy the entire calculation. Missing coverage for one consumer
         must not invalidate that document for others.
         """
-        eligible = [s for s in self.policies[capability, variant].active
+        eligible = [s for s in self.policies.get((capability, variant), _UNSUPPORTED).active
                     if s in publications and (not pin or s.id == pin)]
         deadline = self.gateway.clock() + min(60., timeout)
         attempts, failures = 3, []
