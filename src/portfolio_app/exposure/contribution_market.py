@@ -1,4 +1,5 @@
 """On-demand listing evidence for Exposure, isolated from account valuations."""
+from dataclasses import asdict
 from bisect import bisect_right
 from datetime import date, datetime, timedelta, timezone
 from math import isfinite
@@ -51,9 +52,9 @@ def _completed_day(zone, calendar, now, *, fx):
 
 def _could_trade(ticker, calendar, after, end):
     """Whether a not-yet-admitted date could introduce a new bar."""
-    if ticker.endswith('=X'):
+    if pair := FXPair.from_key(ticker):
         day = end
-        while day > after and fx_closed_day(day, ticker[:3], ticker[3:6]):
+        while day > after and fx_closed_day(day, pair.base, pair.target):
             day -= timedelta(days=1)
         return day > after
     if calendar:
@@ -89,9 +90,9 @@ def _demo_series(ticker, start, end):
     from portfolio_app.performance.history_valuation import exchange_calendar
 
     prices = {}
-    if ticker.endswith('=X'):
+    if pair := FXPair.from_key(ticker):
         rates = {'EUR': 1., 'USD': .9, 'GBP': 1.2, 'CHF': 1.05}
-        source, target = ticker[:3], ticker[3:6]
+        source, target = pair.base, pair.target
         rate = rates[source] / rates[target]
         day = start
         while day <= end:
@@ -137,8 +138,8 @@ class ContributionMarket:
         # A request started during trading can return its intraday bar after the bell.
         now = utc_now()
         market = self.market
-        if ticker.endswith('=X'):
-            bars = market.daily(DailyRequest(FXPair(ticker[:3], ticker[3:6]), Basis.FX, str(start)))
+        if pair := FXPair.from_key(ticker):
+            bars = market.daily(DailyRequest(pair, Basis.FX, str(start)))
             frame = bars.frame
             if bars.source:
                 now = bars.source.as_of(now)
@@ -154,7 +155,8 @@ class ContributionMarket:
                     if isfinite(v) and v > 0 and d.date() <= through}
             if not rows:
                 raise ValueError('Missing historical exchange rates.')
-            return dict(currency=ticker[3:6], calendar='', zone=zone, through=str(through), prices=rows)
+            return dict(currency=pair.target, calendar='', zone=zone, through=str(through), prices=rows,
+                        source=asdict(bars.source) if bars.source else None)
         bars = market.daily(DailyRequest(ticker, Basis.ACTIONS, str(start), required=('Adj Close', 'Stock Splits')))
         if bars.source:
             now = bars.source.as_of(now)
@@ -173,7 +175,8 @@ class ContributionMarket:
         # yfinance Stock Splits is the new/old share ratio on the local ex-date.
         splits = {str(d.date()): float(ratio) for d, ratio in frame['Stock Splits'].items()
                   if ratio and ratio != 1 and str(d.date()) <= through}
-        return dict(currency=unit, calendar=calendar, zone=zone, through=through, prices=rows, splits=splits)
+        return dict(currency=unit, calendar=calendar, zone=zone, through=through, prices=rows, splits=splits,
+                    source=asdict(bars.source) if bars.source else None)
 
     def _listing(self, isin):
         from portfolio_app.market.instruments import lookup_isin_candidates, valid_isin
@@ -239,7 +242,7 @@ class ContributionMarket:
     @staticmethod
     def _cutoff(data, ticker, now):
         if data and 'through' in data:
-            return _completed_day(data['zone'], data['calendar'], now, fx=ticker.endswith('=X'))
+            return _completed_day(data['zone'], data['calendar'], now, fx=FXPair.from_key(ticker) is not None)
         return None
 
     def completed_through(self, ticker, day):
@@ -306,7 +309,10 @@ class ContributionMarket:
         observed = stamps[previous]
         if observed != stamp:
             if fx:
-                while fx_closed_day(day, ticker[:3], ticker[3:6]):
+                pair = FXPair.from_key(ticker)
+                if pair is None:
+                    return None
+                while fx_closed_day(day, pair.base, pair.target):
                     day -= timedelta(days=1)
                 if str(day) != observed:
                     return None
@@ -336,14 +342,14 @@ class ContributionMarket:
             saved, _ = valuation_fx_quotes(self.observations, unit, self.target, str(day))
             if saved is not None:
                 return float(saved)
-        quote = self._quote(unit + self.target + '=X', day, fx=True)
+        quote = self._quote(FXPair(unit, self.target).key, day, fx=True)
         if quote and quote[1] == self.target:
             return quote[0][0]
-        inverse = self._quote(self.target + unit + '=X', day, fx=True)
+        inverse = self._quote(FXPair(self.target, unit).key, day, fx=True)
         if inverse and inverse[1] == unit and inverse[0][0] > 0:
             return 1. / inverse[0][0]
-        self._missing_close(unit + self.target + '=X', day)
-        self._missing_close(self.target + unit + '=X', day)
+        self._missing_close(FXPair(unit, self.target).key, day)
+        self._missing_close(FXPair(self.target, unit).key, day)
         return None
 
     def price(self, ticker, day):

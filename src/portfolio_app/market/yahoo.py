@@ -193,7 +193,7 @@ class YahooAdapter:
         if issue := quote_issue(symbol):
             raise ValueError(issue)
         ticker = self._ticker(symbol)
-        kwargs = {'auto_adjust': request.basis == Basis.ADJUSTED,
+        kwargs = {'auto_adjust': request.basis in (Basis.ADJUSTED, Basis.FX_ADJUSTED),
                   'actions': request.basis in (Basis.ACTIONS, Basis.DIVIDENDS),
                   'timeout': request.timeout, 'interval': '1d'}
         if request.period:

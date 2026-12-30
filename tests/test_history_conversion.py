@@ -1,0 +1,163 @@
+"""Synthetic, independently dated raw and converted market histories."""
+from dataclasses import asdict, replace
+from types import SimpleNamespace
+
+import pandas as pd
+import pytest
+
+from portfolio_app.analytics.risk_data import AdjustedHistory, AdjustedRiskReader, RiskHistoryService
+from portfolio_app.market.acquisition import Coverage, Failure, Provenance
+from portfolio_app.market.contracts import Basis, DailyBars, FXPair
+from portfolio_app.market.history import DailyHistory, HistoryResult, HistoryService, convert_price_history
+
+
+DAYS = ('2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08')
+FIRST = '2026-01-09T12:30:00+02:00'
+LAST = '2026-01-09T11:00:00+00:00'
+PRICE = Provenance('stock', 'Invented exchange', Basis.CLOSE, LAST, Coverage(DAYS[3], 'USD', DAYS[0], DAYS[3]))
+USD = Provenance('dollar', 'Synthetic rates', Basis.FX, FIRST,
+                 Coverage(DAYS[2], 'EUR', DAYS[0], DAYS[2]), Failure.TEMPORARY)
+GBP = Provenance('pound', 'Other rates', Basis.FX, LAST, Coverage(DAYS[3], 'EUR', DAYS[1], DAYS[3]))
+
+
+def chart_inputs():
+    return {
+        'TEST': HistoryResult(DAYS, (10., 20., 30., 40.), 'USD', 'fresh', LAST, source=PRICE),
+        'USD': HistoryResult(DAYS[:3], (.9, .8, .7), 'EUR', 'stale', FIRST, attempted_at=LAST, source=USD),
+        'GBP': HistoryResult(DAYS[1:], (1., 1.2, 1.3), 'EUR', 'cached', LAST, source=GBP),
+    }
+
+
+def adjusted_inputs():
+    return {
+        FXPair(key).key if key != 'TEST' else key: AdjustedHistory(
+            pd.Series(item.prices, index=pd.to_datetime(item.dates)), item.currency, item.status, item.fetched_at,
+            source=replace(item.source, basis=Basis.ADJUSTED if key == 'TEST' else Basis.FX_ADJUSTED))
+        for key, item in chart_inputs().items()
+    }
+
+
+def test_legacy_fx_cache_keys_route_to_distinct_basis_and_ordered_pairs():
+    requests = []
+
+    def daily(request):
+        requests.append((request.instrument, request.basis))
+        return DailyBars(pd.DataFrame({'Close': [1.]}, index=pd.to_datetime(DAYS[:1])), 'EUR')
+
+    market = SimpleNamespace(daily=daily)
+    for symbol in ['USDEUR=X', 'EURGBP=X', 'TEST']:
+        DailyHistory(market).history(symbol, '1y')
+        AdjustedRiskReader(market).fetch(symbol, 3)
+    assert requests == [(FXPair('USD'), Basis.FX), (FXPair('USD'), Basis.FX_ADJUSTED),
+                        (FXPair('EUR', 'GBP'), Basis.FX), (FXPair('EUR', 'GBP'), Basis.FX_ADJUSTED),
+                        ('TEST', Basis.CLOSE), ('TEST', Basis.ADJUSTED)]
+
+
+@pytest.mark.parametrize('adjusted', [False, True])
+def test_cross_currency_preserves_exact_overlap_all_legs_and_oldest_cache_time(adjusted):
+    if adjusted:
+        memo = adjusted_inputs()
+        result = RiskHistoryService(None).in_currency('TEST', 'GBP', memo=memo)
+        assert result.prices.index.tolist() == pd.to_datetime(DAYS[1:3]).tolist()
+    else:
+        raw = chart_inputs()
+        result = convert_price_history(raw['TEST'], 'GBP', raw)
+        assert result.dates == tuple(day+'T00:00:00' for day in DAYS[1:3])
+        assert result.attempted_at == LAST
+        assert raw['TEST'].source == PRICE
+    assert tuple(result.prices) == pytest.approx((16., 21/1.2))
+    assert result.currency == 'GBP' and result.status == 'stale'
+    assert result.fetched_at == FIRST
+    source = result.source
+    assert source.provider == 'calculated' and source.retrieved == LAST
+    assert source.coverage == Coverage(DAYS[2], 'GBP', DAYS[1], DAYS[2], False)
+    assert source.basis == (Basis.ADJUSTED if adjusted else Basis.CLOSE)
+    assert [leg.source.provider for leg in source.legs] == ['stock', 'dollar', 'pound']
+    assert [leg.pair for leg in source.legs] == [None, FXPair('USD'), FXPair('GBP')]
+    assert [leg.inverse for leg in source.legs] == [False, False, True]
+    assert source.legs[1].source.fallback == Failure.TEMPORARY
+    assert source.legs[1].source.coverage.currency == 'EUR'
+    assert 'USD/EUR' in source.origin and '÷ GBP/EUR' in source.origin
+
+
+def test_inverse_and_cross_cash_keep_pair_identity_and_raw_sources():
+    service = RiskHistoryService(None)
+    memo = adjusted_inputs()
+    direct = service.cash('USD', 'EUR', memo=memo)
+    assert direct.source == memo['USDEUR=X'].source
+    inverse = service.cash('EUR', 'USD', memo=memo)
+    assert inverse.prices.tolist() == pytest.approx([1/.9, 1/.8, 1/.7])
+    assert inverse.status == 'stale' and inverse.fetched_at == FIRST
+    assert inverse.source.coverage.currency == 'USD'
+    leg, = inverse.source.legs
+    assert leg.inverse and leg.pair == FXPair('USD') and leg.source == direct.source
+    cross = service.cash('USD', 'GBP', memo=memo)
+    assert cross.prices.tolist() == pytest.approx([.8, .7/1.2])
+    assert [leg.pair for leg in cross.source.legs] == [FXPair('USD'), FXPair('GBP')]
+    assert asdict(cross.source)['legs'][1]['source']['origin'] == GBP.origin
+    assert service.in_currency('TEST', 'USD', memo=memo).source == memo['TEST'].source
+
+
+def test_adjusted_pence_normalize_once_and_keep_original_quote_unit():
+    service = RiskHistoryService(None)
+    native = adjusted_inputs()['TEST']
+    source = replace(native.source, coverage=replace(native.source.coverage, currency='GBp'))
+    memo = {'PENCE': replace(native, currency='GBp', source=source)}
+    pounds = service.in_currency('PENCE', 'GBP', memo=memo)
+    assert pounds.prices.tolist() == pytest.approx([.1, .2, .3, .4])
+    assert pounds.source.coverage.currency == 'GBP'
+    assert pounds.source.legs[0].source.coverage.currency == 'GBp'
+    assert pounds.source.legs[0].factor == .01
+
+
+def test_legacy_data_does_not_inherit_the_other_legs_provider_or_basis():
+    raw = chart_inputs()
+    legacy = replace(raw['TEST'], source=None)
+    result = convert_price_history(legacy, 'EUR', raw)
+    assert result.source.legs[0].source is None and not result.source.basis
+    assert result.source.legs[1].source == USD
+    raw['USD'] = replace(raw['USD'], source=None)
+    assert convert_price_history(legacy, 'EUR', raw).source is None
+
+
+def test_no_overlapping_day_or_wrong_units_cannot_be_a_successful_conversion():
+    raw = chart_inputs()
+    memo = adjusted_inputs()
+    memo['TEST'] = replace(memo['TEST'], prices=memo['TEST'].prices.tail(1))
+    last = replace(raw['TEST'], dates=DAYS[-1:], prices=(40.,))
+    service = RiskHistoryService(None)
+    for result in [convert_price_history(last, 'EUR', raw), service.eur('TEST', memo=memo)]:
+        assert result.status == 'unavailable' and not len(result.prices) and result.source is None
+    memo['USDEUR=X'] = replace(memo['USDEUR=X'], currency='GBP')
+    assert service.cash('USD', 'GBP', memo=memo).status == 'unavailable'
+    assert service.cash('EUR', 'USD', memo=memo).status == 'unavailable'
+
+
+def test_mismatched_refresh_preserves_both_raw_cache_sources(tmp_path):
+    good = True
+
+    def fetch(ticker, period):
+        result = chart_inputs()['USD'] if period == '1y' else adjusted_inputs()['USDEUR=X']
+        return replace(result, currency='EUR' if good else 'USD', status='fresh')
+
+    provider = SimpleNamespace(fetch=fetch, history=fetch)
+    for service in [RiskHistoryService(provider, tmp_path/'risk'), HistoryService(provider, tmp_path/'chart')]:
+        good = True
+        first = service.get('USDEUR=X')
+        good = False
+        stale = service.get('USDEUR=X', refresh=True)
+        assert stale.status == 'stale' and stale.currency == 'EUR'
+        assert stale.source == first.source and stale.fetched_at == first.fetched_at
+
+
+def test_native_source_conflict_rejected_but_normalized_chart_cache_can_reopen(tmp_path):
+    pence = replace(PRICE, coverage=replace(PRICE.coverage, currency='GBp'))
+    provider = SimpleNamespace(
+        fetch=lambda *_: replace(adjusted_inputs()['TEST'], source=pence),
+        history=lambda *_: replace(chart_inputs()['TEST'], source=pence))
+    assert RiskHistoryService(provider).get('TEST').status == 'unavailable'
+    assert HistoryService(provider).get('TEST').status == 'unavailable'
+    provider.history = lambda *_: replace(chart_inputs()['TEST'], currency='GBP', source=pence)
+    assert HistoryService(provider, tmp_path).get('TEST').status == 'fresh'
+    cached = HistoryService(None, tmp_path).get('TEST')
+    assert cached.status == 'cached' and cached.source == pence and cached.currency == 'GBP'

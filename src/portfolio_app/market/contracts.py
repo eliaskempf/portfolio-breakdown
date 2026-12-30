@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
+import re
 from typing import TYPE_CHECKING, Protocol
 
 from portfolio_app.market.acquisition import Provenance
@@ -21,6 +22,7 @@ class Basis(StrEnum):
     ADJUSTED = 'dividend-adjusted close'
     ACTIONS = 'split-normalized close and actions'
     FX = 'market FX'
+    FX_ADJUSTED = 'adjusted market FX'
     PREMIUM = 'option premium'
     DIVIDENDS = 'distribution history'
 
@@ -32,8 +34,19 @@ class FXPair:
     target: str = 'EUR'
 
     def __post_init__(self):
-        if not all(len(c) == 3 and c.isalpha() and c.isupper() for c in (self.base, self.target)):
+        if not all(isinstance(c, str) and re.fullmatch('[A-Z]{3}', c) for c in (self.base, self.target)):
             raise ValueError('Expected ordered three-letter currency codes.')
+
+    @property
+    def key(self) -> str:
+        """Historical cache identifier. Each adapter maps the pair to its own symbol."""
+        return f'{self.base}{self.target}=X'
+
+    @classmethod
+    def from_key(cls, value: str) -> FXPair | None:
+        if isinstance(value, str) and re.fullmatch('[A-Z]{6}=X', value):
+            return cls(value[:3], value[3:6])
+        return None
 
 
 @dataclass(frozen=True)
@@ -55,7 +68,7 @@ class DailyRequest:
     def __post_init__(self):
         if not self.instrument or bool(self.period) == bool(self.start):
             raise ValueError('Specify an instrument and either a period or a start date.')
-        if isinstance(self.instrument, FXPair) != (self.basis == Basis.FX):
+        if isinstance(self.instrument, FXPair) != (self.basis in (Basis.FX, Basis.FX_ADJUSTED)):
             raise ValueError('Specify both currencies for a market FX request.')
         if self.start:
             date.fromisoformat(self.start)

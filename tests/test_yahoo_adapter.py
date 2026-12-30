@@ -53,7 +53,7 @@ def test_readers_accept_a_second_daily_adapter_without_sdk_or_symbol_conventions
 @pytest.mark.parametrize('basis', list(Basis))
 def test_time_boundary_adjustments_and_pairs_are_preserved_by_the_sdk_adapter(basis):
     calls = []
-    pair = basis == Basis.FX
+    pair = basis in (Basis.FX, Basis.FX_ADJUSTED)
     inst = FXPair('CHF', 'USD') if pair else 'INVENTED'
     frame = table()
 
@@ -70,7 +70,7 @@ def test_time_boundary_adjustments_and_pairs_are_preserved_by_the_sdk_adapter(ba
     assert symbol == ('CHFUSD=X' if pair else 'INVENTED')
     assert kwargs['interval'] == '1d'
     assert kwargs['start'] == '2025-02-13' and kwargs['end'] == '2025-02-15'
-    assert kwargs['auto_adjust'] == (basis == Basis.ADJUSTED)
+    assert kwargs['auto_adjust'] == (basis in (Basis.ADJUSTED, Basis.FX_ADJUSTED))
     assert kwargs['actions'] == (basis in (Basis.ACTIONS, Basis.DIVIDENDS))
     if basis == Basis.ACTIONS:
         assert not kwargs['repair'] and not kwargs['back_adjust']

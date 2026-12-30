@@ -11,6 +11,7 @@ from portfolio_app.interface.shared.render_sections import render_sections
 
 from portfolio_app.interface.shared.charts import chart_config, style_figure, PALETTE
 from portfolio_app.interface.shared.currency_display import reporting_currency
+from portfolio_app.market.contracts import FXPair
 from portfolio_app.market.history import HistoryResult, HistoryService, DemoHistoryProvider, PERIODS
 from portfolio_app.market.market_data import BackgroundHistory, history_for
 
@@ -54,7 +55,7 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
             from portfolio_app.market.history import convert_price_history
             legs = {}
             for units in {result.currency, history_currency} - {'EUR'}:
-                symbol = f'{units}EUR=X'
+                symbol = FXPair(units).key
                 legs[units], checking = quote(symbol, period)
                 fx = legs[units]
                 retry_needed[symbol] = not fx.prices or fx.currency != 'EUR' or fx.status in {'stale', 'unavailable'}

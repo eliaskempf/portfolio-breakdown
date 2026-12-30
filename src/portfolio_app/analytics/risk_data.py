@@ -13,7 +13,8 @@ from typing import Protocol
 import numpy as np
 import pandas as pd
 
-from portfolio_app.market.contracts import Basis, DailyRequest
+from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
+from portfolio_app.market.conversion import ConversionLeg, check_history_unit, converted_source, timestamp
 from portfolio_app.market.service import current_market, market_for
 from portfolio_app.market.acquisition import Provenance, read_source
 from portfolio_app.market.currencies import quote_unit
@@ -86,7 +87,9 @@ class AdjustedRiskReader:
 
     def fetch(self, ticker, years):
         start = (pd.Timestamp(date.today()) - pd.DateOffset(years=years) - pd.Timedelta(days=14)).date()
-        bars = self.market.daily(DailyRequest(ticker, Basis.ADJUSTED, start=start.isoformat()))
+        pair = FXPair.from_key(ticker)
+        basis = Basis.FX_ADJUSTED if pair else Basis.ADJUSTED
+        bars = self.market.daily(DailyRequest(pair or ticker, basis, start=start.isoformat()))
         frame, currency = bars.frame, bars.currency
         if frame.empty or 'Close' not in frame:
             raise ValueError('No adjusted market history')
@@ -101,8 +104,8 @@ class DemoRiskHistoryProvider:
     def fetch(self, ticker, years):
         end = pd.Timestamp(date.today())
         dates = pd.date_range(end - pd.DateOffset(years=years) - pd.Timedelta(days=14), end - pd.Timedelta(days=1), freq='B')
-        if ticker.endswith('EUR=X'):
-            rate = {'USD': .9, 'GBP': 1.2}.get(ticker[:-5])
+        if (pair := FXPair.from_key(ticker)) and pair.target == 'EUR':
+            rate = {'USD': .9, 'GBP': 1.2}.get(pair.base)
             return AdjustedHistory(pd.Series(rate, index=dates, dtype=float), 'EUR', note='Synthetic FX history')
         # Deterministic invented correlated series, never live demo data.
         seed = int(sha256(ticker.encode()).hexdigest()[:8], 16)
@@ -177,6 +180,7 @@ class RiskHistoryService:
 
     def _fetch(self, ticker, years):
         result = self.provider.fetch(ticker, years)
+        check_history_unit(ticker, result.currency, result.source)
         prices = daily_prices(result.prices)
         if prices.empty:
             raise ValueError('No valid adjusted prices')
@@ -213,10 +217,10 @@ class RiskHistoryService:
 
         results.update(_acquire_missing(missing, acquire))
         self.acquired.update(keys[ticker] for ticker in missing)
-        return {ticker: blocked[ticker] if ticker in blocked else self._history(key, results[ticker])
+        return {ticker: blocked[ticker] if ticker in blocked else self._history(ticker, key, results[ticker])
                 for ticker, key in keys.items()}
 
-    def _history(self, key, result):
+    def _history(self, ticker, key, result):
         if self._inputs is not None:
             cached = replace(result, status='cached') if result.status == 'fresh' else result
             self._inputs[key] = ObservedCacheInput(cached)
@@ -224,11 +228,13 @@ class RiskHistoryService:
             return AdjustedHistory(pd.Series(dtype=float), '', result.status, result.fetched_at, result.note)
         try:
             raw = result.data
+            source = read_source(raw.get('source'))
+            check_history_unit(ticker, raw['currency'], source)
             series = pd.Series(raw['prices'], index=pd.to_datetime(raw['dates']), dtype=float)
             if series.empty or (~np.isfinite(series) | series.le(0)).any():
                 raise ValueError('Invalid history cache')
             return AdjustedHistory(daily_prices(series), raw['currency'], result.status, result.fetched_at,
-                                   result.note or raw.get('note', ''), read_source(raw.get('source')))
+                                   result.note or raw.get('note', ''), source)
         except (ValueError, TypeError, KeyError):
             return AdjustedHistory(pd.Series(dtype=float), '', 'unavailable', note='Invalid cached history; refresh to retry.')
 
@@ -248,28 +254,48 @@ class RiskHistoryService:
         currency, factor = quote_unit(result.currency)
         if len(currency) != 3 or not currency.isalpha() or not currency.isupper():
             return AdjustedHistory(pd.Series(dtype=float), '', 'unavailable', note='History currency is unavailable')
+        native_pair = FXPair.from_key(ticker)
+        if native_pair and result.currency != native_pair.target:
+            return _missing_fx(target)
+        if currency == target and factor == 1:
+            return result
         prices = result.prices * factor
-        legs = [result]
+        legs = [ConversionLeg.from_history(result, native_pair, factor=factor)]
         if currency != target:
             for units, inverse in ((currency, False), (target, True)):
                 if units == 'EUR':
                     continue
-                fx = self._listing(f'{units}EUR=X', years, refresh, memo)
+                pair = FXPair(units)
+                fx = self._listing(pair.key, years, refresh, memo)
                 if fx.prices.empty or fx.currency != 'EUR':
-                    return AdjustedHistory(pd.Series(dtype=float), target, 'unavailable', note=f'Historical {target} exchange rates unavailable')
-                prices = prices / fx.prices.reindex(prices.index) if inverse else prices * fx.prices.reindex(prices.index)
-                legs.append(fx)
-        prices = daily_prices(prices)
-        stale = any(leg.status == 'stale' for leg in legs)
-        stamps = [leg.fetched_at for leg in legs if leg.fetched_at]
-        return AdjustedHistory(prices, target, 'stale' if stale else result.status, min(stamps, default=''),
-                               'Cached market or FX history is stale.' if stale else result.note)
+                    return _missing_fx(target)
+                rates = fx.prices.reindex(prices.index)
+                prices = prices / rates if inverse else prices * rates
+                legs.append(ConversionLeg.from_history(fx, pair, inverse=inverse))
+        return _converted_history(prices, target, result, legs)
 
     def cash(self, source, target, years=3, *, refresh=False, memo=None):
         # EUR cash starts with a constant EUR value on target FX observation dates.
         if source == 'EUR':
-            fx = self._listing(f'{target}EUR=X', years, refresh, memo if memo is not None else {})
-            if fx.currency != 'EUR':
-                return AdjustedHistory(pd.Series(dtype=float), target, 'unavailable', note='Historical cash FX unavailable')
-            return AdjustedHistory(daily_prices(1 / fx.prices), target, fx.status, fx.fetched_at, fx.note)
-        return self.in_currency(f'{source}EUR=X', target, years, refresh=refresh, memo=memo)
+            pair = FXPair(target)
+            fx = self._listing(pair.key, years, refresh, memo if memo is not None else {})
+            if fx.prices.empty or fx.currency != 'EUR':
+                return _missing_fx(target)
+            return _converted_history(1 / fx.prices, target, fx, [ConversionLeg.from_history(fx, pair, inverse=True)])
+        return self.in_currency(FXPair(source).key, target, years, refresh=refresh, memo=memo)
+
+
+def _missing_fx(target):
+    return AdjustedHistory(pd.Series(dtype=float), target, 'unavailable',
+                           note=f'Historical {target} exchange rates unavailable')
+
+
+def _converted_history(prices, target, original, legs):
+    prices = daily_prices(prices)
+    if prices.empty:
+        return _missing_fx(target)
+    stale = any(leg.status == 'stale' for leg in legs)
+    source = converted_source(legs, prices.index, target, omitted=len(prices) < len(original.prices))
+    return AdjustedHistory(prices, target, 'stale' if stale else original.status,
+                           timestamp(leg.fetched_at for leg in legs),
+                           'Cached market or FX history is stale.' if stale else original.note, source)

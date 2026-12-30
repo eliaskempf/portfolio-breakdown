@@ -32,7 +32,7 @@ YAHOO = Source('yahoo', 'Yahoo Finance')
 _BASES = {
     Basis.CLOSE: Capability.DAILY, Basis.ADJUSTED: Capability.ADJUSTED,
     Basis.ACTIONS: Capability.ACTIONS, Basis.PREMIUM: Capability.PREMIUM,
-    Basis.DIVIDENDS: Capability.DIVIDENDS, Basis.FX: Capability.FX,
+    Basis.DIVIDENDS: Capability.DIVIDENDS, Basis.FX: Capability.FX, Basis.FX_ADJUSTED: Capability.FX_ADJUSTED,
 }
 # Priority is explicit per capability. A registered adapter alone never enrolls
 # it for a different use (e.g. adjusted risk, tax evidence or option history).

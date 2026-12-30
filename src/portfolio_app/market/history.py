@@ -9,7 +9,8 @@ import os
 import re
 from pathlib import Path
 from portfolio_app.market.acquisition import Provenance, fresh_request, read_source
-from portfolio_app.market.contracts import DailyRequest
+from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
+from portfolio_app.market.conversion import ConversionLeg, check_history_unit, converted_source, timestamp
 from portfolio_app.market.service import current_market
 from portfolio_app.workspace.atomic_file import staged_text
 from threading import Lock
@@ -61,7 +62,8 @@ class DailyHistory:
     def history(self, ticker, period):
         if issue := quote_issue(ticker):
             raise ValueError(issue)
-        bars = self.market.daily(DailyRequest(ticker, period=period))
+        pair = FXPair.from_key(ticker)
+        bars = self.market.daily(DailyRequest(pair or ticker, Basis.FX if pair else Basis.CLOSE, period=period))
         return replace(normalize_history(bars.frame, bars.currency), source=bars.source)
 
 
@@ -84,8 +86,8 @@ class DemoHistoryProvider:
                 return HistoryResult(note='No invented history for this listing')
             return HistoryResult(tuple(o.date for o in rows), tuple(float(o.amount) for o in rows),
                                  rows[-1].target or rows[-1].currency, 'fresh', note='Invented demo history')
-        if ticker.endswith('EUR=X'):
-            rate = {'USD': .9, 'GBP': 1.2}.get(ticker[:-5])
+        if (pair := FXPair.from_key(ticker)) and pair.target == 'EUR':
+            rate = {'USD': .9, 'GBP': 1.2}.get(pair.base)
             if rate is None:
                 return HistoryResult(note='No synthetic FX history')
             dates = pd.date_range(end="2026-09-01", periods=count)
@@ -144,6 +146,8 @@ class HistoryService:
                 raise ValueError('Incomplete market-price history')
             raw['source'] = read_source(raw.get('source'))
             result = _validated_history(HistoryResult(**raw))
+            if result.prices:
+                check_history_unit(key[0], result.currency, result.source, normalized=True)
             if opened != version:
                 # On Windows the path and handle can report different ctimes.
                 # A replacement before open can also make the first stat stale.
@@ -206,6 +210,8 @@ class HistoryService:
         try:
             with fresh_request(refresh):
                 result = _validated_history(self.provider.history(ticker, PERIODS[period]))
+            if result.prices:
+                check_history_unit(ticker, result.currency, result.source, normalized=True)
             if (cached.prices and result.prices and
                     (result.currency != cached.currency or result.dates[-1][:10] < cached.dates[-1][:10])):
                 raise ValueError('The saved market series covers newer dates or a different currency.')
@@ -277,7 +283,7 @@ def convert_price_history(result, target, legs):
     if result.currency == target:
         return result
     prices = pd.Series(result.prices, index=_trading_dates(result.dates))
-    statuses = [result.status]
+    inputs = [ConversionLeg.from_history(result)]
     for currency, inverse in ((result.currency, False), (target, True)):
         if currency == 'EUR':
             continue
@@ -285,10 +291,17 @@ def convert_price_history(result, target, legs):
         if fx is None or not fx.prices or fx.currency != 'EUR':
             return HistoryResult(currency=target, note='Historical FX unavailable or loading. Native-currency history remains available.')
         rates = pd.Series(fx.prices, index=_trading_dates(fx.dates))
-        prices = prices / rates.reindex(prices.index) if inverse else prices * rates.reindex(prices.index)
-        statuses.append(fx.status)
-    prices = prices.replace([float('inf'), -float('inf')], float('nan')).dropna()
+        rates = rates.reindex(prices.index)
+        prices = prices / rates if inverse else prices * rates
+        inputs.append(ConversionLeg.from_history(fx, FXPair(currency), inverse=inverse))
+    prices = prices[prices.gt(0) & prices.lt(math.inf)]
+    if prices.empty:
+        return HistoryResult(currency=target, note='Historical FX unavailable or loading. Native-currency history remains available.')
     dates = prices.index.to_numpy(dtype='datetime64[s]').astype(str).tolist()
+    omitted = len(prices) < len(result.prices)
     return replace(result, dates=tuple(dates), prices=tuple(prices), currency=target,
-                   status='stale' if 'stale' in statuses else result.status,
-                   note='Dates without historical FX are omitted.' if len(prices) < len(result.prices) else result.note)
+                   status='stale' if any(leg.status == 'stale' for leg in inputs) else result.status,
+                   fetched_at=timestamp(leg.fetched_at for leg in inputs),
+                   attempted_at=timestamp((leg.attempted_at for leg in inputs), latest=True),
+                   source=converted_source(inputs, prices.index, target, omitted=omitted),
+                   note='Dates without historical FX are omitted.' if omitted else result.note)
