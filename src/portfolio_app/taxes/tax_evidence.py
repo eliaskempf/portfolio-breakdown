@@ -2,6 +2,7 @@
 from dataclasses import asdict
 from datetime import date, timedelta
 from decimal import Decimal
+from functools import partial
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -10,7 +11,7 @@ from portfolio_app.market.contracts import Basis, DailyRequest
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.service import current_market, market_scope
 from portfolio_app.market.acquisition import fresh_request, read_source
-from portfolio_app.market.fixings import dated_fixings, parse_ecb as parse_ecb
+from portfolio_app.market.fixings import FixingBatch, dated_fixings, parse_ecb as parse_ecb
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import save_document, revision
 from portfolio_app.taxes.vorabpauschale import FundInputs, number, ZERO
@@ -250,7 +251,7 @@ def market_from_frame(frame, currency, year, as_of, rates, *, multiplier=Decimal
     }
 
 
-def download_market(ticker, year, *, today=None, factory=None, fx_loader=None):
+def download_market(ticker, year, *, today=None, factory=None, fx_loader=None, fixing_feeds=None):
     today = today or date.today()
     bars = current_market(factory).daily(DailyRequest(
         ticker, Basis.ACTIONS, f'{year}-01-01', (today + timedelta(days=1)).isoformat(),
@@ -259,13 +260,18 @@ def download_market(ticker, year, *, today=None, factory=None, fx_loader=None):
     currency, multiplier = quote_unit(bars.currency)
     rates = fx_loader(today.isoformat()) if currency != 'EUR' and fx_loader else {}
     result = market_from_frame(frame, currency, year, today.isoformat(), rates, multiplier=Decimal(str(multiplier)),
-        fixing_loader=None if fx_loader else lambda days: dated_fixings(currency, year, today, days))
+        fixing_loader=None if fx_loader else lambda days: dated_fixings(currency, year, today, days, feeds=fixing_feeds))
     if bars.source:
         result['price_source'] = asdict(bars.source)
         result['source'] = f'{bars.source.origin} · {bars.source.basis}'
     if 'fixing_source' in result:
         result['source'] += ' · ECB reference FX'
     return dict(result, ticker=ticker, fetched_on=today.isoformat())
+
+
+def market_download_batch():
+    """Share the lazy public fixing delivery across all jobs from one refresh."""
+    return partial(download_market, fixing_feeds=FixingBatch())
 
 
 def _lost_coverage(previous, data, year):

@@ -9,10 +9,10 @@ import pytest
 
 from portfolio_app.market.acquisition import Capability, Failure, Gateway, Unavailable, fresh_request
 from portfolio_app.market.feeds import BUNDESBANK, ECB_EXR, ECB_XML, FRANKFURTER, Feeds, Policy
-from portfolio_app.market.fixings import dated_fixings, parse_ecb
+from portfolio_app.market.fixings import FixingBatch, dated_fixings, parse_ecb
 from portfolio_app.taxes import firds
-from portfolio_app.taxes.tax_evidence import download_market
-from test_tax_evidence import frame
+from portfolio_app.taxes.tax_evidence import download_market, market_download_batch, request_market, read_market
+from test_tax_evidence import Jobs, frame
 from test_tax_firds import archive, Queue, DAY, ISIN
 
 TODAY = date(2026, 1, 2)
@@ -75,6 +75,76 @@ def test_partial_deliveries_are_never_mixed_and_pins_are_absolute(monkeypatch):
     assert len(supplied) == 3 and outcome.source.provider == 'frankfurter-ecb'
     assert outcome.source.origin == 'ECB' and outcome.source.fallback == Failure.INCOMPLETE
     assert set(outcome.require()) == {'2025-01-02', '2025-06-02'}
+
+
+def test_forced_tax_batch_reads_one_new_publication_only_when_needed(monkeypatch, tmp_path):
+    urls, tickers = [], []
+    archive = XML.replace(b'</Cube></Envelope>', b'<Cube currency="GBP" rate="5"/></Cube></Envelope>')
+    def fetch(req, **kw):
+        urls.append(req.full_url)
+        if len(urls) > 2:
+            raise HTTPError('https://invented.invalid', 429, 'delayed', {'Retry-After': '60'}, None)
+        return BytesIO(archive if len(urls) == 1 else archive.replace(b'rate="2"', b'rate="3"'))
+    def ticker(self, symbol):
+        tickers.append(symbol)
+        bars = frame([('2025-01-03', 120, 0, 0), ('2025-12-31', 400, 0, 0)])
+        return SimpleNamespace(history=lambda **kw: bars, history_metadata={'currency': symbol[-3:], 'symbol': symbol})
+    monkeypatch.setattr('portfolio_app.market.transport._open', fetch)
+    monkeypatch.setattr('portfolio_app.market.yahoo.YahooAdapter._ticker', ticker)
+    jobs = Jobs()
+    def run(*symbols):
+        download = market_download_batch()
+        for symbol in symbols:
+            assert request_market(tmp_path, 2025, 'invented', symbol, force=True, jobs=jobs, download=download)
+        for symbol in symbols:
+            jobs.run(symbol)
+        return [read_market(tmp_path, 2025, 'invented', symbol) for symbol in symbols]
+
+    domestic, = run('SYN-EUR')
+    assert not urls and 'fixing_source' not in domestic
+    domestic, unknown, usd, gbp = run('SYN-EUR', 'SYN-CHF', 'SYN-USD', 'SYN-GBP')
+    assert len(urls) == 1 and 'error' in unknown
+    assert Decimal(usd['start_price']) == 60 and Decimal(gbp['start_price']) == 40
+    assert usd['fixing_source']['retrieved'] == gbp['fixing_source']['retrieved']
+    assert usd['fixing_source']['coverage']['currency'] == 'USD'
+    assert gbp['fixing_source']['coverage']['currency'] == 'GBP'
+    again, = run('SYN-USD')
+    assert len(urls) == 2 and Decimal(again['start_price']) == 40
+    assert tickers == ['SYN-EUR', 'SYN-EUR', 'SYN-CHF', 'SYN-USD', 'SYN-GBP', 'SYN-USD']
+    failed, other = run('SYN-USD', 'SYN-GBP')
+    assert len(urls) == 3 and failed['error'] and other['error']
+    assert failed['fixing_source'] == again['fixing_source'] and other['fixing_source'] == gbp['fixing_source']
+
+
+def test_parallel_fixing_batch_checks_coverage_and_pins_per_selection(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    policy = choose(ECB_XML, ECB_EXR)
+    monkeypatch.setattr('portfolio_app.market.fixings.public_feeds', lambda: policy)
+    requests = []
+    def fetch(req, **kw):
+        requests.append(req.host)
+        if req.host == 'www.ecb.europa.eu':
+            return BytesIO(XML)
+        return BytesIO(b'KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE\n'
+                       b'EXR.D.GBP.EUR.SP00.A,D,GBP,EUR,SP00,A,2025-12-30,4\n')
+    monkeypatch.setattr('portfolio_app.market.transport._open', fetch)
+    batch = FixingBatch()
+    ready = Barrier(4, timeout=5)
+    def lookup(currency):
+        ready.wait()
+        with fresh_request():
+            return dated_fixings(currency, 2025, TODAY, ['2025-12-31'], feeds=batch)
+    with ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(lookup, ('GBP', 'USD', 'USD', 'GBP')))
+    assert requests == ['www.ecb.europa.eu', 'data-api.ecb.europa.eu']
+    assert [r.source.provider for r in results] == ['ecb-exr', 'ecb-xml', 'ecb-xml', 'ecb-exr']
+    assert results[0].source.fallback == Failure.INCOMPLETE
+    results[0].require().clear()
+    assert results[-1].require() == {'2025-12-30': {'GBP': Decimal(4)}}
+    with fresh_request():
+        denied = dated_fixings('GBP', 2025, TODAY, ['2025-12-31'], feeds=batch, pin='ecb-xml')
+    assert denied.value is None and len(requests) == 2
 
 
 def test_select_limits_total_attempts_and_never_charges_missing_coverage_to_other_consumers(monkeypatch):

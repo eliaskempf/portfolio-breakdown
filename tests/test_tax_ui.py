@@ -82,8 +82,10 @@ def test_refresh_and_poll_use_each_listing_across_accounts(tmp_path, monkeypatch
     from portfolio_app.interface.views.taxes import tax_ui
 
     create_tax_sample(tmp_path)
-    requested, polled = [], set()
-    def request(directory, year, instrument, ticker, *, force, cached):
+    requested, polled, batches = [], set(), set()
+    def request(directory, year, instrument, ticker, *, force, cached, download):
+        if force:
+            batches.add(download)
         requested.append((year, instrument, ticker, cached['ticker']))
         return True
     monkeypatch.setattr(tax_ui, 'request_market', request)
@@ -109,6 +111,9 @@ def test_refresh_and_poll_use_each_listing_across_accounts(tmp_path, monkeypatch
                                  (2025, 'SYNTHETIC001', 'SYN-C', 'SYN-C'),
                                  (2025, 'SYNTHETIC002', 'SYN-B', 'SYN-B')]
     assert polled == {('tax', y, instrument, ticker) for y, instrument, ticker, _ in requested}
+    assert len(batches) == 1
+    by_label(app.button, 'Refresh').click().run()
+    assert len(batches) == 2
 
 
 def test_tax_components_distinguish_partial_and_missing_subtotals_from_zero(tmp_path):

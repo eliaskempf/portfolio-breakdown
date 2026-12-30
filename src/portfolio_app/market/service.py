@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 from threading import RLock
 from typing import TYPE_CHECKING
+from weakref import WeakValueDictionary
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from portfolio_app.market.acquisition import (
@@ -285,6 +286,7 @@ def _new_admission():
 
 
 _ADMISSION = _new_admission()
+_active_readers = WeakValueDictionary()
 _markets = OrderedDict()
 _lock = RLock()
 
@@ -293,12 +295,16 @@ def market_for(directory) -> Market:
     """Cache scope is a resolved workspace. Never key by a user, position or account."""
     scope = Path(directory).resolve()
     with _lock:
-        if scope not in _markets:
-            _markets[scope] = Market(gateway=Gateway(admission=_ADMISSION))
-            if len(_markets) > 8:
-                _markets.popitem(last=False)
-        _markets.move_to_end(scope)
-        return _markets[scope]
+        # An active worker can outlive the recent-workspace list. Keep the
+        # same gateway while anyone still holds a reference to its reader.
+        reader = _markets.pop(scope, None) or _active_readers.get(scope)
+        if reader is None:
+            reader = Market(gateway=Gateway(admission=_ADMISSION))
+            _active_readers[scope] = reader
+        _markets[scope] = reader
+        if len(_markets) > 8:
+            _markets.popitem(last=False)
+        return reader
 
 
 def market_for_cache(directory) -> Market:

@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from contextvars import copy_context
 from pathlib import Path
 from threading import Condition, RLock
+from weakref import WeakValueDictionary
 
 from portfolio_app.market.service import market_for
 from portfolio_app.market.yahoo import provider_cache as provider_cache
@@ -286,7 +287,8 @@ class BackgroundHistory:
 
 # Optional analytics leave a worker available for valuation and FX even when both queues are full.
 coordinator = RequestCoordinator(channel_limits={'fundamentals': 2, 'risk': 1})
-_services = {}
+_services = OrderedDict()
+_live_prices, _live_histories = WeakValueDictionary(), WeakValueDictionary()
 _services_lock = RLock()
 
 
@@ -294,14 +296,23 @@ def services(data_dir):
     """One cache writer per workspace in this process; disk writes also lock."""
     workspace = str(Path(data_dir).resolve())
     with _services_lock:
-        if workspace not in _services:
-            cache = Path(workspace) / '.cache'
-            reader = market_for(workspace)
-            _services[workspace] = (
-                PriceService(SpotMetalProvider(ListingPrices(market=reader)), cache / 'prices.json'),
-                HistoryService(DailyHistory(reader), cache / 'history'),
-            )
-        return _services[workspace]
+        if workspace in _services:
+            _services.move_to_end(workspace)
+            return _services[workspace]
+        cache = Path(workspace) / '.cache'
+        reader = market_for(workspace)
+        prices = _live_prices.get(workspace)
+        history = _live_histories.get(workspace)
+        if prices is None:
+            prices = PriceService(SpotMetalProvider(ListingPrices(market=reader)), cache / 'prices.json')
+            _live_prices[workspace] = prices
+        if history is None:
+            history = HistoryService(DailyHistory(reader), cache / 'history')
+            _live_histories[workspace] = history
+        _services[workspace] = prices, history
+        if len(_services) > 8:
+            _services.popitem(last=False)
+        return prices, history
 
 
 def prices_for(data_dir):

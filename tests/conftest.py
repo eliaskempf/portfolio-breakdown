@@ -20,11 +20,13 @@ def preserve_process_main_module(monkeypatch):
 @pytest.fixture(autouse=True)
 def isolated_application_paths(tmp_path, monkeypatch):
     from collections import OrderedDict
+    from weakref import WeakValueDictionary
     from portfolio_app.market import service
 
     # Each synthetic installation has independent provider sessions and quotas.
     monkeypatch.setattr(service, '_ADMISSION', service._new_admission())
     monkeypatch.setattr(service, '_markets', OrderedDict())
+    monkeypatch.setattr(service, '_active_readers', WeakValueDictionary())
     monkeypatch.setenv('PORTFOLIO_STATE_DIR', str(tmp_path / 'app-state'))
     monkeypatch.setattr('portfolio_app.settings.user_data_path', lambda *a, **kw: tmp_path / 'data')
 

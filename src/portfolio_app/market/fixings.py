@@ -3,16 +3,19 @@
 The ECB file is public. Holdings, transaction amounts, the event calendar and
 the local selection of observations are never part of a bulk request.
 """
+from concurrent.futures import Future
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 from functools import partial
 from io import BytesIO
 import re
+from threading import Lock
 from xml.etree import ElementTree as ET
 
-from portfolio_app.market.acquisition import Capability, Coverage, Failure, Result, Unavailable
+from portfolio_app.market.acquisition import Attempt, Capability, Coverage, Failure, Result, Unavailable
 from portfolio_app.market.feeds import (
-    BUNDESBANK, ECB_EXR, ECB_XML, FRANKFURTER, public_feeds,
+    BUNDESBANK, ECB_EXR, ECB_XML, FRANKFURTER, Feeds, public_feeds,
 )
 from portfolio_app.market.fixing_mirrors import bundesbank, frankfurter
 from portfolio_app.market.official_feeds import _day, _decimal, ecb_exr
@@ -27,6 +30,41 @@ _EXR_CODES = frozenset('AUD BGN BRL CAD CHF CNY CZK DKK GBP HKD HRK HUF IDR ILS 
                        'MXN MYR NOK NZD PHP PLN RON RUB SEK SGD THB TRY USD ZAR'.split())
 _FIRST = date(2017, 12, 25)
 _END = {'RUB': date(2022, 3, 1), 'HRK': date(2022, 12, 30), 'BGN': date(2025, 12, 31)}
+
+
+class FixingBatch(Feeds):
+    """Keep one publication result per delivery during an explicit refresh.
+
+    Every listing still runs Feeds.select with its own currency and event dates.
+    Keep the original result, including retrieval time and any failure, only
+    until the last job in the batch releases this reader.
+    """
+    def __init__(self):
+        registry = public_feeds()
+        super().__init__(registry.gateway, registry.policies)
+        self._documents = {}
+        self._lock = Lock()
+
+    def read(self, capability, variant, key, basis, loaders, *, pin='', timeout=24., **options):
+        if capability != Capability.FIXING or not pin:
+            raise ValueError('Expected a pinned fixing publication.')
+        identity = variant, key, basis, pin
+        with self._lock:
+            existing = self._documents.get(identity)
+            if existing is None:
+                self._documents[identity] = pending = Future()
+        if existing is not None:
+            try:
+                return replace(existing.result(timeout), cached=True)
+            except TimeoutError:
+                return Result(failures=(Attempt(pin, Failure.BUDGET, True),))
+        try:
+            result = super().read(capability, variant, key, basis, loaders, pin=pin, timeout=timeout, **options)
+        except BaseException as exc:
+            pending.set_exception(exc)
+            raise
+        pending.set_result(result)
+        return result
 
 
 def parse_ecb(payload):

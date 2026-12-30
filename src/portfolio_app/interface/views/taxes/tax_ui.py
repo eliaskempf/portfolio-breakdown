@@ -14,7 +14,7 @@ from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.shared.input_cache import cached_input, file_stamp, observation_snapshot
 from portfolio_app.taxes import firds
 from portfolio_app.taxes.tax_evidence import (FILE, load_inputs, save_inputs, evidence_key, read_market,
-    request_market, cache_path, market_key)
+    request_market, cache_path, market_key, download_market, market_download_batch)
 from portfolio_app.taxes.tax_service import candidates, result_for, combined, observation_market, index_observations, distribution_evidence, issuer_profiles
 from portfolio_app.taxes.vorabpauschale import RULES, CHURCH_RATES, GUIDANCE, LAW, number, estimate_tax, cents
 
@@ -312,6 +312,7 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
             cached, _ = _references(directory, year, {edited.isin}, demo=demo, retry=False, cached_only=True)
             references.update(cached)
         prepared, requested = [], set()
+        download = market_download_batch() if retry else download_market
         for item in items:
             manual = manual_by_id[item.instrument]
             key = market_key(year, item.instrument, item.ticker)
@@ -338,7 +339,8 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
                 needs_market = False
             if key not in requested and not demo and (needs_market or retry) and item.key in market_items:
                 requested.add(key)
-                if request_market(directory, year, item.instrument, item.ticker, force=retry, cached=fetched):
+                if request_market(directory, year, item.instrument, item.ticker, force=retry, cached=fetched,
+                                  download=download):
                     jobs.add(key)
             prepared.append((item, manual, market, inputs, result, lots))
         gross, tax, count, total = combined([p[4] for p in prepared], Decimal(str(allowance)), church)

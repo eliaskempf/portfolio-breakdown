@@ -122,6 +122,26 @@ def test_workspace_context_is_nested_and_detached_providers_are_isolated(tmp_pat
     assert current_market() is not shared and ordinary is not shared
 
 
+def test_workspace_eviction_keeps_only_recent_or_still_referenced_readers(tmp_path):
+    import gc
+    import weakref
+    from portfolio_app.market import market_data, service
+
+    active = tmp_path / 'active'
+    prices, history = market_data.services(active)
+    held = weakref.ref(market_for(active))
+    for i in range(10):
+        market_data.services(tmp_path / str(i))
+    assert len(service._markets) <= 8 and len(market_data._services) <= 8
+    assert market_for(active) is held() is history.provider.market is prices.provider.market_provider.market
+    assert market_data.services(active) == (prices, history)
+    del prices, history
+    for i in range(10, 21):
+        market_data.services(tmp_path / str(i))
+    gc.collect()
+    assert held() is None
+
+
 def test_retired_unreliable_and_ambiguous_identifiers_stop_before_sdk():
     def unexpected(*args):
         pytest.fail('A blocked identity reached the provider')
