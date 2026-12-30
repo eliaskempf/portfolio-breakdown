@@ -586,19 +586,17 @@ For a new future, choose **Share capital with** to use an existing strategy in t
 
 ## Listed options {#options}
 
-Use **Positions → Options → Add option** for calls and puts on shares or ETFs.
-A strategy combines one or more legs in one broker account and premium currency.
-Select an existing holding as the underlying when available. Otherwise enter its
-listing ticker. US contract discovery is available online for USD. Select
-**Choose listed US contracts**, find expiries, then load strikes. You can also
-enter the exact terms manually, including dates for a historical trade.
+Open **Positions → Add position → Option**. **Positions → Options → Add option**
+opens the same dialog. Each transaction can contain one contract or several
+legs on the same underlying, in one broker account and premium currency.
 
 ### Enter a trade
 
-1. Choose the broker and trade date. For a new cash balance, record the actual balance before the first trade. Check for cash already included elsewhere.
-2. Choose a single option, vertical spread, butterfly or custom combination. Edit the signed quantities. A purchase is positive, a sale negative. Enter actual premiums per unit and check the multiplier.
-3. For a single combined fill, enter one total credit as positive or debit as negative before costs. The app preserves the combined amount. Individual leg results can remain unknown. Group charges are split by absolute contract count and reconciled to cents.
-4. Choose **Review transaction**. Check legs, charges, net cash, broker and any deferred payment before saving. For a later value date the claim or payable remains open until you confirm the posting under **Post cash**.
+1. Choose a single option, vertical spread, butterfly or custom combination. Select the underlying or enter its listing ticker. For USD, turn on **Choose listed US contracts** and select an expiry to load the available strikes. You can also enter the exact terms manually for a historical trade.
+2. Select **Buy** or **Sell**, the positive number of contracts, call or put and strike for each leg. Check the multiplier, then choose **Continue to trade details**.
+3. Enter each actual premium per unit. For a combined fill, turn on **One net premium for all legs**, choose **Debit** or **Credit** and enter the total for all contracts before fees and taxes. Individual leg results can remain unknown. Group charges are split by absolute contract count and reconciled to cents.
+4. Choose the broker and trade date. For a new cash balance, record the actual balance before the first trade. Check for cash already included elsewhere. Under **Name and return settings (optional)** you can override the automatic name or allocate existing cash to measure returns.
+5. Choose **Review transaction**. Check legs, charges, net cash, broker and any deferred payment. **Edit trade** and **Edit contracts** let you go back before saving. For a later value date the claim or payable remains open until you confirm the posting under **Post cash**.
 
 For example, buying one call at 35 and selling another at 15 with a multiplier of 100 costs 2,000. Closing them at 55 and 23 brings in 3,200. The strategy shows a 1,200 gain before costs even if the vendor never published a historical price.
 

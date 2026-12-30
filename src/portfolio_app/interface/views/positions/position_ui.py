@@ -178,6 +178,18 @@ def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False,
                                journal=journal, baseline=dialog_baseline)
 
 
+def open_option_entry():
+    # Keep the same draft and dismissal lifecycle as the other position types.
+    if _has_position_draft():
+        if st.session_state.get('position_draft', {}).get('position_edit_fields_entry_kind') != 'Option':
+            return
+        st.session_state.update(st.session_state.position_draft)
+    else:
+        _clear_editor()
+        st.session_state.position_edit_fields_entry_kind = 'Option'
+    st.session_state.update(position_edit_action='Add position', position_edit_dialog=True)
+
+
 def _remember_draft():
     if st.session_state.get('position_edit_action') in {'Edit position', 'Add position'}:
         fields = {k: v for k, v in st.session_state.items()
@@ -415,8 +427,10 @@ def _render_position_dialog(path, snapshot, funds, *, demo, journal, values):
             sources, snapshot, allocation, valued, journal_snapshot, input_error = values(read_only=action == 'Details' and not actual_future)
             if input_error:
                 st.warning(tr('The updated portfolio could not be read. Showing the last valid position.'))
+            # Reattach widget values when returning to a previous dialog step.
+            restore = st.session_state.pop('position_edit_restore_draft', False)
             for key, value in st.session_state.get('position_draft', {}).items():
-                if key not in st.session_state:
+                if restore or key not in st.session_state:
                     st.session_state[key] = value
             if action == 'Unsaved position draft':
                 st.write(tr('Editing another position would discard your unsaved draft.'))
@@ -509,6 +523,9 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
     editing = action == "Edit position"
     position_id = None
     purchase = False
+    if not editing and st.session_state.get('position_edit_option_contracts'):
+        from portfolio_app.interface.views.derivatives.option_entry_ui import option_entry
+        return option_entry(path.parent, snapshot, allocation, demo=demo)
     if editing:
         if holdings.empty:
             st.info(tr("Create your first position before editing."))
@@ -551,7 +568,13 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         if pending := st.session_state.pop("position_edit_pending_instrument", None):
             if pending in labels:
                 st.session_state["position_edit_instrument"] = pending
-        identity = chooser.selectbox(tr("Existing instrument"), ["", *labels], help=tr('Reuse a saved instrument identity when adding a position in another account or category.'), format_func=lambda value: labels[value] if value else "New instrument", key="position_edit_instrument") if labels else ""
+        identity = ''
+        if labels and st.session_state.get('position_edit_fields_entry_kind') != 'Option':
+            identity = chooser.selectbox(
+                tr("Existing instrument"), ["", *labels], key="position_edit_instrument",
+                help=tr('Reuse a saved instrument identity when adding a position in another account or category.'),
+                format_func=lambda value: labels[value] if value else "New instrument",
+            )
         row = holdings.loc[holdings["id"] == identity].iloc[0].to_dict() if identity else {}
         row = {column: row.get(column, "") for column in ("id", "name", "ticker", "isin", "instrument_type", "exposure_kind", "quantity_unit", "short_name", "price_source")}
     physical = is_unit_based_physical(row)
@@ -562,6 +585,9 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             from portfolio_app.interface.views.positions.bank_account_ui import render_bank_form
             render_bank_form(path.parent, snapshot, allocation, valued)
             return True
+        if entry == 'Option':
+            from portfolio_app.interface.views.derivatives.option_entry_ui import option_entry
+            return option_entry(path.parent, snapshot, allocation, demo=demo)
         if entry == 'Future':
             from portfolio_app.interface.views.derivatives.accounts_ui import render_future_entry
             render_future_entry(path.parent, snapshot, valued=valued, allocation=allocation)

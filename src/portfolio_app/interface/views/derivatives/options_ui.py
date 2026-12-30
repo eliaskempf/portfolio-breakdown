@@ -53,7 +53,13 @@ def _render(directory, snapshot, allocation, demo, exposure, valued, funds):
         st.success(tr('Saved'))
     if warning := st.session_state.pop('option_model_warning', None):
         st.warning(tr(warning))
-    modes = {'Book': tr('Strategies'), 'New': tr('Add option'), 'Sim': tr('Simulate')}
+    from portfolio_app.interface.views.positions.position_ui import _has_position_draft, open_option_entry
+
+    draft = st.session_state.get('position_draft', {})
+    resume = draft.get('position_edit_fields_entry_kind') == 'Option'
+    blocked = _has_position_draft() and not resume
+    toolbar = st.container(horizontal=True)
+    modes = {'Book': tr('Strategies'), 'Sim': tr('Simulate')}
     if requested := st.session_state.pop('option_requested', None):
         st.session_state[key + 'mode'] = 'Book'
         st.session_state[key + 'selection'] = requested
@@ -61,13 +67,22 @@ def _render(directory, snapshot, allocation, demo, exposure, valued, funds):
         st.session_state[key + 'view' + requested] = 'Performance' if period else 'Analysis'
         if period:
             st.session_state['option_requested_dates'] = period
-    mode = st.segmented_control(
+    st.session_state.setdefault(key + 'mode', 'Book')
+    mode = toolbar.segmented_control(
         tr('Options'),
         list(modes),
         format_func=modes.get,
         key=key + 'mode',
-        default='Book' if results else 'New',
+        required=True,
         label_visibility='collapsed',
+    )
+    toolbar.button(
+        tr('Resume option') if resume else tr('Add option'),
+        icon=':material/add:',
+        on_click=open_option_entry,
+        disabled=blocked,
+        type='primary',
+        help=tr('Finish or discard the draft in Positions first.') if blocked else None,
     )
     if mode == 'Sim':
         if exposure is None and valued is not None and not valued.empty:
@@ -79,60 +94,57 @@ def _render(directory, snapshot, allocation, demo, exposure, valued, funds):
             )
         simulate(snapshot, results, key + 'sim', exposure)
         return
-    strategy = result = None
-    action = 'New'
-    if mode != 'New':
-        if not results:
-            st.caption(tr('No option trades yet.'))
-            return
-        accounts = {a.id: a.name for a in journal.accounts}
-        for identity, item in results.items():
-            owner = item.legs[0].balance.strategy
-            status = '' if any(x.balance.quantity for x in item.legs) else ' · ' + tr('Closed')
-            label = f'{owner.name} · {accounts[owner.account_id]}{status} · {tr("Value")} {amount(item.value)} · {tr("Gain")} {amount(item.gain)} {item.currency}'
-            st.button(label, key=key + 'row' + identity, on_click=_select, args=(identity,), width='stretch')
-        identity = st.session_state.get(key + 'selection')
-        identity = identity if identity in results else next(iter(results))
-        result = results[identity]
-        strategy = result.legs[0].balance.strategy
-        st.markdown('**' + strategy.name + ' · ' + strategy.currency + '**')
-        st.caption(
-            ' · '.join(
-                [
-                    f'{tr("Realized")} {amount(result.realized)}',
-                    f'{tr("Unrealized")} {amount(result.unrealized)}',
-                    f'{tr("Fees")} {amount(result.fees)}',
-                    f'{tr("Taxes")} {amount(result.taxes)}',
-                    f'{tr("Return on opening debit")} {percent(result.return_on_debit)}',
-                ]
-            )
+    if not results:
+        st.caption(tr('No option trades yet.'))
+        return
+    accounts = {a.id: a.name for a in journal.accounts}
+    for identity, item in results.items():
+        owner = item.legs[0].balance.strategy
+        status = '' if any(x.balance.quantity for x in item.legs) else ' · ' + tr('Closed')
+        label = f'{owner.name} · {accounts[owner.account_id]}{status} · {tr("Value")} {amount(item.value)} · {tr("Gain")} {amount(item.gain)} {item.currency}'
+        st.button(label, key=key + 'row' + identity, on_click=_select, args=(identity,), width='stretch')
+    identity = st.session_state.get(key + 'selection')
+    identity = identity if identity in results else next(iter(results))
+    result = results[identity]
+    strategy = result.legs[0].balance.strategy
+    st.markdown('**' + strategy.name + ' · ' + strategy.currency + '**')
+    st.caption(
+        ' · '.join(
+            [
+                f'{tr("Realized")} {amount(result.realized)}',
+                f'{tr("Unrealized")} {amount(result.unrealized)}',
+                f'{tr("Fees")} {amount(result.fees)}',
+                f'{tr("Taxes")} {amount(result.taxes)}',
+                f'{tr("Return on opening debit")} {percent(result.return_on_debit)}',
+            ]
         )
-        views = {
-            'Analysis': tr('Legs & payoff'),
-            'Performance': tr('Performance'),
-            'Evidence': tr('Prices & Greeks'),
-            'Adjust': tr('Adjust'),
-        }
-        if any(x.balance.quantity for x in result.legs):
-            views.update(Close=tr('Close'), Roll=tr('Roll'), Resolve=tr('Resolve'), Terms=tr('Replace terms'))
-        views.update(Capital=tr('Capital'), Correct=tr('Correct'))
-        if result.transfer_pending:
-            views['Transfer'] = tr('Share transfer price')
-        if any(x.strategy_id == identity for x in state.pending.values()):
-            views['Receive'] = tr('Post cash')
-        action = st.selectbox(
-            tr('Strategy details'), list(views), format_func=views.get, key=key + 'view' + identity
-        )
-        if action == 'Analysis':
-            legs_table(result)
-            analyse(result, quotes)
-            return
-        if action == 'Performance':
-            performance(directory, journal, strategy, key + identity, result, marks)
-            return
-        if action == 'Evidence':
-            evidence(directory, journal, result, quotes, quote_rev)
-            return
+    )
+    views = {
+        'Analysis': tr('Legs & payoff'),
+        'Performance': tr('Performance'),
+        'Evidence': tr('Prices & Greeks'),
+        'Adjust': tr('Adjust'),
+    }
+    if any(x.balance.quantity for x in result.legs):
+        views.update(Close=tr('Close'), Roll=tr('Roll'), Resolve=tr('Resolve'), Terms=tr('Replace terms'))
+    views.update(Capital=tr('Capital'), Correct=tr('Correct'))
+    if result.transfer_pending:
+        views['Transfer'] = tr('Share transfer price')
+    if any(x.strategy_id == identity for x in state.pending.values()):
+        views['Receive'] = tr('Post cash')
+    action = st.selectbox(
+        tr('Strategy details'), list(views), format_func=views.get, key=key + 'view' + identity
+    )
+    if action == 'Analysis':
+        legs_table(result)
+        analyse(result, quotes)
+        return
+    if action == 'Performance':
+        performance(directory, journal, strategy, key + identity, result, marks)
+        return
+    if action == 'Evidence':
+        evidence(directory, journal, result, quotes, quote_rev)
+        return
     candidate, owner = edit_trade(
         journal,
         state,
@@ -141,7 +153,7 @@ def _render(directory, snapshot, allocation, demo, exposure, valued, funds):
         strategy,
         result,
         action,
-        key + action + (strategy.id if strategy else ''),
+        key + action + strategy.id,
         demo,
     )
     if candidate is not None:

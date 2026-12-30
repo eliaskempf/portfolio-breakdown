@@ -15554,3 +15554,87 @@ msgstr "Einzelne Ausführungspreise ergänzen"
 
 msgid "Individual prices and charges must reconcile to recorded cash."
 msgstr "Einzelpreise und Kosten müssen mit der erfassten Zahlung übereinstimmen."
+
+msgid "A call, put or combination of option contracts on one underlying."
+msgstr "Ein Call, ein Put oder mehrere Optionskontrakte auf denselben Basiswert."
+
+msgid "{symbol} · {count} legs"
+msgstr "{symbol} · {count} Beine"
+
+msgid "Credit"
+msgstr "Gutschrift"
+
+msgid "Continue to trade details"
+msgstr "Weiter zu den Handelsdetails"
+
+msgid "Choose an underlying, quantity and strike for each contract."
+msgstr "Wählen Sie einen Basiswert und geben Sie je Kontrakt Anzahl und Basispreis an."
+
+msgid "Each leg needs a different contract. Combine repeated quantities in one leg."
+msgstr "Jedes Bein benötigt einen anderen Kontrakt. Fassen Sie gleiche Kontrakte in einem Bein zusammen."
+
+msgid "Payment"
+msgstr "Zahlung"
+
+msgid "Fees, taxes and settlement"
+msgstr "Gebühren, Steuern und Abwicklung"
+
+msgid "Name and return settings (optional)"
+msgstr "Name und Renditeeinstellungen (optional)"
+
+msgid "Position name"
+msgstr "Positionsname"
+
+msgid "Edit contracts"
+msgstr "Kontrakte bearbeiten"
+
+msgid "Enter the premium from your trade confirmation."
+msgstr "Geben Sie die Prämie aus Ihrer Abrechnung ein."
+
+msgid "units"
+msgstr "Einheiten"
+
+msgid "Total for all contracts before fees and taxes."
+msgstr "Gesamtbetrag für alle Kontrakte vor Gebühren und Steuern."
+
+msgid "Trade details"
+msgstr "Handelsdetails"
+
+msgid "Uses existing cash for performance tracking only."
+msgstr "Ordnet vorhandenes Guthaben nur für die Renditeberechnung zu."
+
+msgid "Enter the broker account name."
+msgstr "Geben Sie den Namen des Depots ein."
+
+msgid "Actual fill per unit, before fees and taxes."
+msgstr "Tatsächlicher Ausführungspreis je Einheit vor Gebühren und Steuern."
+
+msgid "Total premium"
+msgstr "Gesamtprämie"
+
+msgid "Premium per unit"
+msgstr "Prämie je Einheit"
+
+msgid "Edit trade"
+msgstr "Geschäft bearbeiten"
+
+msgid "Call or put"
+msgstr "Call oder Put"
+
+msgid "Side"
+msgstr "Richtung"
+
+msgid "Call"
+msgstr "Call"
+
+msgid "Put"
+msgstr "Put"
+
+msgid "Resume option"
+msgstr "Option weiter bearbeiten"
+
+msgid "Finish or discard the draft in Positions first."
+msgstr "Schließen Sie unter Positionen zuerst den Entwurf ab oder verwerfen Sie ihn."
+
+msgid "Retry lookup"
+msgstr "Suche wiederholen"

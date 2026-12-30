@@ -94,14 +94,15 @@ Wählen Sie bei einem neuen Future **Kapital teilen mit** für eine vorhandene S
 
 ## Börsengehandelte Optionen {#options}
 
-Öffnen Sie **Positionen → Optionen → Option hinzufügen** für Calls und Puts auf Aktien oder ETFs. Eine Strategie fasst ein oder mehrere Beine in einem Depot und einer Prämienwährung zusammen. Wählen Sie den vorhandenen Basiswert oder geben Sie seinen Ticker ein. Bei USD können Sie online US-Kontrakte nach Verfallstag und Basispreis suchen. Für frühere Geschäfte können Sie alle Bedingungen manuell eingeben.
+Öffnen Sie **Positionen → Position hinzufügen → Option**. **Positionen → Optionen → Option hinzufügen** öffnet denselben Dialog. Sie können einen Kontrakt oder mehrere Beine auf denselben Basiswert in einem Depot und einer Prämienwährung erfassen.
 
 ### Geschäft erfassen
 
-1. Wählen Sie Depot und Handelstag. Erfassen Sie bei einem neuen Konto den tatsächlichen Saldo vor dem ersten Geschäft. Vermeiden Sie eine doppelte Erfassung von Guthaben.
-2. Wählen Sie Einzeloption, vertikalen Spread, Butterfly oder individuelle Kombination. Käufe sind positiv, Verkäufe negativ. Geben Sie die tatsächlichen Prämien je Einheit ein und prüfen Sie den Multiplikator.
-3. Bei einer gemeinsamen Abrechnung können Sie vor Kosten eine Gutschrift positiv oder eine Belastung negativ angeben. Das Gesamtergebnis bleibt erhalten. Ergebnisse einzelner Beine können offenbleiben. Die App verteilt gemeinsame Kosten nach der absoluten Kontraktzahl auf den Cent genau.
-4. Wählen Sie **Transaktion prüfen**. Prüfen Sie Beine, Kosten, Nettozahlung, Konto und Valuta. Bei späterer Valuta bleibt die Forderung oder Verbindlichkeit bis zur Bestätigung unter **Zahlung buchen** offen.
+1. Wählen Sie Einzeloption, vertikalen Spread, Butterfly oder individuelle Kombination. Wählen Sie den Basiswert oder geben Sie seinen Ticker ein. Bei USD können Sie online US-Kontrakte nach Verfallstag und Basispreis suchen. Für frühere Geschäfte können Sie alle Bedingungen manuell eingeben.
+2. Wählen Sie je Bein Kauf oder Verkauf, die positive Anzahl der Kontrakte, Call oder Put und den Basispreis. Prüfen Sie den Multiplikator und wählen Sie **Weiter zu den Handelsdetails**.
+3. Geben Sie die Prämien je Einheit ein. Bei einer gemeinsamen Abrechnung wählen Sie Belastung oder Gutschrift und geben die Gesamtprämie vor Kosten ein. Ergebnisse einzelner Beine können offenbleiben. Die App verteilt gemeinsame Kosten nach der absoluten Kontraktzahl auf den Cent genau.
+4. Wählen Sie Depot und Handelstag. Erfassen Sie bei einem neuen Konto den tatsächlichen Saldo vor dem ersten Geschäft. Vermeiden Sie eine doppelte Erfassung von Guthaben. Unter **Name und Renditeeinstellungen (optional)** können Sie den automatisch erzeugten Namen ändern und Guthaben für die Renditeberechnung zuordnen.
+5. Wählen Sie **Transaktion prüfen**. Prüfen Sie Beine, Kosten, Nettozahlung, Konto und Valuta. Vor dem Speichern können Sie über **Geschäft bearbeiten** und **Kontrakte bearbeiten** zurückgehen. Bei späterer Valuta bleibt die Forderung oder Verbindlichkeit bis zur Bestätigung unter **Zahlung buchen** offen.
 
 Ein gekaufter Call zu 35 und ein verkaufter Call zu 15 kosten bei Multiplikator 100 zusammen 2.000. Das Schließen zu 55 und 23 bringt 3.200 ein. Auch ohne historische Kurse ergibt sich ein Gewinn von 1.200 vor Kosten.
 

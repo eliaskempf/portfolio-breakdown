@@ -1,0 +1,128 @@
+"""Synthetic orders through the standard Add position dialog."""
+
+from decimal import Decimal
+
+from portfolio_app.ledger.account_journal import load_journal, replay
+from test_accounts_ui import launch_actual
+from test_actual_portfolio import invented
+from test_ui import activate, by_label
+
+
+def click(app, label):
+    by_label(app.button, label).click().run()
+    assert not app.exception
+
+
+def entry(root, *, shortcut=False):
+    invented(root)
+    app = launch_actual(root)
+    activate(app, 'Positions')
+    if shortcut:
+        click(app, 'Options')
+        click(app, 'Add option')
+    else:
+        click(app, 'Add position')
+        by_label(app.get('button_group'), 'Position type').set_value('Option').run()
+    assert not app.exception
+    assert app.session_state.position_edit_dialog
+    assert by_label(app.get('button_group'), 'Position type').value == 'Option'
+    assert not any(w.label in ('Broker', 'Strategy name') for w in [*app.text_input, *app.selectbox])
+    return app
+
+
+def test_spread_popup_back_review_and_save(tmp_path):
+    app = entry(tmp_path)
+    by_label(app.get('button_group'), 'Structure').set_value('spread').run()
+    by_label(app.text_input, 'Listing ticker').set_value('SYN')
+    by_label(app.number_input, 'Strike 1').set_value(100.0)
+    by_label(app.number_input, 'Strike 2').set_value(110.0)
+    assert by_label(app.selectbox, 'Side 2').value == 'Sell'
+    assert by_label(app.number_input, 'Contracts 2').value == 1
+    click(app, 'Continue to trade details')
+    by_label(app.text_input, 'Account name').set_value('Test broker')
+    by_label(app.number_input, 'Actual opening cash (USD)').set_value(2000.0)
+    by_label(app.number_input, 'Premium per unit 1 (USD)').set_value(8.0)
+    by_label(app.number_input, 'Premium per unit 2 (USD)').set_value(4.0)
+    click(app, 'Review transaction')
+    assert load_journal(tmp_path)[1] is None
+    click(app, 'Edit trade')
+    assert by_label(app.number_input, 'Premium per unit 2 (USD)').value == 4.0
+    click(app, 'Edit contracts')
+    assert by_label(app.number_input, 'Strike 2').value == 110.0
+    click(app, 'Continue to trade details')
+    by_label(app.number_input, 'Premium per unit 2 (USD)').set_value(3.0)
+    click(app, 'Review transaction')
+    click(app, 'Save transaction')
+    assert not app.session_state.get('position_edit_dialog')
+    journal, _ = load_journal(tmp_path)
+    (strategy,) = journal.option_strategies
+    assert '100' in strategy.name and '110' in strategy.name
+    assert replay(journal).cash[strategy.account_id, 'USD'] == Decimal('1500')
+    assert by_label(app.selectbox, 'Strategy details').value == 'Analysis'
+
+
+def test_shortcut_single_contract_and_cancel(tmp_path):
+    app = entry(tmp_path, shortcut=True)
+    by_label(app.text_input, 'Listing ticker').set_value('SYN')
+    by_label(app.number_input, 'Strike 1').set_value(50.0)
+    click(app, 'Continue to trade details')
+    assert not any(w.label == 'Strategy name' for w in app.text_input)
+    click(app, 'Cancel')
+    assert not load_journal(tmp_path)[0].option_series
+    assert not app.session_state.get('position_edit_dialog')
+
+
+def test_combined_credit_with_fees_and_custom_name(tmp_path):
+    app = entry(tmp_path, shortcut=True)
+    by_label(app.get('button_group'), 'Structure').set_value('spread').run()
+    by_label(app.text_input, 'Listing ticker').set_value('SYN')
+    by_label(app.number_input, 'Strike 1').set_value(110.0)
+    by_label(app.number_input, 'Strike 2').set_value(100.0)
+    click(app, 'Continue to trade details')
+    by_label(app.toggle, 'One net premium for all legs').set_value(True).run()
+    by_label(app.get('button_group'), 'Payment').set_value('Credit').run()
+    by_label(app.number_input, 'Total premium (USD)').set_value(450.0)
+    by_label(app.text_input, 'Account name').set_value('Test broker')
+    by_label(app.number_input, 'Actual opening cash (USD)').set_value(1000.0)
+    by_label(app.number_input, 'Fees').set_value(2.0)
+    by_label(app.text_input, 'Strategy name').set_value('Test credit spread')
+    click(app, 'Review transaction')
+    click(app, 'Save transaction')
+    journal, _ = load_journal(tmp_path)
+    (strategy,) = journal.option_strategies
+    assert strategy.name == 'Test credit spread'
+    assert replay(journal).cash[strategy.account_id, 'USD'] == Decimal('1448')
+
+
+def test_listing_lookup_is_scoped_to_symbol_and_expiry(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import pandas as pd
+    from portfolio_app.market.option_market import YahooOptions
+
+    calls = []
+
+    def dates(self, ticker):
+        calls.append(ticker)
+        return ('2033-06-17', '2033-12-16')
+
+    def chain(self, ticker, expiry):
+        calls.append((ticker, expiry))
+        frame = pd.DataFrame(
+            [dict(strike=100.0, currency='USD', contractSymbol='SYN', contractSize='REGULAR')]
+        )
+        return SimpleNamespace(calls=frame, puts=frame)
+
+    monkeypatch.setattr(YahooOptions, 'expiries', dates)
+    monkeypatch.setattr(YahooOptions, 'chain', chain)
+    app = entry(tmp_path)
+    by_label(app.text_input, 'Listing ticker').set_value('SYN').run()
+    assert not calls
+    by_label(app.toggle, 'Choose listed US contracts').set_value(True).run()
+    assert calls == ['SYN']
+    by_label(app.selectbox, 'Listed expiry').select_index(1).run()
+    by_label(app.selectbox, 'Strike 1').select_index(0).run()
+    by_label(app.number_input, 'Contracts 1').set_value(3).run()
+    assert calls == ['SYN', ('SYN', '2033-12-16')]
+    by_label(app.text_input, 'Listing ticker').set_value('XYZ').run()
+    assert by_label(app.selectbox, 'Listed expiry').value is None
+    assert calls[-1] == 'XYZ'

@@ -1,4 +1,4 @@
-"""One complete offline option lifecycle in the actual app, using invented data."""
+"""Option lifecycle through the standard position editor with synthetic fixtures."""
 
 import os
 import socket
@@ -9,7 +9,7 @@ from urllib.request import urlopen
 
 import pytest
 from browser_runtime import browser_session, start_server
-from portfolio_app.demo_data.demo import create_demo_data
+from test_actual_portfolio import invented
 from portfolio_app.ledger.account_journal import load_journal, replay
 
 playwright = pytest.importorskip('playwright.sync_api')
@@ -38,18 +38,37 @@ def exercise_options(page, root):
 
     click('Positions')
     click('Options')
+    click('Add option')
+    popup = page.get_by_role('dialog')
+    playwright.expect(popup.get_by_role('radio', name='Option', exact=True)).to_be_checked()
+    popup.get_by_role('button', name='Cancel', exact=True).click()
+    settle(page)
+    playwright.expect(popup).to_have_count(0)
     click('Simulate')
     content('Model estimate')
-    click('Add option')
-    fill('Account name', 'Example broker')
-    fill('Actual opening cash', 10000)
-    fill('Strategy name', 'Synthetic spread')
-    fill('Allocate existing cash for returns (optional)', 2000)
+    click('Back to positions')
+    click('Add position')
+    dialog = page.get_by_role('dialog')
+    dialog.get_by_role('radio', name='Option', exact=True).click()
+    settle(page)
     click('Vertical spread')
     fill('Listing ticker', 'SYN')
-    for i, (strike, price) in enumerate([(400, 35), (450, 15)], 1):
+    for i, strike in enumerate([400, 450], 1):
         fill(f'Strike {i}', strike)
-        fill(f'Premium {i}', price)
+    click('Continue to trade details')
+    fill('Account name', 'Example broker')
+    fill('Actual opening cash (USD)', 10000)
+    click('Name and return settings (optional)')
+    fill('Strategy name', 'Synthetic spread')
+    fill('Allocate existing cash for returns (optional)', 2000)
+    fill('Premium per unit 1 (USD)', 35)
+    fill('Premium per unit 2 (USD)', 15)
+    click('Review transaction')
+    click('Edit trade')
+    click('Edit contracts')
+    playwright.expect(dialog.get_by_role('radio', name='Vertical spread')).to_be_checked()
+    playwright.expect(dialog.get_by_label('Strike 2', exact=True)).to_have_value('450.0000')
+    click('Continue to trade details')
     click('Review transaction')
     content('Net cash -2000.00')
     click('Save transaction')
@@ -111,11 +130,14 @@ def exercise_options(page, root):
 
 def test_option_review_mark_close_reload(tmp_path):
     root = tmp_path / 'invented'
-    create_demo_data(root)
+    root.mkdir()
+    invented(root)
     script = tmp_path / 'preview.py'
     script.write_text(
         'from pathlib import Path\nfrom portfolio_app.interface.ui import render_app\n'
-        f'render_app(Path({str(root)!r}),demo=True,ignore_selection=True)\n'
+        'from portfolio_app.market.prices import PriceService, StaticProvider\n'
+        f'root = Path({str(root)!r})\n'
+        'render_app(root, ignore_selection=True, price_service=PriceService(StaticProvider(root/"demo_prices.json")))\n'
     )
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))

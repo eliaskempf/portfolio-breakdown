@@ -7,13 +7,10 @@ import re
 
 import streamlit as st
 
-from portfolio_app.derivatives.derivative_types import CURRENCIES
-from portfolio_app.interface.shared.language import tr
+from portfolio_app.interface.shared.language import option_labels, tr
 from portfolio_app.ledger.account_journal import (
-    Account,
     Event,
     OptionEvent,
-    add_account,
     append_event,
     effective_events,
     record_options,
@@ -21,12 +18,11 @@ from portfolio_app.ledger.account_journal import (
     save_journal,
 )
 from portfolio_app.ledger.option_commands import allocate_charges, deliver
-from portfolio_app.ledger.options import OptionFill, OptionSeries, OptionStrategy, execution_cash
+from portfolio_app.ledger.options import OptionFill, OptionSeries, execution_cash
 from portfolio_app.market.option_market import YahooOptions, chain_series
 from portfolio_app.performance.option_performance import fund_strategy
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.portfolio.positions import read_snapshot
-from portfolio_app.portfolio.strategic import category_labels
 from portfolio_app.workspace.workspace_lock import workspace_lock
 
 
@@ -35,21 +31,39 @@ def uid():
 
 
 def _chain(listing, key):
-    provider = YahooOptions()
-    cache = key + listing
-    if st.button(tr('Find expiries')):
-        st.session_state[cache] = provider.expiries(listing)
-    dates = st.session_state.get(cache, ())
-    if not dates:
-        return None, None
-    expiry = st.selectbox(tr('Listed expiry'), dates)
-    if st.button(tr('Load strikes')):
-        st.session_state[cache + 'chain'] = expiry, provider.chain(listing, expiry)
-    stamp, data = st.session_state.get(cache + 'chain', (None, None))
-    return expiry, data if expiry == stamp else None
+    """Fetch once on request. Keep only the active listing and selected expiry."""
+    cache_key = key + 'lookup'
+    cache = st.session_state.get(cache_key, {})
+    if cache.get('listing') != listing:
+        cache = {'listing': listing}
+        st.session_state[cache_key] = cache
+        try:
+            cache['dates'] = YahooOptions().expiries(listing)
+        except Exception as exc:
+            cache['error'] = str(exc)
+    dates = cache.get('dates')
+    if dates:
+        expiry = st.selectbox(tr('Listed expiry'), dates, index=None, key=key + 'listed_expiry_' + listing)
+        if not expiry:
+            return None, None
+        if expiry != cache.get('expiry'):
+            cache.update(expiry=expiry, chain=None, error='')
+            try:
+                cache['chain'] = YahooOptions().chain(listing, expiry)
+            except Exception as exc:
+                cache['error'] = str(exc)
+        if cache['chain'] is not None:
+            return expiry, cache['chain']
+    st.warning(cache.get('error') or tr('No matching standard contracts.'))
+    if st.button(tr('Retry lookup')):
+        st.session_state.pop(cache_key, None)
+        st.rerun()
+    return None, None
 
 
-def leg_editor(holdings, currency, key, *, offline, net=False, simulation=False):
+def leg_editor(
+    holdings, currency, key, *, offline, net=False, simulation=False, contracts_only=False, structure=st
+):
     """Signed quantities and premiums per share. Any template can be edited."""
     templates = {
         'single': tr('Single option'),
@@ -57,29 +71,37 @@ def leg_editor(holdings, currency, key, *, offline, net=False, simulation=False)
         'fly': tr('Butterfly'),
         'custom': tr('Custom'),
     }
+    st.session_state.setdefault(key + 'template', 'single')
     template = (
-        st.segmented_control(
+        structure.segmented_control(
             tr('Structure'),
             list(templates),
-            default='single',
+            required=True,
             format_func=templates.get,
             selection_mode='single',
             key=key + 'template',
         )
         or 'single'
     )
+    selector_key = key if contracts_only else key + template
     key += template
     defaults = {'single': [1], 'spread': [1, -1], 'fly': [1, -2, 1], 'custom': [1]}[template]
     if template == 'custom':
-        defaults *= st.number_input(tr('Number of legs'), 1, 24, 2)
+        st.session_state.setdefault(key + 'count', 2)
+        defaults *= st.number_input(tr('Number of legs'), 1, 24, key=key + 'count')
     eligible = holdings.loc[holdings.instrument_type.isin(['equity', 'etf'])]
     existing = {r.id: f'{r.name} · {r.ticker}' for r in eligible.itertuples()}
     aid = ''
+    left, right = st.columns([2, 1]) if existing and contracts_only else (st, st)
     if existing:
         options = {'': tr('Enter ticker'), **existing}
-        aid = st.selectbox(tr('Underlying'), list(options), format_func=options.get, key=key + 'underlying')
+        aid = left.selectbox(
+            tr('Underlying'), list(options), format_func=options.get, key=selector_key + 'underlying'
+        )
     initial = eligible.loc[eligible.id.eq(aid)].iloc[0].ticker if aid else 'SYN' if simulation else ''
-    listing = st.text_input(tr('Listing ticker'), initial, key=key + 'ticker' + aid).strip().upper()
+    ticker_key = selector_key + 'ticker' + aid
+    st.session_state.setdefault(ticker_key, initial)
+    listing = right.text_input(tr('Listing ticker'), key=ticker_key).strip().upper()
     if not aid:
         match = eligible.loc[eligible.ticker.eq(listing)] if listing else eligible.iloc[:0]
         if match.id.nunique() > 1:
@@ -88,22 +110,24 @@ def leg_editor(holdings, currency, key, *, offline, net=False, simulation=False)
         if match.empty and aid in existing:
             raise DataError(tr('Check the underlying identity.'))
     chain = None
-    if listing and currency == 'USD' and not offline and st.toggle(tr('Choose listed US contracts')):
-        try:
-            expiry, chain = _chain(listing, key)
-        except Exception as exc:
-            st.warning(str(exc))
+    if (
+        listing
+        and currency == 'USD'
+        and not offline
+        and st.toggle(tr('Choose listed US contracts'), key=selector_key + 'listed')
+    ):
+        expiry, chain = _chain(listing, selector_key)
         if chain is None:
             return []
     if chain is None:
-        expiry = st.date_input(
-            tr('Expiration'), date.today() + timedelta(days=365), key=key + 'expiry'
-        ).isoformat()
+        st.session_state.setdefault(selector_key + 'expiry', date.today() + timedelta(days=365))
+        expiry = st.date_input(tr('Expiration'), key=selector_key + 'expiry').isoformat()
     multiplier, style, settlement = 100, 'american', 'physical'
     individual = False
     if chain is None:
         with st.expander(tr('Contract terms · standard 100')):
-            multiplier = st.number_input(tr('Units per contract'), 1, 1000000, 100, key=key + 'units')
+            st.session_state.setdefault(key + 'units', 100)
+            multiplier = st.number_input(tr('Units per contract'), 1, 1000000, key=key + 'units')
             style = st.selectbox(
                 tr('Exercise'),
                 ['american', 'european'],
@@ -117,19 +141,41 @@ def leg_editor(holdings, currency, key, *, offline, net=False, simulation=False)
                 format_func=lambda v: tr('Delivery') if v == 'physical' else tr('Cash'),
             )
             if len(defaults) > 1:
-                individual = st.checkbox(tr('Different maturities'))
-    st.caption(tr('Buy + / sell − · premium per unit'))
+                individual = st.checkbox(tr('Different maturities'), key=key + 'individual')
+    if not contracts_only:
+        st.caption(tr('Buy + / sell − · premium per unit'))
     rows = []
+    series_by_right = {}
     for i, qty in enumerate(defaults, 1):
         prefix = f'{key}_{i}_'
-        a, b, d, e = st.columns(4)
-        right = a.selectbox(f'{tr("Right")} {i}', ['call', 'put'], key=prefix + 'right')
+        if contracts_only:
+            side, d, a, b = st.columns(4)
+            st.session_state.setdefault(prefix + 'side', 'Buy' if qty > 0 else 'Sell')
+            direction = side.selectbox(
+                f'{tr("Side")} {i}', ['Buy', 'Sell'], format_func=option_labels(), key=prefix + 'side'
+            )
+            qty = abs(qty)
+        else:
+            a, b, d, e = st.columns(4)
+        label = tr("Call or put") if contracts_only else tr("Right")
+        right = a.selectbox(
+            f'{label} {i}',
+            ['call', 'put'],
+            key=prefix + 'right',
+            format_func=lambda value: tr('Call') if value == 'call' else tr('Put'),
+        )
         if chain is not None:
-            series = chain_series(chain, listing, aid, expiry, right)
+            if right not in series_by_right:
+                series_by_right[right] = chain_series(chain, listing, aid, expiry, right)
+            series = series_by_right[right]
             if not series:
                 raise DataError(tr('No matching standard contracts.'))
             c = b.selectbox(
-                f'{tr("Strike")} {i}', series, format_func=lambda c: str(c.strike), key=prefix + 'series'
+                f'{tr("Strike")} {i}',
+                series,
+                index=None,
+                format_func=lambda c: str(c.strike),
+                key=prefix + 'series' + listing + expiry + right,
             )
         else:
             strike = b.number_input(
@@ -140,7 +186,9 @@ def leg_editor(holdings, currency, key, *, offline, net=False, simulation=False)
                 key=prefix + 'strike',
             )
             stamp = (
-                st.date_input(f'{tr("Expiry")} {i}', date.fromisoformat(expiry), key=prefix + 'date').isoformat()
+                st.date_input(
+                    f'{tr("Expiry")} {i}', date.fromisoformat(expiry), key=prefix + 'date'
+                ).isoformat()
                 if individual
                 else expiry
             )
@@ -149,10 +197,21 @@ def leg_editor(holdings, currency, key, *, offline, net=False, simulation=False)
                 if listing and aid and strike
                 else None
             )
-        quantity = d.number_input(f'{tr("Contracts")} {i}', value=qty, step=1, key=prefix + 'contracts')
+        qty_key = prefix + 'contracts'
+        if contracts_only:
+            st.session_state.setdefault(qty_key, qty)
+        quantity = d.number_input(
+            f'{tr("Contracts")} {i}',
+            min_value=1 if contracts_only else None,
+            value=None if contracts_only else qty,
+            step=1,
+            key=qty_key,
+        )
+        if contracts_only and quantity and direction == 'Sell':
+            quantity = -quantity
         premium = (
             None
-            if net
+            if net or contracts_only
             else e.number_input(
                 f'{tr("Premium")} {i}',
                 min_value=0.0,
@@ -163,51 +222,6 @@ def leg_editor(holdings, currency, key, *, offline, net=False, simulation=False)
         )
         rows.append((c, quantity, premium, 'open'))
     return rows
-
-
-def _account(journal, day, allocation):
-    brokers = {a.id: a.name for a in journal.accounts if a.kind == 'broker'}
-    brokers[''] = tr('New broker account')
-    account = st.selectbox(tr('Broker'), list(brokers), format_func=brokers.get)
-    name = None if account else st.text_input(tr('Account name')).strip()
-    currency = st.selectbox(tr('Premium currency'), CURRENCIES, index=1)
-    opening = None
-    if not any(
-        e.kind == 'cash_open' and e.account_id == account and e.currency == currency
-        for e in effective_events(journal)
-    ):
-        a, b = st.columns(2)
-        stamp = a.date_input(tr('Cash opening date'), day - timedelta(days=1), max_value=day - timedelta(days=1))
-        opening = b.number_input(tr('Actual opening cash'), value=None)
-        st.caption(tr('Use cash already held at this broker. Avoid duplicating an existing balance.'))
-    title = st.text_input(tr('Strategy name')).strip()
-    category = ''
-    if allocation:
-        choices = {'': tr('Unassigned'), **category_labels(allocation)}
-        category = st.selectbox(tr('Category'), list(choices), format_func=choices.get)
-    capital = st.number_input(tr('Allocate existing cash for returns (optional)'), min_value=0.0, value=None)
-
-    def create(fallback):
-        result = journal
-        broker = account or uid()
-        if not account:
-            result = add_account(result, Account(broker, name))
-        if opening is not None:
-            result = append_event(
-                result,
-                Event(uid(), stamp.isoformat(), 'cash_open', account_id=broker, currency=currency, amount=opening),
-            )
-        if not any(
-            e.kind == 'cash_open'
-            and e.account_id == broker
-            and e.currency == currency
-            and e.date <= day.isoformat()
-            for e in effective_events(result)
-        ):
-            raise DataError(tr('Confirm the opening cash before trading.'))
-        return result, OptionStrategy(uid(), title or fallback, broker, currency, category)
-
-    return currency, capital, create
 
 
 def _open_changes(legs, action, net):
@@ -241,12 +255,12 @@ def _charges(key):
     )
 
 
-def review(directory, snapshot, revision, before, journal, strategy):
+def review(directory, snapshot, revision, before, journal, strategy, *, adding=False):
     state = replay(journal)
     key = strategy.account_id, strategy.currency
     st.markdown(tr('**Review changes**'))
     account = next(a for a in journal.accounts if a.id == strategy.account_id)
-    st.write(strategy.name, account.name, strategy.currency)
+    st.write(' · '.join((strategy.name, account.name, strategy.currency)))
     previous = next((s for s in before.option_strategies if s.id == strategy.id), None)
     for change in strategy.funding:
         if not previous or change not in previous.funding:
@@ -255,13 +269,17 @@ def review(directory, snapshot, revision, before, journal, strategy):
     contracts = {c.id: c for c in journal.option_series}
     for event in events:
         if isinstance(event, OptionEvent):
-            st.write(event.date, tr('Net cash'), str(execution_cash(event, contracts)), event.value_date)
+            net_cash = execution_cash(event, contracts)
+            st.write(event.date, tr('Net cash'), str(net_cash), strategy.currency, event.value_date)
             st.dataframe(
                 [
                     {
                         tr('Contract'): contracts[f.contract_id].label,
-                        tr('Action'): tr(f.effect),
-                        tr('Contracts'): f.quantity,
+                        tr('Action'): (tr('Buy') if f.quantity > 0 else tr('Sell'))
+                        if adding
+                        else tr(f.effect),
+                        tr('Contracts'): abs(f.quantity) if adding else f.quantity,
+                        tr('Units per contract'): contracts[f.contract_id].multiplier,
                         tr('Fill price'): None if f.price is None else str(f.price),
                         tr('Fees'): str(f.fee),
                         tr('Taxes'): str(f.tax),
@@ -280,7 +298,10 @@ def review(directory, snapshot, revision, before, journal, strategy):
                 st.write(tr('Confirmed simultaneous cover at this price'), str(event.cover_price))
             if event.delivery_id:
                 book, record = next(
-                    (book, r) for book in journal.securities for r in book.records if r.id == event.delivery_id
+                    (book, r)
+                    for book in journal.securities
+                    for r in book.records
+                    if r.id == event.delivery_id
                 )
                 st.write(
                     tr('Strike') if event.transfer_pending else tr('Share transfer price'),
@@ -308,15 +329,25 @@ def review(directory, snapshot, revision, before, journal, strategy):
         )
     if strategy.funding:
         st.write(tr('Allocated capital'), str(sum(x.amount for x in strategy.funding)))
-    if st.button(tr('Save transaction'), type='primary'):
+    actions = st.container(horizontal=True)
+    if actions.button(tr('Save transaction'), type='primary'):
         with workspace_lock(directory):
             if read_snapshot(directory / 'holdings.csv').revision != snapshot.revision:
                 raise DataError(tr('Holdings changed. Review again.'))
             save_journal(directory, journal, revision)
-        st.session_state.update(option_requested=strategy.id, option_saved=True, option_return_to_positions=True)
+        st.session_state.update(
+            option_requested=strategy.id, option_saved=True, option_return_to_positions=True
+        )
+        if adding:
+            from portfolio_app.interface.views.positions.position_ui import _clear_editor
+
+            _clear_editor()
+            st.session_state.positions_workflow_request = 'Options'
         st.session_state.pop('option_review', None)
         st.rerun()
-    if st.button(tr('Cancel')):
+    if adding:
+        return actions
+    if actions.button(tr('Cancel')):
         st.session_state.pop('option_review', None)
         st.rerun()
 
@@ -487,7 +518,9 @@ def edit_trade(journal, state, snapshot, allocation, strategy, result, action, k
     day = st.date_input(tr('Effective date'), date.today(), max_value=date.today(), key=key + 'day')
     stamp = day.isoformat()
     if action == 'Terms':
-        b = st.selectbox(tr('Contract'), [leg.balance for leg in legs], format_func=lambda x: x.contract.label)
+        b = st.selectbox(
+            tr('Contract'), [leg.balance for leg in legs], format_func=lambda x: x.contract.label
+        )
         old = b.contract
         revision = st.text_input(tr('New deliverable revision')).strip()
         strike = st.number_input(tr('Strike'), value=float(old.strike), format='%.4f', key=b.id + 'strike')
@@ -545,17 +578,15 @@ def edit_trade(journal, state, snapshot, allocation, strategy, result, action, k
     extra = dict(value_date=due.isoformat() if due else '', reference=reference)
     if action == 'Resolve':
         return _resolve(journal, snapshot.holdings, legs, strategy, stamp, extra, key), strategy
-    new = strategy is None
-    if new:
-        currency, capital, create = _account(journal, day, allocation)
-    else:
-        currency, capital = strategy.currency, None
+    currency = strategy.currency
     net = st.toggle(tr('One net premium for all legs'), key=key + 'net')
     total = (
-        st.number_input(tr('Credit + / debit − before charges'), value=None, key=key + 'total') if net else None
+        st.number_input(tr('Credit + / debit − before charges'), value=None, key=key + 'total')
+        if net
+        else None
     )
     rows = _open_changes(legs, action, net)
-    if action in ('New', 'Roll') or action == 'Adjust' and (not legs or st.checkbox(tr('Add new legs'))):
+    if action == 'Roll' or action == 'Adjust' and (not legs or st.checkbox(tr('Add new legs'))):
         additions = leg_editor(snapshot.holdings, currency, key, offline=offline, net=net)
         if not additions:
             return None, None
@@ -572,16 +603,20 @@ def edit_trade(journal, state, snapshot, allocation, strategy, result, action, k
         raise DataError(tr('Enter complete terms, quantities and actual premiums.'))
     if action == 'Roll' and not any(effect == 'close' for _, _, _, effect in rows):
         raise DataError(tr('Select a leg to close.'))
-    if new:
-        journal, strategy = create(rows[0][0].label)
-    fills = allocate_charges([OptionFill(c.id, qty, price, effect) for c, qty, price, effect in rows], fee, tax)
+    return trade_candidate(journal, strategy, rows, stamp, total, fee, tax, extra)
+
+
+def trade_candidate(journal, strategy, rows, stamp, total, fee, tax, extra, *, new=False, capital=None):
+    fills = allocate_charges(
+        [OptionFill(c.id, qty, price, effect) for c, qty, price, effect in rows], fee, tax
+    )
     event = OptionEvent(
         uid(),
         stamp,
         'option_trade',
         strategy_id=strategy.id,
         account_id=strategy.account_id,
-        currency=currency,
+        currency=strategy.currency,
         fills=fills,
         net_premium=total,
         **extra,
