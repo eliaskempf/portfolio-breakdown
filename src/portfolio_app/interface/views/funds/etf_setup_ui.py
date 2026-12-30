@@ -38,6 +38,7 @@ def render_setup(data_dir, holdings, funds, *, demo=False):
             kind = st.selectbox(tr('Physical fund asset class'), ['equity', 'fixed_income', 'money_market'], format_func=option_labels(), help=tr('Type of physical assets in the supplied fund holdings.'), key='etf_setup_class')
         token = sha256(repr((str(data_dir.resolve()), identifier, mode, product_url, content, stamp, kind)).encode()).hexdigest()
         if st.button(tr('Preview breakdown'), help=tr('Load and validate a proposed breakdown without saving it.'), disabled=demo or (not product_url if mode == 'Official product page' else content is None)):
+            st.session_state.pop('etf_setup_preview', None)
             try:
                 with st.spinner(tr('Reading and validating fund holdings…')):
                     draft = prepare_draft(data_dir, identifier, product_url=product_url, content=content, as_of=stamp, asset_class=kind)
