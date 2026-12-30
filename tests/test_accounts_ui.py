@@ -181,8 +181,14 @@ def test_cash_deposit_keeps_prior_settlements_eligible(tmp_path):
 
 
 
-def test_empty_account_setup_and_scoped_actions(tmp_path):
+def test_empty_account_setup_and_scoped_actions(tmp_path, monkeypatch):
     from portfolio_app.ledger import account_journal as ledger
+    from portfolio_app.monitoring.monitoring_service import monitoring_for
+    from portfolio_app.monitoring.monitoring_market import SyntheticMonitoringProvider
+
+    # The initial Browse view can start acquisition before the user switches
+    # to account alerts. Isolate that worker as well as portfolio quotes.
+    monkeypatch.setattr(monitoring_for(tmp_path).market, 'provider', SyntheticMonitoringProvider())
     _, journal, _ = invented(tmp_path)
     app = launch_actual(tmp_path)
     activate(app, 'Positions')
