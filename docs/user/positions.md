@@ -586,14 +586,18 @@ For a new future, choose **Share capital with** to use an existing strategy in t
 
 ## Listed options {#options}
 
-Open **Positions → Add position → Option**. **Positions → Options → Add option**
-opens the same dialog. Each transaction can contain one contract or several
-legs on the same underlying, in one broker account and premium currency.
+Open **Positions → Add position → Option** to record a trade. Each transaction
+can contain one contract or several legs on the same underlying, in one broker
+account and premium currency.
+
+Open **Positions → More actions → Option strategies** to manage existing trades,
+review performance or simulate a strategy. **Add option** there opens the same
+entry dialog.
 
 ### Enter a trade
 
 1. Choose **Option** and search for the underlying by name or ticker, even if you don’t own it. The ordinary investment search excludes option contracts. With USD premiums, **Listed US contracts** is selected by default, even in a EUR portfolio. You can set up legs and quantities while searching. Matching holdings appear as you type. Choose a listing and an expiry to see available strikes. You can filter by expiry year. DTE counts calendar days remaining in New York. **0DTE** appears for a listed expiry today. For historical or unavailable contracts, choose **Manual entry**. Other premium currencies use manual entry.
-2. Enter the side, quantity, call or put and strike. Use **Add leg** for each additional contract. **Different maturities** lets you select a separate expiry for each subsequent leg. For a starting pattern, open **Templates**, preview the legs and choose **Replace legs**. This replaces the draft legs and keeps the underlying and first expiry. Every leg stays editable. Check the actual strikes, quantities, expiries and multiplier before choosing **Continue to trade details**.
+2. Enter the side, quantity, call or put and strike. Use **Add leg** for each additional contract. Use **Expiry** for a shared date or select **Different maturities** to set **Expiry 1**, **Expiry 2** and so on. To start from a pattern, open **Templates**, choose a strategy and direction, then preview the legs. Vertical spreads use **Bull** or **Bear**. For a calendar or diagonal, enter the earlier expiry first. **Replace legs** keeps the underlying and first expiry. Every leg stays editable. Check the actual strikes, quantities, expiries and multiplier before choosing **Continue to trade details**.
 3. Enter each actual premium per unit. For a combined fill, turn on **One net premium for all legs**, choose **Debit** or **Credit** and enter the total for all contracts before fees and taxes. Individual leg results can remain unknown. Group charges are split by absolute contract count and reconciled to cents.
 4. Choose the broker and trade date. For a new cash balance, record the actual balance before the first trade. Check for cash already included elsewhere. Under **Name and return settings (optional)** you can override the automatic name or allocate existing cash to measure returns.
 5. Choose **Review transaction**. Check legs, charges, net cash, broker and any deferred payment. **Edit trade** and **Edit contracts** let you go back before saving. For a later value date the claim or payable remains open until you confirm the posting under **Post cash**.

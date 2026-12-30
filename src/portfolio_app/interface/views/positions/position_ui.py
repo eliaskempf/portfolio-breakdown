@@ -153,7 +153,6 @@ def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False,
                 if statement_request:
                     st.session_state['position_edit_fields_entry_mode'] = 'Existing holding'
                 st.session_state.update(position_edit_action='Add position', position_edit_dialog=True)
-            st.button(tr('Options'), on_click=_open_position_task, args=('Options',))
             st.button(tr('Import'), on_click=_open_position_task, args=('Import',),
                       help=tr('Transaction CSV, statement PDFs or holdings snapshot.'))
             with command_menu(tr('More actions'), key='positions_actions'):
@@ -162,6 +161,7 @@ def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False,
                         st.button(tr(task), on_click=_open_position_task, args=(task,), width='stretch')
                     st.divider()
                 st.button(tr('Accounts & futures'), on_click=_open_position_task, args=('Accounts & futures',), width='stretch')
+                st.button(tr('Option strategies'), on_click=_open_position_task, args=('Options',), width='stretch')
         if snapshot.holdings.empty and (valued is None or valued.empty):
             st.caption(tr('No positions'))
         else:

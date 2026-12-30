@@ -23,9 +23,14 @@ def exercise_options(page, root):
 
     def apply_template(label):
         click('Templates')
-        page.get_by_role('combobox', name='Leg template').click()
-        page.get_by_role('option', name=label, exact=True).click()
-        settle(page)
+        panel = page.locator('.st-key-option_template_panel')
+        playwright.expect(panel.get_by_role('combobox')).to_have_count(0)
+        templates = panel.get_by_role('radiogroup').first
+        playwright.expect(templates.get_by_role('radio').first).to_have_text('Vertical spread')
+        choice = templates.get_by_role('radio', name=label, exact=True)
+        if not choice.is_checked():
+            choice.click()
+            settle(page)
         click('Replace legs')
 
     def choose(label, index=0):
@@ -44,7 +49,9 @@ def exercise_options(page, root):
         playwright.expect(page.locator('[data-testid=stException]')).to_have_count(0)
 
     click('Positions')
-    click('Options')
+    playwright.expect(page.get_by_role('button', name='Options', exact=True)).to_have_count(0)
+    click('More actions')
+    click('Option strategies')
     click('Add option')
     popup = page.get_by_role('dialog')
     playwright.expect(popup.get_by_role('radio', name='Option', exact=True)).to_be_checked()
@@ -53,9 +60,19 @@ def exercise_options(page, root):
     frame = popup.bounding_box()
     playwright.expect(search).to_be_visible()
     playwright.expect(popup.locator('.results article')).to_have_count(0)
-    playwright.expect(popup.get_by_role('combobox', name='Listed expiry')).to_be_disabled()
+    playwright.expect(popup.get_by_role('combobox', name='Expiry', exact=True)).to_be_disabled()
     playwright.expect(popup.get_by_role('combobox', name='Strike 1')).to_be_disabled()
+    def contract_columns():
+        controls = [popup.get_by_label(f'{label} 1', exact=True) for label in ('Side', 'Contracts', 'Call or put', 'Strike')]
+        return [(box['x'], box['width']) for box in (control.bounding_box() for control in controls)]
+
+    single_leg = contract_columns()
+    click('Add leg')
+    assert contract_columns() == single_leg
+    click('Remove leg 2')
+    assert contract_columns() == single_leg
     apply_template('Vertical spread')
+    assert contract_columns() == single_leg
     playwright.expect(popup.get_by_role('combobox', name='Side 2')).to_have_value('Sell')
     search.fill('amzn')
     playwright.expect(popup.locator('.results-heading')).to_have_text('Search results')
@@ -85,6 +102,8 @@ def exercise_options(page, root):
     settle(page)
     playwright.expect(popup.get_by_role('combobox', name='Strike 2')).to_be_enabled()
     apply_template('Calendar / diagonal')
+    playwright.expect(popup.get_by_text('Change expiry 1', exact=True)).to_be_visible()
+    playwright.expect(popup.get_by_text('Expiry 2', exact=True).first).to_be_visible()
     second = popup.locator('.st-key-option_expiry_grid_2')
     playwright.expect(second.get_by_text('7 DTE', exact=False)).to_be_visible()
     playwright.expect(second.get_by_text(' · 0 DTE', exact=False)).to_have_count(0)
@@ -93,7 +112,7 @@ def exercise_options(page, root):
     playwright.expect(popup.get_by_role('combobox', name='Strike 2')).to_be_visible()
     click('Change expiry 2')
     playwright.expect(second).to_be_visible()
-    click('Change expiry')
+    click('Change expiry 1')
     playwright.expect(grid).to_be_visible()
     playwright.expect(popup.get_by_role('combobox', name='Strike 2')).to_be_disabled()
     click('Change underlying')
@@ -183,7 +202,8 @@ def exercise_options(page, root):
     page.get_by_text('Positions', exact=True).first.wait_for()
     settle(page)
     click('Positions')
-    click('Options')
+    click('More actions')
+    click('Option strategies')
     content('Realized 1,200.00')
     click('Exposure')
     content('Exposure view')

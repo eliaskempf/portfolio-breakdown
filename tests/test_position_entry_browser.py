@@ -312,7 +312,7 @@ def test_more_actions_omits_bulk_purchases_and_transaction_csv_is_available(ux_p
     menu = page.get_by_role('menu', name='More actions', exact=True)
     items = menu.get_by_role('menuitem')
     playwright.expect(items.first).to_be_focused()
-    playwright.expect(items).to_have_text(['Update balances', 'Connect live prices', 'Accounts & futures'])
+    playwright.expect(items).to_have_text(['Update balances', 'Connect live prices', 'Accounts & futures', 'Option strategies'])
     check_menu_hover(page, items.nth(1))
     page.keyboard.press('ArrowDown')
     playwright.expect(items.nth(1)).to_be_focused()

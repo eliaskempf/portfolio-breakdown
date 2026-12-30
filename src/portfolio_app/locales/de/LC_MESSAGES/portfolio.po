@@ -15189,11 +15189,29 @@ msgstr "Vorlagen"
 msgid "Leg template"
 msgstr "Vorlage für Optionsbeine"
 
-msgid "Choose a template"
-msgstr "Vorlage auswählen"
+msgid "Direction"
+msgstr "Richtung"
 
-msgid "Reverse sides"
-msgstr "Kauf und Verkauf tauschen"
+msgid "Bull"
+msgstr "Bull"
+
+msgid "Bear"
+msgstr "Bear"
+
+msgid "Buy 1, sell 2"
+msgstr "1 kaufen, 2 verkaufen"
+
+msgid "Sell 1, buy 2"
+msgstr "1 verkaufen, 2 kaufen"
+
+msgid "Earlier expiry"
+msgstr "Früherer Verfall"
+
+msgid "Later expiry"
+msgstr "Späterer Verfall"
+
+msgid "Choose the first expiry"
+msgstr "Zuerst den ersten Verfallstag wählen"
 
 msgid "Replace legs"
 msgstr "Beine ersetzen"

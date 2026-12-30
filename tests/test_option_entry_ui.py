@@ -14,8 +14,15 @@ def click(app, label):
     assert not app.exception
 
 
+def preview_template(app, name):
+    app.session_state.position_edit_option_templates = True
+    app.run()
+    assert not app.exception
+    by_label(app.get('button_group'), 'Leg template').set_value(name).run()
+
+
 def apply_template(app, name):
-    by_label(app.selectbox, 'Leg template').set_value(name).run()
+    preview_template(app, name)
     click(app, 'Replace legs')
 
 
@@ -24,7 +31,7 @@ def entry(root, *, shortcut=False):
     app = launch_actual(root)
     activate(app, 'Positions')
     if shortcut:
-        click(app, 'Options')
+        click(app, 'Option strategies')
         click(app, 'Add option')
     else:
         click(app, 'Add position')
@@ -158,7 +165,7 @@ def test_listing_lookup_is_scoped_to_symbol_and_expiry(tmp_path, monkeypatch):
     app.session_state.position_edit_fields_option_mode = None
     app.run()
     assert by_label(app.get('button_group'), 'Contract entry').value == 'listed'
-    assert by_label(app.selectbox, 'Listed expiry').disabled
+    assert by_label(app.selectbox, 'Expiry').disabled
     assert by_label(app.selectbox, 'Strike 1').disabled
     by_label(app.selectbox, 'Side 1').set_value('Sell')
     by_label(app.number_input, 'Contracts 1').set_value(3).run()
@@ -168,7 +175,7 @@ def test_listing_lookup_is_scoped_to_symbol_and_expiry(tmp_path, monkeypatch):
     app.run()
     assert calls == ['SYN']
     assert by_label(app.selectbox, 'Strike 1').disabled
-    by_label(app.get('button_group'), 'Listed expiry').set_value('2033-12-16').run()
+    by_label(app.get('button_group'), 'Expiry').set_value('2033-12-16').run()
     assert by_label(app.selectbox, 'Side 1').value == 'Sell'
     assert by_label(app.number_input, 'Contracts 1').value == 3
     assert by_label(app.button, 'Continue to trade details').disabled
@@ -181,7 +188,7 @@ def test_listing_lookup_is_scoped_to_symbol_and_expiry(tmp_path, monkeypatch):
     assert by_label(app.number_input, 'Contracts 1').value == 3
     app.session_state.position_edit_fields_option_chosen = Instrument('XYZ', 'Other')
     app.run()
-    assert by_label(app.get('button_group'), 'Listed expiry').value is None
+    assert by_label(app.get('button_group'), 'Expiry').value is None
     assert calls[-1] == 'XYZ'
 
     by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
@@ -208,7 +215,7 @@ def test_retry_failed_lookup_keeps_selected_underlying(tmp_path, monkeypatch):
     app.session_state.position_edit_fields_option_chosen = Instrument('SYN', 'Synthetic')
     app.run()
     click(app, 'Retry lookup')
-    assert len(by_label(app.get('button_group'), 'Listed expiry').options) == 1
+    assert len(by_label(app.get('button_group'), 'Expiry').options) == 1
 
 
 def test_expiry_dates_use_calendar_days_and_exclude_expired_contracts():
@@ -239,7 +246,7 @@ def test_calendar_preserves_both_listed_series_through_review_and_save(tmp_path,
     app = entry(tmp_path)
     app.session_state.position_edit_fields_option_chosen = Instrument('SYN', 'Synthetic')
     app.run()
-    by_label(app.get('button_group'), 'Listed expiry').set_value(dates[0]).run()
+    by_label(app.get('button_group'), 'Expiry').set_value(dates[0]).run()
     apply_template(app, 'calendar')
     by_label(app.selectbox, 'Strike 1').select_index(0).run()
     assert by_label(app.selectbox, 'Side 1').value == 'Sell'
@@ -284,7 +291,7 @@ def test_custom_legs_can_share_one_of_two_chains(tmp_path, monkeypatch):
     app = entry(tmp_path)
     app.session_state.position_edit_fields_option_chosen = Instrument('SYN', 'Synthetic')
     app.run()
-    by_label(app.get('button_group'), 'Listed expiry').set_value(dates[0]).run()
+    by_label(app.get('button_group'), 'Expiry').set_value(dates[0]).run()
     click(app, 'Add leg')
     click(app, 'Add leg')
     by_label(app.checkbox, 'Different maturities').set_value(True).run()
@@ -305,7 +312,7 @@ def test_manual_calendar_requires_a_distinct_second_date(tmp_path):
     by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
     apply_template(app, 'calendar')
     by_label(app.text_input, 'Listing ticker').set_value('SYN')
-    by_label(app.date_input, 'Expiration').set_value(date(2033, 6, 17)).run()
+    by_label(app.date_input, 'Expiry 1').set_value(date(2033, 6, 17)).run()
     by_label(app.date_input, 'Expiry 2').set_value(date(2033, 6, 17)).run()
     assert by_label(app.button, 'Continue to trade details').disabled
     by_label(app.date_input, 'Expiry 2').set_value(date(2033, 12, 16)).run()
@@ -316,13 +323,34 @@ def test_manual_calendar_requires_a_distinct_second_date(tmp_path):
     assert [c.expiry for c in contracts] == ['2033-06-17', '2033-12-16']
 
 
+def test_template_direction_matches_the_legs_and_can_be_changed(tmp_path):
+    app = entry(tmp_path)
+    preview_template(app, 'spread')
+    groups = app.get('button_group')
+    assert by_label(groups, 'Leg template').options[0] == 'Vertical spread'
+    assert by_label(groups, 'Direction').options == ['Bull', 'Bear']
+    by_label(groups, 'Call or put').set_value('put')
+    by_label(groups, 'Direction').set_value(True).run()
+    click(app, 'Replace legs')
+    assert [by_label(app.selectbox, f'Side {i}').value for i in (1, 2)] == ['Sell', 'Buy']
+    assert [by_label(app.selectbox, f'Call or put {i}').value for i in (1, 2)] == ['put', 'put']
+    preview_template(app, 'iron_condor')
+    direction = by_label(app.get('button_group'), 'Direction')
+    assert direction.formatted_values == ['Short']
+    direction.set_value(True).run()
+    click(app, 'Replace legs')
+    assert [by_label(app.selectbox, f'Side {i}').value for i in range(1, 5)] == ['Sell', 'Buy', 'Buy', 'Sell']
+    preview_template(app, 'ratio')
+    assert by_label(app.get('button_group'), 'Direction').options == ['Buy 1, sell 2', 'Sell 1, buy 2']
+
+
 def test_iron_condor_preview_is_optional_and_editable(tmp_path):
     app = entry(tmp_path)
     by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
     assert not any(w.label == 'Structure' for w in app.get('button_group'))
     by_label(app.text_input, 'Listing ticker').set_value('SYN')
     by_label(app.number_input, 'Strike 1').set_value(99.0)
-    by_label(app.selectbox, 'Leg template').set_value('iron_condor').run()
+    preview_template(app, 'iron_condor')
     assert by_label(app.number_input, 'Strike 1').value == 99.0
     assert not any(w.label == 'Strike 2' for w in app.number_input)
     click(app, 'Replace legs')

@@ -17,10 +17,14 @@ def days_remaining(dates, today):
     return remaining
 
 
-def listed_expiry(remaining, key, *, leg=1):
+def expiry_title(leg=None):
+    return tr('Expiry') if leg is None else f'{tr("Expiry")} {leg}'
+
+
+def listed_expiry(remaining, key, *, leg=None):
     """Offer the same picker for the shared expiry and each independently dated leg."""
     language = preferences().language
-    title = tr('Listed expiry') if leg == 1 else f'{tr("Expiry")} {leg}'
+    title = expiry_title(leg)
 
     def label(stamp):
         short_date = format_date(date.fromisoformat(stamp), 'd MMM yyyy', locale=language)
@@ -35,7 +39,7 @@ def listed_expiry(remaining, key, *, leg=1):
 
         with st.container(horizontal=True, vertical_alignment='center', horizontal_alignment='distribute'):
             st.markdown(f'{title}　**{label(current)}**', width='content')
-            button = tr('Change expiry') if leg == 1 else f'{tr("Change expiry")} {leg}'
+            button = tr('Change expiry') if leg is None else f'{tr("Change expiry")} {leg}'
             st.button(button, on_click=change)
         return current
 
@@ -54,7 +58,7 @@ def listed_expiry(remaining, key, *, leg=1):
         if st.session_state.get(year_key) not in filters:
             st.session_state[year_key] = 'all'
         selected = st.segmented_control(
-            tr('Expiry year') if leg == 1 else title, list(filters), format_func=filters.get, required=True, key=year_key, wrap=True,
+            title, list(filters), format_func=filters.get, required=True, key=year_key, wrap=True,
             help=tr('Calendar days from today in New York. 0DTE means the contract expires today.'),
         )
         if selected == 'today':
@@ -69,7 +73,7 @@ def listed_expiry(remaining, key, *, leg=1):
 
     if st.session_state.get(key) and st.session_state[key] not in dates:
         st.session_state[key] = None
-    with st.container(key=f'option_expiry_grid_{leg}'):
+    with st.container(key=f'option_expiry_grid_{leg or 1}'):
         st.pills(title, dates, format_func=label, key=key, width='stretch', wrap=True,
                  label_visibility='collapsed' if len(filters) > 1 else 'visible', on_change=choose)
     return None

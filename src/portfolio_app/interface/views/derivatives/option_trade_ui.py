@@ -7,7 +7,7 @@ from uuid import uuid4
 import streamlit as st
 
 from portfolio_app.interface.shared.language import option_labels, tr
-from portfolio_app.interface.views.derivatives.option_expiry_ui import days_remaining, listed_expiry
+from portfolio_app.interface.views.derivatives.option_expiry_ui import days_remaining, expiry_title, listed_expiry
 from portfolio_app.interface.views.derivatives.option_legs_ui import leg_controls, remove_leg
 from portfolio_app.interface.views.derivatives.option_underlying_ui import choose_underlying
 from portfolio_app.ledger.account_journal import (
@@ -94,18 +94,19 @@ def leg_editor(
         compact=contracts_only,
         mode_box=mode_box,
     )
+    legs, individual, calendar = leg_controls(key)
+    first = 1 if individual else None
     if listed:
         cache = _expiries(listing, key) if listing and aid else None
-        expiry = listed_expiry(cache['remaining'], key + 'listed_expiry_' + listing) if cache else None
+        expiry = listed_expiry(cache['remaining'], key + 'listed_expiry_' + listing, leg=first) if cache else None
         if not listing or not aid:
-            st.selectbox(tr('Listed expiry'), [], disabled=True, placeholder=tr('Choose an underlying first'))
+            st.selectbox(expiry_title(first), [], disabled=True, placeholder=tr('Choose an underlying first'))
     else:
         st.session_state.setdefault(key + 'expiry', date.today() + timedelta(days=365))
-        day = st.date_input(tr('Expiration'), key=key + 'expiry')
+        day = st.date_input(expiry_title(first), key=key + 'expiry')
         if not day:
             return []
         expiry = day.isoformat()
-    legs, individual, calendar = leg_controls(key)
     multiplier, style, settlement = 100, 'american', 'physical'
     if not listed:
         with st.expander(tr('Contract terms · standard 100')):
@@ -132,15 +133,18 @@ def leg_editor(
         qty = leg.quantity
         prefix = leg.prefix(key)
         stamp = expiry
-        if individual and i > 1 and expiry:
-            if listed:
+        if individual and i > 1:
+            if not expiry:
+                hint = tr('Choose an underlying first') if not listing else tr('Choose the first expiry')
+                st.selectbox(expiry_title(i), [], disabled=True, placeholder=hint)
+            elif listed:
                 dates = cache['remaining']
                 if calendar:
                     dates = {day: n for day, n in dates.items() if day != expiry}
                 stamp = listed_expiry(dates, prefix + 'expiry_' + listing, leg=i)
             else:
                 day = st.date_input(
-                    f'{tr("Expiry")} {i}', None if calendar else date.fromisoformat(expiry),
+                    expiry_title(i), None if calendar else date.fromisoformat(expiry),
                     key=prefix + 'date',
                 )
                 stamp = day.isoformat() if day else None
@@ -151,7 +155,8 @@ def leg_editor(
             chain = _chain(cache, stamp)
             if chain is None:
                 return []
-        columns = st.columns([1, 1, 1, 1.2, 0.9], vertical_alignment='bottom') if len(legs) > 1 else st.columns(4)
+        # Reserve the action column even when the only leg cannot be removed.
+        columns = st.columns([1, 1, 1, 1.2, 0.7], vertical_alignment='bottom')
         if len(legs) > 1:
             remove_leg(columns[-1], key, legs, i - 1, listing, listed, individual)
         if contracts_only:

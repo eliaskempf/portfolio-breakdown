@@ -1,4 +1,4 @@
-"""Positions → Options. Select one detail view, preserving the strategy across reruns."""
+"""Positions → More actions → Option strategies. Select one detail view, preserving the strategy across reruns."""
 
 from datetime import date
 
@@ -34,7 +34,7 @@ def render_options(directory, snapshot, allocation, valued, *, demo=False, expos
 
 
 def _render(directory, snapshot, allocation, demo, exposure, valued, funds):
-    st.subheader(tr('Options'))
+    st.subheader(tr('Option strategies'))
     journal, revision = load_journal(directory)
     state = current_account_state(directory, journal, revision)
     quotes, quote_rev = read_quotes(directory)

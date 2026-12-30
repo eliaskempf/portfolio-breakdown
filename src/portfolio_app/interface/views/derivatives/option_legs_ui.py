@@ -52,44 +52,64 @@ def _discard_fields(key, legs):
                 del state[name]
 
 
+def _direction(name, controls):
+    """The first quantity pattern is bullish for verticals and short for iron spreads."""
+    if name == 'spread':
+        choices = {False: tr('Bull'), True: tr('Bear')}
+    elif name == 'ratio':
+        choices = {False: tr('Buy 1, sell 2'), True: tr('Sell 1, buy 2')}
+    else:
+        iron = name in ('iron_fly', 'iron_condor')
+        choices = {iron: tr('Long'), not iron: tr('Short')}
+    return st.segmented_control(
+        tr('Direction'), list(choices), default=False, required=True,
+        format_func=choices.get, key=controls + 'direction_' + name,
+    )
+
+
 def _templates(key, controls, legs):
     panel = st.popover(tr('Templates'), key=controls + 'templates', on_change='rerun')
-    with panel:
+    if not panel.open:
+        return
+    with panel, st.container(key='option_template_panel', width=490):
         labels = {
-            'fly': tr('Butterfly'),
+            'spread': tr('Vertical spread'),
             'calendar': tr('Calendar / diagonal'),
-            'condor': tr('Condor'),
-            'iron_fly': tr('Iron butterfly'),
-            'iron_condor': tr('Iron condor'),
             'ratio': tr('Ratio spread'),
             'straddle': tr('Straddle'),
             'strangle': tr('Strangle'),
-            'spread': tr('Vertical spread'),
+            'iron_condor': tr('Iron condor'),
+            'fly': tr('Butterfly'),
+            'condor': tr('Condor'),
+            'iron_fly': tr('Iron butterfly'),
         }
-        name = st.selectbox(
-            tr('Leg template'), sorted(labels, key=labels.get), index=None, format_func=labels.get,
-            key=controls + 'preset', placeholder=tr('Choose a template'),
+        name = st.pills(
+            tr('Leg template'), list(labels), default='spread', required=True, format_func=labels.get,
+            key=controls + 'preset', label_visibility='collapsed', wrap=True, width='stretch',
         )
-        if name is None:
-            return
         _, rights, ranks = TEMPLATES[name]
         right = 'call'
-        if not rights:
-            right = st.segmented_control(
-                tr('Call or put'), ['call', 'put'], default='call', required=True,
-                format_func=lambda value: tr('Call') if value == 'call' else tr('Put'),
-                key=controls + 'kind',
-            )
-        reverse = st.checkbox(tr('Reverse sides'), key=controls + 'reverse')
+        with st.container(horizontal=True):
+            reverse = _direction(name, controls)
+            if not rights:
+                right = st.segmented_control(
+                    tr('Call or put'), ['call', 'put'], default='call', required=True,
+                    format_func=lambda value: tr('Call') if value == 'call' else tr('Put'),
+                    key=controls + 'kind',
+                )
         seeds = template_legs(name, right, reverse)
         if name == 'calendar':
             st.caption(tr('Two expiries. Use the same strike for a calendar or different strikes for a diagonal.'))
+            terms = [tr('Earlier expiry'), tr('Later expiry')]
         else:
             st.caption(tr('Strikes run from low to high. Matching letters share a strike.'))
-        for seed, rank in zip(seeds, ranks):
+            terms = [f'{tr("Strike")} {rank}' for rank in ranks]
+        preview = []
+        for seed, term in zip(seeds, terms):
             side = tr('Buy') if seed.quantity > 0 else tr('Sell')
             kind = tr('Call') if seed.right == 'call' else tr('Put')
-            st.text(f'{side} {abs(seed.quantity)} × {kind}  ·  {tr("Strike")} {rank}')
+            preview.append(f'{side} {abs(seed.quantity)} × {kind}  ·  {term}')
+        st.text('\n'.join(preview))
 
         def apply():
             _discard_fields(key, legs)
