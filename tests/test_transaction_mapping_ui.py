@@ -120,3 +120,144 @@ def test_new_holding_name_survives_switch_in_same_update(tmp_path, monkeypatch):
     app.selectbox(key=holding_key).set_value('').run()
     assert not app.exception
     assert app.text_input(key=name_key).value == 'Invented separate holding'
+
+
+def scoped_mapping_app(directory, assets):
+    from pathlib import Path
+    import streamlit as st
+    from portfolio_app.ingestion.transaction_csv import read_csv
+    from portfolio_app.interface.views.ingestion.transaction_mapping_ui import render_mapping
+    from portfolio_app.ledger.account_journal import Journal
+    from portfolio_app.portfolio.positions import read_snapshot
+
+    root = Path(st.session_state.get('workspace', directory))
+    rows = read_csv('reference,date,type,asset,quantity,amount,currency\n' + ''.join(
+        f'invented-{i},2024-01-01,buy,{asset},1,10,EUR\n' for i, asset in enumerate(assets)))
+    render_mapping(root, read_snapshot(root/'holdings.csv'), Journal(), rows,
+                   st.session_state.get('token', 'first'), demo=st.session_state.get('demo', False))
+
+
+def test_unstructured_csv_assets_stay_local_even_in_a_crypto_portfolio(tmp_path, monkeypatch):
+    from portfolio_app.interface.views.ingestion import transaction_mapping_ui as ui
+
+    (tmp_path/'holdings.csv').write_text('id,name,ticker,instrument_type,shares\n'
+                                        'invented-position,Invented holding,LTC-EUR,crypto,1\n')
+    private = ['Invented family account', 'Alice', 'wallet', '123456', 'synthetic@example.invalid',
+               '0x' + 'a' * 40, 'bc1q' + 'x' * 38, 'US67066G1041', 'NOTE-42', 'AAA.HOME']
+    public = ['ADA', 'BTC-USD', 'NVDA', 'BRK-B', 'EXS1.DE', 'VOD.L', '0700.HK', 'US67066G1040']
+    queries = []
+    def fetch(query, *_):
+        queries.append(query)
+        return [], ''
+    monkeypatch.setattr(ui, '_fetch', fetch)
+    app = AppTest.from_function(scoped_mapping_app, args=(str(tmp_path), private + public)).run()
+    assert not app.exception
+    assert sorted(queries) == sorted(public + ['ADA-EUR', 'NVDA-EUR'])
+    assert all(listing_value(app, asset) == '' for asset in private)
+
+
+def test_opening_private_picker_sends_nothing_until_explicit_query(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from portfolio_app.interface.shared import listing_picker as picker
+
+    state = {'import_tx_chosen_listings': {}}
+    popup = nullcontext()
+    popup.open = True
+    monkeypatch.setattr(picker, 'st', SimpleNamespace(session_state=state,
+                        popover=lambda *a, **kw: popup, container=lambda **kw: nullcontext()))
+    monkeypatch.setattr(picker, 'render_search_box', lambda *a, **kw: None)
+    queries = []
+    def search(terms, *_):
+        queries.extend(terms)
+        return {term: ([], '') for term in terms}
+    def render():
+        return picker.render_listing_picker('Private CSV label', {}, '', key='test', directory=tmp_path,
+                    currency='EUR', demo=False, searches=search, allow_clear=True, automatic_query='')
+
+    assert render() == '' and queries == []
+    state['test_search'] = {'query': 'An explicit fund name'}
+    assert render() == '' and queries == ['an explicit fund name']
+    state['test_search'] = {'query': ''}
+    assert render() == '' and queries == ['an explicit fund name']
+
+
+def test_retry_discard_only_the_current_lookup_and_its_preferred_pair(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from portfolio_app.interface.shared import listing_picker as picker
+    from portfolio_app.interface.views.ingestion import transaction_mapping_ui as ui
+
+    cache = {}
+    state = {'import_tx_chosen_listings': {}, 'import_tx_listing_cache': cache}
+    popup = nullcontext()
+    popup.open = True
+    screen = SimpleNamespace(session_state=state, popover=lambda *a, **kw: popup,
+                             container=lambda **kw: nullcontext(), button=lambda *a, **kw: True, rerun=Mock())
+    monkeypatch.setattr(picker, 'st', screen)
+    monkeypatch.setattr(ui, 'st', screen)
+    monkeypatch.setattr(picker, 'render_search_box', lambda *a, **kw: None)
+    def fetch(term, *_):
+        if term == 'ADA':
+            return [Instrument('ADA-USD', 'Invented USD', kind='CRYPTOCURRENCY')], ''
+        return [], 'Unavailable' if term == 'ADA-EUR' else ''
+    monkeypatch.setattr(ui, '_fetch', fetch)
+    ui.searches(['OTHER'], tmp_path, False)
+    picker.render_listing_picker('ADA', {}, '', key='test', directory=tmp_path, currency='EUR', demo=False,
+                                 searches=ui.searches, allow_clear=True, automatic_query='ADA')
+    screen.rerun.assert_called_once()
+    assert set(cache) == {('OTHER', False)}
+
+
+@pytest.mark.parametrize('change', ['workspace', 'token', 'demo'])
+def test_manual_listing_and_search_memo_belong_to_one_import(tmp_path, monkeypatch, change):
+    from portfolio_app.interface.views.ingestion import transaction_mapping_ui as ui
+
+    queries = []
+    def fetch(query, *_):
+        queries.append(query)
+        return [Instrument('XYZ', 'Invented security')], ''
+    monkeypatch.setattr(ui, '_fetch', fetch)
+    app = AppTest.from_function(scoped_mapping_app, args=(str(tmp_path), ['XYZ'])).run()
+    assert not app.exception
+    app.session_state['import_tx_chosen_listings']['XYZ']['OTHER'] = Instrument('OTHER', 'Manual')
+    set_listing(app, 'XYZ', 'OTHER')
+    assert listing_value(app, 'XYZ') == 'OTHER' and queries == ['XYZ']
+    app.session_state[change] = {'workspace': str(tmp_path/'other'), 'token': 'second', 'demo': True}[change]
+    app.run()
+    assert not app.exception
+    assert listing_value(app, 'XYZ') == 'XYZ'
+    assert 'OTHER' not in app.session_state['import_tx_chosen_listings']['XYZ']
+    assert queries == ['XYZ', 'XYZ']
+
+
+def test_listing_memo_bounds_size_and_age_without_renewing_errors(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from portfolio_app.interface.views.ingestion import transaction_mapping_ui as ui
+
+    cache, clock, queries = {}, [0.], []
+    monkeypatch.setattr(ui, 'st', SimpleNamespace(session_state={'import_tx_listing_cache': cache}))
+    monkeypatch.setattr(ui, 'monotonic', lambda: clock[0])
+    monkeypatch.setattr(ui, '_MAX_SEARCHES', 2)
+    def fetch(query, *_):
+        queries.append(query)
+        return [], 'Unavailable' if query == 'ERROR' else ''
+    monkeypatch.setattr(ui, '_fetch', fetch)
+    for now in (0, 14, 15, 119, 120):
+        clock[0] = now
+        ui.searches(['ERROR', 'OK'], tmp_path, False)
+    assert queries.count('OK') == 2 and queries.count('ERROR') == 3
+    terms = ['AAA', 'BBB', 'CCC']
+    assert set(ui.searches(terms, tmp_path, False)) == set(terms)
+    assert len(cache) == 2
+
+
+def test_csv_asset_label_is_never_an_external_image(tmp_path):
+    asset = '![Invented](https://example.invalid/invented)'
+    (tmp_path/'holdings.csv').write_text('id,name,ticker,instrument_type,shares\n'
+                                        'invented-position,Invented holding,LTC-EUR,crypto,1\n')
+    app = AppTest.from_function(scoped_mapping_app, args=(str(tmp_path), [asset])).run()
+    assert not app.exception
+    assert any(r'\!\[Invented\]' in label.value for label in app.markdown)
+    assert all(asset not in label.value for label in app.markdown)

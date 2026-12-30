@@ -1,15 +1,30 @@
 """Compact import mappings using the application's public listing search."""
 from portfolio_app.interface.shared.language import control_labels, tr
 from concurrent.futures import ThreadPoolExecutor
+import re
 from time import monotonic
 
 import streamlit as st
 
-from portfolio_app.market.instruments import Instrument, InstrumentSearch, catalog_search
+from portfolio_app.market.instruments import Instrument, InstrumentSearch, catalog_search, valid_isin
 from portfolio_app.interface.shared.import_state import review_control
-from portfolio_app.interface.shared.listing_picker import render_listing_picker
+from portfolio_app.interface.shared.listing_picker import literal_label, render_listing_picker
 from portfolio_app.ingestion.transaction_csv import digest
 from portfolio_app.ingestion.transaction_matching import exact_listings, holding_matches, holding_index, suggested_listing, instrument_fields, holding_label
+
+
+_MAX_SEARCHES = 256
+_SYMBOL = re.compile(r'[A-Z]{1,5}')
+_LISTING = re.compile(
+    r'[A-Z]{1,5}[.-][AB]|[A-Z]{1,5}-(?:EUR|USD|GBP|CHF|JPY|CAD|AUD|BTC|ETH|USDT)'
+    r'|[A-Z0-9]{1,6}\.(?:DE|F|SG|BE|MU|DU|HM|HA|L|PA|MI|AS|SW|VI|BR|MC|LS|ST|CO|OL|HE|'
+    r'WA|TO|V|AX|HK|T|TW|KS|SS|SZ|NS|BO|SA|SI)')
+
+
+def _public_asset(asset):
+    # CSV identifiers can also be private labels. Check the original spelling
+    # before any case folding, word splitting or truncation for search.
+    return bool(asset.isascii() and (valid_isin(asset) or _SYMBOL.fullmatch(asset) or _LISTING.fullmatch(asset)))
 
 
 def _fetch(query, cache_dir, demo):
@@ -24,14 +39,23 @@ def _fetch(query, cache_dir, demo):
 
 
 def searches(queries, directory, demo):
-    cache = st.session_state.setdefault('import_tx_listing_cache', {})
-    missing = [q for q in dict.fromkeys(queries) if (q, demo) not in cache or monotonic()-cache[q, demo][0] > 300]
+    cache = st.session_state['import_tx_listing_cache']
+    now = monotonic()
+    for key, (started, _, error) in list(cache.items()):
+        if now - started >= (15 if error else 120):
+            del cache[key]
+    # Keep this render complete even if the import exceeds the session memo.
+    found = {q: cache[q, demo][1:] for q in queries if (q, demo) in cache}
+    missing = [q for q in dict.fromkeys(queries) if q not in found]
     if missing:
         with ThreadPoolExecutor(max_workers=4) as pool:
             results = pool.map(lambda q: _fetch(q, directory/'.cache'/'yahoo', demo), missing)
             for query, (listings, error) in zip(missing, results):
-                cache[query, demo] = (monotonic(), listings, error)
-    return {q: cache[q, demo][1:] for q in queries}
+                found[query] = listings, error
+                if len(cache) >= _MAX_SEARCHES:
+                    del cache[next(iter(cache))]
+                cache[query, demo] = (now, listings, error)
+    return found
 
 
 def _control(widget, *args, key, **kwargs):
@@ -55,6 +79,11 @@ def _suggest_default(key, suggestion):
 
 
 def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR', demo=False):
+    scope = digest((str(directory.resolve()), token, demo))[:24]
+    if st.session_state.get('import_tx_listing_scope') != scope:
+        st.session_state['import_tx_listing_scope'] = scope
+        st.session_state['import_tx_listing_cache'] = {}
+        st.session_state['import_tx_chosen_listings'] = {}
     pairs = sorted({p for r in rows if not r.issues for p in r.pairs})
     assets = sorted({asset for _, asset in pairs})
     source = rows[0].facts['source_id']
@@ -66,16 +95,19 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
     matches = {a: holding_matches(a, holdings, index=index) for a in assets}
     crypto = not holdings.empty and 'instrument_type' in holdings and holdings.instrument_type.eq('crypto').all()
     kind = 'CRYPTOCURRENCY' if crypto else ''
-    lookup = [a for a in assets if (not matches[a] or (len(matches[a]) == 1 and not by_position.loc[matches[a][0], 'ticker'])) and not any((source, account, a) in retained for account, symbol in pairs if symbol == a)]
+    public = {a for a in assets if _public_asset(a)}
+    lookup = [a for a in assets if a in public
+              and (not matches[a] or (len(matches[a]) == 1 and not by_position.loc[matches[a][0], 'ticker']))
+              and not any((source, account, a) in retained for account, symbol in pairs if symbol == a)]
     with st.spinner(tr('Finding price listings…'), show_time=False):
         initial = searches(lookup, directory, demo)
         preferred = [a+'-'+currency for a in lookup
-                     if (crypto or exact_listings(a, initial[a][0], kind='CRYPTOCURRENCY'))
+                     if _SYMBOL.fullmatch(a) and (crypto or exact_listings(a, initial[a][0], kind='CRYPTOCURRENCY'))
                      and not any(x.ticker == a.upper()+'-'+currency for x in initial[a][0])]
         extra = searches(preferred, directory, demo)
-    custom = st.session_state.setdefault('import_tx_chosen_listings', {})
+    custom = st.session_state['import_tx_chosen_listings']
     mapping, additions, listing_changes, new_details = {}, [], {}, []
-    prefix = 'import_tx_'+token
+    prefix = 'import_tx_'+scope+'_'
     st.markdown(tr('**Assets**'))
     left, middle, right = st.columns([1, 4.4, 4])
     left.caption(tr('CSV asset')); middle.caption(tr('Holding')); right.caption(tr('Price listing'))
@@ -92,7 +124,7 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
         prior = {pair: retained[(source, *pair)] for pair in asset_pairs if (source, *pair) in retained}
         retained_positions = set(prior.values())
         asset_col, holding_col, listing_col = st.columns([1, 4.4, 4], vertical_alignment='center')
-        asset_col.markdown('**'+asset+'**')
+        asset_col.markdown('**'+literal_label(asset)+'**')
         missing = retained_positions - names.keys()
         reserved = next((b for b in journal.securities if missing == {b.position_id}
                          and len(retained_positions) == 1 and not b.active
@@ -110,7 +142,7 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
         options = [None, '', *names] if default is None else ['', *names]
         current_choice = st.session_state.get(key+'position', st.session_state.get('import_controls', {}).get(key+'position', default))
         choice_col, name_col = holding_col.columns([1, 1.5]) if current_choice == '' else (holding_col, holding_col)
-        selected = _control(choice_col.selectbox, 'Holding · '+asset, options,
+        selected = _control(choice_col.selectbox, 'Holding · '+literal_label(asset), options,
             index=options.index(default), format_func=lambda p: 'Choose a holding' if p is None else 'New position' if p == '' else names[p],
             filter_mode=None, disabled=bool(retained_positions), label_visibility='collapsed', key=key+'position')
         if selected is None:
@@ -129,6 +161,7 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
         ticker_key = key+'listing_'+(selected or 'new')
         with listing_col:
             ticker = render_listing_picker(asset, by_ticker, default_ticker, key=ticker_key,
+                                           automatic_query=asset if asset in public else '',
                                            directory=directory, currency=currency, demo=demo,
                                            searches=searches, allow_clear=not current)
         listing = by_ticker.get(ticker)
@@ -138,7 +171,7 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
         if existing is None:
             name_key = key+'name'
             _suggest_default(name_key, fields['name'])
-            fields['name'] = _control(name_col.text_input, 'Name · '+asset, value=fields['name'], key=name_key,
+            fields['name'] = _control(name_col.text_input, 'Name · '+literal_label(asset), value=fields['name'], key=name_key,
                 on_change=_remember_name, args=(name_key,),
                 label_visibility='collapsed', help='Name to save for this new holding. Editing it does not change the price listing.')
             selected = reserved.position_id if reserved else 'csv-position-'+digest((source, asset))[:24]
@@ -160,7 +193,7 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
                 type_col, category_col = st.columns(2)
                 kinds = ['crypto','equity','etf','etc','unknown']
                 _suggest_default(key+'kind', addition['instrument_type'])
-                addition['instrument_type'] = _control(type_col.selectbox, 'Type · '+asset, kinds,
+                addition['instrument_type'] = _control(type_col.selectbox, 'Type · '+literal_label(asset), kinds,
                     index=kinds.index(addition['instrument_type']), filter_mode=None, key=key+'kind')
                 chosen = st.session_state.get(key+'category', st.session_state.get('import_controls', {}).get(key+'category', ''))
                 # Keep an invalidated selection visible until explicitly changed;
@@ -170,7 +203,7 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
                     actions[chosen] = tr('Unavailable category')
                 options = categories if chosen in categories else [*categories, chosen]
                 category_options = control_labels(actions, labels)
-                addition['bucket_id'] = _control(category_col.selectbox, 'Category · '+asset, options,
+                addition['bucket_id'] = _control(category_col.selectbox, 'Category · '+literal_label(asset), options,
                     index=0, format_func=category_options.__getitem__,
                     filter_mode=None, key=key+'category',
                     help='Category for this new holding, including its closed history. Blank is Unassigned. Add categories in Rebalance → Targets; type does not choose a category.')
