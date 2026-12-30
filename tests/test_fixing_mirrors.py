@@ -1,0 +1,95 @@
+"""Invented observations and local transport doubles only."""
+from datetime import date
+from decimal import Decimal
+import json
+from unittest.mock import Mock
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+
+from portfolio_app.market.fixing_mirrors import bundesbank, frankfurter
+from portfolio_app.portfolio.holdings import DataError
+
+
+START, END = date(2024, 3, 1), date(2024, 3, 4)
+SERIES = 'BBEX3.D.USD.EUR.BB.AC.000'
+HEADER = f'"";{SERIES};{SERIES}_FLAGS\n'
+PREAMBLE = ('"";"Example series; foreign units per euro";\nDezimalstellen;4;\n'
+            'Dimension;Eins;\nEinheit;USD;\nFormat der Zeitangabe;P1D;\n')
+OBS = '2024-03-01;0,8123;'
+POINT = dict(date='2024-03-01', base='EUR', quote='USD', rate=0.8123)
+
+
+@pytest.mark.parametrize('currency', ['USD', 'CHF', 'JPY', 'GBP'])
+def test_same_daily_observations_and_omitted_missing_dates(currency):
+    bank = HEADER + PREAMBLE + OBS + '\n2024-03-02;.;Missing\n2024-03-03;...;\n2024-03-04;2;'
+    fetch_bank = Mock(return_value=bank.replace('USD', currency).encode('utf-8-sig'))
+    mirror = [dict(POINT, quote=currency), dict(POINT, quote=currency, date=str(END), rate=2)]
+    fetch_mirror = Mock(return_value=json.dumps(mirror).encode())
+    expected = {str(START): {currency: Decimal('0.8123')}, str(END): {currency: Decimal(2)}}
+    assert bundesbank(currency, START, END, fetch_bank) == expected
+    assert frankfurter(currency, START, END, fetch_mirror) == expected
+    fetch_bank.assert_called_once()
+    fetch_mirror.assert_called_once()
+    url = urlparse(fetch_bank.call_args.args[0])
+    assert url.scheme == 'https' and url.netloc == 'api.statistiken.bundesbank.de'
+    assert url.path == f'/rest/data/BBEX3/D.{currency}.EUR.BB.AC.000'
+    assert parse_qs(url.query) == {'startPeriod': [str(START)], 'endPeriod': [str(END)], 'format': ['csv']}
+    url = urlparse(fetch_mirror.call_args.args[0])
+    assert url.scheme == 'https' and url.netloc == 'api.frankfurter.dev' and url.path == '/v2/rates'
+    assert parse_qs(url.query) == {'providers': ['ecb'], 'base': ['eur'], 'quotes': [currency.lower()],
+                                   'from': [str(START)], 'to': [str(END)]}
+
+
+@pytest.mark.parametrize('adapter', [bundesbank, frankfurter])
+@pytest.mark.parametrize('currency,start,end', [
+    ('EUR', START, END), ('USD+GBP', START, END), ('usd', START, END), ('CAD', START, END),
+    ('USD', END, START), ('JPY', '2024-03-01', END), ('CHF', START, date.max),
+    ('GBP', date(1999, 1, 3), END)])
+def test_unverified_scope_is_rejected_before_fetch(adapter, currency, start, end):
+    with pytest.raises(DataError):
+        adapter(currency, start, end, lambda _: pytest.fail('Unexpected transport'))
+
+
+@pytest.mark.parametrize('adapter', [bundesbank, frankfurter])
+def test_gateway_owns_transport_failures(adapter):
+    fetch = Mock(side_effect=TimeoutError)
+    with pytest.raises(TimeoutError):
+        adapter('USD', START, END, fetch)
+    fetch.assert_called_once()
+
+
+@pytest.mark.parametrize('body', [
+    HEADER.replace('USD', 'GBP') + OBS, HEADER.replace('D.USD.EUR', 'D.EUR.USD') + OBS,
+    HEADER.replace('BB.AC', 'BB.ZZ') + OBS, HEADER.replace('_FLAGS', '') + OBS,
+    HEADER + HEADER + OBS, HEADER + PREAMBLE.replace('Eins', 'Tausend') + OBS,
+    HEADER + PREAMBLE.replace('P1D', 'P1M') + OBS, HEADER + PREAMBLE.replace('USD', 'CHF') + OBS,
+    HEADER + OBS + '\n' + OBS, HEADER + '2024-03-01;.;Missing\n' + OBS, HEADER + '2024-03-02;.;',
+    HEADER + OBS + 'Provisional', HEADER + OBS[:-1], HEADER + OBS + ';', HEADER + OBS.replace(',', '.'),
+    HEADER + OBS.replace('0,8123', '1.000,23'), HEADER + OBS.replace('0,8123', '-1'),
+    HEADER + OBS.replace('0,8123', 'NaN'), HEADER + OBS.replace('0,8123', '0'),
+    HEADER + OBS.replace('03-01', '02-30'), HEADER + OBS.replace('03-01', '03-05'),
+    HEADER + OBS.replace('2024-03-01', '') + '\n' + OBS, HEADER + 'bad date;2;\n' + OBS,
+    HEADER + OBS + '\n2024-03-04;"oops',
+])
+def test_bundesbank_rejects_malformed_or_ambiguous_series(body):
+    with pytest.raises(DataError):
+        bundesbank('USD', START, END, lambda _: body.encode())
+
+
+@pytest.mark.parametrize('bad', [
+    dict(quote='GBP'), dict(base='USD', quote='EUR'), dict(provider='other'), dict(providers=['ecb', 'other']),
+    dict(date='2024-03-05'), dict(date='2024-02-29'), dict(date='2024-02-30'), dict(date='20240304'),
+    dict(rate=None), dict(rate='1.1'), dict(rate=0), dict(rate=-1), dict(rate=True),
+    dict(rate=float('nan')), dict(rate=float('inf'))])
+def test_frankfurter_rejects_mismatches_and_bad_numbers(bad):
+    payload = json.dumps([dict(POINT, **bad)]).encode()
+    with pytest.raises(DataError):
+        frankfurter('USD', START, END, lambda _: payload)
+
+
+def test_frankfurter_rejects_duplicate_days_fields_and_wrong_schema():
+    duplicate = json.dumps([POINT]).replace('"EUR"', '"USD","base":"EUR"')
+    for payload in [json.dumps([POINT, POINT]), duplicate, '[]', '{}', '[1]', '[{}]', '[']:
+        with pytest.raises(DataError):
+            frankfurter('USD', START, END, lambda _: payload.encode())

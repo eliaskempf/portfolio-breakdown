@@ -7,15 +7,19 @@ No key, flag or availability failure overrides the compatibility list.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import TypeVar
 
-from portfolio_app.market.acquisition import Capability, Coverage, Gateway, Request, Result, Route, Source
+from portfolio_app.market.acquisition import (
+    Attempt, Capability, Coverage, Failure, Gateway, Request, Result, Route, Source, Unavailable,
+)
 
 T = TypeVar('T')
 ECB_XML = Source('ecb-xml', 'ECB')
 ECB_EXR = Source('ecb-exr', 'ECB', 'ecb-data')
+BUNDESBANK = Source('bundesbank-ecb', 'ECB')
+FRANKFURTER = Source('frankfurter-ecb', 'ECB')
 ECB_ESTR = Source('ecb-estr', 'ECB', 'ecb-data')
 ECB_SNAPSHOT = Source('ecb-estr-page', 'ECB')
 NY_FED = Source('ny-fed', 'New York Fed')
@@ -51,7 +55,7 @@ class Policy:
 
 
 POLICIES = {
-    (Capability.FIXING, 'EUR'): Policy((ECB_XML,), (ECB_EXR,)),
+    (Capability.FIXING, 'EUR'): Policy((ECB_XML,), (ECB_EXR, BUNDESBANK, FRANKFURTER)),
     (Capability.BENCHMARK, 'EUR'): Policy((ECB_ESTR,)),
     (Capability.BENCHMARK, 'snapshot'): Policy((ECB_SNAPSHOT,), (ECB_ESTR,)),
     (Capability.BENCHMARK, 'USD'): Policy((NY_FED,), (OFR,)),
@@ -87,10 +91,47 @@ class Feeds:
         request = Request(capability, (variant, key), basis, pin)
         return self.gateway.acquire(request, routes, validate=validate, ttl=ttl, **options)
 
+    def select(self, capability, variant, basis, publications, *, validate, select,
+               ttl, size, timeout=40., pin=''):
+        """Select from complete publications with different request granularity.
+
+        For example, an annual conversion can use a bulk file or a single
+        currency mirror. Coalesce on the actual file, then require *one* file
+        to satisfy the entire calculation. Missing coverage for one consumer
+        must not invalidate that document for others.
+        """
+        eligible = [s for s in self.policies[capability, variant].active
+                    if s in publications and (not pin or s.id == pin)]
+        deadline = self.gateway.clock() + min(60., timeout)
+        attempts, failures = 3, []
+        for i, source in enumerate(eligible):
+            left = deadline - self.gateway.clock()
+            if left < .1 or attempts <= 0:
+                failures.append(Attempt(source.id, Failure.BUDGET, True))
+                break
+            key, load = publications[source]
+            document = self.read(
+                capability, variant, key, basis, {source: load}, validate=validate, pin=source.id,
+                ttl=ttl, size=size, timeout=left, max_attempts=max(1, attempts - len(eligible) + i + 1))
+            attempts -= sum(not f.suppressed for f in document.failures)
+            if document.value is not None:
+                attempts -= int(not document.cached)
+                try:
+                    value, coverage = select(document.value)
+                except Unavailable as exc:
+                    failures.extend(document.failures)
+                    failures.append(Attempt(source.id, exc.reason, document.cached))
+                    continue
+                origin = replace(document.source, coverage=coverage,
+                                 fallback=failures[0].reason if failures else document.source.fallback)
+                return Result(value, origin, (*failures, *document.failures), cached=document.cached)
+            failures.extend(document.failures)
+        return Result(failures=tuple(failures) or (Attempt(pin, Failure.UNSUPPORTED),))
+
 
 @lru_cache(maxsize=1)
 def _public(admission):
-    return Feeds(Gateway(admission=admission, entries=64, max_bytes=48 * 1024**2))
+    return Feeds(Gateway(admission=admission, entries=64, max_bytes=64 * 1024**2))
 
 
 def public_feeds():

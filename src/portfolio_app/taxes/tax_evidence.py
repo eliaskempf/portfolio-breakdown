@@ -1,17 +1,16 @@
 """Private, revision-guarded tax inputs and bounded public market observations."""
+from dataclasses import asdict
 from datetime import date, timedelta
 from decimal import Decimal
-from functools import lru_cache
 from hashlib import sha256
 import json
 from pathlib import Path
-from urllib.request import urlopen
-import xml.etree.ElementTree as ET
 
 from portfolio_app.market.contracts import Basis, DailyRequest
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.service import current_market, market_scope
-from portfolio_app.market.acquisition import fresh_request
+from portfolio_app.market.acquisition import fresh_request, read_source
+from portfolio_app.market.fixings import dated_fixings, parse_ecb as parse_ecb
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import save_document, revision
 from portfolio_app.taxes.vorabpauschale import FundInputs, number, ZERO
@@ -101,6 +100,18 @@ def _validate_observations(data, year, ticker, as_of):
             raise DataError('Invalid tax market price')
     if data['distributions'] is not None:
         number(data['distributions'])
+    for key in ('price_source', 'fixing_source'):
+        read_source(data.get(key))
+    if 'fixing_source' in data:
+        source = read_source(data['fixing_source'])
+        if (not source or source.origin != 'ECB' or source.coverage.currency != data['original_currency']
+                or not isinstance(data['fixings'], dict) or data['original_currency'] == 'EUR'):
+            raise DataError('Invalid tax reference source')
+        for day, fixing in data['fixings'].items():
+            if (not first <= _day(day) <= last
+                    or not 0 <= (_day(day) - _day(fixing['effective'])).days <= 7
+                    or number(fixing['units_per_eur']) <= 0):
+                raise DataError('Invalid tax reference fixing')
     dates = data['distribution_dates']
     if (not isinstance(dates, list) or not isinstance(data['splits'], list) or len(dates) != data['distribution_count']
             or any(not first <= _day(day) <= last for day in dates)
@@ -159,38 +170,24 @@ def read_market(directory, year, instrument, ticker):
     return data
 
 
-@lru_cache(maxsize=2)
-def ecb_history(download_day):
-    """One official ECB daily reference-rate download shared by fund requests."""
-    with urlopen('https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml', timeout=20) as response:
-        payload = response.read(16*1024*1024)
-    return parse_ecb(payload)
-
-
-def parse_ecb(payload):
-    result = {}
-    for node in ET.fromstring(payload).iter():
-        if 'time' in node.attrib:
-            result[node.attrib['time']] = {child.attrib['currency']: number(child.attrib['rate'])
-                                           for child in node if 'currency' in child.attrib}
-    return result
-
-
-def to_eur(amount, currency, day, rates):
+def to_eur(amount, currency, day, rates, *, used=None):
     if currency == 'EUR':
         return amount
     # ECB publishes on working days. Use the latest published rate on/before
     # the event (bounded to seven calendar days), never a subsequent rate.
     stamp = date.fromisoformat(day)
     for delta in range(8):
-        row = rates.get((stamp-timedelta(days=delta)).isoformat(), {})
+        effective = (stamp-timedelta(days=delta)).isoformat()
+        row = rates.get(effective, {})
         rate = row.get(currency)
         if rate is not None and rate > 0:
+            if used is not None:
+                used[day] = {'effective': effective, 'units_per_eur': str(rate)}
             return amount/rate
     raise DataError('Dated ECB reference rate missing')
 
 
-def market_from_frame(frame, currency, year, as_of, rates, *, multiplier=Decimal(1)):
+def market_from_frame(frame, currency, year, as_of, rates, *, multiplier=Decimal(1), fixing_loader=None):
     """Restore as-traded units, then normalize to the selected year-end units.
 
     Yahoo Close/dividends may be split normalized even with auto_adjust=False.
@@ -217,13 +214,24 @@ def market_from_frame(frame, currency, year, as_of, rates, *, multiplier=Decimal
     if not selected:
         raise DataError('No observations in the calculation year')
     actions = [(day, ratio) for day, _, _, ratio in selected if ratio and ratio != 1]
+    used = {}
     def normal(amount, day):
         for split_day, ratio in actions:
             if split_day > day:
                 amount /= ratio
-        return to_eur(amount, currency, day, rates)
+        return to_eur(amount, currency, day, rates, used=used)
     first, last = selected[0], selected[-1]
     has_start, has_end = _price_windows(year, first[0], last[0], date.fromisoformat(end))
+    fixing = None
+    if fixing_loader is not None and currency != 'EUR':
+        required = {day for day, _, dividend, _ in selected if dividend}
+        if has_start:
+            required.add(first[0])
+        if has_end:
+            required.add(last[0])
+        if required:
+            fixing = fixing_loader(required)
+            rates = fixing.require()
     distributions = [(day, normal(dividend, day)) for day, _, dividend, _ in selected if dividend]
     return {
         'start_price': str(normal(first[1], first[0])) if has_start else None,
@@ -236,20 +244,27 @@ def market_from_frame(frame, currency, year, as_of, rates, *, multiplier=Decimal
         'distribution_note': 'Distribution currency unit needs review' if multiplier != 1 and distributions else '',
         'distribution_dates': [day for day, _ in distributions],
         'splits': [(day, str(ratio)) for day, ratio in actions],
-        'source': 'Yahoo unadjusted market history; ECB reference FX',
+        'source': 'Split-normalized market history and actions',
+        **({'fixing_source': asdict(fixing.source), 'fixings': used} if fixing else {}),
         'currency': 'EUR', 'original_currency': currency,
     }
 
 
-def download_market(ticker, year, *, today=None, factory=None, fx_loader=ecb_history):
+def download_market(ticker, year, *, today=None, factory=None, fx_loader=None):
     today = today or date.today()
     bars = current_market(factory).daily(DailyRequest(
         ticker, Basis.ACTIONS, f'{year}-01-01', (today + timedelta(days=1)).isoformat(),
         timeout=15, required=('Stock Splits', 'Dividends')))
     frame = bars.frame
     currency, multiplier = quote_unit(bars.currency)
-    rates = {} if currency == 'EUR' else fx_loader(today.isoformat())
-    result = market_from_frame(frame, currency, year, today.isoformat(), rates, multiplier=Decimal(str(multiplier)))
+    rates = fx_loader(today.isoformat()) if currency != 'EUR' and fx_loader else {}
+    result = market_from_frame(frame, currency, year, today.isoformat(), rates, multiplier=Decimal(str(multiplier)),
+        fixing_loader=None if fx_loader else lambda days: dated_fixings(currency, year, today, days))
+    if bars.source:
+        result['price_source'] = asdict(bars.source)
+        result['source'] = f'{bars.source.origin} · {bars.source.basis}'
+    if 'fixing_source' in result:
+        result['source'] += ' · ECB reference FX'
     return dict(result, ticker=ticker, fetched_on=today.isoformat())
 
 

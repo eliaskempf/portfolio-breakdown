@@ -4,17 +4,21 @@ For ISO 10962 CE (ETF), the fourth character is the distribution policy.
 The asset attribute has no German tax meaning. Keep ambiguous and conflicting
 policies distinct from a missing record. Never extract archive paths to disk.
 """
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
 from io import BytesIO
 import json
 from pathlib import Path
 import re
 from urllib.error import HTTPError
-from urllib.request import urlopen
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
 
+from portfolio_app.market.acquisition import (
+    Coverage, Capability, Failure, Provenance, Unavailable, fresh_request, read_source,
+)
+from portfolio_app.market.feeds import ESMA, public_feeds
+from portfolio_app.market.transport import get_bytes
 from portfolio_app.workspace.atomic_file import staged_text, replace_when_readers_close
 
 REGISTER = 'https://registers.esma.europa.eu/publication/searchRegister?core=esma_registers_firds_files'
@@ -73,12 +77,21 @@ def parse_archive(payload: bytes, day: date) -> dict[str, str]:
     return policies
 
 
+def _publication(day):
+    if day.weekday() != 5 or day > date.today():
+        raise ValueError('Expected a published FIRDS Saturday.')
+
+    def load():
+        payload = get_bytes(archive_url(day), hosts={'firds.esma.europa.eu'}, limit=_MAX_DOWNLOAD, timeout=25)
+        return parse_archive(payload, day)
+
+    return public_feeds().read(Capability.REGISTER, 'fund-policy', day, 'CFI distribution policy',
+                               {ESMA: load}, validate=lambda _: Coverage(published=day.isoformat()),
+                               ttl=86400, timeout=55, size=lambda rows: len(rows)*160 + 128, copy=dict)
+
+
 def download(day):
-    with urlopen(archive_url(day), timeout=25) as response:
-        payload = response.read(_MAX_DOWNLOAD + 1)
-    if len(payload) > _MAX_DOWNLOAD:
-        raise ValueError('FIRDS archive too large')
-    return parse_archive(payload, day)
+    return _publication(day).require()
 
 
 @dataclass(frozen=True)
@@ -86,6 +99,7 @@ class Snapshot:
     as_of: date | None = None
     policies: dict[str, str] = field(default_factory=dict)
     failed_on: date | None = None
+    source: Provenance | None = None
 
 
 def cache_path(directory, year):
@@ -102,7 +116,10 @@ def read_snapshot(directory, year):
                 or not isinstance(policies, dict) or bool(policies) != bool(stamp)
                 or any(value not in _POLICIES for value in policies.values())):
             return Snapshot()
-        return Snapshot(stamp, policies, failed)
+        source = read_source(raw.get('source'))
+        if source and (source.provider != ESMA.id or source.coverage.published != str(stamp)):
+            return Snapshot()
+        return Snapshot(stamp, policies, failed, source)
     except (OSError, ValueError, TypeError, KeyError):
         return Snapshot()
 
@@ -124,24 +141,33 @@ def request_snapshot(directory, year, cached, *, today=None, force=False, jobs=N
     if stamp.year != year or (not force and (cached.as_of == stamp or cached.failed_on == today)):
         return False
 
+    def resolve(day, failed=None):
+        if fetch is not download:
+            return Snapshot(day, fetch(day), failed)
+        with fresh_request(force):
+            result = _publication(day)
+        return Snapshot(day, result.require(), failed, result.source)
+
     def work():
-        updated = Snapshot(cached.as_of, cached.policies, today)
+        updated = Snapshot(cached.as_of, cached.policies, today, cached.source)
         try:
-            updated = Snapshot(stamp, fetch(stamp))
-        except HTTPError as exc:
+            updated = resolve(stamp)
+        except (HTTPError, Unavailable) as exc:
             # Publication can lag behind the scheduled Saturday. Bound retries
             # and never replace fresher evidence with an older publication.
             previous = stamp - timedelta(days=7)
-            if (exc.code == 404 and previous.year == year
+            missing = exc.code == 404 if isinstance(exc, HTTPError) else exc.reason == Failure.MISSING
+            if (missing and previous.year == year
                     and (not cached.as_of or cached.as_of < previous)):
                 try:
-                    updated = Snapshot(previous, fetch(previous), today)
+                    updated = resolve(previous, today)
                 except Exception:
                     pass
         except Exception:
             pass
         path.parent.mkdir(parents=True, exist_ok=True)
-        with staged_text(path, lambda handle: json.dump(vars(updated), handle, default=str)) as temp:
+        body = dict(vars(updated), source=asdict(updated.source) if updated.source else None)
+        with staged_text(path, lambda handle: json.dump(body, handle, default=str)) as temp:
             replace_when_readers_close(temp, path)
 
     return jobs.request(directory, key, work) or jobs.pending(directory, key)

@@ -1,0 +1,107 @@
+"""Dated ECB reference fixings, expressed as foreign units per EUR.
+
+The ECB file is public. Holdings, transaction amounts, the event calendar and
+the local selection of observations are never part of a bulk request.
+"""
+from datetime import date, timedelta
+from decimal import Decimal
+from functools import partial
+from io import BytesIO
+import re
+from xml.etree import ElementTree as ET
+
+from portfolio_app.market.acquisition import Capability, Coverage, Failure, Result, Unavailable
+from portfolio_app.market.feeds import (
+    BUNDESBANK, ECB_EXR, ECB_XML, FRANKFURTER, public_feeds,
+)
+from portfolio_app.market.fixing_mirrors import bundesbank, frankfurter
+from portfolio_app.market.official_feeds import _day, _decimal, ecb_exr
+from portfolio_app.market.transport import get_bytes
+from portfolio_app.portfolio.holdings import DataError
+
+_XML = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml'
+_BASIS = 'ECB daily reference, foreign units per EUR'
+# Date windows of verified equivalence to the XML delivery. No aliasing of
+# redenominated series, or use of extra EXR observations outside this set.
+_EXR_CODES = frozenset('AUD BGN BRL CAD CHF CNY CZK DKK GBP HKD HRK HUF IDR ILS INR ISK JPY KRW '
+                       'MXN MYR NOK NZD PHP PLN RON RUB SEK SGD THB TRY USD ZAR'.split())
+_FIRST = date(2017, 12, 25)
+_END = {'RUB': date(2022, 3, 1), 'HRK': date(2022, 12, 30), 'BGN': date(2025, 12, 31)}
+
+
+def parse_ecb(payload):
+    """Reject duplicate observations, silent unit changes and invalid cells."""
+    result = {}
+    codes = {}
+    today = date.today()
+    for _, node in ET.iterparse(BytesIO(payload)):
+        if 'time' not in node.attrib:
+            continue
+        stamp = node.attrib['time']
+        if stamp in result or not date(1999, 1, 4) <= _day(stamp) <= today:
+            raise DataError('Invalid or duplicate ECB fixing date.')
+        values = {}
+        for child in node:
+            raw = child.get('currency', '')
+            code = codes.setdefault(raw, raw)
+            rate = _decimal(child.get('rate'))
+            if not re.fullmatch('[A-Z]{3}', code) or code == 'EUR' or code in values or rate <= 0:
+                raise DataError('Invalid or duplicate ECB reference rate.')
+            values[code] = rate
+        if not values:
+            raise DataError('Empty ECB reference day.')
+        result[stamp] = values
+        node.clear()
+    if not result:
+        raise DataError('Missing ECB reference rates.')
+    return result
+
+
+def _bulk_xml():
+    return parse_ecb(get_bytes(_XML, hosts={'www.ecb.europa.eu'}, limit=16 * 1024**2, timeout=20))
+
+
+def _coverage(book):
+    if not book:
+        raise Unavailable(Failure.MISSING)
+    return Coverage(first=min(book), last=max(book))
+
+
+def _size(book):
+    # Bound the nested dictionaries and Decimal cells, including currency keys.
+    return 256 + sum(320 + 220 * len(row) for row in book.values())
+
+
+def _project(book, currency, first, last, days):
+    result = {}
+    for offset in range((last - first).days + 1):
+        key = (first + timedelta(days=offset)).isoformat()
+        if (rate := book.get(key, {}).get(currency)) is not None:
+            result[key] = {currency: rate}
+    if not result or any(not any((d - timedelta(days=i)).isoformat() in result for i in range(8)) for d in days):
+        raise Unavailable(Failure.INCOMPLETE)
+    return result, Coverage(currency=currency, first=min(result), last=max(result))
+
+
+def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None, pin='') -> Result[dict[str, dict[str, Decimal]]]:
+    """One complete delivery per calculation, including the seven-day lookback."""
+    start = date(year, 1, 1)
+    first, last = start - timedelta(days=7), min(date(year, 12, 31), today)
+    days = frozenset(_day(day) for day in required)
+    if (not re.fullmatch('[A-Z]{3}', currency) or currency == 'EUR'
+            or today > date.today() or last < start or any(not start <= d <= last for d in days)):
+        raise DataError('Invalid ECB fixing request.')
+    publications = {ECB_XML: (today, _bulk_xml)}
+    if (currency in _EXR_CODES and first >= _FIRST and last <= _END.get(currency, last)
+            and (currency != 'ISK' or first >= date(2018, 2, 1))):
+        fetch = partial(get_bytes, hosts={'data-api.ecb.europa.eu'}, limit=32 * 1024**2, timeout=20)
+        publications[ECB_EXR] = (today, partial(ecb_exr, fetch))
+    if currency in {'USD', 'GBP', 'JPY', 'CHF'}:
+        for route, loader, host in ((BUNDESBANK, bundesbank, 'api.statistiken.bundesbank.de'),
+                                    (FRANKFURTER, frankfurter, 'api.frankfurter.dev')):
+            fetch = partial(get_bytes, hosts={host}, limit=128 * 1024, timeout=15)
+            publications[route] = ((currency, first, last, today), partial(loader, currency, first, last, fetch))
+    return (feeds or public_feeds()).select(
+        Capability.FIXING, 'EUR', _BASIS, publications, pin=pin,
+        select=partial(_project, currency=currency, first=first, last=last, days=days),
+        validate=_coverage, ttl=3600, size=_size, timeout=50)
