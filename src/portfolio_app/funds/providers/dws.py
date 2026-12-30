@@ -7,6 +7,7 @@ import re
 import pandas as pd
 
 from portfolio_app.funds.etf import validate_constituents
+from portfolio_app.funds.providers.provider_data import checked_fields
 from portfolio_app.market.provider_json import decode_json
 from portfolio_app.portfolio.holdings import DataError
 
@@ -16,11 +17,16 @@ SOURCE = 'https://etf.dws.com/api/pdp/en-gb/etf/IE00BJ0KDQ92-msci-world-ucits-et
 def parse_holdings(content: bytes, *, allow_signed: bool = False) -> tuple[date, pd.DataFrame, str]:
     try:
         tables = decode_json(content)['tables']
-        table = next(t for t in tables if t['id'] == 'securitiesheldtable-securitiesholding')
-        headers = {c['key']: c['value'] for c in table['columns']}
+        selected = [t for t in tables if t['id'] == 'securitiesheldtable-securitiesholding']
+        if len(selected) != 1:
+            raise ValueError('Missing or ambiguous Xtrackers holdings table')
+        table = selected[0]
         expected = {'header': 'ISIN', 'column_0': 'Name', 'column_1': '% Weight',
                     'column_3': 'Country', 'column_4': 'Industry', 'column_5': 'Asset class'}
-        if any(headers.get(k) != v for k, v in expected.items()):
+        columns = table['columns']
+        headers = checked_fields(((c['key'], c['value']) for c in columns), expected)
+        if (any(headers.get(k) != v for k, v in expected.items())
+                or any(c['value'] in expected.values() and expected.get(c['key']) != c['value'] for c in columns)):
             raise ValueError('Unexpected columns')
         stamp = re.search(r'Source: DWS (\d{2}/\d{2}/\d{4})', ' '.join(d['text'] for d in table['disclaimers']))
         if stamp is None:
@@ -51,5 +57,5 @@ def parse_holdings(content: bytes, *, allow_signed: bool = False) -> tuple[date,
                                 weight=cash, instrument_type='cash', sector='', country=''))
             notes += ' Cash assets and liabilities are netted; the cash pool has no assigned country or currency.'
         return as_of, validate_constituents(pd.DataFrame(records), allow_signed=allow_signed), notes
-    except (KeyError, ValueError, TypeError, StopIteration) as exc:
+    except (KeyError, ValueError, TypeError) as exc:
         raise DataError(f'Invalid Xtrackers holdings export: {exc}') from exc

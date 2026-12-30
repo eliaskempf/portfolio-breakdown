@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.market.provider_json import DuplicateField, decode_json
-from portfolio_app.funds.providers.provider_data import published_frame, security_id, weight
+from portfolio_app.funds.providers.provider_data import checked_fields, published_frame, security_id, weight
 
 API_URL = 'https://www.vanguard.co.uk/gpx/graphql'
 SITEMAP = 'https://www.vanguard.co.uk/professional/sitemap.xml'
@@ -65,7 +65,14 @@ def catalog(fetch):
 
 
 def identity(profile):
-    return {x['altId']: x['altIdValue'] for x in profile['identifiers']}
+    return checked_fields(((x['altId'], x['altIdValue']) for x in profile['identifiers']), {'ISIN', 'WKN Code'})
+
+
+def matches_isin(profile, isin):
+    # A conflict on another product must not prevent this product's verification.
+    if not any(x['altId'] == 'ISIN' and x['altIdValue'] == isin for x in profile['identifiers']):
+        return False
+    return identity(profile)['ISIN'] == isin
 
 
 def checked_profile(profile, expected_isin=''):

@@ -11,7 +11,7 @@ import pandas as pd
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.funds.issuer_data import Holdings, documents_for
 from portfolio_app.market.provider_json import decode_json
-from portfolio_app.funds.providers.provider_data import ProductHTML, published_frame, security_id, weight
+from portfolio_app.funds.providers.provider_data import ConflictingField, ProductHTML, published_frame, security_id, weight
 
 CATALOG = 'https://www.ssga.com/bin/v1/ssmp/fund/fundfinder?country=de&language=en_gb&role=intermediary&product=&ui=fund-finder'
 
@@ -45,13 +45,15 @@ def source(url, fetch, *, expected_isin=''):
     parsed = urlparse(url)
     if parsed.hostname != 'www.ssga.com' or not re.fullmatch(r'/[a-z]{2}/[a-z_]+/(?:intermediary|individual|institutional)/etfs/[a-z0-9-]+', parsed.path):
         raise DataError('Use an official State Street/SPDR ETF product page')
-    page = ProductHTML(fetch(url))
+    page = ProductHTML(fetch(url), unique_meta={'ISIN', 'assetClass'})
     isin = page.meta.get('ISIN', '')
     security_id('spdr', isin, '')
     if expected_isin and isin != expected_isin:
         raise DataError('State Street identity does not match the requested ISIN')
-    method = next((row[-1] for row in page.rows if row[0] == 'Replication Method'), '')
-    if method not in {'Replicated', 'Stratified Sampling', 'Optimised'}:
+    methods = {row[-1] for row in page.rows if row[0] == 'Replication Method'}
+    if len(methods) > 1:
+        raise ConflictingField('Conflicting State Street replication methods.')
+    if not methods or not methods <= {'Replicated', 'Stratified Sampling', 'Optimised'}:
         raise DataError('Only verified physical State Street/SPDR ETFs are supported')
     asset = {'Equity': 'equity', 'Fixed Income': 'fixed_income'}.get(page.meta.get('assetClass'))
     if not asset:

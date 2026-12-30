@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 import xml.etree.ElementTree as ET
 
 from portfolio_app.market.provider_json import DuplicateField, decode_json
+from portfolio_app.funds.providers.provider_data import ConflictingField, checked_fields
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.funds.providers import ishares; from portfolio_app.funds.providers import dws; from portfolio_app.funds.providers import amundi; from portfolio_app.funds.providers import vanguard; from portfolio_app.funds.providers import spdr
 
@@ -53,8 +54,8 @@ def ishares_metadata(product_id, fetch, *, german=False):
         url = url.replace('locale=en_GB', 'locale=de_DE').replace('targetSite=ishares-uk', 'targetSite=de-ishares-v2')
     doc = decode_json(fetch(url))
     components = doc['componentsByNameMap']
-    facts = {item['name']: item.get('value') for item in walk(components.get('keyFundFacts', {}))
-             if 'name' in item and 'value' in item}
+    facts = checked_fields(((item['name'], item['value']) for item in walk(components.get('keyFundFacts', {}))
+                            if 'name' in item and 'value' in item), {'isin', 'wkn', 'assetClass', 'productStructure'})
     listings = {item['name']: item.get('value') for item in walk(components.get('listings', {}))
                 if 'name' in item and 'value' in item}
     suffixes = {'Deutsche Boerse Xetra': '.DE', 'Xetra': '.DE', 'London Stock Exchange': '.L',
@@ -91,6 +92,28 @@ def ishares_metadata(product_id, fetch, *, german=False):
     return str(facts.get('isin', '')), str(doc.get('fundName', '')), facts, summaries
 
 
+def _dws_facts(value):
+    return checked_fields(((x['key'], x['value']) for x in walk(value) if 'key' in x and 'value' in x),
+                          {'ISIN', 'WKN', 'Investment methodology'})
+
+
+def _dws_asset_class(header):
+    classes = set()
+    for item in header.get('tableValues', []):
+        if item.get('key') != 'Asset class':
+            continue
+        labels = ' '.join(x.get('text', '') for x in item.get('value', []) if isinstance(x, dict))
+        if 'Equit' in labels:
+            classes.add('equity')
+        if 'Fixed Income' in labels:
+            classes.add('fixed_income')
+        if 'Equit' not in labels and 'Fixed Income' not in labels:
+            classes.add('unknown')
+    if len(classes) > 1:
+        raise ConflictingField('Conflicting Xtrackers asset classes.')
+    return next(iter(classes), 'unknown')
+
+
 def source_from_url(url, fetch, *, expected_isin=''):
     from portfolio_app.funds.etf_sources import Source
     parsed = urlparse(url)
@@ -117,16 +140,12 @@ def source_from_url(url, fetch, *, expected_isin=''):
         base = 'https://etf.dws.com/api/pdp/en-gb/etf/' + slug + '/'
         doc = decode_json(fetch(base + 'pdpMetaTagsTealium'))['pdpResult']
         header = doc['pageFrame']['productHeader']
-        facts = {x['key']: x['value'] for x in walk(doc['pageSections'].get('keyFacts', {})) if 'key' in x and 'value' in x}
+        facts = _dws_facts(doc['pageSections'].get('keyFacts', {}))
         isin = str(facts.get('ISIN', ''))
         name = header['texts']['title']
         method = str(facts.get('Investment methodology', ''))
         replication = 'synthetic' if 'Swap' in method else 'physical' if 'Direct Replication' in method else 'unknown'
-        asset_class = 'unknown'
-        for item in header.get('tableValues', []):
-            if item.get('key') == 'Asset class':
-                labels = ' '.join(x.get('text', '') for x in item.get('value', []) if isinstance(x, dict))
-                asset_class = 'equity' if 'Equit' in labels else 'fixed_income' if 'Fixed Income' in labels else 'unknown'
+        asset_class = _dws_asset_class(header)
         basis = 'holdings'
         if isin == 'LU0290358497' and replication == 'synthetic':
             asset_class, basis = 'money_market', 'economic'
@@ -175,7 +194,7 @@ class Discovery:
                 return replace(source, wkn=wkn)
         elif source.provider == 'Xtrackers':
             url = source.url.rsplit('/', 1)[0].replace('/en-gb/', '/de-de/') + '/pdpMetaTagsTealium'
-            facts = {x['key']: x['value'] for x in walk(decode_json(self.fetch(url))) if 'key' in x and 'value' in x}
+            facts = _dws_facts(decode_json(self.fetch(url)))
             if facts.get('ISIN') == isin and facts.get('WKN') == wkn:
                 summary = share_class_summary(isin, url, facts.get('Ertragsverwendung'),
                     facts.get('Klassifizierung Investmentsteuergesetz (Teilfreistellung)'))
@@ -219,7 +238,7 @@ class Discovery:
                         verified[isin] = confirmed_source
                 elif not wkn and ticker in source.tickers:
                     verified[isin] = source
-            except DuplicateField:
+            except (DuplicateField, ConflictingField):
                 # Skipping a conflicting candidate could manufacture a unique match.
                 raise
             except (DataError, OSError, ValueError, KeyError, TypeError):
@@ -294,7 +313,7 @@ class Discovery:
             if provider is spdr:
                 urls = {url for identifiers, url in catalogue if isin in identifiers}
             else:
-                urls = {url for profile, url in catalogue if vanguard.identity(profile).get('ISIN') == isin}
+                urls = {url for profile, url in catalogue if vanguard.matches_isin(profile, isin)}
             if len(urls) > 1:
                 raise DataError('Ambiguous provider identity. Select an exact product page.')
             if urls:
