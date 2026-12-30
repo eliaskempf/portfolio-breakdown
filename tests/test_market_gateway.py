@@ -230,7 +230,7 @@ def test_pre_close_request_is_never_certified_by_later_reuse(tmp_path, monkeypat
         calls.append(request)
         result = bars(request, venue='NYQ', zone='America/New_York')
         result.frame.index = result.frame.index.tz_localize(None).tz_localize('America/New_York')
-        clock[0] = datetime(2025, 1, 6, 21, 1, tzinfo=timezone.utc)
+        clock[0] = max(clock[0], datetime(2025, 1, 6, 21, 1, tzinfo=timezone.utc))
         return replace(result, regular_end=datetime(2025, 1, 6, 21, tzinfo=timezone.utc))
 
     market = readers(data)
@@ -242,11 +242,17 @@ def test_pre_close_request_is_never_certified_by_later_reuse(tmp_path, monkeypat
         assert row['through'] < '2025-01-06' and '2025-01-06' not in row['prices']
     assert len(calls) == 1
     request = DailyRequest('SYN', Basis.ACTIONS, period='max', include_session=True)
+    clock[0] = datetime(2025, 1, 6, 21, 14, 45, tzinfo=timezone.utc)
     market.daily(request)
-    clock[0] = datetime(2025, 1, 6, 21, 17, tzinfo=timezone.utc)
+    # Still in the 60-second lifetime, but across the 15-minute grace period.
+    clock[0] = datetime(2025, 1, 6, 21, 15, 5, tzinfo=timezone.utc)
     shared = market.daily(replace(request, required=('Adj Close',)))
     assert not monitoring_series(shared, 'adjusted', clock[0]).complete[-1]
     assert len(calls) == 2
+    clock[0] = datetime(2025, 1, 6, 21, 17, tzinfo=timezone.utc)
+    latest = market.daily(replace(request, required=('Adj Close',)))
+    assert monitoring_series(latest, 'adjusted', clock[0]).complete[-1]
+    assert len(calls) == 3
 
 
 def test_future_price_cannot_block_a_valid_correction_on_restart(tmp_path):

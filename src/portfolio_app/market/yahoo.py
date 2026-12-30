@@ -59,6 +59,14 @@ _INFO_TTL = 60
 _INFO_LIMIT = 64
 
 
+def _utc_now():
+    return datetime.now(timezone.utc)
+
+
+def _recent(until, received, ttl):
+    return monotonic() < until and 0 <= (_utc_now() - received).total_seconds() < ttl
+
+
 def _sdk():
     global _configured, _session
     with _lock:
@@ -631,13 +639,14 @@ class YahooAdapter:
         with _listing_lock(self._info_lock, self._info_pending, key):
             with self._info_lock:
                 cached = self._info_cache.pop(key, None)
-                if cached and monotonic() < cached[0] and (group is None or group is cached[1]):
+                if (cached and (group is None or group is cached[1])
+                        and _recent(cached[0], datetime.fromisoformat(cached[3]), _INFO_TTL)):
                     self._info_cache[key] = cached
                     return cached[2], None, cached[3]
 
             instrument = self._ticker(ticker)
             raw = instrument.get_info() or {}
-            retrieved = datetime.now(timezone.utc).isoformat()
+            retrieved = _utc_now().isoformat()
             if not isinstance(raw, dict):
                 raise Unavailable(Failure.INVALID)
             if 'symbol' in raw and (not isinstance(raw['symbol'], str) or raw['symbol'].upper() != key):
@@ -687,13 +696,13 @@ class YahooAdapter:
         with _listing_lock(self._option_lock, self._option_pending, key):
             with self._option_lock:
                 cached = self._option_roots.pop(key, None)
-            reader, until = self._ticker(ticker), monotonic() + 300
+            reader, until, received = self._ticker(ticker), monotonic() + 300, _utc_now()
             data = getattr(reader, '_data', None)
             managed = isinstance(data, _ListingData) and isinstance(getattr(reader, '_expirations', None), dict)
             if managed:
                 data.expiries = {}
-                if cached and monotonic() < cached[0] and (group is None or group is cached[1]):
-                    until, group, dates, terms = cached
+                if cached and (group is None or group is cached[1]) and _recent(cached[0], cached[4], 300):
+                    until, group, dates, terms, received = cached
                     data.expiries.update(dates)
                     data.terms.update(terms)
                     reader._expirations = dates.copy()
@@ -704,7 +713,7 @@ class YahooAdapter:
             if (managed and 0 < len(data.expiries) <= 1024 and len(key) <= 64
                     and data.expiries == reader._expirations):
                 with self._option_lock:
-                    self._option_roots[key] = until, group, data.expiries.copy(), data.terms.copy()
+                    self._option_roots[key] = until, group, data.expiries.copy(), data.terms.copy(), received
                     if len(self._option_roots) > 16:
                         self._option_roots.popitem(last=False)
             return result if expiry is None else OptionChain(result.calls, result.puts, underlying, expiry)

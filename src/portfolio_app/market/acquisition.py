@@ -456,7 +456,15 @@ class _Entry:
     result: Result
     at: float
     size: int
+    received: datetime
     failed: bool = False
+
+    def age(self, tick, wall):
+        # A monotonic timer may pause during suspend. A wall clock may
+        # move backward. Neither can make an old observation young again.
+        elapsed = tick - self.at
+        dated = (wall - self.received).total_seconds()
+        return max(elapsed, dated) if elapsed >= 0 and dated >= 0 else math.inf
 
 
 @dataclass
@@ -510,7 +518,7 @@ class Gateway:
             if not self.entries or size > self.max_bytes:
                 return
             self._size += size
-            self._cache[key] = _Entry(result, self.clock(), size)
+            self._cache[key] = _Entry(result, self.clock(), size, datetime.fromisoformat(result.source.retrieved))
             while len(self._cache) > self.entries or self._size > self.max_bytes:
                 self._size -= self._cache.popitem(last=False)[1].size
 
@@ -698,21 +706,21 @@ class Gateway:
                 self._projection_size -= self._projections.popitem(last=False)[1][1]
 
     def _cached(self, request, source, ttl, stale, project, validate, compare):
-        now = self.clock()
+        now, wall = self.clock(), self.now()
         key = request, source
         with self._lock:
             entry = self._cache.get(key)
             retained = None
-            if entry and now - entry.at < ttl + stale:
+            if entry and (age := entry.age(now, wall)) < ttl + stale:
                 self._cache.move_to_end(key)
-                retained = replace(entry.result, cached=True, stale=entry.failed or now - entry.at >= ttl)
+                retained = replace(entry.result, cached=True, stale=entry.failed or age >= ttl)
                 if not retained.stale:
                     return retained
             if not project:
                 return retained
             candidates = [(r.key, item.result) for (r, s), item in reversed(self._cache.items())
                           if s == source and r.capability == request.capability and r.basis == request.basis
-                          and r.pin == request.pin and now - item.at < ttl
+                          and r.pin == request.pin and now - item.at < ttl and item.age(now, wall) < ttl
                           and not item.failed and (r, s) not in self._stops]
         for other, result in candidates:
             try:
@@ -736,6 +744,13 @@ class Gateway:
             key = request, source
             cached = self._cached(request, source, ttl, stale, project, validate, compare)
             with self._lock:
+                # Until the wall clock catches up, an earlier timestamp
+                # cannot supersede a later delivery. Avoid a futile request.
+                if (entry := self._cache.get(key)) and self.now() < entry.received:
+                    entry.failed = True
+                    failures.append(Attempt(source.id, Failure.CONFLICT, True))
+                    self._record(request.capability, source.id, 'suppressed')
+                    continue
                 flight = self._flights[identity]
                 if source in flight.superseded:
                     # A concurrent refresh can finish while a wider answer
@@ -823,7 +838,10 @@ class Gateway:
                         retire = self._check_prior(request, source, value, compare, started) if compare else ()
                         if self.clock() > allowance.until:
                             raise Unavailable(Failure.BUDGET)
-                        provenance = Provenance(source.id, source.origin, request.basis, self.now().isoformat(),
+                        received = self.now()
+                        if received < started:
+                            raise Unavailable(Failure.CONFLICT)
+                        provenance = Provenance(source.id, source.origin, request.basis, received.isoformat(),
                                                 coverage, _fallback(failures, source), started.isoformat())
                         result = Result(value, provenance, tuple(failures))
                         with self._lock:

@@ -361,3 +361,37 @@ def test_option_root_and_dated_response_must_agree(bad, preload):
         adapter.chain('SYN', day)
     assert rejected.value.reason == Failure.CONFLICT
     assert not adapter._option_roots
+
+
+@pytest.mark.parametrize('wall_shift,expected_calls', [(1, 1), (301, 2), (-10, 2)])
+def test_resume_cannot_renew_sdk_fields_or_expiry_discovery(monkeypatch, wall_shift, expected_calls):
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime(2026, 12, 1, tzinfo=UTC)
+    monkeypatch.setattr(yahoo, '_utc_now', lambda: now)
+    monkeypatch.setattr(yahoo, 'monotonic', lambda: 5.)
+    roots, metadata = [], []
+    day = '2027-01-15'
+    epoch = int(pd.Timestamp(day, tz='UTC').timestamp())
+
+    def info():
+        metadata.append(1)
+        return {'symbol': 'SYN', 'currency': 'USD', 'quoteType': 'EQUITY', 'trailingPE': 11.}
+
+    def get(url):
+        row = dict(underlyingSymbol='SYN', expirationDates=[epoch], quote=dict(
+            symbol='SYN', currency='USD', quoteType='EQUITY', exchange='NMS'))
+        if '?date=' in url:
+            row['options'] = [dict(calls=[{'lastTradeDate': epoch-1}], puts=[])]
+        else:
+            roots.append(url)
+        return SimpleNamespace(json=lambda: {'optionChain': {'result': [row]}})
+
+    contracts = YahooAdapter(lambda _: ticker(SimpleNamespace(get=get)))
+    profile = YahooAdapter(lambda _: SimpleNamespace(get_info=info))
+    assert contracts.expiries('SYN') == (day,)
+    assert profile.details('SYN').currency == 'USD'
+    now += timedelta(seconds=wall_shift)
+    contracts.chain('SYN', day)
+    profile.fundamentals('SYN')
+    assert len(roots) == len(metadata) == expected_calls

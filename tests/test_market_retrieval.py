@@ -101,3 +101,41 @@ def test_analysis_cache_does_not_renew_a_reused_read_or_extend_cooldown(tmp_path
     clock[0] += timedelta(minutes=14)
     assert reader.get('SYN').status == 'stale'
     assert calls == [1, 1]
+
+
+@pytest.mark.parametrize('wall_shift', [7200, -600])
+def test_suspended_or_rewound_wall_clock_cannot_renew_or_overwrite_a_quote(tmp_path, wall_shift):
+    from portfolio_app.market.prices import ListingPrices
+
+    wall = NOW
+    ticking = 0.
+    calls = []
+
+    def daily(request):
+        calls.append(request)
+        return DailyBars(pd.DataFrame({'Close': [90. + len(calls)]}, index=pd.to_datetime(['2026-09-08'])),
+                         'USD', zone='UTC', instrument=request.instrument, basis=request.basis)
+
+    gateway = Gateway(now=lambda: wall, clock=lambda: ticking)
+    reader = Market(gateway=gateway, adapters={'alternate': SimpleNamespace(daily=daily)},
+                    priorities={Capability.QUOTE: (Source('alternate', 'Synthetic exchange'),)})
+    prices = PriceService(ListingPrices(market=reader), tmp_path / 'prices.json', now=lambda: wall)
+    assert prices.price('SYN').quote.price == 91.
+    ticking += 1
+    wall += timedelta(seconds=wall_shift)
+    assert prices.cached('price:SYN')[1]
+    result = prices.price('SYN')
+    if wall_shift > 0:
+        assert result.status == 'fresh' and result.quote.price == 92.
+        assert not prices.cached('price:SYN')[1]
+    else:
+        assert result.status == 'cached fallback' and result.quote.price == 91.
+        assert not prices.cached('price:SYN')[1]
+        for _ in range(3):
+            assert prices.price('SYN', refresh=True).status == 'cached fallback'
+        assert len(calls) == 1
+        wall = NOW + timedelta(seconds=1)
+        ticking += 601
+        assert prices.price('SYN', refresh=True).quote.price == 92.
+    assert len(calls) == 2
+    assert prices.cached('price:SYN')[0].quote.source.retrieved == wall.isoformat()

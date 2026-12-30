@@ -390,3 +390,22 @@ def test_slow_bulk_fixing_cannot_take_the_mirror_deadline():
                           select=lambda _, doc: (doc.value, doc.source.coverage))
     assert result.require() == 2 and result.source.provider == TWO.id
     assert calls == [25, 25] and clock.elapsed == 25
+
+
+@pytest.mark.parametrize('seconds', [-10, 601])
+def test_a_wall_clock_jump_also_invalidates_wide_projections(seconds):
+    clock = Clock()
+    gateway = Gateway(now=clock.now, clock=lambda: 1.)
+    assert get(gateway, Route(ONE, lambda: 1)).require() == 1
+    clock.advance(seconds)
+    narrow = Request(Capability.FIXING, ('EUR', 'GBP', 'year'), QUERY.basis)
+    current = get(gateway, Route(ONE, lambda: 2), request=narrow, project=lambda _, value: value)
+    assert current.require() == 2 and not current.cached
+
+
+def test_clock_rewound_during_delivery_cannot_issue_inverted_provenance():
+    clock = Clock()
+    gateway = Gateway(now=clock.now, clock=lambda: 1.)
+    result = get(gateway, Route(ONE, lambda: clock.advance(-10) or 1))
+    assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
+    assert get(gateway, Route(ONE, pytest.fail)).failures[-1].suppressed
