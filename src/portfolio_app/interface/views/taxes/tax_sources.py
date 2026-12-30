@@ -114,7 +114,12 @@ def observation_source(market, field, *, display=False):
         label = _join(label, _FIXING_LABELS.get(delivery, delivery),
                       tr('Backup source') if fixing.get('fallback') else '',
                       tr('Retrieved') + ' ' + fixing['retrieved'])
-    return _join(label, ', '.join(events))
+    result = _join(label, ', '.join(events))
+    if not display and market.get('error') and (failed := _date(market.get('failed_on'), False)):
+        # Source-inclusive exports travel separately from the review dialog.
+        # Keep the original retrieval visible. Error text can contain private details.
+        return _join(result, 'Saved observation', 'refresh failed ' + failed)
+    return result
 
 
 def current_source(item, market, *, display=False):

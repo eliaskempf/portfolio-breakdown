@@ -65,6 +65,21 @@ def test_prices_payouts_and_classification_use_independent_dated_evidence():
     assert manual['Distribution policy source'] == details['Distribution policy source']
 
 
+def test_failed_market_check_only_qualifies_downloaded_fields_in_source_exports():
+    recorded = dict(end_price='110', end_date='2025-12-29')
+    downloaded = history(end_price=None)
+    original = merge_market(recorded, downloaded)
+    failed = merge_market(recorded, dict(downloaded, failed_on='2026-01-08', error='private text'))
+    before, after = sources(original), sources(failed)
+    for column in ('Year-start price source', 'Payout source'):
+        assert after[column] == before[column] + ' · Saved observation · refresh failed 2026-01-08'
+    assert 'private text' not in repr(after)
+    assert after['Year-end price source'] == before['Year-end price source'] == 'Recorded EUR close · 2025-12-29'
+    assert observation_source(failed, 'start_price', display=True) == observation_source(original, 'start_price', display=True)
+    assert sources(failed, start_price='150')['Year-start price source'] == 'Manually set'
+    assert 'refresh failed' not in sources(failed, forecast=True, price='105')['Year-end price source']
+
+
 def test_legacy_eur_cache_does_not_imply_conversion_or_invent_fixing_dates():
     old = dict(start_price='100', start_date='2025-01-03', source='Yahoo unadjusted market history; ECB reference FX')
     eur = sources(merge_market({}, dict(old, original_currency='EUR')))['Year-start price source']

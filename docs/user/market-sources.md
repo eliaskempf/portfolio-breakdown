@@ -112,6 +112,8 @@ some dates. The sample path CSV carries the notice once, on its first row.
 
 In [Taxes](taxes.md), choose **Include sources in CSV** to distinguish your
 corrections, recorded observations and downloaded data for each input.
+After a failed refresh, the source column for each retained download
+keeps its original retrieval details and shows the date of the failed check.
 
 - The [ECB reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)
   give foreign units per euro. The app divides a foreign amount by the fixing

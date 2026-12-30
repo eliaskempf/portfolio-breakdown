@@ -126,6 +126,9 @@ in der ersten Zeile.
 Wählen Sie unter [Steuern](taxes.md) **Quellen in CSV aufnehmen**, um bei
 jeder Eingabe eigene Korrekturen, gespeicherte Beobachtungen und abgerufene
 Daten unterscheiden zu können.
+Schlägt eine Aktualisierung fehl, zeigt die Quellenspalte bei weiter
+verwendeten Abrufdaten den ursprünglichen Abruf und das Datum des
+fehlgeschlagenen Versuchs.
 
 - Die [EZB-Referenzkurse](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)
   geben Einheiten der Fremdwährung je Euro an. Die App teilt den Betrag in

@@ -208,6 +208,10 @@ def test_tax_fx_fallback_export_and_failed_refresh(tmp_path):
                     assert 'ecb-exr · retrieved ' + source['retrieved'] in row[column]
                     assert 'Invented exchange' in row[column]
                     assert 'ecb-xml' not in row[column]
+                    if reopen:
+                        assert 'Saved observation · refresh failed ' + failed['failed_on'] in row[column]
+                    else:
+                        assert 'refresh failed' not in row[column]
                 assert evidence in row['Payout source']
                 expect(page.get_by_test_id('stException')).to_have_count(0)
                 page.close()
