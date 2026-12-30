@@ -321,3 +321,72 @@ def test_slow_load_using_nested_cache_cannot_replace_or_cool_down_newer_success(
         assert ordinary.result(timeout=5).value is None
     retained = get(gateway, old)
     assert retained.cached and retained.require() == 2
+
+
+@pytest.mark.parametrize('count', [2, 3])
+def test_slow_primary_leaves_an_attempt_and_deadline_for_each_alternate(count):
+    clock = Clock()
+    gateway = clock.gateway()
+    calls = []
+
+    def delayed():
+        available = wire_timeout(60)
+        calls.append(available)
+        clock.advance(available)
+        raise TimeoutError
+
+    def available():
+        calls.append(wire_timeout(60))
+        clock.advance(1.)
+        return 2
+
+    options = [Route(ONE, delayed)]
+    if count == 3:
+        options.append(Route(Source('third', 'third'), delayed))
+    result = get(gateway, *options, Route(TWO, available), timeout=24)
+    assert result.require() == 2 and result.source.fallback == Failure.TEMPORARY
+    assert calls == [24/count] * count
+    assert clock.elapsed < 24
+
+
+def test_nested_metadata_cannot_exhaust_alternate_send_reservation():
+    clock = Clock()
+    gateway = clock.gateway()
+    calls = []
+    def lookup():
+        calls.append(wire_timeout(30))
+        wire_timeout(30)
+        pytest.fail('A nested request used the reserved wire operation')
+
+    def main():
+        return get(gateway, Route(OTHER, lookup), request=Request(Capability.DETAILS, 'KEY')).require()
+
+    def alternate():
+        calls.append(wire_timeout(30))
+        return 2
+
+    result = get(gateway, Route(ONE, main), Route(TWO, alternate), timeout=24, wire_limit=2)
+    assert result.require() == 2 and calls == [12, 24]
+
+
+def test_slow_bulk_fixing_cannot_take_the_mirror_deadline():
+    from portfolio_app.market.feeds import Feeds, Policy
+    clock = Clock()
+    calls = []
+
+    def delayed():
+        allowed = wire_timeout(50)
+        calls.append(allowed)
+        clock.advance(allowed)
+        raise TimeoutError
+
+    def available():
+        calls.append(wire_timeout(50))
+        return 2
+
+    feeds = Feeds(clock.gateway(), {(Capability.FIXING, 'EUR'): Policy((ONE, TWO))})
+    result = feeds.select(Capability.FIXING, 'EUR', 'invented', {ONE: ('bulk', delayed), TWO: ('USD', available)},
+                          validate=validate, ttl=10, timeout=50, size=lambda _: 8,
+                          select=lambda _, doc: (doc.value, doc.source.coverage))
+    assert result.require() == 2 and result.source.provider == TWO.id
+    assert calls == [25, 25] and clock.elapsed == 25

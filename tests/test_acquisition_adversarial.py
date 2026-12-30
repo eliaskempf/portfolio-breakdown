@@ -86,7 +86,10 @@ def test_redirects_and_preflights_count_against_the_rolling_host_limit(gateway, 
     result = gateway.acquire(BRIEF, [Route(PRIMARY, multi_request), Route(ALTERNATE, fallback)],
                              ttl=0, validate=lambda _: Coverage(), wire_limit=wire_limit)
     assert calls == ['primary', 'primary', 'alternate']
-    assert result.require() == (4,) and result.source.fallback == Failure.LIMITED
+    # With three sends the backup owns the final operation. With five,
+    # the rolling host quota is the first limit to reject the third send.
+    expected = Failure.BUDGET if wire_limit == 3 else Failure.LIMITED
+    assert result.require() == (4,) and result.source.fallback == expected
     gateway.clock.advance(10)
     assert bars(gateway, BROAD, lambda: (1, 2, 3)).require() == (1, 2, 3)
 

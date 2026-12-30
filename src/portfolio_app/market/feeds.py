@@ -115,9 +115,10 @@ class Feeds:
                 failures.append(Attempt(source.id, Failure.BUDGET, True))
                 break
             key, load = publications[source]
+            slots = min(attempts, len(eligible) - i)
             document = self.read(
                 capability, variant, key, basis, {source: load}, validate=validate, pin=source.id,
-                ttl=ttl, size=size, timeout=left, max_attempts=max(1, attempts - len(eligible) + i + 1))
+                ttl=ttl, size=size, timeout=left / slots, max_attempts=attempts - slots + 1)
             attempts -= sum(not f.suppressed for f in document.failures)
             if document.value is not None:
                 attempts -= int(not document.cached)

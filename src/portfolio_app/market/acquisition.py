@@ -250,6 +250,18 @@ class Budget:
     remaining: int
     parent: Budget | None = None
 
+    def for_route(self, remaining_routes, attempts):
+        """Share time across eligible deliveries and reserve one send for each backup.
+
+        A retry, redirect or child lookup spends this route's share. Its unused
+        allowance is available to later routes without extending the deadline.
+        """
+        slots = min(remaining_routes, attempts, self.remaining)
+        if slots < 2:
+            return self
+        now = self.clock()
+        return Budget(now + (self.until - now) / slots, self.clock, self.remaining - slots + 1, self)
+
     def timeout(self, requested: float):
         if stop := _rejection.get():
             raise stop
@@ -690,13 +702,14 @@ class Gateway:
                 continue
             # Give an eligible third source a chance within the same cap.
             retry = route.retry and not route.minimum_interval and attempts > len(routes) - position
+            allowance = budget.for_route(len(routes) - position, attempts)
             for index in range(2 if retry else 1):
-                if not attempts or self.clock() >= budget.until or budget.remaining <= 0:
+                if not attempts or self.clock() >= allowance.until or allowance.remaining <= 0:
                     failures.append(Attempt(source.id, Failure.BUDGET, True))
                     break
                 try:
                     reservation = self.admission.enter(source.scope, self.clock(),
-                        0. if _wire_charge.get() else min(budget.until - self.clock(), 10.), self.clock)
+                        0. if _wire_charge.get() else min(allowance.until - self.clock(), 10.), self.clock)
                 except Unavailable as exc:
                     failures.append(Attempt(source.id, exc.reason, True))
                     self._record(request.capability, source.id, 'suppressed')
@@ -713,6 +726,7 @@ class Gateway:
                     reservation = None
 
                 meter = _wire_charge.set(charge)
+                limit = _budget.set(allowance)
                 started = self.now()
                 try:
                     value = route.load()
@@ -731,7 +745,7 @@ class Gateway:
                     # No cache lock is held during I/O or frame comparisons.
                     with self._publication if compare or publish else nullcontext():
                         retire = self._check_prior(request, source, value, compare, started) if compare else ()
-                        if self.clock() > budget.until:
+                        if self.clock() > allowance.until:
                             raise Unavailable(Failure.BUDGET)
                         provenance = Provenance(source.id, source.origin, request.basis, self.now().isoformat(),
                                                 coverage, failures[0].reason if failures else None, started.isoformat())
@@ -752,6 +766,7 @@ class Gateway:
                         with self._lock:
                             self._next_request[key] = self.clock() + route.minimum_interval
                     _wire_charge.reset(meter)
+                    _budget.reset(limit)
                     _rejection.reset(rejection)
                     self.admission.leave(source.scope, self.clock(), error)
                 if not error:
@@ -760,7 +775,7 @@ class Gateway:
                 self._record(request.capability, source.id, error.reason)
                 failures.append(Attempt(source.id, error.reason))
                 if (index or not retry or error.reason != Failure.TEMPORARY or error.retry_after
-                        or attempts <= 0 or budget.remaining <= 0 or budget.until - self.clock() < .5
+                        or attempts <= 0 or allowance.remaining <= 0 or allowance.until - self.clock() < .5
                         or self.admission.blocked(source.scope, self.clock())):
                     self._block(key, error, started)
                     break
