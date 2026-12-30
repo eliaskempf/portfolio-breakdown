@@ -1,6 +1,7 @@
 """The yfinance boundary. No portfolio, account or ledger data enters this module."""
 from __future__ import annotations
 
+import atexit
 from collections import OrderedDict
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
@@ -11,6 +12,7 @@ from numbers import Real
 import os
 import re
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Lock, RLock
 from time import monotonic
 from typing import TYPE_CHECKING
@@ -33,11 +35,17 @@ if TYPE_CHECKING:
 
 
 def provider_cache() -> Path:
-    from portfolio_app.settings import state_path
+    # Each SDK instance owns anonymous cookies and SQLite handles. Register
+    # cleanup before importing the SDK so its database exit handlers run first.
+    cache = TemporaryDirectory(prefix='portfolio-yahoo-', delete=False, ignore_cleanup_errors=True)
+    owner = os.getpid()
 
-    # yfinance owns these SQLite files. Never put session cookies into a
-    # portable portfolio or point a process-global setting at the last search.
-    return state_path() / 'provider-cache' / str(os.getpid())
+    def cleanup():
+        if os.getpid() == owner:
+            cache.cleanup()
+
+    atexit.register(cleanup)
+    return Path(cache.name)
 
 
 _lock = RLock()
@@ -52,11 +60,10 @@ _INFO_LIMIT = 64
 
 def _sdk():
     global _configured, _session
-    import yfinance as yf
     with _lock:
-        if _configured != os.getpid():
-            location = provider_cache()
-            location.mkdir(parents=True, exist_ok=True)
+        location = provider_cache() if _configured != os.getpid() else None
+        import yfinance as yf
+        if location is not None:
             yf.set_tz_cache_location(str(location))
             # The SDK settings are process-global. Configure once, before
             # creating any ticker, so concurrent jobs cannot hide failures.

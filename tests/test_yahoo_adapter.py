@@ -249,3 +249,42 @@ def test_option_root_is_shared_per_workspace_until_expiry_or_refresh(monkeypatch
     assert reader.expiries('SYN') == days
     assert YahooAdapter(factory).expiries('SYN') == days
     assert len(roots) == 4
+
+
+def test_sdk_private_cache_is_unique_and_cleaned_on_exit(tmp_path):
+    import json
+    from pathlib import Path
+    import subprocess
+    import sys
+
+    # Exercise the real SDK's exit order without making a market request.
+    state = tmp_path / 'state'
+    old = state / 'provider-cache' / 'invented'
+    old.mkdir(parents=True)
+    (old / 'keep').write_text('prior')
+    temporary = tmp_path / 'scratch'
+    temporary.mkdir()
+    env = dict(os.environ, PORTFOLIO_STATE_DIR=str(state), TMPDIR=str(temporary),
+               TEMP=str(temporary), TMP=str(temporary))
+    result = subprocess.run([sys.executable, '-c', """
+from pathlib import Path
+import json
+from portfolio_app.market import yahoo
+sdk = yahoo._sdk()
+sdk.cache.get_tz_cache().store('INVENTED', 'UTC')
+sdk.cache.get_cookie_cache().store('invented', {'example': 'placeholder'})
+sdk.cache.get_isin_cache().store('INVENTED', 'INVENTED')
+d = Path(sdk.cache._TzDBManager.get_location())
+assert d.is_dir() and len(list(d.glob('*.db'))) == 3
+assert yahoo._sdk() is sdk and Path(sdk.cache._TzDBManager.get_location()) == d
+print(json.dumps([str(d), str(yahoo.provider_cache()), d.stat().st_mode]))
+"""], capture_output=True, check=True, env=env, text=True, timeout=30)
+    first, second, mode = json.loads(result.stdout.strip().splitlines()[-1])
+    assert first != second
+    if os.name != 'nt':
+        assert mode & 0o077 == 0
+    for name in (first, second):
+        assert Path(name).parent.resolve() == temporary.resolve()
+        assert not Path(name).exists()
+    assert (old / 'keep').read_text() == 'prior'
+    assert list(old.parent.iterdir()) == [old]
