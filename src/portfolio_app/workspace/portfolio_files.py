@@ -1,6 +1,7 @@
 """Operations on personal portfolio files under a launcher-owned write barrier."""
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 import json
 import re
@@ -28,6 +29,34 @@ futures-return-history.json futures-sandbox.json futures-settlement-history.json
 monitoring-account-prices.json demo_prices.json
 """.split())
 
+_HASH_CACHES = frozenset({
+    'fundamentals', 'futures-risk', 'generalized-study-history', 'history',
+    'monitoring', 'purchase-fx', 'risk-history', 'stock-contribution', 'tax',
+})
+
+
+def _cache_file(path: Path) -> bool:
+    """Match only layouts written by the app, including private save_document copies."""
+    parts = path.parts
+    if len(parts) < 3 or parts[0] != '.cache':
+        return False
+    if len(parts) == 3 and parts[1] in _HASH_CACHES:
+        return bool(re.fullmatch(r'[0-9a-f]{64}\.json', path.name)
+                    or parts[1] == 'tax' and re.fullmatch(r'firds-\d{4}\.json', path.name))
+    if parts[1:-1] == ('tax', '.backups'):
+        return bool(re.fullmatch(r'[0-9a-f]{64}-[0-9a-f]{32}\.json', path.name))
+    if (parts[1] != 'derivative-settlements' or not re.fullmatch(r'[0-9a-f]{64}', parts[2])
+            or parts[3:-1] not in ((), ('.backups',))):
+        return False
+    suffix = r'-[0-9a-f]{32}' if path.parent.name == '.backups' else ''
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}' + suffix + r'\.json', path.name):
+        return False
+    try:
+        date.fromisoformat(path.name[:10])
+    except ValueError:
+        return False
+    return True
+
 
 def _portfolio_paths(directory):
     roots = _DOCUMENTS | {'.backups', '.cache', 'etfs'}
@@ -41,8 +70,7 @@ def _portfolio_paths(directory):
                 result.add(name)
         if name in {'.cache/prices.json', '.cache/monitoring-account-prices.json',
                     '.cache/history-views/summary.json', '.cache/history-views/chart.json',
-                    '.cache/etf-refresh/status.json', '.cache/etf-refresh/preferences.json'} or re.fullmatch(
-                r'\.cache/(?:tax/firds-\d{4}|[^/]+/[0-9a-f]{64})\.json', name):
+                    '.cache/etf-refresh/status.json', '.cache/etf-refresh/preferences.json'} or _cache_file(path):
             result.add(name)
         if path.parent == Path('etfs') and path.suffix == '.yaml':
             try:
