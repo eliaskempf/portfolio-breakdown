@@ -228,3 +228,29 @@ def test_failed_reference_keeps_first_request_and_independent_candidate_results(
     assert (failure['variant'], failure['surface'], failure['pair']) == ('reference', 'native', 0)
     assert failure['market_chart']['server_events'] == [manual, *([automatic] * 24)]
     assert failure['market_chart']['state'] == {'requested': '5Y'}
+
+
+@pytest.mark.parametrize('event', ['unexpected_market_network', 'unexpected_market_fetch'])
+def test_frozen_trials_disable_updates_before_launch_and_reject_online_work(tmp_path, monkeypatch, event):
+    import json
+    from types import SimpleNamespace
+    from portfolio_app.runtime.updates import UpdateStore
+
+    directory = Path(__file__).resolve().parents[1] / 'tools/perf_benchmark'
+    monkeypatch.syspath_prepend(str(directory))
+    spec = spec_from_file_location('offline_comparison', directory / 'run.py')
+    comparison = module_from_spec(spec)
+    spec.loader.exec_module(comparison)
+    monkeypatch.setattr(comparison, 'prepare_market_chart', lambda _: {})
+    trial = tmp_path / 'trial'
+
+    def launch(args, *, env, **kwargs):
+        assert Path(env['PORTFOLIO_STATE_DIR']) == tmp_path / 'state'
+        assert UpdateStore(env['PORTFOLIO_STATE_DIR']).read()['enabled'] is False
+        (trial / 'window.json').write_text(json.dumps({'ready_at': 0}))
+        (trial / 'server.jsonl').write_text(json.dumps({'event': event}))
+        return SimpleNamespace(wait=lambda timeout: 0, poll=lambda: 0)
+
+    monkeypatch.setattr(comparison.subprocess, 'Popen', launch)
+    with pytest.raises(AssertionError, match='provider or network request'):
+        comparison.benchmark('synthetic', tmp_path / 'workspace', trial, 'candidate', 'native', 'market-chart')

@@ -21,7 +21,12 @@ from renderer import measure_view, wait
 
 
 def benchmark(executable, workspace, trial, variant, surface, scenario, *, themes=False, company_accounts=False):
+    from portfolio_app.runtime.updates import UpdateStore
+
     trial.mkdir()
+    # Frozen builds can check for releases even with the synthetic workspace.
+    # Exclude that unrelated traffic before measuring and retain the network guard.
+    UpdateStore(workspace.parent / 'state').enable(False)
     if scenario == 'correction':
         from portfolio_app.performance.history_observations import load_observations
         original, revision = load_observations(workspace)
