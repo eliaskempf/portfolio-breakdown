@@ -64,6 +64,20 @@ def trading_days(index, calendar):
     return days.isin(_session_index(calendar, days.min().year, days.max().year))
 
 
+def rolling_start(months, now, zone, latest):
+    """Earliest protected date in a rolling month or year request."""
+    import pandas as pd
+
+    moment = pd.Timestamp(now)
+    if zone and moment.tz is not None:
+        moment = moment.tz_convert(zone)
+    offset = pd.DateOffset(months=months)
+    start = (pd.Timestamp(moment.date()) - offset).date()
+    # An entirely old delivery cannot establish that the previously
+    # observed history expired. Keep protecting its own interval too.
+    return start if start <= latest else (pd.Timestamp(latest) - offset).date()
+
+
 def through_last_session(last, through, calendar):
     """A missing scheduled close cannot be replaced by an earlier weekday."""
     if not calendar or last >= through:

@@ -21,7 +21,7 @@ from portfolio_app.market.acquisition import (
 from portfolio_app.market.contracts import Basis, DailyBars, DailyRequest, FXPair, ListingDetails, verify_listing
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.listing_quality import quote_issue
-from portfolio_app.market.sessions import confirmed_through
+from portfolio_app.market.sessions import confirmed_through, rolling_start
 from portfolio_app.market.yahoo import YahooAdapter
 
 if TYPE_CHECKING:
@@ -124,7 +124,7 @@ def _check_daily(request: DailyRequest, bars: DailyBars, now) -> Coverage:
                     venue=bars.venue, zone=zone)
 
 
-def _consistent(request, provider, bars, previous_key, previous):
+def _consistent(request, provider, bars, previous_key, previous, requested):
     """Compare only like-for-like history, including overlapping windows.
 
     Issuers can correct their own history. Retire affected earlier responses
@@ -162,17 +162,18 @@ def _consistent(request, provider, bars, previous_key, previous):
     if request.end:
         before = before.loc[before.index < request.end]
     rolling = re.fullmatch(r'([1-9][0-9]*)(d|mo|y)', request.period)
-    if rolling and after.index[-1] > before.index[-1]:
+    if rolling and not before.empty:
         # The response's first date does not define the requested window.
         # A five-session quote may roll one session for each new bar. Month
         # and year queries roll by calendar date, including leap years.
         count, unit = int(rolling[1]), rolling[2]
-        if unit == 'd':
+        if unit == 'd' and after.index[-1] > before.index[-1]:
             arrived = int((after.index > before.index[-1]).sum())
             before = before.tail(max(0, count - arrived))
-        else:
-            offset = pd.DateOffset(**{'months' if unit == 'mo' else 'years': count})
-            before = before.loc[after.index[-1] - offset:]
+        elif unit != 'd':
+            months = count if unit == 'mo' else count * 12
+            start = rolling_start(months, requested, _zone(bars), after.index[-1].date())
+            before = before.loc[pd.Timestamp(start):]
     columns = {'Close', 'Adj Close', 'Dividends', 'Stock Splits'} & set(before) & set(after)
     # A corrected delivery may add a previously absent date or fill a blank.
     # Compare additions inside the old request only. An earlier start or
@@ -274,13 +275,14 @@ class Market:
         cap = capability(request)
         # One day boundary must never authorize yesterday's 'today' or a
         # differently anchored split series after a date rollover.
-        key = (replace(request, pin='') if request.pin else request, self.gateway.now().date())
+        requested = self.gateway.now()
+        key = (replace(request, pin='') if request.pin else request, requested.date())
         routes = self._routes(cap, 'daily', request)
         ttl = 60 if cap in {Capability.QUOTE, Capability.MONITOR, Capability.FX} else 300
         result = self.gateway.acquire(
             Request(cap, key, request.basis.value, request.pin), routes, ttl=ttl,
             validate=lambda bars: _check_daily(request, bars, self.gateway.now()),
-            compare=lambda source, bars, earlier, old: _consistent(key[0], source, bars, earlier, old),
+            compare=lambda source, bars, earlier, old: _consistent(key[0], source, bars, earlier, old, requested),
             project=lambda previous, bars: _project(key[0], previous[0], bars) if previous[1] == key[1] else None,
             copy=lambda bars: replace(bars, frame=bars.frame.copy(deep=True)),
             size=lambda bars: _frame_bytes(bars.frame) + 1024,

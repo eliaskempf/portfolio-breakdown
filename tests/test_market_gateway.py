@@ -410,3 +410,57 @@ def test_late_wider_refresh_cannot_undo_a_correction_or_replace_a_pinned_view():
         assert not late.value and late.failures[0].reason == Failure.CONFLICT
     result = market.daily_result(replace(current, pin=''))
     assert result.cached and result.require().frame.Close.iloc[0] == 120.
+
+
+@pytest.mark.parametrize('period,first,observation,cutoff', [
+    ('1M', '2026-01-27', '2026-02-27', '2026-02-28T11:00:00Z'),
+    ('1M', '2026-01-27', '2026-02-27', '2026-02-27T16:00:00Z'),  # Saturday in Tokyo
+    ('6M', '2025-08-27', '2026-02-27', '2026-02-28T11:00:00Z'),
+    ('1Y', '2024-02-29', '2025-02-28', '2025-03-01T04:00:00Z'),
+    ('5Y', '2021-06-11', '2026-06-11', '2026-06-12T01:00:00Z'),
+])
+@pytest.mark.parametrize('missing', [False, True])
+def test_rolling_chart_uses_market_local_request_date_even_without_a_new_close(
+        tmp_path, period, first, observation, cutoff, missing):
+    from datetime import timedelta
+
+    after = datetime.fromisoformat(cutoff)
+    now = after - timedelta(days=1)
+    index = pd.bdate_range(first, observation, tz='Asia/Tokyo')
+    frame = pd.DataFrame({'Close': range(1, len(index) + 1)}, index=index)
+
+    def data(request):
+        return replace(bars(request), frame=frame)
+
+    market = readers(data, priorities={Capability.DAILY: (A,)})
+    market.gateway.now = lambda: now
+    clock = lambda: now
+    history = HistoryService(DailyHistory(market), tmp_path, now=clock)
+    prior = history.get('SYN', period)
+    assert prior.status == 'fresh'
+    now = after
+    frame = frame.iloc[1:]
+    if missing:
+        frame = frame.drop(frame.index[2])
+    current = HistoryService(DailyHistory(market), tmp_path, now=clock).get('SYN', period, refresh=True)
+    if missing:
+        assert current.prices == prior.prices and current.status == 'stale'
+    else:
+        assert current.prices == prior.prices[1:] and current.status == 'fresh'
+
+
+def test_market_cannot_drop_the_first_day_before_its_own_midnight():
+    now = datetime.fromisoformat('2026-02-27T22:00:00Z')
+    frame = pd.DataFrame({'Close': [1., 2., 3.]},
+                         index=pd.to_datetime(['2026-01-27', '2026-01-28', '2026-02-27']).tz_localize('America/New_York'))
+
+    def data(request):
+        return replace(bars(request), frame=frame, venue='NYQ', zone='America/New_York')
+
+    market = readers(data, priorities={Capability.DAILY: (A,)})
+    market.gateway.now = lambda: now
+    query = DailyRequest('SYN', period='1mo')
+    assert len(market.daily(query).frame) == 3
+    frame = frame.iloc[1:]
+    now = datetime.fromisoformat('2026-02-28T02:00:00Z')
+    assert market.daily_result(query).failures[-1].reason == Failure.INCOMPLETE

@@ -12,7 +12,7 @@ from portfolio_app.market.acquisition import Provenance, fresh_request, read_sou
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
 from portfolio_app.market.conversion import ConversionLeg, check_history_unit, converted_source, timestamp
 from portfolio_app.market.service import current_market
-from portfolio_app.market.sessions import confirmed_through
+from portfolio_app.market.sessions import confirmed_through, rolling_start
 from portfolio_app.workspace.atomic_file import staged_text
 from threading import Lock
 from typing import Protocol
@@ -156,7 +156,9 @@ def _check_refresh(previous, result, period, now):
     since = date.min
     if period != 'Max':
         months = {'1M': 1, '6M': 6, '1Y': 12, '5Y': 60}[period]
-        since = (pd.Timestamp(now.date()) - pd.DateOffset(months=months)).date()
+        source = result.source
+        since = rolling_start(months, source.as_of(now) if source else now, source.coverage.zone if source else '',
+                              _trading_day(result.dates[-1]))
     check_history_replacement(zip(previous.dates, previous.prices), zip(result.dates, result.prices),
                               since=since, old_source=previous.source, new_source=result.source)
 
