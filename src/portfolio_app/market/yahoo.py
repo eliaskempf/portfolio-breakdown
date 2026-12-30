@@ -10,15 +10,17 @@ from numbers import Real
 import os
 import re
 from pathlib import Path
-from threading import RLock
+from threading import Lock, RLock
 from time import monotonic
 from typing import TYPE_CHECKING
 from urllib.parse import urljoin, urlsplit
+from weakref import WeakValueDictionary
 
 from portfolio_app.market.acquisition import (
     Failure, Unavailable, refresh_group, reject_response, remaining_timeout, wire_timeout,
 )
 from portfolio_app.market.contracts import Basis, DailyBars, DailyRequest, FXPair, ListingDetails, OptionChain
+from portfolio_app.market.currencies import SUBUNITS
 from portfolio_app.market.listing_quality import quote_issue
 from portfolio_app.market.transport import read_bounded
 
@@ -41,6 +43,8 @@ _session = None
 _HOSTS = {'query1.finance.yahoo.com', 'query2.finance.yahoo.com', 'finance.yahoo.com', 'fc.yahoo.com'}
 _MAX_BODY = 16 * 1024**2
 _REDIRECTS = {301, 302, 303, 307, 308}
+_INFO_TTL = 60
+_INFO_LIMIT = 64
 
 
 def _sdk():
@@ -213,6 +217,9 @@ class YahooAdapter:
 
     def __init__(self, factory=None):
         self._factory = factory
+        self._info_lock = RLock()
+        self._info_pending = WeakValueDictionary()
+        self._info_cache = OrderedDict()
         self._option_lock = RLock()
         self._option_tickers = OrderedDict()
 
@@ -286,25 +293,57 @@ class YahooAdapter:
                        include_cb=False, timeout=10)
         return normalize_results(result.quotes)
 
-    def details(self, ticker: str) -> ListingDetails:
-        from portfolio_app.market.instruments import valid_isin
+    def _info(self, ticker):
+        """Share only listing and accounting fields. Live session quotes bypass this cache."""
+        key, group = ticker.upper(), refresh_group()
+        with self._info_lock:
+            # A waiting reader keeps its listing lock alive. Other listings
+            # can load concurrently, and no lock registry survives idle use.
+            pending = self._info_pending.setdefault(key, Lock())
+        if not pending.acquire(timeout=remaining_timeout(24.)):
+            raise Unavailable(Failure.BUDGET)
+        try:
+            remaining_timeout(24.)
+            with self._info_lock:
+                cached = self._info_cache.pop(key, None)
+                if cached and monotonic() < cached[0] and (group is None or group is cached[1]):
+                    self._info_cache[key] = cached
+                    return cached[2], None
 
-        info = self._ticker(ticker).get_info() or {}
-        if str(info.get('symbol', ticker)).upper() != ticker.upper():
-            raise Unavailable(Failure.IDENTITY)
-        return ListingDetails(str(info.get('currency') or ''), valid_isin(info.get('isin')))
+            instrument = self._ticker(ticker)
+            raw = instrument.get_info() or {}
+            if not isinstance(raw, dict):
+                raise Unavailable(Failure.INVALID)
+            if 'symbol' in raw and (not isinstance(raw['symbol'], str) or raw['symbol'].upper() != key):
+                raise Unavailable(Failure.IDENTITY)
+            fields = _listing_fields(raw)
+            # An SDK may catch an error from a constituent request. Check for
+            # a pending denial or expired deadline before publishing anything.
+            remaining_timeout(24.)
+            if ('symbol' in raw and re.fullmatch(r'[A-Z0-9^=._-]{1,64}', key)
+                    and (fields.get('currency') or fields.get('isin')) and _has_statistics(fields)):
+                with self._info_lock:
+                    self._info_cache[key] = monotonic() + _INFO_TTL, group, fields
+                    if len(self._info_cache) > _INFO_LIMIT:
+                        self._info_cache.popitem(last=False)
+            return fields, instrument
+        finally:
+            pending.release()
+
+    def details(self, ticker: str) -> ListingDetails:
+        info, _ = self._info(ticker)
+        return ListingDetails(info.get('currency', ''), info.get('isin', ''))
 
     def fundamentals(self, ticker: str) -> Fundamentals:
-        instrument = self._ticker(ticker)
-        info = instrument.get_info()
-        if not info or not info.get('quoteType'):
+        info, instrument = self._info(ticker)
+        if not info.get('quoteType'):
             raise ValueError('No fundamentals returned')
-        if str(info.get('symbol', ticker)).upper() != ticker.upper():
-            raise Unavailable(Failure.IDENTITY)
         extra = {}
         note = ''
         if info.get('quoteType') == 'ETF':
             try:
+                if instrument is None:
+                    instrument = self._ticker(ticker)
                 data = instrument.get_funds_data()
                 operations, equity = data.fund_operations, data.equity_holdings
                 for frame, row, key in ((operations, 'Annual Report Expense Ratio', 'fee'),
@@ -389,6 +428,61 @@ _STAT_FIELDS = {
 }
 
 
+def _listing_fields(raw: dict) -> dict[str, str | float]:
+    """Keep scalar evidence only, without retaining quotes or the SDK response."""
+    from portfolio_app.market.instruments import valid_isin
+
+    fields = {}
+    currency = raw.get('currency')
+    if isinstance(currency, str) and (re.fullmatch('[A-Z]{3}', currency) or currency in SUBUNITS):
+        fields['currency'] = currency
+    if isinstance(raw.get('isin'), str) and (isin := valid_isin(raw['isin'])):
+        fields['isin'] = isin
+    kind = raw.get('quoteType')
+    if not isinstance(kind, str) or not kind:
+        return fields
+    fields['quoteType'] = kind if kind in ('EQUITY', 'ETF', 'CRYPTOCURRENCY') else 'UNKNOWN'
+    if kind not in ('EQUITY', 'ETF'):
+        return fields
+    fund_currency = raw.get('fundCurrency') or raw.get('financialCurrency')
+    if kind == 'ETF' and isinstance(fund_currency, str) and re.fullmatch('[A-Z]{3}', fund_currency):
+        fields['fundCurrency'] = fund_currency
+    for metric, field in _STAT_FIELDS.items():
+        if kind == 'ETF' and metric not in {'distribution_yield', 'fund_assets'}:
+            continue
+        if metric == 'fund_assets' and 'fundCurrency' not in fields:
+            continue
+        if metric == 'market_cap' and ('currency' not in fields or not currency.isupper()):
+            continue
+        if (value := _metric_value(metric, raw.get(field))) is not None:
+            fields[field] = value
+    if kind == 'ETF' and (fee := _metric_value('fee', raw.get('annualReportExpenseRatio'))) is not None:
+        fields['annualReportExpenseRatio'] = fee
+    return fields
+
+
+def _metric_value(name: str, raw) -> float | None:
+    from portfolio_app.analytics.fundamentals import finite
+
+    try:
+        value = finite(raw)
+    except OverflowError:
+        return None
+    if value is None or (name in {'distribution_yield', 'market_cap', 'fund_assets'} and value < 0):
+        return None
+    if name == 'fee' and not 0 <= value <= 1:
+        return None
+    return value
+
+
+def _has_statistics(fields: dict) -> bool:
+    # Fund ratios come from a separate endpoint. No equity statistics apply
+    # to crypto. A listing-only equity reply must not suppress a later lookup.
+    kind = fields.get('quoteType')
+    return kind in ('ETF', 'CRYPTOCURRENCY') or (
+        kind == 'EQUITY' and any(field in fields for field in _STAT_FIELDS.values()))
+
+
 def normalize_info(ticker: str, info: dict, fund_data=None, *, source: str | None = None) -> Fundamentals:
     from portfolio_app.analytics.fundamentals import DEFINITIONS, Fundamentals, Metric, finite
 
@@ -401,20 +495,17 @@ def normalize_info(ticker: str, info: dict, fund_data=None, *, source: str | Non
         source = f'https://finance.yahoo.com/quote/{ticker}/'
     for name in allowed:
         definition = DEFINITIONS[name]
-        value = finite(info.get(_STAT_FIELDS[name]))
+        value = _metric_value(name, info.get(_STAT_FIELDS[name]))
         # Fund assets can be reported in a different currency from the listing.
         units = str(info.get('fundCurrency') or info.get('financialCurrency') or '') if name == 'fund_assets' else currency
         unit = units if definition.unit == 'currency' else definition.unit
         if definition.unit == 'currency' and (len(units) != 3 or not units.isalpha() or not units.isupper()):
             value = None
-        if name in {'distribution_yield', 'market_cap', 'fund_assets'} and value is not None and value < 0:
-            value = None
         metrics[name] = Metric(value, unit, source)
     if kind == 'etf':
         fund_data = fund_data or {}
-        fee = finite(fund_data.get('fee', info.get('annualReportExpenseRatio')))
-        metrics['fee'] = Metric(fee if fee is not None and 0 <= fee <= 1 else None, 'fraction', source,
-                                note='Provider annual report expense ratio')
+        fee = _metric_value('fee', fund_data.get('fee', info.get('annualReportExpenseRatio')))
+        metrics['fee'] = Metric(fee, 'fraction', source, note='Provider annual report expense ratio')
         for name in ('fund_pe', 'fund_pb'):
             metrics[name] = Metric(finite(fund_data.get(name)), 'ratio', source)
     return Fundamentals(ticker, kind, metrics)
