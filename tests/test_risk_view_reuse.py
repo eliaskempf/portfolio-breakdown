@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
-from portfolio_app.analytics.risk_data import DEFAULT_BENCHMARK, DemoRiskHistoryProvider, MarketRiskHistoryProvider
+from portfolio_app.analytics.risk_data import DEFAULT_BENCHMARK, DemoRiskHistoryProvider, YahooRiskHistoryProvider
 from portfolio_app.interface.views.analytics import risk_updates
 
 
@@ -38,7 +38,7 @@ def test_risk_reuse_checks_revised_histories_weights_scope_and_retry_deadlines(t
         if ticker in down:
             raise ValueError('Invented missing history')
         return provider.fetch(ticker, years)
-    monkeypatch.setattr(MarketRiskHistoryProvider, 'fetch', fetch)
+    monkeypatch.setattr(YahooRiskHistoryProvider, 'fetch', fetch)
     holdings = pd.DataFrame(dict(id=['a', 'b'], name=['Invented A', 'Invented B'], ticker=['SYNTH-A', 'SYNTH-B'],
         shares=1., current_value_reporting=[100., 200.], instrument_type='equity', quote_currency='EUR'))
     def read(positions=holdings, **kwargs):
@@ -47,7 +47,7 @@ def test_risk_reuse_checks_revised_histories_weights_scope_and_retry_deadlines(t
     assert first.status == 'partial' and set(first.excluded) == {'b'} and 'fresh' in set(sources.Status)
     warm, cached = read(holdings.assign(price_age_hours=1.25))
     assert warm is first and 'fresh' not in set(cached.Status)
-    assert calls[0] == DEFAULT_BENCHMARK + ':EUR'
+    assert calls[0] == DEFAULT_BENCHMARK
     assert sorted(calls[1:]) == ['SYNTH-A', 'SYNTH-B']
     assert cached.attrs == sources.attrs
 
@@ -80,7 +80,7 @@ def test_risk_reuse_checks_revised_histories_weights_scope_and_retry_deadlines(t
     changed_base, _ = read(heavier, scoped=True, portfolio_result=SimpleNamespace(net_equity=900.))
     assert changed_base.portfolio_beta_contribution == changed_base.beta * 500 / 900
     refreshed, _ = read(heavier, refresh=True)
-    assert calls[4:] == [DEFAULT_BENCHMARK + ':EUR', 'SYNTH-A', 'SYNTH-B']
+    assert calls[4:] == [DEFAULT_BENCHMARK, 'SYNTH-A', 'SYNTH-B']
     assert refreshed.beta != reweighted.beta and read(heavier)[0] is refreshed
     next_day = risk_updates.date.today() + timedelta(days=1)
     monkeypatch.setattr(risk_updates, 'date', SimpleNamespace(today=lambda: next_day))
@@ -93,7 +93,7 @@ def test_actual_risk_reuse_observes_proxy_positions_outside_the_selection(tmp_pa
     from test_actual_risk import actual, future, row
     from portfolio_app.funds.leverage_settings import FundFactor, LeverageSettings, save_leverage_settings
     monkeypatch.setattr(risk_updates.st, 'session_state', {})
-    monkeypatch.setattr(MarketRiskHistoryProvider, 'fetch', DemoRiskHistoryProvider.fetch)
+    monkeypatch.setattr(YahooRiskHistoryProvider, 'fetch', DemoRiskHistoryProvider.fetch)
     positions = actual([row('cash', 'cash', 100., 'EUR'), future(proxy_position_id='proxy')])
     path = tmp_path / 'holdings.csv'
     def save_proxy(ticker):
@@ -118,7 +118,7 @@ def test_risk_proxy_follows_journal_only_trades_outside_the_selection(tmp_path, 
     from test_trade_commands import save, trade
 
     monkeypatch.setattr(risk_updates.st, 'session_state', {})
-    monkeypatch.setattr(MarketRiskHistoryProvider, 'fetch', DemoRiskHistoryProvider.fetch)
+    monkeypatch.setattr(YahooRiskHistoryProvider, 'fetch', DemoRiskHistoryProvider.fetch)
     positions = actual([row('cash', 'cash', 100., 'EUR'), future(proxy_position_id='proxy')])
     path = tmp_path / 'holdings.csv'
     path.write_text('id,name,shares,instrument_type,position_key,ticker\n'
@@ -148,7 +148,7 @@ def test_stale_risk_paints_once_across_windows_then_uses_the_complete_worker_res
     initial = datetime.now(timezone.utc) - timedelta(hours=1 if force else 48)
     provider = DemoRiskHistoryProvider()
     seed = RiskHistoryService(provider, tmp_path / '.cache' / 'risk-history', now=lambda: initial)
-    tickers = [DEFAULT_BENCHMARK + ':EUR', 'SYNTH-A', 'SYNTH-B']
+    tickers = [DEFAULT_BENCHMARK, 'SYNTH-A', 'SYNTH-B']
     for ticker in tickers:
         seed.get(ticker)
     began, release = Event(), Event()
@@ -166,7 +166,7 @@ def test_stale_risk_paints_once_across_windows_then_uses_the_complete_worker_res
             history.prices.loc[last] *= 1.25
         return history
 
-    monkeypatch.setattr(MarketRiskHistoryProvider, 'fetch', fetch)
+    monkeypatch.setattr(YahooRiskHistoryProvider, 'fetch', fetch)
     monkeypatch.setattr(risk_updates, '_observe', lambda job: None)
     portfolios = pd.DataFrame(dict(id=['a', 'b'], ticker=tickers[1:], name=['A', 'B'], shares=1.,
         current_value_reporting=[30., 70.], instrument_type='equity', quote_currency='EUR'))
@@ -282,7 +282,7 @@ def test_risk_refresh_worker_failure_keeps_dated_result_and_allows_manual_retry(
 
     initial = datetime.now(timezone.utc) - timedelta(days=2)
     seed = RiskHistoryService(DemoRiskHistoryProvider(), tmp_path / '.cache' / 'risk-history', now=lambda: initial)
-    for ticker in (DEFAULT_BENCHMARK + ':EUR', 'SYNTH'):
+    for ticker in (DEFAULT_BENCHMARK, 'SYNTH'):
         seed.get(ticker)
     holdings = pd.DataFrame(dict(id=['x'], name=['Example'], shares=1., ticker='SYNTH',
         instrument_type='equity', current_value_reporting=10., quote_currency='EUR'))
@@ -290,7 +290,7 @@ def test_risk_refresh_worker_failure_keeps_dated_result_and_allows_manual_retry(
     monkeypatch.setattr(risk_updates.st, 'session_state', session)
     monkeypatch.setattr(risk_updates.st, 'warning', warnings.append)
     monkeypatch.setattr(risk_updates, '_observe', lambda job: None)
-    monkeypatch.setattr(MarketRiskHistoryProvider, 'fetch', DemoRiskHistoryProvider.fetch)
+    monkeypatch.setattr(YahooRiskHistoryProvider, 'fetch', DemoRiskHistoryProvider.fetch)
     calculate = risk_updates.load_risk
     def fail(*args, **kwargs):
         if current_thread().name.startswith('market-data'):
@@ -328,14 +328,14 @@ def test_failed_risk_cache_write_survives_selection_changes(tmp_path, monkeypatc
     def fetch(self, ticker, years):
         calls.append(ticker)
         return DemoRiskHistoryProvider().fetch(ticker, years)
-    monkeypatch.setattr(MarketRiskHistoryProvider, 'fetch', fetch)
+    monkeypatch.setattr(YahooRiskHistoryProvider, 'fetch', fetch)
     holdings = pd.DataFrame(dict(id=['x'], name=['Example'], shares=1., ticker='SYNTH',
         instrument_type='equity', current_value_reporting=10., quote_currency='EUR'))
     for capital in (10., 20., 30.):
         result, sources = risk_updates.view_risk(holdings.assign(current_value_reporting=capital), tmp_path,
             False, DEFAULT_BENCHMARK, 3)
         assert result.status == 'complete' and sources.Note.str.contains('could not be saved').all()
-    assert calls == [DEFAULT_BENCHMARK + ':EUR', 'SYNTH']
+    assert calls == [DEFAULT_BENCHMARK, 'SYNTH']
 
 
 def test_queue_does_not_retain_or_calculate_abandoned_risk_selections(monkeypatch):
@@ -448,7 +448,7 @@ def test_cold_risk_overlaps_only_required_missing_listings(tmp_path, monkeypatch
 
     provider = DemoRiskHistoryProvider()
     seed = RiskHistoryService(provider, tmp_path / '.cache' / 'risk-history')
-    benchmark = DEFAULT_BENCHMARK + ':EUR'
+    benchmark = DEFAULT_BENCHMARK
     seed.get(benchmark)
     seed.get('warm')
     context = ContextVar('synthetic workspace tag')
@@ -464,7 +464,7 @@ def test_cold_risk_overlaps_only_required_missing_listings(tmp_path, monkeypatch
         return provider.fetch(ticker, years)
 
     monkeypatch.setattr(risk_updates.st, 'session_state', {})
-    monkeypatch.setattr(MarketRiskHistoryProvider, 'fetch', fetch)
+    monkeypatch.setattr(YahooRiskHistoryProvider, 'fetch', fetch)
     positions = held(['cold-a', 'cold-b', 'manual', 'warm', 'zero', 'cash'], [20.] * 6)
     positions.loc[positions.id.eq('manual'), 'manual_price'] = 10.
     positions.loc[positions.id.eq('zero'), 'shares'] = 0.

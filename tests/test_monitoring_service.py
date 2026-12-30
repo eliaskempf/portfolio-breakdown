@@ -29,7 +29,7 @@ def test_factory_alias_shares_service_and_background_completion(tmp_path, monkey
         started.set()
         return original_get(*args, **kwargs)
     monkeypatch.setattr(service.market, 'get', get)
-    spec = SeriesSpec('MSCI:990100:NETR:EUR', currency='EUR')
+    spec = SeriesSpec('INVENTED', currency='EUR')
     try:
         assert service.browse(spec) is None
         assert started.wait(5), 'Synthetic monitoring request did not start'

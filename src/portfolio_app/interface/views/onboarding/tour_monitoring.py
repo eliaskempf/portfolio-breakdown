@@ -26,10 +26,12 @@ def prepare_step(directory, view):
         if not any(r['id'] == RULE_ID for r in doc['rules']):
             rule = Rule(RULE_ID, 'MSCI World SMA 200',
                         series=SeriesSpec('MSCI:990100:NETR:EUR', 'MSCI World', 'EUR',
-                                          source='MSCI', convention='Net total return'),
+                                          source='Yahoo Finance', convention='ETF closing price'), source_mode='etf',
                         threshold=10., warning_band=1., created_at=utc_now().isoformat())
             save_rule(directory, rule)
-            record_evaluations(directory, rule, [evaluate_series(rule, SyntheticMonitoringProvider().fetch(rule.series))])
+            from portfolio_app.monitoring.monitoring_market import select_series
+            series = select_series(rule.series, SyntheticMonitoringProvider().fetch, mode=rule.source_mode)
+            record_evaluations(directory, rule, [evaluate_series(rule, series)])
         st.session_state['monitoring_selected'] = RULE_ID
 
 

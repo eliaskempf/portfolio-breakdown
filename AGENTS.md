@@ -64,6 +64,11 @@ Read and follow the [interface design principles](docs/user/development.md#inter
 before changing the UI. These are product requirements: prioritize results and
 concise labels, keep routine status compact, and reveal explanations on demand.
 
+Use the shared `command_menu` for all command menus, including dialog headers.
+Follow the [menu convention](docs/user/workflow-design.md#menus-and-button-placement)
+used by the App menu and portfolio selector. Do not build action menus from
+stacks of buttons in a plain popover.
+
 ---
 
 ## Environment

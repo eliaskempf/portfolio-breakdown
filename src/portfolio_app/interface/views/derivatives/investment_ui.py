@@ -40,6 +40,7 @@ def _preferred_position(journal, investment_id, state=None):
 
 def route_investment_request(journal, identity, key):
     """Open the logical investment and its latest active contract together."""
+    identity = next((s.members[0] for s in journal.active_strategies if s.id == identity), identity)
     if identity not in {item.id for item in journal.investments}:
         return False
     st.session_state[key+'investment'] = identity
@@ -126,11 +127,17 @@ def _create_investment(directory, journal, revision, key):
     contract = contracts[position.contract_id]
     name = st.text_input(tr('Investment name'), value=contract_product_label(contract), key=create_key+'name')
     from datetime import date
-    allocation_date = st.date_input(tr('Initial allocation date'), max_value=date.today(), key=create_key+'allocation_date')
+    from portfolio_app.ledger.futures_strategy import first_trade_date
+    identifiers = roll_position_ids(journal, identity)
+    first = first_trade_date(journal, set(identifiers))
+    allocation_date = st.date_input(tr('Initial allocation date'), value=date.fromisoformat(first) if first else None,
+                                    max_value=date.today(), key=create_key+'allocation_date_'+identity)
     capital = _money_input(f'Initial allocated capital at recorded start ({contract.currency})', create_key+'capital')
     st.caption(tr('Use the capital allocated at the start of the recorded contract history, before its recorded profits, losses and fees. Linked rolls are included automatically. For a snapshot, earlier performance remains unknown.'))
     try:
-        identifiers = roll_position_ids(journal, identity)
+        if not allocation_date:
+            st.info(tr('Select the first confirmed closing balance for this strategy.'))
+            return
         investment_id = st.session_state.setdefault(create_key+'id_' + identity, 'investment:' + uuid4().hex)
         investment = InvestmentSpec(investment_id, name.strip(), position.account_id, contract.currency, capital, capital)
         candidate = assign_investment(journal, investment, identifiers)
@@ -143,16 +150,35 @@ def _create_investment(directory, journal, revision, key):
         st.info(str(exc))
 
 
-def render_investments(directory, journal, revision, valued, *, key, allocation=None, state=None):
+def render_investments(directory, journal, revision, valued, *, key, allocation=None, state=None, snapshot=None):
     """Show attributed capital and lifetime recorded performance, then exact history."""
-    from portfolio_app.interface.shared.currency_display import reporting_currency
     from portfolio_app.derivatives.futures_investments import investment_positions
     if journal.investments:
         if state is None:
             from portfolio_app.ledger.account_journal import replay
             state = replay(journal)
         names = {item.id: item.name for item in journal.investments}
-        identity = st.selectbox(tr('Futures investment'), list(names), format_func=names.get, key=key+'investment')
+        from portfolio_app.derivatives.strategy_cash import strategy_members
+        groups = strategy_members(journal)
+        owners = {i: k for k, (_, members) in groups.items() for i in members}
+        selected = st.session_state.get(key+'investment')
+        if selected in owners:
+            st.session_state[key+'strategy'] = owners[selected]
+        elif st.session_state.get(key+'strategy') not in groups:
+            st.session_state.pop(key+'strategy', None)
+
+        def select_strategy():
+            st.session_state[key+'investment'] = groups[st.session_state[key+'strategy']][1][0]
+
+        strategy = st.selectbox(tr('Futures strategy'), list(groups), format_func=lambda k: groups[k][0],
+                                key=key+'strategy', on_change=select_strategy)
+        members = groups[strategy][1]
+        if len(members) > 1:
+            identity = st.selectbox(tr('Futures investment'), list(members), format_func=names.get,
+                                    key=key+'investment')
+        else:
+            identity = members[0]
+            st.session_state[key+'investment'] = identity
         if st.session_state.get(key+'previous_investment') != identity:
             position = _preferred_position(journal, identity, state)
             if position:
@@ -162,39 +188,33 @@ def render_investments(directory, journal, revision, valued, *, key, allocation=
         from portfolio_app.interface.views.derivatives.strategy_ui import (
             compare_products, create_strategy, edit_strategy, strategy_summary,
         )
-        pool = next((s for s in journal.active_strategies if identity in s.members), None)
-        if pool:
-            pool_key = key + pool.id + '_'
-            st.subheader(pool.name)
-            view = st.segmented_control(tr('Strategy view'), ['Key metrics', 'Performance'],
-                                        default='Key metrics', format_func=tr, required=True, key=pool_key+'view')
-            if view == 'Performance':
-                compare_products(directory, journal, revision, pool, pool_key, product_key=key+'investment')
-            elif valued is not None:
-                strategy_summary(investment_positions(valued, journal, state=state), pool, pool_key,
-                                 product_key=key+'investment')
-            if action_panel('Edit strategy', pool_key+'edit'):
-                edit_strategy(directory, journal, revision, pool, allocation, pool_key+str(revision))
+        from portfolio_app.ledger.futures_strategy import investment_strategy
+        from portfolio_app.interface.views.derivatives.strategy_ui import _transactions
+        pool = investment_strategy(journal, identity)
+        pool_key = key + pool.planning_key + '_strategy_'
+        with st.container(horizontal=True):
+            editing = not st.session_state.get(pool_key+'add') and action_panel('Edit strategy', pool_key+'edit')
+            adding = snapshot is not None and not editing and action_panel('Add product', pool_key+'add')
+        if adding:
+            from portfolio_app.interface.views.derivatives.accounts_ui import render_future_entry
+            render_future_entry(directory, snapshot, valued=valued, allocation=allocation, strategy=pool)
+            return True
+        if editing:
+            edit_strategy(directory, journal, revision, pool, allocation, pool_key+str(revision))
+        view = st.segmented_control(tr('Strategy view'), ['Key metrics', 'Performance', 'Transactions'],
+                                    default='Key metrics', format_func=tr, required=True, key=pool_key+'view')
+        if view == 'Performance':
+            compare_products(directory, journal, revision, pool, pool_key, product_key=key+'investment',
+                             state=state, edit_request=None if editing else (pool_key+'edit', True))
+        elif view == 'Transactions':
+            _transactions(journal, pool, {i: names[i] for i in pool.members}, pool_key)
         elif valued is not None:
-            projected = investment_positions(valued, journal, state=state)
-            rows = projected.loc[projected.position_id.eq(identity)]
-            if not rows.empty:
-                row = rows.iloc[0]
-                reporting = reporting_currency()
-                capital, gain, exposure = st.columns(3)
-                capital.metric(tr('Investment capital value'), format_money(row.current_value_reporting, reporting))
-                gain.metric(tr('Net P&L since recorded start'), format_money(row.unrealized_gain_reporting, reporting, signed=True))
-                exposure.metric(tr('Signed contract exposure'), format_money(row.signed_notional_reporting, reporting))
-                st.caption(format_message('Initial capital {reference_capital} · Net funding {allocated_capital}. Capital includes '
-                    'recorded net gains and losses. The attributed cash is counted once.',
-                    reference_capital=format_money(investment.reference_capital, investment.currency), allocated_capital=format_money(investment.allocated_capital - investment.reference_capital, investment.currency, signed=True)))
-                if not row.get('history_complete', True):
-                    st.caption(tr('History begins with a position snapshot. Earlier gains, losses and costs remain unknown.'))
-                if reporting != investment.currency:
-                    st.caption(tr('Native capital and recorded P&L are translated at current FX. Historical funding FX performance is not reconstructed.'))
+            strategy_summary(investment_positions(valued, journal, state=state), pool, pool_key,
+                             product_key=key+'investment')
         _investment_history(journal, investment, state)
-        if not pool:
+        if pool not in journal.active_strategies and not editing:
             _edit_investment(directory, journal, revision, investment, key)
+        if len(pool.members) == 1 and not editing:
             create_strategy(directory, journal, revision, investment, allocation, key)
         previous = {s.id: s for s in journal.strategies if s.end and identity in s.members}
         if previous and action_panel('Previous strategies', key+identity+'previous_strategies'):

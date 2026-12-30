@@ -1331,10 +1331,10 @@ def render_portfolio_history(directory, prepared, *, label='Portfolio value', pe
         label=label, prepared=prepared, percent=percent, on_toggle_gain=on_toggle_gain, automatic=automatic, input_revisions=input_revisions)
 
 
-def render_history_results(directory, journal, scope, *, key, label='Historical value', prepared=None, percent=False, on_toggle_gain=None, automatic=False, show_summary=True, is_active=None, input_revisions=None, headline_repairs=None):
+def render_history_results(directory, journal, scope, *, key, label='Historical value', prepared=None, percent=False, on_toggle_gain=None, automatic=False, show_summary=True, is_active=None, input_revisions=None, headline_repairs=None, include_inputs=True):
     options = dict(key=key, label=label, percent=percent, on_toggle_gain=on_toggle_gain, show_summary=show_summary, headline_repairs=headline_repairs)
     if not automatic:
-        _render_history_results(directory, journal, scope, prepared=prepared, **options)
+        _render_history_results(directory, journal, scope, prepared=prepared, include_inputs=include_inputs, **options)
         return
     from portfolio_app.interface.shared.currency_display import reporting_currency
     from portfolio_app.performance.personal_history_refresh import refresher
@@ -1449,7 +1449,7 @@ def render_history_results(directory, journal, scope, *, key, label='Historical 
         _render_history_results(directory, journal, scope, prepared=cached,
             render_status=status, automatic=True, include_inputs=False, **options)
     history_region()
-    if observation_snapshot is None:
+    if not include_inputs or observation_snapshot is None:
         return
     # Keep editable evidence controls outside the polling fragment.
     observations, revision = observation_snapshot

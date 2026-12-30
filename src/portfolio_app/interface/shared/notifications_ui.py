@@ -34,7 +34,14 @@ def _monitoring_document(directory):
     from portfolio_app.interface.shared.input_cache import monitoring_document
     from portfolio_app.portfolio.holdings import DataError
     try:
-        return monitoring_document(directory)
+        from portfolio_app.monitoring.monitoring_store import retired_rule
+        doc = monitoring_document(directory)
+        retired = {r['id'] for r in doc['rules'] if retired_rule(r)}
+        if not retired:
+            return doc
+        # The full notification history remains in Monitoring. Archived index
+        # triggers are no longer active alerts or unread items on the bell.
+        return {**doc, 'events': [e for e in doc['events'] if e['rule_id'] not in retired]}
     except DataError:
         return {'events': [], 'notice_seen': [], 'rules': []}
 
@@ -157,6 +164,8 @@ def render_notifications(directory, valued, status, doc, refresh_messages, settl
             from portfolio_app.monitoring.monitoring_store import rule_from_dict
             value_text = comparison_observation(rule_from_dict(definition), event['evaluation'])
         message = f"{event['condition'].title()} · {value_text} · Trigger {definition.get('threshold', '—')}%"
+        if proxy := event['evaluation'].get('inputs', {}).get('proxy_ticker'):
+            message += ' · ' + format_message('ETF proxy · {ticker}', ticker=proxy)
         if value is None and event['evaluation'].get('note'):
             message += ' · '+event['evaluation']['note']
         if event.get('recovered'):

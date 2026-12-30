@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from portfolio_app.workspace.atomic_file import replace_when_readers_close, staged_text
 from portfolio_app.portfolio.holdings import DataError
-from portfolio_app.monitoring.monitoring import Rule, SeriesSpec, Evaluation, utc_now
+from portfolio_app.monitoring.monitoring import Rule, SeriesSpec, Evaluation, retired_index, utc_now
 from portfolio_app.workspace.storage import load_finite_json, revision as file_revision, save_document
 from portfolio_app.workspace.workspace_lock import workspace_lock
 
@@ -15,6 +15,10 @@ FILE = 'monitoring.json'
 
 def empty_document():
     return {'version': 1, 'rules': [], 'definitions': {}, 'observations': [], 'events': [], 'states': {}, 'notice_seen': []}
+
+
+def retired_rule(raw):
+    return retired_index((raw.get('series') or {}).get('symbol', ''), raw.get('source_mode', 'direct'))
 
 
 def rule_from_dict(raw):
@@ -100,8 +104,11 @@ def save_rule(directory, rule, *, expected_rule_revision=None):
             raise DataError('This rule changed in another editor. Reopen it before saving.')
         if rule.revision != (old['revision']+1 if old else 1):
             raise DataError('The new rule revision is invalid.')
-        doc['rules'] = [r for r in doc['rules'] if r['id'] != rule.id]+[asdict(rule)]
-        doc['definitions'][f'{rule.id}:{rule.revision}'] = asdict(rule)
+        definition = asdict(rule)
+        if rule.source_mode == 'direct':
+            definition.pop('source_mode')  # Keep ordinary rules readable by earlier releases.
+        doc['rules'] = [r for r in doc['rules'] if r['id'] != rule.id]+[definition]
+        doc['definitions'][f'{rule.id}:{rule.revision}'] = definition
         doc['states'].pop(rule.id, None)
         for event in doc['events']:
             if event['rule_id'] == rule.id:
@@ -136,7 +143,7 @@ class EvaluationWriter:
 
     def enabled_rules(self):
         doc, _ = self._load()
-        return [(rule_from_dict(raw), doc['states'].get(raw['id'], {}).get('last_valid', {}).get('observed_at'))
+        return [(rule_from_dict(raw), doc['states'].get(raw['id'], {}).get('last_valid'))
                 for raw in doc['rules'] if raw['enabled']]
 
     def record(self, rule, evaluations, *, recovered=False, now=None):

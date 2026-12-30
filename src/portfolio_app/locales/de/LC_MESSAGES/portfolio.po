@@ -1279,14 +1279,6 @@ msgid "Browse"
 msgstr "Durchsuchen"
 
 msgid ""
-"Browse starts with MSCI World in EUR and a 200-session SMA. The threshold is blank: prices and "
-"SMA are visible, but no rule or alert exists. This tour uses invented history."
-msgstr ""
-"Die erste Ansicht zeigt den MSCI World in EUR und seinen gleitenden Durchschnitt über 200 "
-"Handelstage (SMA). Solange das Schwellenfeld leer ist, sehen Sie Kurs und SMA ohne Regel oder "
-"Benachrichtigung. Die Kursdaten der Einführung sind fiktiv."
-
-msgid ""
 "Browsing and entering a condition do not enable alerts. Enter a threshold and choose Track rule "
 "to start monitoring."
 msgstr ""
@@ -2712,13 +2704,6 @@ msgstr "Ausschneiden"
 msgid "Daily MTM"
 msgstr "Tägliche Marktbewertung"
 
-msgid ""
-"Daily and month-end decisions use completed closes. Direct MSCI references supply daily levels "
-"only."
-msgstr ""
-"Tages- und Monatsendentscheidungen verwenden endgültige Schlusskurse. Direkte MSCI-Referenzen"
-" liefern ausschließlich Tagesstände."
-
 msgid "Daily change"
 msgstr "Tagesänderung"
 
@@ -2770,14 +2755,6 @@ msgid "Dedicated cash not already recorded in other holdings. Leave blank for a 
 msgstr ""
 "Zweckgebundene Liquidität, die nicht bereits in anderen Beständen erfasst ist. Für ein "
 "bisheriges, nicht mit Kapital unterlegtes Overlay leer lassen."
-
-#, python-brace-format
-msgid ""
-"Default: MSCI ACWI Net Return · {reporting_currency}. IUSQ.DE is a disclosed fallback when index "
-"history is unavailable."
-msgstr ""
-"Standard: MSCI ACWI Net Return · {reporting_currency}. Fehlen historische Indexdaten, dient "
-"IUSQ.DE als ausgewiesene Ersatzreihe."
 
 msgid "Definitions & sources"
 msgstr "Definitionen und Quellen"
@@ -2885,14 +2862,6 @@ msgstr "Abweichende Gebührenwährung oder abweichendes Wertstellungsdatum"
 
 msgid "Direct"
 msgstr "Direkt"
-
-msgid ""
-"Direct MSCI ACWI net total return index levels in the portfolio reporting currency. Dividends are"
-" reinvested after index-assumed withholding taxes; ETF fees and personal taxes are not deducted."
-msgstr ""
-"Direkte Indexstände des MSCI ACWI Net Total Return Index in der Berichtswährung des "
-"Portfolios. Dividenden werden nach Abzug der im Index angenommenen Quellensteuern "
-"reinvestiert; ETF-Gebühren und persönliche Steuern werden nicht abgezogen."
 
 msgid ""
 "Direct gain includes trade-price differences from the close. ETF gain starts at the purchase-day "
@@ -3043,9 +3012,6 @@ msgstr ""
 
 msgid "ETCs"
 msgstr "ETCs"
-
-msgid "ETF benchmark fallback · Direct index history unavailable or insufficient"
-msgstr "ETF als Ersatz-Benchmark · Direkter Indexverlauf nicht verfügbar oder nicht ausreichend"
 
 #, python-brace-format
 msgid "ETF breakdown: {label}"
@@ -5079,13 +5045,6 @@ msgstr "MSCI ACWI-Index"
 msgid "MSCI World ETF proxy · EUNL.DE · adjusted EUR prices through {end:%d %b %Y}"
 msgstr "MSCI-World-Vergleichs-ETF · EUNL.DE · Bereinigte Kurse in EUR bis {end:%d %b %Y}"
 
-msgid ""
-"MSCI:892400:NETR selects the MSCI ACWI net-return index in the reporting currency. Alternatively "
-"enter a quote ticker. This does not add a holding."
-msgstr ""
-"MSCI:892400:NETR wählt den MSCI ACWI Net Return Index in der Berichtswährung aus. Alternativ "
-"können Sie einen Ticker für Kursdaten eingeben. Dadurch wird keine Position hinzugefügt."
-
 msgid "Maintain fund fee"
 msgstr "Fondsgebühr pflegen"
 
@@ -5215,14 +5174,6 @@ msgstr "Marktindex"
 
 msgid "Market indices"
 msgstr "Marktindizes"
-
-msgid ""
-"Market indices are a fixed set of broad equity benchmarks. Portfolio assets are the unique market"
-" tickers of your current nonzero holdings. Provider ticker accepts other instruments."
-msgstr ""
-"Marktindizes sind eine feste Auswahl breiter Aktien-Benchmarks. Portfolioanlagen sind die "
-"Markt-Ticker Ihrer aktuellen Bestände ungleich null, ohne Duplikate. Unter „Anbieter-Ticker“ "
-"können Sie andere Instrumente eingeben."
 
 msgid "Market move from current price (%)"
 msgstr "Marktbewegung gegenüber dem aktuellen Kurs (%)"
@@ -7405,9 +7356,6 @@ msgstr "Keine Benchmark gewählt"
 msgid "{label} · {reporting_currency} · 1 year"
 msgstr "{label} · {reporting_currency} · 1 Jahr"
 
-msgid "Enter a benchmark ticker in Risk settings. Use {ticker} for MSCI ACWI Net Return."
-msgstr "Geben Sie unter Risikoeinstellungen ein Benchmark-Symbol ein. Für den MSCI ACWI Net Return verwenden Sie {ticker}."
-
 msgid "Choose columns, benchmark and history window."
 msgstr "Spalten, Benchmark und Zeitraum wählen."
 
@@ -9274,11 +9222,6 @@ msgid "This selection has no current allocation. Its targets are shown below."
 msgstr ""
 "Für diese Auswahl besteht derzeit keine Allokation. Die zugehörigen Ziele werden unten "
 "angezeigt."
-
-msgid "This source provides daily history from 2000. Initial SMA values need their full warm-up window."
-msgstr ""
-"Diese Quelle liefert tägliche Verlaufsdaten ab dem Jahr 2000. Die ersten SMA-Werte benötigen "
-"ihren vollständigen Vorlaufzeitraum."
 
 msgid "Threshold"
 msgstr "Schwellenwert"
@@ -15035,3 +14978,159 @@ msgstr "Prioritäten gespeichert."
 
 msgid "Saving a 100% split replaces buy and sell priorities with member targets."
 msgstr "Wenn Sie die Aufteilung von 100 % speichern, ersetzen die Zielanteile der Positionen die Kauf- und Verkaufsprioritäten."
+
+msgid "Account changes saved."
+msgstr "Kontoänderungen gespeichert."
+
+msgid "Return on initial capital"
+msgstr "Rendite auf das Anfangskapital"
+
+msgid "Futures strategy"
+msgstr "Futures-Strategie"
+
+msgid "100% of parent allocation assumed for {categories} in this plan."
+msgstr "In diesem Plan entfallen jeweils 100 % der übergeordneten Kategorie auf {categories}."
+
+msgid "Missing targets in {parent} · {categories}"
+msgstr "Fehlende Ziele in {parent} · {categories}"
+
+msgid "Edit targets in {parent}"
+msgstr "Ziele in {parent} bearbeiten"
+
+msgid "Collateral policy history"
+msgstr "Historie der Sicherheitenquoten"
+
+msgid "Set a dated opening allocation to calculate returns."
+msgstr "Für die Renditeberechnung ist eine Anfangszuteilung mit Datum erforderlich."
+
+msgid "Select the first confirmed closing balance for this strategy."
+msgstr "Wählen Sie das Datum des ersten bestätigten Schlussbestands dieser Strategie."
+
+msgid "Add product"
+msgstr "Produkt hinzufügen"
+
+msgid "Choose a distinct strategy name for this account."
+msgstr "Wählen Sie für dieses Konto einen eindeutigen Strategienamen."
+
+msgid "Choose a date on or after the last capital allocation."
+msgstr "Wählen Sie das Datum der letzten Kapitalzuteilung oder ein späteres Datum."
+
+msgid "Reconcile dated allocations with the recorded principal."
+msgstr "Gleichen Sie die datierten Zuteilungen mit dem erfassten Kapital ab."
+
+msgid "Review the opening date and strategy membership."
+msgstr "Prüfen Sie das Anfangsdatum und die Strategiezuordnung."
+
+msgid "Invalid strategy planning identity."
+msgstr "Ungültige Kennung für die Strategieplanung."
+
+msgid "Select one or more distinct investments."
+msgstr "Wählen Sie eine oder mehrere unterschiedliche Anlagen aus."
+
+msgid "Single-investment strategies require journal version 9."
+msgstr "Strategien mit einer Anlage erfordern Journalversion 9."
+
+msgid "Destination start"
+msgstr "Beginn der Zielstrategie"
+
+msgid "Previous name"
+msgstr "Bisheriger Name"
+
+msgid "A new date changes the policy from that day onward. Saving the same date replaces that version. P&L / target uses the target in effect each day. See Strategy coverage for available cash, Cash & financing for cash movements and Settlement history for settlements."
+msgstr "Ab einem neuen Datum gelten die neuen Sätze. Speichern mit demselben Datum ersetzt diese Version. Für Gewinn/Verlust im Verhältnis zum Ziel gilt der jeweilige Tagessatz. Die Strategieabdeckung zeigt das verfügbare Guthaben. Geldbewegungen finden Sie unter Guthaben und Finanzierung, Abrechnungen im Abrechnungsverlauf."
+
+msgid "Confirm the strategy start in Edit strategy to calculate returns."
+msgstr "Bestätigen Sie den Strategiebeginn unter „Strategie bearbeiten“, um Renditen zu berechnen."
+
+msgid "Set strategy start"
+msgstr "Strategiebeginn festlegen"
+
+msgid "Since first trade"
+msgstr "Seit dem ersten Handel"
+
+msgid "Start with principal before the first trade, including opening-day profit, loss and fees."
+msgstr "Die Berechnung beginnt mit dem Kapital vor dem ersten Handel und berücksichtigt Gewinne, Verluste und Gebühren des ersten Tages."
+
+msgid "Latest available close"
+msgstr "Letzter verfügbarer Schlusskurs"
+
+msgid "Strategy name & funding"
+msgstr "Strategiename und Kapital"
+
+msgid "Investment name & allocation"
+msgstr "Anlagename und Kapitalzuweisung"
+
+msgid "Saved {source} index through {date}"
+msgstr "Gespeicherter Index von {source} bis {date}"
+
+msgid "Refresh failed"
+msgstr "Aktualisierung fehlgeschlagen"
+
+msgid "Only the reference chart uses these prices. Strategy returns use recorded contract prices and settlements."
+msgstr "Diese Kurse gelten nur für das Vergleichsdiagramm. Für die Strategierendite zählen erfasste Kontraktkurse und Abrechnungen."
+
+msgid "Choose a reference"
+msgstr "Referenz auswählen"
+
+msgid "Unverified comparison"
+msgstr "Ungeprüfter Vergleich"
+
+msgid "Chart series"
+msgstr "Chartreihe"
+
+msgid "Index"
+msgstr "Index"
+
+msgid "Closing prices from Yahoo Finance. Fund expenses, trading hours and tracking differences can cause returns to differ from the index. This chart has no effect on settlements, strategy returns, risk or alerts."
+msgstr "Schlusskurse von Yahoo Finance. Fondskosten, Handelszeiten und Nachbildungsabweichungen können zu unterschiedlichen Renditen führen. Dieser Chart hat keinen Einfluss auf Abrechnungen, Strategierenditen, Risiko oder Alarme."
+
+msgid "History source"
+msgstr "Kursquelle"
+
+msgid "ETF closing prices can differ from the index. The displayed averages use ETF history only."
+msgstr "ETF-Schlusskurse können vom Index abweichen. Die gezeigten Durchschnitte basieren ausschließlich auf ETF-Kursen."
+
+msgid "ETF proxy · {ticker}"
+msgstr "Vergleichs-ETF · {ticker}"
+
+msgid "ETF proxy"
+msgstr "Vergleichs-ETF"
+
+msgid "Index ETFs"
+msgstr "Index-ETFs"
+
+msgid "ETF currency"
+msgstr "ETF-Währung"
+
+msgid "Source retired"
+msgstr "Quelle eingestellt"
+
+msgid "Use {ticker} for this rule"
+msgstr "{ticker} für diese Regel verwenden"
+
+msgid "Preview only until saved. ETF alerts can differ from index alerts."
+msgstr "Bis zum Speichern gilt die Auswahl nur für die Vorschau. ETF-Alarme können von Indexalarmen abweichen."
+
+msgid "Direct index updates have ended. Alerts are paused. Edit the rule to use an ETF."
+msgstr "Die direkte Indexaktualisierung wurde eingestellt. Alarme sind ausgesetzt. Bearbeiten Sie die Regel, um einen ETF zu verwenden."
+
+msgid "Index ETFs use exchange prices of funds tracking broad equity benchmarks. Choose a portfolio asset or enter another ticker to monitor it directly."
+msgstr "Index-ETFs verwenden Börsenkurse von Fonds auf breite Aktienindizes. Zur direkten Überwachung wählen Sie einen Portfoliowert oder geben ein anderes Symbol ein."
+
+msgid "Trading currency of the ETF. Portfolio currency does not affect this rule."
+msgstr "Handelswährung des ETF. Die Portfoliowährung hat keinen Einfluss auf diese Regel."
+
+msgid "Daily and month-end decisions use completed closes. Index ETFs use completed closes only."
+msgstr "Tages- und Monatsendprüfungen verwenden abgeschlossene Schlusskurse. Bei Index-ETFs stehen nur abgeschlossene Schlusskurse zur Verfügung."
+
+msgid "Enter a benchmark ticker in Risk settings. Use {ticker} for the MSCI ACWI ETF."
+msgstr "Geben Sie unter Risikoeinstellungen ein Benchmark-Symbol ein. Für den MSCI ACWI ETF verwenden Sie {ticker}."
+
+msgid "IUSQ.DE tracks MSCI ACWI. Enter another ticker to change the comparison without adding a holding."
+msgstr "IUSQ.DE bildet den MSCI ACWI ab. Mit einem anderen Symbol ändern Sie den Vergleich, ohne eine Position hinzuzufügen."
+
+msgid "MSCI ACWI · ETF proxy · Adjusted prices in {reporting_currency}"
+msgstr "MSCI ACWI · Vergleichs-ETF · Bereinigte Kurse in {reporting_currency}"
+
+msgid "Browse starts with an MSCI World ETF in EUR and a 200-session SMA. The threshold is blank: prices and SMA are visible, but no rule or alert exists. This tour uses invented history."
+msgstr "Die Vorschau startet mit einem MSCI World ETF in EUR und einem Durchschnitt über 200 Handelstage. Bei leerem Schwellenwert sehen Sie Kurs und Durchschnitt ohne Regel oder Alarm. Die Tour verwendet erfundene Kursdaten."

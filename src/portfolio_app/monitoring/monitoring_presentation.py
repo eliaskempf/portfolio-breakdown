@@ -36,7 +36,8 @@ def alert_details(rule, evaluation):
             observed = comparison_observation(rule, evaluation)
             return condition, observed
         condition = f'{cadence} {comparison} {signed_percent(rule.threshold)} relative to its {sma_label(rule)}.'
-        observed = 'Observation unavailable.' if value is None else f'{rule.series.name or rule.series.symbol}: {signed_percent(value)} from its {sma_label(rule)}.'
+        name = evaluation.get('inputs', {}).get('proxy_ticker') or rule.series.name or rule.series.symbol
+        observed = 'Observation unavailable.' if value is None else f'{name}: {signed_percent(value)} from its {sma_label(rule)}.'
     elif rule.kind == 'ltv':
         condition = f'Loan-to-value at or above {rule.threshold:g}%.'
         observed = f'LTV is {value:.2f}%.' if value is not None else evaluation.get('note', 'LTV is undefined.')

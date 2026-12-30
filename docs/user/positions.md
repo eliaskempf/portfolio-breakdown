@@ -232,7 +232,7 @@ With a recorded buy-in and any required FX, **Details** shows
 unrealized gain and return on cost. Spot quotes supply current prices only.
 For personal period and annualized returns, record purchases or a starting
 balance and supply the required dated prices per saved unit and FX under
-**Correct market data**. [Performance and return requirements](performance.md)
+**Details → Correct market data**. [Performance and return requirements](performance.md)
 
 ### Manual valuation
 

@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from decimal import Decimal
 
+from portfolio_app.ledger.futures_strategy import accounting_key
 from portfolio_app.ledger.account_journal import PositionBalance
 from portfolio_app.derivatives.contract_margin import maintenance_total
 from portfolio_app.derivatives.derivative_types import ZERO, decimal, money
@@ -41,7 +42,7 @@ def stress(journal, state, identity, marks, move, *, band=None, added=0):
     account, unit = active[0].spec.account_id, active[0].contract.currency
     if (account, unit) in state.unknown_cash:
         raise DataError('Verify posted cash and strategy allocations.')
-    cash = attributed_cash(journal, state, account, unit)[identity]
+    cash = attributed_cash(journal, state, account, unit)[accounting_key(journal, identity)]
     for item in state.pending.values():
         if item.position_id in positions and item.amount < 0:
             if item.currency != unit:

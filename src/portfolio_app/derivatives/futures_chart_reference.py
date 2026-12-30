@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from portfolio_app.derivatives.derivative_market import CATALOG
+from portfolio_app.market.index_sources import index_etf
 
 
 @dataclass(frozen=True)
@@ -15,19 +16,19 @@ class ChartReference:
     source: str = 'Yahoo Finance'
 
 
-# Direct index references. MSCI currency and NETR convention are verified
-# against response metadata, never inferred from an ETF listing.
+# World contracts use exchange prices of an accumulating ETF for context.
+_WORLD = {currency: index_etf(f'MSCI:990100:NETR:{currency}') for currency in ('EUR', 'USD', 'GBP')}
 REFERENCES = MappingProxyType({item.ticker: item for item in (
     ChartReference('^GDAXI', 'DAX', 'EUR', 'Gross total return'),
     ChartReference('^STOXX50E', 'EURO STOXX 50', 'EUR', 'Price return'),
     ChartReference('^STOXX', 'STOXX Europe 600', 'EUR', 'Price return'),
     ChartReference('^FTSE', 'FTSE 100', 'GBP', 'Price return'),
-    *(ChartReference(f'MSCI:990100:NETR:{currency}', 'MSCI World', currency,
-                     'Net total return', source='MSCI') for currency in ('EUR', 'USD', 'GBP')),
+    *(ChartReference(ticker, 'iShares Core MSCI World UCITS ETF', currency, 'ETF proxy',
+                     index_points=False) for currency, ticker in _WORLD.items()),
 )})
 PRODUCT_REFERENCES = MappingProxyType(dict(
     FXXP='^STOXX', FSXE='^STOXX50E', FDAX='^GDAXI', FDXM='^GDAXI', FDXS='^GDAXI', FESX='^STOXX50E', FTUK='^FTSE',
-    FMWN='MSCI:990100:NETR:EUR', FMWO='MSCI:990100:NETR:USD', FMWB='MSCI:990100:NETR:GBP'))
+    FMWN=_WORLD['EUR'], FMWO=_WORLD['USD'], FMWB=_WORLD['GBP']))
 
 
 def reference_for(contract):

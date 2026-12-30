@@ -240,7 +240,7 @@ class Journal:
         return any(not account.cash_type for account in self.accounts)
 
     def __post_init__(self):
-        if type(self.version) is not int or self.version not in (1, 2, 3, 4, 5, 6, 7, 8):
+        if type(self.version) is not int or self.version not in (1, 2, 3, 4, 5, 6, 7, 8, 9):
             raise DataError('Unsupported account journal version.')
         object.__setattr__(self, 'transaction_imports', tuple(self.transaction_imports))
         if self.transaction_imports and self.version < 3:
@@ -347,6 +347,8 @@ class Journal:
         if self.strategies:
             if self.version < 8:
                 raise DataError('Futures strategies require journal version 8.')
+            if self.version < 9 and any(s.plan_id or len(s.members) == 1 for s in self.strategies):
+                raise DataError('Single-investment strategies require journal version 9.')
             validate_strategies(self.strategies, investments, positions)
         if set(investments).intersection(positions):
             raise DataError('Investment and contract position IDs must be distinct.')
@@ -827,6 +829,9 @@ def journal_to_dict(journal):
         if not account['cash_type']:
             for field in ('cash_type', 'denomination', 'bucket_id', 'maturity'):
                 account.pop(field)
+    if journal.version < 9:
+        for strategy in result['strategies']:
+            strategy.pop('plan_id')
     if journal.version < 8:
         result.pop('strategies')
     if journal.version < 6:

@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 from math import isfinite
 
+from portfolio_app.ledger.futures_strategy import accounting_key
 from portfolio_app.derivatives.contract_margin import maintenance_total
 from portfolio_app.derivatives.derivative_market import contract_product_label, product_label
 from portfolio_app.derivatives.derivative_types import decimal, money
@@ -144,7 +145,7 @@ def releases(pools, accounts, levels, *, conditional=False, automate=True):
 
 
 def strategy_members(journal):
-    groups = {s.id: (s.name, s.members) for s in journal.active_strategies}
+    groups = {s.planning_key: (s.name, s.members) for s in journal.active_strategies}
     owned = {i for _, ids in groups.values() for i in ids}
     groups.update({i.id: (i.name, (i.id,)) for i in journal.investments if i.id not in owned})
     return groups
@@ -196,7 +197,7 @@ def snapshot(journal, state, valued, policy, day, *, listings=None):
             allocations[key] = attributed_cash(journal, state, *key)
         if {p.id for p in r.products if not p.product} != set(members):
             raise DataError('Strategy membership changed. Review the futures targets.')
-        cash = equity = cents(allocations[key][r.id])
+        cash = equity = cents(allocations[key][accounting_key(journal, r.id)])
         legs = []
         for p in r.products:
             if p.product:

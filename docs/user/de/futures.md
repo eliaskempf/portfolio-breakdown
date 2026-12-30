@@ -26,6 +26,41 @@ Das anfangs zugewiesene Kapital ordnet bereits vorhandenes Kontoguthaben der Fut
 
 Öffnen Sie die Kontoansicht für Buchungen und ausstehende Zahlungen in ihrer jeweiligen Währung. Eine Abrechnung kann einen zuvor offenen Gewinn in Guthaben überführen, ohne denselben Gewinn ein zweites Mal zu erzeugen. Beachten Sie im Portfolio die Grenze zwischen Geldbewegungen innerhalb des erfassten Bereichs und Zahlungen von außen.
 
+## Futures-Strategie verwalten
+
+Unter **Futures** können Sie bereits für eine einzelne Anlage **Strategie bearbeiten**
+wählen. Der Strategiename ist unabhängig von der Produktbezeichnung. Prüfen
+und speichern Sie die Änderungen. Bei vollständiger Handelshistorie ermittelt
+die App den Beginn aus dem ersten Handel und dem Anfangskapital. Das gilt auch
+für ältere Anlagen, wenn Anfangskapital und datierte Änderungen zum heutigen
+Kapital passen. Bei unvollständiger Historie bestätigen Sie mit
+**Strategiebeginn festlegen** den ersten verlässlichen Schlusswert.
+
+Neben dem Titel der Anlage finden Sie **Bearbeiten** für die Einstellungen
+von Strategie, Anlage und verwaltetem Kontrakt. Unter **Transaktion** können
+Sie Buchungen erfassen und Kontrakte rollen. **Details** zeigt die Aufteilung
+des Ergebnisses und die Kapitalzuweisung.
+
+**Wertentwicklung** aktualisiert sich bei der Auswahl eines Zeitraums.
+**Seit dem ersten Handel** schließt Gewinne, Verluste und Gebühren des ersten
+Tages ein. Unter **Benutzerdefiniert** können Sie die Option deaktivieren,
+um zwei genaue Schlusswerte zu vergleichen. Bei fehlenden Indexkursen
+zeigt das Vergleichsdiagramm Quelle und Datum des gespeicherten Kurses.
+Die Strategierendite verwendet die erfassten Kontraktkurse und Abrechnungen.
+Fehlt der heutige Schlusskurs, schlägt die App den letzten verfügbaren
+Schlusswert für den aktuellen Bestand und die Kapitalzuteilung vor.
+Die annualisierte XIRR benötigt zwei unterschiedliche Kalendertage.
+
+Mit **Produkt hinzufügen** erfassen Sie eine weitere Anlage für dieselbe
+Strategie, dasselbe Konto und dieselbe Abrechnungswährung. Das neue Produkt
+nutzt das vorhandene Kapital. Unter **Wertentwicklung** sehen Sie den Gewinn,
+die kumulierte TWR und die annualisierte XIRR. Die Berechnung berücksichtigt
+datierte Zu- und Abflüsse.
+
+Die **Historie der Sicherheitenquoten** zeigt die Mindest-, Ziel- und Obergrenze
+je Stichtag. Sie dient dem Vergleich mit den damaligen Zielwerten. Änderungen
+der Quoten lassen das Guthaben und die tatsächlichen Renditen unverändert.
+
 ## Gemeinsames Kapital für mehrere Produkte
 
 Wählen Sie unter **Futures** eine Anlage und **Anlagen zusammenfassen**. Sie können weitere Anlagen desselben Kontos mit derselben Abrechnungswährung auswählen. Legen Sie den Strategienamen, den Starttag und gegebenenfalls die Kapitalkategorie fest. Prüfen Sie die Beträge und speichern Sie die Strategie. Wenn das Geld für ein neues Produkt bereits einer anderen Anlage zugeordnet ist, erfassen Sie das neue Produkt vor der Zusammenfassung mit einem Anfangskapital von null.

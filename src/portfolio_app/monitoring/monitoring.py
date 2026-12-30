@@ -5,11 +5,16 @@ import math
 
 import pandas as pd
 
+from portfolio_app.market.index_sources import index_etf
 from portfolio_app.portfolio.holdings import DataError
 
 
 def utc_now():
     return datetime.now(timezone.utc)
+
+
+def retired_index(symbol, mode):
+    return mode == 'direct' and symbol.startswith('MSCI:')
 
 
 @dataclass(frozen=True)
@@ -25,7 +30,7 @@ class SeriesSpec:
         if not self.symbol.strip() or self.basis not in {'close', 'adjusted'}:
             raise DataError('Choose an instrument and a supported price basis.')
         if self.symbol.startswith('MSCI:') and self.basis != 'close':
-            raise DataError('MSCI references retain their published index return convention.')
+            raise DataError('Index comparisons use closing prices.')
 
 
 @dataclass(frozen=True)
@@ -51,8 +56,17 @@ class Rule:
     created_at: str = ''
     max_age_minutes: int = 10080
     comparison_window: int | None = None  # None compares the observed price with the reference SMA.
+    source_mode: str = 'direct'  # Legacy rules remain pinned to their original source.
+
+    @property
+    def retired_index(self):
+        return bool(self.series and retired_index(self.series.symbol, self.source_mode))
 
     def __post_init__(self):
+        if self.source_mode != 'direct' and (
+                self.source_mode not in ('auto', 'etf') or self.kind != 'sma' or not self.series
+                or not index_etf(self.series.symbol) or self.series.currency != self.series.symbol.split(':')[-1]):
+            raise DataError('Choose a supported index, currency and history source.')
         if self.comparison_window is not None:
             if type(self.comparison_window) is not int or not 2 <= self.comparison_window <= 1000:
                 raise DataError('Choose a comparison SMA window from 2 to 1000 sessions.')
@@ -76,7 +90,7 @@ class Rule:
             if self.developing and self.cadence != 'intraday':
                 raise DataError('Developing periods require intraday evaluation.')
             if self.series.symbol.startswith('MSCI:') and self.cadence == 'intraday':
-                raise DataError('This MSCI source supplies daily levels, not intraday observations.')
+                raise DataError('Index comparisons use completed closes.')
         elif not self.account_id or self.currency not in {'EUR', 'USD', 'GBP'}:
             raise DataError('Choose an account and its monitoring currency.')
         if self.kind == 'ltv' and (self.direction != 'above' or self.threshold <= 0 or self.warning_band > self.threshold):
@@ -101,6 +115,7 @@ class MarketSeries:
     quality: str = 'unavailable'
     note: str = ''
     timezone: str = 'UTC'
+    proxy_ticker: str = ''
 
 
 @dataclass(frozen=True)
@@ -181,6 +196,9 @@ def indicator_frame(rule, series, *, now=None):
 
 def completed_evaluation(rule, series, stamp, row, *, note):
     inputs = {'currency': series.currency, 'basis': rule.series.basis}
+    if series.proxy_ticker:
+        inputs['proxy_ticker'] = series.proxy_ticker
+        note = f'ETF proxy · {series.proxy_ticker} · {note}'
     if rule.comparison_window is not None:
         inputs['comparison_sma'] = float(row.comparison_sma)
     value = float(row.distance)
