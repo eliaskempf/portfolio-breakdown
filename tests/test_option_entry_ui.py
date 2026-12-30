@@ -14,6 +14,11 @@ def click(app, label):
     assert not app.exception
 
 
+def apply_template(app, name):
+    by_label(app.selectbox, 'Leg template').set_value(name).run()
+    click(app, 'Replace legs')
+
+
 def entry(root, *, shortcut=False):
     invented(root)
     app = launch_actual(root)
@@ -34,7 +39,7 @@ def entry(root, *, shortcut=False):
 def test_spread_popup_back_review_and_save(tmp_path):
     app = entry(tmp_path)
     by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
-    by_label(app.get('button_group'), 'Structure').set_value('spread').run()
+    apply_template(app, 'spread')
     by_label(app.text_input, 'Listing ticker').set_value('SYN')
     by_label(app.number_input, 'Strike 1').set_value(100.0)
     by_label(app.number_input, 'Strike 2').set_value(110.0)
@@ -78,7 +83,7 @@ def test_shortcut_single_contract_and_cancel(tmp_path):
 def test_combined_credit_with_fees_and_custom_name(tmp_path):
     app = entry(tmp_path, shortcut=True)
     by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
-    by_label(app.get('button_group'), 'Structure').set_value('spread').run()
+    apply_template(app, 'spread')
     by_label(app.text_input, 'Listing ticker').set_value('SYN')
     by_label(app.number_input, 'Strike 1').set_value(110.0)
     by_label(app.number_input, 'Strike 2').set_value(100.0)
@@ -190,7 +195,7 @@ def test_calendar_preserves_both_listed_series_through_review_and_save(tmp_path,
     app.session_state.position_edit_fields_option_chosen = Instrument('SYN', 'Synthetic')
     app.run()
     by_label(app.get('button_group'), 'Listed expiry').set_value(dates[0]).run()
-    by_label(app.get('button_group'), 'Structure').set_value('calendar').run()
+    apply_template(app, 'calendar')
     by_label(app.selectbox, 'Strike 1').select_index(0).run()
     assert by_label(app.selectbox, 'Side 1').value == 'Sell'
     assert by_label(app.button, 'Continue to trade details').disabled
@@ -235,8 +240,8 @@ def test_custom_legs_can_share_one_of_two_chains(tmp_path, monkeypatch):
     app.session_state.position_edit_fields_option_chosen = Instrument('SYN', 'Synthetic')
     app.run()
     by_label(app.get('button_group'), 'Listed expiry').set_value(dates[0]).run()
-    by_label(app.get('button_group'), 'Structure').set_value('custom').run()
-    by_label(app.number_input, 'Number of legs').set_value(3).run()
+    click(app, 'Add leg')
+    click(app, 'Add leg')
     by_label(app.checkbox, 'Different maturities').set_value(True).run()
     for leg in (2, 3):
         by_label(app.get('button_group'), f'Expiry {leg}').set_value(dates[1]).run()
@@ -253,7 +258,7 @@ def test_manual_calendar_requires_a_distinct_second_date(tmp_path):
 
     app = entry(tmp_path)
     by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
-    by_label(app.get('button_group'), 'Structure').set_value('calendar').run()
+    apply_template(app, 'calendar')
     by_label(app.text_input, 'Listing ticker').set_value('SYN')
     by_label(app.date_input, 'Expiration').set_value(date(2033, 6, 17)).run()
     by_label(app.date_input, 'Expiry 2').set_value(date(2033, 6, 17)).run()
@@ -264,3 +269,61 @@ def test_manual_calendar_requires_a_distinct_second_date(tmp_path):
     click(app, 'Continue to trade details')
     contracts = [c for c, qty in app.session_state.position_edit_option_contracts]
     assert [c.expiry for c in contracts] == ['2033-06-17', '2033-12-16']
+
+
+def test_iron_condor_preview_is_optional_and_editable(tmp_path):
+    app = entry(tmp_path)
+    by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
+    assert not any(w.label == 'Structure' for w in app.get('button_group'))
+    by_label(app.text_input, 'Listing ticker').set_value('SYN')
+    by_label(app.number_input, 'Strike 1').set_value(99.0)
+    by_label(app.selectbox, 'Leg template').set_value('iron_condor').run()
+    assert by_label(app.number_input, 'Strike 1').value == 99.0
+    assert not any(w.label == 'Strike 2' for w in app.number_input)
+    click(app, 'Replace legs')
+    for i, strike in enumerate([90, 95, 105, 110], 1):
+        field = by_label(app.number_input, f'Strike {i}')
+        assert field.value is None
+        field.set_value(float(strike))
+    click(app, 'Continue to trade details')
+    assert [(c.listing, c.right, c.strike, qty) for c, qty in app.session_state.position_edit_option_contracts] == [
+        ('SYN', 'put', 90, 1), ('SYN', 'put', 95, -1), ('SYN', 'call', 105, -1), ('SYN', 'call', 110, 1),
+    ]
+    click(app, 'Edit contracts')
+    by_label(app.number_input, 'Contracts 3').set_value(2).run()
+    click(app, 'Remove leg 2')
+    assert by_label(app.number_input, 'Contracts 2').value == 2
+    assert by_label(app.selectbox, 'Side 2').value == 'Sell'
+    assert by_label(app.selectbox, 'Call or put 2').value == 'call'
+    assert by_label(app.number_input, 'Strike 2').value == 105.0
+    assert by_label(app.number_input, 'Strike 3').value == 110.0
+    click(app, 'Add leg')
+    assert by_label(app.number_input, 'Strike 4').value is None
+
+
+def test_removing_first_leg_preserves_next_expiry_and_terms(tmp_path):
+    from datetime import date
+
+    app = entry(tmp_path)
+    by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
+    by_label(app.text_input, 'Listing ticker').set_value('SYN')
+    click(app, 'Add leg')
+    by_label(app.checkbox, 'Different maturities').set_value(True).run()
+    by_label(app.date_input, 'Expiry 2').set_value(date(2033, 12, 16)).run()
+    by_label(app.selectbox, 'Side 2').set_value('Sell')
+    by_label(app.selectbox, 'Call or put 2').set_value('put')
+    by_label(app.number_input, 'Strike 2').set_value(123.0).run()
+    click(app, 'Remove leg 1')
+    click(app, 'Continue to trade details')
+    ((contract, qty),) = app.session_state.position_edit_option_contracts
+    assert (contract.expiry, contract.right, contract.strike, qty) == ('2033-12-16', 'put', 123, -1)
+
+
+def test_preview_reverses_all_sides_and_preserves_strike_groups():
+    from portfolio_app.interface.views.derivatives.option_legs_ui import template_legs
+
+    assert [(leg.quantity, leg.right, leg.strike_rank) for leg in template_legs('fly', 'put', reverse=True)] == [
+        (-1, 'put', 0), (2, 'put', 1), (-1, 'put', 2)
+    ]
+    assert [leg.strike_rank for leg in template_legs('iron_fly')] == [0, 1, 1, 2]
+    assert [leg.strike_rank for leg in template_legs('iron_condor')] == [0, 1, 2, 3]

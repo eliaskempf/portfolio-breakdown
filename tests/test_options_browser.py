@@ -21,6 +21,13 @@ def exercise_options(page, root):
         page.get_by_text(label, exact=True).first.click()
         settle(page)
 
+    def apply_template(label):
+        click('Templates')
+        page.get_by_role('combobox', name='Leg template').click()
+        page.get_by_role('option', name=label, exact=True).click()
+        settle(page)
+        click('Replace legs')
+
     def choose(label, index=0):
         page.get_by_role('combobox').nth(index).click()
         page.get_by_role('option', name=label, exact=True).click()
@@ -59,9 +66,9 @@ def exercise_options(page, root):
     playwright.expect(grid.get_by_text('7 DTE', exact=False)).to_have_count(0)
     grid.get_by_role('radio').click()
     settle(page)
-    click('Vertical spread')
+    apply_template('Vertical spread')
     playwright.expect(popup.get_by_role('combobox', name='Strike 2')).to_be_visible()
-    click('Calendar / diagonal')
+    apply_template('Calendar / diagonal')
     second = popup.locator('.st-key-option_expiry_grid_2')
     playwright.expect(second.get_by_text('7 DTE', exact=False)).to_be_visible()
     playwright.expect(second.get_by_text(' · 0 DTE', exact=False)).to_have_count(0)
@@ -94,7 +101,7 @@ def exercise_options(page, root):
     assert dialog.bounding_box() == before
     playwright.expect(dialog.get_by_text('Structure', exact=True)).to_have_count(0)
     click('Manual entry')
-    click('Vertical spread')
+    apply_template('Vertical spread')
     fill('Listing ticker', 'SYN')
     for i, strike in enumerate([400, 450], 1):
         fill(f'Strike {i}', strike)
@@ -109,7 +116,7 @@ def exercise_options(page, root):
     click('Review transaction')
     click('Edit trade')
     click('Edit contracts')
-    playwright.expect(dialog.get_by_role('radio', name='Vertical spread')).to_be_checked()
+    playwright.expect(dialog.get_by_role('combobox', name='Side 2')).to_have_value('Sell')
     playwright.expect(dialog.get_by_label('Strike 2', exact=True)).to_have_value('450.0000')
     click('Continue to trade details')
     click('Review transaction')
@@ -137,7 +144,7 @@ def exercise_options(page, root):
     click('Positions')
     revision = load_journal(root)[1]
     click('Simulate')
-    click('Butterfly')
+    apply_template('Butterfly')
     content('Model estimate')
     content('Expiration payoff')
     assert revision == load_journal(root)[1]

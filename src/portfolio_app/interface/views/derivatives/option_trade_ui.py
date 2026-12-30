@@ -8,6 +8,7 @@ import streamlit as st
 
 from portfolio_app.interface.shared.language import option_labels, tr
 from portfolio_app.interface.views.derivatives.option_expiry_ui import days_remaining, listed_expiry
+from portfolio_app.interface.views.derivatives.option_legs_ui import leg_controls, remove_leg
 from portfolio_app.interface.views.derivatives.option_underlying_ui import choose_underlying
 from portfolio_app.ledger.account_journal import (
     Event,
@@ -104,35 +105,12 @@ def leg_editor(
             return []
     else:
         st.session_state.setdefault(key + 'expiry', date.today() + timedelta(days=365))
-        expiry = st.date_input(tr('Expiration'), key=key + 'expiry').isoformat()
-    templates = {
-        'single': tr('Single option'),
-        'spread': tr('Vertical spread'),
-        'fly': tr('Butterfly'),
-        'calendar': tr('Calendar / diagonal'),
-        'custom': tr('Custom'),
-    }
-    st.session_state.setdefault(key + 'template', 'single')
-    template = (
-        st.segmented_control(
-            tr('Structure'),
-            list(templates),
-            required=True,
-            format_func=templates.get,
-            selection_mode='single',
-            key=key + 'template',
-        )
-        or 'single'
-    )
-    key += template
-    defaults = {'single': [1], 'spread': [1, -1], 'fly': [1, -2, 1], 'calendar': [-1, 1], 'custom': [1]}[template]
-    if template == 'custom':
-        st.session_state.setdefault(key + 'count', 2)
-        defaults *= st.number_input(tr('Number of legs'), 1, 24, key=key + 'count')
+        day = st.date_input(tr('Expiration'), key=key + 'expiry')
+        if not day:
+            return []
+        expiry = day.isoformat()
+    legs, individual, calendar = leg_controls(key)
     multiplier, style, settlement = 100, 'american', 'physical'
-    individual = template == 'calendar'
-    if len(defaults) > 1 and not individual:
-        individual = st.checkbox(tr('Different maturities'), key=key + 'individual')
     if not listed:
         with st.expander(tr('Contract terms · standard 100')):
             st.session_state.setdefault(key + 'units', 100)
@@ -153,42 +131,53 @@ def leg_editor(
         st.caption(tr('Buy + / sell − · premium per unit'))
     rows = []
     series_by_date = {}
-    for i, qty in enumerate(defaults, 1):
-        prefix = f'{key}_{i}_'
+    for i, leg in enumerate(legs, 1):
+        qty = leg.quantity
+        prefix = leg.prefix(key)
+        def removal(box):
+            remove_leg(box, key, legs, i - 1, listing, listed, individual)
+
         stamp = expiry
         if individual and i > 1:
             if listed:
                 dates = cache['remaining']
-                if template == 'calendar':
+                if calendar:
                     dates = {day: n for day, n in dates.items() if day != expiry}
                 stamp = listed_expiry(dates, prefix + 'expiry_' + listing, leg=i)
                 if not stamp:
+                    removal(st)
                     return []
             else:
                 day = st.date_input(
-                    f'{tr("Expiry")} {i}', None if template == 'calendar' else date.fromisoformat(expiry),
+                    f'{tr("Expiry")} {i}', None if calendar else date.fromisoformat(expiry),
                     key=prefix + 'date',
                 )
                 if day is None:
+                    removal(st)
                     return []
                 stamp = day.isoformat()
-                if template == 'calendar' and stamp == expiry:
+                if calendar and stamp == expiry:
                     st.info(tr('Select a different expiry for the second leg.'))
+                    removal(st)
                     return []
         if listed:
             chain = _chain(cache, stamp)
             if chain is None:
                 return []
+        columns = st.columns([1, 1, 1, 1.2, 0.9], vertical_alignment='bottom') if len(legs) > 1 else st.columns(4)
+        if len(legs) > 1:
+            removal(columns[-1])
         if contracts_only:
-            side, d, a, b = st.columns(4)
+            side, d, a, b = columns[:4]
             st.session_state.setdefault(prefix + 'side', 'Buy' if qty > 0 else 'Sell')
             direction = side.selectbox(
                 f'{tr("Side")} {i}', ['Buy', 'Sell'], format_func=option_labels(), key=prefix + 'side'
             )
             qty = abs(qty)
         else:
-            a, b, d, e = st.columns(4)
+            a, b, d, e = columns[:4]
         label = tr("Call or put") if contracts_only else tr("Right")
+        st.session_state.setdefault(prefix + 'right', leg.right)
         right = a.selectbox(
             f'{label} {i}',
             ['call', 'put'],
@@ -212,7 +201,7 @@ def leg_editor(
             strike = b.number_input(
                 f'{tr("Strike")} {i}',
                 min_value=0.0,
-                value=float(90 + i * 10) if simulation else None,
+                value=float(100 + leg.strike_rank * 10) if simulation else None,
                 format='%.4f',
                 key=prefix + 'strike',
             )

@@ -15174,8 +15174,26 @@ msgstr "Gelisteter Verfall"
 msgid "Load strikes"
 msgstr "Basispreise laden"
 
-msgid "Single option"
-msgstr "Einzeloption"
+msgid "Add leg"
+msgstr "Bein hinzufügen"
+
+msgid "Remove leg {number}"
+msgstr "Bein {number} entfernen"
+
+msgid "Templates"
+msgstr "Vorlagen"
+
+msgid "Leg template"
+msgstr "Vorlage für Optionsbeine"
+
+msgid "Choose a template"
+msgstr "Vorlage auswählen"
+
+msgid "Reverse sides"
+msgstr "Kauf und Verkauf tauschen"
+
+msgid "Replace legs"
+msgstr "Beine ersetzen"
 
 msgid "Vertical spread"
 msgstr "Vertikaler Spread"
@@ -15183,11 +15201,29 @@ msgstr "Vertikaler Spread"
 msgid "Butterfly"
 msgstr "Butterfly"
 
-msgid "Structure"
-msgstr "Struktur"
+msgid "Condor"
+msgstr "Condor"
 
-msgid "Number of legs"
-msgstr "Anzahl der Beine"
+msgid "Iron butterfly"
+msgstr "Iron Butterfly"
+
+msgid "Iron condor"
+msgstr "Iron Condor"
+
+msgid "Ratio spread"
+msgstr "Ratio-Spread"
+
+msgid "Straddle"
+msgstr "Straddle"
+
+msgid "Strangle"
+msgstr "Strangle"
+
+msgid "Two expiries. Use the same strike for a calendar or different strikes for a diagonal."
+msgstr "Zwei Verfallstage. Beim Kalender-Spread gilt derselbe Basispreis, beim Diagonalspread gelten unterschiedliche Basispreise."
+
+msgid "Strikes run from low to high. Matching letters share a strike."
+msgstr "Basispreise von niedrig nach hoch. Gleiche Buchstaben stehen für denselben Basispreis."
 
 msgid "Enter ticker"
 msgstr "Ticker eingeben"
