@@ -135,15 +135,19 @@ def _consistent(request, provider, bars, previous_key, previous, requested):
 
     old, _ = previous_key
     if (request.instrument != old.instrument or request.basis != old.basis
-            or request.period != old.period or request.include_session != old.include_session
             or request.venue != old.venue or request.currency != old.currency
             or request.end != old.end and request.basis != Basis.FX):
+        return False
+    cross_window = request.period != old.period or request.include_session != old.include_session
+    same = provider.id == previous.source.provider
+    if same and cross_window:
+        # A provider's own period-specific queries keep their cache and
+        # refresh semantics. A switch must preserve completed common days.
         return False
     prior = previous.value
     if (request.start and old.end and request.start >= old.end
             or request.end and old.start and request.end <= old.start):
         return False
-    same = provider.id == previous.source.provider
     if (bars.currency != prior.currency or prior.venue and prior.venue != bars.venue
             or _named_zone(prior) and prior.zone != bars.zone
             or request.end == old.end and bars.frame.index[-1].date() < prior.frame.index[-1].date()):
@@ -167,7 +171,7 @@ def _consistent(request, provider, bars, previous_key, previous, requested):
         # A five-session quote may roll one session for each new bar. Month
         # and year queries roll by calendar date, including leap years.
         count, unit = int(rolling[1]), rolling[2]
-        if unit == 'd' and after.index[-1] > before.index[-1]:
+        if unit == 'd' and (cross_window or after.index[-1] > before.index[-1]):
             arrived = int((after.index > before.index[-1]).sum())
             before = before.tail(max(0, count - arrived))
         elif unit != 'd':
@@ -181,6 +185,10 @@ def _consistent(request, provider, bars, previous_key, previous, requested):
     overlapping = after
     if old.start:
         overlapping = overlapping.loc[old.start:]
+    elif cross_window:
+        # Widening a five-session quote adds older prices without
+        # superseding a still valid quote from the other provider.
+        overlapping = overlapping.loc[prior.frame.index[0].tz_localize(None).normalize():]
     if old.end:
         overlapping = overlapping.loc[overlapping.index < old.end]
     changed = False
@@ -280,7 +288,7 @@ class Market:
         routes = self._routes(cap, 'daily', request)
         ttl = 60 if cap in {Capability.QUOTE, Capability.MONITOR, Capability.FX} else 300
         result = self.gateway.acquire(
-            Request(cap, key, request.basis.value, request.pin), routes, ttl=ttl,
+            Request(cap, key, request.basis.value, request.pin, consistency_group='daily'), routes, ttl=ttl,
             validate=lambda bars: _check_daily(request, bars, self.gateway.now()),
             compare=lambda source, bars, earlier, old: _consistent(key[0], source, bars, earlier, old, requested),
             project=lambda previous, bars: _project(key[0], previous[0], bars) if previous[1] == key[1] else None,

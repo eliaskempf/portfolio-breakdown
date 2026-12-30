@@ -470,3 +470,45 @@ def test_market_cannot_drop_the_first_day_before_its_own_midnight():
     frame = frame.iloc[1:]
     now = datetime.fromisoformat('2026-02-28T02:00:00Z')
     assert market.daily_result(query).failures[-1].reason == Failure.INCOMPLETE
+
+
+@pytest.mark.parametrize('before,after', [
+    ('1y', '5d'), ('1y', '5y'), ('5d', '1y'), ('5y', '1y'), ('5d', 'max'),
+])
+@pytest.mark.parametrize('changed', [True, False])
+def test_completed_days_are_consistent_across_quote_and_history_periods(before, after, changed):
+    def series(request):
+        result = bars(request)
+        start = '2024-12-23' if request.period != '5d' else '2024-12-31'
+        result = replace(result, frame=pd.DataFrame({'Close': 11.},
+            index=pd.bdate_range(start, '2025-01-06', tz='Asia/Tokyo')))
+        if changed and request.pin == 'b':
+            result.frame.iloc[-2, 0] = 90.
+        return result
+
+    market = readers(series, series)
+    market.gateway.now = lambda: datetime(2025, 1, 8, 21, tzinfo=timezone.utc)
+    first = market.daily(DailyRequest('SYN', period=before, pin='a'))
+    assert first.frame.Close.iloc[-2] == 11.
+    second = market.daily_result(DailyRequest('SYN', period=after, pin='b'))
+    if changed:
+        assert second.value is None and second.failures[-1].reason == Failure.CONFLICT
+    else:
+        assert second.require().frame.Close.iloc[-2] == 11.
+        assert market.daily_result(DailyRequest('SYN', period=before, pin='a')).cached
+
+
+def test_a_partial_alternate_cannot_drop_a_completed_quote_when_widening_a_chart():
+    market = readers(bars, lambda request: replace(bars(request), frame=bars(request).frame.iloc[[0, 2]]))
+    market.gateway.now = lambda: datetime(2025, 1, 8, 21, tzinfo=timezone.utc)
+    market.daily(DailyRequest('SYN', period='5d', pin='a'))
+    second = market.daily_result(DailyRequest('SYN', period='1mo', pin='b'))
+    assert second.value is None and second.failures[-1].reason == Failure.INCOMPLETE
+
+
+def test_a_session_snapshot_cannot_disagree_on_previously_completed_closes():
+    market = readers(bars, lambda request: bars(request, prices=(90., 110., 130.)))
+    market.gateway.now = lambda: datetime(2025, 1, 8, 21, tzinfo=timezone.utc)
+    market.daily(DailyRequest('SYN', period='1y', pin='a'))
+    result = market.daily_result(DailyRequest('SYN', period='5d', include_session=True, pin='b'))
+    assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
