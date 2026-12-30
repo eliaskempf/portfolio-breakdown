@@ -6,10 +6,11 @@ from contextvars import copy_context
 from pathlib import Path
 from threading import Condition, RLock
 
-from portfolio_app.market.yahoo import provider_cache
-from portfolio_app.market.history import HistoryService, YahooHistoryProvider
+from portfolio_app.market.service import market_for
+from portfolio_app.market.yahoo import provider_cache as provider_cache
+from portfolio_app.market.history import HistoryService, DailyHistory
 from portfolio_app.market.metal_prices import SpotMetalProvider
-from portfolio_app.market.prices import PriceService, YahooProvider
+from portfolio_app.market.prices import PriceService, ListingPrices
 
 
 class RequestCoordinator:
@@ -295,9 +296,10 @@ def services(data_dir):
     with _services_lock:
         if workspace not in _services:
             cache = Path(workspace) / '.cache'
+            reader = market_for(workspace)
             _services[workspace] = (
-                PriceService(SpotMetalProvider(YahooProvider(provider_cache())), cache / 'prices.json'),
-                HistoryService(YahooHistoryProvider(), cache / 'history'),
+                PriceService(SpotMetalProvider(ListingPrices(market=reader)), cache / 'prices.json'),
+                HistoryService(DailyHistory(reader), cache / 'history'),
             )
         return _services[workspace]
 

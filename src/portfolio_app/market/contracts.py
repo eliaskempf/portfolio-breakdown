@@ -1,9 +1,12 @@
 """Financial acquisition contracts. Dates refer to the instrument's local market."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import date
 from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol
+
+from portfolio_app.market.acquisition import Provenance
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -28,6 +31,10 @@ class FXPair:
     base: str
     target: str = 'EUR'
 
+    def __post_init__(self):
+        if not all(len(c) == 3 and c.isalpha() and c.isupper() for c in (self.base, self.target)):
+            raise ValueError('Expected ordered three-letter currency codes.')
+
 
 @dataclass(frozen=True)
 class DailyRequest:
@@ -40,11 +47,20 @@ class DailyRequest:
     include_session: bool = False
     currency: str = ''
     venue: str = ''
-    timeout: int = 10
+    timeout: int = field(default=10, compare=False)
+    pin: str = ''
+    # Additional required fields constrain projections, e.g. tax vs performance.
+    required: tuple[str, ...] = ()
 
     def __post_init__(self):
         if not self.instrument or bool(self.period) == bool(self.start):
             raise ValueError('Specify an instrument and either a period or a start date.')
+        if isinstance(self.instrument, FXPair) != (self.basis == Basis.FX):
+            raise ValueError('Specify both currencies for a market FX request.')
+        if self.start:
+            date.fromisoformat(self.start)
+        if self.end:
+            date.fromisoformat(self.end)
         if self.end and (not self.start or self.start >= self.end):
             raise ValueError('Invalid daily data interval.')
 
@@ -64,6 +80,9 @@ class DailyBars:
     regular_end: object = None
     price: float | None = None
     price_time: object = None
+    source: Provenance | None = None
+    instrument: str | FXPair | None = None
+    basis: Basis | None = None
 
 
 @dataclass(frozen=True)
@@ -77,6 +96,8 @@ class OptionChain:
     calls: pd.DataFrame | None
     puts: pd.DataFrame | None
     underlying: dict
+    expiry: str = ''
+    source: Provenance | None = None
 
 
 class DailyProvider(Protocol):

@@ -3,15 +3,16 @@ from datetime import date
 
 import pandas as pd
 
+from portfolio_app.market.service import market_for
 from portfolio_app.analytics.fundamentals import (PUBLIC_FEES, DemoFundamentalsProvider, Fundamentals,
-    FundamentalsService, FundFee, Metric, YahooFundamentalsProvider, apply_fund_metadata, fee_key,
+    FundamentalsService, FundFee, Metric, MetricsReader, apply_fund_metadata, fee_key,
     load_fee_overrides, finite)
 from portfolio_app.analytics.risk import risk_analytics, native_future_weekly_returns
 from portfolio_app.analytics.risk_data import RiskHistoryService, equity_risk_history
 
 
 def load_metrics(holdings, data_dir, *, demo=False, fetch=True, refresh=False):
-    provider = DemoFundamentalsProvider() if demo else YahooFundamentalsProvider()
+    provider = DemoFundamentalsProvider() if demo else MetricsReader(market_for(data_dir))
     service = FundamentalsService(provider, None if demo else data_dir / '.cache' / 'fundamentals')
     return compose_metrics(holdings, data_dir, lambda ticker: service.get(ticker, refresh=refresh), demo=demo, fetch=fetch)
 

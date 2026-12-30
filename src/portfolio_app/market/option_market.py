@@ -13,7 +13,7 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from portfolio_app.market.contracts import Basis, DailyRequest
-from portfolio_app.market.yahoo import YahooAdapter
+from portfolio_app.market.service import current_market, market_for
 from portfolio_app.derivatives.derivative_types import decimal, identifier, iso_date
 from portfolio_app.derivatives.option_valuation import OptionMark
 from portfolio_app.ledger.account_journal import OptionEvent, effective_events
@@ -168,9 +168,9 @@ def select_quote(series, row, spot, now, *, quote_time=None, spot_time=None):
     )
 
 
-class YahooOptions:
+class OptionReader:
     def __init__(self, market=None):
-        self.market = market or YahooAdapter()
+        self.market = market or current_market()
         self.chains = {}
 
     def expiries(self, ticker):
@@ -194,6 +194,10 @@ class YahooOptions:
         if bars.currency != contract.currency:
             raise DataError('Check historical quote currency.')
         return [(stamp.date().isoformat(), v) for stamp, v in data.Close.items() if positive(v)]
+
+
+# Compatibility for existing provider injection and instrumentation.
+YahooOptions = OptionReader
 
 
 def chain_series(chain, listing, underlying, expiry, right):
@@ -446,7 +450,7 @@ class ModelInputs:
 
 
 def update_market(directory, journal, state, *, history, provider=None):
-    provider = provider or YahooOptions()
+    provider = provider or OptionReader(market_for(directory))
     before = read_quotes(directory)[1]
     now = datetime.now(timezone.utc)
     errors = refresh_quotes(directory, state, provider, now, enrich=ModelInputs(provider))

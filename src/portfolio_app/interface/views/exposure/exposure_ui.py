@@ -28,12 +28,11 @@ from portfolio_app.interface.views.portfolio.group_ui import render_group_member
 from portfolio_app.portfolio.grouping import group_classifications, group_exposures
 from portfolio_app.interface.views.exposure.label_ui import render_label_comparison
 from portfolio_app.exposure.label_presentation import asset_badges, badge_column, taxonomy_colors
-from portfolio_app.market.metal_prices import SpotMetalProvider
 from portfolio_app.portfolio.holdings import DataError, metadata_dimensions
 from portfolio_app.portfolio.portfolio import prepare_portfolio
 from portfolio_app.interface.views.portfolio.performance_ui import performance_column_config
 from portfolio_app.performance.performance_allocation import performance_exposures, add_performance_column
-from portfolio_app.market.prices import PriceService, StaticProvider, YahooProvider
+from portfolio_app.market.prices import PriceService, StaticProvider
 from portfolio_app.interface.shared.presentation import allocation_total, value_metric
 from portfolio_app.performance.performance import summarize_performance
 from portfolio_app.exposure.taxonomy import branches, describe, taxonomy_names
@@ -271,9 +270,8 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
         summary_area.caption("Source filters · " + " · ".join(source_filters))
     if price_service is None:
         try:
-            from portfolio_app.market.market_data import provider_cache
-            provider = StaticProvider(data_dir / "demo_prices.json") if demo else SpotMetalProvider(YahooProvider(provider_cache()))
-            price_service = PriceService(provider, None if demo else data_dir / ".cache" / "prices.json")
+            from portfolio_app.market.market_data import services
+            price_service = PriceService(StaticProvider(data_dir / "demo_prices.json")) if demo else services(data_dir)[0]
         except (OSError, ValueError) as exc:
             st.error(format_message('Cannot load demo prices: {exc}', exc=exc))
             return

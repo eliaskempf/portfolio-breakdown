@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta, timezone
 from math import isfinite
 
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
-from portfolio_app.market.yahoo import YahooAdapter
+from portfolio_app.market.service import market_for
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, utc_now
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.performance.history_valuation import closed_interval, fx_closed_day, listing_calendar
@@ -118,6 +118,7 @@ class ContributionMarket:
     def __init__(self, directory, target, *, demo=False, start=None, observations=None):
         from portfolio_app.performance.history_observations import index_observations
         self.target, self.demo = target, demo
+        self.market = None if demo else market_for(directory)
         self.observations = index_observations(observations) if observations is not None else None
         recent = date.today() - timedelta(days=380)
         self.start = recent if start is None or start >= recent + timedelta(days=10) else date(start.year - 1, 12, 1)
@@ -135,7 +136,7 @@ class ContributionMarket:
             return _demo_series(ticker, start, date.today() - timedelta(days=1))
         # A request started during trading can return its intraday bar after the bell.
         now = utc_now()
-        market = YahooAdapter()
+        market = self.market
         if ticker.endswith('=X'):
             frame = market.daily(DailyRequest(FXPair(ticker[:3], ticker[3:6]), Basis.FX, str(start))).frame
             # FX has no equity bell. Wait for the labelled daily bar to finish in
@@ -151,7 +152,7 @@ class ContributionMarket:
             if not rows:
                 raise ValueError('Missing historical exchange rates.')
             return dict(currency=ticker[3:6], calendar='', zone=zone, through=str(through), prices=rows)
-        bars = market.daily(DailyRequest(ticker, Basis.ACTIONS, str(start)))
+        bars = market.daily(DailyRequest(ticker, Basis.ACTIONS, str(start), required=('Adj Close', 'Stock Splits')))
         frame = bars.frame
         unit, factor = quote_unit(bars.currency)
         if len(unit) != 3 or 'Adj Close' not in frame:
@@ -173,7 +174,7 @@ class ContributionMarket:
         from portfolio_app.market.instruments import lookup_isin_candidates, valid_isin
         if not valid_isin(isin):
             raise ValueError('Invalid security identifier.')
-        matches = YahooAdapter().search(isin, 3)
+        matches = self.market.search(isin, 3)
         equities = [item for item in matches if item.kind == 'EQUITY']
         for listing in equities:
             if listing.isin == isin:

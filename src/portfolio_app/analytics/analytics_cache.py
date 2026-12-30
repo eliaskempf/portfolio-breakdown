@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 from threading import Lock, RLock
 from weakref import WeakValueDictionary
+from portfolio_app.market.acquisition import fresh_request
 from portfolio_app.workspace.workspace_lock import document_write
 from portfolio_app.workspace.atomic_file import staged_text
 
@@ -117,7 +118,7 @@ class AnalyticsCache:
                 guard = self._acquisitions.get(key)
                 if guard is None:
                     guard = self._acquisitions[key] = Lock()
-        with guard:
+        with guard, fresh_request(refresh):
             # Another reader may have acquired this same missing revision while
             # we waited. Explicit refreshes made after publication still fetch.
             if version is not None and (self._unsaved.get(key) is not pending or self._version(path) != version):

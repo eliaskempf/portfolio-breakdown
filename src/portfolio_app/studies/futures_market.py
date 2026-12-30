@@ -179,8 +179,10 @@ def estimate_volatility(prices, as_of):
 
 
 def refresh_volatility(directory, as_of, service=None):
-    from portfolio_app.analytics.risk_data import RiskHistoryService, YahooRiskHistoryProvider
-    service = service or RiskHistoryService(YahooRiskHistoryProvider(), directory / '.cache' / 'futures-risk')
+    from portfolio_app.market.service import market_for_cache
+    from portfolio_app.analytics.risk_data import RiskHistoryService, AdjustedRiskReader
+    cache = directory / '.cache' / 'futures-risk'
+    service = service or RiskHistoryService(AdjustedRiskReader(market_for_cache(cache)), cache)
     path = directory / VOL_FILE
     expected = revision(path)
     result = service.get(PROXY_TICKER, 3, refresh=True)

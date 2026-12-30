@@ -585,9 +585,10 @@ def prepare_study(config, contract, reporting_currency):
 def fetch_proxy_rows(ticker, years, reporting_currency, directory=None, *, service=None):
     """Free adjusted history plus exact-date FX; never infer instrument semantics."""
     if service is None:
-        from portfolio_app.analytics.risk_data import RiskHistoryService, YahooRiskHistoryProvider
+        from portfolio_app.market.service import market_for_cache
+        from portfolio_app.analytics.risk_data import RiskHistoryService, AdjustedRiskReader
         cache = Path(directory)/'.cache'/'generalized-study-history' if directory else None
-        service = RiskHistoryService(YahooRiskHistoryProvider(), cache)
+        service = RiskHistoryService(AdjustedRiskReader(market_for_cache(cache)), cache)
     observed = service.get(ticker, years, refresh=True)
     if observed.prices.empty or observed.status not in ('fresh', 'cached') or observed.currency not in CURRENCIES:
         raise DataError('Fresh supported-currency proxy history is unavailable. Enter identified manual observations.')

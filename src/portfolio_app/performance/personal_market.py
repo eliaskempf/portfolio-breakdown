@@ -5,7 +5,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
-from portfolio_app.market.yahoo import YahooAdapter
+from portfolio_app.market.service import current_market, market_scope
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.performance.history_observations import Observation, active_observations
 
@@ -33,9 +33,13 @@ def as_traded_prices(frame):
     return tuple(reversed(result))
 
 
+def _publisher(bars):
+    return 'Yahoo' if bars.source.provider == 'yahoo' else bars.source.origin
+
+
 def fetch_security_prices(ticker, position_id, start, end, *, factory=None):
-    bars = YahooAdapter(factory).daily(DailyRequest(
-        ticker, Basis.ACTIONS, start, (date.today() + timedelta(days=1)).isoformat()))
+    bars = current_market(factory).daily(DailyRequest(
+        ticker, Basis.ACTIONS, start, (date.today() + timedelta(days=1)).isoformat(), required=('Stock Splits',)))
     frame = bars.frame
     from portfolio_app.market.currencies import quote_unit
     currency, multiplier = quote_unit(bars.currency)
@@ -51,21 +55,22 @@ def fetch_security_prices(ticker, position_id, start, end, *, factory=None):
         exchange = exchange_calendar(calendar, now.year)
         return exchange.is_session(stamp) and exchange.session_close(stamp).to_pydatetime() <= now
     return tuple(Observation(uuid4().hex, 'price', position_id, stamp, amount*Decimal(str(multiplier)), currency,
-        source='Yahoo Close, split normalization reversed', listing=ticker, calendar=calendar, exchange_timezone=zone)
+        source=f'{_publisher(bars)} Close, split normalization reversed', listing=ticker, calendar=calendar, exchange_timezone=zone)
         for stamp, amount in as_traded_prices(frame) if stamp <= end and completed(stamp))
 
 
 def fetch_fx(source, target, start, end, *, factory=None):
     if source == target:
         return ()
-    frame = YahooAdapter(factory).daily(DailyRequest(
-        FXPair(source, target), Basis.FX, start, (date.fromisoformat(end) + timedelta(days=1)).isoformat())).frame
+    bars = current_market(factory).daily(DailyRequest(
+        FXPair(source, target), Basis.FX, start, (date.fromisoformat(end) + timedelta(days=1)).isoformat()))
+    frame = bars.frame
     result = []
     for stamp, value in frame.Close.items():
         amount = Decimal(str(value))
         if amount.is_finite() and amount > 0:
             result.append(Observation(uuid4().hex, 'fx', f'{source}/{target}', stamp.date().isoformat(),
-                amount, source, target=target, source='Yahoo historical FX'))
+                amount, source, target=target, source=f'{_publisher(bars)} historical FX'))
     return tuple(result)
 
 
@@ -147,7 +152,8 @@ def download_scope_observations(directory, journal, scope, store, start, end, ta
         if identity not in holdings.index or not holdings.loc[identity].ticker:
             continue
         try:
-            prices = fetch_security_prices(holdings.loc[identity].ticker, identity, start, end)
+            with market_scope(directory):
+                prices = fetch_security_prices(holdings.loc[identity].ticker, identity, start, end)
             if not prices:
                 raise DataError('No historical prices returned.')
             batch.add(prices)
@@ -182,7 +188,8 @@ def download_scope_observations(directory, journal, scope, store, start, end, ta
                       if o.subject in subjects or o.subject == scope.key)
     for currency in sorted(currencies - {'', target}):
         try:
-            rates = fetch_fx(currency, target, start, end)
+            with market_scope(directory):
+                rates = fetch_fx(currency, target, start, end)
             if not rates:
                 raise DataError('No historical FX returned.')
             batch.add(rates)

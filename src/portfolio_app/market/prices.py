@@ -6,8 +6,9 @@ from datetime import datetime, timedelta, timezone
 import json
 import math
 from pathlib import Path
+from portfolio_app.market.acquisition import Provenance, fresh_request, read_source
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
-from portfolio_app.market.yahoo import YahooAdapter
+from portfolio_app.market.service import current_market
 from portfolio_app.workspace.atomic_file import staged_text
 from threading import RLock
 from typing import Callable, Protocol
@@ -34,6 +35,7 @@ class Quote:
     price: float
     currency: str
     observed_at: datetime
+    source: Provenance | None = None
 
     def __post_init__(self) -> None:
         if not math.isfinite(self.price) or self.price <= 0:
@@ -83,11 +85,11 @@ class UnavailableProvider:
         raise ValueError('No offline FX fixture is available.')
 
 
-class YahooProvider:
+class ListingPrices:
     """Compatibility reader for price and EUR-per-foreign-currency quotes."""
 
     def __init__(self, cache_dir: Path | None = None, *, market=None):
-        self.market = market or YahooAdapter()
+        self.market = market or current_market()
 
     def _latest(self, ticker) -> Quote:
         basis = Basis.FX if isinstance(ticker, FXPair) else Basis.CLOSE
@@ -104,7 +106,7 @@ class YahooProvider:
         observed = closes.index[-1].to_pydatetime()
         if observed.tzinfo is None:
             observed = observed.replace(tzinfo=UTC)
-        return Quote(float(closes.iloc[-1]) * factor, units, observed.astimezone(UTC))
+        return Quote(float(closes.iloc[-1]) * factor, units, observed.astimezone(UTC), bars.source)
 
     def price(self, ticker: str) -> Quote:
         if issue := quote_issue(ticker):
@@ -113,6 +115,10 @@ class YahooProvider:
 
     def fx(self, currency: str) -> Quote:
         return self._latest(FXPair(currency))
+
+
+# Compatibility for existing provider injection and instrumentation.
+YahooProvider = ListingPrices
 
 
 class StaticProvider:
@@ -232,7 +238,8 @@ class PriceService:
         try:
             if entry.get("quote"):
                 record = entry["quote"]
-                cached = Quote(float(record["price"]), record["currency"], parse_time(record["observed_at"]))
+                cached = Quote(float(record["price"]), record["currency"], parse_time(record["observed_at"]),
+                               read_source(record.get('source')))
             attempted_at = parse_time(entry["attempted_at"])
             error = str(entry.get("error", ""))
         except (KeyError, TypeError, ValueError, AttributeError):
@@ -247,7 +254,10 @@ class PriceService:
             return previous
         cached = previous.quote
         try:
-            quote = fetch()
+            with fresh_request(refresh):
+                quote = fetch()
+            if cached and (quote.currency != cached.currency or quote.observed_at < cached.observed_at):
+                raise ValueError('The quote currency changed or the observation is older than the saved quote.')
             record = asdict(quote)
             record["observed_at"] = quote.observed_at.isoformat()
             entry = {"quote": record, "attempted_at": self.now().isoformat(), "error": ""}

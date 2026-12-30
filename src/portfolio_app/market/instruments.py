@@ -8,8 +8,10 @@ import unicodedata
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from portfolio_app.market.acquisition import Unavailable
 from portfolio_app.market.contracts import ListingDetails
-from portfolio_app.market.yahoo import YahooAdapter
+from portfolio_app.market.service import market_for_cache
+from portfolio_app.market.yahoo import normalize_results as normalize_results
 from portfolio_app.interface.shared.display_names import display_name
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.listing_quality import quote_issue
@@ -170,33 +172,6 @@ def valid_isin(value: object) -> str:
     return isin if total % 10 == 0 else ""
 
 
-def normalize_results(quotes: list[dict]) -> list[Instrument]:
-    results = {}
-    for quote in quotes:
-        if not isinstance(quote, dict):
-            continue
-        ticker = str(quote.get("symbol") or "").strip().upper()
-        if quote_issue(ticker):
-            continue
-        kind = str(quote.get("quoteType") or "").upper()
-        # Verified listing metadata takes precedence over provider categories
-        # (Yahoo labels EUWAX Gold II as MUTUALFUND). Match exact symbols only.
-        if ticker in CATALOG_BY_TICKER:
-            results[ticker] = CATALOG_BY_TICKER[ticker]
-            continue
-        if not ticker or kind not in {"EQUITY", "ETF", "CRYPTOCURRENCY"} or ticker in results:
-            continue
-        results[ticker] = Instrument(
-            ticker=ticker,
-            name=str(quote.get("longname") or quote.get("shortname") or ticker).strip(),
-            exchange=str(quote.get("exchDisp") or quote.get("exchange") or ""),
-            kind=kind,
-            isin=valid_isin(quote.get("isin")),
-            currency=str(quote.get("currency") or ""),
-        )
-    return list(results.values())
-
-
 def parse_isin_candidates(payload: str, *, exact_stock_symbol: str = '') -> list[str]:
     """Read the suggestion endpoint's quoted fields without executing JavaScript."""
     quoted = r'"(?:[^"\\]|\\.)*"'
@@ -231,7 +206,7 @@ def lookup_isin_candidates(query: str, *, exact_stock_symbol: str = '') -> list[
 
 class InstrumentSearch:
     def __init__(self, cache_dir: Path, *, market=None):
-        self.market = market or YahooAdapter()
+        self.market = market or market_for_cache(cache_dir)
         self.last_error = ""
 
     def search(self, query: str) -> list[Instrument]:
@@ -242,10 +217,12 @@ class InstrumentSearch:
         self.last_error = ""
         try:
             results = self.market.search(query, 20)
-        except Exception:
+        except Exception as error:
             self.last_error = "Live search is temporarily unavailable. Showing matching listings from the local catalog."
             if local:
                 return local
+            if isinstance(error, Unavailable):
+                raise ConnectionError(self.last_error) from None
             raise
         # Search can return loosely related securities. Only an identifier from
         # the listing's own metadata can place it in an ISIN group.

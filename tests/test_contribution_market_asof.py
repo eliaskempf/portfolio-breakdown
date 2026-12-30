@@ -24,6 +24,11 @@ def venue(monkeypatch, tmp_path):
     # Monday morning in New York, already Tuesday in Tokyo.
     clock = [datetime(2024, 7, 15, 15, 30, tzinfo=timezone.utc)]
     monkeypatch.setattr(contribution_market, 'utc_now', lambda: clock[0])
+    # Advance both the feature and the shared provider cache with this market.
+    from portfolio_app.market.service import market_for
+    gateway = market_for(tmp_path).gateway
+    gateway.clock = lambda: clock[0].timestamp()
+    gateway.now = lambda: clock[0]
     state = SimpleNamespace(calls=[], failed=False, missing=set(), unit='EUR')
     days = pd.to_datetime([THURSDAY, FRIDAY, MONDAY]).tz_localize('America/New_York')
 

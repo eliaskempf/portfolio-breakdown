@@ -60,6 +60,7 @@ class Failure(StrEnum):
     INCOMPLETE = 'incomplete observations'
     INVALID = 'invalid response'
     CONFLICT = 'inconsistent observations'
+    IDENTITY = 'Provider returned a different listing'
     DENIED = 'access denied'
     LIMITED = 'rate limited'
     TEMPORARY = 'temporarily unavailable'

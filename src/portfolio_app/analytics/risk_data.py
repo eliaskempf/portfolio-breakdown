@@ -3,7 +3,7 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from contextvars import copy_context
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import date
 from functools import partial
 from hashlib import sha256
@@ -14,13 +14,14 @@ import numpy as np
 import pandas as pd
 
 from portfolio_app.market.contracts import Basis, DailyRequest
-from portfolio_app.market.yahoo import YahooAdapter
+from portfolio_app.market.service import current_market, market_for
+from portfolio_app.market.acquisition import Provenance, read_source
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.workspace.workspace_lock import in_workspace_transaction
 
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, ObservedCacheInput, utc_now
 from portfolio_app.market.index_sources import RETIRED_INDEX, select_history
-from portfolio_app.analytics.risk import DEFAULT_BENCHMARK, MIN_OBSERVATIONS, daily_prices, eur_prices, weekly_returns
+from portfolio_app.analytics.risk import DEFAULT_BENCHMARK, MIN_OBSERVATIONS, daily_prices, eur_prices as eur_prices, weekly_returns
 
 
 # Reviewed same-share listings, used only for equity risk history. Never replace
@@ -72,15 +73,16 @@ class AdjustedHistory:
     status: str = 'fresh'
     fetched_at: str = ''
     note: str = ''
+    source: Provenance | None = None
 
 
 class RiskHistoryProvider(Protocol):
     def fetch(self, ticker: str, years: int) -> AdjustedHistory: ...
 
 
-class YahooRiskHistoryProvider:
+class AdjustedRiskReader:
     def __init__(self, market=None):
-        self.market = market or YahooAdapter()
+        self.market = market or current_market()
 
     def fetch(self, ticker, years):
         start = (pd.Timestamp(date.today()) - pd.DateOffset(years=years) - pd.Timedelta(days=14)).date()
@@ -88,7 +90,11 @@ class YahooRiskHistoryProvider:
         frame, currency = bars.frame, bars.currency
         if frame.empty or 'Close' not in frame:
             raise ValueError('No adjusted market history')
-        return AdjustedHistory(daily_prices(frame.Close), currency)
+        return AdjustedHistory(daily_prices(frame.Close), currency, source=bars.source)
+
+
+# Compatibility for existing provider injection and instrumentation.
+YahooRiskHistoryProvider = AdjustedRiskReader
 
 
 class DemoRiskHistoryProvider:
@@ -151,7 +157,7 @@ class RiskHistoryService:
 
     @classmethod
     def for_workspace(cls, directory, demo, *, track_inputs=False, cached_read=None, before_fetch=None):
-        return cls(DemoRiskHistoryProvider() if demo else YahooRiskHistoryProvider(),
+        return cls(DemoRiskHistoryProvider() if demo else AdjustedRiskReader(market_for(directory)),
                    None if demo else directory / '.cache' / 'risk-history', track_inputs=track_inputs,
                    cached_read=cached_read, before_fetch=before_fetch)
 
@@ -175,7 +181,7 @@ class RiskHistoryService:
         if prices.empty:
             raise ValueError('No valid adjusted prices')
         return dict(dates=[stamp.date().isoformat() for stamp in prices.index], prices=prices.tolist(),
-                    currency=result.currency, note=result.note)
+                    currency=result.currency, note=result.note, source=asdict(result.source) if result.source else None)
 
     def get(self, ticker, years=3, *, refresh=False):
         return self.get_many([ticker], years, refresh=refresh)[ticker]
@@ -222,7 +228,7 @@ class RiskHistoryService:
             if series.empty or (~np.isfinite(series) | series.le(0)).any():
                 raise ValueError('Invalid history cache')
             return AdjustedHistory(daily_prices(series), raw['currency'], result.status, result.fetched_at,
-                                   result.note or raw.get('note', ''))
+                                   result.note or raw.get('note', ''), read_source(raw.get('source')))
         except (ValueError, TypeError, KeyError):
             return AdjustedHistory(pd.Series(dtype=float), '', 'unavailable', note='Invalid cached history; refresh to retry.')
 

@@ -1,6 +1,6 @@
 """On-demand market-price history, separate from personal investment returns."""
 from collections import OrderedDict
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 import json
@@ -8,8 +8,9 @@ import math
 import os
 import re
 from pathlib import Path
+from portfolio_app.market.acquisition import Provenance, fresh_request, read_source
 from portfolio_app.market.contracts import DailyRequest
-from portfolio_app.market.yahoo import YahooAdapter
+from portfolio_app.market.service import current_market
 from portfolio_app.workspace.atomic_file import staged_text
 from threading import Lock
 from typing import Protocol
@@ -31,6 +32,7 @@ class HistoryResult:
     fetched_at: str = ""
     note: str = ""
     attempted_at: str = ""
+    source: Provenance | None = None
 
 
 class HistoryProvider(Protocol):
@@ -52,15 +54,19 @@ def normalize_history(frame, currency: str) -> HistoryResult:
     return HistoryResult(tuple(p[0] for p in pairs), tuple(p[1] for p in pairs), currency, "fresh")
 
 
-class YahooHistoryProvider:
+class DailyHistory:
     def __init__(self, market=None):
-        self.market = market or YahooAdapter()
+        self.market = market or current_market()
 
     def history(self, ticker, period):
         if issue := quote_issue(ticker):
             raise ValueError(issue)
         bars = self.market.daily(DailyRequest(ticker, period=period))
-        return normalize_history(bars.frame, bars.currency)
+        return replace(normalize_history(bars.frame, bars.currency), source=bars.source)
+
+
+# Compatibility for existing provider injection and instrumentation.
+YahooHistoryProvider = DailyHistory
 
 
 class DemoHistoryProvider:
@@ -136,6 +142,7 @@ class HistoryService:
             raw = json.load(handle)
             if 'dates' not in raw or 'prices' not in raw:
                 raise ValueError('Incomplete market-price history')
+            raw['source'] = read_source(raw.get('source'))
             result = _validated_history(HistoryResult(**raw))
             if opened != version:
                 # On Windows the path and handle can report different ctimes.
@@ -197,7 +204,11 @@ class HistoryService:
         if not ticker or manual or quote_issue(ticker) or (not due and not refresh):
             return cached
         try:
-            result = _validated_history(self.provider.history(ticker, PERIODS[period]))
+            with fresh_request(refresh):
+                result = _validated_history(self.provider.history(ticker, PERIODS[period]))
+            if (cached.prices and result.prices and
+                    (result.currency != cached.currency or result.dates[-1][:10] < cached.dates[-1][:10])):
+                raise ValueError('The saved market series covers newer dates or a different currency.')
             if not result.prices and cached.prices:
                 raise ValueError('Refresh returned no market prices')
             stamp = self.now().isoformat()
@@ -228,7 +239,7 @@ class HistoryService:
                             result = replace(saved, status='stale', attempted_at=result.attempted_at,
                                              note='Refresh failed; showing cached market prices.')
                     path.parent.mkdir(parents=True, exist_ok=True)
-                    with staged_text(path, lambda handle: json.dump(vars(result), handle)) as temporary:
+                    with staged_text(path, lambda handle: json.dump({**vars(result), 'source': asdict(result.source) if result.source else None}, handle)) as temporary:
                         temporary.replace(path)
                     self._memory.pop((ticker, period), None)
                     return result

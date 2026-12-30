@@ -10,7 +10,8 @@ import xml.etree.ElementTree as ET
 
 from portfolio_app.market.contracts import Basis, DailyRequest
 from portfolio_app.market.currencies import quote_unit
-from portfolio_app.market.yahoo import YahooAdapter
+from portfolio_app.market.service import current_market, market_scope
+from portfolio_app.market.acquisition import fresh_request
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import save_document, revision
 from portfolio_app.taxes.vorabpauschale import FundInputs, number, ZERO
@@ -242,8 +243,9 @@ def market_from_frame(frame, currency, year, as_of, rates, *, multiplier=Decimal
 
 def download_market(ticker, year, *, today=None, factory=None, fx_loader=ecb_history):
     today = today or date.today()
-    bars = YahooAdapter(factory).daily(DailyRequest(
-        ticker, Basis.ACTIONS, f'{year}-01-01', (today + timedelta(days=1)).isoformat(), timeout=15))
+    bars = current_market(factory).daily(DailyRequest(
+        ticker, Basis.ACTIONS, f'{year}-01-01', (today + timedelta(days=1)).isoformat(),
+        timeout=15, required=('Stock Splits', 'Dividends')))
     frame = bars.frame
     currency, multiplier = quote_unit(bars.currency)
     rates = {} if currency == 'EUR' else fx_loader(today.isoformat())
@@ -292,7 +294,8 @@ def request_market(directory, year, instrument, ticker, *, force=False, download
         if attempted(previous, today):
             return False
         try:
-            data = download(ticker, year)
+            with market_scope(directory), fresh_request(force):
+                data = download(ticker, year)
             _validate_observations(data, year, ticker, today)
             if data['fetched_on'] != today.isoformat() or data.get('error'):
                 raise DataError('Invalid tax market refresh')

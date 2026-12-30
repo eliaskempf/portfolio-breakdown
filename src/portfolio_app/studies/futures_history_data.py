@@ -59,11 +59,13 @@ def load_history(directory):
 
 
 def refresh_history(directory, as_of, *, service=None, fetch=download):
-    from portfolio_app.analytics.risk_data import RiskHistoryService, YahooRiskHistoryProvider
+    from portfolio_app.market.service import market_for_cache
+    from portfolio_app.analytics.risk_data import RiskHistoryService, AdjustedRiskReader
     cutoff = pd.Timestamp(as_of)
     if cutoff.date() > date.today():
         raise DataError('Historical observations cannot end in the future.')
-    service = service or RiskHistoryService(YahooRiskHistoryProvider(), directory / '.cache' / 'futures-risk')
+    cache = directory / '.cache' / 'futures-risk'
+    service = service or RiskHistoryService(AdjustedRiskReader(market_for_cache(cache)), cache)
     path = directory / HISTORY_FILE
     expected = revision(path)
     observed = service.get(PROXY_TICKER, 5, refresh=True)

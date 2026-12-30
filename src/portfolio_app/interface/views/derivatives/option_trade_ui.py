@@ -22,7 +22,7 @@ from portfolio_app.ledger.account_journal import (
 )
 from portfolio_app.ledger.option_commands import allocate_charges, deliver
 from portfolio_app.ledger.options import OptionFill, OptionSeries, OptionStrategy, execution_cash
-from portfolio_app.market.option_market import YahooOptions, chain_series
+from portfolio_app.market.option_market import OptionReader, chain_series
 from portfolio_app.performance.option_performance import fund_strategy
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.portfolio.positions import read_snapshot
@@ -35,7 +35,7 @@ def uid():
 
 
 def _chain(listing, key):
-    provider = YahooOptions()
+    provider = OptionReader()
     cache = key + listing
     if st.button(tr('Find expiries')):
         st.session_state[cache] = provider.expiries(listing)

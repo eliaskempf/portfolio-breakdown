@@ -3,8 +3,9 @@ from functools import partial
 from threading import Lock
 from weakref import WeakValueDictionary
 
+from portfolio_app.market.service import market_for
 from portfolio_app.analytics.analytics_service import compose_metrics
-from portfolio_app.analytics.fundamentals import FundamentalsService, YahooFundamentalsProvider
+from portfolio_app.analytics.fundamentals import FundamentalsService, MetricsReader
 from portfolio_app.market.market_data import coordinator
 from portfolio_app.workspace.workspace_lock import workspace_context, write_context
 
@@ -103,6 +104,6 @@ def workspace_fundamentals(directory):
     with _readers_lock:
         reader = _readers.get(key)
         if reader is None:
-            service = FundamentalsService(YahooFundamentalsProvider(), directory / '.cache' / 'fundamentals')
+            service = FundamentalsService(MetricsReader(market_for(directory)), directory / '.cache' / 'fundamentals')
             reader = _readers[key] = BackgroundFundamentals(directory, service, coordinator, context)
         return reader

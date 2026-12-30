@@ -117,3 +117,55 @@ def test_sdk_configuration_surfaces_failures_without_deprecated_flags(monkeypatc
         with pytest.raises(TimeoutError):
             YahooAdapter().daily(DailyRequest('MADE-UP', basis, period='1mo'))
     assert seen == [str(tmp_path)]
+
+
+def test_sdk_preflight_budget_and_rate_limit_survive_a_caught_error():
+    from portfolio_app.market.acquisition import Capability, Coverage, Failure, Gateway, Request, Route, Source
+    from portfolio_app.market.yahoo import _instrument_session
+
+    calls = []
+
+    def send(method, url, *, timeout):
+        calls.append(timeout)
+        status = 404 if len(calls) == 1 else 429
+        return SimpleNamespace(status_code=status, headers={'Retry-After': '1500'})
+
+    def load():
+        session = _instrument_session(SimpleNamespace(request=send))
+        session.request('GET', 'https://fc.yahoo.com/', timeout=30)
+        for _ in range(3):
+            try:
+                session.request('GET', 'https://example.invalid/', timeout=8)
+            except ValueError:
+                continue
+        return 2
+
+    gateway = Gateway()
+    result = gateway.acquire(Request(Capability.DAILY, 'SYN'),
+                             [Route(Source('test', 'Invented'), load)], ttl=0, validate=lambda _: Coverage())
+    assert result.value is None and result.failures[-1].reason == Failure.LIMITED
+    assert calls == [15, 8]
+    assert gateway.admission.blocked('test', gateway.clock() + 1490) == Failure.LIMITED
+
+
+def test_sdk_supported_session_is_reused_and_only_opened_on_demand(monkeypatch, tmp_path):
+    import yfinance as yf
+    from portfolio_app.market import yahoo
+
+    monkeypatch.setattr(yahoo, '_configured', None)
+    monkeypatch.setattr(yahoo, 'provider_cache', lambda: tmp_path)
+    monkeypatch.setattr(yf, 'set_tz_cache_location', lambda path: None)
+    monkeypatch.setattr(yahoo, '_session', None)
+    seen = []
+
+    def ticker(symbol, session=None):
+        seen.append(session)
+        return SimpleNamespace(get_info=lambda: {'currency': 'EUR'})
+
+    monkeypatch.setattr(yf, 'Ticker', ticker)
+    reader = YahooAdapter()
+    assert not seen
+    reader.details('ONE')
+    reader.details('TWO')
+    assert seen[0] is not None and seen[0] is seen[1]
+    seen[0].close()

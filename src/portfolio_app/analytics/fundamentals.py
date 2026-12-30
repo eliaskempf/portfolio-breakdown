@@ -7,7 +7,8 @@ from pathlib import Path
 import re
 from typing import Protocol
 
-from portfolio_app.market.yahoo import YahooAdapter
+from portfolio_app.market.service import current_market
+from portfolio_app.market.yahoo import normalize_info as normalize_info
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, atomic_json, utc_now
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.locking import write_lock as _write_lock
@@ -17,27 +18,26 @@ from portfolio_app.workspace.workspace_lock import document_write
 @dataclass(frozen=True)
 class MetricDefinition:
     label: str
-    field: str
     unit: str
     description: str
 
 
 DEFINITIONS = {
-    'trailing_pe': MetricDefinition('P/E (trailing)', 'trailingPE', 'ratio', 'Price divided by trailing 12-month earnings; nonpositive ratios are not meaningful.'),
-    'forward_pe': MetricDefinition('P/E (forward)', 'forwardPE', 'ratio', 'Price divided by provider-estimated forward earnings.'),
-    'price_book': MetricDefinition('Price / book', 'priceToBook', 'ratio', 'Price divided by book value per share.'),
-    'price_sales': MetricDefinition('Price / sales', 'priceToSalesTrailing12Months', 'ratio', 'Market capitalization divided by trailing revenue.'),
-    'market_cap': MetricDefinition('Market capitalization', 'marketCap', 'currency', 'Provider market value of the company, in quote currency.'),
-    'distribution_yield': MetricDefinition('Trailing cash yield', 'trailingAnnualDividendYield', 'fraction', 'Trailing cash dividends or distributions divided by price; not a forecast.'),
-    'payout_ratio': MetricDefinition('Payout ratio', 'payoutRatio', 'fraction', 'Provider-reported dividends relative to earnings.'),
-    'revenue_growth': MetricDefinition('Revenue growth', 'revenueGrowth', 'fraction', 'Provider-reported year-over-year quarterly revenue growth.'),
-    'earnings_growth': MetricDefinition('Earnings growth', 'earningsGrowth', 'fraction', 'Provider-reported year-over-year quarterly earnings growth.'),
-    'profit_margin': MetricDefinition('Profit margin', 'profitMargins', 'fraction', 'Provider-reported net income relative to revenue.'),
-    'return_equity': MetricDefinition('Return on equity', 'returnOnEquity', 'fraction', 'Provider-reported trailing net income relative to shareholder equity.'),
-    'fee': MetricDefinition('TER / annual fund fee', '', 'fraction', 'Annual recurring fund cost, already reflected in the fund price. Fee definitions vary by source. For charges paid on a trade, open the holding and choose Transactions.'),
-    'fund_assets': MetricDefinition('Fund assets', 'totalAssets', 'currency', 'Provider-reported assets in fund reporting currency; unavailable when that currency is unspecified.'),
-    'fund_pe': MetricDefinition('Fund-reported P/E', '', 'ratio', 'Provider aggregate valuation of fund holdings; methodology may differ from direct equities.'),
-    'fund_pb': MetricDefinition('Fund-reported price / book', '', 'ratio', 'Provider aggregate book-value multiple of fund holdings.'),
+    'trailing_pe': MetricDefinition('P/E (trailing)', 'ratio', 'Price divided by trailing 12-month earnings; nonpositive ratios are not meaningful.'),
+    'forward_pe': MetricDefinition('P/E (forward)', 'ratio', 'Price divided by provider-estimated forward earnings.'),
+    'price_book': MetricDefinition('Price / book', 'ratio', 'Price divided by book value per share.'),
+    'price_sales': MetricDefinition('Price / sales', 'ratio', 'Market capitalization divided by trailing revenue.'),
+    'market_cap': MetricDefinition('Market capitalization', 'currency', 'Provider market value of the company, in quote currency.'),
+    'distribution_yield': MetricDefinition('Trailing cash yield', 'fraction', 'Trailing cash dividends or distributions divided by price; not a forecast.'),
+    'payout_ratio': MetricDefinition('Payout ratio', 'fraction', 'Provider-reported dividends relative to earnings.'),
+    'revenue_growth': MetricDefinition('Revenue growth', 'fraction', 'Provider-reported year-over-year quarterly revenue growth.'),
+    'earnings_growth': MetricDefinition('Earnings growth', 'fraction', 'Provider-reported year-over-year quarterly earnings growth.'),
+    'profit_margin': MetricDefinition('Profit margin', 'fraction', 'Provider-reported net income relative to revenue.'),
+    'return_equity': MetricDefinition('Return on equity', 'fraction', 'Provider-reported trailing net income relative to shareholder equity.'),
+    'fee': MetricDefinition('TER / annual fund fee', 'fraction', 'Annual recurring fund cost, already reflected in the fund price. Fee definitions vary by source. For charges paid on a trade, open the holding and choose Transactions.'),
+    'fund_assets': MetricDefinition('Fund assets', 'currency', 'Provider-reported assets in fund reporting currency; unavailable when that currency is unspecified.'),
+    'fund_pe': MetricDefinition('Fund-reported P/E', 'ratio', 'Provider aggregate valuation of fund holdings; methodology may differ from direct equities.'),
+    'fund_pb': MetricDefinition('Fund-reported price / book', 'ratio', 'Provider aggregate book-value multiple of fund holdings.'),
 }
 
 
@@ -89,45 +89,20 @@ def finite(value):
         return None
 
 
-def normalize_info(ticker: str, info: dict, fund_data=None, *, source: str | None = None) -> Fundamentals:
-    kind = {'EQUITY': 'equity', 'ETF': 'etf', 'CRYPTOCURRENCY': 'crypto'}.get(info.get('quoteType'), 'unknown')
-    allowed = (set(DEFINITIONS) - {'fee', 'fund_assets', 'fund_pe', 'fund_pb'}) if kind == 'equity' else (
-        {'distribution_yield', 'fund_assets'} if kind == 'etf' else set())
-    metrics = {}
-    currency = str(info.get('currency') or '')
-    if source is None:
-        source = f'https://finance.yahoo.com/quote/{ticker}/'
-    for name in allowed:
-        definition = DEFINITIONS[name]
-        value = finite(info.get(definition.field))
-        # Fund assets can be reported in a different currency from the listing.
-        units = str(info.get('fundCurrency') or info.get('financialCurrency') or '') if name == 'fund_assets' else currency
-        unit = units if definition.unit == 'currency' else definition.unit
-        if definition.unit == 'currency' and (len(units) != 3 or not units.isalpha() or not units.isupper()):
-            value = None
-        if name in {'distribution_yield', 'market_cap', 'fund_assets'} and value is not None and value < 0:
-            value = None
-        metrics[name] = Metric(value, unit, source)
-    if kind == 'etf':
-        fund_data = fund_data or {}
-        fee = finite(fund_data.get('fee', info.get('annualReportExpenseRatio')))
-        metrics['fee'] = Metric(fee if fee is not None and 0 <= fee <= 1 else None, 'fraction', source,
-                                note='Provider annual report expense ratio')
-        for name in ('fund_pe', 'fund_pb'):
-            metrics[name] = Metric(finite(fund_data.get(name)), 'ratio', source)
-    return Fundamentals(ticker, kind, metrics)
-
-
 class FundamentalsProvider(Protocol):
     def fetch(self, ticker: str) -> Fundamentals: ...
 
 
-class YahooFundamentalsProvider:
+class MetricsReader:
     def __init__(self, market=None):
-        self.market = market or YahooAdapter()
+        self.market = market or current_market()
 
     def fetch(self, ticker):
         return self.market.fundamentals(ticker)
+
+
+# Compatibility for existing provider injection and instrumentation.
+YahooFundamentalsProvider = MetricsReader
 
 
 class DemoFundamentalsProvider:

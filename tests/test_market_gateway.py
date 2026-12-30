@@ -1,0 +1,154 @@
+"""One market reader across features, including source continuity and typed fallbacks."""
+from dataclasses import replace
+from datetime import datetime, timezone
+from types import SimpleNamespace
+
+import pandas as pd
+import pytest
+
+from portfolio_app.analytics.risk_data import AdjustedRiskReader
+from portfolio_app.market.acquisition import Capability, Failure, Source, fresh_request
+from portfolio_app.market.contracts import Basis, DailyBars, DailyRequest, FXPair
+from portfolio_app.market.history import DailyHistory, HistoryService
+from portfolio_app.market.prices import ListingPrices, PriceService
+from portfolio_app.market.service import Market, current_market, market_for, market_scope
+from portfolio_app.market.yahoo import YahooAdapter
+
+A = Source('a', 'Synthetic A')
+B = Source('b', 'Synthetic B')
+START = '2025-01-02'
+END = '2025-01-07'
+ALL = DailyRequest('SYN', Basis.ACTIONS, START, END, required=('Stock Splits', 'Dividends'))
+
+
+def bars(request, prices=(100., 110., 130.), **options):
+    frame = pd.DataFrame({'Close': list(prices), 'Adj Close': list(prices), 'Stock Splits': [0., 0., 2.],
+                          'Dividends': [0., 2., 0.]}, index=pd.bdate_range(START, periods=3, tz='Asia/Tokyo'))
+    return replace(DailyBars(frame, 'JPY', 'JPX', 'Asia/Tokyo', instrument=request.instrument,
+                             basis=request.basis), **options)
+
+
+def readers(first, second=bars, priorities=None):
+    if priorities is None:
+        priorities = {c: (A, B) for c in Capability}
+    return Market(adapters={'a': SimpleNamespace(daily=first), 'b': SimpleNamespace(daily=second)},
+                  priorities=priorities)
+
+
+def test_different_capabilities_have_independent_priorities_and_request_pins():
+    calls = []
+    market = readers(lambda r: calls.append('a') or bars(r), lambda r: calls.append('b') or bars(r),
+                     {Capability.QUOTE: (A, B), Capability.ADJUSTED: (B, A)})
+    assert ListingPrices(market=market).price('SYN').source.provider == 'a'
+    assert AdjustedRiskReader(market).fetch('SYN', 3).source.provider == 'b'
+    assert market.daily(DailyRequest('SYN', period='5d', pin='b')).source.provider == 'b'
+    assert market.daily_result(ALL).value is None
+    assert market.daily_result(DailyRequest('SYN', period='5d', pin='unknown')).value is None
+    assert calls == ['a', 'b', 'b']
+
+
+@pytest.mark.parametrize('bad', [
+    lambda result: replace(result, currency='USD'),
+    lambda result: replace(result, venue='NYQ'),
+    lambda result: replace(result, basis=Basis.ADJUSTED),
+    lambda result: replace(result, instrument='DIFFERENT'),
+    lambda result: replace(result, frame=result.frame.iloc[::-1]),
+    lambda result: replace(result, frame=result.frame.drop(columns='Stock Splits')),
+    lambda result: replace(result, frame=result.frame.assign(Dividends=[0, float('nan'), 0])),
+    lambda result: replace(result, frame=result.frame.assign(Close=[1, 0, 0])),
+    lambda result: replace(result, frame=pd.concat([result.frame, result.frame.iloc[-1:]])),
+])
+def test_bad_delivery_is_never_combined_with_a_verified_fallback(bad):
+    market = readers(lambda r: bad(bars(r, (40., 42., 33.))))
+    request = replace(ALL, currency='JPY', venue='JPX')
+    result = market.daily_result(request)
+    assert result.source.provider == 'b' and result.source.fallback is not None
+    assert result.source.origin == 'Synthetic B' and result.source.coverage.first == START
+    assert result.source.coverage.last == '2025-01-06'
+    assert result.require().frame.Close.tolist() == [100., 110., 130.]
+    assert result.require().source == result.source
+    assert result.failures[0].reason in (Failure.CONFLICT, Failure.INVALID, Failure.INCOMPLETE)
+
+
+def test_shared_ranges_preserve_local_days_and_full_adjustment_anchor():
+    requests = []
+    market = readers(lambda r: requests.append(r) or bars(r))
+    result = market.daily(ALL)
+    # A caller cannot corrupt shared bars.
+    result.frame.loc[:, 'Close'] = 1.
+    subset = replace(ALL, start='2025-01-03', required=('Stock Splits',), timeout=15)
+    projected = market.daily_result(subset)
+    assert projected.cached and projected.source.coverage.first == '2025-01-03'
+    assert projected.require().frame.Close.tolist() == [110., 130.]
+    assert projected.require().frame.index.tz == result.frame.index.tz
+    assert market.daily(ALL).frame.Close.iloc[0] == 100
+    assert len(requests) == 1
+    # A later anchor, another currency, and another basis must miss.
+    market.daily(replace(ALL, end='2025-01-08'))
+    market.daily(replace(ALL, currency='JPY'))
+    market.daily(replace(ALL, basis=Basis.ADJUSTED, required=()))
+    assert len(requests) == 4
+    with fresh_request():
+        market.daily(ALL)
+    assert len(requests) == 5
+
+
+def test_market_fx_is_distinct_from_a_fixing_and_uses_ordered_pairs():
+    requests = []
+    def fetch(request):
+        requests.append(request)
+        return bars(request, currency=request.instrument.target)
+
+    market = readers(fetch)
+    pair = FXPair('EUR', 'JPY')
+    request = DailyRequest(pair, Basis.FX, START, END)
+    assert market.daily(request).currency == 'JPY'
+    rate = market.daily(replace(request, instrument=FXPair('JPY', 'EUR')))
+    assert rate.currency == 'EUR' and len(requests) == 2
+    assert rate.source.basis == 'market FX'
+    with pytest.raises(ValueError):
+        DailyRequest(pair, Basis.CLOSE, START, END)
+
+
+def test_workspace_context_is_nested_and_detached_providers_are_isolated(tmp_path):
+    ordinary = current_market()
+    with market_scope(tmp_path / 'first'):
+        shared = current_market()
+        assert shared is market_for(tmp_path / 'first')
+        with market_scope(tmp_path / 'second'):
+            assert current_market() is not shared
+            assert current_market().gateway.admission is shared.gateway.admission
+        assert current_market() is shared
+    assert current_market() is not shared and ordinary is not shared
+
+
+def test_retired_unreliable_and_ambiguous_identifiers_stop_before_sdk():
+    def unexpected(*args):
+        pytest.fail('A blocked identity reached the provider')
+    for ticker in ('MSCI:990100:EUR', '0E2B.IL', 'ZZSYNTHETIC4'):
+        with pytest.raises(ValueError):
+            YahooAdapter(unexpected).daily(DailyRequest(ticker, period='1mo'))
+
+
+def test_source_and_date_survive_price_and_chart_cache_reopens(tmp_path):
+    now = datetime.now(timezone.utc)
+    market = readers(lambda r: None)
+    price_file = tmp_path / '.cache/prices.json'
+    price = PriceService(ListingPrices(market=market), price_file, now=lambda: now).price('SYN')
+    cache = tmp_path / '.cache/history'
+    history = HistoryService(DailyHistory(market), cache, now=lambda: now).get('SYN')
+    assert price.quote.source.provider == history.source.provider == 'b'
+    assert price.quote.source.fallback == history.source.fallback == Failure.MISSING
+    assert PriceService(None, price_file, now=lambda: now).price('SYN').quote == price.quote
+    assert HistoryService(None, cache, now=lambda: now).get('SYN').source == history.source
+
+
+def test_provider_failure_never_erases_published_price_or_currency(tmp_path):
+    state = ['JPY']
+    market = readers(lambda r: bars(r, currency=state[0]))
+    service = PriceService(ListingPrices(market=market), tmp_path / '.cache/prices.json')
+    before = service.price('SYN')
+    state[0] = 'EUR'
+    after = service.price('SYN', refresh=True)
+    assert after.status == 'cached fallback' and after.quote == before.quote
+    assert service.price('SYN').quote.source == before.quote.source
