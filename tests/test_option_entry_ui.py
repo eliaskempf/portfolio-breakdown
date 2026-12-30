@@ -103,6 +103,35 @@ def test_combined_credit_with_fees_and_custom_name(tmp_path):
     assert replay(journal).cash[strategy.account_id, 'USD'] == Decimal('1448')
 
 
+def test_listed_picker_requires_current_search_selection(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import pandas as pd
+    from portfolio_app.interface.views.derivatives import option_underlying_ui as picker
+
+    eligible = pd.DataFrame([dict(ticker='SYN', name='Synthetic', instrument_type='equity', isin='')])
+    state = {'test_chosen': Instrument('', 'Incomplete')}
+    rendered = []
+
+    def search_box(query, groups, message, **kwargs):
+        rendered.append((query, groups, kwargs))
+
+    monkeypatch.setattr(picker, 'st', SimpleNamespace(session_state=state))
+    monkeypatch.setattr(picker, 'render_search_box', search_box)
+    monkeypatch.setattr(picker, 'cached_search', lambda *_: ([], ''))
+    assert picker._listed_underlying(eligible, 'test_', tmp_path) == ''
+    assert rendered[-1][:2] == ('', [])
+    key = rendered[-1][2]['key']
+    state[key] = {'query': 'syn'}
+    assert picker._listed_underlying(eligible, 'test_', tmp_path) == ''
+    assert rendered[-1][1][0]['listings'][0]['ticker'] == 'SYN'
+    state[key] = {'query': 'other', 'selected': {'query': 'syn', 'ticker': 'SYN'}}
+    rendered[-1][2]['on_selected_change']()
+    assert not state['test_chosen'].ticker
+    state[key] = {'query': ''}
+    assert picker._listed_underlying(eligible, 'test_', tmp_path) == ''
+    assert rendered[-1][:2] == ('', [])
+
+
 def test_listing_lookup_is_scoped_to_symbol_and_expiry(tmp_path, monkeypatch):
     from types import SimpleNamespace
     import pandas as pd
@@ -126,14 +155,30 @@ def test_listing_lookup_is_scoped_to_symbol_and_expiry(tmp_path, monkeypatch):
     app = entry(tmp_path)
     assert by_label(app.get('button_group'), 'Contract entry').value == 'listed'
     assert not calls
+    app.session_state.position_edit_fields_option_mode = None
+    app.run()
+    assert by_label(app.get('button_group'), 'Contract entry').value == 'listed'
+    assert by_label(app.selectbox, 'Listed expiry').disabled
+    assert by_label(app.selectbox, 'Strike 1').disabled
+    by_label(app.selectbox, 'Side 1').set_value('Sell')
+    by_label(app.number_input, 'Contracts 1').set_value(3).run()
+    assert by_label(app.button, 'Continue to trade details').disabled
+    assert not calls
     app.session_state.position_edit_fields_option_chosen = Instrument('SYN', 'Synthetic')
     app.run()
     assert calls == ['SYN']
+    assert by_label(app.selectbox, 'Strike 1').disabled
     by_label(app.get('button_group'), 'Listed expiry').set_value('2033-12-16').run()
+    assert by_label(app.selectbox, 'Side 1').value == 'Sell'
+    assert by_label(app.number_input, 'Contracts 1').value == 3
+    assert by_label(app.button, 'Continue to trade details').disabled
     by_label(app.selectbox, 'Strike 1').select_index(0).run()
-    by_label(app.number_input, 'Contracts 1').set_value(3).run()
+    assert not by_label(app.button, 'Continue to trade details').disabled
     assert calls == ['SYN', ('SYN', '2033-12-16')]
     click(app, 'Change underlying')
+    assert by_label(app.selectbox, 'Strike 1').disabled
+    assert by_label(app.button, 'Continue to trade details').disabled
+    assert by_label(app.number_input, 'Contracts 1').value == 3
     app.session_state.position_edit_fields_option_chosen = Instrument('XYZ', 'Other')
     app.run()
     assert by_label(app.get('button_group'), 'Listed expiry').value is None

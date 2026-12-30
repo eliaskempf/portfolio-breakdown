@@ -85,23 +85,30 @@ export default function({parentElement:root,data,setStateValue,setTriggerValue})
    if(input.isConnected&&input.dataset.context===data.context)setStateValue('query',input.value);
  };
  input.oninput=event=>{
-   clearTimeout(input.searchTimer);results.replaceChildren();
-   status.textContent=input.value.trim()?data.searching:'';
+   clearTimeout(input.searchTimer);
+   // Returning to the last query before the debounce expires produces no
+   // Streamlit change event. Restore its results locally in that case.
+   syncResults();
    if(!event.isComposing)input.searchTimer=setTimeout(publish,300);
  };
  input.oncompositionend=()=>{clearTimeout(input.searchTimer);input.searchTimer=setTimeout(publish,300);};
  input.onkeydown=event=>{
    if(event.isComposing)return;
    if(event.key==='Enter'){event.preventDefault();publish();}
-   if(event.key==='ArrowDown'){event.preventDefault();results.querySelector('button')?.focus();}
+   if(event.key==='ArrowDown'&&!results.hidden){event.preventDefault();results.querySelector('button')?.focus();}
    if(event.key==='Escape'&&!data.compact&&input.value){
-     event.stopPropagation();event.preventDefault();input.value='';results.replaceChildren();publish();
+     event.stopPropagation();event.preventDefault();input.value='';syncResults();publish();
    }
  };
  const element=(tag,text,cls)=>{const el=document.createElement(tag);if(text)el.textContent=text;if(cls)el.className=cls;return el;};
- // Ignore a response for an older query while the user is still typing.
- if(normalize(input.value)!==normalize(data.query||''))return;
- status.textContent=data.message;results.replaceChildren();
+ function syncResults(){
+   const current=normalize(input.value)===normalize(data.query||'');
+   results.hidden=!current;
+   status.textContent=current?data.message:(input.value.trim()?data.searching:'');
+ }
+ // Keep the latest response available while a different query is pending.
+ syncResults();
+ results.replaceChildren();
  if(data.resultsLabel&&data.groups.length)results.appendChild(element('div',data.resultsLabel,'results-heading'));
  const join=items=>items.filter(Boolean).join(' · ');
  const row=(group,listing,alternative=false)=>{
@@ -166,10 +173,9 @@ def render_search_box(query: str, groups: list[dict], message: str, selected: st
                                            html=HTML, css=CSS+(COMPACT_CSS if compact else ''), js=JS)
     generation = st.session_state.setdefault(key+"_generation", uuid4().hex)
     label = tr('Underlying') if underlying else tr('Search listings') if compact else tr('Find an investment')
-    heading = tr('In your portfolio') if underlying and not query else tr('Search results')
     data = dict(query=query, groups=groups, message=message, selected=selected, context=generation,
                 compact=compact, underlying=underlying, allowClear=allow_clear, label=label,
-                resultsLabel='' if compact else heading, placeholder=tr('Name, ticker or ISIN…'),
+                resultsLabel='' if compact else tr('Search results'), placeholder=tr('Name, ticker or ISIN…'),
                 searching=tr('Searching…'), more=tr('Other price sources'), clear=tr('No price listing'),
                 select=tr('Select'), on=tr('on'))
     result = search_box(key=key, data=data, default={"query": query}, on_query_change=lambda: None,

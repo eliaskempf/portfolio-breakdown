@@ -15117,8 +15117,11 @@ msgstr "Strategiedetails"
 msgid "Find expiries"
 msgstr "Verfallstage suchen"
 
-msgid "In your portfolio"
-msgstr "Im Portfolio"
+msgid "Choose an underlying first"
+msgstr "Zuerst einen Basiswert wählen"
+
+msgid "Choose an expiry first"
+msgstr "Zuerst einen Verfallstag wählen"
 
 msgid "Search results"
 msgstr "Suchergebnisse"

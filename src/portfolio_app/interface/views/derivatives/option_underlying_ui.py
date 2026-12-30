@@ -13,7 +13,7 @@ from portfolio_app.portfolio.holdings import DataError
 
 def _listed_underlying(eligible, key, directory):
     chosen_key = key + 'chosen'
-    if chosen := st.session_state.get(chosen_key):
+    if (chosen := st.session_state.get(chosen_key)) and chosen.ticker.strip():
 
         def clear():
             st.session_state[chosen_key] = None
@@ -23,7 +23,15 @@ def _listed_underlying(eligible, key, directory):
 
     # Only the confirmed selection belongs in the position draft, never component triggers.
     search_key = key.replace('position_edit_fields_', 'position_edit_') + 'search'
-    query = normalized_query(st.session_state.get(search_key, {}).get('query', ''))
+
+    def current_query():
+        return normalized_query(st.session_state.get(search_key, {}).get('query') or '')
+
+    query = current_query()
+    if not query:
+        render_search_box('', [], '', key=search_key, underlying=True)
+        return ''
+
     held = [
         Instrument(r.ticker, r.name, tr('Held'), r.instrument_type.upper(), r.isin)
         for r in eligible.itertuples()
@@ -41,10 +49,11 @@ def _listed_underlying(eligible, key, directory):
 
     def choose():
         choice = st.session_state.get(search_key, {}).get('selected') or {}
-        if choice.get('query') == query and choice.get('ticker') in candidates:
+        # A click from a previous response can arrive with a newer query.
+        if current_query() == query == choice.get('query') and choice.get('ticker') in candidates:
             st.session_state[chosen_key] = candidates[choice['ticker']]
 
-    message = error or (tr('No matching listings.') if query and not groups else '')
+    message = error or (tr('No matching listings.') if not groups else '')
     if not groups and option_symbol(query):
         message = tr('Search by the underlying ticker, then select the expiry and strike.')
     render_search_box(
@@ -67,13 +76,13 @@ def choose_underlying(holdings, key, directory, *, listed_available, simulation,
     listed = False
     if listed_available:
         modes = {'listed': tr('Listed US contracts'), 'manual': tr('Manual entry')}
-        st.session_state.setdefault(key + 'mode', 'listed')
-        listed = (
-            mode_box.segmented_control(
-                tr('Contract entry'), list(modes), format_func=modes.get, required=True, key=key + 'mode'
-            )
-            == 'listed'
+        # An unset control during a rerun must never opt into manual entry.
+        if st.session_state.get(key + 'mode') not in modes:
+            st.session_state[key + 'mode'] = 'listed'
+        mode = mode_box.segmented_control(
+            tr('Contract entry'), list(modes), format_func=modes.get, required=True, key=key + 'mode'
         )
+        listed = mode != 'manual'
 
     aid = ''
     if listed:

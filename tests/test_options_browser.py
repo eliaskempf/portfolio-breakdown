@@ -51,8 +51,25 @@ def exercise_options(page, root):
     playwright.expect(popup.get_by_role('radio', name='Listed US contracts')).to_be_checked()
     search = popup.get_by_role('searchbox', name='Underlying')
     frame = popup.bounding_box()
+    playwright.expect(search).to_be_visible()
+    playwright.expect(popup.locator('.results article')).to_have_count(0)
+    playwright.expect(popup.get_by_role('combobox', name='Listed expiry')).to_be_disabled()
+    playwright.expect(popup.get_by_role('combobox', name='Strike 1')).to_be_disabled()
+    apply_template('Vertical spread')
+    playwright.expect(popup.get_by_role('combobox', name='Side 2')).to_have_value('Sell')
     search.fill('amzn')
     playwright.expect(popup.locator('.results-heading')).to_have_text('Search results')
+    # Correcting an edit within one debounce interval must recover the results
+    # even when the final query is identical to the last server value.
+    search.evaluate('''input => {
+        for (const value of ['amznx', 'amzn']) {
+            input.value = value;
+            input.dispatchEvent(new Event('input', {bubbles:true}));
+        }
+    }''')
+    playwright.expect(search).to_be_visible()
+    playwright.expect(popup.locator('.results-heading')).to_be_visible()
+    playwright.expect(popup.get_by_role('button', name='Continue to trade details')).to_be_disabled()
     popup.get_by_role('button', name='Select AMZN · Example issuer').click()
     settle(page)
     playwright.expect(popup.get_by_text('Structure', exact=True)).to_have_count(0)
@@ -66,8 +83,7 @@ def exercise_options(page, root):
     playwright.expect(grid.get_by_text('7 DTE', exact=False)).to_have_count(0)
     grid.get_by_role('radio').click()
     settle(page)
-    apply_template('Vertical spread')
-    playwright.expect(popup.get_by_role('combobox', name='Strike 2')).to_be_visible()
+    playwright.expect(popup.get_by_role('combobox', name='Strike 2')).to_be_enabled()
     apply_template('Calendar / diagonal')
     second = popup.locator('.st-key-option_expiry_grid_2')
     playwright.expect(second.get_by_text('7 DTE', exact=False)).to_be_visible()
@@ -79,8 +95,11 @@ def exercise_options(page, root):
     playwright.expect(second).to_be_visible()
     click('Change expiry')
     playwright.expect(grid).to_be_visible()
-    playwright.expect(popup.get_by_role('combobox', name='Strike 2')).to_have_count(0)
+    playwright.expect(popup.get_by_role('combobox', name='Strike 2')).to_be_disabled()
     click('Change underlying')
+    playwright.expect(search).to_be_visible()
+    playwright.expect(popup.get_by_role('combobox', name='Side 1')).to_have_value('Sell')
+    playwright.expect(popup.get_by_role('combobox', name='Strike 1')).to_be_disabled()
     search.fill('x')
     popup.get_by_role('button', name='Select X · Look up US contracts').click()
     settle(page)

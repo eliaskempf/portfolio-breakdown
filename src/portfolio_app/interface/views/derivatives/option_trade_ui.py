@@ -95,14 +95,10 @@ def leg_editor(
         mode_box=mode_box,
     )
     if listed:
+        cache = _expiries(listing, key) if listing and aid else None
+        expiry = listed_expiry(cache['remaining'], key + 'listed_expiry_' + listing) if cache else None
         if not listing or not aid:
-            return []
-        cache = _expiries(listing, key)
-        if not cache:
-            return []
-        expiry = listed_expiry(cache['remaining'], key + 'listed_expiry_' + listing)
-        if not expiry:
-            return []
+            st.selectbox(tr('Listed expiry'), [], disabled=True, placeholder=tr('Choose an underlying first'))
     else:
         st.session_state.setdefault(key + 'expiry', date.today() + timedelta(days=365))
         day = st.date_input(tr('Expiration'), key=key + 'expiry')
@@ -131,42 +127,33 @@ def leg_editor(
         st.caption(tr('Buy + / sell − · premium per unit'))
     rows = []
     series_by_date = {}
+    awaiting_expiry = False
     for i, leg in enumerate(legs, 1):
         qty = leg.quantity
         prefix = leg.prefix(key)
-        def removal(box):
-            remove_leg(box, key, legs, i - 1, listing, listed, individual)
-
         stamp = expiry
-        if individual and i > 1:
+        if individual and i > 1 and expiry:
             if listed:
                 dates = cache['remaining']
                 if calendar:
                     dates = {day: n for day, n in dates.items() if day != expiry}
                 stamp = listed_expiry(dates, prefix + 'expiry_' + listing, leg=i)
-                if not stamp:
-                    removal(st)
-                    return []
             else:
                 day = st.date_input(
                     f'{tr("Expiry")} {i}', None if calendar else date.fromisoformat(expiry),
                     key=prefix + 'date',
                 )
-                if day is None:
-                    removal(st)
-                    return []
-                stamp = day.isoformat()
+                stamp = day.isoformat() if day else None
                 if calendar and stamp == expiry:
                     st.info(tr('Select a different expiry for the second leg.'))
-                    removal(st)
-                    return []
-        if listed:
+                    stamp = None
+        if listed and stamp:
             chain = _chain(cache, stamp)
             if chain is None:
                 return []
         columns = st.columns([1, 1, 1, 1.2, 0.9], vertical_alignment='bottom') if len(legs) > 1 else st.columns(4)
         if len(legs) > 1:
-            removal(columns[-1])
+            remove_leg(columns[-1], key, legs, i - 1, listing, listed, individual)
         if contracts_only:
             side, d, a, b = columns[:4]
             st.session_state.setdefault(prefix + 'side', 'Buy' if qty > 0 else 'Sell')
@@ -184,7 +171,12 @@ def leg_editor(
             key=prefix + 'right',
             format_func=lambda value: tr('Call') if value == 'call' else tr('Put'),
         )
-        if listed:
+        if not stamp:
+            awaiting_expiry = True
+            # Sides, ratios and option rights do not require market data.
+            b.selectbox(f'{tr("Strike")} {i}', [], disabled=True, placeholder=tr('Choose an expiry first'))
+            c = None
+        elif listed:
             if (stamp, right) not in series_by_date:
                 series_by_date[stamp, right] = chain_series(chain, listing, aid, stamp, right)
             series = series_by_date[stamp, right]
@@ -234,6 +226,8 @@ def leg_editor(
             )
         )
         rows.append((c, quantity, premium, 'open'))
+    if awaiting_expiry or (listed and any(c is None for c, *_ in rows)):
+        return []
     return rows
 
 
