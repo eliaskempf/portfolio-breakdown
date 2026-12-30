@@ -4,7 +4,7 @@ The ECB file is public. Holdings, transaction amounts, the event calendar and
 the local selection of observations are never part of a bulk request.
 """
 from concurrent.futures import Future
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from functools import partial
@@ -13,7 +13,7 @@ import re
 from threading import Lock
 from xml.etree import ElementTree as ET
 
-from portfolio_app.market.acquisition import Attempt, Capability, Coverage, Failure, Result, Unavailable
+from portfolio_app.market.acquisition import Attempt, Capability, Coverage, Failure, Provenance, Result, Unavailable
 from portfolio_app.market.feeds import (
     BUNDESBANK, ECB_EXR, ECB_XML, FRANKFURTER, Feeds, public_feeds,
 )
@@ -115,7 +115,36 @@ def can_correct_fixing(prior, current):
     return can_correct(prior, current, ECB_XML)
 
 
-def _selection(gateway, currency, first, last, days):
+@dataclass(frozen=True)
+class SavedFixings:
+    """Local comparison only. Never cache or transmit a consumer's event dates."""
+    source: Provenance
+    uses: tuple[tuple[str, str, Decimal], ...]  # Event, actual fixing date, units per EUR.
+
+    def check(self, source, rates, *, full_file):
+        through = max(self.source.coverage.last, max(stamp for _, stamp, _ in self.uses))
+        if full_file and (not rates or max(rates) < through):
+            raise Unavailable(Failure.INCOMPLETE)
+        revisable = can_correct_fixing(self.source, source)
+        for event, stamp, original in self.uses:
+            if full_file and stamp not in rates:
+                raise Unavailable(Failure.INCOMPLETE)
+            if revisable:
+                continue
+            if stamp in rates and rates[stamp] != original:
+                raise Unavailable(Failure.CONFLICT)
+            # A new trailing publication is legitimate. Inserting a date
+            # inside a previously covered lookback would revise the choice.
+            first = date.fromisoformat(stamp)
+            for offset in range(1, 8):
+                day = (first + timedelta(days=offset)).isoformat()
+                if day > min(event, through):
+                    break
+                if day in rates:
+                    raise Unavailable(Failure.CONFLICT)
+
+
+def _selection(gateway, currency, first, last, days, saved):
     """Compare exact decimals before applying the seven-day lookback.
 
     A partial primary is evidence for rows it did supply. Never take its
@@ -142,6 +171,12 @@ def _selection(gateway, currency, first, last, days):
             key = (first + timedelta(days=offset)).isoformat()
             if (rate := document.value.get(key, {}).get(currency)) is not None:
                 current[key] = rate
+        if saved:
+            # Check even partial responses before allowing them to restrict
+            # another delivery. Do not poison the shared public comparison.
+            if saved.source.coverage.currency != currency:
+                raise Unavailable(Failure.CONFLICT)
+            saved.check(document.source, current, full_file=True)
         if not current or any(not any(day in current for day in window) for window in intervals):
             if current:
                 partials.append(current)
@@ -157,7 +192,8 @@ def _selection(gateway, currency, first, last, days):
     return select
 
 
-def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None, pin='') -> Result[dict[str, dict[str, Decimal]]]:
+def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None, pin='',
+                  saved: SavedFixings | None = None) -> Result[dict[str, dict[str, Decimal]]]:
     """One complete delivery per calculation, including the seven-day lookback."""
     start = date(year, 1, 1)
     first, last = start - timedelta(days=7), min(date(year, 12, 31), today)
@@ -180,5 +216,5 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
     registry = feeds or public_feeds()
     return registry.select(
         Capability.FIXING, 'EUR', _BASIS, publications, pin=pin,
-        select=_selection(registry.gateway, currency, first, last, days),
+        select=_selection(registry.gateway, currency, first, last, days, saved),
         validate=_coverage, ttl=3600, size=_size, timeout=50)

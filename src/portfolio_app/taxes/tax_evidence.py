@@ -10,8 +10,8 @@ from pathlib import Path
 from portfolio_app.market.contracts import Basis, DailyRequest
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.service import current_market, market_scope
-from portfolio_app.market.acquisition import read_source
-from portfolio_app.market.fixings import FixingBatch, can_correct_fixing, dated_fixings, parse_ecb as parse_ecb
+from portfolio_app.market.acquisition import Unavailable, read_source
+from portfolio_app.market.fixings import FixingBatch, SavedFixings, dated_fixings, parse_ecb as parse_ecb
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import save_document, revision
 from portfolio_app.taxes.vorabpauschale import FundInputs, number, ZERO
@@ -113,6 +113,8 @@ def _validate_observations(data, year, ticker, as_of):
             rate = number(fixing['units_per_eur'])
             if (not first <= _day(day) <= last
                     or not 0 <= (_day(day) - _day(fixing['effective'])).days <= 7
+                    or source.coverage.last and not _day(fixing['effective']) <= _day(source.coverage.last) <= as_of
+                    or source.coverage.first and _day(source.coverage.first) > _day(fixing['effective'])
                     or rate <= 0 or published.setdefault(fixing['effective'], rate) != rate):
                 raise DataError('Invalid tax reference fixing')
     dates = data['distribution_dates']
@@ -258,16 +260,25 @@ def market_from_frame(frame, currency, year, as_of, rates, *, multiplier=Decimal
     }
 
 
-def download_market(ticker, year, *, today=None, factory=None, fx_loader=None, fixing_feeds=None):
+def _saved_fixings(previous):
+    if previous.get('fixings'):
+        return SavedFixings(read_source(previous['fixing_source']), tuple(
+            (day, row['effective'], number(row['units_per_eur'])) for day, row in previous['fixings'].items()))
+
+
+def download_market(ticker, year, *, today=None, factory=None, fx_loader=None, fixing_feeds=None, saved=None):
     today = today or date.today()
     bars = current_market(factory).daily(DailyRequest(
         ticker, Basis.ACTIONS, f'{year}-01-01', (today + timedelta(days=1)).isoformat(),
         timeout=15, required=('Stock Splits', 'Dividends')))
     frame = bars.frame
     currency, multiplier = quote_unit(bars.currency)
+    if saved and saved.source.coverage.currency != currency:
+        raise DataError('Inconsistent tax market currency')
     rates = fx_loader(today.isoformat()) if currency != 'EUR' and fx_loader else {}
     result = market_from_frame(frame, currency, year, today.isoformat(), rates, multiplier=Decimal(str(multiplier)),
-        fixing_loader=None if fx_loader else lambda days: dated_fixings(currency, year, today, days, feeds=fixing_feeds))
+        fixing_loader=None if fx_loader else lambda days: dated_fixings(
+            currency, year, today, days, feeds=fixing_feeds, saved=saved))
     if bars.source:
         result['price_source'] = asdict(bars.source)
         result['source'] = f'{bars.source.origin} · {bars.source.basis}'
@@ -294,10 +305,11 @@ def _lost_coverage(previous, data, year):
     for event in old_rates.keys() & new_rates.keys():
         if new_rates[event]['effective'] < old_rates[event]['effective']:
             return True
-    known = {row['effective']: number(row['units_per_eur']) for row in old_rates.values()}
-    for row in new_rates.values():
-        if (row['effective'] in known and number(row['units_per_eur']) != known[row['effective']]
-                and not can_correct_fixing(read_source(previous['fixing_source']), read_source(data['fixing_source']))):
+    if saved := _saved_fixings(previous):
+        used = {row['effective']: number(row['units_per_eur']) for row in new_rates.values()}
+        try:
+            saved.check(read_source(data['fixing_source']), used, full_file=False)
+        except Unavailable:
             return True
     # A late provisional bar can disappear from the completed year. Only
     # compare closing dates when both snapshots use the same price basis.
@@ -340,7 +352,12 @@ def request_market(directory, year, instrument, ticker, *, force=False, download
             return False
         try:
             with market_scope(directory):
-                data = download(ticker, year)
+                # Only the built-in reader (plain or shared batch) needs the
+                # selection constraint. Injected readers keep their contract.
+                if download is download_market or isinstance(download, partial) and download.func is download_market:
+                    data = download(ticker, year, saved=_saved_fixings(previous))
+                else:
+                    data = download(ticker, year)
             _validate_observations(data, year, ticker, today)
             if data['fetched_on'] != today.isoformat() or data.get('error'):
                 raise DataError('Invalid tax market refresh')

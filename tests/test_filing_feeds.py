@@ -336,3 +336,113 @@ def test_mirror_may_not_move_a_known_effective_fixing_by_inserting_an_interior_d
         policy.policies[Capability.FIXING, 'EUR'] = Policy((ECB_EXR,))
     answer = dated_fixings('USD', 2025, TODAY, ['2025-01-03', '2025-06-02'], feeds=policy)
     assert answer.value is None and answer.failures[-1].reason == Failure.CONFLICT
+
+
+@pytest.mark.parametrize('bad', ['inserted', 'changed', 'regressed', 'missing', 'incomplete', 'agree'])
+@pytest.mark.parametrize('batch', [True, False])
+def test_tax_selection_after_restart_checks_saved_dates_before_using_a_mirror(monkeypatch, tmp_path, bad, batch):
+    from portfolio_app.market import fixings
+    from portfolio_app.market.contracts import DailyBars
+
+    prices = frame([('2025-01-03', 100, 0, 0), ('2025-12-31', 300, 0, 0)])
+    reader = SimpleNamespace(daily=lambda _: DailyBars(prices, 'USD'))
+    monkeypatch.setattr('portfolio_app.taxes.tax_evidence.current_market', lambda *_: reader)
+    first = {'2025-01-02': {'USD': Decimal(2)}, '2025-12-31': {'USD': Decimal(3)}}
+    wires = []
+    args = (tmp_path, 2025, 'invented', 'SYN')
+    jobs = Jobs()
+
+    def update(*sources):
+        policy = choose(*sources)
+        monkeypatch.setattr(fixings, 'public_feeds', lambda: policy)
+        download = market_download_batch() if batch else download_market
+        assert request_market(*args, force=True, jobs=jobs, download=download)
+        jobs.run()
+        return read_market(*args)
+
+    monkeypatch.setattr(fixings, '_bulk_xml', lambda: first)
+    previous = update(ECB_XML)
+    assert Decimal(previous['start_price']) == 50 and Decimal(previous['end_price']) == 100
+    changed = dict(first)
+    if bad == 'inserted':
+        changed['2025-01-03'] = {'USD': Decimal(4)}
+    elif bad == 'changed':
+        changed['2025-12-31'] = {'USD': Decimal('3.00000000000000001')}
+    elif bad == 'regressed':
+        changed['2025-12-30'] = changed.pop('2025-12-31')
+    elif bad == 'missing':
+        del changed['2025-01-02']
+        changed['2025-01-03'] = {'USD': Decimal(4)}
+    elif bad == 'incomplete':
+        changed['2025-01-03'] = {'USD': Decimal(4)}
+        del changed['2025-12-31']
+
+    def unavailable():
+        wires.append('primary')
+        raise Unavailable(Failure.MISSING)
+
+    monkeypatch.setattr(fixings, '_bulk_xml', unavailable)
+    monkeypatch.setattr(fixings, 'ecb_exr', lambda _: wires.append('second') or changed)
+    monkeypatch.setattr(fixings, 'bundesbank', lambda *_: wires.append('third') or first)
+    outcome = update(ECB_XML, ECB_EXR, BUNDESBANK)
+    assert 'error' not in outcome
+    assert Decimal(outcome['start_price']) == 50 and outcome['fixings'] == previous['fixings']
+    assert outcome['fixing_source']['provider'] == (ECB_EXR if bad == 'agree' else BUNDESBANK).id
+    assert wires == ['primary', 'second'] + ([] if bad == 'agree' else ['third'])
+
+
+@pytest.mark.parametrize('through,provider,accepted', [
+    ('2025-01-02', ECB_EXR, True), ('2025-12-31', ECB_XML, True), ('2025-12-31', ECB_EXR, False),
+])
+def test_final_guard_distinguishes_new_trailing_release_from_filling_an_old_gap(
+        tmp_path, through, provider, accepted):
+    from dataclasses import asdict
+    from portfolio_app.market.acquisition import Coverage, Provenance
+    from portfolio_app.taxes.tax_evidence import market_from_frame
+
+    args = tmp_path, 2025, 'invented', 'SYN'
+    prices = frame([('2025-01-03', 100, 0, 0), ('2025-12-31', 300, 0, 0)])
+    jobs = Jobs()
+
+    def publish(route, observed, last, hour):
+        rates = {observed: {'USD': Decimal(2 if hour == 11 else 4)}}
+        end = '2025-01-03' if last == '2025-01-02' else '2025-12-31'
+        if end == '2025-12-31':
+            rates[end] = {'USD': Decimal(3)}
+        data = market_from_frame(prices.loc[:end], 'USD', 2025, date.today().isoformat(), rates)
+        data.update(ticker='SYN', fetched_on=date.today().isoformat(),
+                    fixing_source=asdict(Provenance(route.id, route.origin, 'ECB daily reference, foreign units per EUR',
+                        f'2026-01-03T{hour}:00:00Z', Coverage(currency='USD', last=last))),
+                    fixings={event: dict(effective=(observed if event == '2025-01-03' else event),
+                                        units_per_eur=str(rates[observed]['USD']) if event == '2025-01-03' else '3')
+                             for event in {'2025-01-03', end}})
+        assert request_market(*args, jobs=jobs, force=True, download=lambda *_: data)
+        jobs.run()
+        return read_market(*args)
+
+    old = publish(ECB_XML, '2025-01-02', through, 11)
+    assert Decimal(old['start_price']) == 50
+    new = publish(provider, '2025-01-03', '2025-12-31', 12)
+    assert ('error' not in new) == accepted
+    assert Decimal(new['start_price']) == (25 if accepted else 50)
+
+
+def test_prior_filing_choices_are_local_to_each_selection(monkeypatch):
+    from portfolio_app.market.acquisition import Coverage, Provenance
+    from portfolio_app.market.fixings import SavedFixings
+
+    calls = []
+    delivery = {'2025-01-02': {'USD': Decimal(2)}}
+    monkeypatch.setattr('portfolio_app.market.fixings.ecb_exr', lambda _: calls.append(1) or delivery)
+    policy = choose(ECB_EXR)
+    source = Provenance(ECB_XML.id, 'ECB', 'units per EUR', '2025-01-03T11:00:00Z',
+                        Coverage(currency='USD', last='2025-01-02'))
+
+    def select(known):
+        prior = SavedFixings(source, (('2025-01-03', '2025-01-02', Decimal(known)),))
+        return dated_fixings('USD', 2025, TODAY, ['2025-01-03'], feeds=policy, saved=prior)
+
+    assert select(3).value is None
+    assert select(2).require() == delivery
+    assert select(3).value is None
+    assert calls == [1]
