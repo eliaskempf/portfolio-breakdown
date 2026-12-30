@@ -13,6 +13,11 @@ providers can also see your IP address. Automatic data sources receive no
 account balances, position sizes or acquisition costs. A separate local broker
 connection handles the accounts you request.
 
+When you match transactions from a CSV, the app may search for an ISIN,
+an exchange symbol or a currency pair. A label of one to five capital
+letters can look like a ticker. Check the asset column for private labels
+before importing. Only enter public information in a listing search.
+
 * [Yahoo Finance](https://finance.yahoo.com/) supplies listing searches,
   daily prices, market FX, company metrics and listed option chains.
   [Business Insider Markets](https://markets.businessinsider.com/) can suggest
@@ -21,34 +26,41 @@ connection handles the accounts you request.
   can be entered manually.
 * [Gold API](https://gold-api.com/) supplies USD prices per troy ounce for
   physical precious metals. Its update time describes the upstream reading.
+  When a new reading arrives, the app checks that it is at most two minutes
+  old. A previously saved price can be older.
   An exchange-traded metal product has its own listing and fees.
 * [Prices and performance](performance.md) use different observations for
   current value, transaction-day conversions and total returns. During the
   trading day a current quote can still change. Dated FX waits for the daily
-  bar to finish in both UTC and the source time zone. Before you save an
-  estimate, check the date on the oldest FX input. A new estimate requires
-  a successful lookup and an observation no more than seven days old.
+  bar to finish in both UTC and the source time zone. For a purchase, the
+  app checks the purchase date and the seven preceding calendar days.
+  A new cost estimate using current FX requires a successful lookup.
+  Its oldest FX input must be no more than seven days old.
 
 Matching requests can share a download. **Refresh prices** requests new data
 within provider limits. A rate limit or temporary failure can pause requests
-across views. Access refusal stops automatic use of that route for the rest
-of the process. A saved price may still be visible with its original date.
+across views. Refusal by a public source stops automatic use of that route
+for the rest of the process. You can sign back in to a local broker session.
+A saved price may still be visible with its original date.
 The app keeps manual values, selected proxies, approved conversions and
 recorded transactions. It does not replace a missing close with an index,
 nearby contract or reference fixing. Check [Monitoring](monitoring.md)
 before acting on a rule whose data is stale or unavailable.
 
 Availability in the app is separate from permission to collect or reuse
-the data. [Yahoo's EMEA terms](https://legal.yahoo.com/ie/en/yahoo/terms/otos/index.html)
-restrict automated collection. Permission for this use of Yahoo Finance
-and Business Insider remains unconfirmed. Review applicable terms before
-using an automated route or sharing its output.
+the data. Check [Yahoo’s terms](https://legal.yahoo.com/ie/en/yahoo/terms/otos/index.html)
+and the restrictions on automated collection. [Business Insider’s terms](https://www.businessinsider.com/terms)
+cover the Markets site and prohibit automated copying. No separate permission
+for these uses has been established. Review the applicable terms before
+retrieving or sharing data. A backup can retain cached values even after
+the app stops using them for new calculations.
 
 ## Bank interest in studies
 
 In [advanced futures studies](futures.md), open **Cash, collateral and currency**.
-A benchmark fills the bank yield for its currency. Broker credit and debit rates
-remain your assumptions. The app divides the published annual percentage by
+A benchmark updates the bank yield for its currency on the dates returned.
+Other dates and your broker credit and debit rates stay as entered.
+The app divides the published annual percentage by
 100, so 2% appears as 0.02 in the schedule. The rate applies from its effective
 date until another rate replaces it. A prospective run can therefore carry the
 latest known rate far into the future. Check the last observation before running.
@@ -85,7 +97,7 @@ some dates. The sample path CSV carries the notice once, on its first row.
   its affiliates and data suppliers also disclaim liability.
 - **SONIA © Governor and Company of the Bank of England.** The Bank of
   England holds the registered trade marks “Bank of England” and “SONIA”.
-  See the [database terms](https://www.bankofengland.co.uk/legal) and the
+  See the [Bank’s SONIA attribution](https://www.bankofengland.co.uk/legal) and the
   [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
 
 ## Tax and fund evidence
@@ -120,6 +132,10 @@ label. Issuer documents and data have their own terms, including
 supply an option model input. The app takes a curve up to seven days old,
 interpolates between available maturities, holds the nearest yield outside
 that range and estimates a continuously compounded rate.
+
+For the separate futures reference rate, the app uses one €STR observation
+from the preceding seven calendar days. Check the effective date before
+using the rate.
 
 Check the maturity and business date for [Eurex settlements](https://www.eurex.com/ex-en/data/statistics/market-statistics-online).
 A reconstructed futures path uses a proxy. [IBKR overnight margins](https://www.interactivebrokers.ie/en/trading/margin-futures-fops.php)

@@ -1,0 +1,311 @@
+# Market data architecture
+
+A caller specifies **which observation it needs**. A provider adapter translates
+the identifier, reads the source and parses the response. The acquisition
+service checks identity, coverage and consistency before it publishes a
+result. Each feature decides whether that evidence can support its calculation.
+
+The [source guide](user/market-sources.md) explains what users see.
+The [provider register](market-providers.md) covers access, eligible uses
+and outstanding gaps. The executable register lives in
+[`market/service.py`](../src/portfolio_app/market/service.py) and
+[`market/feeds.py`](../src/portfolio_app/market/feeds.py).
+
+Each enabled route currently has a single delivery. The alternatives in the
+register remain candidates. Compare new publications and run the outage
+checks below before enabling a second delivery for a specific request.
+
+## Read an observation
+
+Use the reader belonging to the selected workspace. A daily request accepts
+a relative period or an inclusive start and optional exclusive end. The
+following function only calls a provider when its caller supplies a reader
+and asks for an observation.
+
+```python
+from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
+
+def daily_fx(reader, first, until):
+    return reader.daily_result(
+        DailyRequest(FXPair("USD", "EUR"), Basis.FX, start=first, end=until)
+    )
+```
+
+`market_for(directory)` selects a reader. `market_scope(directory)` binds it
+to existing work that uses `current_market()`. Propagate the context to
+background work or pass the reader directly. Keep Streamlit, workspaces,
+accounts and holdings out of adapters. The existing valuation, ETF expansion,
+exposure and aggregation stages consume validated domain values.
+
+The interface has three entry points with a common acquisition policy.
+
+* Use `Market` for listed instruments. Its `daily_result`, `search_result`,
+  `details_result`, `fundamentals_result`, `expiries_result` and
+  `chain_result` return typed results. Convenience methods retain existing
+  caller conventions. Only `market/yahoo.py` imports the Yahoo SDK.
+* Use the domain reader for public documents. It supplies the registered
+  loaders and checks to `Feeds.read` or `Feeds.select`. For example,
+  `dated_fixings` can select currency rows from a bulk file or a smaller
+  series. The same gateway handles both. An issuer catalogue and a holdings
+  export have separate policies.
+* Request authenticated account margin through the dedicated local IBKR
+  client. It shares admission limits. The public gateway refuses the
+  account capability. Keep private responses out of shared caches.
+
+A `Result` contains an optional value, provenance, ordered failures, and
+cache and stale flags. Treat zero, an empty confirmed result, unavailable
+data and a saved stale observation distinctly. `require()` refuses missing
+and stale results. Use the full result when a feature can display stale
+information or needs to explain an alternative.
+
+### Capability index
+
+The [contracts](../src/portfolio_app/market/contracts.py) represent financial
+inputs. The [gateway](../src/portfolio_app/market/acquisition.py) owns
+request identity, budgets, validation and publication.
+
+| Reader | Capability names | Request identity includes |
+| --- | --- | --- |
+| Listed prices and monitoring | `QUOTE`, `DAILY`, `ADJUSTED`, `ACTIONS`, `DIVIDENDS`, `MONITOR` | Listing, basis, dates or period, session metadata, required columns, venue and currency constraints |
+| Market conversions | `FX`, `FX_ADJUSTED` | Ordered pair, basis, dates or period |
+| Listed options | `EXPIRIES`, `CHAIN`, `PREMIUM` | Underlying, expiry for a chain, specific contract and period for premium history |
+| Listing discovery and research | `SEARCH`, `DETAILS`, `STATISTICS`, `IDENTIFIERS` | Search text and result count, listing, suggestion or verification operation |
+| Physical spot | `METAL` | Metal code and price convention |
+| Public series and registers | `FIXING`, `BENCHMARK`, `CURVE`, `REGISTER` | Publication, series, currency, date range, year or reference date as applicable |
+| Fund discovery and composition | `FUND`, `HOLDINGS` | Selected issuer, operation and exact document including request body where applicable |
+| Futures | `PRODUCT`, `SETTLEMENT`, `DELAYED`, `MARGIN` | Product and publication, contract for a quote, region for the margin table |
+| Broker account | `ACCOUNT` | Local authenticated selection only |
+
+## What must agree
+
+| Observation | Consumers and interpretation |
+| --- | --- |
+| Quote and daily close | Valuation uses the last eligible daily close in a five-day window. Charts use the selected period. A developing session can be useful for display. It cannot certify a completed close. |
+| Adjusted daily series | Risk and proxy studies need dividend-adjusted closes. Preserve the selected venue, currency, calendar, weekly cutoffs and sample. Keep separate reviewed same-share risk alternatives explicitly scoped to risk. |
+| Actions and distributions | Personal history, contribution and tax calculations distinguish subsequent split normalization from cash distributions. Reverse split normalization only where required. Keep ex-dates, payment evidence and tax dates distinct. |
+| Ordered market FX | One unit of the base costs the stated number of target units. Inversion and cross conversion preserve each leg, date, adjustment basis and quote unit. A missing leg leaves the result unknown. |
+| Dated ECB fixing | Tax calculations consume exact foreign units per EUR, with the original event, selected fixing date and bounded lookback. Using a different market close changes the calculation. |
+| Session and alert inputs | Preserve rule pins, instrument, ETF proxy, basis, cadence, source and completed periods. A source change cannot replay an earlier observation gap. Stale input cannot fire a fresh alert. |
+| Search, identity and statistics | Treat a suggested identifier as a hypothesis. Check instrument type, actual listing and currency. Keep manual choices, issuer facts, valuation ratios, forecasts and field-level provenance separate. |
+| Option chain and premium | Validate the underlying, series, right, expiry, strike, multiplier and precise contract. Separate trade time, indicative spread, saved mark and model value. Preserve the data behind each assumption. |
+| Overnight rates and curves | Compare effective dates and exact published percentages. Convert to annual fractions once. Keep currency, tenor, day count, publication delay and missing cells. US nominal par yields, overnight rates and model inputs have separate roles. |
+| Futures | Product metadata, dated daily settlements, final settlement, delayed indications and broker margins serve different purposes. A reference chart or proxy fund cannot replace a contract settlement. |
+| Fund holdings and registers | Verify issuer, share class, holdings date, physical or economic basis, weights and residuals. A security register can supply specific dated evidence. It cannot establish an entire fund's tax treatment by itself. |
+| Metals | Physical spot values are in USD per troy ounce with a source time. An exchange-traded product, futures contract, delayed reference and retail bullion price each have different economics. |
+
+A provider's `id` identifies the delivery. `origin` identifies the publisher.
+`scope` groups operations sharing limits or access. Several delivery methods
+can depend on one publisher, data vendor, host or authorization decision.
+An alternate format can survive a schema failure while sharing the same
+host outage.
+
+Provenance records the basis, start and retrieval instants and coverage when
+available. Coverage can include observation and publication dates, currency,
+venue, exchange time zone, first and last observations, completeness and
+the latest session that could be complete. An unknown field stays unknown.
+`confirmed_through` alone does not establish that the provider delivered
+every expected observation. A fresh retrieval cannot advance an older trade
+time or certify an in-flight bar across a session boundary.
+
+
+## Request and fallback rules
+
+1. Ask for the instrument and observation you need. Preserve the chosen
+   issuer, trading venue, contract, reporting currency and any source pin.
+   An adapter maps a listing or an ordered `FXPair` to its wire symbol.
+   A pin filters the policy first. It cannot authorize an inactive route.
+2. Resolve the policy for the exact capability and variant. Filter out
+   unsupported dates, products and currencies. Prefer keyless access.
+   A better documented free route can move ahead of an existing one after
+   the qualification checks below. Keep the compatible original route
+   available. An empty list means unsupported.
+3. Look for an equivalent observation from the selected delivery. Reuse
+   a wider result only when the projection satisfies the full request.
+   Join compatible reads in flight. Work runs on the requesting worker,
+   so waiting for a nested input never requires a second queued job.
+4. Ask the shared admission controller before loading. Count setup requests,
+   redirects, metadata and data reads against the operation budget. Validate
+   provider identity, fields, coverage and existing evidence before caching.
+   Publish a complete result from one route or proceed to the next eligible
+   one. Never splice an alternate into gaps in a series, a chain or a curve.
+5. Return the ordered failures and the selected provenance. A retry of the
+   same delivery keeps its original provider label. An alternative records
+   the reason for leaving the first provider. Consumers that explicitly
+   allow stale data must preserve its source time and indicate its status.
+
+`Gateway.acquire` defaults to 24 seconds, three attempts and twelve wire
+operations. Calls can set tighter limits or extend the time and wire budgets
+to at most 60 seconds and 32 operations. Reserve time and at least one send
+for each reachable alternative. `Feeds.select` splits a deadline and three
+attempts across independently cached documents. Each document has its own
+wire budget. A fourth route might be reached only when an earlier route
+is already suppressed or unavailable for the request.
+
+A transient failure can retry once with 60–160 ms jitter when the remaining
+time, sends and number of alternatives permit it. A provider delay or
+`Retry-After` takes precedence. Invalid data, insufficient coverage, identity
+conflicts, missing observations and refusals do not trigger immediate retries.
+Public HTTP 401, 403, 407 and 451 stop that authorization scope for the process.
+A 429, server delay or three transient failures can pause the entire scope.
+After a temporary stop, one request tests recovery. Other requests still
+observe the stop. Ordinary per-request failures back off for one, five,
+fifteen and then sixty minutes. Admission and budget failures mark the old
+answer stale and let the existing provider or capacity limit govern retries.
+At most 1,024 failed keys are retained per gateway.
+
+All app readers share four active delivery slots, at most two per scope.
+The gateway can hold 256 in-flight acquisitions. The feature queue allows
+256 outstanding batches, four workers, at most two concurrent fundamentals
+jobs and one risk job. A batch or backfill can involve many acquisitions.
+Price and FX jobs publish
+one consistent valuation snapshot. A manual request upgrades matching
+queued work in place. A running feature job finishes once. At the gateway,
+a forced read can join a live-only producer or another forced read. It
+bypasses ordinary freshness, observes minimum update intervals and cannot
+clear an active stop. An older response or interrupted retry cannot overwrite
+a newer success or turn a failed refresh into a fresh cached value.
+
+These budgets bound app work and limit socket timeouts. They cannot guarantee
+that the OS resolver, TLS stack or a blocked header read returns within a hard
+wall-clock limit. Accounting is process-local unless stated otherwise.
+Several desktop processes or other clients sharing a public IP can still
+reach a provider limit.
+
+The process applies local ceilings of six Gold API sends per second and
+one per metal every 30 seconds. The candidate OpenFIGI reader uses at most
+25 requests per minute, MetalCharts 30 per minute and 1,500 per day.
+The local IBKR gateway allows ten per second and the accounts list one
+per five seconds. Local 401 responses pause for at least one minute to
+allow sign-in. Local 429 responses pause for at least ten minutes. The
+historical OFR candidate records each attempt in local state shared by
+processes, including failures. It waits at least 24 hours and requires
+a different New York calendar day.
+
+## Reuse and saved evidence
+
+Keep three lifetimes separate. A short in-memory cache shares work across
+features. A feature can retain its own previous answer for display and offline
+use. A recorded observation, selected proxy or user correction remains part
+of the financial evidence, independent of the current delivery order.
+
+| Shared input | Ordinary reuse |
+| --- | --- |
+| Recent listed quote, session data, market FX without dividend adjustment, live metal quote | 60 seconds |
+| Other daily requests including adjusted FX, expiry discovery, identifier suggestions | 5 minutes |
+| Search, listing details, fundamentals | 2 minutes, 1 hour, 10 minutes respectively |
+| OpenFIGI verification, if enabled | 1 hour |
+| Options chain, Eurex delayed indication | 30 seconds |
+| ECB filing FX file, public IBKR margin table | 1 hour |
+| Overnight history, Treasury annual curve | 15 minutes. A requested €STR snapshot refreshes explicitly. |
+| ESMA FIRDS publication | 24 hours |
+| Eurex dated statistics | 60 seconds |
+| Eurex product discovery, raw issuer documents | In-flight sharing only at the gateway. A single issuer lookup can share a verified download internally. |
+| Local IBKR account | Separate explicit read. No shared response cache. |
+
+A workspace gateway retains at most 128 entries and 32 MiB by declared
+size. Reader pools keep recent workspaces and weak references to live
+owners. The public document gateway has 64 entries and 64 MiB. A separate
+comparison cache holds up to 64 public series or annual curves and 16 MiB
+by declared size. These are admission estimates. Temporary response buffers,
+data frames, provider internals and application state consume additional
+memory. Never answer a request from the comparison cache.
+
+The Yahoo adapter can share up to 64 scalar profiles for 60 seconds and
+16 option readers for five minutes. Reusing an option reader saves expiry
+discovery. It does not extend the 30-second price lifetime. Transaction
+import remembers up to 256 searches per workspace for two minutes on
+success or 15 seconds on failure.
+
+* Exact request identity includes the semantic key, basis and delivery.
+  Listed daily inputs also include a date boundary. Captured metadata
+  and normalized fields can cross compatible feature boundaries.
+  Copies protect mutable frames and nested records from caller edits.
+* Published rates are compared as exact decimals. Preserve known gaps
+  within covered windows, annual lookbacks and each Treasury date's
+  complete term set. An alternate cannot move a known fixing or revise
+  a published rate. A later authoritative correction can retire superseded
+  answers. A new trailing publication may extend a matching series.
+* The comparison cache survives ordinary response eviction. A restart
+  or its own eviction removes that protection. Features compare with
+  their saved evidence where available, including listing details, price
+  and FX caches, charts, risk, monitoring, studies, tax and fund snapshots.
+  Preserve the previous record when a refresh conflicts or lacks coverage.
+  A legacy record without provenance stays unattributed.
+* Valuation normally rechecks prices after 15 minutes. Price history
+  normally uses an hour, monitoring five minutes and analytics a day.
+  Calendar boundaries, errors, changed evidence and explicit refreshes
+  can require earlier work. A completed purchase-day FX observation has
+  a much longer lifetime than an estimate. Eligibility for calculations
+  always depends on the underlying observation date and session.
+* Stopping reuse does not delete a saved observation. Workspace backups
+  can contain caches and prior revisions. Do not admit a source that
+  requires deletion, excludes local persistence or restricts exported
+  values until the complete storage and export lifecycle supports its terms.
+
+## Transport, credentials and privacy
+
+Use the approved host and request shape in each adapter. Restrict redirects,
+body and archive sizes. Validate the original identity before an SDK can
+fill missing fields or substitute a requested symbol. Keep response bodies,
+queries, credentials and personal labels out of diagnostics. Aggregate
+`Gateway.counts()` reports capability, delivery and event. It contains no
+provider arguments. The reader records selected scalar metadata separately
+from raw Yahoo responses. SDK working files are isolated to the running
+process. Unclean termination may leave temporary files.
+
+Only local credentials belonging to the individual user are eligible.
+For the inactive OpenFIGI verification adapter, the optional
+`PORTFOLIO_OPENFIGI_KEY_FILE` points to an absolute, regular, local file
+outside the repository and every portfolio. Restrict it to the current
+user. Store a single key on one line. The adapter can work without a key.
+It reads the file only after admission and uses a header on a fixed HTTPS
+endpoint with redirects disabled. A key does not enable the adapter or
+grant rights beyond the account. Never commit a key or include one in an
+installer, workspace, support log or backup.
+
+The authenticated broker client is limited to explicit local account
+requests. The managed broker session stays with the broker. Keep it
+separate from indicative public margins. GitHub updates, installation,
+help links, local browser traffic and test tools have distinct purposes
+and are outside the financial provider registry.
+
+## Extending and qualifying a source
+
+1. Write down the exact contract, intended audience, upstream source and
+   acceptable coverage. Verify permission for automated access, display,
+   calculations, local storage, backups, derived outputs and distribution.
+   Record quotas, identification, attribution and deletion obligations.
+   Treat unknowns as unresolved. A successful response proves reachability.
+2. Implement the smallest typed adapter for the supported subset. Inject
+   transport, validate identity and dates, normalize units explicitly and
+   reject contradictory metadata. Declare host scope, retry eligibility,
+   budgets and size estimates. Add it as a candidate. Keep pins and manual
+   evidence intact.
+3. Compare the candidate with the authoritative publication on the same
+   calendar and observation basis. Measure date sets, exact values or a
+   justified market-specific tolerance, lag, missing and malformed rows,
+   ambiguity, quota headers and latency. Include corporate actions, currency
+   subunits, genuine missing dates, publication delays and year boundaries.
+   Measure different upstream dependencies separately from format diversity.
+4. Sample at least three distinct new publication days for a live route.
+   Multiple downloads of a release, a holiday repeat or past dates in one
+   file count once. Preserve redacted measurements outside Git. Three days
+   do not establish an uptime guarantee. Continue to withhold unsupported
+   subsets and document longer-term gaps.
+5. Exercise the real decision path offline using invented providers and
+   fault injection. Test timeout, refusal, throttling, malformed data,
+   empty, partial and conflicting responses, concurrent refreshes, cache
+   eviction, recovery, restart and export. Verify that every supported route
+   survives the intended outage and an ineligible route makes zero calls.
+6. Activate only the proven capability and subset. Recheck call counts,
+   cold and warm interactions, saved file compatibility, source labels
+   and calculations with the original provider unavailable. To withdraw
+   a route, remove its policy entry and restart the app. Preserve previously
+   saved source IDs, observations and user choices.
+
+Run the common checks below, then the adapter and consumer suites. Ordinary
+tests must use synthetic inputs and make no external requests.
+
+```sh
+uv run pytest tests/test_market_boundaries.py tests/test_acquisition.py tests/test_acquisition_adversarial.py tests/test_refresh_queue.py
+```

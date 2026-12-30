@@ -14,6 +14,12 @@ Kennnummer, ein Währungspaar oder einen Zeitraum. Die Marktdatenanbieter
 erhalten weder Kontostände noch Stückzahlen oder Anschaffungskosten. Der
 Abruf ausgewählter Brokerkonten läuft über eine eigene lokale Verbindung.
 
+Beim Zuordnen von CSV-Transaktionen kann die App nach einer ISIN, einem
+Börsenkürzel oder einem Währungspaar suchen. Auch eine Bezeichnung mit
+einem bis fünf Großbuchstaben kann wie ein Kürzel aussehen. Prüfen Sie
+die Spalte für das Wertpapier vor dem Import auf private Bezeichnungen.
+Geben Sie bei der Suche nur öffentliche Angaben ein.
+
 * [Yahoo Finance](https://finance.yahoo.com/) liefert Suchergebnisse,
   Tageskurse, Wechselkurse, Unternehmenskennzahlen und Optionsketten.
   [Business Insider Markets](https://markets.businessinsider.com/) liefert
@@ -22,19 +28,24 @@ Abruf ausgewählter Brokerkonten läuft über eine eigene lokale Verbindung.
   und die Währung. Fehlende Kennnummern können Sie manuell eintragen.
 * [Gold API](https://gold-api.com/) liefert für physische Edelmetalle Kurse in
   USD je Feinunze. Der Zeitstempel bezeichnet die Aktualisierung beim Anbieter.
+  Beim Abruf darf dieser Zeitpunkt höchstens zwei Minuten zurückliegen.
+  Bereits gespeicherte Kurse können älter sein.
   Ein börsengehandeltes Edelmetallprodukt hat einen eigenen Kurs und eigene Kosten.
 * Für die [Bewertung und Wertentwicklung](performance.md) verwendet die App je
   nach Berechnung aktuelle Kurse, historische Wechselkurse oder bereinigte
   Kursreihen. Ein laufender Tageskurs kann sich noch ändern. Historische
   Wechselkurse zählen erst nach Tagesende in UTC und in der Zeitzone der
-  Kursreihe. Eine neue Schätzung erfordert einen erfolgreichen Abruf. Der
-  älteste verwendete Wechselkurs darf höchstens sieben Tage alt sein.
+  Kursreihe. Für einen Kauf prüft die App den Kauftag und die sieben
+  vorangegangenen Kalendertage. Eine neue Kostenschätzung mit aktuellen
+  Wechselkursen erfordert einen erfolgreichen Abruf. Der älteste verwendete
+  Wechselkurs darf höchstens sieben Tage alt sein.
 
 Passende Anfragen können denselben Abruf nutzen. Auch beim manuellen
 Aktualisieren gelten die Grenzen der Anbieter. Bei einer Störung oder einem
 erreichten Abruflimit kann die App Anfragen in mehreren Ansichten pausieren.
-Nach einer Zugriffsverweigerung stoppt sie automatische Abrufe über diesen
-Zugang für die verbleibende Laufzeit des Prozesses. Ein gespeicherter Kurs
+Nach einer Zugriffsverweigerung bei einer öffentlichen Quelle stoppt sie
+automatische Abrufe über diesen Zugang für die verbleibende Laufzeit des
+Prozesses. Beim lokalen Broker können Sie sich erneut anmelden. Ein gespeicherter Kurs
 bleibt mit seinem ursprünglichen Datum erkennbar. Manuelle Werte, ausgewählte
 Näherungen, bestätigte Umrechnungen und Buchungen bleiben erhalten. Die App
 ersetzt fehlende Schlusskurse weder durch Indexstände oder andere Laufzeiten
@@ -42,17 +53,21 @@ noch durch Referenzwechselkurse. Prüfen Sie bei veralteten oder fehlenden
 Daten die [Überwachung](monitoring.md).
 
 Eine verfügbare Funktion ist keine Erlaubnis zur automatischen Erhebung
-oder Weiterverwendung der Daten. Die [EMEA-Bedingungen von Yahoo](https://legal.yahoo.com/ie/en/yahoo/terms/otos/index.html)
-schränken den automatischen Abruf ein. Für diese Nutzung von Yahoo Finance
-und Business Insider ist die Erlaubnis ungeklärt. Prüfen Sie die Bedingungen,
-bevor Sie Daten automatisch abrufen oder Ergebnisse weitergeben.
+oder Weiterverwendung der Daten. Beachten Sie die Einschränkungen zum
+automatischen Abruf in den [Yahoo-Bedingungen](https://legal.yahoo.com/ie/de/yahoo/terms/otos/index.html).
+Die [Bedingungen von Business Insider](https://www.businessinsider.com/terms)
+gelten auch für die Markets-Seite und untersagen das automatisierte Kopieren.
+Eine gesonderte Erlaubnis für diese Nutzung ist ungeklärt. Prüfen Sie die
+Bedingungen vor dem Abruf und der Weitergabe. In Sicherungskopien können
+Kurse erhalten bleiben, die die App für neue Berechnungen nicht mehr verwendet.
 
 ## Bankzinsen in Studien
 
 Öffnen Sie in den [erweiterten Futures-Studien](futures.md) **Guthaben,
-Sicherheiten und Währung**. Der Referenzzins gilt für das Bankguthaben der
-gewählten Währung. Die Soll- und Habenzinsen beim Broker geben Sie getrennt
-vor. Die App teilt den veröffentlichten Jahreszins in Prozent durch 100.
+Sicherheiten und Währung**. Der Abruf aktualisiert den Bankzins für die
+gewählte Währung an den gelieferten Stichtagen. Andere Stichtage sowie
+die Soll- und Habenzinsen beim Broker bleiben unverändert.
+Die App teilt den veröffentlichten Jahreszins in Prozent durch 100.
 Aus 2 % wird so der Dezimalwert 0,02. Der Satz gilt ab dem angegebenen Datum
 bis zur nächsten Änderung. Eine Projektion kann den letzten bekannten Zins
 also weit in die Zukunft fortschreiben. Prüfen Sie vor dem Start das letzte
@@ -94,7 +109,7 @@ in der ersten Zeile.
   schließen eine Haftung aus.
 - **SONIA © Governor and Company of the Bank of England.** Die Bank of England
   ist Inhaberin der eingetragenen Marken „Bank of England“ und „SONIA“.
-  Beachten Sie die [Datenbankbedingungen](https://www.bankofengland.co.uk/legal)
+  Beachten Sie den [Quellenhinweis der Bank zu SONIA](https://www.bankofengland.co.uk/legal)
   und die [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
 
 ## Steuer- und Fondsdaten
@@ -132,6 +147,10 @@ Das Optionsmodell nutzt die [täglichen nominalen Par-Renditen des US-Finanzmini
 Die App verwendet eine höchstens sieben Tage alte Kurve, interpoliert zwischen
 verfügbaren Laufzeiten und hält außerhalb dieses Bereichs die nächstgelegene
 Rendite konstant. Daraus schätzt sie einen stetig verzinsten Zinssatz.
+
+Für den gesonderten Futures-Referenzzins verwendet die App einen einzelnen
+€STR-Wert aus den sieben vorangegangenen Kalendertagen. Prüfen Sie vor
+der Übernahme den Stichtag.
 
 Prüfen Sie bei [Eurex-Abrechnungspreisen](https://www.eurex.com/ex-en/data/statistics/market-statistics-online)
 Laufzeit und Geschäftstag. Die historische Rekonstruktion verwendet einen

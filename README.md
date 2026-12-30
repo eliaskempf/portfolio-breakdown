@@ -73,6 +73,10 @@ for public market data or `uv run portfolio-app --demo --offline-demo` for synth
 Follow the [getting-started guide](docs/user/getting-started.md) or take the optional in-app tour.
 The [user guide](docs/user/index.md) covers imports, calculations, backups and troubleshooting.
 Installed packages include an offline copy under **App menu → User guide**.
+See [market data sources](docs/user/market-sources.md) for user-facing
+limitations. The [architecture](docs/market-data.md) and
+[provider register](docs/market-providers.md) cover data contracts,
+provider priorities, caching, access conditions and gaps in coverage.
 
 ## Disclaimer
 
