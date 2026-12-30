@@ -11,7 +11,7 @@ from io import StringIO
 import json
 from urllib.parse import urlencode
 
-from portfolio_app.market.acquisition import Capability, Coverage, Failure, Request, Result, Unavailable
+from portfolio_app.market.acquisition import Attempt, Capability, Coverage, Failure, Request, Result, Unavailable
 from portfolio_app.market.feeds import (BOE_CSV, BOE_XML, ECB_ESTR, ECB_SNAPSHOT, NY_FED, OFR, TREASURY_CSV,
                                         TREASURY_XML, public_feeds)
 from portfolio_app.market.official_feeds import (_MONTHS, _TENORS, _boe_date, _check_range, _daily,
@@ -19,6 +19,7 @@ from portfolio_app.market.official_feeds import (_MONTHS, _TENORS, _boe_date, _c
                                                  treasury_terms, treasury_xml)
 from portfolio_app.market.ofr import historical_sofr
 from portfolio_app.market.rate_evidence import can_correct, check_rates
+from portfolio_app.market.sonia_calendar import check_sonia, sonia_bounds
 from portfolio_app.market.target_calendar import FRANKFURT, estr_expected, target_day
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
@@ -160,6 +161,8 @@ def overnight(currency: str, start: date, end: date, *, fetch=None) -> Result[di
 def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=None):
     """Use one series and percent basis for a dated history and the latest release."""
     started = feeds.gateway.now()
+    policy = feeds.policies.get((Capability.BENCHMARK, currency))
+    london = currency == 'GBP' and policy and BOE_XML in policy.active
 
     def project(key, rows):
         # A single latest release is never a historical delivery.
@@ -177,7 +180,7 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=
         old = prior.value
         if variant != currency:
             return False
-        first, last = window
+        first, last = window[:2]
         lo, hi = span(rows)
         left = max(lo, min(first, min(old)))
         right = min(hi, max(last, max(old)))
@@ -212,6 +215,8 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=
         return day
 
     def validate(rows):
+        if london:
+            check_sonia(rows, start, end, feeds.gateway.now())
         if snapshot:
             if len(rows) != 1 or not start <= max(rows) <= end or not -10 < rows[max(rows)] < 100:
                 raise DataError('Stale or invalid ECB rate.')
@@ -237,9 +242,19 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=
         return feeds.select(Capability.BENCHMARK, 'snapshot', request.basis,
                             {source: (key, load) for source, load in loaders.items()},
                             validate=validate, select=select, ttl=0, size=None, timeout=24.)
-    return feeds.read(Capability.BENCHMARK, currency, (start, end), 'overnight percent', loaders,
-                      validate=validate, ttl=_TTL, size=lambda rows: 256 * len(rows),
-                      copy=dict, project=project, compare=compare, publish=publish)
+    key = (start, end)
+    if london:
+        key += (min(end, sonia_bounds(started)[0]),)
+    result = feeds.read(Capability.BENCHMARK, currency, key, 'overnight percent', loaders,
+                        validate=validate, ttl=_TTL, size=lambda rows: 256 * len(rows),
+                        copy=dict, project=project, compare=compare, publish=publish)
+    if london and result.value and min(end, sonia_bounds(feeds.gateway.now())[0]) != key[-1]:
+        # A coalesced reader can resume after the free database deadline.
+        try:
+            check_sonia(result.value, start, end, feeds.gateway.now())
+        except Unavailable as exc:
+            return Result(failures=(*result.failures, Attempt(result.source.provider, exc.reason, True)))
+    return result
 
 
 def estr_publication(feeds, today: date, page, *, accept=None):

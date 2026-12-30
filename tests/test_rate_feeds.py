@@ -185,7 +185,7 @@ def test_xml_loaders_require_explicit_registry_admission(routes):
     wire.side_effect = [
         b'', b'<root><series SCODE="IUDSOIA"><obs TIME="2024-03-01" OBS_VALUE="1.25"/></series></root>',
         b'', xml_curve(START)]
-    result = rate_feeds.overnight('GBP', START, END)
+    result = rate_feeds.overnight('GBP', START, date(2024, 3, 3))
     assert result.require() == {START: Decimal('1.25')}
     assert all(call.kwargs['redirects'] is False for call in wire.call_args_list)
     assert result.source.provider == 'boe-xml' and result.source.fallback == Failure.INVALID
@@ -255,7 +255,7 @@ def test_sonia_xml_value_cannot_revive_a_superseded_csv_rate(routes):
     registry, wire = routes
     registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))
     wire.side_effect = [SONIA, b'', b'<root><series SCODE="IUDSOIA"><obs TIME="2024-03-01" '
-                                 b'OBS_VALUE="1.26"/></series></root>']
+                                 b'OBS_VALUE="1.26"/><obs TIME="2024-03-04" OBS_VALUE="1.30"/></series></root>']
     rate_feeds.overnight('GBP', START, START).require()
     conflict = rate_feeds.overnight('GBP', START, END)
     assert conflict.value is None and conflict.failures[-1].reason == Failure.CONFLICT
@@ -282,7 +282,11 @@ def test_treasury_xml_must_preserve_all_previous_published_terms(routes, point, 
 def test_qualified_alternate_can_extend_a_matching_history_by_a_publication(routes):
     from portfolio_app.market.acquisition import fresh_request
 
+    from datetime import UTC, datetime
+
     registry, wire = routes
+    # The final requested day is published, but not yet due on the free database.
+    registry.gateway.now = lambda: datetime(2024, 3, 5, 11, tzinfo=UTC)
     registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))
     registry.policies[Capability.CURVE, 'USD'] = feeds.Policy((feeds.TREASURY_CSV, feeds.TREASURY_XML))
     wire.side_effect = [SONIA, CURVE, b'', b'<root><series SCODE="IUDSOIA">'
@@ -410,7 +414,11 @@ def test_placeholder_may_not_disappear_on_initial_load_or_fallback(routes, sourc
 def test_narrow_publication_keeps_the_rest_of_the_window_protected(routes, bad, narrow):
     from portfolio_app.market.acquisition import fresh_request
 
+    from datetime import UTC, datetime
+
     registry, wire = routes
+    # The final requested day is published, but not yet due on the free database.
+    registry.gateway.now = lambda: datetime(2024, 3, 6, 11, tzinfo=UTC)
     registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))
     fifth = date(2024, 3, 5)
     stamp = fifth if narrow == 'extension' else END
@@ -530,19 +538,21 @@ def test_mirrors_respect_historical_gaps_after_documents_leave_the_cache(routes,
 def test_new_authoritative_point_inside_an_earlier_gap_preserves_the_rest_of_the_gap(routes):
     from portfolio_app.market.acquisition import fresh_request
 
+    # Exercise retained coverage independently of calendar screening.
     registry, wire = routes
     registry.gateway.entries = 1
-    registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))
-    wire.side_effect = [SONIA + b'04 Mar 2024,1.40\n', b'DATE,IUDSOIA\n03 Mar 2024,1.30\n',
-                        b'', b'<root><series SCODE="IUDSOIA">'
-                        b'<obs TIME="2024-03-02" OBS_VALUE="1.30"/></series></root>']
-    rate_feeds.overnight('GBP', START, END).require()
-    third = date(2024, 3, 3)
+    registry.policies[Capability.BENCHMARK, 'USD'] = feeds.Policy((feeds.NY_FED, feeds.OFR))
+    second, third = date(2024, 3, 5), date(2024, 3, 6)
+    fourth = date(2024, 3, 7)
+    primary = Mock(side_effect=[{END: Decimal('1.25'), fourth: Decimal('1.40')},
+                                {third: Decimal('1.30')}, DataError('Unavailable')])
+    loaders = {feeds.NY_FED: primary, feeds.OFR: lambda: {second: Decimal('1.30')}}
+    rate_feeds._read_rates(registry, 'USD', END, fourth, loaders).require()
     with fresh_request():
-        assert rate_feeds.overnight('GBP', third, third).require() == {third: Decimal('1.30')}
-    second = date(2024, 3, 2)
-    result = rate_feeds.overnight('GBP', second, second)
+        assert rate_feeds._read_rates(registry, 'USD', third, third, loaders).require() == {third: Decimal('1.30')}
+    result = rate_feeds._read_rates(registry, 'USD', second, second, loaders)
     assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
+    wire.assert_not_called()
 
 
 @pytest.mark.parametrize('delivery,expected', [
@@ -684,3 +694,80 @@ def test_each_coalesced_estr_reader_checks_the_release_at_selection(routes, monk
         assert late.source.provider == feeds.ECB_ESTR.id
         assert late.source.fallback == Failure.INCOMPLETE
     wire.assert_called_once()
+
+
+def sonia_xml(*days):
+    points = ''.join(f'<obs TIME="{day}" OBS_VALUE="1.25"/>' for day in days)
+    return (f'<root><series SCODE="IUDSOIA" FREQ_CODE="D" OBS_CONF="N">{points}</series></root>').encode()
+
+
+@pytest.mark.parametrize('days,reason', [
+    (['2025-12-24', '2025-12-26', '2025-12-29'], Failure.CONFLICT),
+    (['2025-12-24', '2025-12-29', '2026-01-01'], Failure.CONFLICT),
+    (['2025-12-24', '2025-12-29', '2025-12-31'], Failure.CONFLICT),
+    (['2025-12-24'], Failure.INCOMPLETE),
+    (['2025-12-29'], Failure.INCOMPLETE),
+    (['2025-12-24', '2025-12-30'], Failure.INCOMPLETE),
+    (['2025-12-24', '2025-12-29'], None),
+    (['2025-12-24', '2025-12-29', '2025-12-30'], None),
+])
+def test_sonia_cold_alternate_checks_the_whole_attainable_london_window(routes, days, reason):
+    from datetime import datetime
+
+    registry, wire = routes
+    registry.gateway.now = lambda: datetime.fromisoformat('2026-01-01T12:00:00Z')
+    registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))
+    wire.side_effect = [b'', sonia_xml(*days)]
+    result = rate_feeds.overnight('GBP', date(2025, 12, 24), date(2026, 1, 1))
+    if reason is None:
+        assert result.source.provider == feeds.BOE_XML.id
+        assert list(result.require()) == list(map(date.fromisoformat, days))
+    else:
+        assert result.value is None and result.failures[-1].reason == reason
+    assert wire.call_count == 2
+
+
+@pytest.mark.parametrize('before,first,last', [
+    ('2025-12-31T09:59:59Z', '2025-12-24', '2025-12-29'),
+    ('2026-01-02T09:59:59Z', '2025-12-29', '2025-12-30'),
+    ('2026-04-08T08:59:59Z', '2026-04-01', '2026-04-02'),
+    ('2026-05-06T08:59:59Z', '2026-04-30', '2026-05-01'),
+    ('2022-09-21T08:59:59Z', '2022-09-15', '2022-09-16'),
+])
+def test_sonia_cache_and_holiday_rollover_at_ten_london(routes, before, first, last):
+    from datetime import datetime, timedelta
+
+    registry, wire = routes
+    at = datetime.fromisoformat(before)
+    registry.gateway.now = lambda: at
+    registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_XML,))
+    wire.side_effect = [sonia_xml(first), sonia_xml(first, last)]
+    lo, hi = date.fromisoformat(first), at.date()
+    assert list(rate_feeds.overnight('GBP', lo, hi).require()) == [lo]
+    assert rate_feeds.overnight('GBP', lo, hi).cached
+    at += timedelta(seconds=1)
+    result = rate_feeds.overnight('GBP', lo, hi)
+    assert list(result.require()) == [lo, date.fromisoformat(last)]
+    assert wire.call_count == 2
+    assert rate_feeds.overnight('GBP', lo, lo).cached
+    assert wire.call_count == 2
+
+
+def test_sonia_cutoff_inside_csv_attempt_requires_the_new_day_on_both_deliveries(routes):
+    from datetime import datetime
+
+    registry, wire = routes
+    registry.gateway.now = lambda: datetime.fromisoformat('2025-12-31T09:59:59Z')
+    registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))
+
+    def reply(url, **kw):
+        if 'csv.x' in url:
+            registry.gateway.now = lambda: datetime.fromisoformat('2025-12-31T10:00:01Z')
+            return b'DATE,IUDSOIA\n24 Dec 2025,1.25\n'
+        return sonia_xml('2025-12-24', '2025-12-29')
+
+    wire.side_effect = reply
+    result = rate_feeds.overnight('GBP', date(2025, 12, 24), date(2025, 12, 31))
+    assert max(result.require()) == date(2025, 12, 29)
+    assert result.source.provider == feeds.BOE_XML.id and result.source.fallback == Failure.INCOMPLETE
+    assert wire.call_count == 2

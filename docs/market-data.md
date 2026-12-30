@@ -263,6 +263,14 @@ source fields. Revaluation replaces the map, including for manual prices.
   The [ECB calendar](https://www.ecb.europa.eu/ecb/contacts/working-hours/html/index.en.html)
   distinguishes TARGET closures from local office holidays. Keep the prior
   record on delay. Never construct a rate from the publication calendar.
+* [SONIA](https://www.bankofengland.co.uk/markets/sonia-benchmark/sonia-key-features-and-policies)
+  first publishes at 09:00 London time on the next London business day.
+  The free database is due by 10:00 on the following business day. When
+  XML is eligible, both formats must contain all observations due in the
+  requested window. Check the London calendar, including exceptional
+  holidays, and reject dates ahead of the first publication. A current
+  window can refresh at the database deadline. Keep the original percent
+  and effective day, with the delayed status visible to the reader.
 * [ECB reference FX](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)
   normally updates near 16:00 Frankfurt time on TARGET days. At 16:15,
   after a local grace period, a current-year conversion still using an

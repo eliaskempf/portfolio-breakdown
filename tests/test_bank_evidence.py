@@ -17,7 +17,8 @@ POOL = dict(broker_credit=.01, broker_debit=.055)
 POINTS = {'2025-12-30': '3.01', '2025-12-31': '3.02', '2026-01-02': '3.03'}
 
 
-def publication(monkeypatch, points, *, delivery='xml', start='2025-12-29', end='2026-01-05', hour=12):
+def publication(monkeypatch, points, *, delivery='xml', start='2025-12-29', end='2026-01-05', hour=12,
+                sparse=True):
     now = datetime(2026, 1, 7, hour, tzinfo=timezone.utc)
     registry = feeds.Feeds(Gateway(now=lambda: now), {
         (Capability.BENCHMARK, 'GBP'): feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))})
@@ -29,7 +30,27 @@ def publication(monkeypatch, points, *, delivery='xml', start='2025-12-29', end=
         responses = [('DATE,IUDSOIA\n' + body).encode()]
     monkeypatch.setattr(rate_feeds, 'get_bytes', Mock(side_effect=responses))
     monkeypatch.setattr(rate_feeds, 'public_feeds', lambda: registry)
-    return study_market.benchmark_history('GBP', start, end)
+    with monkeypatch.context() as patch:
+        if sparse:
+            # Deliberately pass invalid gaps through the acquisition filter
+            # to exercise the independent saved-schedule checks below.
+            patch.setattr(rate_feeds, 'check_sonia', lambda *args: None)
+        return study_market.benchmark_history('GBP', start, end)
+
+
+@pytest.mark.parametrize('day', ['2026-01-01', '2026-01-02'])
+def test_sonia_database_checks_before_schedule_import(monkeypatch, day):
+    points = {'2025-12-30': '3.01', '2025-12-31': '3.02', day: '3.03'}
+    request = dict(start='2025-12-30', end='2026-01-02', sparse=False)
+    if day == '2026-01-01':
+        with pytest.raises(DataError):
+            publication(monkeypatch, points, **request)
+        return
+    observed = publication(monkeypatch, points, **request)
+    rows = ui._bank_rate_rows([], observed, POOL)
+    assert observed.provenance.provider == feeds.BOE_XML.id
+    assert [row['date'] for row in rows] == list(points)
+    assert rows[-1]['bank_credit'] == pytest.approx(.0303)
 
 
 def saved(monkeypatch, points=POINTS):

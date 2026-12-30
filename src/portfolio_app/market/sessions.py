@@ -48,6 +48,14 @@ def _session_index(name, start_year, end_year):
     return calendars.get_calendar(name, start=f'{start_year}-01-01', end=f'{end_year}-12-31').sessions
 
 
+def session_dates(name, first, last):
+    """Local scheduled days, inclusive, using the shared calendar spans."""
+    if first > last:
+        return ()
+    index = _session_index(name, first.year, last.year)
+    return tuple(index[index.slice_indexer(str(first), str(last))].date)
+
+
 def trading_days(index, calendar):
     """Return a mask in local trading dates. Require an exact venue and zone."""
     days = index.tz_localize(None).normalize()
