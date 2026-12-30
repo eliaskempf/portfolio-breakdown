@@ -9,6 +9,26 @@ from portfolio_app.exposure.taxonomy import load_classifications
 from portfolio_app.portfolio.valuation import value_holdings
 
 
+@pytest.fixture
+def sparse_curve(monkeypatch):
+    """Rate/option unit fixtures model only the days needed for a comparison.
+
+    Leave holidays, premature publications and maturity checks in effect.
+    test_curve_mirror exercises the actual complete yearly schedule.
+    """
+    from portfolio_app.market.acquisition import Failure, Unavailable
+    from portfolio_app.market.us_publications import check_curve_dates
+
+    def selected(days, year, now):
+        try:
+            check_curve_dates(days, year, now)
+        except Unavailable as exc:
+            if exc.reason != Failure.INCOMPLETE:
+                raise
+
+    monkeypatch.setattr('portfolio_app.market.rate_feeds.check_curve_dates', selected)
+
+
 @pytest.fixture(autouse=True)
 def preserve_process_main_module(monkeypatch):
     # AppTest replaces __main__ with its temporary application script. Restore

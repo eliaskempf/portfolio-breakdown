@@ -48,6 +48,23 @@ def setup(monkeypatch, *sources):
     return current, wire
 
 
+@pytest.mark.parametrize('omitted', [False, True])
+def test_xml_requires_all_due_dates_even_without_third_delivery(monkeypatch, omitted):
+    from test_rate_feeds import xml_curve
+
+    _, wire = setup(monkeypatch, feeds.TREASURY_CSV, feeds.TREASURY_XML)
+    year = 2024
+    expected = publication_dates(year)
+    dates = expected - {date(year, 3, 5)} if omitted else expected
+    wire.side_effect = [b'', xml_curve(*sorted(dates))]
+    result = rate_feeds.treasury(year)
+    if omitted:
+        assert result.value is None and result.failures[-1].reason == Failure.INCOMPLETE
+    else:
+        assert result.require().keys() == expected and result.source.provider == feeds.TREASURY_XML.id
+    assert wire.call_count == 2
+
+
 @pytest.mark.parametrize('bad', [
     lambda d: d.update(success=1), lambda d: d.update(currency='EUR'), lambda d: d.update(unit='fraction'),
     lambda d: d['meta'].update(count=1), lambda d: d['meta'].update(hasMore=True),

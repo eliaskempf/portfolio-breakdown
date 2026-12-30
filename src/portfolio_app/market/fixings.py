@@ -148,13 +148,19 @@ class SavedFixings:
 def _selection(gateway, currency, first, last, days, saved, *, alternate):
     """Compare exact decimals before applying the seven-day lookback.
 
-    A partial primary is evidence for rows it did supply. Never take its
-    prices to fill an alternate file, or silently move to an older fixing.
+    A partial delivery is evidence for the rows it did supply. Never take
+    its prices to fill another file, or silently move to an older fixing.
     """
     intervals = [tuple((day - timedelta(days=i)).isoformat() for i in range(8)) for day in days]
     partials = []
 
-    def check(known, current):
+    def check(source, known, current):
+        if any(rate != current[stamp] for stamp, rate in known.items() if stamp in current):
+            raise Unavailable(Failure.CONFLICT)
+        # A late mirror is evidence of its published prices, not that a
+        # missing day is a gap. Only the original can establish that.
+        if source != ECB_XML:
+            return
         through = max(known)
         for window in intervals:
             prior = next((stamp for stamp in window if stamp in known), None)
@@ -162,9 +168,6 @@ def _selection(gateway, currency, first, last, days, saved, *, alternate):
                 raise Unavailable(Failure.INCOMPLETE)
             if prior and any(prior < stamp <= through and stamp in current for stamp in window):
                 raise Unavailable(Failure.CONFLICT)
-        changed = any(rate != current[stamp] for stamp, rate in known.items() if stamp in current)
-        if changed:
-            raise Unavailable(Failure.CONFLICT)
 
     def select(source, document):
         current = {}
@@ -183,10 +186,10 @@ def _selection(gateway, currency, first, last, days, saved, *, alternate):
             saved.check(document.source, current, full_file=True)
         if not current or any(not any(day in current for day in window) for window in intervals):
             if current:
-                partials.append(current)
+                partials.append((source, current))
             raise Unavailable(Failure.INCOMPLETE)
-        for known in partials:
-            check(known, current)
+        for earlier, known in partials:
+            check(earlier, known, current)
 
         # A mirror may be behind the original publication. A usable lookback
         # alone does not establish that it has the most recent due fixing.
@@ -194,8 +197,7 @@ def _selection(gateway, currency, first, last, days, saved, *, alternate):
         complete = all(day.isoformat() in current or fixing_expected(day, now).isoformat() in current
                        for day in days)
         if not complete and (source != ECB_XML or alternate):
-            if source == ECB_XML:
-                partials.append(current)
+            partials.append((source, current))
             raise Unavailable(Failure.INCOMPLETE)
         check_rates(gateway, Capability.FIXING, currency, current, document.source, ECB_XML,
                     first=first.isoformat(), last=last.isoformat())

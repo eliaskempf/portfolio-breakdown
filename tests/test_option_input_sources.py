@@ -88,6 +88,7 @@ def test_persisted_inputs_follow_exact_year_and_observed_dates(monkeypatch, tmp_
         assert 'Retrieved ' + stamp.isoformat() in details
 
 
+@pytest.mark.usefixtures("sparse_curve")
 def test_actual_reader_deliveries_reach_the_model_without_reloading(monkeypatch):
     # Enroll XML for this synthetic gateway only. Public policy is unchanged.
     day = NOW + timedelta(days=3)
@@ -358,6 +359,7 @@ def test_preserve_complete_mark_without_splicing_inputs_into_a_new_trade(tmp_pat
     ('identical', True), ('correction', True), ('changed', False),
     ('irrelevant', False), ('older', False), ('late', False),
 ])
+@pytest.mark.usefixtures("sparse_curve")
 def test_curve_comparison_survives_restart(monkeypatch, tmp_path, replacement, allowed):
     from test_rate_feeds import CURVE, xml_curve
 
@@ -476,6 +478,7 @@ def test_new_contract_respects_curve_evidence_from_another_saved_series(monkeypa
 
 
 @pytest.mark.parametrize('outcome', ['mirror', 'new contract', 'legacy', 'revision', 'same', 'earlier'])
+@pytest.mark.usefixtures("sparse_curve")
 def test_january_checked_dates_survive_a_prior_year_curve_and_restart(monkeypatch, tmp_path, outcome):
     from test_rate_feeds import CURVE, xml_curve
 
@@ -534,6 +537,7 @@ def test_january_checked_dates_survive_a_prior_year_curve_and_restart(monkeypatc
         assert saved[first.id].curve.mark_year.coverage.first == '2025-01-08'
 
 
+@pytest.mark.usefixtures("sparse_curve")
 def test_new_trailing_observation_is_not_a_revision_of_the_preceding_day(tmp_path, monkeypatch):
     from test_rate_feeds import CURVE, xml_curve
 

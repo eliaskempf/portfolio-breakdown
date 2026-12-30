@@ -329,17 +329,16 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
     now = feeds.gateway.now()
     today = now.astimezone(NEW_YORK).date()
     policy = feeds.policies.get((Capability.CURVE, 'USD'))
-    scheduled = policy and YIELDWATCH in policy.active and year <= THROUGH
+    scheduled = year <= THROUGH and policy and any(s != TREASURY_CSV for s in policy.active)
     edition = min(curve_cutoff(now), date(year, 12, 31)) if scheduled else None
     key = year, edition
-    publications = {
-        TREASURY_CSV: (key, lambda: _treasury_csv(year)),
-        TREASURY_XML: (key, lambda: treasury_xml(year, lambda url: get_bytes(
-            url, hosts={_TREASURY}, limit=2 * 1024**2, timeout=8, redirects=False))),
-    }
+    publications = {TREASURY_CSV: (key, lambda: _treasury_csv(year))}
+    if scheduled:
+        publications[TREASURY_XML] = (key, lambda: treasury_xml(year, lambda url: get_bytes(
+            url, hosts={_TREASURY}, limit=2 * 1024**2, timeout=8, redirects=False)))
     # This mirror has no row for the all-blank Treasury publication on
     # October 11, 2010. The model must never step back through that date.
-    if scheduled and year != 2010 and year <= today.year:
+    if scheduled and YIELDWATCH in policy.active and year != 2010 and year <= today.year:
         path = 'rates/2y.json' if year >= today.year - 1 else 'rates.json'
 
         def snapshot():

@@ -176,6 +176,7 @@ def test_incomplete_par_curve_does_not_activate_xml(routes, bad):
     wire.assert_called_once()
 
 
+@pytest.mark.usefixtures("sparse_curve")
 def test_xml_loaders_require_explicit_registry_admission(routes):
     registry, wire = routes
     registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))
@@ -262,6 +263,7 @@ def test_sonia_xml_value_cannot_revive_a_superseded_csv_rate(routes):
 @pytest.mark.parametrize('point,expected', [
     ('<BC_4MONTH>1.50</BC_4MONTH>', None),
     ('<BC_4MONTH>1.51</BC_4MONTH>', Failure.CONFLICT), ('', Failure.INVALID)])
+@pytest.mark.usefixtures("sparse_curve")
 def test_treasury_xml_must_preserve_all_previous_published_terms(routes, point, expected):
     from portfolio_app.market.acquisition import fresh_request
 
@@ -277,6 +279,7 @@ def test_treasury_xml_must_preserve_all_previous_published_terms(routes, point, 
         assert next_curve.value is None and next_curve.failures[-1].reason == expected
 
 
+@pytest.mark.usefixtures("sparse_curve")
 def test_qualified_alternate_can_extend_a_matching_history_by_a_publication(routes):
     from portfolio_app.market.acquisition import fresh_request
 
@@ -319,6 +322,7 @@ def old_curve(rows, source):
 
 @pytest.mark.parametrize('day', [10, 18, 24])
 @pytest.mark.parametrize('source', [feeds.TREASURY_CSV, feeds.TREASURY_XML])
+@pytest.mark.usefixtures("sparse_curve")
 def test_three_unpublished_terms_do_not_erase_a_year_or_create_a_yield(routes, day, source):
     registry, wire = routes
     registry.policies[Capability.CURVE, 'USD'] = feeds.Policy((source,))
@@ -332,6 +336,7 @@ def test_three_unpublished_terms_do_not_erase_a_year_or_create_a_yield(routes, d
 
 
 @pytest.mark.parametrize('source', [feeds.TREASURY_CSV, feeds.TREASURY_XML])
+@pytest.mark.usefixtures("sparse_curve")
 def test_dated_empty_placeholder_does_not_authorize_an_earlier_curve(routes, source):
     registry, wire = routes
     registry.policies[Capability.CURVE, 'USD'] = feeds.Policy((source,))
@@ -377,6 +382,7 @@ def test_first_annual_read_must_include_intermediate_and_tail_maturities(routes,
 
 
 @pytest.mark.parametrize('source', [feeds.TREASURY_CSV, feeds.TREASURY_XML])
+@pytest.mark.usefixtures("sparse_curve")
 def test_placeholder_may_not_disappear_on_initial_load_or_fallback(routes, source):
     from portfolio_app.market.acquisition import fresh_request
 
@@ -561,6 +567,7 @@ def test_new_authoritative_point_inside_an_earlier_gap_preserves_the_rest_of_the
     (xml_curve(START, date(2024, 3, 2), END), Failure.CONFLICT),
     (xml_curve(START, END, date(2024, 3, 5)), None),
 ])
+@pytest.mark.usefixtures("sparse_curve")
 def test_treasury_comparison_survives_response_eviction(routes, delivery, expected):
     registry, wire = routes
     registry.gateway.entries = 1

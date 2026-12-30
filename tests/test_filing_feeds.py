@@ -25,6 +25,23 @@ def choose(*providers):
     return Feeds(Gateway(), {(Capability.FIXING, 'EUR'): Policy(providers)})
 
 
+@pytest.mark.parametrize('rate', [2, 3])
+def test_intermediate_overdue_fixing_still_constrains_final_delivery(monkeypatch, rate):
+    from portfolio_app.market import fixings
+
+    before, end = '2025-12-30', '2025-12-31'
+    common = {before: {'USD': Decimal(2)}}
+    complete = {before: {'USD': Decimal(rate)}, end: {'USD': Decimal(4)}}
+    monkeypatch.setattr(fixings, '_bulk_xml', lambda: {})
+    monkeypatch.setattr(fixings, 'ecb_exr', lambda _: common)
+    monkeypatch.setattr(fixings, 'bundesbank', lambda *_: complete)
+    answer = dated_fixings('USD', 2025, TODAY, [before, end], feeds=choose(ECB_XML, ECB_EXR, BUNDESBANK))
+    if rate == 2:
+        assert answer.require() == complete and answer.source.provider == BUNDESBANK.id
+    else:
+        assert answer.value is None and answer.failures[-1].reason == Failure.CONFLICT
+
+
 @pytest.mark.parametrize('day', [
     b'', b'<Cube currency="USD" rate="2"/><Cube currency="USD" rate="2"/>',
     b'<Cube currency="US" rate="3"/>', b'<Cube currency="USD" rate="-1"/>',
