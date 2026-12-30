@@ -1,0 +1,145 @@
+"""Exercise both SDK session backends with synthetic responses and no sockets."""
+import gzip
+from io import BytesIO
+from types import SimpleNamespace
+
+import pytest
+
+from portfolio_app.market import yahoo
+from portfolio_app.market.acquisition import (
+    Capability, Coverage, Failure, Gateway, Request, Route, Source, Unavailable,
+)
+
+URL = 'https://query1.finance.yahoo.com/synthetic'
+OTHER = 'https://query2.finance.yahoo.com/synthetic'
+
+
+@pytest.fixture(params=['requests', 'curl_cffi'])
+def wire(request, monkeypatch):
+    state = SimpleNamespace(now=0., delay=0., calls=[], replies=[])
+    monkeypatch.setattr(yahoo, 'monotonic', lambda: state.now)
+
+    def reply(url, timeout):
+        state.calls.append((url, timeout))
+        state.now += state.delay
+        return state.replies.pop(0)
+
+    if request.param == 'requests':
+        import requests
+        from urllib3.response import HTTPResponse
+
+        class FakeAdapter(requests.adapters.BaseAdapter):
+            def send(self, request, **kwargs):
+                assert kwargs['stream']
+                code, headers, body = reply(request.url, kwargs['timeout'])
+                response = requests.Response()
+                response.request = request
+                response.status_code, response.url = code, request.url
+                response.headers.update(headers)
+                response.raw = HTTPResponse(body=BytesIO(body), headers=headers, preload_content=False)
+                return response
+
+            def close(self):
+                pass
+
+        session = requests.Session()
+        session.trust_env = False
+        session.mount('https://', FakeAdapter())
+        session.mount('http://', FakeAdapter())
+    else:
+        curl = pytest.importorskip('curl_cffi.requests')
+        session = curl.Session()
+
+        def send(**kwargs):
+            assert not kwargs['allow_redirects']
+            code, headers, body = reply(kwargs['url'], kwargs['timeout'])
+            size = len(body)
+            if headers.get('Content-Encoding') == 'gzip':
+                body = gzip.decompress(body)
+            for offset in range(0, len(body), 8):
+                chunk = body[offset:offset + 8]
+                assert kwargs['content_callback'](chunk) == len(chunk)
+            response = curl.Response()
+            response.status_code, response.url = code, kwargs['url']
+            response.headers.update(headers)
+            response.download_size = size
+            return response
+
+        monkeypatch.setattr(session, '_request_once', send)
+
+    try:
+        state.session = yahoo._instrument_session(session)
+        yield state
+    finally:
+        session.close()
+
+
+def fetch(wire, *, limit=12):
+    gateway = Gateway(clock=lambda: wire.now)
+    route = Route(Source('mock', 'Mock'), lambda: wire.session.get(URL, timeout=60, allow_redirects=True))
+    return gateway.acquire(Request(Capability.DAILY, 'SYN'), [route], ttl=0, validate=lambda r: Coverage(),
+                           wire_limit=limit, timeout=3.)
+
+
+def test_redirect_is_charged_and_shares_remaining_time(wire):
+    wire.delay = .5
+    wire.replies = [(302, {'Location': OTHER}, b'Moved'), (200, {'Content-Length': '11'}, b'{"ok":true}')]
+    response = fetch(wire).require()
+    assert response.json() == {'ok': True}
+    assert wire.calls == [(URL, 3.), (OTHER, 2.5)]
+
+
+def test_redirect_cannot_exceed_wire_limit(wire):
+    wire.replies = [(302, {'Location': '/next'}, b'')] * 6
+    result = fetch(wire, limit=1)
+    assert result.failures[-1].reason == Failure.BUDGET
+    assert wire.calls == [(URL, 3.)]
+
+
+def test_slow_empty_response_still_expires(wire):
+    wire.delay = 3.1
+    wire.replies = [(200, {}, b'')]
+    assert fetch(wire).value is None
+    assert len(wire.calls) == 1
+
+
+def test_redirect_chain_also_has_its_own_bound(wire):
+    wire.replies = [(302, {'Location': '/next'}, b'')] * 6
+    assert fetch(wire).failures[-1].reason == Failure.BUDGET
+    assert len(wire.calls) == 5
+
+
+@pytest.mark.parametrize('target', ['https://consent.yahoo.com/', 'https://example.invalid/', 'http://fc.yahoo.com/'])
+def test_no_automatic_consent_or_cross_site_redirect(wire, target):
+    wire.replies = [(302, {'Location': target}, b'Moved')]
+    assert fetch(wire).failures[-1].reason == Failure.DENIED
+    with pytest.raises(Unavailable):
+        wire.session.post(URL, data={'agree': '1'})
+    assert len(wire.calls) == 1
+
+
+@pytest.mark.parametrize('status,headers,body', [
+    (200, {'Content-Length': '30'}, b'{}'),
+    (200, {}, b'12345678901234567'),
+    (302, {'Location': OTHER}, b'12345678901234567'),
+])
+def test_both_final_and_redirect_bodies_are_bounded(wire, monkeypatch, status, headers, body):
+    monkeypatch.setattr(yahoo, '_MAX_BODY', 16)
+    wire.replies = [(status, headers, body)]
+    assert fetch(wire).failures[-1].reason == Failure.INVALID
+    assert len(wire.calls) == 1
+
+
+def test_rate_limit_on_redirect_prevents_retries(wire):
+    wire.replies = [(302, {'Location': OTHER}, b''), (429, {'Retry-After': '60'}, b'limited')]
+    assert fetch(wire).failures[-1].reason == Failure.LIMITED
+    assert len(wire.calls) == 2
+
+
+def test_length_check_uses_encoded_size_but_cap_applies_to_decoded_content(wire, monkeypatch):
+    body = gzip.compress(b'X' * 1024)
+    headers = {'Content-Encoding': 'gzip', 'Content-Length': str(len(body))}
+    wire.replies = [(200, headers, body)] * 2
+    assert fetch(wire).require().content == b'X' * 1024
+    monkeypatch.setattr(yahoo, '_MAX_BODY', 64)
+    assert fetch(wire).failures[-1].reason == Failure.INVALID

@@ -1,16 +1,21 @@
 """The yfinance boundary. No portfolio, account or ledger data enters this module."""
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import replace
+from datetime import datetime
 import inspect
+import math
+from numbers import Real
 import os
 import re
-from urllib.parse import urlsplit
 from pathlib import Path
 from threading import RLock
+from time import monotonic
 from typing import TYPE_CHECKING
+from urllib.parse import urljoin, urlsplit
 
-from portfolio_app.market.acquisition import Failure, Unavailable, reject_response, wire_timeout
+from portfolio_app.market.acquisition import Failure, Unavailable, refresh_group, reject_response, wire_timeout
 from portfolio_app.market.contracts import Basis, DailyBars, DailyRequest, FXPair, ListingDetails, OptionChain
 from portfolio_app.market.listing_quality import quote_issue
 
@@ -30,6 +35,8 @@ def provider_cache() -> Path:
 _lock = RLock()
 _configured = None
 _session = None
+_HOSTS = {'query1.finance.yahoo.com', 'query2.finance.yahoo.com', 'finance.yahoo.com', 'fc.yahoo.com'}
+_MAX_BODY = 16 * 1024**2
 
 
 def _sdk():
@@ -49,26 +56,87 @@ def _sdk():
     return yf
 
 
+def _read_once(send, curl, url, kwargs, timeout):
+    """Bound decoded content before either SDK backend can buffer it."""
+    deadline = monotonic() + timeout
+    content = bytearray()
+
+    def append(chunk):
+        if monotonic() > deadline:
+            raise Unavailable(Failure.TEMPORARY)
+        if len(content) + len(chunk) > _MAX_BODY:
+            raise Unavailable(Failure.INVALID)
+        content.extend(chunk)
+        return len(chunk)
+
+    def read_response(response, **options):
+        # requests consumes even a disabled redirect's body while preparing
+        # Response.next. A response hook runs before that implicit read.
+        try:
+            for chunk in response.iter_content(chunk_size=64 * 1024):
+                append(chunk)
+            response._content = bytes(content)
+            response._content_consumed = True
+        except Exception:
+            response.close()
+            raise
+
+    options = dict(content_callback=append) if curl else dict(stream=True, hooks={'response': read_response})
+    response = send('GET', url, timeout=timeout, allow_redirects=False, **options, **kwargs)
+    if curl:
+        response.content = bytes(content)
+    if response.status_code >= 400 and not (
+            response.status_code == 404 and urlsplit(url).hostname == 'fc.yahoo.com'):
+        # The cookie bootstrap deliberately visits a non-resource returning 404.
+        reject_response(response.status_code, response.headers)
+    if monotonic() > deadline:
+        raise Unavailable(Failure.TEMPORARY)
+    length = response.headers.get('Content-Length')
+    if length is not None:
+        # Content-Length refers to the encoded bytes on the wire.
+        size = len(content)
+        if response.headers.get('Content-Encoding', 'identity').lower() != 'identity':
+            size = response.download_size if curl else response.raw.tell()
+        if not length.isdecimal() or int(length) != size:
+            raise Unavailable(Failure.INVALID)
+    return response
+
+
 def _instrument_session(session):
-    """Meter the SDK's own calls, including cookie and timezone requests."""
+    """Meter every GET including cookie, timezone and redirected requests."""
     send = session.request
+    curl = 'content_callback' in inspect.signature(send).parameters
 
     def request(method, url, **kwargs):
-        kwargs['timeout'] = wire_timeout(min(float(kwargs.get('timeout') or 10), 15))
-        try:
-            response = send(method, url, **kwargs)
-        except Exception as exc:
-            # curl_cffi and requests expose different network exceptions.
-            if isinstance(exc, (TimeoutError, ConnectionError)) or type(exc).__name__ in {
-                    'ConnectionError', 'Timeout', 'ConnectTimeout', 'ReadTimeout', 'DNSError'}:
-                raise Unavailable(Failure.TEMPORARY) from None
-            raise
-        # The cookie bootstrap deliberately visits a non-resource returning
-        # 404. Reject rate limits and authorization failures even on preflights.
-        if response.status_code >= 400 and not (
-                response.status_code == 404 and urlsplit(url).hostname == 'fc.yahoo.com'):
-            reject_response(response.status_code, response.headers)
-        return response
+        timeout = min(float(kwargs.pop('timeout', None) or 10), 15)
+        follow = kwargs.pop('allow_redirects', True)
+        for _ in range(5):
+            target = urlsplit(url)
+            # The SDK can attempt to submit a consent form automatically.
+            if (method.upper() != 'GET' or target.scheme != 'https' or target.hostname not in _HOSTS
+                    or target.username is not None or target.password is not None
+                    or target.port not in (443, None) or target.fragment):
+                reject_response(403)
+            if not math.isfinite(timeout) or timeout <= 0:
+                raise Unavailable(Failure.BUDGET)
+            timeout = wire_timeout(timeout)
+            started = monotonic()
+            try:
+                response = _read_once(send, curl, url, kwargs, timeout)
+            except Exception as exc:
+                # curl_cffi and requests expose different network exceptions.
+                if isinstance(exc, (TimeoutError, ConnectionError)) or type(exc).__name__ in {
+                        'ConnectionError', 'Timeout', 'ConnectTimeout', 'ReadTimeout', 'DNSError'}:
+                    raise Unavailable(Failure.TEMPORARY) from None
+                raise
+            if response.status_code not in (301, 302, 303, 307, 308):
+                return response
+            if not follow or not (location := response.headers.get('Location')):
+                raise Unavailable(Failure.INVALID)
+            url = urljoin(url, location)
+            kwargs = {}  # Never forward a crumb, query parameters or headers.
+            timeout -= monotonic() - started
+        raise Unavailable(Failure.BUDGET)
 
     session.request = request
     return session
@@ -82,7 +150,14 @@ def _open(factory, *args, **kwargs):
             if _session is None:
                 # The SDK selects its supported backend for this installation.
                 from yfinance._http import new_session
-                _session = _instrument_session(new_session())
+                from yfinance.data import YfData
+                session = _instrument_session(new_session())
+                # Search runs inside its constructor. Install the managed session
+                # first and bypass the singleton's undated raw-response LRU for
+                # both search and past intervals. The gateway owns freshness.
+                data = YfData(session=session)
+                data.cache_get = data.get
+                _session = session
         kwargs['session'] = _session
     return factory(*args, **kwargs)
 
@@ -91,11 +166,17 @@ def fx_symbol(pair: FXPair) -> str:
     return f'{pair.base}{pair.target}=X'
 
 
+def _positive_number(value):
+    return isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(value) and value > 0
+
+
 class YahooAdapter:
-    """No hidden feature or workspace cache. A factory permits completely offline tests."""
+    """A factory permits completely offline tests. Each workspace owns its adapter."""
 
     def __init__(self, factory=None):
         self._factory = factory
+        self._option_lock = RLock()
+        self._option_tickers = OrderedDict()
 
     def _ticker(self, symbol):
         # Ticker(ISIN) silently chooses the first search result, which may be
@@ -136,8 +217,10 @@ class YahooAdapter:
         if actual and str(actual).upper() != symbol.upper():
             raise Unavailable(Failure.CONFLICT)
         if pair:
-            if actual and meta.get('currency') and meta.get('currency') != pair.target:
+            if meta.get('currency') and meta.get('currency') != pair.target:
                 raise Unavailable(Failure.CONFLICT)
+            if not actual and not meta.get('currency'):
+                raise Unavailable(Failure.INCOMPLETE)
             return DailyBars(frame, pair.target, **identity)
         currency = meta.get('currency') or ''
         venue = meta.get('exchangeName') or ''
@@ -147,12 +230,17 @@ class YahooAdapter:
         regular = (meta.get('currentTradingPeriod') or {}).get('regular') or {}
         price, stamp = meta.get('regularMarketPrice'), meta.get('regularMarketTime')
         if not stamp:
+            price, stamp = None, None
             try:
                 info = ticker.get_info() or {}
+                if (str(info.get('symbol', '')).upper() == symbol.upper() and info.get('currency') == currency
+                        and not (venue and info.get('exchange') and info['exchange'] != venue)):
+                    price, stamp = info.get('regularMarketPrice'), info.get('regularMarketTime')
             except Exception:
-                info = {}  # Completed history is still useful.
-            price = info.get('regularMarketPrice', price)
-            stamp = info.get('regularMarketTime')
+                pass  # Completed history is still useful.
+        if not (_positive_number(price) and
+                (_positive_number(stamp) or isinstance(stamp, datetime) and stamp.tzinfo is not None)):
+            price, stamp = None, None
         return DailyBars(frame, currency, venue, zone, regular.get('end'), price, stamp, **identity)
 
     def search(self, query: str, limit: int = 20) -> list[Instrument]:
@@ -189,15 +277,33 @@ class YahooAdapter:
                 note = 'Some fund statistics are unavailable.'
         return replace(normalize_info(ticker, info, extra), note=note)
 
+    def _options(self, ticker, expiry=None):
+        # yfinance stores its date-to-epoch map on the Ticker and consults
+        # the root URL again for each new instance. Keep the mutable Ticker
+        # private, use it serially and never reuse a chain's prices.
+        with self._option_lock:
+            group = refresh_group()
+            cached = self._option_tickers.pop(ticker, None)
+            if cached and monotonic() < cached[0] and (group is None or group is cached[1]):
+                until, group, reader = cached
+            else:
+                reader = self._ticker(ticker)
+                until = monotonic() + 300
+            result = tuple(reader.options) if expiry is None else reader.option_chain(expiry)
+            underlying = (getattr(reader, '_underlying', None) if expiry is None else result.underlying) or {}
+            if str(underlying.get('symbol', ticker)).upper() != ticker.upper():
+                raise ValueError('Option chain has the wrong underlying.')
+            self._option_tickers[ticker] = until, group, reader
+            if len(self._option_tickers) > 16:
+                self._option_tickers.popitem(last=False)
+            return result
+
     def expiries(self, ticker: str) -> tuple[str, ...]:
-        return tuple(self._ticker(ticker).options)
+        return self._options(ticker)
 
     def chain(self, ticker: str, expiry: str) -> OptionChain:
-        value = self._ticker(ticker).option_chain(expiry)
-        underlying = value.underlying or {}
-        if str(underlying.get('symbol', ticker)).upper() != ticker.upper():
-            raise ValueError('Option chain has the wrong underlying.')
-        return OptionChain(value.calls, value.puts, underlying, expiry)
+        value = self._options(ticker, expiry)
+        return OptionChain(value.calls, value.puts, value.underlying or {}, expiry)
 
 
 def normalize_results(quotes: list[dict]) -> list[Instrument]:

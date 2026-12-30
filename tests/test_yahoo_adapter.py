@@ -1,5 +1,7 @@
 """Contract checks use synthetic tables and never contact a finance provider."""
 import ast
+from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -59,7 +61,7 @@ def test_time_boundary_adjustments_and_pairs_are_preserved_by_the_sdk_adapter(ba
         def history(**kwargs):
             calls.append((ticker, kwargs))
             return frame
-        return SimpleNamespace(history=history, history_metadata={'currency': 'GBp'})
+        return SimpleNamespace(history=history, history_metadata={'currency': 'USD' if pair else 'GBp'})
 
     response = YahooAdapter(factory).daily(DailyRequest(inst, basis, '2025-02-13', '2025-02-15'))
     assert response.frame is frame
@@ -82,7 +84,30 @@ def test_unavailable_optional_quote_does_not_discard_closes_or_guess_a_timestamp
                              history_metadata={'currency': 'USD', 'regularMarketPrice': 11.})
     bars = YahooAdapter(lambda _: ticker).daily(DailyRequest(
         'INVENTED', Basis.ACTIONS, period='max', include_session=True))
-    assert bars.price_time is None and bars.frame.equals(table())
+    assert bars.price is bars.price_time is None and bars.frame.equals(table())
+
+
+@pytest.mark.parametrize('metadata', [{'currency': 'USD'}, {'symbol': 'EURUSD=X', 'currency': 'EUR'}, {}])
+def test_fx_metadata_must_not_relabel_a_different_currency(metadata):
+    ticker = SimpleNamespace(history=lambda **_: table(), history_metadata=metadata)
+    with pytest.raises(ValueError):
+        YahooAdapter(lambda _: ticker).daily(DailyRequest(FXPair('USD'), Basis.FX, period='5d'))
+
+
+@pytest.mark.parametrize('changes', [
+    {'symbol': 'OTHER'}, {'currency': 'EUR'}, {'exchange': 'OTHER'},
+    {'regularMarketPrice': None}, {'regularMarketTime': None}, {'regularMarketPrice': float('nan')},
+    {'regularMarketTime': 'unknown'}, {'regularMarketPrice': True}, {},
+])
+def test_optional_quote_uses_a_single_matching_response(changes):
+    info = dict(symbol='SYN', currency='USD', exchange='TEST', regularMarketPrice=123., regularMarketTime=42)
+    metadata = dict(symbol='SYN', currency='USD', exchangeName='TEST', regularMarketPrice=11.)
+    ticker = SimpleNamespace(history=lambda **_: table(), get_info=lambda: {**info, **changes},
+                             history_metadata=metadata)
+    bars = YahooAdapter(lambda _: ticker).daily(DailyRequest(
+        'SYN', Basis.ACTIONS, period='max', include_session=True))
+    assert (bars.price, bars.price_time) == ((None, None) if changes else (123., 42))
+    assert bars.frame.equals(table())
 
 
 def test_adapter_fails_closed_on_conflicting_identity():
@@ -93,6 +118,8 @@ def test_adapter_fails_closed_on_conflicting_identity():
         provider.details('ONE')
     with pytest.raises(ValueError, match='wrong underlying'):
         provider.chain('ONE', '2025-01-03')
+    with pytest.raises(ValueError, match='wrong underlying'):
+        YahooAdapter(lambda _: SimpleNamespace(options=(), _underlying={'symbol': 'OTHER'})).expiries('ONE')
 
 
 def test_sdk_configuration_surfaces_failures_without_deprecated_flags(monkeypatch, tmp_path):
@@ -125,7 +152,7 @@ def test_sdk_preflight_budget_and_rate_limit_survive_a_caught_error():
 
     calls = []
 
-    def send(method, url, *, timeout):
+    def send(method, url, *, timeout, **kwargs):
         calls.append(timeout)
         status = 404 if len(calls) == 1 else 429
         return SimpleNamespace(status_code=status, headers={'Retry-After': '1500'})
@@ -135,7 +162,7 @@ def test_sdk_preflight_budget_and_rate_limit_survive_a_caught_error():
         session.request('GET', 'https://fc.yahoo.com/', timeout=30)
         for _ in range(3):
             try:
-                session.request('GET', 'https://example.invalid/', timeout=8)
+                session.request('GET', 'https://query1.finance.yahoo.com/synthetic', timeout=8)
             except ValueError:
                 continue
         return 2
@@ -169,3 +196,71 @@ def test_sdk_supported_session_is_reused_and_only_opened_on_demand(monkeypatch, 
     reader.details('TWO')
     assert seen[0] is not None and seen[0] is seen[1]
     seen[0].close()
+
+
+def test_sdk_raw_cache_cannot_override_forced_gateway_refresh(monkeypatch):
+    from yfinance.data import YfData
+    from portfolio_app.market import yahoo
+    from portfolio_app.market.acquisition import fresh_request
+    from portfolio_app.market.service import Market
+
+    calls = []
+
+    def get(self, url, params, timeout):
+        calls.append(url)
+        quote = dict(symbol='INVENTED', quoteType='EQUITY', shortname=f'Result {len(calls)}')
+        return SimpleNamespace(text='{}', json=lambda: {'quotes': [quote]})
+
+    monkeypatch.setattr(YfData, '_instances', {})
+    monkeypatch.setattr(YfData, 'get', get)
+    monkeypatch.setattr(yahoo, '_configured', os.getpid())
+    monkeypatch.setattr(yahoo, '_session', None)
+    market = Market()
+    try:
+        assert market.search('INVENTED')[0].name == 'Result 1'
+        assert market.search('INVENTED')[0].name == 'Result 1'
+        with fresh_request():
+            assert market.search('INVENTED')[0].name == 'Result 2'
+        assert len(calls) == 2
+    finally:
+        if yahoo._session is not None:
+            yahoo._session.close()
+
+
+def test_option_root_is_shared_per_workspace_until_expiry_or_refresh(monkeypatch):
+    from yfinance import Ticker
+    from portfolio_app.market import yahoo
+    from portfolio_app.market.acquisition import fresh_request
+
+    now = [0.]
+    monkeypatch.setattr(yahoo, 'monotonic', lambda: now[0])
+    roots, chains = [], []
+    days = ('2027-01-15', '2027-02-19')
+    epochs = [int(pd.Timestamp(day, tz='UTC').timestamp()) for day in days]
+
+    def factory(ticker):
+        # Exercise the installed SDK's own expiry discovery and conversion.
+        def get(url):
+            (chains if '?date=' in url else roots).append(url)
+            row = dict(contractSymbol='INVENTED', lastTradeDate=epochs[0])
+            result = dict(expirationDates=epochs, quote={'symbol': ticker}, options=[dict(calls=[row], puts=[])])
+            return SimpleNamespace(json=lambda: {'optionChain': {'result': [result]}})
+
+        obj = Ticker.__new__(Ticker)
+        obj.ticker, obj._expirations, obj._data = ticker, {}, SimpleNamespace(get=get)
+        return obj
+
+    reader = YahooAdapter(factory)
+    assert reader.expiries('SYN') == days
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda day: reader.chain('SYN', day), days))
+    assert [r.expiry for r in results] == list(days) and len(roots) == 1 and len(chains) == 2
+    with fresh_request():
+        reader.chain('SYN', days[0])
+        with fresh_request():
+            reader.chain('SYN', days[1])
+    assert len(roots) == 2 and len(chains) == 4
+    now[0] += 300
+    assert reader.expiries('SYN') == days
+    assert YahooAdapter(factory).expiries('SYN') == days
+    assert len(roots) == 4
