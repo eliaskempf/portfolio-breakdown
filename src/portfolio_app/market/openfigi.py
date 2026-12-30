@@ -1,13 +1,13 @@
 """Candidate OpenFIGI v3 cross-check for an already identified listing."""
 
 from collections.abc import Callable
-import json
 import os
 import re
 
 from portfolio_app.market.acquisition import Capability, Coverage, Failure, Result, Unavailable
 from portfolio_app.market.feeds import Feeds, OPENFIGI
 from portfolio_app.market.instruments import valid_isin
+from portfolio_app.market.provider_json import decode_json
 from portfolio_app.market.service import current_market
 from portfolio_app.market.transport import get_bytes
 
@@ -74,7 +74,7 @@ def verify_listing(
     payload = post(_MAPPING, jobs)
     if not isinstance(payload, bytes) or len(payload) > 1_048_576:
         raise ValueError('Invalid OpenFIGI response size.')
-    response = json.loads(payload)
+    response = decode_json(payload)
     if not isinstance(response, list) or len(response) != len(jobs):
         raise ValueError('Incomplete OpenFIGI response.')
     by_isin, by_symbol = map(_match, response)

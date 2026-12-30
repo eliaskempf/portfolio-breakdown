@@ -1,11 +1,11 @@
 """Current precious-metal quotes in USD per troy ounce."""
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
-import json
 
 from portfolio_app.market.acquisition import Capability, Coverage
 from portfolio_app.market.feeds import GOLD_API, METALCHARTS, public_feeds
 from portfolio_app.market.metal_alternatives import metalcharts_quote
+from portfolio_app.market.provider_json import decode_json
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.physical_assets import METALS
 from portfolio_app.market.prices import Quote, parse_time
@@ -42,7 +42,7 @@ def fetch_spot_quote(symbol, *, feeds=None, now=lambda: datetime.now(timezone.ut
             raise ValueError('Unexpected spot quote currency or observation time.')
         return Coverage(quote.observed_at.isoformat(), quote.currency)
 
-    loaders = {GOLD_API: lambda: parse_spot_quote(json.loads(
+    loaders = {GOLD_API: lambda: parse_spot_quote(decode_json(
         download(f'https://api.gold-api.com/price/{symbol}', 'api.gold-api.com')), symbol)}
     if symbol == 'XAU':
         loaders[METALCHARTS] = lambda: metalcharts_quote(

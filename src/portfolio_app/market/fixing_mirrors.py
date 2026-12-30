@@ -7,11 +7,11 @@ import csv
 from datetime import date
 from decimal import Decimal
 from io import BytesIO, TextIOWrapper
-import json
 import re
 from urllib.parse import urlencode
 
 from portfolio_app.market.official_feeds import Fetch, _day, _decimal
+from portfolio_app.market.provider_json import decode_json
 from portfolio_app.portfolio.holdings import DataError
 
 
@@ -85,21 +85,14 @@ def bundesbank(currency: str, start: date, end: date, fetch: Fetch) -> dict[str,
         raise DataError('Unreadable Bundesbank CSV.') from None
 
 
-def _unique_fields(pairs):
-    fields = dict(pairs)
-    if len(fields) != len(pairs):
-        raise DataError('Duplicate Frankfurter response field.')
-    return fields
-
-
 def frankfurter(currency: str, start: date, end: date, fetch: Fetch) -> dict[str, dict[str, Decimal]]:
     """Pin the Frankfurter v2 series to the ECB. The default blends providers."""
     _check_request(currency, start, end)
     query = urlencode({'providers': 'ecb', 'base': 'eur', 'quotes': currency.lower(), 'from': start, 'to': end})
     payload = fetch(f'https://api.frankfurter.dev/v2/rates?{query}')
     try:
-        doc = json.loads(payload, parse_float=Decimal, object_pairs_hook=_unique_fields)
-    except (json.JSONDecodeError, UnicodeError, ArithmeticError):
+        doc = decode_json(payload, parse_float=Decimal)
+    except ValueError:
         raise DataError('Unreadable Frankfurter response.') from None
     if not isinstance(doc, list):
         raise DataError('Expected Frankfurter daily fixings.')

@@ -2,10 +2,10 @@
 
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-import json
 import re
 
 from portfolio_app.market.prices import Quote, parse_time
+from portfolio_app.market.provider_json import decode_json
 from portfolio_app.portfolio.physical_assets import METALS
 
 Fetch = Callable[[str], bytes]
@@ -22,7 +22,7 @@ def _request(url: str, fetch: Fetch, now: datetime) -> dict:
     payload = fetch(url)
     if not isinstance(payload, bytes) or len(payload) > 65_536:
         raise ValueError('Invalid spot response size.')
-    data = json.loads(payload)
+    data = decode_json(payload)
     if not isinstance(data, dict) or 'error' in data:
         raise ValueError('Invalid spot response.')
     return data
