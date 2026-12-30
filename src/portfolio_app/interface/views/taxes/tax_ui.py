@@ -14,7 +14,7 @@ from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.shared.input_cache import cached_input, file_stamp, observation_snapshot
 from portfolio_app.taxes import firds
 from portfolio_app.taxes.tax_evidence import (FILE, load_inputs, save_inputs, evidence_key, read_market,
-    request_market, cache_path)
+    request_market, cache_path, market_key)
 from portfolio_app.taxes.tax_service import candidates, result_for, combined, observation_market, index_observations, distribution_evidence, issuer_profiles
 from portfolio_app.taxes.vorabpauschale import RULES, CHURCH_RATES, GUIDANCE, LAW, number, estimate_tax, cents
 
@@ -296,8 +296,11 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
         prepared, requested = [], set()
         for item in items:
             manual = manual_by_id[item.instrument]
-            fetched = cached_input('tax_market:'+evidence_key(year, item.instrument), file_stamp(cache_path(directory, year, item.instrument)),
-                lambda: read_market(directory, year, item.instrument))
+            key = market_key(year, item.instrument, item.ticker)
+            path = cache_path(directory, year, item.instrument, item.ticker)
+            signature = (date.today(), file_stamp(path), file_stamp(cache_path(directory, year, item.instrument)))
+            fetched = cached_input('tax_market:'+path.stem, signature,
+                lambda: read_market(directory, year, item.instrument, item.ticker))
             recorded = observation_market(item, observations, year, boundary)
             # A failed fetch must not hide valid observations already in history.
             market = dict(recorded, **{k: v for k, v in fetched.items() if v is not None})
@@ -306,16 +309,18 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
             inputs, result, lots = result_for(item, year, manual, market, forecast=forecast,
                 override=raw.get('ownership', {}).get(evidence_key(year, item.key)), fingerprint=fingerprint)
             needs_market = inputs.start_price is None or inputs.end_price is None or inputs.distributions is None
+            needs_market |= any(fetched.get(field) is not None and manual.get(field) in (None, '')
+                                for field in ('start_price', 'end_price'))
             # Revalidate dated payout observations when no manual/policy evidence supplies them.
             mode = manual.get('distribution_mode', 'Automatic')
             needs_market |= (mode == 'Market history' or (mode == 'Distributing' and not manual.get('distributions'))
                              or (mode == 'Automatic' and (market.get('policy_assumed') or market.get('distribution_policy') != 'Accumulating')))
             if RULES[year].basis_rate <= 0 or (not lots and not item.holding.issues):
                 needs_market = False
-            if item.instrument not in requested and not demo and (needs_market or retry) and item.key in market_items:
-                requested.add(item.instrument)
+            if key not in requested and not demo and (needs_market or retry) and item.key in market_items:
+                requested.add(key)
                 if request_market(directory, year, item.instrument, item.ticker, force=retry, cached=fetched):
-                    jobs.add(('tax', year, item.instrument))
+                    jobs.add(key)
             prepared.append((item, manual, market, inputs, result, lots))
         gross, tax, count, total = combined([p[4] for p in prepared], Decimal(str(allowance)), church)
         a, b, c = st.columns(3)

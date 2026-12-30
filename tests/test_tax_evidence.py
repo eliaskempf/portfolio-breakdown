@@ -1,11 +1,12 @@
 """Invented prices, FX and distributions only; network providers are injected."""
 from datetime import date
 from decimal import Decimal as D
+import json
 import pandas as pd
 import pytest
 
 from portfolio_app.portfolio.holdings import DataError
-from portfolio_app.taxes.tax_evidence import (market_from_frame, to_eur, parse_ecb, prepare_inputs,
+from portfolio_app.taxes.tax_evidence import (cache_path, market_key, market_from_frame, to_eur, parse_ecb, prepare_inputs,
     load_inputs, save_inputs, read_market, request_market)
 
 
@@ -74,25 +75,170 @@ def test_private_input_round_trip_and_stale_write(tmp_path):
     assert not (tmp_path/'account-journal.json').exists()
 
 
-def test_requests_are_shared_and_manual_inputs_survive_refresh(tmp_path):
-    class Jobs:
-        work = None
-        calls = 0
-        def pending(self, *args):
-            return self.work is not None
-        def request(self, workspace, key, work):
-            self.work = work
-            self.calls += 1
+class Jobs:
+    def __init__(self):
+        self.queued = {}
+
+    def pending(self, workspace, key):
+        return key in self.queued
+
+    def request(self, workspace, key, work):
+        assert key not in self.queued
+        self.queued[key] = work
+        return True
+
+    def run(self, ticker='SYN'):
+        self.queued.pop(market_key(2025, 'invented', ticker))()
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    class Clock(date):
+        day = '2026-01-02'
+
+        @classmethod
+        def today(cls):
+            return cls.fromisoformat(cls.day)
+
+    monkeypatch.setattr('portfolio_app.taxes.tax_evidence.date', Clock)
+    return Clock
+
+
+def observations(ticker, fetched_on, *, end='2025-12-30', price=110):
+    rows = [('2025-01-02', 100, 0, 0), ('2025-07-07', 102, 2, 0), (end, price, 0, 0)]
+    data = market_from_frame(frame(rows), 'EUR', 2025, fetched_on, {})
+    return dict(data, ticker=ticker, fetched_on=fetched_on)
+
+
+def test_listing_jobs_finish_out_of_order_and_manual_inputs_survive(tmp_path, clock):
     jobs = Jobs()
-    download = lambda ticker, year: dict(start_price='100', end_price='110', fetched_on=date.today().isoformat())
-    for _ in range(3):
-        request_market(tmp_path, 2025, 'invented', 'SYN', jobs=jobs, download=download)
-    assert jobs.calls == 1
-    work, jobs.work = jobs.work, None
-    work()
-    assert read_market(tmp_path, 2025, 'invented')['end_price'] == '110'
-    request_market(tmp_path, 2025, 'invented', 'SYN', jobs=jobs, download=download)
-    assert jobs.calls == 1
+    manual = {'start_price': '99', 'distribution_mode': 'Manual total', 'distributions': '3'}
+    save_inputs(tmp_path, {'version': 1, 'funds': {'2025:invented': manual}, 'settings': {}}, None)
+    def download(ticker, year):
+        return observations(ticker, clock.day, price=110 if ticker == 'SYN' else 120)
+    for ticker in ('SYN', 'OTHER', 'SYN', 'OTHER'):
+        assert request_market(tmp_path, 2025, 'invented', ticker, jobs=jobs, download=download)
+    assert len(jobs.queued) == 2
+    jobs.run('OTHER')
+    newest = read_market(tmp_path, 2025, 'invented', 'OTHER')
+    assert newest['end_price'] == '120'
+    assert not read_market(tmp_path, 2025, 'invented', 'SYN')
+    jobs.run()
+    assert read_market(tmp_path, 2025, 'invented', 'SYN')['end_price'] == '110'
+    assert read_market(tmp_path, 2025, 'invented', 'OTHER') == newest
+    assert not request_market(tmp_path, 2025, 'invented', 'SYN', jobs=jobs, download=download)
+    assert request_market(tmp_path, 2025, 'invented', 'NEW', jobs=jobs, download=download, cached=newest)
+    assert load_inputs(tmp_path)[0]['funds']['2025:invented'] == manual
+    inputs = prepare_inputs(2025, manual, newest)
+    assert (inputs.start_price, inputs.end_price, inputs.distributions) == (99, 120, 3)
+
+
+def test_matching_legacy_document_is_read_only_and_failure_date_is_not_success(tmp_path, clock):
+    path = cache_path(tmp_path, 2025, 'invented')
+    path.parent.mkdir(parents=True)
+    data = dict(observations('SYN', clock.day), year=2025, instrument='invented')
+    path.write_text(json.dumps(data))
+    assert read_market(tmp_path, 2025, 'invented', 'SYN') == data
+    assert not read_market(tmp_path, 2025, 'invented', 'OTHER')
+    assert not read_market(tmp_path, 2025, 'invented', '')
+    path.write_text(json.dumps(dict(data, error='failed')))
+    failed = read_market(tmp_path, 2025, 'invented', 'SYN')
+    assert failed['failed_on'] == clock.day and 'fetched_on' not in failed and 'end_price' not in failed
+    assert json.loads(path.read_text()) == dict(data, error='failed')
+
+
+@pytest.mark.parametrize('bad', [
+    dict(year=2024), dict(instrument='unrelated'), dict(ticker='OTHER'), dict(start_date='bad'),
+    dict(fetched_on='20251231'), dict(fetched_on='2026-02-01'), dict(end_date='2025-01-01'),
+    dict(distribution_dates=['2026-01-01']), dict(start_price='-1')])
+def test_cache_filename_does_not_authorize_unrelated_or_invalid_data(tmp_path, clock, bad):
+    args = (tmp_path, 2025, 'invented', 'SYN')
+    path = cache_path(*args)
+    path.parent.mkdir(parents=True)
+    data = dict(observations('SYN', clock.day), year=2025, instrument='invented')
+    path.write_text(json.dumps(dict(data, **bad)))
+    assert not read_market(*args)
+
+
+def test_recheck_price_windows_before_combining_with_recorded_closes(tmp_path, clock):
+    args = (tmp_path, 2025, 'invented', 'SYN')
+    path = cache_path(*args)
+    path.parent.mkdir(parents=True)
+    data = dict(observations('SYN', clock.day), year=2025, instrument='invented',
+                start_date='2025-01-11', end_date='2025-12-20')
+    path.write_text(json.dumps(data))
+    partial = read_market(*args)
+    assert partial['start_price'] is partial['end_price'] is partial['distributions'] is None
+    assert 'start_date' not in partial and 'end_date' not in partial
+
+
+@pytest.mark.parametrize('day', ['2025-09-10', '2025-12-30', '2025-12-31'])
+def test_forecast_does_not_become_final_after_new_year_failure(tmp_path, clock, day):
+    jobs = Jobs()
+    args = (tmp_path, 2025, 'invented', 'SYN')
+    clock.day = day
+    request_market(*args, jobs=jobs, download=lambda *_: observations('SYN', day, end=day))
+    jobs.run()
+    assert read_market(*args)['end_price'] == '110'
+    clock.day = '2026-01-01'
+    assert read_market(*args)['end_price'] is None
+    def unavailable(*_):
+        raise OSError
+    assert request_market(*args, jobs=jobs, download=unavailable)
+    jobs.run()
+    failed = read_market(*args)
+    assert failed['failed_on'] == clock.day and failed['fetched_on'] == day
+    assert failed['end_price'] is None and failed['distributions'] is None
+    assert not request_market(*args, jobs=jobs, download=unavailable)
+    assert json.loads(cache_path(*args).read_text())['end_price'] == '110'
+    clock.day = '2026-01-02'
+    assert request_market(*args, jobs=jobs, download=lambda *_: observations('SYN', clock.day, price=140))
+    jobs.run()
+    final = read_market(*args)
+    assert final['end_price'] == '140' and final['distributions'] == '2' and 'failed_on' not in final
+
+
+@pytest.mark.parametrize('partial', [
+    dict(end_date='2025-12-29'), dict(start_date='2025-01-03'), dict(end_price=None),
+    dict(distribution_count=0, distribution_dates=[], distributions='0'), dict(ticker='OTHER'),
+    dict(currency='USD'), dict(end_price='NaN'), dict(end_date='2026-01-01')])
+def test_post_year_holiday_estimate_rechecked_and_preserved_on_regression(tmp_path, clock, partial):
+    jobs = Jobs()
+    args = (tmp_path, 2025, 'invented', 'SYN')
+    request_market(*args, jobs=jobs, download=lambda *_: observations('SYN', clock.day))
+    jobs.run()
+    previous = read_market(*args)
+    assert previous['end_date'] == '2025-12-30'
+    clock.day = '2026-01-03'
+    assert request_market(*args, jobs=jobs, cached={},
+                          download=lambda *_: dict(observations('SYN', clock.day, price=999), **partial))
+    jobs.run()
+    failed = read_market(*args)
+    assert failed.pop('failed_on') == clock.day and failed.pop('error') and failed == previous
+    assert request_market(*args, jobs=jobs, force=True, download=lambda *_: observations('SYN', clock.day, price=200))
+    jobs.run()
+    assert read_market(*args)['end_price'] == '200'
+
+
+def test_worker_rechecks_newer_document_before_fetch_and_before_save(tmp_path, clock):
+    jobs = Jobs()
+    args = (tmp_path, 2025, 'invented', 'SYN')
+    path = cache_path(*args)
+    path.parent.mkdir(parents=True)
+    def publish(price):
+        payload = dict(observations('SYN', clock.day, price=price), year=2025, instrument='invented')
+        path.write_text(json.dumps(payload))
+    request_market(*args, jobs=jobs, download=lambda *_: pytest.fail('Already refreshed'))
+    publish(125)
+    jobs.run()
+    assert read_market(*args)['end_price'] == '125'
+    def failure_after_write(*_):
+        publish(130)
+        raise OSError
+    request_market(*args, jobs=jobs, force=True, download=failure_after_write)
+    with pytest.raises(DataError, match='changed'):
+        jobs.run()
+    assert read_market(*args)['end_price'] == '130'
 
 
 def test_quote_subunits_do_not_silently_set_distribution_units():

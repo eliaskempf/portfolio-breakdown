@@ -68,20 +68,94 @@ def save_inputs(directory, raw, expected_revision):
     save_document(Path(directory)/FILE, json.dumps(raw, ensure_ascii=False, indent=2)+'\n', expected_revision)
 
 
-def cache_path(directory, year, instrument):
-    token = sha256(evidence_key(year, instrument).encode()).hexdigest()
+def market_key(year, instrument, ticker):
+    return ('tax', year, instrument, ticker)
+
+
+def cache_path(directory, year, instrument, ticker=None):
+    # The original instrument-only filename remains a read-only migration source.
+    key = evidence_key(year, instrument) if ticker is None else json.dumps(market_key(year, instrument, ticker))
+    token = sha256(key.encode()).hexdigest()
     return Path(directory)/'.cache'/'tax'/f'{token}.json'
 
 
-def read_market(directory, year, instrument):
-    path = cache_path(directory, year, instrument)
+def _day(value):
+    day = date.fromisoformat(value)
+    if day.isoformat() != value:
+        raise DataError('Invalid tax market date')
+    return day
+
+
+def _price_windows(year, first, last, boundary):
+    return first <= f'{year}-01-10', (boundary - date.fromisoformat(last)).days <= 10
+
+
+def _validate_observations(data, year, ticker, as_of):
+    first, last = _day(data['start_date']), _day(data['end_date'])
+    if (data['ticker'] != ticker or data['currency'] != 'EUR' or first.year != year or last.year != year
+            or first > last or last > as_of):
+        raise DataError('Invalid tax market observations')
+    for field in ('start_price', 'end_price'):
+        if data[field] is not None and number(data[field]) <= 0:
+            raise DataError('Invalid tax market price')
+    if data['distributions'] is not None:
+        number(data['distributions'])
+    dates = data['distribution_dates']
+    if (not isinstance(dates, list) or not isinstance(data['splits'], list) or len(dates) != data['distribution_count']
+            or any(not first <= _day(day) <= last for day in dates)
+            or any(not first <= _day(day) <= last or number(ratio) <= 0
+                   for day, ratio in data['splits'])):
+        raise DataError('Invalid tax market actions')
+
+
+def _snapshot(directory, year, instrument, ticker, today):
+    if not ticker:
+        return {}
+    path = cache_path(directory, year, instrument, ticker)
     try:
-        raw = json.loads(path.read_text())
-        if raw['year'] != year or raw['instrument'] != instrument:
+        try:
+            content = path.read_bytes()
+        except FileNotFoundError:
+            content = cache_path(directory, year, instrument).read_bytes()
+        raw = json.loads(content)
+        if raw['year'] != year or raw['instrument'] != instrument or raw['ticker'] != ticker:
             return {}
+        if raw.get('error'):
+            if 'failed_on' not in raw:
+                # Legacy failures overwrote fetched_on. The success date is unknown.
+                raw['failed_on'] = raw.pop('fetched_on')
+            if _day(raw['failed_on']) > today:
+                return {}
+            if 'fetched_on' not in raw:
+                return {k: raw[k] for k in ('year', 'instrument', 'ticker', 'failed_on', 'error')}
+        fetched = _day(raw['fetched_on'])
+        if fetched > today:
+            return {}
+        _validate_observations(raw, year, ticker, fetched)
         return raw
     except (OSError, ValueError, KeyError, TypeError):
         return {}
+
+
+def read_market(directory, year, instrument, ticker):
+    today = date.today()
+    data = _snapshot(directory, year, instrument, ticker, today)
+    if not data.get('fetched_on'):
+        return data
+    # Reapply the same price windows as market_from_frame against today's
+    # boundary. Even a 31 December bar retrieved that day can still be live.
+    boundary = min(today, date(year, 12, 31))
+    start, end = _price_windows(year, data['start_date'], data['end_date'], boundary)
+    if not start:
+        data['start_price'] = None
+    if not end or year < today.year and data['fetched_on'] <= boundary.isoformat():
+        data['end_price'] = None
+    if data['start_price'] is None or data['end_price'] is None:
+        data['distributions'] = None
+    for side in ('start', 'end'):
+        if data[side + '_price'] is None:
+            data.pop(side + '_date')
+    return data
 
 
 @lru_cache(maxsize=2)
@@ -148,10 +222,11 @@ def market_from_frame(frame, currency, year, as_of, rates, *, multiplier=Decimal
                 amount /= ratio
         return to_eur(amount, currency, day, rates)
     first, last = selected[0], selected[-1]
+    has_start, has_end = _price_windows(year, first[0], last[0], date.fromisoformat(end))
     distributions = [(day, normal(dividend, day)) for day, _, dividend, _ in selected if dividend]
     return {
-        'start_price': str(normal(first[1], first[0])) if first[0] <= f'{year}-01-10' else None,
-        'end_price': str(normal(last[1], last[0])) if (date.fromisoformat(end)-date.fromisoformat(last[0])).days <= 10 else None,
+        'start_price': str(normal(first[1], first[0])) if has_start else None,
+        'end_price': str(normal(last[1], last[0])) if has_end else None,
         'start_date': first[0], 'end_date': last[0],
         # Quote subunits do not establish the provider's dividend currency unit.
         # Keep usable prices while requiring an explicit distribution assumption.
@@ -176,25 +251,56 @@ def download_market(ticker, year, *, today=None, factory=None, fx_loader=ecb_his
     return dict(result, ticker=ticker, fetched_on=today.isoformat())
 
 
+def _lost_coverage(previous, data, year):
+    if not previous.get('fetched_on'):
+        return False
+    # A late provisional bar can disappear from the completed year. Only
+    # compare closing dates when both snapshots use the same price basis.
+    rollover = previous['fetched_on'] <= f'{year}-12-31' < data['fetched_on']
+    return (data['start_date'] > previous['start_date']
+            or not rollover and data['end_date'] < previous['end_date']
+            or any(previous[field] is not None and data[field] is None for field in ('start_price', 'end_price'))
+            or data['distribution_count'] < previous['distribution_count']
+            or len(data['splits']) < len(previous['splits']))
+
+
 def request_market(directory, year, instrument, ticker, *, force=False, download=download_market, jobs=None, cached=None):
     from portfolio_app.market.market_data import coordinator
+    if not ticker:
+        return False
     jobs = jobs or coordinator
     directory = Path(directory).resolve()
-    key = ('tax', year, instrument)
-    if cached is None:
-        cached = read_market(directory, year, instrument)
-    today = date.today().isoformat()
-    fresh = cached.get('fetched_on') == today or (year < date.today().year and cached.get('end_price') is not None)
-    if not ticker or (fresh and not force) or jobs.pending(directory, key):
-        return jobs.pending(directory, key)
+    key = market_key(year, instrument, ticker)
+    if jobs.pending(directory, key):
+        return True
+
+    def attempted(data, today):
+        # A nearby holiday close supports an estimate. These bars have no
+        # proof of session completeness, so allow a fresh check each day.
+        return (not force and data.get('year') == year and data.get('instrument') == instrument
+                and data.get('ticker') == ticker and today.isoformat() in (data.get('fetched_on'), data.get('failed_on')))
+
+    if attempted(cached if cached is not None else read_market(directory, year, instrument, ticker), date.today()):
+        return False
+
     def work():
-        path = cache_path(directory, year, instrument)
+        path = cache_path(directory, year, instrument, ticker)
         expected = revision(path)
+        # Another request can finish after rendering and before this job runs.
+        today = date.today()
+        previous = _snapshot(directory, year, instrument, ticker, today)
+        if attempted(previous, today):
+            return False
         try:
             data = download(ticker, year)
+            _validate_observations(data, year, ticker, today)
+            if data['fetched_on'] != today.isoformat() or data.get('error'):
+                raise DataError('Invalid tax market refresh')
+            if _lost_coverage(previous, data, year):
+                raise DataError('Incomplete tax market refresh')
         except Exception:
-            data = dict(cached, error='Market evidence unavailable. Retry or enter inputs.', fetched_on=today)
-        data.update(year=year, instrument=instrument)
+            data = dict(previous, error='Market evidence unavailable. Retry or enter inputs.', failed_on=today.isoformat())
+        data = dict(data, year=year, instrument=instrument, ticker=ticker)
         save_document(path, json.dumps(data, indent=2)+'\n', expected)
     return jobs.request(directory, key, work) or jobs.pending(directory, key)
 

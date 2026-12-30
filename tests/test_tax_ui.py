@@ -78,6 +78,39 @@ def test_refresh_requires_a_selected_fund_with_a_ticker(tmp_path, monkeypatch):
     assert 'linked ticker' in by_label(app.button, 'Refresh').help
 
 
+def test_refresh_and_poll_use_each_listing_across_accounts(tmp_path, monkeypatch):
+    from portfolio_app.interface.views.taxes import tax_ui
+
+    create_tax_sample(tmp_path)
+    requested, polled = [], set()
+    def request(directory, year, instrument, ticker, *, force, cached):
+        requested.append((year, instrument, ticker, cached['ticker']))
+        return True
+    monkeypatch.setattr(tax_ui, 'request_market', request)
+    monkeypatch.setattr(tax_ui, 'read_market', lambda directory, year, instrument, ticker: {'ticker': ticker})
+    monkeypatch.setattr(tax_ui, '_poll', lambda directory, selection, jobs: polled.update(jobs))
+    monkeypatch.setattr(tax_ui, '_references', lambda *args, **kwargs: ({}, set()))
+    app = AppTest.from_string(
+        'from pathlib import Path\n'
+        'from portfolio_app.ledger.account_journal import load_journal\n'
+        'from portfolio_app.portfolio.positions import read_snapshot\n'
+        'from portfolio_app.interface.views.taxes.tax_ui import render_taxes\n'
+        f'root = Path({str(tmp_path)!r})\n'
+        "holdings = read_snapshot(root / 'holdings.csv').holdings\n"
+        "holdings.loc[holdings.account == 'Invented broker B', 'ticker'] = 'SYN-C'\n"
+        "render_taxes(root, holdings, load_journal(root)[0])"
+    ).run()
+    by_label(app.selectbox, 'Calculation year').set_value(2025).run()
+    requested.clear()
+    polled.clear()
+    by_label(app.button, 'Refresh').click().run()
+    assert not app.exception
+    assert sorted(requested) == [(2025, 'SYNTHETIC001', 'SYN-A', 'SYN-A'),
+                                 (2025, 'SYNTHETIC001', 'SYN-C', 'SYN-C'),
+                                 (2025, 'SYNTHETIC002', 'SYN-B', 'SYN-B')]
+    assert polled == {('tax', y, instrument, ticker) for y, instrument, ticker, _ in requested}
+
+
 def test_tax_components_distinguish_partial_and_missing_subtotals_from_zero(tmp_path):
     from portfolio_app.taxes.tax_evidence import save_inputs
 
