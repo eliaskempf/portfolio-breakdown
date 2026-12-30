@@ -76,9 +76,12 @@ def manual_rate_history(currency, observations, *, source='Manual study assumpti
 def _observations(currency, points, provenance=None):
     benchmark, convention, source = BENCHMARKS[currency]
     series = pd.Series([float(rate)/100 for rate in points.values()], index=pd.to_datetime(list(points)))
-    return RateHistory(currency, benchmark, series, source, convention,
-                       'Free database publication is delayed; automatic access may be unavailable.' if currency == 'GBP' else '',
-                       provenance)
+    qualification = ''
+    if currency == 'GBP':
+        qualification = 'Free database publication is delayed; automatic access may be unavailable.'
+    elif currency == 'USD' and provenance and provenance.provider == 'ofr':
+        qualification = 'OFR republishes New York Fed rates later in the day and may miss subsequent revisions.'
+    return RateHistory(currency, benchmark, series, source, convention, qualification, provenance)
 
 
 def parse_benchmark_history(currency, content):

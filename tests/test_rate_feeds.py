@@ -172,3 +172,111 @@ def test_xml_loaders_require_explicit_registry_admission(routes):
     assert curve.require()[START]['3 Mo'] == '2.1'
     assert curve.source.provider == 'treasury-xml' and curve.source.fallback == Failure.INVALID
     assert wire.call_count == 4
+
+
+def test_primary_revision_retires_old_overlaps_and_preserves_numeric_zeros(routes):
+    _, wire = routes
+    wide = ESTR + b'EST.B.EU000A2X2A25.WT,2024-03-04,1\n'
+    later = b'KEY,TIME_PERIOD,OBS_VALUE\nEST.B.EU000A2X2A25.WT,2024-03-04,0\n'
+    wire.side_effect = [wide, later, wide.replace(b'03-04,1', b'03-04,0')]
+    assert rate_feeds.overnight('EUR', START, END).require()[END] == 1
+    assert rate_feeds.overnight('EUR', END, date(2024, 3, 5)).require()[END] == 0
+    assert rate_feeds.overnight('EUR', START, END).require()[END] == 0
+    assert wire.call_count == 3
+
+
+def test_new_publication_fills_previous_lag_without_leaving_a_stale_wide_window(routes):
+    _, wire = routes
+    update = b'EST.B.EU000A2X2A25.WT,2024-03-04,1\n'
+    wire.side_effect = [ESTR, b'KEY,TIME_PERIOD,OBS_VALUE\n' + update, ESTR + update]
+    assert len(rate_feeds.overnight('EUR', START, END).require()) == 1
+    assert rate_feeds.overnight('EUR', END, END).require()[END] == 1
+    assert len(rate_feeds.overnight('EUR', START, END).require()) == 2
+
+
+def test_a_partial_response_cannot_remove_a_known_rate_inside_its_window(routes):
+    _, wire = routes
+    wire.side_effect = [ESTR, b'KEY,TIME_PERIOD,OBS_VALUE\nEST.B.EU000A2X2A25.WT,2024-03-04,1\n']
+    rate_feeds.overnight('EUR', START, START).require()
+    invalid = rate_feeds.overnight('EUR', START, END)
+    assert invalid.value is None and invalid.failures[-1].reason == Failure.INCOMPLETE
+    assert rate_feeds.overnight('EUR', START, START).require()[START] == Decimal('-.5')
+
+
+def test_slower_earlier_request_cannot_undo_a_correction(routes):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    _, wire = routes
+    blocked, resume = Event(), Event()
+
+    def respond(url, **kwargs):
+        if parse_qs(urlparse(url).query)['endPeriod'] == [str(END)]:
+            blocked.set()
+            assert resume.wait(10)
+            return ESTR
+        return ESTR.replace(b'-0.5', b'1.5')
+
+    wire.side_effect = respond
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        earlier = pool.submit(rate_feeds.overnight, 'EUR', START, END)
+        try:
+            assert blocked.wait(10)
+            assert rate_feeds.overnight('EUR', START, START).require()[START] == Decimal('1.5')
+        finally:
+            resume.set()
+        result = earlier.result(timeout=10)
+        assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
+    assert rate_feeds.overnight('EUR', START, START).require()[START] == Decimal('1.5')
+
+
+def test_sonia_xml_value_cannot_revive_a_superseded_csv_rate(routes):
+    registry, wire = routes
+    registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))
+    wire.side_effect = [SONIA, b'', b'<root><series SCODE="IUDSOIA"><obs TIME="2024-03-01" '
+                                 b'OBS_VALUE="1.26"/></series></root>']
+    rate_feeds.overnight('GBP', START, START).require()
+    conflict = rate_feeds.overnight('GBP', START, END)
+    assert conflict.value is None and conflict.failures[-1].reason == Failure.CONFLICT
+
+
+@pytest.mark.parametrize('point,expected', [
+    ('<BC_1_5MONTH>1.50</BC_1_5MONTH>', None),
+    ('<BC_1_5MONTH>1.51</BC_1_5MONTH>', Failure.CONFLICT), ('', Failure.INCOMPLETE)])
+def test_treasury_xml_must_preserve_all_previous_published_terms(routes, point, expected):
+    from portfolio_app.market.acquisition import fresh_request
+
+    registry, wire = routes
+    registry.policies[Capability.CURVE, 'USD'] = feeds.Policy((feeds.TREASURY_CSV, feeds.TREASURY_XML))
+    wire.side_effect = [CURVE, b'', ('<feed><entry><content><properties><NEW_DATE>2024-03-01</NEW_DATE>'
+        f'{point}<BC_3MONTH>2.10</BC_3MONTH><BC_10YEAR>3.8</BC_10YEAR>'
+        '</properties></content></entry></feed>').encode()]
+    rate_feeds.treasury(2024).require()
+    with fresh_request():
+        next_curve = rate_feeds.treasury(2024)
+    if expected is None:
+        assert next_curve.require()[START]['1.5 Month'] == '1.50'
+    else:
+        assert next_curve.value is None and next_curve.failures[-1].reason == expected
+
+
+def test_qualified_alternate_can_extend_a_matching_history_by_a_publication(routes):
+    from portfolio_app.market.acquisition import fresh_request
+
+    registry, wire = routes
+    registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))
+    registry.policies[Capability.CURVE, 'USD'] = feeds.Policy((feeds.TREASURY_CSV, feeds.TREASURY_XML))
+    previous = ('<BC_1_5MONTH>1.5</BC_1_5MONTH><BC_3MONTH>2.1</BC_3MONTH><BC_10YEAR>3.8</BC_10YEAR>')
+    extra = ''.join(f'<entry><content><properties><NEW_DATE>{day}</NEW_DATE>{previous}'
+                    '</properties></content></entry>' for day in (START, END))
+    wire.side_effect = [SONIA, CURVE, b'', b'<root><series SCODE="IUDSOIA">'
+                        b'<obs TIME="2024-03-01" OBS_VALUE="1.25"/><obs TIME="2024-03-04" OBS_VALUE="1.30"/>'
+                        b'</series></root>', b'', ('<feed>'+extra+'</feed>').encode()]
+    assert len(rate_feeds.overnight('GBP', START, END).require()) == 1
+    assert len(rate_feeds.treasury(2024).require()) == 1
+    with fresh_request():
+        bank = rate_feeds.overnight('GBP', START, END)
+        curve = rate_feeds.treasury(2024)
+    assert bank.require()[END] == Decimal('1.30') and bank.source.provider == 'boe-xml'
+    assert curve.require()[END]['3 Mo'] == '2.1' and curve.source.provider == 'treasury-xml'
+    assert bank.source.fallback == curve.source.fallback == Failure.INVALID

@@ -15719,3 +15719,6 @@ msgstr "Ein Handelsplatz konnte nicht bestätigt werden. Der zugehörige Beitrag
 #, python-brace-format
 msgid "ECB €STR · {first} – {last}"
 msgstr "EZB €STR · {first} – {last}"
+
+msgid "OFR republishes New York Fed rates later in the day and may miss subsequent revisions."
+msgstr "Das OFR veröffentlicht die Zinssätze der New York Fed später am Tag und erfasst nachträgliche Korrekturen möglicherweise nicht."

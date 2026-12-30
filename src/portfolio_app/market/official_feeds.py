@@ -22,6 +22,7 @@ _TREASURY = 'https://home.treasury.gov/resource-center/data-chart-center/interes
 _BOE = 'https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp'
 _OFR = 'https://data.financialresearch.gov/v1/series/full'
 _SOFR = 'FNYR-SOFR-A'
+SOFR_START = date(2018, 4, 2)
 _MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split()
 
 
@@ -212,11 +213,24 @@ def sofr_ofr(start: date, end: date, fetch: Fetch) -> dict[date, Decimal]:
         if not isinstance(doc, dict) or set(doc) != {_SOFR}:
             raise DataError('Unexpected OFR series.')
         series = doc[_SOFR]
-        if series['metadata']['mnemonic'].strip() != _SOFR:
+        metadata = series['metadata']
+        schedule, description = metadata['schedule'], metadata['description']
+        unit = metadata['unit']
+        if (metadata['mnemonic'].strip() != _SOFR
+                or metadata['release']['long_name'].strip() != 'Federal Reserve Bank of New York Reference Rates'
+                or description['name'].strip() != 'Secured Overnight Financing Rate'
+                or description['vintage_approach'].strip() != 'Current vintage, as of last update'
+                or schedule['observation_frequency'].strip() != 'Daily'
+                or schedule['observation_period'].strip() != 'Single Day'
+                or _day(schedule['start_date']) != SOFR_START
+                or unit['name'].strip() != 'Percent' or type(unit['magnitude']) is not int or unit['magnitude'] != 0):
             raise DataError('Inconsistent OFR metadata.')
-        points = series['timeseries']['aggregation']
+        observations = series['timeseries']
+        if observations.get('disclosure_edits', []) != []:
+            raise DataError('Unverified OFR disclosure edits.')
+        points = observations['aggregation']
     except (json.JSONDecodeError, KeyError, TypeError, AttributeError, UnicodeError):
         raise DataError('Invalid OFR series response.') from None
     if not isinstance(points, list):
         raise DataError('Missing OFR observations.')
-    return _daily(points, start, end)
+    return _daily(points, max(start, SOFR_START), end)

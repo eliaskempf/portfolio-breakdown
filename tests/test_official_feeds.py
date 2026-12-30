@@ -95,7 +95,12 @@ def boe(points, code='IUDSOIA'):
 
 
 def ofr(points, code='FNYR-SOFR-A'):
-    return json.dumps({code: {'metadata': {'mnemonic': code}, 'timeseries': {
+    metadata = dict(mnemonic=code, release=dict(long_name='Federal Reserve Bank of New York Reference Rates'),
+                    description=dict(name='Secured Overnight Financing Rate',
+                                     vintage_approach='Current vintage, as of last update'),
+                    schedule=dict(observation_frequency='Daily', observation_period='Single Day', start_date='2018-04-02'),
+                    unit=dict(name='Percent', magnitude=0))
+    return json.dumps({code: {'metadata': metadata, 'timeseries': {
         'aggregation': points, 'disclosure_edits': []}}}).encode()
 
 
