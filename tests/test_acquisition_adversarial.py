@@ -185,8 +185,9 @@ def test_force_refresh_cannot_join_a_cache_only_projection(gateway):
             forced = bars(gateway, BRIEF, lambda: (3,), project=project, refresh=True, timeout=.2)
         finally:
             finish.set()
-        ordinary.result()
+        projected = ordinary.result()
     assert forced.require() == (3,) and not forced.cached
+    assert projected.require() == (3,) and projected.cached
 
 
 def test_incomplete_projected_range_does_not_prevent_an_exact_load(gateway):
@@ -333,3 +334,138 @@ def test_slow_first_send_cannot_displace_a_newer_reservation():
     admission.leave('feed', 8., None)
     with pytest.raises(Unavailable):
         admission.enter('feed', 12.)
+
+
+@pytest.mark.parametrize('status', [403, 429])
+def test_suppressed_retry_does_not_make_an_older_entry_fresh(gateway, status):
+    initial = bars(gateway, BRIEF, lambda: (1,), stale=15)
+
+    def pause(_):
+        assert bars(gateway, BROAD, lambda: reject_response(status)).value is None
+
+    def timeout():
+        raise TimeoutError
+
+    gateway.pause = pause
+    failed = bars(gateway, BRIEF, timeout, refresh=True, stale=15)
+    assert failed.stale and failed.source == initial.source
+    assert failed.failures[0].reason == Failure.TEMPORARY and failed.failures[-1].suppressed
+    again = bars(gateway, BRIEF, unexpected, stale=15)
+    assert again.stale and again.source == initial.source
+    assert bars(gateway, BRIEF, unexpected).value is None
+
+
+@pytest.mark.parametrize('outcome', [Failure.DENIED, Failure.INVALID])
+@pytest.mark.parametrize('older', ['success', 'timeout'])
+def test_slow_older_decision_cannot_retire_a_newer_stop(gateway, outcome, older):
+    started, release = Event(), Event()
+    calls = []
+
+    def delayed():
+        calls.append(True)
+        started.set()
+        assert release.wait(5)
+        if older == 'timeout':
+            raise TimeoutError
+        return (3,)
+
+    def fail():
+        raise Unavailable(outcome)
+
+    def load(fn, refresh):
+        return gateway.acquire(BRIEF, [Route(PRIMARY, fn, reuses_inputs=True)],
+                               ttl=5, validate=lambda _: Coverage(), size=len, refresh=refresh)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        ordinary = pool.submit(load, delayed, False)
+        try:
+            assert started.wait(5)
+            assert load(fail, True).failures[0].reason == outcome
+        finally:
+            release.set()
+        assert ordinary.result(timeout=5).value is None
+    blocked = load(unexpected, False)
+    assert not blocked.cached and blocked.value is None and len(calls) == 1
+    assert blocked.failures[0].suppressed and blocked.failures[0].reason == outcome
+
+
+@pytest.mark.parametrize('succeed', [False, True])
+@pytest.mark.parametrize('stage', ['pause', 'admission'])
+def test_pause_and_admission_recheck_the_key_after_a_newer_decision(gateway, succeed, stage):
+    paused, release = Event(), Event()
+    calls = []
+
+    def old():
+        calls.append(True)
+        raise TimeoutError
+
+    def update():
+        if succeed:
+            return (8,)
+        raise Unavailable(Failure.INVALID)
+
+    def wait():
+        paused.set()
+        assert release.wait(5)
+
+    original = gateway.admission.enter
+    if stage == 'pause':
+        gateway.pause = lambda _: wait()
+    else:
+        def enter(*args):
+            reservation = original(*args)
+            if calls and not paused.is_set():
+                wait()
+            return reservation
+        gateway.admission.enter = enter
+    gateway.admission.limit(PRIMARY.scope, 3, 60.)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(gateway.acquire, BRIEF, [Route(PRIMARY, old, reuses_inputs=True)],
+                             ttl=5, validate=lambda _: Coverage(), size=len)
+        try:
+            assert paused.wait(5)
+            assert bars(gateway, BRIEF, update, refresh=True).value == ((8,) if succeed else None)
+        finally:
+            release.set()
+        assert future.result(timeout=5).value is None
+    assert len(calls) == 1
+    reread = bars(gateway, BRIEF, unexpected)
+    if succeed:
+        assert reread.cached and reread.require() == (8,)
+    else:
+        assert reread.failures[0].suppressed and reread.failures[0].reason == Failure.INVALID
+    # A cancelled admission consumes neither a quota slot nor a worker.
+    assert bars(gateway, BROAD, lambda: (2, 4)).require() == (2, 4)
+    assert gateway.admission._active.total() == 0
+
+
+def test_same_delivery_recovery_never_claims_an_alternate_source(gateway):
+    attempts = []
+
+    def load():
+        attempts.append(True)
+        if len(attempts) == 1:
+            raise TimeoutError
+        return (2,)
+
+    answer = bars(gateway, BRIEF, load)
+    assert answer.require() == (2,) and answer.source.fallback is None
+    assert len(answer.failures) == 1 and answer.failures[0].reason == Failure.TEMPORARY
+    cached = bars(gateway, BRIEF, unexpected)
+    assert cached.source == answer.source and cached.cached
+
+
+def test_eviction_of_a_cooldown_does_not_restore_a_failed_cache_entry(gateway):
+    bars(gateway, BROAD, lambda: (1, 2))
+
+    def invalid():
+        raise Unavailable(Failure.INVALID)
+
+    bars(gateway, BROAD, invalid, refresh=True)
+    for i in range(1024):
+        bars(gateway, Request(Capability.DAILY, ('X', i)), invalid)
+    assert len(gateway._stops) == 1024
+    projected = bars(gateway, BRIEF, lambda: (3,), project=lambda _, series: series[-1:])
+    assert not projected.cached and projected.require() == (3,)
+    renewed = bars(gateway, BROAD, lambda: (3, 5))
+    assert not renewed.cached and renewed.require() == (3, 5)

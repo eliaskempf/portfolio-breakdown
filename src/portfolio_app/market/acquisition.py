@@ -404,6 +404,18 @@ class Admission:
             self._active[scope] += 1
             return reservation
 
+    def cancel(self, scope, reservation):
+        """Release an unused admission without reporting a recovery or failure."""
+        with self._available:
+            for window in self._limits.get(scope, ()):
+                stamps = self._timestamps.get((scope, window), ())
+                if reservation in stamps:
+                    stamps.remove(reservation)
+            if self._probes.get(scope) == get_ident():
+                self._probes.pop(scope)
+            self._active[scope] -= 1
+            self._available.notify_all()
+
     def leave(self, scope, now, failure):
         with self._lock:
             self._active[scope] -= 1
@@ -444,6 +456,20 @@ class _Entry:
     result: Result
     at: float
     size: int
+    failed: bool = False
+
+
+@dataclass
+class _Flight:
+    owner: int
+    future: Future
+    live_only: bool
+    superseded: set[Source] = field(default_factory=set)
+
+
+def _fallback(failures, source):
+    """Keep retries in the attempt history without relabeling the publisher."""
+    return next((attempt.reason for attempt in failures if attempt.provider != source.id), None)
 
 
 def _utc():
@@ -501,10 +527,26 @@ class Gateway:
         source = entry.result.source
         return started < datetime.fromisoformat(source.started or source.retrieved)
 
-    def _block(self, key, error, started):
+    def _supersede(self, identity, key):
+        """A newer decision wins even with a coarse clock or no cache.
+
+        Flights are in registration order. Mark only older overlapping
+        producers. No permanent per-symbol generation table is needed.
+        """
+        request, source = key
+        for other, flight in self._flights.items():
+            if other == identity:
+                break
+            if other[0] == request and source in other[1]:
+                flight.superseded.add(source)
+
+    def _block(self, key, error, started, identity):
         with self._lock:
-            if self._newer(key, started):
+            if key[1] in self._flights[identity].superseded or self._newer(key, started):
                 return  # Do not mark a more recent successful request as failed.
+            self._supersede(identity, key)
+            if entry := self._cache.get(key):
+                entry.failed = True
             previous = self._stops.pop(key, None)
             count = previous.count + 1 if previous else 1
             delay = max(error.retry_after, _backoff(count))
@@ -553,16 +595,17 @@ class Gateway:
             other = (*identity[:-1], not refresh)
             # An ordinary request that has started its primary may still
             # resolve from an older cached alternative or a nested reader.
-            live_only = len(routes) == 1 and not routes[0].reuses_inputs
-            if not running and (not refresh or live_only and other in self._loading):
-                running = self._flights.get(other)
+            if not running and (alternate := self._flights.get(other)):
+                if not refresh or alternate.live_only and other in self._loading:
+                    running = alternate
             if not running:
                 if len(self._flights) >= 256:
                     return Result(failures=(Attempt('', Failure.BUSY, True),))
                 future = Future()
-                self._flights[identity] = get_ident(), future
+                live_only = len(routes) == 1 and not routes[0].reuses_inputs
+                self._flights[identity] = _Flight(get_ident(), future, live_only)
             else:
-                owner, future = running
+                owner, future = running.owner, running.future
                 self._record(request.capability, '', 'coalesced')
                 if owner == get_ident():
                     raise RuntimeError('Recursive market acquisition.')
@@ -644,7 +687,7 @@ class Gateway:
             retained = None
             if entry and now - entry.at < ttl + stale:
                 self._cache.move_to_end(key)
-                retained = replace(entry.result, cached=True, stale=now - entry.at >= ttl)
+                retained = replace(entry.result, cached=True, stale=entry.failed or now - entry.at >= ttl)
                 if not retained.stale:
                     return retained
             if not project:
@@ -652,7 +695,7 @@ class Gateway:
             candidates = [(r.key, item.result) for (r, s), item in reversed(self._cache.items())
                           if s == source and r.capability == request.capability and r.basis == request.basis
                           and r.pin == request.pin and now - item.at < ttl
-                          and (r, s) not in self._stops]
+                          and not item.failed and (r, s) not in self._stops]
         for other, result in candidates:
             try:
                 projected = project(other, result.value)
@@ -675,12 +718,17 @@ class Gateway:
             key = request, source
             cached = self._cached(request, source, ttl, stale, project, validate, compare)
             with self._lock:
+                flight = self._flights[identity]
+                if source in flight.superseded:
+                    # A concurrent refresh can finish while a wider answer
+                    # is being projected. Only reuse the new exact answer.
+                    cached = self._cached(request, source, ttl, stale, None, validate, compare)
                 stop = self._stops.get(key)
                 wait = route.minimum_interval and self._next_request.get(key, 0.) > self.clock()
-            if cached and not cached.stale and not stop and (not refresh or wait):
-                self._record(request.capability, source.id, 'hit')
-                return replace(cached, failures=tuple(failures), source=replace(
-                    cached.source, fallback=failures[0].reason if failures else None))
+                if cached and not cached.stale and not stop and (not refresh or wait):
+                    self._record(request.capability, source.id, 'hit')
+                    return replace(cached, failures=tuple(failures), source=replace(
+                        cached.source, fallback=_fallback(failures, source)))
             if cached and stale and previous is None:
                 previous = source
             now = self.clock()
@@ -703,7 +751,12 @@ class Gateway:
             # Give an eligible third source a chance within the same cap.
             retry = route.retry and not route.minimum_interval and attempts > len(routes) - position
             allowance = budget.for_route(len(routes) - position, attempts)
+            last_error = None
             for index in range(2 if retry else 1):
+                with self._lock:
+                    if source in flight.superseded:
+                        failures.append(Attempt(source.id, Failure.CONFLICT, True))
+                        break
                 if not attempts or self.clock() >= allowance.until or allowance.remaining <= 0:
                     failures.append(Attempt(source.id, Failure.BUDGET, True))
                     break
@@ -715,6 +768,11 @@ class Gateway:
                     self._record(request.capability, source.id, 'suppressed')
                     break
                 with self._lock:
+                    if source in flight.superseded or self.clock() >= allowance.until:
+                        self.admission.cancel(source.scope, reservation)
+                        reason = Failure.CONFLICT if source in flight.superseded else Failure.BUDGET
+                        failures.append(Attempt(source.id, reason, True))
+                        break
                     self._loading.add(identity)
                 self._record(request.capability, source.id, 'attempt')
                 attempts -= 1
@@ -748,13 +806,14 @@ class Gateway:
                         if self.clock() > allowance.until:
                             raise Unavailable(Failure.BUDGET)
                         provenance = Provenance(source.id, source.origin, request.basis, self.now().isoformat(),
-                                                coverage, failures[0].reason if failures else None, started.isoformat())
+                                                coverage, _fallback(failures, source), started.isoformat())
                         result = Result(value, provenance, tuple(failures))
                         with self._lock:
-                            if self._newer(key, started):
+                            if source in flight.superseded or self._newer(key, started):
                                 raise Unavailable(Failure.CONFLICT)
                             if publish:
                                 publish(value, provenance)
+                            self._supersede(identity, key)
                             self._stops.pop(key, None)
                             self._retire(retire)
                             if weight:
@@ -774,12 +833,15 @@ class Gateway:
                     return result
                 self._record(request.capability, source.id, error.reason)
                 failures.append(Attempt(source.id, error.reason))
+                last_error = error, started
                 if (index or not retry or error.reason != Failure.TEMPORARY or error.retry_after
                         or attempts <= 0 or allowance.remaining <= 0 or allowance.until - self.clock() < .5
                         or self.admission.blocked(source.scope, self.clock())):
-                    self._block(key, error, started)
                     break
                 self.pause(random.uniform(.06, .16))
+            if last_error:
+                # The next attempt might have been suppressed during jitter.
+                self._block(key, *last_error, identity)
         if previous:
             saved = self._cached(request, previous, ttl, stale, project, validate, compare)
             if saved:
