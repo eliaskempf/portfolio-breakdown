@@ -258,8 +258,9 @@ source fields. Revaluation replaces the map, including for manual prices.
   An alternative delivery cannot fill those gaps after restart. An older
   writer can discard this optional evidence while retaining the estimates.
 * A fresh €STR snapshot must have the [scheduled reference date](https://www.ecb.europa.eu/stats/financial_markets_and_interest_rates/euro_short-term_rate/html/eurostr_overview.en.html).
-  Check Frankfurt time at 08:00, then count back one TARGET day from
-  the last scheduled release. The [ECB calendar](https://www.ecb.europa.eu/ecb/contacts/working-hours/html/index.en.html)
+  Each delivery and each waiting reader checks the 08:00 Frankfurt cutoff.
+  Count back one TARGET day from the last scheduled release.
+  The [ECB calendar](https://www.ecb.europa.eu/ecb/contacts/working-hours/html/index.en.html)
   distinguishes TARGET closures from local office holidays. Keep the prior
   record on delay. Never construct a rate from the publication calendar.
 * [ECB reference FX](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)

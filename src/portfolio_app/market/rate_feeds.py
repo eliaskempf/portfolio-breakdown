@@ -160,7 +160,6 @@ def overnight(currency: str, start: date, end: date, *, fetch=None) -> Result[di
 def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=None):
     """Use one series and percent basis for a dated history and the latest release."""
     started = feeds.gateway.now()
-    expected = estr_expected(end + timedelta(days=1), started) if snapshot else None
 
     def project(key, rows):
         # A single latest release is never a historical delivery.
@@ -203,25 +202,35 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=
                     first=first.isoformat(), last=(end if snapshot else last).isoformat(),
                     same_delivery=snapshot)
 
-    def validate(rows):
-        if snapshot and (len(rows) != 1 or not start <= max(rows) <= end or not -10 < rows[max(rows)] < 100):
-            raise DataError('Stale or invalid ECB rate.')
-        if snapshot and max(rows) != expected:
-            if max(rows) > expected or not target_day(max(rows)):
+    def due(rows):
+        expected = estr_expected(end + timedelta(days=1), feeds.gateway.now())
+        day = max(rows)
+        if day != expected:
+            if day > expected or not target_day(day):
                 raise Unavailable(Failure.CONFLICT)
             raise Unavailable(Failure.INCOMPLETE)
+        return day
+
+    def validate(rows):
+        if snapshot:
+            if len(rows) != 1 or not start <= max(rows) <= end or not -10 < rows[max(rows)] < 100:
+                raise DataError('Stale or invalid ECB rate.')
+            due(rows)
         return _coverage(currency, rows)
 
     if snapshot:
         # A fresh publication is a shared read. A saved rate constrains
         # selection for one requesting workspace only. Keep the two stages
         # separate so a rejected delivery cannot block future recovery.
-        key = (start, end, expected)
+        key = (start, end, estr_expected(end + timedelta(days=1), started))
         request = Request(Capability.BENCHMARK, ('snapshot', key), 'overnight percent')
 
         def select(source, document):
+            # A waiting reader may resume on the other side of 08:00,
+            # even if the owner received the page before publication.
+            day = due(document.value)
             if accept:
-                accept(expected, document.value[expected], document.source)
+                accept(day, document.value[day], document.source)
             feeds.gateway.publish_projection(request, source, document, compare=compare, publish=publish)
             return dict(document.value), document.source.coverage
 

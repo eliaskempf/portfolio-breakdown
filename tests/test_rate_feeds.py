@@ -603,3 +603,84 @@ def test_estr_release_boundary_follows_target_days_and_local_clock(utc, expected
             assert (answer.value is not None) == (offset == 0)
             if offset == 0:
                 assert answer.require() == (expected, .015)
+
+
+@pytest.mark.parametrize('point', ['2025-12-30', '2025-12-31'])
+@pytest.mark.parametrize('fallback', [False, True])
+def test_estr_release_crossed_during_a_slow_read(routes, point, fallback):
+    from datetime import datetime
+
+    registry, wire = routes
+    morning = datetime.fromisoformat('2026-01-02T06:59:58Z')
+    registry.gateway.now = lambda: morning
+    routes = (feeds.ECB_SNAPSHOT, feeds.ECB_ESTR) if fallback else (feeds.ECB_SNAPSHOT,)
+    registry.policies[Capability.BENCHMARK, 'snapshot'] = feeds.Policy(routes)
+    wire.side_effect = [ESTR.replace(b'2024-03-01', point.encode())]
+
+    def page():
+        registry.gateway.now = lambda: datetime.fromisoformat('2026-01-02T07:00:02Z')
+        if fallback:
+            raise DataError('No page available')
+        return {date.fromisoformat(point): Decimal('-0.5')}
+
+    accept = Mock()
+    result = rate_feeds.estr_publication(registry, morning.date(), page, accept=accept)
+    assert wire.call_count == int(fallback)
+    if point.endswith('31'):
+        assert result.require() == {date.fromisoformat(point): Decimal('-0.5')}
+        assert result.source.provider == routes[-1].id
+        accept.assert_called_once()
+        stamp, rate, source = accept.call_args.args
+        assert (stamp, rate, source.provider) == (date.fromisoformat(point), Decimal('-0.5'), routes[-1].id)
+    else:
+        accept.assert_not_called()
+        assert result.value is None and result.failures[-1].reason == Failure.INCOMPLETE
+
+
+def test_each_coalesced_estr_reader_checks_the_release_at_selection(routes, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import datetime
+    from threading import Event, local
+
+    registry, wire = routes
+    registry.policies[Capability.BENCHMARK, 'snapshot'] = feeds.Policy((feeds.ECB_SNAPSHOT, feeds.ECB_ESTR))
+    wire.side_effect = [ESTR.replace(b'2024-03-01', b'2025-12-31')]
+    before = datetime.fromisoformat('2026-01-02T06:59:58Z')
+    local_clock = local()
+    registry.gateway.now = lambda: getattr(local_clock, 'now', before)
+    gateway = registry.gateway
+    record, read = gateway._record, registry.read
+    joined, started = Event(), Event()
+
+    def track(capability, provider, event):
+        if event == 'coalesced':
+            joined.set()
+        record(capability, provider, event)
+
+    def receive(*args, **kwargs):
+        result = read(*args, **kwargs)
+        if getattr(local_clock, 'delayed', False):
+            local_clock.now = datetime.fromisoformat('2026-01-02T07:00:01Z')
+        return result
+
+    def page():
+        started.set()
+        assert joined.wait(4)
+        return {date(2025, 12, 30): Decimal('1.5')}
+
+    def fresh(delayed):
+        local_clock.delayed = delayed
+        return rate_feeds.estr_snapshot(registry, before.date(), page)
+
+    monkeypatch.setattr(gateway, '_record', track)
+    monkeypatch.setattr(registry, 'read', receive)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(fresh, False)
+        assert started.wait(4)
+        second = pool.submit(fresh, True)
+        assert first.result().require() == ('2025-12-30', .015)
+        late = second.result()
+        assert late.require() == ('2025-12-31', -.005)
+        assert late.source.provider == feeds.ECB_ESTR.id
+        assert late.source.fallback == Failure.INCOMPLETE
+    wire.assert_called_once()
