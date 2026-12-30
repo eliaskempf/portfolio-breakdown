@@ -266,7 +266,7 @@ class YahooAdapter:
                 raise Unavailable(Failure.CONFLICT)
             if not actual and not meta.get('currency'):
                 raise Unavailable(Failure.INCOMPLETE)
-            return DailyBars(frame, pair.target, **identity)
+            return DailyBars(frame, pair.target, zone=meta.get('exchangeTimezoneName') or '', **identity)
         currency = meta.get('currency') or ''
         venue = meta.get('exchangeName') or ''
         zone = meta.get('exchangeTimezoneName') or ''

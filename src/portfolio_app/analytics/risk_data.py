@@ -207,7 +207,8 @@ class RiskHistoryService:
         return dict(dates=[stamp.date().isoformat() for stamp in prices.index], prices=prices.tolist(),
                     currency=result.currency, note=result.note, source=asdict(result.source) if result.source else None)
 
-    def _validate_update(self, ticker, years, previous, incoming):
+    def _validate_update(self, ticker, years, saved, incoming):
+        previous = saved.data
         try:
             prices, old_source = _decoded_history(ticker, previous)
         except (ValueError, TypeError, KeyError, AttributeError):

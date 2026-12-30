@@ -1,6 +1,6 @@
 """Timestamped monitoring series, isolated from valuation and existing chart caches."""
 from dataclasses import asdict, replace
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 import json
 import math
 from numbers import Real
@@ -162,6 +162,35 @@ def series_cache_key(spec):
     return 'monitoring-v2:'+json.dumps(asdict(spec), sort_keys=True)
 
 
+def _read_series(spec, data):
+    raw = dict(data)
+    for name in ('dates', 'closes', 'complete'):
+        raw[name] = tuple(raw[name])
+    if 'source' not in raw:
+        # Legacy v2 entries came from either the demo generator or Yahoo.
+        if raw.get('note') == SYNTHETIC_NOTE:
+            raw['source'] = Provenance('synthetic', 'Synthetic', spec.basis, raw['fetched_at'])
+        elif spec.provider_pin == 'yahoo':
+            raw['source'] = _yahoo_source(raw['fetched_at'])
+    else:
+        raw['source'] = read_source(raw['source'])
+    return MarketSeries(**raw)
+
+
+def _check_update(previous, incoming):
+    """Keep every known completed session of a Max request through restarts."""
+    if previous.currency != incoming.currency or previous.timezone != incoming.timezone:
+        raise ValueError('Monitoring currency or time zone changed.')
+    if previous.quote is not None and incoming.quote is not None and (
+            datetime.fromisoformat(incoming.quote_at) < datetime.fromisoformat(previous.quote_at)):
+        raise ValueError('Monitoring quote time regressed.')
+    switched = (previous.source.provider, previous.source.origin) != (incoming.source.provider, incoming.source.origin)
+    completed = {day: price for day, price, closed in zip(incoming.dates, incoming.closes, incoming.complete) if closed}
+    for day, price, closed in zip(previous.dates, previous.closes, previous.complete):
+        if closed and (day not in completed or switched and price != completed[day]):
+            raise ValueError('Missing or conflicting completed monitoring session.')
+
+
 class MonitoringMarket:
     def __init__(self, directory, *, provider=None, now=utc_now):
         self.now = now
@@ -190,8 +219,29 @@ class MonitoringMarket:
             if synthetic:
                 if not series.source or series.source.provider != 'synthetic':
                     raise ValueError('Expected synthetic observations.')
-            elif not spec.accepts(series.source):
+            elif not spec.accepts(series.source) or series.source.basis != Basis.ACTIONS:
                 raise ValueError('Could not verify the selected monitoring provider.')
+            if series.quote is not None:
+                stamp = datetime.fromisoformat(series.quote_at)
+                if (stamp.tzinfo is None or stamp > self.now() + timedelta(minutes=1)
+                        or isinstance(series.quote, bool) or not math.isfinite(series.quote) or series.quote <= 0):
+                    raise ValueError('Invalid monitoring quote.')
+            if not series.dates or not len(series.dates) == len(series.closes) == len(series.complete):
+                raise ValueError('Missing monitoring observations.')
+            last = ''
+            for day, value, closed in zip(series.dates, series.closes, series.complete):
+                if (day <= last or date.fromisoformat(day).isoformat() != day or type(closed) is not bool
+                        or isinstance(value, bool) or not math.isfinite(value) or value <= 0):
+                    raise ValueError('Invalid monitoring observation.')
+                last = day
+
+        def validate_update(previous, incoming):
+            try:
+                saved = _read_series(spec, previous.data)
+                verify(saved)
+            except (TypeError, ValueError, KeyError, OverflowError):
+                return  # Allow repair of malformed or incompatible prior evidence.
+            _check_update(saved, _read_series(spec, incoming))
 
         def fetch():
             series = self.provider.fetch(spec, now=self.now())
@@ -201,25 +251,16 @@ class MonitoringMarket:
             raw.pop('proxy_ticker')
             return raw
 
-        result = self.cache.get(key, fetch, refresh=refresh, ttl=timedelta(minutes=5))
+        result = self.cache.get(key, fetch, refresh=refresh, ttl=timedelta(minutes=5),
+                                preserve_updates=True, validate_update=None if synthetic else validate_update)
         if result.data is None:
             return MarketSeries(note=result.note or 'Market history unavailable.')
         try:
-            raw = dict(result.data)
-            for name in ('dates', 'closes', 'complete'):
-                raw[name] = tuple(raw[name])
-            if 'source' not in raw:
-                # Legacy v2 entries came from either the demo generator or Yahoo.
-                if raw.get('note') == SYNTHETIC_NOTE:
-                    raw['source'] = Provenance('synthetic', 'Synthetic', spec.basis, raw['fetched_at'])
-                elif spec.provider_pin == 'yahoo':
-                    raw['source'] = _yahoo_source(raw['fetched_at'])
-            else:
-                raw['source'] = read_source(raw['source'])
-            series = MarketSeries(**raw)
-            verify(series)
+            series = _read_series(spec, result.data)
+            if result.status != 'fresh':
+                verify(series)
             if result.status == 'stale':
                 series = replace(series, quality='stale', note=result.note)
             return series
-        except (TypeError, ValueError, KeyError):
+        except (TypeError, ValueError, KeyError, OverflowError):
             return MarketSeries(note='Invalid monitoring cache; refresh this source.')

@@ -9,6 +9,7 @@ import pandas as pd
 from portfolio_app.market.acquisition import Coverage, Provenance
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
 from portfolio_app.market.service import current_market, market_for_cache
+from portfolio_app.market.sessions import first_open_day
 from portfolio_app.analytics.analytics_cache import AnalyticsCache
 from portfolio_app.market.prices import PriceResult, Quote
 
@@ -79,13 +80,7 @@ class DatedRate:
 
 
 def completed_fx_day(bars, now=None):
-    """Wait for the FX observation date to end in UTC and in its index zone."""
-    now = now or datetime.now(timezone.utc)
-    if source := getattr(bars, 'source', None):
-        now = source.as_of(now)
-    utc_day = now.astimezone(timezone.utc).date()
-    local_day = now.astimezone(bars.frame.index.tz or timezone.utc).date()
-    return min(utc_day, local_day) - timedelta(days=1)
+    return first_open_day(bars, now or datetime.now(timezone.utc)) - timedelta(days=1)
 
 
 class PurchaseRates:
@@ -108,7 +103,7 @@ class PurchaseRates:
 YahooFXHistory = PurchaseRates
 
 
-def _dated_rate(result, when):
+def _dated_rate(result, when, source, target):
     raw = result.data
     rate, observed = float(raw['rate']), date.fromisoformat(raw['observed_on'])
     acquired = datetime.fromisoformat(result.fetched_at).astimezone(timezone.utc)
@@ -121,6 +116,17 @@ def _dated_rate(result, when):
     label = raw.get('source', DatedRate.source)
     if not isinstance(label, str) or not label.strip():
         raise ValueError
+    if 'legs' in raw:
+        legs = raw['legs']
+        if not isinstance(legs, list) or len(legs) != 2:
+            raise ValueError
+        for leg, currency in zip(legs, (source, target)):
+            if (not isinstance(leg, dict) or leg.get('pair') != f'{currency}/EUR'
+                    or isinstance(leg.get('value'), bool) or not math.isfinite(leg['value']) or leg['value'] <= 0
+                    or currency == 'EUR' and leg['value'] != 1.):
+                raise ValueError
+        if label != _rate_label(legs) or legs[0]['value'] / legs[1]['value'] != rate:
+            raise ValueError
     return DatedRate(rate, observed.isoformat(), label, note=result.note), through
 
 
@@ -141,6 +147,22 @@ class HistoricalFX:
             return DatedRate(note='Supply a valid purchase date and currency.')
         if source == target:
             return DatedRate(1., day, 'Same currency')
+
+        def validate_update(previous, incoming):
+            # The prior acquisition time determines whether a legacy value
+            # came from a day still in progress. Such values need repair.
+            try:
+                saved, _ = _dated_rate(previous, when, source, target)
+            except (ValueError, KeyError, TypeError, OverflowError):
+                return
+            if incoming['observed_on'] < saved.observed_on:
+                raise ValueError('Historical FX lost a known purchase-date observation.')
+            if incoming['observed_on'] == saved.observed_on:
+                for old, new in zip(previous.data.get('legs', ()), incoming['legs']):
+                    if (old.get('provider') and old.get('provider') != new.get('provider')
+                            and old['value'] != new['value']):
+                        raise ValueError('Conflicting purchase-day rates from different providers.')
+
         def fetch():
             start, end = when - timedelta(days=7), when + timedelta(days=1)
             days = pd.date_range(start, when)
@@ -155,29 +177,35 @@ class HistoricalFX:
             rates = rates.loc[rates.gt(0) & (rates.index <= pd.Timestamp(through))]
             if rates.empty:
                 raise ValueError('No historical FX within seven days')
-            return dict(rate=float(rates.iloc[-1]), observed_on=rates.index[-1].date().isoformat(),
-                        source=_rate_label(evidence), through=through.isoformat())
+            observed = rates.index[-1]
+            for record, leg in zip(evidence, legs):
+                record['value'] = float(leg.loc[observed])
+                if not math.isfinite(record['value']) or record['value'] <= 0:
+                    raise ValueError('Invalid purchase-day rate.')
+            return dict(rate=float(rates.iloc[-1]), observed_on=observed.date().isoformat(),
+                        source=_rate_label(evidence), through=through.isoformat(), legs=evidence)
         key = f'purchase-fx-v1:{source}:{target}:{day}'
         if not refresh:
             cached, expired = self.cache.cached(key, ttl=_HISTORY_TTL)
-            previous, due = self._cached_rate(cached, expired, when)
+            previous, due = self._cached_rate(cached, expired, when, source, target)
             if not due:
                 return previous
             # A legacy, invalid or preliminary acquisition can be younger
             # than the normal history TTL and still need a corrected reading.
             refresh = not expired
-        result = self.cache.get(key, fetch, refresh=refresh, ttl=_HISTORY_TTL, preserve_updates=True)
+        result = self.cache.get(key, fetch, refresh=refresh, ttl=_HISTORY_TTL, preserve_updates=True,
+                                validate_update=validate_update)
         if result.data is None:
             return DatedRate(note='Historical FX unavailable; supply a rate or converted cost.')
         try:
-            return _dated_rate(result, when)[0]
+            return _dated_rate(result, when, source, target)[0]
         except (ValueError, TypeError, KeyError, OverflowError):
             return DatedRate(note='Invalid historical FX cache; refresh or supply a conversion.')
 
-    def _cached_rate(self, result, due, when):
+    def _cached_rate(self, result, due, when, source, target):
         if result.data is not None:
             try:
-                rate, through = _dated_rate(result, when)
+                rate, through = _dated_rate(result, when, source, target)
                 now = self.cache.now().astimezone(timezone.utc)
                 acquired = datetime.fromisoformat(result.fetched_at).astimezone(timezone.utc)
                 if through < when < now.date() and not result.note:
@@ -201,4 +229,4 @@ class HistoricalFX:
         if source == target:
             return DatedRate(1., day, 'Same currency'), False
         cached = self.cache.cached(f'purchase-fx-v1:{source}:{target}:{day}', ttl=_HISTORY_TTL)
-        return self._cached_rate(*cached, when)
+        return self._cached_rate(*cached, when, source, target)

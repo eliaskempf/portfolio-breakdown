@@ -79,3 +79,31 @@ def test_legacy_same_day_value_is_rejected_even_during_an_outage(tmp_path):
     assert cached.rate is None and not due
     lookup.provider = PurchaseRates(SimpleNamespace(daily=lambda request: history(NOW + timedelta(days=1))))
     assert lookup.get('USD', 'EUR', DAY, refresh=True).rate == .98
+
+
+def test_local_source_day_protects_a_naive_fx_index():
+    from dataclasses import replace
+    when = NOW + timedelta(hours=12)
+    bars = replace(history(when, zone=None), zone='America/New_York')
+    rates = PurchaseRates(SimpleNamespace(daily=lambda request: bars)).fetch('USD', '2026-03-03', '2026-03-11')
+    assert rates.tolist() == [.87]
+
+
+def test_cross_provider_switch_requires_agreement_of_both_legs_after_restart(tmp_path):
+    def conversion(provider, usd, cad):
+        def fetch(currency, start, end):
+            values = pd.Series([usd if currency == 'USD' else cad], index=pd.to_datetime([DAY]))
+            values.attrs['source'] = Provenance(provider, 'Synthetic quotes', Basis.FX, NOW.isoformat())
+            return values
+        reader = HistoricalFX(SimpleNamespace(fetch=fetch), tmp_path)
+        reader.cache.now = lambda: NOW + timedelta(days=1)
+        return reader.get('USD', 'CAD', DAY, refresh=True)
+
+    original = conversion('first', .8, .4)
+    assert original.rate == 2 and 'first' in original.source
+    # A numerically identical ratio can mask two changed inputs.
+    failed = conversion('second', .9, .45)
+    assert failed.note and failed.source == original.source
+    consistent = conversion('second', .8, .4)
+    assert not consistent.note and 'second' in consistent.source
+    assert conversion('second', .9, .4).rate == 2.25

@@ -141,7 +141,7 @@ class AnalyticsCache:
             if not isinstance(data, dict):
                 raise ValueError('Provider returned invalid analytics data')
             if validate_update is not None and previous.data is not None:
-                validate_update(previous.data, data)
+                validate_update(previous, data)
             entry = dict(data=data, fetched_at=stamp, attempted_at=stamp, error='')
             content = json.dumps(entry, allow_nan=False)
             result = CachedResult(data, 'fresh', stamp)
