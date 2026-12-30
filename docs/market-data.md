@@ -262,8 +262,12 @@ source fields. Revaluation replaces the map, including for manual prices.
   eligible row and the seven-day lookback includes December. In that case
   the December yield remains the rate input. The separate `mark_year`
   field preserves which January publication established the missing dates.
-  An alternative delivery cannot fill those gaps after restart. An older
-  writer can discard this optional evidence while retaining the estimates.
+  An alternative delivery cannot fill those gaps after restart. When
+  a newer premium lacks model inputs, the separate `prior_rates` map
+  retains the last accepted automatic rate per contract for comparison.
+  It never supplies the current price, Greeks or assumptions. A complete
+  replacement removes the comparison entry. An older writer can discard
+  this optional evidence while retaining the estimates.
 * A fresh €STR snapshot must have the [scheduled reference date](https://www.ecb.europa.eu/stats/financial_markets_and_interest_rates/euro_short-term_rate/html/eurostr_overview.en.html).
   Each delivery and each waiting reader checks the 08:00 Frankfurt cutoff.
   Count back one TARGET day from the last scheduled release.

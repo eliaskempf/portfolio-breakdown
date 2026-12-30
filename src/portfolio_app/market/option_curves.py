@@ -3,6 +3,7 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 
+from portfolio_app.derivatives.derivative_types import decimal, iso_date
 from portfolio_app.market.acquisition import Provenance, read_source
 from portfolio_app.market.feeds import TREASURY_CSV
 from portfolio_app.market.official_feeds import treasury_terms
@@ -71,6 +72,33 @@ class CurveInput:
 
         return (prior is not None and self.day == prior.day and self.terms == prior.terms
                 and same(self.source, prior.source) and same(self.mark_year, prior.mark_year))
+
+
+@dataclass(frozen=True)
+class RateCheck:
+    """Last accepted rate for comparison only while a newer trade lacks a model."""
+
+    date: str
+    rate: Decimal
+    curve: CurveInput | None
+
+    @classmethod
+    def read(cls, record):
+        if not isinstance(record, dict) or set(record) != {'date', 'rate', 'curve'}:
+            raise DataError('Invalid saved Treasury comparison.')
+        curve = CurveInput.read(record['curve']) if record['curve'] is not None else None
+        day = iso_date(record['date'])
+        if curve:
+            curve.verify(day)
+        return cls(day, decimal(record['rate'], 'rate'), curve)
+
+    @classmethod
+    def last(cls, quote):
+        if quote is None or quote.source == 'Manual':
+            return None
+        if quote.rate is None:
+            return quote.prior_rate
+        return cls(quote.date, quote.rate, quote.curve)
 
 
 def check_curve_input(previous, candidate, retained=(), gaps=()):

@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 from portfolio_app.market.acquisition import Provenance, Result
 from portfolio_app.market.contracts import Basis, DailyRequest
 from portfolio_app.market.official_feeds import treasury_terms
-from portfolio_app.market.option_curves import CurveInput, check_curve_input
+from portfolio_app.market.option_curves import CurveInput, RateCheck, check_curve_input
 from portfolio_app.market.option_symbols import matches_contract, verified_chain
 from portfolio_app.market.provider_json import decode_json
 from portfolio_app.market.service import current_market, market_for
@@ -62,6 +62,7 @@ class Quote:
     vega: Decimal | None = None
     rho: Decimal | None = None
     curve: CurveInput | None = None
+    prior_rate: RateCheck | None = None
 
     def __post_init__(self):
         identifier(self.contract_id)
@@ -73,6 +74,8 @@ class Quote:
             if self.rate is None or self.source == 'Manual':
                 raise DataError('Unexpected Treasury evidence for this mark.')
             self.curve.verify(self.date)
+        if self.prior_rate and (self.rate is not None or self.source == 'Manual' or self.prior_rate.date > self.date):
+            raise DataError('Unexpected Treasury comparison for this mark.')
         for name in (
             'premium',
             'spot',
@@ -138,7 +141,8 @@ def read_quotes(directory):
         if doc['version'] != 1:
             raise DataError('Unsupported options file version.')
         curves = doc.get('curve_inputs', {})
-        if not isinstance(curves, dict):
+        checks = doc.get('prior_rates', {})
+        if not isinstance(curves, dict) or not isinstance(checks, dict):
             raise DataError('Invalid Treasury evidence.')
         quotes = {}
         for item in doc['quotes']:
@@ -146,8 +150,9 @@ def read_quotes(directory):
             if key in quotes:
                 raise DataError('Duplicate option mark.')
             curve = CurveInput.read(curves[key]) if key in curves else None
-            quotes[key] = Quote(**item, curve=curve)
-        if curves.keys() - quotes.keys():
+            check = RateCheck.read(checks[key]) if key in checks else None
+            quotes[key] = Quote(**item, curve=curve, prior_rate=check)
+        if (curves.keys() | checks.keys()) - quotes.keys():
             raise DataError('Unmatched Treasury evidence.')
         return quotes, sha256(raw).hexdigest()
     except (OSError, KeyError, TypeError, ValueError) as exc:
@@ -160,6 +165,8 @@ def write_quotes(directory, quotes, revision):
     doc = dict(version=1, quotes=[])
     for q in quotes.values():
         row = asdict(q)
+        if check := row.pop('prior_rate'):
+            doc.setdefault('prior_rates', {})[q.contract_id] = check
         if curve := row.pop('curve'):
             if curve['mark_year'] is None:
                 curve.pop('mark_year')
@@ -363,9 +370,9 @@ def refresh_quotes(directory, state, provider, now, enrich=None):
     quotes, revision = read_quotes(directory)
     retained, gaps = {}, {}
     for mark in quotes.values():
-        if mark.curve:
-            retained.setdefault(mark.curve.day, set()).add(mark.curve)
-            for point, source in mark.curve.checked_gaps(mark.date):
+        if (last := RateCheck.last(mark)) and last.curve:
+            retained.setdefault(last.curve.day, set()).add(last.curve)
+            for point, source in last.curve.checked_gaps(last.date):
                 gaps.setdefault(point, set()).add(source)
     errors, groups = [], {}
     symbols = _symbols(leg.contract for leg in state.options.values())
@@ -403,16 +410,21 @@ def refresh_quotes(directory, state, provider, now, enrich=None):
                     except (DataError, KeyError, TypeError, ValueError) as exc:
                         errors.append(f'{c.label}: {exc}')
                         continue
+                    last = RateCheck.last(old)
                     quotes[c.id] = q
                     if enrich and q.spot is not None:
                         try:
                             enriched = enrich(c, q)
                             prior = retained.get(enriched.curve.day, ()) if enriched.curve else ()
                             excluded = gaps.get(enriched.curve.day, ()) if enriched.curve else ()
-                            check_curve_input(old, enriched, prior, excluded)
+                            check_curve_input(last, enriched, prior, excluded)
                             quotes[c.id] = enriched
                         except Exception as exc:
                             errors.append(f'{c.label}: {exc}')
+                    if last and quotes[c.id].rate is None:
+                        # The premium advanced. The previous rate can still
+                        # reject a conflicting delivery, never price this trade.
+                        quotes[c.id] = replace(quotes[c.id], prior_rate=last)
                     if old and (_same_mark(old, quotes[c.id]) or _lost_inputs(old, quotes[c.id])):
                         quotes[c.id] = old
         except Exception as exc:

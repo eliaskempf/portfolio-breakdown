@@ -405,6 +405,97 @@ def test_curve_comparison_survives_restart(monkeypatch, tmp_path, replacement, a
         assert current == revision and records[CONTRACT.id] == saved
 
 
+@pytest.mark.parametrize('downgrade', ['disagreement', 'no spot', 'no curve'])
+def test_newer_bare_trade_does_not_erase_the_last_accepted_rate(tmp_path, downgrade):
+    class Venue(Provider):
+        tenor = '2.5'
+        lose_spot = False
+
+        def chain(self, *args):
+            chain = super().chain(*args)
+            chain.calls['lastTradeDate'] = NOW + self.offset
+            if self.lose_spot:
+                chain.underlying.clear()
+            return chain
+
+        def curve(self, year):
+            if not self.tenor:
+                return Result()
+            return Result({NOW.date(): {'1 Yr': self.tenor}},
+                          Provenance(self.rate_provider, 'US Treasury', 'nominal par percent',
+                                     (TIMES[1] + self.offset).isoformat()))
+
+    venue = Venue()
+    venue.rate_provider = TREASURY_CSV.id
+
+    def update(contract=CONTRACT):
+        state = SimpleNamespace(options={contract.id: SimpleNamespace(contract=contract, quantity=1)})
+        return options.refresh_quotes(tmp_path, state, venue, TIMES[2] + venue.offset,
+                                      options.ModelInputs(venue, venue.curve))
+
+    assert not update()
+    previous = options.read_quotes(tmp_path)[0][CONTRACT.id]
+    assert previous.rate is not None
+    venue.offset = timedelta(seconds=1)
+    venue.rate_provider = TREASURY_XML.id
+    venue.lose_spot = downgrade == 'no spot'
+    venue.tenor = None if downgrade == 'no curve' else '3.6'
+    assert bool(update()) == (downgrade != 'no spot')
+    marks, revision = options.read_quotes(tmp_path)
+    premium = marks[CONTRACT.id]
+    assert premium.premium_time > previous.premium_time
+    assert premium.delta is premium.rate is premium.curve is None
+    assert 'Treasury' not in premium.assumptions
+    raw = json.loads((tmp_path / options.FILE).read_bytes())
+    assert 'curve_inputs' not in raw and 'prior_rate' not in raw['quotes'][0]
+    assert raw['prior_rates'][CONTRACT.id]['curve']['source']['provider'] == TREASURY_CSV.id
+    venue.lose_spot, venue.tenor = False, '3.6'
+    assert any('Conflicting Treasury' in e for e in update())
+    if downgrade == 'no spot':
+        records, revision = options.read_quotes(tmp_path)
+        assert records[CONTRACT.id].spot is not None
+        assert any('Conflicting Treasury' in e for e in update())
+    assert options.read_quotes(tmp_path)[1] == revision
+    assert any('Conflicting Treasury' in e for e in update(SERIES[1]))
+    venue.tenor = '2.5'
+    assert not update()
+    recovered = options.read_quotes(tmp_path)[0][CONTRACT.id]
+    assert recovered.rate == previous.rate and recovered.curve.source.provider == TREASURY_XML.id
+    assert recovered.premium_time == premium.premium_time
+    assert recovered.prior_rate is None
+
+
+@pytest.mark.parametrize('bad', ['source', 'mark', 'orphan', 'date', 'unrelated', 'nonfinite'])
+def test_damaged_prior_rate_does_not_weaken_validation(tmp_path, bad):
+    provider = Provider()
+    state = SimpleNamespace(options={CONTRACT.id: SimpleNamespace(contract=CONTRACT, quantity=1)})
+    options.refresh_quotes(tmp_path, state, provider, TIMES[2], options.ModelInputs(provider, provider.curve))
+    path = tmp_path / options.FILE
+    raw = json.loads(path.read_bytes())
+    row, = raw['quotes']
+    key = CONTRACT.id
+    prior = dict(date=row['date'], rate=row['rate'], curve=raw.pop('curve_inputs')[key])
+    raw['prior_rates'] = {key: prior}
+    if bad != 'mark':
+        row['rate'] = None
+    if bad == 'source':
+        prior['curve']['source']['origin'] = 'Unrelated'
+    if bad == 'orphan':
+        raw['prior_rates'] = {'invented': prior}
+    if bad == 'date':
+        prior['date'] = '2025-01-08'
+        prior['curve'] = None
+    if bad == 'unrelated':
+        prior['other'] = 'unsupported'
+    if bad == 'nonfinite':
+        prior['rate'] = 'NaN'
+    path.write_text(json.dumps(raw))
+    original = path.read_bytes()
+    with pytest.raises(DataError):
+        options.read_quotes(tmp_path)
+    assert path.read_bytes() == original
+
+
 def test_curve_evidence_is_optional_and_v1_quote_rows_remain_readable(monkeypatch, tmp_path):
     provider = Provider()
     monkeypatch.setattr(rate_feeds, 'treasury', provider.curve)
