@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 import xml.etree.ElementTree as ET
 
 from portfolio_app.market.provider_json import DuplicateField, decode_json
-from portfolio_app.funds.providers.provider_data import ConflictingField, checked_fields
+from portfolio_app.funds.providers.provider_data import ConflictingField, checked_fields, product_link
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.funds.providers import ishares; from portfolio_app.funds.providers import dws; from portfolio_app.funds.providers import amundi; from portfolio_app.funds.providers import vanguard; from portfolio_app.funds.providers import spdr
 
@@ -116,9 +116,8 @@ def _dws_asset_class(header):
 
 def source_from_url(url, fetch, *, expected_isin=''):
     from portfolio_app.funds.etf_sources import Source
+    url = product_link(url)
     parsed = urlparse(url)
-    if parsed.scheme != 'https' or parsed.username or parsed.password:
-        raise DataError('Supply an HTTPS official product page.')
     if parsed.hostname in {'www.ishares.com', 'www.blackrock.com'}:
         match = re.search(r'/(?:products|produkte|producten)/(\d+)(?:/|$)', parsed.path)
         if not match:
@@ -312,9 +311,9 @@ class Discovery:
                 errors.append(str(exc))
                 continue
             if provider is spdr:
-                urls = {url for identifiers, url in catalogue if isin in identifiers}
+                urls = {product_link(url) for identifiers, url in catalogue if isin in identifiers}
             else:
-                urls = {url for profile, url in catalogue if vanguard.matches_isin(profile, isin)}
+                urls = {product_link(url) for profile, url in catalogue if vanguard.matches_isin(profile, isin)}
             if len(urls) > 1:
                 raise DataError('Ambiguous provider identity. Select an exact product page.')
             if urls:

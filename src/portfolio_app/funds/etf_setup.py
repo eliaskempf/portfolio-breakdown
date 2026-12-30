@@ -71,7 +71,8 @@ def prepare_draft(directory, identifier, *, product_url='', content=None, as_of=
     path = existing.manifest_path if existing else directory / 'etfs' / f'isin_{isin.lower()}.yaml'
     if not isinstance(stamp, date) or stamp > date.today() or (existing and stamp < existing.as_of):
         raise DataError('Snapshot dates must not be future-dated or older than the saved snapshot.')
-    fund = existing or FundSnapshot('isin_' + isin.lower(), name, isin, source.tickers if source else (), date.min, product_url,
+    fund = existing or FundSnapshot('isin_' + isin.lower(), name, isin, source.tickers if source else (), date.min,
+                                    source.product_url if source else '',
                                     pd.DataFrame(columns=['isin', 'constituent_id']), path,
                                     equity_fund=asset_class == 'equity', asset_class=asset_class,
                                     replication='physical', wkn=wkn)

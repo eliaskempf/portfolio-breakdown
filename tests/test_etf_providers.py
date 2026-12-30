@@ -237,7 +237,7 @@ def test_amundi_generic_discovery_and_refresh(tmp_path):
             assert json_body['productIds'] == [FUND]
             return encoded(doc)
         if 'getProductPageUrl' in url:
-            return AM_URL.removeprefix('https://').encode()
+            return (AM_URL.removeprefix('https://') + '?campaign=synthetic#details').encode()
         raise OSError('Invented provider unavailable')
     isin, source = Discovery(fetch).resolve({'isin': FUND})
     assert source.product_url == AM_URL

@@ -2,6 +2,7 @@
 from hashlib import sha256
 from html.parser import HTMLParser
 import math
+from urllib.parse import urlparse
 
 import pandas as pd
 
@@ -12,6 +13,24 @@ from portfolio_app.market.instruments import valid_isin
 
 class ConflictingField(DataError):
     """Issuer records disagree on a field needed to identify the product."""
+
+
+def product_link(url):
+    """Supported product pages identify the share class in the path alone.
+
+    Never apply this to provider-built API URLs or holdings exports with
+    purposeful selectors. Callers still verify the host, path and fund.
+    """
+    try:
+        if not isinstance(url, str) or any(ord(char) < 32 for char in url):
+            raise ValueError
+        page = urlparse(url)
+        if (page.scheme == 'https' and page.hostname and not page.params and '\\' not in page.path
+                and page.netloc.lower() in {page.hostname, page.hostname + ':443'}):
+            return page._replace(netloc=page.hostname, query='', fragment='').geturl()
+    except ValueError:
+        pass
+    raise DataError('Supply an HTTPS official product page.')
 
 
 def checked_fields(pairs, unique):

@@ -3,7 +3,7 @@ from datetime import date
 from functools import partial
 from urllib.parse import urlparse
 
-from portfolio_app.funds.providers.provider_data import published_frame, security_id, weight
+from portfolio_app.funds.providers.provider_data import product_link, published_frame, security_id, weight
 
 import pandas as pd
 
@@ -77,6 +77,7 @@ def discover(fetch, isin=ISIN, *, product_url='', content=None):
         result = fetch('https://www.amundietf.lu/mapi/PageContentAPI/getProductPageUrlByIdAndContext',
                        json_body={'productPageId': isin, 'context': body['context']}).decode().strip()
         product_url = result if result.startswith('https://') else 'https://' + result
+    product_url = product_link(product_url)
     parsed = urlparse(product_url)
     if parsed.hostname not in {'www.amundietf.lu', 'www.amundietf.com', 'www.amundietf.de', 'www.amundietf.co.uk'} or parsed.path.rstrip('/').split('/')[-1].upper() != isin:
         raise DataError('Amundi product URL does not confirm the requested ISIN')

@@ -169,3 +169,52 @@ def test_state_street_replication_method_cannot_be_chosen_by_order(reverse):
         source_from_url(SS_URL, fetch, expected_isin=FUND)
     method = 'Replicated'
     assert source_from_url(SS_URL, fetch, expected_isin=FUND)[1].replication == 'physical'
+
+
+@pytest.mark.parametrize('suffix', ['#holdings', '?campaign=synthetic', '?cache=1#headline'])
+def test_user_link_selectors_never_reach_issuer_or_saved_snapshot(tmp_path, suffix):
+    from dataclasses import replace
+    from portfolio_app.funds.etf_setup import prepare_draft, save_draft
+
+    issuer = StateStreetProvider()
+    draft = prepare_draft(tmp_path, {'isin': FUND}, product_url=SS_URL+suffix, fetch=issuer)
+    assert draft.fund.source == draft.source.product_url == SS_URL
+    saved = save_draft(tmp_path, draft)
+    assert saved.product_url == SS_URL
+    before = saved.manifest_path.read_text()
+    assert suffix not in before
+    legacy = replace(saved, product_url=SS_URL+suffix)
+    updated = refresh_snapshot(legacy, fetch=issuer)
+    assert updated.product_url == SS_URL and legacy.product_url.endswith(suffix)
+    assert SS_URL in issuer.calls
+    assert all(suffix not in url for url in issuer.calls)
+
+
+@pytest.mark.parametrize('url', [PRODUCT, DWS_URL, VG_URL, SS_URL])
+def test_supported_pages_keep_public_path_and_only_generated_request_parameters(url):
+    calls = []
+    def fetch(uri, **options):
+        calls.append(uri)
+        if url == PRODUCT:
+            return metadata(isin=FUND)
+        if url == DWS_URL:
+            return dws_page('ISIN', FUND)
+        return provider(uri, **options)
+
+    provider = VanguardProvider() if url == VG_URL else StateStreetProvider()
+    selected = url + '?tracking=synthetic#details'
+    isin, source = source_from_url(selected, fetch, expected_isin=FUND)
+    assert isin == FUND and source.product_url == url
+    assert calls and all('tracking' not in uri and 'details' not in uri for uri in calls)
+    if url == PRODUCT:
+        assert 'portfolioId=999999' in calls[0] and 'component=keyFundFacts' in calls[0]
+
+
+@pytest.mark.parametrize('url', [
+    SS_URL.replace('.com/', '.com:8080/'),
+    SS_URL.replace('www.', '@www.'), SS_URL.replace('www.', 'example.invalid@www.'),
+    SS_URL + ';session', SS_URL + '\n', SS_URL.replace('https://', 'http://'),
+])
+def test_unsafe_issuer_page_is_rejected_before_deriving_a_request(url):
+    with pytest.raises(DataError):
+        source_from_url(url, lambda *_: pytest.fail('unexpected issuer request'))
