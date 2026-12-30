@@ -407,7 +407,9 @@ class Journal:
             if self.version < 9:
                 raise DataError('Options require journal version 9.')
             brokers = {a.id for a in self.accounts if a.kind == 'broker'}
-            occupied = self.future_ids | {b.position_id for b in self.securities}
+            # Historical cash attribution still uses the IDs of separated strategies.
+            occupied = positions.keys() | investments.keys() | {s.id for s in self.strategies}
+            occupied.update(b.position_id for b in self.securities)
             for strategy in self.option_strategies:
                 if strategy.account_id not in brokers or strategy.id in occupied:
                     raise DataError('An option strategy requires a broker account and a distinct ID.')
