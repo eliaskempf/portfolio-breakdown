@@ -337,3 +337,31 @@ def test_trailing_blank_is_not_the_observation_time():
     assert result.source.coverage.observed == '2025-01-03'
     assert result.source.coverage.last == '2025-01-03'
     assert result.source.coverage.complete is False
+
+
+@pytest.mark.parametrize('gap', ['blank', 'absent', 'outside'])
+def test_newly_published_fx_session_retires_only_inconsistent_overlaps(gap):
+    calls = []
+
+    def data(request):
+        calls.append(request)
+        dates = pd.date_range(request.start, request.end, inclusive='left')
+        frame = pd.DataFrame({'Close': .91}, index=dates)
+        if len(calls) == 1:
+            if gap == 'blank':
+                frame.loc['2025-03-04', 'Close'] = float('nan')
+            elif gap == 'absent':
+                frame = frame.drop('2025-03-04')
+        return DailyBars(frame, 'EUR', zone='UTC', instrument=request.instrument, basis=request.basis)
+
+    market = readers(data, priorities={cap: (A,) for cap in Capability})
+    original = DailyRequest(FXPair('USD'), Basis.FX, '2025-03-03', '2025-03-06')
+    correction = replace(original, start='2025-03-02' if gap == 'outside' else '2025-03-04', end='2025-03-05')
+    market.daily(original)
+    with fresh_request():
+        assert market.daily(correction).frame.loc['2025-03-04', 'Close'] == .91
+    result = market.daily_result(original)
+    assert result.require().frame.loc['2025-03-04', 'Close'] == .91
+    assert result.cached == (gap == 'outside')
+    assert len(calls) == (2 if gap == 'outside' else 3)
+    assert market.daily_result(correction).cached

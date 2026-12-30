@@ -166,9 +166,19 @@ def _consistent(request, provider, bars, previous_key, previous):
             offset = pd.DateOffset(**{'months' if unit == 'mo' else 'years': count})
             before = before.loc[after.index[-1] - offset:]
     columns = {'Close', 'Adj Close', 'Dividends', 'Stock Splits'} & set(before) & set(after)
+    # A corrected delivery may add a previously absent date or fill a blank.
+    # Compare additions inside the old request only. An earlier start or
+    # later end outside that range does not change the old observations.
+    overlapping = after
+    if old.start:
+        overlapping = overlapping.loc[old.start:]
+    if old.end:
+        overlapping = overlapping.loc[overlapping.index < old.end]
     changed = False
     for column in columns:
         known = before[column].dropna()
+        if not changed and not overlapping[column].dropna().index.isin(known.index).all():
+            changed = True
         if known.empty:
             continue
         replacement = after[column].reindex(known.index)
@@ -177,8 +187,8 @@ def _consistent(request, provider, bars, previous_key, previous):
         different = ~replacement.eq(known).fillna(False)
         if not same and different.loc[different.index < cutoff].any():
             raise Unavailable(Failure.CONFLICT)
-        changed |= bool(different.any())
-    return same and changed
+        changed |= same and bool(different.any())
+    return changed
 
 
 def _project(request: DailyRequest, previous: DailyRequest, bars: DailyBars):
