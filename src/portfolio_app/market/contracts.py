@@ -102,6 +102,21 @@ class DailyBars:
 class ListingDetails:
     currency: str = ''
     isin: str = ''
+    kind: str = field(default='', compare=False)
+    profile_retrieved: str = field(default='', compare=False)
+
+
+def verify_listing(previous: ListingDetails | None, incoming: ListingDetails | None):
+    """Compare only declared listing fields, including the quote-unit scale."""
+    from portfolio_app.market.acquisition import Failure, Unavailable
+    from portfolio_app.market.currencies import quote_unit
+
+    if not previous or not incoming:
+        return
+    if (previous.currency and incoming.currency and quote_unit(previous.currency) != quote_unit(incoming.currency)
+            or previous.isin and incoming.isin and previous.isin != incoming.isin
+            or previous.kind and incoming.kind and previous.kind != incoming.kind):
+        raise Unavailable(Failure.CONFLICT)
 
 
 @dataclass(frozen=True)

@@ -94,6 +94,8 @@ class Request:
     basis: str = ''
     # Explicit pins are part of the evidence. They exclude every other route.
     pin: str = ''
+    # Compare identity across related capabilities without reusing their values.
+    consistency_group: str = ''
 
 
 @dataclass(frozen=True)
@@ -563,7 +565,9 @@ class Gateway:
         """Check compatible ranges, including evidence past its reuse TTL."""
         with self._lock:
             evidence = [(query, route, entry.result) for (query, route), entry in self._cache.items()
-                        if query.capability == request.capability and query.basis == request.basis
+                        if (query.capability == request.capability or
+                            request.consistency_group and request.consistency_group == query.consistency_group)
+                        and query.basis == request.basis
                         and query.pin == request.pin]
         retire = []
         for query, route, saved in evidence:

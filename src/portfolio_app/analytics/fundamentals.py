@@ -1,12 +1,14 @@
 """Listing fundamentals with explicit units and exact-share-class fund fees."""
 from dataclasses import asdict, dataclass, field, replace
-from datetime import date
+from datetime import date, datetime
 import json
 import math
 from pathlib import Path
 import re
 from typing import Protocol
 
+from portfolio_app.market.acquisition import Provenance, read_source
+from portfolio_app.market.contracts import ListingDetails, verify_listing
 from portfolio_app.market.service import current_market
 from portfolio_app.market.yahoo import normalize_info as normalize_info
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, atomic_json, utc_now
@@ -48,6 +50,9 @@ class Metric:
     source: str = ''
     as_of: str = ''
     note: str = ''
+    # A saved override or dated issuer fact has its own evidence. It does
+    # not inherit the delivery, status or age of adjacent market statistics.
+    delivery: str = 'provider'
 
 
 @dataclass(frozen=True)
@@ -58,6 +63,8 @@ class Fundamentals:
     status: str = 'unavailable'
     fetched_at: str = ''
     note: str = ''
+    listing: ListingDetails | None = None
+    source: Provenance | None = None
 
 
 @dataclass(frozen=True)
@@ -179,11 +186,11 @@ def apply_fund_metadata(snapshot, row, overrides, *, today=None):
         age = (today - date.fromisoformat(fee.verified_on)).days
         metrics['fee'] = Metric(fee.rate, 'fraction', fee.source, fee.verified_on,
             fee.label + (' · private override' if fee_key(row) in overrides else ' · dated issuer metadata')
-            + (' · verification older than 90 days' if age > 90 else ''))
+            + (' · verification older than 90 days' if age > 90 else ''), delivery='verified')
         income_source = fee if fee.accumulating else public if public and public.accumulating else None
         if income_source:
             metrics['distribution_yield'] = Metric(0., 'fraction', income_source.source, income_source.verified_on,
-                                                   'Accumulating share class: no cash distributions')
+                                                   'Accumulating share class: no cash distributions', delivery='verified')
     return replace(snapshot, kind='etf', metrics=metrics)
 
 
@@ -202,17 +209,45 @@ class FundamentalsService:
         if not ticker:
             return Fundamentals('', note='No listing ticker')
         ticker = ticker.strip().upper()
-        result = self.cache.get('fundamentals-v1:' + ticker, lambda: asdict(self.provider.fetch(ticker)), refresh=refresh)
+
+        def fetch():
+            value = self.provider.fetch(ticker)
+            if value.ticker.upper() != ticker:
+                raise ValueError('Different fundamentals listing.')
+            return asdict(value)
+
+        def check(saved, incoming):
+            previous = self._decode(ticker, saved)
+            if previous.status == 'unavailable':
+                return
+            if previous.kind != 'unknown' and previous.kind != incoming['kind']:
+                raise ValueError('Different security type.')
+            listing = incoming.get('listing')
+            verify_listing(previous.listing, ListingDetails(**listing) if listing else None)
+
+        result = self.cache.get('fundamentals-v1:' + ticker, fetch, refresh=refresh,
+                                preserve_updates=True, validate_update=check)
         return self._decode(ticker, result)
 
     @staticmethod
     def _decode(ticker, result):
         try:
             raw = result.data or {}
+            if raw.get('ticker', ticker).upper() != ticker:
+                raise ValueError('Different cached listing.')
+            listing = ListingDetails(**raw['listing']) if raw.get('listing') else None
+            source = read_source(raw.get('source'))
+            if listing:
+                if (not all(isinstance(s, str) for s in (listing.currency, listing.isin, listing.kind, listing.profile_retrieved))
+                        or listing.kind and listing.kind != raw.get('kind')
+                        or listing.profile_retrieved and datetime.fromisoformat(listing.profile_retrieved).tzinfo is None
+                        or source and source.coverage.currency != listing.currency):
+                    raise ValueError('Invalid listing metadata')
             metrics = {key: Metric(**value) for key, value in raw.get('metrics', {}).items() if key in DEFINITIONS}
-            if any(value.value is not None and finite(value.value) is None for value in metrics.values()):
+            if any(value.delivery not in {'profile', 'provider', 'verified'}
+                   or value.value is not None and finite(value.value) is None for value in metrics.values()):
                 raise ValueError('Invalid cached metric')
             return Fundamentals(ticker, raw.get('kind', 'unknown'), metrics, result.status, result.fetched_at,
-                                result.note or raw.get('note', ''))
+                                result.note or raw.get('note', ''), listing, source)
         except (ValueError, TypeError, AttributeError):
             return Fundamentals(ticker, note='Invalid cached fundamentals; refresh to retry.')

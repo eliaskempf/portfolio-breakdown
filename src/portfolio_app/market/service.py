@@ -16,9 +16,9 @@ from weakref import WeakValueDictionary
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from portfolio_app.market.acquisition import (
-    Admission, Capability, Coverage, Failure, Gateway, Request, Result, Route, Source, Unavailable,
+    Admission, Attempt, Capability, Coverage, Failure, Gateway, Request, Result, Route, Source, Unavailable,
 )
-from portfolio_app.market.contracts import Basis, DailyBars, DailyRequest, FXPair
+from portfolio_app.market.contracts import Basis, DailyBars, DailyRequest, FXPair, ListingDetails, verify_listing
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.listing_quality import quote_issue
 from portfolio_app.market.sessions import confirmed_through
@@ -26,7 +26,7 @@ from portfolio_app.market.yahoo import YahooAdapter
 
 if TYPE_CHECKING:
     from portfolio_app.analytics.fundamentals import Fundamentals
-    from portfolio_app.market.contracts import ListingDetails, OptionChain
+    from portfolio_app.market.contracts import OptionChain
     from portfolio_app.market.instruments import Instrument
 
 
@@ -228,6 +228,20 @@ def _frame_bytes(frame):
     return int(frame.memory_usage(index=True, deep=True).sum()) if frame is not None else 0
 
 
+def _valid_search(query, limit):
+    return bool(query.strip()) and len(query) <= 160 and 1 <= limit <= 20
+
+
+def _profile_guard(ticker):
+    def compare(source, value, key, saved):
+        if key.upper() == ticker.upper():
+            earlier = saved.value if isinstance(saved.value, ListingDetails) else saved.value.listing
+            latest = value if isinstance(value, ListingDetails) else value.listing
+            verify_listing(earlier, latest)
+        return False
+    return compare
+
+
 class Market:
     """Read typed market data using a reviewed ordered set of compatible providers."""
     def __init__(self, *, gateway=None, adapters: Mapping[str, object] | None = None,
@@ -242,7 +256,7 @@ class Market:
             value = fn(*args)
             # Adapters return raw observations. They may not smuggle a stored
             # result from a different provider through a pin or renew its age.
-            if method in ('daily', 'chain') and getattr(value, 'source', None) is not None:
+            if method in ('daily', 'chain', 'fundamentals') and getattr(value, 'source', None) is not None:
                 raise Unavailable(Failure.CONFLICT)
             return value
 
@@ -274,45 +288,63 @@ class Market:
     def daily(self, request: DailyRequest) -> DailyBars:
         return self.daily_result(request).require()
 
-    def search(self, query: str, limit: int = 20) -> list[Instrument]:
-        if not query.strip() or len(query) > 160 or not 1 <= limit <= 20:
-            return []
+    def search_result(self, query: str, limit: int = 20, *, pin='') -> Result[list[Instrument]]:
+        if not _valid_search(query, limit):
+            return Result(failures=(Attempt(pin, Failure.INVALID),))
         def check(rows):
             if len(rows) > limit or any(not item.ticker for item in rows):
                 raise Unavailable(Failure.INVALID)
             return Coverage(complete=None)
-        return self.gateway.acquire(Request(Capability.SEARCH, (query, limit)),
+        return self.gateway.acquire(Request(Capability.SEARCH, (query, limit), pin=pin),
             self._routes(Capability.SEARCH, 'search', query, limit), ttl=120,
-            validate=check, copy=list, size=lambda rows: len(repr(rows)) * 4 + 128).require()
+            validate=check, copy=list, size=lambda rows: len(repr(rows)) * 4 + 128)
 
-    def details(self, ticker: str) -> ListingDetails:
+    def search(self, query: str, limit: int = 20) -> list[Instrument]:
+        if not _valid_search(query, limit):
+            return []
+        return self.search_result(query, limit).require()
+
+    def details_result(self, ticker: str, *, pin='') -> Result[ListingDetails]:
         def check(details):
             if not details.currency and not details.isin:
                 raise Unavailable(Failure.MISSING)
             return Coverage(currency=details.currency)
-        return self.gateway.acquire(Request(Capability.DETAILS, ticker),
+        return self.gateway.acquire(Request(Capability.DETAILS, ticker, pin=pin, consistency_group='profile'),
             self._routes(Capability.DETAILS, 'details', ticker), ttl=3600, validate=check,
-            size=lambda details: len(repr(details)) * 4 + 128).require()
+            compare=_profile_guard(ticker), size=lambda details: len(repr(details)) * 4 + 128)
+
+    def details(self, ticker: str) -> ListingDetails:
+        return self.details_result(ticker).require()
+
+    def fundamentals_result(self, ticker: str, *, pin='') -> Result[Fundamentals]:
+        def check(data):
+            if (data.ticker.upper() != ticker.upper()
+                    or data.listing and data.listing.kind and data.listing.kind != data.kind):
+                raise Unavailable(Failure.CONFLICT)
+            return Coverage(currency=data.listing.currency if data.listing else '', complete=False if data.note else None)
+        result = self.gateway.acquire(Request(Capability.STATISTICS, ticker, pin=pin, consistency_group='profile'),
+            self._routes(Capability.STATISTICS, 'fundamentals', ticker), ttl=600,
+            validate=check, compare=_profile_guard(ticker), copy=deepcopy, size=lambda data: len(repr(data)) * 4 + 512)
+        if result.value is not None:
+            return replace(result, value=replace(result.value, source=result.source))
+        return result
 
     def fundamentals(self, ticker: str) -> Fundamentals:
-        def check(data):
-            if data.ticker.upper() != ticker.upper():
-                raise Unavailable(Failure.CONFLICT)
-            return Coverage(complete=False if data.note else None)
-        return self.gateway.acquire(Request(Capability.STATISTICS, ticker),
-            self._routes(Capability.STATISTICS, 'fundamentals', ticker), ttl=600,
-            validate=check, copy=deepcopy, size=lambda data: len(repr(data)) * 4 + 512).require()
+        return self.fundamentals_result(ticker).require()
 
-    def expiries(self, ticker: str) -> tuple[str, ...]:
+    def expiries_result(self, ticker: str, *, pin='') -> Result[tuple[str, ...]]:
         def check(days):
             if len(days) != len(set(days)) or any(date.fromisoformat(d).isoformat() != d for d in days):
                 raise Unavailable(Failure.INVALID)
             return Coverage()
-        return self.gateway.acquire(Request(Capability.EXPIRIES, ticker),
+        return self.gateway.acquire(Request(Capability.EXPIRIES, ticker, pin=pin),
             self._routes(Capability.EXPIRIES, 'expiries', ticker), ttl=300,
-            validate=check, copy=tuple, size=lambda days: len(days) * 96 + 64).require()
+            validate=check, copy=tuple, size=lambda days: len(days) * 96 + 64)
 
-    def chain(self, ticker: str, expiry: str) -> OptionChain:
+    def expiries(self, ticker: str) -> tuple[str, ...]:
+        return self.expiries_result(ticker).require()
+
+    def chain_result(self, ticker: str, expiry: str, *, pin='') -> Result[OptionChain]:
         from portfolio_app.market.option_symbols import verified_chain
 
         def checked(route):
@@ -322,10 +354,15 @@ class Market:
             return replace(route, load=load)
 
         routes = self._routes(Capability.CHAIN, 'chain', ticker, expiry)
-        result = self.gateway.acquire(Request(Capability.CHAIN, (ticker, expiry)),
+        result = self.gateway.acquire(Request(Capability.CHAIN, (ticker, expiry), pin=pin),
             [checked(route) for route in routes], ttl=30, validate=lambda chain: Coverage(), copy=deepcopy,
             size=lambda data: _frame_bytes(data.calls) + _frame_bytes(data.puts) + 4 * len(repr(data.underlying)))
-        return replace(result.require(), source=result.source)
+        if result.value is not None:
+            return replace(result, value=replace(result.value, source=result.source))
+        return result
+
+    def chain(self, ticker: str, expiry: str) -> OptionChain:
+        return self.chain_result(ticker, expiry).require()
 
 
 # These are local safety ceilings. They confer no entitlement to a feed.

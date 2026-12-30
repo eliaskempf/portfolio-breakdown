@@ -15743,3 +15743,6 @@ msgstr "Einige Quellen der Eingabedaten wurden nicht erfasst."
 
 msgid "Saved observations may differ from current market values."
 msgstr "Gespeicherte Beobachtungen können von aktuellen Marktwerten abweichen."
+
+msgid "Dated metadata"
+msgstr "Datierte Angaben"

@@ -68,11 +68,22 @@ def render_sources(snapshots):
     records = []
     for snapshot in snapshots.values():
         for name, metric in snapshot.metrics.items():
-            records.append({'Instrument': snapshot.ticker, 'Metric': DEFINITIONS[name].label,
+            verified = metric.delivery == 'verified'
+            source = snapshot.source if not verified else None
+            retrieved = source.retrieved if source else snapshot.fetched_at
+            if metric.delivery == 'profile' and snapshot.listing and snapshot.listing.profile_retrieved:
+                retrieved = snapshot.listing.profile_retrieved
+            record = {'Instrument': snapshot.ticker, 'Metric': DEFINITIONS[name].label,
                 'Value': display_value(metric, name), 'Source': metric.source,
                 'Verified / period': metric.as_of or 'Provider period unspecified',
-                'Retrieved': snapshot.fetched_at or 'Dated metadata',
-                'Status': snapshot.status, 'Note': metric.note or snapshot.note})
+                'Retrieved': tr('Dated metadata') if verified or not retrieved else retrieved,
+                'Status': tr('Saved') if verified else snapshot.status,
+                'Note': metric.note or ('' if verified else snapshot.note)}
+            if source:
+                record[tr('Delivery')] = f'{source.origin} · {source.provider}'
+                if source.fallback:
+                    record[tr('Alternative')] = source.fallback.value
+            records.append(record)
     if records:
         table = pd.DataFrame(records)
         links = table.Source.str.startswith(('https://', 'http://'), na=False)

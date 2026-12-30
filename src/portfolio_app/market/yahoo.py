@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timezone
 import inspect
 import math
 from numbers import Real
@@ -411,10 +411,11 @@ class YahooAdapter:
                 cached = self._info_cache.pop(key, None)
                 if cached and monotonic() < cached[0] and (group is None or group is cached[1]):
                     self._info_cache[key] = cached
-                    return cached[2], None
+                    return cached[2], None, cached[3]
 
             instrument = self._ticker(ticker)
             raw = instrument.get_info() or {}
+            retrieved = datetime.now(timezone.utc).isoformat()
             if not isinstance(raw, dict):
                 raise Unavailable(Failure.INVALID)
             if 'symbol' in raw and (not isinstance(raw['symbol'], str) or raw['symbol'].upper() != key):
@@ -426,19 +427,19 @@ class YahooAdapter:
             if ('symbol' in raw and re.fullmatch(r'[A-Z0-9^=._-]{1,64}', key)
                     and (fields.get('currency') or fields.get('isin')) and _has_statistics(fields)):
                 with self._info_lock:
-                    self._info_cache[key] = monotonic() + _INFO_TTL, group, fields
+                    self._info_cache[key] = monotonic() + _INFO_TTL, group, fields, retrieved
                     if len(self._info_cache) > _INFO_LIMIT:
                         self._info_cache.popitem(last=False)
-            return fields, instrument
+            return fields, instrument, retrieved
         finally:
             pending.release()
 
     def details(self, ticker: str) -> ListingDetails:
-        info, _ = self._info(ticker)
-        return ListingDetails(info.get('currency', ''), info.get('isin', ''))
+        info, _, retrieved = self._info(ticker)
+        return _details(info, retrieved)
 
     def fundamentals(self, ticker: str) -> Fundamentals:
-        info, instrument = self._info(ticker)
+        info, instrument, retrieved = self._info(ticker)
         if not info.get('quoteType'):
             raise ValueError('No fundamentals returned')
         extra = {}
@@ -457,7 +458,7 @@ class YahooAdapter:
                         extra[key] = frame.at[row, ticker]
             except Exception:
                 note = 'Some fund statistics are unavailable.'
-        return replace(normalize_info(ticker, info, extra), note=note)
+        return replace(normalize_info(ticker, info, extra), note=note, listing=_details(info, retrieved))
 
     def _options(self, ticker, expiry=None):
         # yfinance stores its date-to-epoch map on the Ticker and consults
@@ -533,6 +534,11 @@ _STAT_FIELDS = {
 }
 
 
+def _details(info, retrieved):
+    kind = {'EQUITY': 'equity', 'ETF': 'etf', 'CRYPTOCURRENCY': 'crypto'}.get(info.get('quoteType'), '')
+    return ListingDetails(info.get('currency', ''), info.get('isin', ''), kind, retrieved)
+
+
 def _listing_fields(raw: dict) -> dict[str, str | float]:
     """Keep scalar evidence only, without retaining quotes or the SDK response."""
     from portfolio_app.market.instruments import valid_isin
@@ -606,11 +612,12 @@ def normalize_info(ticker: str, info: dict, fund_data=None, *, source: str | Non
         unit = units if definition.unit == 'currency' else definition.unit
         if definition.unit == 'currency' and (len(units) != 3 or not units.isalpha() or not units.isupper()):
             value = None
-        metrics[name] = Metric(value, unit, source)
+        metrics[name] = Metric(value, unit, source, delivery='profile')
     if kind == 'etf':
         fund_data = fund_data or {}
         fee = _metric_value('fee', fund_data.get('fee', info.get('annualReportExpenseRatio')))
-        metrics['fee'] = Metric(fee, 'fraction', source, note='Provider annual report expense ratio')
+        metrics['fee'] = Metric(fee, 'fraction', source, note='Provider annual report expense ratio',
+                                delivery='provider' if 'fee' in fund_data else 'profile')
         for name in ('fund_pe', 'fund_pb'):
             metrics[name] = Metric(finite(fund_data.get(name)), 'ratio', source)
     return Fundamentals(ticker, kind, metrics)
