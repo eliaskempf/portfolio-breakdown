@@ -53,7 +53,7 @@ def benchmark(executable, workspace, trial, variant, surface, scenario, *, theme
             env['STREAMLIT_RUNNER_POST_SCRIPT_GC'] = 'true'
         else:
             env.pop('STREAMLIT_RUNNER_POST_SCRIPT_GC', None)  # Exercise the shipped default.
-    args = [str(executable), '--data-dir', str(workspace), '--offline-demo', '--ignore-workspace-selection']
+    args = [str(executable), '--data-dir', str(workspace), '--ignore-workspace-selection']
     if surface == 'browser':
         with socket.socket() as reserve:
             reserve.bind(('127.0.0.1', 0))
