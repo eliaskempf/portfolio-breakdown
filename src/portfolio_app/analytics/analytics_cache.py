@@ -79,7 +79,7 @@ class AnalyticsCache:
     def _path(self, key):
         return self.directory / (sha256(key.encode()).hexdigest() + '.json') if self.directory else None
 
-    def cached(self, key, *, ttl=timedelta(hours=24), observed=None):
+    def cached(self, key, *, ttl=timedelta(hours=24), observed=None, strict_read=False):
         """Read dated evidence without contacting a provider. Return the result and whether it is due."""
         path = self._path(key)
         entry = self.memory.get(key, {})
@@ -100,14 +100,23 @@ class AnalyticsCache:
             status = 'unavailable' if data is None else 'stale' if due or entry.get('error') else 'cached'
             note = 'Analytics cache could not be saved.' if unsaved else entry.get('error', '')
             return CachedResult(data, status, entry.get('fetched_at', ''), note), due
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        except OSError as exc:
+            if strict_read and not isinstance(exc, FileNotFoundError):
+                raise
+            return CachedResult(None, 'unavailable'), True
+        except (ValueError, KeyError, TypeError, AttributeError):
             return CachedResult(None, 'unavailable'), True
 
-    def get(self, key, fetch, *, refresh=False, ttl=timedelta(hours=24), preserve_updates=False, before_fetch=None):
+    def get(self, key, fetch, *, refresh=False, ttl=timedelta(hours=24), preserve_updates=False,
+            before_fetch=None, validate_update=None):
         path = self._path(key)
         version = self._version(path) if path and preserve_updates else None
         pending = self._unsaved.get(key)
-        previous, due = self.cached(key, ttl=ttl)
+        try:
+            previous, due = self.cached(key, ttl=ttl, strict_read=validate_update is not None)
+        except OSError:
+            # A sharing error cannot authorize replacement of unseen observations.
+            return self.cached(key, ttl=ttl)[0]
         if not refresh and not due:
             return previous
         if before_fetch is not None:
@@ -123,14 +132,16 @@ class AnalyticsCache:
             # we waited. Explicit refreshes made after publication still fetch.
             if version is not None and (self._unsaved.get(key) is not pending or self._version(path) != version):
                 return self.cached(key, ttl=ttl)[0]
-            return self._fetch_and_store(key, path, fetch, previous, version, pending, ttl)
+            return self._fetch_and_store(key, path, fetch, previous, version, pending, ttl, validate_update)
 
-    def _fetch_and_store(self, key, path, fetch, previous, version, pending, ttl):
+    def _fetch_and_store(self, key, path, fetch, previous, version, pending, ttl, validate_update):
         stamp = self.now().isoformat()
         try:
             data = fetch()
             if not isinstance(data, dict):
                 raise ValueError('Provider returned invalid analytics data')
+            if validate_update is not None and previous.data is not None:
+                validate_update(previous.data, data)
             entry = dict(data=data, fetched_at=stamp, attempted_at=stamp, error='')
             content = json.dumps(entry, allow_nan=False)
             result = CachedResult(data, 'fresh', stamp)

@@ -99,9 +99,43 @@ class DemoHistoryProvider:
 
 def _validated_history(result):
     dates, prices = tuple(result.dates), tuple(result.prices)
-    if len(dates) != len(prices) or any(not math.isfinite(v) or v <= 0 for v in prices):
+    if len(dates) != len(prices) or any(isinstance(v, bool) or not math.isfinite(v) or v <= 0 for v in prices):
         raise ValueError('Invalid market-price history')
     return replace(result, dates=dates, prices=prices)
+
+
+def check_history_replacement(previous, incoming, *, since, old_source, new_source):
+    """Require a complete replacement on known local trading days. Never stitch feeds."""
+    updates = {}
+    for stamp, value in incoming:
+        day = _trading_day(stamp)
+        if day is pd.NaT or day in updates:
+            raise ValueError('Refresh returned an invalid trading date.')
+        updates[day] = value
+    if not updates:
+        raise ValueError('Refresh returned no market prices')
+    latest = max(updates)
+    switch = old_source and new_source and old_source.provider != new_source.provider
+    if switch:
+        # A developing bar from the earlier retrieval day can still change.
+        completed_before = datetime.fromisoformat(old_source.started or old_source.retrieved).date()
+    for stamp, value in previous:
+        day = _trading_day(stamp)
+        if day > latest or day >= since and day not in updates:
+            raise ValueError('Refresh lost a known trading date.')
+        if switch and since <= day < completed_before and updates[day] != value:
+            raise ValueError('Conflicting historical observations from different providers.')
+
+
+def _check_refresh(previous, result, period, now):
+    if previous.currency != result.currency:
+        raise ValueError('The quote currency changed.')
+    since = date.min
+    if period != 'Max':
+        months = {'1M': 1, '6M': 6, '1Y': 12, '5Y': 60}[period]
+        since = (pd.Timestamp(now.date()) - pd.DateOffset(months=months)).date()
+    check_history_replacement(zip(previous.dates, previous.prices), zip(result.dates, result.prices),
+                              since=since, old_source=previous.source, new_source=result.source)
 
 
 def _file_version(stat):
@@ -193,7 +227,7 @@ class HistoryService:
                     age = self.now() - datetime.fromisoformat(cached.attempted_at)
                     if timedelta(0) <= age < timedelta(seconds=60):
                         return cached, False
-                if cached.prices:
+                if cached.prices and cached.status != 'stale':
                     age = self.now() - datetime.fromisoformat(cached.fetched_at)
                     if timedelta(0) <= age < timedelta(hours=1):
                         return replace(cached, status='cached'), False
@@ -207,16 +241,20 @@ class HistoryService:
         (cached, due), path, version = self._lookup(ticker, period, manual)
         if not ticker or manual or quote_issue(ticker) or (not due and not refresh):
             return cached
+        if not cached.prices and isinstance(version, tuple):
+            # A transient sharing violation can hide a longer saved series.
+            # Retry before the download so a partial response cannot displace it.
+            try:
+                cached, _ = self._cached_value((ticker, period), path, version)
+            except OSError:
+                return cached
         try:
             with fresh_request(refresh):
                 result = _validated_history(self.provider.history(ticker, PERIODS[period]))
             if result.prices:
                 check_history_unit(ticker, result.currency, result.source, normalized=True)
-            if (cached.prices and result.prices and
-                    (result.currency != cached.currency or result.dates[-1][:10] < cached.dates[-1][:10])):
-                raise ValueError('The saved market series covers newer dates or a different currency.')
-            if not result.prices and cached.prices:
-                raise ValueError('Refresh returned no market prices')
+            if cached.prices:
+                _check_refresh(cached, result, period, self.now())
             stamp = self.now().isoformat()
             result = replace(result, fetched_at=stamp, attempted_at=stamp)
         except Exception:
@@ -234,16 +272,6 @@ class HistoryService:
                         # attempt with no prices can still accept a successful fetch.
                         if latest.prices or not latest.attempted_at or result.status != 'fresh' or not result.prices:
                             return latest
-                    if not result.prices and isinstance(version, tuple):
-                        # A transient read error on first access may have hidden
-                        # valid saved prices. Never publish an empty result over them.
-                        try:
-                            saved, _ = self._cached_value((ticker, period), path, version)
-                        except OSError:
-                            return result
-                        if saved.prices:
-                            result = replace(saved, status='stale', attempted_at=result.attempted_at,
-                                             note='Refresh failed; showing cached market prices.')
                     path.parent.mkdir(parents=True, exist_ok=True)
                     with staged_text(path, lambda handle: json.dump({**vars(result), 'source': asdict(result.source) if result.source else None}, handle)) as temporary:
                         temporary.replace(path)
@@ -266,6 +294,8 @@ _ISO_DAILY = re.compile(
 
 def _trading_day(stamp):
     # Taking the provider's local date preserves the trading day across DST.
+    if isinstance(stamp, datetime):
+        return stamp.date()
     if isinstance(stamp, str) and _ISO_DAILY.fullmatch(stamp):
         try:
             return date.fromisoformat(stamp[:10])

@@ -18,6 +18,7 @@ from portfolio_app.market.conversion import ConversionLeg, check_history_unit, c
 from portfolio_app.market.service import current_market, market_for
 from portfolio_app.market.acquisition import Provenance, read_source
 from portfolio_app.market.currencies import quote_unit
+from portfolio_app.market.history import check_history_replacement
 from portfolio_app.workspace.workspace_lock import in_workspace_transaction
 
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, ObservedCacheInput, utc_now
@@ -81,12 +82,25 @@ class RiskHistoryProvider(Protocol):
     def fetch(self, ticker: str, years: int) -> AdjustedHistory: ...
 
 
+def _request_start(today, years):
+    return (pd.Timestamp(today) - pd.DateOffset(years=years) - pd.Timedelta(days=14)).date()
+
+
+def _decoded_history(ticker, raw):
+    source = read_source(raw.get('source'))
+    check_history_unit(ticker, raw['currency'], source)
+    series = pd.Series(raw['prices'], index=pd.to_datetime(raw['dates']), dtype=float)
+    if series.empty or series.index.hasnans or (~np.isfinite(series) | series.le(0)).any():
+        raise ValueError('Invalid history cache')
+    return daily_prices(series), source
+
+
 class AdjustedRiskReader:
     def __init__(self, market=None):
         self.market = market or current_market()
 
     def fetch(self, ticker, years):
-        start = (pd.Timestamp(date.today()) - pd.DateOffset(years=years) - pd.Timedelta(days=14)).date()
+        start = _request_start(date.today(), years)
         pair = FXPair.from_key(ticker)
         basis = Basis.FX_ADJUSTED if pair else Basis.ADJUSTED
         bars = self.market.daily(DailyRequest(pair or ticker, basis, start=start.isoformat()))
@@ -151,11 +165,13 @@ def _acquire_missing(tickers, acquire):
 
 
 class RiskHistoryService:
-    def __init__(self, provider: RiskHistoryProvider, directory=None, *, now=utc_now, track_inputs=False, cached_read=None, before_fetch=None):
+    def __init__(self, provider: RiskHistoryProvider, directory=None, *, now=None, track_inputs=False, cached_read=None, before_fetch=None):
         self.cached_read, self.before_fetch = cached_read, before_fetch
         self.due = False
         self.acquired = set()
-        self.provider, self.cache = provider, AnalyticsCache(directory, now=now)
+        # AdjustedRiskReader requests local calendar days. Cache ages use UTC.
+        self._today = date.today if now is None else lambda: now().date()
+        self.provider, self.cache = provider, AnalyticsCache(directory, now=now or utc_now)
         self._inputs = {} if track_inputs else None
 
     @classmethod
@@ -181,11 +197,27 @@ class RiskHistoryService:
     def _fetch(self, ticker, years):
         result = self.provider.fetch(ticker, years)
         check_history_unit(ticker, result.currency, result.source)
+        values = result.prices
+        if pd.api.types.is_bool_dtype(values.dtype) or (
+                values.dtype == object and any(isinstance(v, (bool, np.bool_)) for v in values)):
+            raise ValueError('Invalid adjusted prices')
         prices = daily_prices(result.prices)
-        if prices.empty:
+        if prices.empty or prices.index.hasnans:
             raise ValueError('No valid adjusted prices')
         return dict(dates=[stamp.date().isoformat() for stamp in prices.index], prices=prices.tolist(),
                     currency=result.currency, note=result.note, source=asdict(result.source) if result.source else None)
+
+    def _validate_update(self, ticker, years, previous, incoming):
+        try:
+            prices, old_source = _decoded_history(ticker, previous)
+        except (ValueError, TypeError, KeyError, AttributeError):
+            return  # A malformed legacy cache cannot block its own repair.
+        if previous['currency'] != incoming['currency']:
+            raise ValueError('The quote currency changed.')
+        check_history_replacement(prices.items(),
+                                  zip(incoming['dates'], incoming['prices']),
+                                  since=_request_start(self._today(), years),
+                                  old_source=old_source, new_source=read_source(incoming.get('source')))
 
     def get(self, ticker, years=3, *, refresh=False):
         return self.get_many([ticker], years, refresh=refresh)[ticker]
@@ -198,12 +230,18 @@ class RiskHistoryService:
         blocked = {ticker: AdjustedHistory(pd.Series(dtype=float), '', 'unavailable', note=RETIRED_INDEX)
                    for ticker in keys if ticker.upper().startswith('MSCI:')}
         results, missing = {}, []
+
+        def acquire(ticker, *, force=False, before_fetch=None):
+            return self.cache.get(keys[ticker], partial(self._fetch, ticker, years),
+                                  refresh=force, preserve_updates=True, before_fetch=before_fetch,
+                                  validate_update=partial(self._validate_update, ticker, years))
+
         for ticker, key in keys.items():
             if ticker in blocked:
                 continue
             if self.cached_read is None:
-                results[ticker] = self.cache.get(key, partial(self._fetch, ticker, years),
-                    refresh=refresh and key not in self.acquired, preserve_updates=True, before_fetch=self.before_fetch)
+                results[ticker] = acquire(ticker, force=refresh and key not in self.acquired,
+                                          before_fetch=self.before_fetch)
                 continue
             result, expired = self.cached_read(self.cache, key)
             if result.data is None and expired and not result.note:
@@ -211,9 +249,6 @@ class RiskHistoryService:
             else:
                 self.due |= expired or refresh
                 results[ticker] = result
-
-        def acquire(ticker):
-            return self.cache.get(keys[ticker], partial(self._fetch, ticker, years), preserve_updates=True)
 
         results.update(_acquire_missing(missing, acquire))
         self.acquired.update(keys[ticker] for ticker in missing)
@@ -228,14 +263,10 @@ class RiskHistoryService:
             return AdjustedHistory(pd.Series(dtype=float), '', result.status, result.fetched_at, result.note)
         try:
             raw = result.data
-            source = read_source(raw.get('source'))
-            check_history_unit(ticker, raw['currency'], source)
-            series = pd.Series(raw['prices'], index=pd.to_datetime(raw['dates']), dtype=float)
-            if series.empty or (~np.isfinite(series) | series.le(0)).any():
-                raise ValueError('Invalid history cache')
-            return AdjustedHistory(daily_prices(series), raw['currency'], result.status, result.fetched_at,
+            series, source = _decoded_history(ticker, raw)
+            return AdjustedHistory(series, raw['currency'], result.status, result.fetched_at,
                                    result.note or raw.get('note', ''), source)
-        except (ValueError, TypeError, KeyError):
+        except (ValueError, TypeError, KeyError, AttributeError):
             return AdjustedHistory(pd.Series(dtype=float), '', 'unavailable', note='Invalid cached history; refresh to retry.')
 
     def eur(self, ticker, years=3, *, refresh=False, memo=None):
