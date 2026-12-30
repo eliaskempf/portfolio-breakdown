@@ -15153,8 +15153,23 @@ msgstr "Bitte den genauen Bestand auswählen."
 msgid "Check the underlying identity."
 msgstr "Identität des Basiswerts prüfen."
 
-msgid "Choose listed US contracts"
-msgstr "US-Kontrakte auswählen"
+msgid "Listed US contracts"
+msgstr "Börsengehandelte US-Kontrakte"
+
+msgid "Contract entry"
+msgstr "Kontrakterfassung"
+
+msgid "Change underlying"
+msgstr "Basiswert ändern"
+
+msgid "Held underlying"
+msgstr "Basiswert im Bestand"
+
+msgid "Look up US contracts"
+msgstr "US-Kontrakte suchen"
+
+msgid "No matching listings."
+msgstr "Keine passenden Börsennotierungen."
 
 msgid "Expiration"
 msgstr "Verfallstag"

@@ -41,6 +41,19 @@ def exercise_options(page, root):
     click('Add option')
     popup = page.get_by_role('dialog')
     playwright.expect(popup.get_by_role('radio', name='Option', exact=True)).to_be_checked()
+    playwright.expect(popup.get_by_role('radio', name='Listed US contracts')).to_be_checked()
+    search = popup.get_by_role('searchbox', name='Underlying')
+    search.fill('amzn')
+    popup.get_by_role('button', name='Select AMZN · Example issuer').click()
+    settle(page)
+    playwright.expect(popup.get_by_role('combobox', name='Listed expiry')).to_be_visible()
+    click('Change underlying')
+    search.fill('x')
+    popup.get_by_role('button', name='Select X · Look up US contracts').click()
+    settle(page)
+    content('No matching standard contracts.')
+    click('Manual entry')
+    playwright.expect(popup.get_by_label('Listing ticker', exact=True)).to_have_value('X')
     popup.get_by_role('button', name='Cancel', exact=True).click()
     settle(page)
     playwright.expect(popup).to_have_count(0)
@@ -52,6 +65,7 @@ def exercise_options(page, root):
     dialog.get_by_role('radio', name='Option', exact=True).click()
     settle(page)
     click('Vertical spread')
+    click('Manual entry')
     fill('Listing ticker', 'SYN')
     for i, strike in enumerate([400, 450], 1):
         fill(f'Strike {i}', strike)
@@ -111,6 +125,8 @@ def exercise_options(page, root):
     journal, _ = load_journal(root)
     assert replay(journal).cash[(journal.option_strategies[0].account_id, 'USD')] == 11200
     page.reload()
+    page.get_by_text('Positions', exact=True).first.wait_for()
+    settle(page)
     click('Positions')
     click('Options')
     content('Realized 1,200.00')
@@ -136,6 +152,10 @@ def test_option_review_mark_close_reload(tmp_path):
     script.write_text(
         'from pathlib import Path\nfrom portfolio_app.interface.ui import render_app\n'
         'from portfolio_app.market.prices import PriceService, StaticProvider\n'
+        'from portfolio_app.market.instruments import Instrument, InstrumentSearch\n'
+        'from portfolio_app.market.option_market import YahooOptions\n'
+        'InstrumentSearch.search = lambda self, q: [Instrument("AMZN", "Example issuer")] if q == "amzn" else []\n'
+        'YahooOptions.expiries = lambda self, ticker: ("2033-12-16",) if ticker == "AMZN" else ()\n'
         f'root = Path({str(root)!r})\n'
         'render_app(root, ignore_selection=True, price_service=PriceService(StaticProvider(root/"demo_prices.json")))\n'
     )

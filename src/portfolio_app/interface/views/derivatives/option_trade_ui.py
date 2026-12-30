@@ -3,11 +3,11 @@
 from dataclasses import replace
 from datetime import date, timedelta
 from uuid import uuid4
-import re
 
 import streamlit as st
 
 from portfolio_app.interface.shared.language import option_labels, tr
+from portfolio_app.interface.views.derivatives.option_underlying_ui import choose_underlying
 from portfolio_app.ledger.account_journal import (
     Event,
     OptionEvent,
@@ -56,13 +56,22 @@ def _chain(listing, key):
             return expiry, cache['chain']
     st.warning(cache.get('error') or tr('No matching standard contracts.'))
     if st.button(tr('Retry lookup')):
-        st.session_state.pop(cache_key, None)
+        st.session_state[cache_key] = {}
         st.rerun()
     return None, None
 
 
 def leg_editor(
-    holdings, currency, key, *, offline, net=False, simulation=False, contracts_only=False, structure=st
+    holdings,
+    currency,
+    key,
+    *,
+    offline,
+    directory=None,
+    net=False,
+    simulation=False,
+    contracts_only=False,
+    structure=st,
 ):
     """Signed quantities and premiums per share. Any template can be edited."""
     templates = {
@@ -89,33 +98,18 @@ def leg_editor(
     if template == 'custom':
         st.session_state.setdefault(key + 'count', 2)
         defaults *= st.number_input(tr('Number of legs'), 1, 24, key=key + 'count')
-    eligible = holdings.loc[holdings.instrument_type.isin(['equity', 'etf'])]
-    existing = {r.id: f'{r.name} · {r.ticker}' for r in eligible.itertuples()}
-    aid = ''
-    left, right = st.columns([2, 1]) if existing and contracts_only else (st, st)
-    if existing:
-        options = {'': tr('Enter ticker'), **existing}
-        aid = left.selectbox(
-            tr('Underlying'), list(options), format_func=options.get, key=selector_key + 'underlying'
-        )
-    initial = eligible.loc[eligible.id.eq(aid)].iloc[0].ticker if aid else 'SYN' if simulation else ''
-    ticker_key = selector_key + 'ticker' + aid
-    st.session_state.setdefault(ticker_key, initial)
-    listing = right.text_input(tr('Listing ticker'), key=ticker_key).strip().upper()
-    if not aid:
-        match = eligible.loc[eligible.ticker.eq(listing)] if listing else eligible.iloc[:0]
-        if match.id.nunique() > 1:
-            raise DataError(tr('Select the exact holding.'))
-        aid = match.id.iloc[0] if not match.empty else re.sub('[^a-z0-9]+', '-', listing.lower()).strip('-')
-        if match.empty and aid in existing:
-            raise DataError(tr('Check the underlying identity.'))
+    aid, listing, listed = choose_underlying(
+        holdings,
+        selector_key,
+        directory,
+        listed_available=currency == 'USD' and not offline,
+        simulation=simulation,
+        compact=contracts_only,
+    )
     chain = None
-    if (
-        listing
-        and currency == 'USD'
-        and not offline
-        and st.toggle(tr('Choose listed US contracts'), key=selector_key + 'listed')
-    ):
+    if listed:
+        if not listing or not aid:
+            return []
         expiry, chain = _chain(listing, selector_key)
         if chain is None:
             return []
@@ -494,7 +488,7 @@ def _amend(journal, strategy):
         return append_event(journal, corrected)
 
 
-def edit_trade(journal, state, snapshot, allocation, strategy, result, action, key, offline):
+def edit_trade(directory, journal, state, snapshot, allocation, strategy, result, action, key, offline):
     legs = [leg for leg in result.legs if leg.balance.quantity] if result else []
     if action == 'Transfer':
         from portfolio_app.ledger.option_commands import attribute_delivery
@@ -587,7 +581,9 @@ def edit_trade(journal, state, snapshot, allocation, strategy, result, action, k
     )
     rows = _open_changes(legs, action, net)
     if action == 'Roll' or action == 'Adjust' and (not legs or st.checkbox(tr('Add new legs'))):
-        additions = leg_editor(snapshot.holdings, currency, key, offline=offline, net=net)
+        additions = leg_editor(
+            snapshot.holdings, currency, key, directory=directory, offline=offline, net=net
+        )
         if not additions:
             return None, None
         rows.extend(additions)

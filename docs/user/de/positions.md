@@ -98,7 +98,7 @@ Wählen Sie bei einem neuen Future **Kapital teilen mit** für eine vorhandene S
 
 ### Geschäft erfassen
 
-1. Wählen Sie Einzeloption, vertikalen Spread, Butterfly oder individuelle Kombination. Wählen Sie den Basiswert oder geben Sie seinen Ticker ein. Bei USD können Sie online US-Kontrakte nach Verfallstag und Basispreis suchen. Für frühere Geschäfte können Sie alle Bedingungen manuell eingeben.
+1. Wählen Sie Einzeloption, vertikalen Spread, Butterfly oder individuelle Kombination. Bei Prämien in USD ist **Börsengehandelte US-Kontrakte** auch im EUR-Portfolio vorausgewählt. Suchen Sie unter **Basiswert** nach Name oder Ticker, auch wenn Sie den Wert nicht besitzen. Wählen Sie Börsennotierung, Verfallstag und Basispreise. Für frühere oder nicht verfügbare Kontrakte wählen Sie **Manuelle Eingabe**. Bei anderen Prämienwährungen geben Sie die Bedingungen manuell ein.
 2. Wählen Sie je Bein Kauf oder Verkauf, die positive Anzahl der Kontrakte, Call oder Put und den Basispreis. Prüfen Sie den Multiplikator und wählen Sie **Weiter zu den Handelsdetails**.
 3. Geben Sie die Prämien je Einheit ein. Bei einer gemeinsamen Abrechnung wählen Sie Belastung oder Gutschrift und geben die Gesamtprämie vor Kosten ein. Ergebnisse einzelner Beine können offenbleiben. Die App verteilt gemeinsame Kosten nach der absoluten Kontraktzahl auf den Cent genau.
 4. Wählen Sie Depot und Handelstag. Erfassen Sie bei einem neuen Konto den tatsächlichen Saldo vor dem ersten Geschäft. Vermeiden Sie eine doppelte Erfassung von Guthaben. Unter **Name und Renditeeinstellungen (optional)** können Sie den automatisch erzeugten Namen ändern und Guthaben für die Renditeberechnung zuordnen.

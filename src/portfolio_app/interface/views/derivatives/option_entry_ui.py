@@ -43,14 +43,20 @@ def _cancel():
         st.rerun()
 
 
-def _choose_contracts(snapshot, demo):
+def _choose_contracts(directory, snapshot, demo):
     from portfolio_app.interface.views.positions.position_ui import _remember_draft
 
     structure, currency_box = st.columns([3, 1])
     st.session_state.setdefault(FIELDS + 'currency', 'USD')
     currency = currency_box.selectbox(tr('Premium currency'), CURRENCIES, key=FIELDS + 'currency')
     rows = leg_editor(
-        snapshot.holdings, currency, FIELDS, offline=demo, contracts_only=True, structure=structure
+        snapshot.holdings,
+        currency,
+        FIELDS,
+        directory=directory,
+        offline=demo,
+        contracts_only=True,
+        structure=structure,
     )
     with st.container(horizontal=True):
         submit = st.button(tr('Continue to trade details'), type='primary', disabled=not rows)
@@ -219,7 +225,7 @@ def option_entry(directory, snapshot, allocation, *, demo):
     try:
         contracts = st.session_state.get(CONTRACTS)
         if not contracts:
-            return _choose_contracts(snapshot, demo)
+            return _choose_contracts(directory, snapshot, demo)
         journal, revision = load_journal(directory)
         context = directory.resolve(), snapshot.revision, revision
         pending = st.session_state.get(REVIEW)

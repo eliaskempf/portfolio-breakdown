@@ -3,6 +3,7 @@
 from decimal import Decimal
 
 from portfolio_app.ledger.account_journal import load_journal, replay
+from portfolio_app.market.instruments import Instrument
 from test_accounts_ui import launch_actual
 from test_actual_portfolio import invented
 from test_ui import activate, by_label
@@ -33,6 +34,7 @@ def entry(root, *, shortcut=False):
 def test_spread_popup_back_review_and_save(tmp_path):
     app = entry(tmp_path)
     by_label(app.get('button_group'), 'Structure').set_value('spread').run()
+    by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
     by_label(app.text_input, 'Listing ticker').set_value('SYN')
     by_label(app.number_input, 'Strike 1').set_value(100.0)
     by_label(app.number_input, 'Strike 2').set_value(110.0)
@@ -63,6 +65,7 @@ def test_spread_popup_back_review_and_save(tmp_path):
 
 def test_shortcut_single_contract_and_cancel(tmp_path):
     app = entry(tmp_path, shortcut=True)
+    by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
     by_label(app.text_input, 'Listing ticker').set_value('SYN')
     by_label(app.number_input, 'Strike 1').set_value(50.0)
     click(app, 'Continue to trade details')
@@ -75,6 +78,7 @@ def test_shortcut_single_contract_and_cancel(tmp_path):
 def test_combined_credit_with_fees_and_custom_name(tmp_path):
     app = entry(tmp_path, shortcut=True)
     by_label(app.get('button_group'), 'Structure').set_value('spread').run()
+    by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
     by_label(app.text_input, 'Listing ticker').set_value('SYN')
     by_label(app.number_input, 'Strike 1').set_value(110.0)
     by_label(app.number_input, 'Strike 2').set_value(100.0)
@@ -115,14 +119,43 @@ def test_listing_lookup_is_scoped_to_symbol_and_expiry(tmp_path, monkeypatch):
     monkeypatch.setattr(YahooOptions, 'expiries', dates)
     monkeypatch.setattr(YahooOptions, 'chain', chain)
     app = entry(tmp_path)
-    by_label(app.text_input, 'Listing ticker').set_value('SYN').run()
+    assert by_label(app.get('button_group'), 'Contract entry').value == 'listed'
     assert not calls
-    by_label(app.toggle, 'Choose listed US contracts').set_value(True).run()
+    app.session_state.position_edit_fields_option_chosen = Instrument('SYN', 'Synthetic')
+    app.run()
     assert calls == ['SYN']
     by_label(app.selectbox, 'Listed expiry').select_index(1).run()
     by_label(app.selectbox, 'Strike 1').select_index(0).run()
     by_label(app.number_input, 'Contracts 1').set_value(3).run()
     assert calls == ['SYN', ('SYN', '2033-12-16')]
-    by_label(app.text_input, 'Listing ticker').set_value('XYZ').run()
+    click(app, 'Change underlying')
+    app.session_state.position_edit_fields_option_chosen = Instrument('XYZ', 'Other')
+    app.run()
     assert by_label(app.selectbox, 'Listed expiry').value is None
     assert calls[-1] == 'XYZ'
+
+    by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
+    assert by_label(app.text_input, 'Listing ticker').value == 'XYZ'
+    by_label(app.text_input, 'Listing ticker').set_value('OTHER').run()
+    assert calls == ['SYN', ('SYN', '2033-12-16'), 'XYZ']
+
+
+def test_non_usd_contracts_use_manual_terms(tmp_path):
+    app = entry(tmp_path)
+    by_label(app.selectbox, 'Premium currency').set_value('EUR').run()
+    assert not app.exception
+    assert not any(w.label == 'Contract entry' for w in app.get('button_group'))
+    assert by_label(app.text_input, 'Listing ticker').value == ''
+    assert by_label(app.number_input, 'Strike 1').value is None
+
+
+def test_retry_failed_lookup_keeps_selected_underlying(tmp_path, monkeypatch):
+    from portfolio_app.market.option_market import YahooOptions
+
+    responses = iter([(), ('2033-06-17',)])
+    monkeypatch.setattr(YahooOptions, 'expiries', lambda self, ticker: next(responses))
+    app = entry(tmp_path)
+    app.session_state.position_edit_fields_option_chosen = Instrument('SYN', 'Synthetic')
+    app.run()
+    click(app, 'Retry lookup')
+    assert by_label(app.selectbox, 'Listed expiry').options == ['2033-06-17']

@@ -41,7 +41,7 @@ JS = """
 export default function(component) {
  const {parentElement:root,data,setStateValue,setTriggerValue}=component;
  const input=root.querySelector('input'), results=root.querySelector('.results'), status=root.querySelector('#status');
- if(data.compact){root.querySelector('label').textContent='Search listings';input.placeholder='Name, ticker or ISIN…';}
+ if(data.compact){root.querySelector('label').textContent=data.label||'Search listings';input.placeholder='Name, ticker or ISIN…';}
  const normalize=text=>text.normalize('NFKC').trim().replace(/\\s+/g,' ').toLowerCase();
  if(input.dataset.context!==data.context){clearTimeout(input.searchTimer);input.value=data.query||'';input.dataset.context=data.context;if(data.compact)queueMicrotask(()=>input.focus());}
  const publish=()=>{clearTimeout(input.searchTimer);if(input.isConnected&&input.dataset.context===data.context)setStateValue('query',input.value);};
@@ -124,13 +124,13 @@ export default function(component) {
 """
 
 def render_search_box(query: str, groups: list[dict], message: str, selected: str = "", *, key: str = SEARCH_KEY,
-                      compact: bool = False, allow_clear: bool = False, on_selected_change=None) -> dict | None:
+                      compact: bool = False, allow_clear: bool = False, label: str = "", on_selected_change=None) -> dict | None:
     # Registration is idempotent for identical definitions, and must happen in
     # the current runtime (AppTest and server restarts use separate registries).
     _search_box = st.components.v2.component("listing_picker_search" if compact else "instrument_search",
                                            html=HTML, css=CSS+(COMPACT_CSS if compact else ''), js=JS)
     generation = st.session_state.setdefault(key+"_generation", uuid4().hex)
     result = _search_box(key=key, data={"query": query, "groups": groups, "message": message, "selected": selected, "context": generation,
-                                      "compact": compact, "allowClear": allow_clear},
+                                      "compact": compact, "allowClear": allow_clear, "label": label},
                          default={"query": query}, on_query_change=lambda: None, on_selected_change=on_selected_change or (lambda: None))
     return result.get("selected")

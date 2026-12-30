@@ -146,6 +146,7 @@ def _render(directory, snapshot, allocation, demo, exposure, valued, funds):
         evidence(directory, journal, result, quotes, quote_rev)
         return
     candidate, owner = edit_trade(
+        directory,
         journal,
         state,
         snapshot,

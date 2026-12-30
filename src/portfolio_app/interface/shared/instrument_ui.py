@@ -15,10 +15,8 @@ from portfolio_app.market.instruments import InstrumentSearch, catalog_search, l
 from portfolio_app.interface.shared.search_widget import SEARCH_KEY, render_search_box
 
 
-def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Path, *, disabled: bool = False) -> None:
-    state = st.session_state.get(SEARCH_KEY, {})
-    query = normalized_query(str(state.get("query") or ""))
-    kind = st.radio(tr("Search for"), ["All", "Equities", "ETFs", "ETCs", "Crypto"], format_func=option_labels(), help=tr('Limit investment search results by product type.'), horizontal=True, key="position_edit_search_kind", label_visibility="collapsed")
+def cached_search(query: str, cache_dir: Path, *, disabled: bool = False):
+    """Share the position editor’s bounded listing cache across instrument types."""
     cache = st.session_state.setdefault("position_edit_search_cache", {})
     cache_key = (query, disabled)
     results, error = [], ""
@@ -40,6 +38,14 @@ def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Pat
             cache[cache_key] = (monotonic(), results, error)
         else:
             _, results, error = entry
+    return results, error
+
+
+def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Path, *, disabled: bool = False) -> None:
+    state = st.session_state.get(SEARCH_KEY, {})
+    query = normalized_query(str(state.get("query") or ""))
+    kind = st.radio(tr("Search for"), ["All", "Equities", "ETFs", "ETCs", "Crypto"], format_func=option_labels(), help=tr('Limit investment search results by product type.'), horizontal=True, key="position_edit_search_kind", label_visibility="collapsed")
+    results, error = cached_search(query, cache_dir, disabled=disabled)
     results = [item for item in results if kind == "All" or item.kind == {"Equities": "EQUITY", "ETFs": "ETF", "ETCs": "ETC", "Crypto": "CRYPTOCURRENCY"}.get(kind)]
     currency = reporting_currency()
     if kind == "Crypto":
@@ -61,7 +67,7 @@ def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Pat
         selected = render_search_box(query, groups, message, applied)
     with sections['search_retry']:
         if error and st.button(tr("Retry search"), help=tr('Try the current query again after a provider failure.')):
-            cache.pop(cache_key, None)
+            st.session_state["position_edit_search_cache"].pop((query, disabled), None)
             st.rerun()
     if disabled:
         sections['search_status'].caption(tr("Searching the offline demo catalog."))
