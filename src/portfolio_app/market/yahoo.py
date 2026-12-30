@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import atexit
 from collections import OrderedDict
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from functools import partial
@@ -223,7 +224,10 @@ def fx_symbol(pair: FXPair) -> str:
 
 
 def _positive_number(value):
-    return isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(value) and value > 0
+    try:
+        return isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(value) and value > 0
+    except OverflowError:
+        return False
 
 
 def _match_terms(terms, row):
@@ -233,6 +237,8 @@ def _match_terms(terms, row):
         value = row.get(key)
         if not isinstance(value, str) or not value:
             continue
+        if len(value) > 64:
+            raise Unavailable(Failure.INVALID)
         if key == 'exchange' and not re.fullmatch('[A-Z0-9]{3}', value):
             continue  # Compare only short Yahoo venue codes.
         if key == 'currency':
@@ -241,7 +247,7 @@ def _match_terms(terms, row):
             raise Unavailable(Failure.CONFLICT)
 
 
-def _check_listing(payload, symbol, url='', terms=None):
+def _check_listing(payload, symbol, url='', terms=None, expiries=None):
     """Inspect only the SDK's single-listing envelopes, before lossy parsing."""
     if payload is None:
         return None
@@ -272,11 +278,29 @@ def _check_listing(payload, symbol, url='', terms=None):
             for item in sources:
                 if isinstance(item, dict):
                     _match_terms(terms, item)
-        if key == 'optionChain' and row.get('options'):
-            dates = parse_qs(urlsplit(url).query).get('date')
-            if dates:
-                _check_expiry(row['options'][0], dates[0])
+        if key == 'optionChain':
+            if expiries is not None:
+                _check_dates(expiries, row.get('expirationDates'))
+            if row.get('options'):
+                dates = parse_qs(urlsplit(url).query).get('date')
+                if dates:
+                    _check_expiry(row['options'][0], dates[0])
     return payload
+
+
+def _check_dates(expiries, epochs):
+    """Prevent the SDK from silently overwriting two identifiers on the same UTC day."""
+    if not isinstance(epochs, list):
+        raise Unavailable(Failure.INVALID)
+    for epoch in epochs:
+        if type(epoch) is not int:
+            raise Unavailable(Failure.INVALID)
+        try:
+            key = datetime.fromtimestamp(epoch, timezone.utc).date().isoformat()
+        except (OverflowError, OSError, ValueError):
+            raise Unavailable(Failure.INVALID) from None
+        if expiries.setdefault(key, epoch) != epoch:
+            raise Unavailable(Failure.CONFLICT)
 
 
 def _check_expiry(chain, requested):
@@ -428,12 +452,15 @@ class _ListingResponse:
     symbol: str
     requested_url: str
     chart: _Chart | None = None
+    terms: dict | None = None
+    expiries: dict | None = None
 
     def __getattr__(self, name):
         return getattr(self.response, name)
 
     def json(self, *args, **kwargs):
-        payload = _check_listing(self.response.json(*args, **kwargs), self.symbol, self.requested_url)
+        payload = _check_listing(self.response.json(*args, **kwargs), self.symbol, self.requested_url,
+                                 self.terms, self.expiries)
         if self.chart is not None:
             envelope = (payload or {}).get('chart') or {}
             if rows := envelope.get('result'):
@@ -448,6 +475,7 @@ class _ListingData:
     symbol: str
     terms: dict
     chart: _Chart | None = None
+    expiries: dict | None = None
 
     def get_raw_json(self, *args, **kwargs):
         return _check_listing(self.data.get_raw_json(*args, **kwargs), self.symbol, terms=self.terms)
@@ -456,13 +484,47 @@ class _ListingData:
         # The timezone preflight also uses /chart and has no events parameter.
         params = kwargs.get('params') or {}
         chart = self.chart if params.get('interval') == '1d' and 'events' in params else None
-        return _ListingResponse(load(url=url, **kwargs), self.symbol, url, chart)
+        return _ListingResponse(load(url=url, **kwargs), self.symbol, url, chart,
+                                self.terms if self.expiries is not None else None, self.expiries)
 
     def get(self, url, **kwargs):
         return self._read(self.data.get, url, kwargs)
 
     def cache_get(self, url, **kwargs):
         return self._read(self.data.cache_get, url, kwargs)
+
+
+@contextmanager
+def _listing_lock(owner, pending, key):
+    # Each active or waiting caller holds its lock. An idle key disappears.
+    with owner:
+        lock = pending.setdefault(key, Lock())
+    if not lock.acquire(timeout=remaining_timeout(24.)):
+        raise Unavailable(Failure.BUDGET)
+    try:
+        remaining_timeout(24.)
+        yield
+    finally:
+        lock.release()
+
+
+def _underlying(row, ticker):
+    if not isinstance(row, dict):
+        raise Unavailable(Failure.INVALID)
+    if str(row.get('symbol', ticker)).upper() != ticker.upper():
+        raise ValueError('Option chain has the wrong underlying.')
+    fields = {}
+    if 'symbol' in row:
+        fields['symbol'] = row['symbol']
+    if 'currency' in row:
+        unit = row['currency']
+        if not isinstance(unit, str) or not re.fullmatch('[a-zA-Z]{3}', unit):
+            return fields  # Never infer the premium unit for a malformed spot.
+        fields['currency'] = unit
+    for name in ('regularMarketPrice', 'regularMarketTime'):
+        if _positive_number(row.get(name)):
+            fields[name] = row[name]
+    return fields
 
 
 class YahooAdapter:
@@ -474,7 +536,8 @@ class YahooAdapter:
         self._info_pending = WeakValueDictionary()
         self._info_cache = OrderedDict()
         self._option_lock = RLock()
-        self._option_tickers = OrderedDict()
+        self._option_pending = WeakValueDictionary()
+        self._option_roots = OrderedDict()
 
     def _ticker(self, symbol):
         # Ticker(ISIN) silently chooses the first search result, which may be
@@ -565,14 +628,7 @@ class YahooAdapter:
     def _info(self, ticker):
         """Share only listing and accounting fields. Live session quotes bypass this cache."""
         key, group = ticker.upper(), refresh_group()
-        with self._info_lock:
-            # A waiting reader keeps its listing lock alive. Other listings
-            # can load concurrently, and no lock registry survives idle use.
-            pending = self._info_pending.setdefault(key, Lock())
-        if not pending.acquire(timeout=remaining_timeout(24.)):
-            raise Unavailable(Failure.BUDGET)
-        try:
-            remaining_timeout(24.)
+        with _listing_lock(self._info_lock, self._info_pending, key):
             with self._info_lock:
                 cached = self._info_cache.pop(key, None)
                 if cached and monotonic() < cached[0] and (group is None or group is cached[1]):
@@ -597,8 +653,6 @@ class YahooAdapter:
                     if len(self._info_cache) > _INFO_LIMIT:
                         self._info_cache.popitem(last=False)
             return fields, instrument, retrieved
-        finally:
-            pending.release()
 
     def details(self, ticker: str) -> ListingDetails:
         info, _, retrieved = self._info(ticker)
@@ -627,32 +681,39 @@ class YahooAdapter:
         return replace(normalize_info(ticker, info, extra), note=note, listing=_details(info, retrieved))
 
     def _options(self, ticker, expiry=None):
-        # yfinance stores its date-to-epoch map on the Ticker and consults
-        # the root URL again for each new instance. Keep the mutable Ticker
-        # private, use it serially and never reuse a chain's prices.
-        with self._option_lock:
-            group = refresh_group()
-            cached = self._option_tickers.pop(ticker, None)
-            if cached and monotonic() < cached[0] and (group is None or group is cached[1]):
-                until, group, reader = cached
-            else:
-                reader = self._ticker(ticker)
-                until = monotonic() + 300
+        # yfinance 1.8 consults the root URL on every new Ticker unless
+        # the expiry map is present. Never retain its quote or mutable reader.
+        key, group = ticker.upper(), refresh_group()
+        with _listing_lock(self._option_lock, self._option_pending, key):
+            with self._option_lock:
+                cached = self._option_roots.pop(key, None)
+            reader, until = self._ticker(ticker), monotonic() + 300
+            data = getattr(reader, '_data', None)
+            managed = isinstance(data, _ListingData) and isinstance(getattr(reader, '_expirations', None), dict)
+            if managed:
+                data.expiries = {}
+                if cached and monotonic() < cached[0] and (group is None or group is cached[1]):
+                    until, group, dates, terms = cached
+                    data.expiries.update(dates)
+                    data.terms.update(terms)
+                    reader._expirations = dates.copy()
             result = tuple(reader.options) if expiry is None else reader.option_chain(expiry)
-            underlying = (getattr(reader, '_underlying', None) if expiry is None else result.underlying) or {}
-            if str(underlying.get('symbol', ticker)).upper() != ticker.upper():
-                raise ValueError('Option chain has the wrong underlying.')
-            self._option_tickers[ticker] = until, group, reader
-            if len(self._option_tickers) > 16:
-                self._option_tickers.popitem(last=False)
-            return result
+            raw = getattr(reader, '_underlying', None) if expiry is None else result.underlying
+            underlying = _underlying(raw or {}, ticker)
+            remaining_timeout(24.)
+            if (managed and 0 < len(data.expiries) <= 1024 and len(key) <= 64
+                    and data.expiries == reader._expirations):
+                with self._option_lock:
+                    self._option_roots[key] = until, group, data.expiries.copy(), data.terms.copy()
+                    if len(self._option_roots) > 16:
+                        self._option_roots.popitem(last=False)
+            return result if expiry is None else OptionChain(result.calls, result.puts, underlying, expiry)
 
     def expiries(self, ticker: str) -> tuple[str, ...]:
         return self._options(ticker)
 
     def chain(self, ticker: str, expiry: str) -> OptionChain:
-        value = self._options(ticker, expiry)
-        return OptionChain(value.calls, value.puts, value.underlying or {}, expiry)
+        return self._options(ticker, expiry)
 
 
 def normalize_results(quotes: list[dict]) -> list[Instrument]:

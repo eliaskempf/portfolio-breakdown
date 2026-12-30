@@ -248,7 +248,7 @@ def test_wrong_expiry_discovery_cannot_be_hidden_by_later_chain(bad):
     with pytest.raises(Unavailable) as rejected:
         reader.chain('SYN', '2027-01-15')
     assert rejected.value.reason == Failure.IDENTITY
-    assert not reader._option_tickers and len(calls) == 1
+    assert not reader._option_roots and len(calls) == 1
 
 
 @pytest.mark.parametrize('bad', ['underlying', 'chain', 'calls', 'puts', None])
@@ -272,7 +272,7 @@ def test_dated_chain_must_match_root_and_requested_expiry(bad):
         with pytest.raises(Unavailable) as rejected:
             reader.chain('SYN', '2027-01-15')
         assert rejected.value.reason == (Failure.IDENTITY if bad == 'underlying' else Failure.CONFLICT)
-        assert not reader._option_tickers
+        assert not reader._option_roots
     else:
         assert reader.chain('SYN', '2027-01-15').expiry == '2027-01-15'
 
@@ -298,3 +298,66 @@ def test_deduplicate_equivalent_units_and_keep_catalogue_authority():
     rows = [dict(symbol='SYN', quoteType='EQUITY', currency=unit) for unit in ('GBp', 'GBX')]
     rows += [dict(symbol='EXS1.DE', quoteType='ETF', currency=unit) for unit in ('USD', 'EUR')]
     assert [(i.ticker, i.currency) for i in yahoo.normalize_results(rows)] == [('SYN', 'GBp'), ('EXS1.DE', 'EUR')]
+
+
+def test_option_discovery_reuses_only_expiry_map_and_verified_terms():
+    import gc
+    from weakref import ref
+
+    day = '2027-01-15'
+    epoch = int(pd.Timestamp(day, tz='UTC').timestamp())
+    quote = dict(symbol='SYN', currency='USD', quoteType='EQUITY', exchange='NMS',
+                 regularMarketPrice=92., regularMarketTime=epoch - 1, unused=['X' * 1024])
+    roots, tickets = [], []
+
+    def get(url):
+        row = dict(underlyingSymbol='SYN', expirationDates=[epoch], quote=quote)
+        if '?date=' in url:
+            row['options'] = [dict(calls=[{'lastTradeDate': epoch-1}], puts=[])]
+        else:
+            roots.append(url)
+        return SimpleNamespace(json=lambda: {'optionChain': {'result': [row]}})
+
+    def factory(_):
+        instance = ticker(SimpleNamespace(get=get))
+        tickets.append(ref(instance))
+        return instance
+
+    adapter = YahooAdapter(factory)
+    assert adapter.expiries('syn') == (day,)
+    chain = adapter.chain('SYN', day)
+    gc.collect()
+    assert len(roots) == 1
+    assert all(item() is None for item in tickets)
+    assert chain.underlying == {'symbol': 'SYN', 'currency': 'USD', 'regularMarketPrice': 92.,
+                                'regularMarketTime': epoch - 1}
+    chain.underlying['currency'] = 'BAD'
+    assert quote['currency'] == 'USD' and quote['unused']
+
+
+@pytest.mark.parametrize('bad', [
+    {'quote': {'currency': 'GBP'}}, {'quote': {'quoteType': 'ETF'}}, {'quote': {'exchange': 'XXX'}},
+    {'expirationDates': 'ambiguous'}, {'expirationDates': 'changed'},
+])
+@pytest.mark.parametrize('preload', [False, True])
+def test_option_root_and_dated_response_must_agree(bad, preload):
+    day = '2027-01-15'
+    epoch = int(pd.Timestamp(day, tz='UTC').timestamp())
+
+    def get(url):
+        quote = dict(symbol='SYN', currency='USD', quoteType='EQUITY', exchange='NMS')
+        row = dict(underlyingSymbol='SYN', expirationDates=[epoch], quote=quote)
+        if '?date=' in url:
+            quote.update(bad.get('quote', {}))
+            if 'expirationDates' in bad:
+                row['expirationDates'] = ([epoch] if bad['expirationDates'] == 'ambiguous' else []) + [epoch + 1]
+            row['options'] = [dict(calls=[{'lastTradeDate': epoch-1}], puts=[])]
+        return SimpleNamespace(json=lambda: {'optionChain': {'result': [row]}})
+
+    adapter = YahooAdapter(lambda _: ticker(SimpleNamespace(get=get)))
+    if preload:
+        assert adapter.expiries('SYN') == (day,)
+    with pytest.raises(Unavailable) as rejected:
+        adapter.chain('SYN', day)
+    assert rejected.value.reason == Failure.CONFLICT
+    assert not adapter._option_roots

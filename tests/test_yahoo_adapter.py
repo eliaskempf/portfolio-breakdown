@@ -288,3 +288,58 @@ print(json.dumps([str(d), str(yahoo.provider_cache()), d.stat().st_mode]))
         assert not Path(name).exists()
     assert (old / 'keep').read_text() == 'prior'
     assert list(old.parent.iterdir()) == [old]
+
+
+def test_option_root_waits_only_for_same_listing_and_within_budget():
+    import gc
+    from threading import Event
+    from time import monotonic
+    from portfolio_app.market.acquisition import Budget, Failure, Unavailable, _budget
+
+    started, release = Event(), Event()
+
+    class Instrument:
+        def __init__(self, symbol):
+            self.symbol = symbol
+
+        @property
+        def options(self):
+            if self.symbol == 'SYN':
+                started.set()
+                assert release.wait(5)
+            return ('2027-01-15',)
+
+    reader = YahooAdapter(Instrument)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(reader.expiries, 'SYN')
+        try:
+            assert started.wait(3)
+            other = pool.submit(reader.expiries, 'ALT')
+            assert other.result(timeout=1) == ('2027-01-15',)
+            token = _budget.set(Budget(monotonic() + 0.06, monotonic, 1))
+            try:
+                with pytest.raises(Unavailable) as rejected:
+                    reader.expiries('syn')
+                assert rejected.value.reason == Failure.BUDGET
+            finally:
+                _budget.reset(token)
+        finally:
+            release.set()
+        assert first.result() == ('2027-01-15',)
+    del rejected  # Release the timeout traceback and its local lock reference.
+    gc.collect()
+    assert not reader._option_pending
+
+
+@pytest.mark.parametrize('bad', [
+    {'regularMarketPrice': True}, {'regularMarketPrice': 10**400},
+    {'currency': []}, {'currency': 'too long'}, {'regularMarketTime': {'raw': 1}},
+])
+def test_unusable_spot_fields_never_enter_a_chain_as_a_pair(bad):
+    quote = dict(symbol='SYN', currency='USD', regularMarketPrice=1., regularMarketTime=1000)
+    quote.update(bad)
+    chain = SimpleNamespace(underlying=quote, calls=table(), puts=None)
+    provider = YahooAdapter(lambda _: SimpleNamespace(option_chain=lambda _: chain))
+    fields = provider.chain('SYN', '2027-01-15').underlying
+    assert fields['symbol'] == 'SYN'
+    assert not {'regularMarketTime', 'regularMarketPrice'} <= fields.keys()

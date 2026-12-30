@@ -211,8 +211,10 @@ data frames, provider internals and application state consume additional
 memory. Never answer a request from the comparison cache.
 
 The Yahoo adapter can share up to 64 scalar profiles for 60 seconds and
-16 option readers for five minutes. Reusing an option reader saves expiry
-discovery. It does not extend the 30-second price lifetime. Transaction
+16 option expiry maps for five minutes. Each map holds at most 1,024
+dated identifiers and the listing terms needed to check the next chain.
+Only requests for the same listing wait for discovery. Reusing a map
+does not extend the 30-second price lifetime. Transaction
 import remembers up to 256 searches per workspace for two minutes on
 success or 15 seconds on failure.
 
