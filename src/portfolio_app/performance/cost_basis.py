@@ -602,6 +602,8 @@ def estimate_missing(parts, target, prices, historical=None):
         part.setdefault('conversions', {})[target] = dict(amount=str(amount * Decimal(str(rate.quote.price))),
             rate=str(rate.quote.price), observed_on=rate.quote.observed_at.isoformat(), method='estimate',
             saved_at=datetime.now(timezone.utc).isoformat())
+        if source := getattr(rate.quote, 'source', None):
+            part['conversions'][target]['source'] = source.origin
     return result
 
 

@@ -5,8 +5,12 @@ import math
 
 import pandas as pd
 
+from portfolio_app.market.acquisition import Provenance
 from portfolio_app.market.index_sources import index_etf
 from portfolio_app.portfolio.holdings import DataError
+
+
+SYNTHETIC_NOTE = 'Synthetic invented market observations'
 
 
 def utc_now():
@@ -25,6 +29,17 @@ class SeriesSpec:
     basis: str = 'close'
     source: str = 'Yahoo Finance'
     convention: str = 'Closing price'
+
+    @property
+    def provider_pin(self):
+        # Older ETF rules named the benchmark publisher in the rule definition.
+        if self.source == 'Yahoo Finance' or (self.symbol.startswith('MSCI:') and self.source == 'MSCI'):
+            return 'yahoo'
+        return self.source
+
+    def accepts(self, source):
+        return (isinstance(source, Provenance) and bool(source.provider and source.origin)
+                and (not self.provider_pin or self.provider_pin == source.provider))
 
     def __post_init__(self):
         if not self.symbol.strip() or self.basis not in {'close', 'adjusted'}:
@@ -116,6 +131,14 @@ class MarketSeries:
     note: str = ''
     timezone: str = 'UTC'
     proxy_ticker: str = ''
+    source: Provenance | None = None
+
+    def selected_for(self, spec):
+        # Legacy in-memory series and demo fixtures support the original rule
+        # definitions. The live reader requires verified provenance before use.
+        if self.source is None or self.source.provider == 'synthetic':
+            return spec.provider_pin in ('', 'yahoo') or spec.accepts(self.source)
+        return spec.accepts(self.source)
 
 
 @dataclass(frozen=True)
@@ -194,10 +217,38 @@ def indicator_frame(rule, series, *, now=None):
     return result
 
 
-def completed_evaluation(rule, series, stamp, row, *, note):
+def _series_inputs(rule, series):
     inputs = {'currency': series.currency, 'basis': rule.series.basis}
+    if series.source is not None:
+        # Retrieval time and retry details change on every poll. Only stable
+        # facts belong in the persisted observation fingerprint.
+        inputs.update(provider=series.source.provider, origin=series.source.origin)
     if series.proxy_ticker:
         inputs['proxy_ticker'] = series.proxy_ticker
+    return inputs
+
+
+def same_series(rule, previous, current):
+    """Compare the evidence used by a particular revision, including its actual listing."""
+    earlier = previous.get('inputs', {})
+    latest = current.inputs
+    if earlier.get('proxy_ticker', '') != latest.get('proxy_ticker', ''):
+        return False
+    if any(key in earlier and earlier[key] != latest.get(key) for key in ('currency', 'basis')):
+        return False
+    if 'provider' not in earlier and 'origin' not in earlier and 'provider' in latest:
+        if previous.get('note', '').endswith(SYNTHETIC_NOTE):
+            return latest['provider'] == 'synthetic'
+        # The previous live reader only supported Yahoo for direct tickers and
+        # ETF proxies. Do not assign that history to another route.
+        return (rule.series.provider_pin == 'yahoo' and 'currency' in earlier and 'basis' in earlier
+                and latest['provider'] == 'yahoo' and latest['origin'] == 'Yahoo Finance')
+    return all(earlier.get(key) == latest.get(key) for key in ('provider', 'origin'))
+
+
+def completed_evaluation(rule, series, stamp, row, *, note):
+    inputs = _series_inputs(rule, series)
+    if series.proxy_ticker:
         note = f'ETF proxy · {series.proxy_ticker} · {note}'
     if rule.comparison_window is not None:
         inputs['comparison_sma'] = float(row.comparison_sma)
@@ -216,6 +267,8 @@ def evaluate_with_history(rule, series, *, now=None, frame=None, frame_for=None)
     now = now or utc_now()
     if series.quality != 'valid':
         return unavailable(series.note or 'Market data unavailable.', quality=series.quality), None
+    if not series.selected_for(rule.series):
+        return unavailable('The observation does not match the selected source.'), None
     if rule.series.currency and series.currency != rule.series.currency:
         return unavailable('The source returned a different currency. Review this rule.'), None
     if frame is None:
@@ -262,7 +315,7 @@ def _latest_indicator(rule, series, frame, now):
         return completed_evaluation(rule, series, stamp, latest, note=series.note)
     value = 100 * (price/average-1)
     return Evaluation(stamp, value, average, price, condition(value, rule), note=series.note,
-                      inputs={'currency': series.currency, 'basis': rule.series.basis})
+                      inputs=_series_inputs(rule, series))
 
 
 def evaluate_account(rule, journal, holdings, valued, *, reporting_currency='EUR', fx_rates=None, now=None, state=None):

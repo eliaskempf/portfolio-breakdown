@@ -8,13 +8,18 @@ from threading import RLock
 
 import pandas as pd
 
+from portfolio_app.market.acquisition import Provenance, read_source
 from portfolio_app.market.contracts import Basis, DailyRequest, DailyBars
-from portfolio_app.market.yahoo import YahooAdapter
+from portfolio_app.market.service import market_for, current_market
 from portfolio_app.analytics.analytics_cache import AnalyticsCache
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.index_sources import index_etf, RETIRED_INDEX
 from portfolio_app.market.listing_quality import quote_issue
-from portfolio_app.monitoring.monitoring import MarketSeries, SeriesSpec, utc_now
+from portfolio_app.monitoring.monitoring import MarketSeries, SeriesSpec, SYNTHETIC_NOTE, utc_now
+
+
+def _yahoo_source(stamp):
+    return Provenance('yahoo', 'Yahoo Finance', Basis.ACTIONS, stamp)
 
 
 def _provider_timestamp(value):
@@ -25,9 +30,10 @@ def _provider_timestamp(value):
 def yahoo_series(frame, metadata, basis, now):
     """Compatibility wrapper for callers supplying a historical frame."""
     regular = (metadata.get('currentTradingPeriod') or {}).get('regular') or {}
-    return monitoring_series(DailyBars(frame, metadata.get('currency', ''), zone=metadata.get('exchangeTimezoneName'),
-                                       regular_end=regular.get('end'), price=metadata.get('regularMarketPrice'),
-                                       price_time=metadata.get('regularMarketTime')), basis, now)
+    bars = DailyBars(frame, metadata.get('currency', ''), zone=metadata.get('exchangeTimezoneName'),
+                     regular_end=regular.get('end'), price=metadata.get('regularMarketPrice'),
+                     price_time=metadata.get('regularMarketTime'))
+    return replace(monitoring_series(bars, basis, now), source=_yahoo_source(now.isoformat()))
 
 
 def monitoring_series(bars, basis, now):
@@ -92,18 +98,27 @@ def monitoring_series(bars, basis, now):
         note += f' {omitted} empty source rows omitted; no prices filled. Averages use available closing observations.'
     if incomplete:
         note = f'Missing closing price for {incomplete}. Showing earlier history. Alerts are paused.'
-    return MarketSeries(tuple(dates), tuple(values), tuple(complete), unit, now.isoformat(), quote, stamp,
-                        'stale' if incomplete else 'valid', note, zone)
+    source = getattr(bars, 'source', None)
+    return MarketSeries(tuple(dates), tuple(values), tuple(complete), unit,
+                        source.retrieved if source else now.isoformat(), quote, stamp,
+                        'stale' if incomplete else 'valid', note, zone, source=source)
 
 
 def select_series(spec, fetch, *, mode):
     """Legacy Auto rules already permitted the ETF. Exact-only rules require an edit."""
+    def selected(request):
+        value = fetch(request)
+        if value.proxy_ticker or not value.selected_for(request):
+            return MarketSeries(note='The observation does not match the selected source.')
+        return value
+
     if not spec.symbol.startswith('MSCI:'):
-        return fetch(spec)
+        return selected(spec)
     ticker = index_etf(spec.symbol)
     if mode not in {'etf', 'auto'} or not ticker or spec.currency != spec.symbol.split(':')[-1]:
         return MarketSeries(note=RETIRED_INDEX)
-    value = fetch(SeriesSpec(ticker, currency=spec.currency))
+    source = 'Yahoo Finance' if spec.source == 'MSCI' else spec.source
+    value = selected(SeriesSpec(ticker, currency=spec.currency, source=source))
     if value.dates and value.currency != spec.currency:
         value = MarketSeries(note='ETF currency does not match the selected index.')
     return replace(value, proxy_ticker=ticker)
@@ -111,14 +126,22 @@ def select_series(spec, fetch, *, mode):
 
 class MonitoringProvider:
     def __init__(self, market=None):
-        self.market = market or YahooAdapter()
+        self.market = market or current_market()
 
     def fetch(self, spec, *, now=None):
         now = now or utc_now()
         if issue := quote_issue(spec.symbol):
             raise ValueError(issue)
-        bars = self.market.daily(DailyRequest(spec.symbol, Basis.ACTIONS, period='max', include_session=True, timeout=15))
-        return monitoring_series(bars, spec.basis, now)
+        bars = self.market.daily(DailyRequest(spec.symbol, Basis.ACTIONS, period='max', currency=spec.currency,
+                                              include_session=True, timeout=15, pin=spec.provider_pin,
+                                              required=('Adj Close',) if spec.basis == 'adjusted' else ()))
+        if (getattr(bars, 'instrument', None) not in (None, spec.symbol)
+                or getattr(bars, 'basis', None) not in (None, Basis.ACTIONS)):
+            raise ValueError('The provider returned a different listing or price basis.')
+        series = monitoring_series(bars, spec.basis, now)
+        if not spec.accepts(series.source):
+            raise ValueError('Could not verify the selected monitoring provider.')
+        return series
 
 
 class SyntheticMonitoringProvider:
@@ -128,7 +151,9 @@ class SyntheticMonitoringProvider:
         dates = pd.bdate_range(end=pd.Timestamp(now).date()-timedelta(days=1), periods=1600)
         values = tuple(100+i*.015+5*math.sin(i/25) for i in range(len(dates)))
         return MarketSeries(tuple(x.date().isoformat() for x in dates), values, (True,)*len(dates), spec.currency or 'EUR',
-                            now.isoformat(), values[-1]*.995, now.replace(second=0, microsecond=0).isoformat(), 'valid', 'Synthetic invented market observations')
+                            now.isoformat(), values[-1]*.995, now.replace(second=0, microsecond=0).isoformat(), 'valid',
+                            SYNTHETIC_NOTE,
+                            source=Provenance('synthetic', 'Synthetic', spec.basis, now.isoformat()))
 
 
 def series_cache_key(spec):
@@ -140,7 +165,7 @@ class MonitoringMarket:
         self.now = now
         self.lock = RLock()
         self.source_locks = {}
-        self.provider = provider or MonitoringProvider()
+        self.provider = provider or MonitoringProvider(market_for(directory))
         self.cache = AnalyticsCache(directory / '.cache' / 'monitoring', now=now)
 
     def get(self, spec, *, refresh=False):
@@ -153,11 +178,25 @@ class MonitoringMarket:
             return self._get(spec, key, refresh)
 
     def _get(self, spec, key, refresh):
-        def fetch():
-            raw = asdict(self.provider.fetch(spec, now=self.now()))
-            # Source selection belongs to a rule, never to the shared instrument cache.
-            if raw.pop('proxy_ticker'):
+        synthetic = isinstance(self.provider, SyntheticMonitoringProvider)
+
+        def verify(series):
+            if series.proxy_ticker:
                 raise ValueError('Expected an original market series.')
+            if spec.currency and series.currency != spec.currency:
+                raise ValueError('The source returned a different currency.')
+            if synthetic:
+                if not series.source or series.source.provider != 'synthetic':
+                    raise ValueError('Expected synthetic observations.')
+            elif not spec.accepts(series.source):
+                raise ValueError('Could not verify the selected monitoring provider.')
+
+        def fetch():
+            series = self.provider.fetch(spec, now=self.now())
+            verify(series)
+            raw = asdict(series)
+            # Source selection belongs to a rule, never to the shared instrument cache.
+            raw.pop('proxy_ticker')
             return raw
 
         result = self.cache.get(key, fetch, refresh=refresh, ttl=timedelta(minutes=5))
@@ -167,9 +206,16 @@ class MonitoringMarket:
             raw = dict(result.data)
             for name in ('dates', 'closes', 'complete'):
                 raw[name] = tuple(raw[name])
+            if 'source' not in raw:
+                # Legacy v2 entries came from either the demo generator or Yahoo.
+                if raw.get('note') == SYNTHETIC_NOTE:
+                    raw['source'] = Provenance('synthetic', 'Synthetic', spec.basis, raw['fetched_at'])
+                elif spec.provider_pin == 'yahoo':
+                    raw['source'] = _yahoo_source(raw['fetched_at'])
+            else:
+                raw['source'] = read_source(raw['source'])
             series = MarketSeries(**raw)
-            if series.proxy_ticker:
-                raise ValueError('Unexpected proxy in an instrument cache.')
+            verify(series)
             if result.status == 'stale':
                 series = replace(series, quality='stale', note=result.note)
             return series

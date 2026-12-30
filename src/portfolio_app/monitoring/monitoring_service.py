@@ -28,7 +28,18 @@ class _AccountSources:
     holdings: pd.DataFrame
     currency: str
     value_positions: Callable[[frozenset[str]], pd.DataFrame]
-    rate: Callable[[str], 'PriceResult']
+    rate_with_sources: Callable[[str], tuple['PriceResult', tuple[dict, ...]]]
+
+    def rate(self, unit):
+        return self.rate_with_sources(unit)[0]
+
+    def fx_sources(self, rates, backing):
+        # Debt, margin and cash may use currencies that differ from the
+        # selected backing assets. Include only legs used by this rule.
+        units = set(rates)
+        units.update(row.quote_currency for row in backing.itertuples()
+                     if row.fx_status in {'fresh', 'identity'})
+        return {f'{unit}/{self.currency}': list(self.rate_with_sources(unit)[1]) for unit in sorted(units)}
 
 
 class MonitoringService:
@@ -93,7 +104,8 @@ class MonitoringService:
             def frame_for(rule, series, *, now):
                 # fetch_series fixes one source snapshot per spec for this evaluation pass.
                 day = pd.Timestamp(now).tz_convert(series.timezone).date()
-                key = (rule.series, series.proxy_ticker, rule.period, rule.window, rule.comparison_window, rule.cadence, day)
+                key = (rule.series, series.proxy_ticker, series.source, rule.period,
+                       rule.window, rule.comparison_window, rule.cadence, day)
                 if key not in frames:
                     frames[key] = monitoring.indicator_frame(rule, series, now=now)
                 return frames[key]
@@ -106,15 +118,13 @@ class MonitoringService:
                             continue
                         series = selected_series(rule.series, rule.source_mode)
                         latest, frame = evaluate_with_history(rule, series, now=self.now(), frame_for=frame_for)
-                        # An exchange close can lag the index. Don't reopen a completed
-                        # day, or reconstruct missed alerts from a different instrument.
-                        changed = (rule.source_mode == 'auto' and last_valid is not None
-                                   and last_valid.get('inputs', {}).get('proxy_ticker', '') != series.proxy_ticker)
-                        if rule.source_mode == 'auto' and previous and latest.quality == 'valid':
-                            if latest.observed_at < previous:
-                                latest = unavailable('Selected source is behind the last recorded close.', quality='stale')
-                            elif changed and latest.observed_at == previous:
-                                continue
+                        # A new source starts with a strictly newer observation.
+                        # Its history cannot fill the previous source's gaps.
+                        changed = last_valid is not None and not monitoring.same_series(rule, last_valid, latest)
+                        if previous and latest.quality == 'valid':
+                            current_stamp, prior_stamp = pd.Timestamp(latest.observed_at), pd.Timestamp(previous)
+                            if current_stamp < prior_stamp or (changed and current_stamp == prior_stamp):
+                                latest = unavailable('Selected source has no newer observation.', quality='stale')
                         if (not changed and rule.cadence != 'intraday' and latest.quality == 'valid'
                                 and previous and previous < latest.observed_at):
                             after = max(str(previous)[:10], rule.created_at[:10])
@@ -147,6 +157,13 @@ class MonitoringService:
                                     for row in inputs.itertuples() if row.price_status != 'not_held')
                         if stale or fx_quality:
                             evaluation = unavailable('Backing-asset prices or required FX are stale/unavailable. Last valid condition is retained.', quality='stale')
+                        elif evaluation.quality == 'valid':
+                            evidence = dict(evaluation.inputs)
+                            if valued.attrs.get('price_sources'):
+                                evidence['price_sources'] = valued.attrs['price_sources']
+                            if rates:
+                                evidence['fx_sources'] = account_sources.fx_sources(rates, inputs)
+                            evaluation = replace(evaluation, inputs=evidence)
                         evaluation = replace(evaluation, observed_at=input_stamp)
                         writer.record(rule, [evaluation], now=self.now())
                 except Exception:
@@ -160,9 +177,12 @@ class MonitoringService:
         from portfolio_app.ledger.security_history import cash_postings, effective_holdings, replay_securities
         from portfolio_app.portfolio.positions import read_snapshot
         from portfolio_app.portfolio.portfolio_settings import load_settings
+        from portfolio_app.portfolio.physical_assets import pricing_key
         from portfolio_app.portfolio.valuation import value_holdings
-        from portfolio_app.market.prices import PriceService, StaticProvider, YahooProvider, Quote, QuoteSnapshot
-        from portfolio_app.market.fx import current_rate
+        from portfolio_app.market.service import market_for
+        from portfolio_app.market.metal_prices import SpotMetalProvider, METALS_BY_KEY
+        from portfolio_app.market.prices import PriceService, StaticProvider, ListingPrices, Quote, QuoteSnapshot
+        from portfolio_app.market.fx import rate_with_sources
         from portfolio_app.workspace.workspace_lock import workspace_lock
         with workspace_lock(self.directory):
             journal, journal_revision = load_journal(self.directory)
@@ -176,23 +196,24 @@ class MonitoringService:
         if fetch_series is None:
             fetch_series = partial(self.market.get, refresh=refresh)
         self_now = self.now
-        class AccountQuotes(YahooProvider):
+        class AccountQuotes(ListingPrices):
             def price(self, ticker):
-                series = fetch_series(SeriesSpec(ticker))
+                series = select_series(SeriesSpec(ticker), fetch_series, mode='direct')
                 if series.quality != 'valid':
                     raise ValueError('Account market source unavailable')
                 if series.quote is not None and series.quote_at:
                     observed = pd.Timestamp(series.quote_at).to_pydatetime()
                     if observed > self_now()+timedelta(minutes=1):
                         raise ValueError('Account quote timestamp is in the future')
-                    return Quote(series.quote, series.currency, observed)
+                    return Quote(series.quote, series.currency, observed, source=series.source)
                 completed = [(d,p) for d,p,c in zip(series.dates,series.closes,series.complete) if c]
                 if not completed:
                     raise ValueError('No completed account asset quote')
                 day, price = completed[-1]
                 observed = pd.Timestamp(day).tz_localize(series.timezone).to_pydatetime()
-                return Quote(price, series.currency, observed)
-        provider = StaticProvider(self.directory/'demo_prices.json') if self.demo else AccountQuotes()
+                return Quote(price, series.currency, observed, source=series.source)
+        provider = (StaticProvider(self.directory/'demo_prices.json') if self.demo
+                    else SpotMetalProvider(AccountQuotes(market=market_for(self.directory))))
         prices = QuoteSnapshot(PriceService(provider, self.directory/'.cache'/'monitoring-account-prices.json',
                                          now=self.now, ttl=timedelta(minutes=5)))
         @cache
@@ -200,11 +221,29 @@ class MonitoringService:
             selected = holdings.loc[holdings.position_id.isin(identities)]
             valued = value_holdings(selected, prices, refresh=refresh, reporting_currency=currency)
             valued.attrs['journal_revision'] = journal_revision
+            # Use the same memoized snapshot as valuation, including cache hits.
+            # A manual price must never inherit the provider of a saved ticker.
+            evidence = {}
+            for row in valued.itertuples():
+                if row.price_status == 'manual':
+                    origin = 'Imported snapshot' if getattr(row, 'import_source', '') == 'snapshot' else 'Manual'
+                    evidence[row.position_id] = dict(provider='manual', origin=origin)
+                elif row.price_status in {'fresh', 'cached'}:
+                    ticker = pricing_key(row._asdict())
+                    quote = prices.price(ticker, refresh=refresh).quote
+                    if quote and quote.source:
+                        if ticker in METALS_BY_KEY:
+                            if quote.source.basis != 'USD per troy ounce' or quote.currency != 'USD':
+                                raise ValueError('Backing quote does not match the metal unit.')
+                        elif not SeriesSpec(ticker).accepts(quote.source):
+                            raise ValueError('Backing quote does not match the selected source.')
+                        evidence[row.position_id] = dict(provider=quote.source.provider, origin=quote.source.origin)
+            valued.attrs['price_sources'] = evidence
             return valued
 
         @cache
         def rate(unit):
-            return current_rate(prices, unit, currency, refresh=refresh)
+            return rate_with_sources(prices, unit, currency, refresh=refresh)
 
         return _AccountSources(journal, account_state, holdings, currency, value_positions, rate)
 
