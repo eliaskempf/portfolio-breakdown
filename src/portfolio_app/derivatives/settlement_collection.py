@@ -100,7 +100,11 @@ def scan_dates(directory, contract, days, *, fetch=fetch_settlement, now=None, r
                 quote = fetch(contract, day)
             if quote.contract_id != contract.id or quote.date != day or quote.kind != 'daily_settlement':
                 raise DataError('Retrieved settlement identity does not match the request.')
-            return day, replace(quote, observed_at=now.isoformat()), 'checked', ''
+            # A cache hit or shared flight may predate a disputed revision.
+            # A retry cannot promote it to a newer observation. Cap fresh
+            # results at scan start to preserve ordering across collectors.
+            observed = min(now, instant(quote.observed_at)) if quote.observed_at else now
+            return day, replace(quote, observed_at=observed.isoformat()), 'checked', ''
         except SettlementNotPublished as exc:
             return day, None, 'not_published', str(exc)
         except SettlementUnavailable as exc:
