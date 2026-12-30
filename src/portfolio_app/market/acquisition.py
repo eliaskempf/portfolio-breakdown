@@ -137,6 +137,11 @@ class Provenance:
     retrieved: str
     coverage: Coverage = Coverage()
     fallback: Failure | None = None
+    started: str = ''
+
+    def as_of(self, now: datetime) -> datetime:
+        """A response can cross a session boundary while it is in flight."""
+        return min(now, datetime.fromisoformat(self.started or self.retrieved))
 
 
 def read_source(record) -> Provenance | None:
@@ -155,7 +160,9 @@ def read_source(record) -> Provenance | None:
                 source.provider, source.origin, source.retrieved, source.basis, coverage.observed,
                 coverage.currency, coverage.first, coverage.last, coverage.published))
             or coverage.complete is not None and type(coverage.complete) is not bool
-            or datetime.fromisoformat(source.retrieved).tzinfo is None):
+            or datetime.fromisoformat(source.retrieved).tzinfo is None
+            or not isinstance(source.started, str)
+            or source.started and datetime.fromisoformat(source.started).tzinfo is None):
         raise ValueError('Invalid source metadata.')
     return source
 
@@ -223,6 +230,7 @@ class Budget:
     until: float
     clock: Callable[[], float]
     remaining: int
+    parent: Budget | None = None
 
     def timeout(self, requested: float):
         if stop := _rejection.get():
@@ -232,14 +240,26 @@ class Budget:
             raise Unavailable(Failure.BUDGET)
         if charge := _wire_charge.get():
             charge()
-        self.remaining -= 1
+        current = self
+        while current:
+            current.remaining -= 1
+            current = current.parent
         return min(requested, left)
 
 
 _rejection: ContextVar[Unavailable | None] = ContextVar('market_rejection', default=None)
 _wire_charge: ContextVar[Callable | None] = ContextVar('market_wire_charge', default=None)
 _budget: ContextVar[Budget | None] = ContextVar('market_budget', default=None)
-_refresh: ContextVar[bool] = ContextVar('market_refresh', default=False)
+_refresh: ContextVar[object | None] = ContextVar('market_refresh', default=None)
+
+
+def refresh_group() -> object | None:
+    """Identity of a single forced refresh pass, including nested lookups."""
+    return _refresh.get()
+
+
+def refresh_requested() -> bool:
+    return refresh_group() is not None
 
 
 def wire_timeout(seconds: float) -> float:
@@ -259,7 +279,7 @@ def reject_response(status, headers=None):
 @contextmanager
 def fresh_request(force=True):
     """Invalidate ordinary freshness only. Access and failure stops still apply."""
-    token = _refresh.set(force or _refresh.get())
+    token = _refresh.set(refresh_group() or (object() if force else None))
     try:
         yield
     finally:
@@ -416,12 +436,14 @@ class Gateway:
                 self._size -= self._cache.popitem(last=False)[1].size
 
     def _block(self, key, error):
-        if error.reason in {Failure.BUSY, Failure.BUDGET, Failure.DENIED, Failure.LIMITED}:
-            return
         with self._lock:
             previous = self._stops.pop(key, None)
             count = previous.count + 1 if previous else 1
             delay = max(error.retry_after, _backoff(count))
+            if error.reason in {Failure.DENIED, Failure.LIMITED, Failure.BUSY, Failure.BUDGET}:
+                # Admission owns the provider stop. Mark a failed refresh so
+                # another caller cannot present the previous value as fresh.
+                delay = 0.
             self._stops[key] = _Stop(error.reason, self.clock() + delay, count)
             while len(self._stops) > 1024:
                 self._stops.popitem(last=False)
@@ -430,7 +452,8 @@ class Gateway:
                 validate: Callable[[T], Coverage], ttl: float, stale: float = 0,
                 refresh=False, timeout=24., max_attempts=3, wire_limit=12,
                 size: Callable[[T], int] | None = None, copy: Callable[[T], T] | None = None,
-                project: Callable[[Hashable, T], T | None] | None = None) -> Result[T]:
+                project: Callable[[Hashable, T], T | None] | None = None,
+                compare: Callable[[Source, T, Result[T]], None] | None = None) -> Result[T]:
         """Resolve in declared order. A projection must supply the entire request.
 
         Use a stable key including the complete semantic contract. No caching
@@ -445,7 +468,7 @@ class Gateway:
         if len(set(s.id for s in scopes)) != len(scopes):
             raise ValueError('Duplicate provider route.')
         timeout = min(60., max(.1, timeout))
-        refresh = refresh or _refresh.get()
+        refresh = refresh or refresh_requested()
         identity = request, scopes, ttl, stale, refresh
         with self._lock:
             running = self._flights.get(identity)
@@ -470,11 +493,16 @@ class Gateway:
             except TimeoutError:
                 return Result(failures=(Attempt('', Failure.BUDGET, True),))
         else:
-            budget = _budget.get() or Budget(self.clock() + timeout, self.clock, min(32, wire_limit))
+            parent = _budget.get()
+            if parent:
+                timeout = min(timeout, parent.until - parent.clock())
+                wire_limit = min(wire_limit, parent.remaining)
+            budget = Budget(self.clock() + timeout, self.clock, min(32, wire_limit), parent)
             token = _budget.set(budget)
             try:
-                result = self._resolve(request, routes, validate, ttl, stale, refresh,
-                                       min(max_attempts, 3), budget, size, project, identity)
+                with fresh_request(refresh):
+                    result = self._resolve(request, routes, validate, ttl, stale, refresh,
+                                           min(max_attempts, 3), budget, size, project, identity, copy, compare)
                 future.set_result(result)
             except BaseException as exc:
                 future.set_exception(exc)
@@ -503,7 +531,8 @@ class Gateway:
                 return retained
             candidates = [(r.key, item.result) for (r, s), item in reversed(self._cache.items())
                           if s == source and r.capability == request.capability and r.basis == request.basis
-                          and r.pin == request.pin and now - item.at < ttl]
+                          and r.pin == request.pin and now - item.at < ttl
+                          and (replace(r, pin=''), s) not in self._stops]
         for other, result in candidates:
             try:
                 projected = project(other, result.value)
@@ -515,7 +544,8 @@ class Gateway:
                 continue  # The wider delivery need not cover a narrower contract.
         return retained
 
-    def _resolve(self, request, routes, validate, ttl, stale, refresh, attempts, budget, size, project, identity):
+    def _resolve(self, request, routes, validate, ttl, stale, refresh, attempts, budget, size, project, identity,
+                 copy, compare):
         failures = []
         previous = None
         for route in routes:
@@ -566,13 +596,24 @@ class Gateway:
                     first = False
 
                 meter = _wire_charge.set(charge)
+                started = self.now().isoformat()
                 try:
                     value = route.load()
                     if rejected := _rejection.get():
                         raise rejected
                     if value is None:
                         raise Unavailable(Failure.MISSING)
+                    if copy:
+                        # The adapter may retain a reference to its response.
+                        # Validate and publish our own snapshot.
+                        value = copy(value)
                     coverage = validate(value)
+                    if compare:
+                        with self._lock:
+                            prior = max((item for (query, _), item in self._cache.items() if query == request),
+                                        key=lambda entry: entry.at, default=None)
+                        if prior:
+                            compare(source, value, prior.result)
                     if self.clock() > budget.until:
                         raise Unavailable(Failure.BUDGET)
                 except Exception as exc:
@@ -585,7 +626,7 @@ class Gateway:
                     with self._lock:
                         self._stops.pop(key, None)
                     provenance = Provenance(source.id, source.origin, request.basis, self.now().isoformat(),
-                                            coverage, failures[0].reason if failures else None)
+                                            coverage, failures[0].reason if failures else None, started)
                     result = Result(value, provenance, tuple(failures))
                     if ttl > 0 and size:
                         self._remember((request, source), result, max(1, size(value)))

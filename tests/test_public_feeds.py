@@ -88,3 +88,26 @@ def test_spot_uses_only_eligible_instant_usd_per_troy_ounce(monkeypatch):
     with fresh_request(), pytest.raises(Unavailable, match='rate limited'):
         fetch_spot_quote('XAG', feeds=testing, now=lambda: NOW)
     assert calls == ['api.gold-api.com', 'api.gold-api.com', 'api.metalcharts.org']
+
+
+def test_transport_rejects_truncation_even_if_payload_looks_complete(monkeypatch):
+    reply = BytesIO(b'{}')
+    reply.headers = {'Content-Length': '8'}
+    monkeypatch.setattr(transport, '_open', lambda *a, **k: reply)
+    with pytest.raises(Unavailable, match='incomplete'):
+        transport.get_bytes(URL, hosts={HOST}, limit=128, timeout=1)
+
+
+def test_redirect_does_not_drain_an_unbounded_response():
+    class Body(BytesIO):
+        def read(self, *args):
+            pytest.fail('A redirect body must never be read')
+
+    req = Request(URL)
+    req.timeout = 3
+    redirects = transport._Redirects({HOST})
+    redirects.parent = type('Opener', (), {'open': staticmethod(lambda r, timeout: (r.full_url, timeout))})
+    response = Body()
+    assert redirects.http_error_302(req, response, 302, 'moved', {'Location': '/current'}) == (
+        'https://invented.invalid/current', 3)
+    assert response.closed

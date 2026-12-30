@@ -252,3 +252,47 @@ def test_nested_metadata_and_price_share_the_deadline_and_wire_limit(gateway):
     result = bars(gateway, BRIEF, price, timeout=3., wire_limit=2)
     assert timeouts == [3., 2.]
     assert result.value is None and result.failures[0].reason == Failure.BUDGET
+
+
+@pytest.mark.parametrize('status', [403, 429])
+def test_refresh_hard_failure_does_not_make_saved_result_fresh_again(gateway, status):
+    initial = bars(gateway, BRIEF, lambda: (1,), stale=15)
+    unrelated = bars(gateway, BROAD, lambda: (1, 2, 3))
+    failed = bars(gateway, BRIEF, lambda: reject_response(status), refresh=True, stale=15)
+    assert failed.stale and failed.source == initial.source
+    again = bars(gateway, BRIEF, unexpected, stale=15)
+    assert again.stale and again.source == initial.source
+    assert bars(gateway, BRIEF, unexpected).value is None
+    assert bars(gateway, BROAD, unexpected).require() == unrelated.value
+
+
+def test_nested_attempt_uses_stricter_child_budget_and_charges_parent(gateway):
+    def one_per_item():
+        assert wire_timeout(8) == 1.
+        wire_timeout(8)
+        unexpected()
+
+    def outer():
+        child = gateway.acquire(Request(Capability.DETAILS, 'INVENTED'), [Route(ALTERNATE, one_per_item)],
+                                validate=lambda _: Coverage(), ttl=0, wire_limit=1, timeout=1)
+        assert child.failures[-1].reason == Failure.BUDGET
+        assert wire_timeout(15) == 10.
+        wire_timeout(10.)
+        unexpected()
+
+    assert bars(gateway, BROAD, outer, wire_limit=2, timeout=10).failures[-1].reason == Failure.BUDGET
+
+
+def test_force_groups_are_scoped_and_propagate_during_load(gateway):
+    from portfolio_app.market.acquisition import fresh_request, refresh_group, refresh_requested
+    assert not refresh_requested() and refresh_group() is None
+    with fresh_request():
+        group = refresh_group()
+        assert refresh_requested()
+        with fresh_request(False):
+            assert refresh_group() is group
+        result = bars(gateway, BRIEF, lambda: (refresh_group(),), refresh=True)
+        assert result.require()[0] is group
+    assert not refresh_requested()
+    with fresh_request():
+        assert refresh_group() is not group

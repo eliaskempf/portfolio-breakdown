@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from http.cookiejar import CookieJar
 import json
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 from urllib.request import build_opener, HTTPCookieProcessor, HTTPRedirectHandler, Request
 
 from portfolio_app.market.acquisition import Failure, Unavailable, reject_response, wire_timeout
@@ -26,6 +26,24 @@ class _Redirects(HTTPRedirectHandler):
 
     def __init__(self, hosts):
         self.hosts = hosts
+        self.visited = {}
+
+    def http_error_302(self, req, fp, code, msg, headers):
+        # urllib otherwise drains an unbounded redirect response. Close our
+        # one-shot connection before following an explicitly approved URL.
+        fp.close()
+        location = headers.get('Location')
+        if not location or any(ord(char) < 32 for char in location):
+            raise Unavailable(Failure.INVALID)
+        url = urljoin(req.full_url, location)
+        count = self.visited.get(url, 0)
+        if count >= self.max_repeats or sum(self.visited.values()) >= self.max_redirections:
+            raise Unavailable(Failure.INVALID)
+        self.visited[url] = count + 1
+        follow = self.redirect_request(req, fp, code, msg, headers, url)
+        return self.parent.open(follow, timeout=req.timeout)
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         _check_url(newurl, self.hosts)
@@ -64,7 +82,12 @@ def get_bytes(url: str, *, hosts, limit, timeout, headers=None, json_body=None, 
         status = getattr(response, 'status', 200)
         if status != 200:
             reject_response(status, getattr(response, 'headers', None))
+        length = getattr(response, 'headers', {}).get('Content-Length')
+        if length is not None and (not str(length).isdecimal() or int(length) > limit):
+            raise Unavailable(Failure.INVALID)
         content = response.read(limit + 1)
+        if length is not None and len(content) != int(length):
+            raise Unavailable(Failure.INCOMPLETE)
     if len(content) > limit:
         raise Unavailable(Failure.INVALID)
     if not content:
