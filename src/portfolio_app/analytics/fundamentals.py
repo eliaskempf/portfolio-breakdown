@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 from typing import Protocol
 
+from portfolio_app.market.yahoo import YahooAdapter
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, atomic_json, utc_now
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.locking import write_lock as _write_lock
@@ -122,27 +123,11 @@ class FundamentalsProvider(Protocol):
 
 
 class YahooFundamentalsProvider:
+    def __init__(self, market=None):
+        self.market = market or YahooAdapter()
+
     def fetch(self, ticker):
-        import yfinance as yf
-        instrument = yf.Ticker(ticker)
-        info = instrument.get_info()
-        if not info or not info.get('quoteType'):
-            raise ValueError('No fundamentals returned')
-        if str(info.get('symbol', ticker)).upper() != ticker.upper():
-            raise ValueError('Provider returned a different listing')
-        extra = {}
-        note = ''
-        if info.get('quoteType') == 'ETF':
-            try:
-                data = instrument.get_funds_data()
-                operations, equity = data.fund_operations, data.equity_holdings
-                for frame, row, key in ((operations, 'Annual Report Expense Ratio', 'fee'),
-                                        (equity, 'Price/Earnings', 'fund_pe'), (equity, 'Price/Book', 'fund_pb')):
-                    if ticker in frame and row in frame.index:
-                        extra[key] = frame.at[row, ticker]
-            except Exception:
-                note = 'Some fund statistics are unavailable.'
-        return replace(normalize_info(ticker, info, extra), note=note)
+        return self.market.fundamentals(ticker)
 
 
 class DemoFundamentalsProvider:

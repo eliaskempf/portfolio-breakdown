@@ -8,6 +8,8 @@ import math
 import os
 import re
 from pathlib import Path
+from portfolio_app.market.contracts import DailyRequest
+from portfolio_app.market.yahoo import YahooAdapter
 from portfolio_app.workspace.atomic_file import staged_text
 from threading import Lock
 from typing import Protocol
@@ -51,14 +53,14 @@ def normalize_history(frame, currency: str) -> HistoryResult:
 
 
 class YahooHistoryProvider:
+    def __init__(self, market=None):
+        self.market = market or YahooAdapter()
+
     def history(self, ticker, period):
         if issue := quote_issue(ticker):
             raise ValueError(issue)
-        import yfinance as yf
-        instrument = yf.Ticker(ticker)
-        frame = instrument.history(period=period, interval="1d", auto_adjust=False,
-                                   actions=False, timeout=10, raise_errors=True)
-        return normalize_history(frame, instrument.history_metadata.get("currency", ""))
+        bars = self.market.daily(DailyRequest(ticker, period=period))
+        return normalize_history(bars.frame, bars.currency)
 
 
 class DemoHistoryProvider:

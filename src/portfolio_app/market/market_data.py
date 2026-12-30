@@ -6,6 +6,7 @@ from contextvars import copy_context
 from pathlib import Path
 from threading import Condition, RLock
 
+from portfolio_app.market.yahoo import provider_cache
 from portfolio_app.market.history import HistoryService, YahooHistoryProvider
 from portfolio_app.market.metal_prices import SpotMetalProvider
 from portfolio_app.market.prices import PriceService, YahooProvider
@@ -307,11 +308,3 @@ def prices_for(data_dir):
 
 def history_for(data_dir):
     return BackgroundHistory(services(data_dir)[1], coordinator, Path(data_dir).resolve())
-
-
-def provider_cache():
-    # yfinance owns SQLite transactions and a process-global cache location.
-    # It is provider runtime state, not a portfolio document or snapshot input.
-    import os
-    from portfolio_app.settings import state_path
-    return state_path() / 'provider-cache' / str(os.getpid())

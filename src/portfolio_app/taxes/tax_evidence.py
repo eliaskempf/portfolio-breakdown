@@ -8,6 +8,9 @@ from pathlib import Path
 from urllib.request import urlopen
 import xml.etree.ElementTree as ET
 
+from portfolio_app.market.contracts import Basis, DailyRequest
+from portfolio_app.market.currencies import quote_unit
+from portfolio_app.market.yahoo import YahooAdapter
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import save_document, revision
 from portfolio_app.taxes.vorabpauschale import FundInputs, number, ZERO
@@ -164,14 +167,10 @@ def market_from_frame(frame, currency, year, as_of, rates, *, multiplier=Decimal
 
 def download_market(ticker, year, *, today=None, factory=None, fx_loader=ecb_history):
     today = today or date.today()
-    if factory is None:
-        import yfinance as yf
-        factory = yf.Ticker
-    from portfolio_app.market.currencies import quote_unit
-    instrument = factory(ticker)
-    frame = instrument.history(start=f'{year}-01-01', end=(today+timedelta(days=1)).isoformat(),
-        auto_adjust=False, back_adjust=False, actions=True, repair=False, timeout=15, raise_errors=True)
-    currency, multiplier = quote_unit(instrument.history_metadata.get('currency', ''))
+    bars = YahooAdapter(factory).daily(DailyRequest(
+        ticker, Basis.ACTIONS, f'{year}-01-01', (today + timedelta(days=1)).isoformat(), timeout=15))
+    frame = bars.frame
+    currency, multiplier = quote_unit(bars.currency)
     rates = {} if currency == 'EUR' else fx_loader(today.isoformat())
     result = market_from_frame(frame, currency, year, today.isoformat(), rates, multiplier=Decimal(str(multiplier)))
     return dict(result, ticker=ticker, fetched_on=today.isoformat())

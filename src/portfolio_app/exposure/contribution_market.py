@@ -3,6 +3,8 @@ from bisect import bisect_right
 from datetime import date, datetime, timedelta, timezone
 from math import isfinite
 
+from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
+from portfolio_app.market.yahoo import YahooAdapter
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, utc_now
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.performance.history_valuation import closed_interval, fx_closed_day, listing_calendar
@@ -20,7 +22,9 @@ def _equity_calendar(metadata):
         ('TAI', 'Asia/Taipei'): 'XTAI', ('KSC', 'Asia/Seoul'): 'XKRX',
         ('SHH', 'Asia/Shanghai'): 'XSHG',
     }
-    return venues.get((metadata.get('exchangeName'), metadata.get('exchangeTimezoneName')), '')
+    if isinstance(metadata, dict):
+        return venues.get((metadata.get('exchangeName'), metadata.get('exchangeTimezoneName')), '')
+    return venues.get((metadata.venue, metadata.zone), '')
 
 
 def _completed_day(zone, calendar, now, *, fx):
@@ -129,13 +133,11 @@ class ContributionMarket:
         start = start or self.start
         if self.demo:
             return _demo_series(ticker, start, date.today() - timedelta(days=1))
-        import yfinance as yf
         # A request started during trading can return its intraday bar after the bell.
         now = utc_now()
-        instrument = yf.Ticker(ticker)
+        market = YahooAdapter()
         if ticker.endswith('=X'):
-            frame = instrument.history(start=str(start), auto_adjust=False, actions=False,
-                                       repair=False, timeout=10, raise_errors=True)
+            frame = market.daily(DailyRequest(FXPair(ticker[:3], ticker[3:6]), Basis.FX, str(start))).frame
             # FX has no equity bell. Wait for the labelled daily bar to finish in
             # both UTC and the timezone supplied with the provider's daily index.
             fx_zone = frame.index.tz or timezone.utc
@@ -149,14 +151,13 @@ class ContributionMarket:
             if not rows:
                 raise ValueError('Missing historical exchange rates.')
             return dict(currency=ticker[3:6], calendar='', zone=zone, through=str(through), prices=rows)
-        frame = instrument.history(start=str(start), auto_adjust=False, back_adjust=False, actions=True,
-                                   repair=False, timeout=10, raise_errors=True)
-        meta = instrument.history_metadata
-        unit, factor = quote_unit(meta.get('currency', ''))
+        bars = market.daily(DailyRequest(ticker, Basis.ACTIONS, str(start)))
+        frame = bars.frame
+        unit, factor = quote_unit(bars.currency)
         if len(unit) != 3 or 'Adj Close' not in frame:
             raise ValueError('Missing quote currency or adjusted prices.')
-        calendar = _equity_calendar(meta)
-        zone = meta.get('exchangeTimezoneName') or ''
+        calendar = _equity_calendar(bars)
+        zone = bars.zone
         through = str(_completed_day(zone, calendar, now, fx=False))
         adjusted = {str(d.date()): value for d, value in frame['Adj Close'].items()}
         rows = {day: [float(price) * factor, adjusted[day] * factor] for day, price in as_traded_prices(frame)
@@ -169,11 +170,10 @@ class ContributionMarket:
         return dict(currency=unit, calendar=calendar, zone=zone, through=through, prices=rows, splits=splits)
 
     def _listing(self, isin):
-        import yfinance as yf
-        from portfolio_app.market.instruments import lookup_isin_candidates, normalize_results, valid_isin
+        from portfolio_app.market.instruments import lookup_isin_candidates, valid_isin
         if not valid_isin(isin):
             raise ValueError('Invalid security identifier.')
-        matches = normalize_results(yf.Search(isin, max_results=3, news_count=0, lists_count=0, timeout=10).quotes)
+        matches = YahooAdapter().search(isin, 3)
         equities = [item for item in matches if item.kind == 'EQUITY']
         for listing in equities:
             if listing.isin == isin:

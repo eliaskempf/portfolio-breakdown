@@ -6,6 +6,8 @@ from datetime import datetime, timedelta, timezone
 import json
 import math
 from pathlib import Path
+from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
+from portfolio_app.market.yahoo import YahooAdapter
 from portfolio_app.workspace.atomic_file import staged_text
 from threading import RLock
 from typing import Callable, Protocol
@@ -82,23 +84,19 @@ class UnavailableProvider:
 
 
 class YahooProvider:
-    """Provider details stay here; FX quotes mean EUR per foreign currency unit."""
+    """Compatibility reader for price and EUR-per-foreign-currency quotes."""
 
-    def __init__(self, cache_dir: Path | None = None):
-        if cache_dir is not None:
-            import yfinance as yf
+    def __init__(self, cache_dir: Path | None = None, *, market=None):
+        self.market = market or YahooAdapter()
 
-            yf.set_tz_cache_location(str(cache_dir))
-
-    def _latest(self, ticker: str, currency: str | None = None) -> Quote:
-        import yfinance as yf
-
-        instrument = yf.Ticker(ticker)
-        history = instrument.history(period="5d", auto_adjust=False, timeout=10, raise_errors=True)
+    def _latest(self, ticker) -> Quote:
+        basis = Basis.FX if isinstance(ticker, FXPair) else Basis.CLOSE
+        bars = self.market.daily(DailyRequest(ticker, basis, period='5d'))
+        history = bars.frame
         closes = history["Close"].dropna() if "Close" in history else []
         if len(closes) == 0:
             raise ValueError(f"No recent price returned for {ticker}.")
-        units = currency or instrument.history_metadata.get("currency")
+        units = bars.currency
         if not units:
             raise ValueError(f"Quote currency unavailable for {ticker}.")
         # Yahoo uses case-sensitive currency codes for some exchange subunits.
@@ -114,7 +112,7 @@ class YahooProvider:
         return self._latest(ticker)
 
     def fx(self, currency: str) -> Quote:
-        return self._latest(f"{currency}EUR=X", currency="EUR")
+        return self._latest(FXPair(currency))
 
 
 class StaticProvider:

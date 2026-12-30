@@ -18,7 +18,7 @@ def test_overnight_isin_offers_verified_eur_listings_not_bad_feed(tmp_path, monk
         if offline:
             raise OSError('Invented outage')
         return SimpleNamespace(quotes=[dict(symbol='0E2B.IL', quoteType='ETF', shortname='Invented stale listing')])
-    monkeypatch.setattr('portfolio_app.market.instruments.yf.Search', search)
+    monkeypatch.setattr('yfinance.Search', search)
     found = InstrumentSearch(tmp_path).search('LU1190417599')
     assert [x.ticker for x in found] == ['CSH2.PA', 'SMART.MI']
     assert all(x.isin == 'LU1190417599' and x.currency == 'EUR' for x in found)

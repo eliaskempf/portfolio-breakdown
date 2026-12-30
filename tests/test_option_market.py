@@ -123,8 +123,9 @@ def test_estimated_greeks_use_dated_inputs_once_per_batch():
         calls.append('dividends')
         return pd.DataFrame({'Dividends': 0.0}, index=pd.bdate_range('2023-01-03', '2025-01-07'))
 
+    from portfolio_app.market.contracts import DailyBars
     inputs = ModelInputs(
-        SimpleNamespace(ticker=lambda s: SimpleNamespace(history=history, history_metadata={'currency': 'USD'})),
+        SimpleNamespace(dividends=lambda s: DailyBars(history(), 'USD')),
         curve,
     )
     for c in SERIES:

@@ -6,6 +6,8 @@ import re
 
 import pandas as pd
 
+from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
+from portfolio_app.market.yahoo import YahooAdapter
 from portfolio_app.analytics.analytics_cache import AnalyticsCache
 from portfolio_app.market.prices import PriceResult, Quote
 
@@ -40,10 +42,11 @@ class DatedRate:
 
 
 class YahooFXHistory:
+    def __init__(self, market=None):
+        self.market = market or YahooAdapter()
+
     def fetch(self, currency, start, end):
-        import yfinance as yf
-        frame = yf.Ticker(f'{currency}EUR=X').history(start=start, end=end, interval='1d',
-            auto_adjust=False, actions=False, timeout=10, raise_errors=True)
+        frame = self.market.daily(DailyRequest(FXPair(currency), Basis.FX, start, end)).frame
         result = pd.to_numeric(frame['Close'], errors='coerce')
         result.index = pd.DatetimeIndex(result.index).tz_localize(None).normalize()
         return result[~result.index.duplicated(keep='last')].sort_index()

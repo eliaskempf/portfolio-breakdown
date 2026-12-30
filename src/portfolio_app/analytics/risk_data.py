@@ -13,6 +13,8 @@ from typing import Protocol
 import numpy as np
 import pandas as pd
 
+from portfolio_app.market.contracts import Basis, DailyRequest
+from portfolio_app.market.yahoo import YahooAdapter
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.workspace.workspace_lock import in_workspace_transaction
 
@@ -77,13 +79,13 @@ class RiskHistoryProvider(Protocol):
 
 
 class YahooRiskHistoryProvider:
+    def __init__(self, market=None):
+        self.market = market or YahooAdapter()
+
     def fetch(self, ticker, years):
-        import yfinance as yf
-        instrument = yf.Ticker(ticker)
         start = (pd.Timestamp(date.today()) - pd.DateOffset(years=years) - pd.Timedelta(days=14)).date()
-        frame = instrument.history(start=start.isoformat(), interval='1d', auto_adjust=True,
-                                   actions=False, timeout=10, raise_errors=True)
-        currency = instrument.history_metadata.get('currency', '')
+        bars = self.market.daily(DailyRequest(ticker, Basis.ADJUSTED, start=start.isoformat()))
+        frame, currency = bars.frame, bars.currency
         if frame.empty or 'Close' not in frame:
             raise ValueError('No adjusted market history')
         return AdjustedHistory(daily_prices(frame.Close), currency)

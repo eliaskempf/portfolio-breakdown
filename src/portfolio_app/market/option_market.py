@@ -12,6 +12,8 @@ from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+from portfolio_app.market.contracts import Basis, DailyRequest
+from portfolio_app.market.yahoo import YahooAdapter
 from portfolio_app.derivatives.derivative_types import decimal, identifier, iso_date
 from portfolio_app.derivatives.option_valuation import OptionMark
 from portfolio_app.ledger.account_journal import OptionEvent, effective_events
@@ -167,32 +169,29 @@ def select_quote(series, row, spot, now, *, quote_time=None, spot_time=None):
 
 
 class YahooOptions:
-    def __init__(self):
-        self.tickers = {}
+    def __init__(self, market=None):
+        self.market = market or YahooAdapter()
         self.chains = {}
 
-    def ticker(self, symbol):
-        import yfinance as yf
-
-        if symbol not in self.tickers:
-            self.tickers[symbol] = yf.Ticker(symbol)
-        return self.tickers[symbol]
-
     def expiries(self, ticker):
-        return self.ticker(ticker).options
+        return self.market.expiries(ticker)
 
     def chain(self, ticker, expiry):
         key = ticker, expiry
         if key not in self.chains:
-            self.chains[key] = self.ticker(ticker).option_chain(expiry)
+            self.chains[key] = self.market.chain(ticker, expiry)
         return self.chains[key]
 
+    def dividends(self, ticker):
+        return self.market.daily(DailyRequest(ticker, Basis.DIVIDENDS, period='2y', timeout=8))
+
     def history(self, contract, start, end):
-        instrument = self.ticker(contract.provider_symbol)
-        data = instrument.history(start=start, end=end, auto_adjust=False, actions=False, timeout=10)
+        bars = self.market.daily(DailyRequest(contract.provider_symbol, Basis.PREMIUM, str(start), str(end),
+                                              currency=contract.currency))
+        data = bars.frame
         if data.empty:
             return []
-        if instrument.history_metadata.get('currency') != contract.currency:
+        if bars.currency != contract.currency:
             raise DataError('Check historical quote currency.')
         return [(stamp.date().isoformat(), v) for stamp, v in data.Close.items() if positive(v)]
 
@@ -419,10 +418,9 @@ class ModelInputs:
         )
         if c.listing not in self.histories:
             self.histories[c.listing] = None
-            ticker = self.provider.ticker(c.listing)
-            data = ticker.history(period='2y', auto_adjust=False, actions=True, timeout=8)
-            if ticker.history_metadata.get('currency') == c.currency and 'Dividends' in data:
-                self.histories[c.listing] = data.Dividends
+            bars = self.provider.dividends(c.listing)
+            if bars.currency == c.currency and 'Dividends' in bars.frame:
+                self.histories[c.listing] = bars.frame.Dividends
         dividends = self.histories[c.listing]
         start = day - timedelta(days=365)
         if (

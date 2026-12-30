@@ -1,0 +1,95 @@
+"""Contract checks use synthetic tables and never contact a finance provider."""
+import ast
+from pathlib import Path
+from types import SimpleNamespace
+
+import pandas as pd
+import pytest
+
+from portfolio_app.market.contracts import Basis, DailyBars, DailyRequest, FXPair
+from portfolio_app.market.history import YahooHistoryProvider
+from portfolio_app.market.prices import YahooProvider
+from portfolio_app.market.yahoo import YahooAdapter
+
+
+def test_sdk_is_imported_only_by_its_adapter():
+    package = Path(__file__).parents[1] / 'src/portfolio_app'
+    for path in package.rglob('*.py'):
+        if path == package / 'market/yahoo.py':
+            continue
+        tree = ast.parse(path.read_text(encoding='utf-8'))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                assert not any(n.name.split('.')[0] == 'yfinance' for n in node.names), path
+            elif isinstance(node, ast.ImportFrom):
+                assert (node.module or '').split('.')[0] != 'yfinance', path
+
+
+def table():
+    return pd.DataFrame({'Close': [124., 137.]}, index=pd.date_range(
+        '2025-02-13', periods=2, tz='Europe/London'))
+
+
+def test_readers_accept_a_second_daily_adapter_without_sdk_or_symbol_conventions():
+    calls = []
+
+    class Invented:
+        def daily(self, request):
+            calls.append(request)
+            return DailyBars(table(), 'EUR' if request.basis == Basis.FX else 'GBp')
+
+    market = Invented()
+    prices = YahooProvider(market=market)
+    assert prices.fx('USD').price == 137
+    assert prices.price('INVENTED').price == pytest.approx(1.37)
+    history = YahooHistoryProvider(market).history('INVENTED', '1y')
+    assert history.currency == 'GBP' and history.prices == pytest.approx((1.24, 1.37))
+    assert calls == [DailyRequest(FXPair('USD'), Basis.FX, period='5d'),
+                     DailyRequest('INVENTED', period='5d'), DailyRequest('INVENTED', period='1y')]
+
+
+@pytest.mark.parametrize('basis', list(Basis))
+def test_time_boundary_adjustments_and_pairs_are_preserved_by_the_sdk_adapter(basis):
+    calls = []
+    pair = basis == Basis.FX
+    inst = FXPair('CHF', 'USD') if pair else 'INVENTED'
+    frame = table()
+
+    def factory(ticker):
+        def history(**kwargs):
+            calls.append((ticker, kwargs))
+            return frame
+        return SimpleNamespace(history=history, history_metadata={'currency': 'GBp'})
+
+    response = YahooAdapter(factory).daily(DailyRequest(inst, basis, '2025-02-13', '2025-02-15'))
+    assert response.frame is frame
+    assert response.currency == ('USD' if pair else 'GBp')
+    (symbol, kwargs), = calls
+    assert symbol == ('CHFUSD=X' if pair else 'INVENTED')
+    assert kwargs['interval'] == '1d'
+    assert kwargs['start'] == '2025-02-13' and kwargs['end'] == '2025-02-15'
+    assert kwargs['auto_adjust'] == (basis == Basis.ADJUSTED)
+    assert kwargs['actions'] == (basis in (Basis.ACTIONS, Basis.DIVIDENDS))
+    if basis == Basis.ACTIONS:
+        assert not kwargs['repair'] and not kwargs['back_adjust']
+
+
+def test_unavailable_optional_quote_does_not_discard_closes_or_guess_a_timestamp():
+    def unavailable():
+        raise TimeoutError
+
+    ticker = SimpleNamespace(history=lambda **_: table(), get_info=unavailable,
+                             history_metadata={'currency': 'USD', 'regularMarketPrice': 11.})
+    bars = YahooAdapter(lambda _: ticker).daily(DailyRequest(
+        'INVENTED', Basis.ACTIONS, period='max', include_session=True))
+    assert bars.price_time is None and bars.frame.equals(table())
+
+
+def test_adapter_fails_closed_on_conflicting_identity():
+    ticker = SimpleNamespace(get_info=lambda: {'symbol': 'ANOTHER', 'currency': 'USD'},
+                             option_chain=lambda _: SimpleNamespace(underlying={'symbol': 'ANOTHER'}))
+    provider = YahooAdapter(lambda _: ticker)
+    with pytest.raises(ValueError, match='different listing'):
+        provider.details('ONE')
+    with pytest.raises(ValueError, match='wrong underlying'):
+        provider.chain('ONE', '2025-01-03')

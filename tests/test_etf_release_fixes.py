@@ -26,7 +26,7 @@ def test_verified_search_alias_survives_remote_failure(monkeypatch, tmp_path, is
         quotes = [] if remote == 'empty' else [dict(symbol=ticker if remote == 'duplicate' else 'INVENTED',
                                                     quoteType='ETF' if remote == 'duplicate' else 'MUTUALFUND')]
         return SimpleNamespace(quotes=quotes)
-    monkeypatch.setattr('portfolio_app.market.instruments.yf.Search', search)
+    monkeypatch.setattr('yfinance.Search', search)
     result = InstrumentSearch(tmp_path).search(isin)
     assert len(result) == 1 and result[0].ticker == ticker
     assert result[0].isin == isin and result[0].currency == 'EUR'

@@ -4,6 +4,8 @@ from datetime import date, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
+from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
+from portfolio_app.market.yahoo import YahooAdapter
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.performance.history_observations import Observation, active_observations
 
@@ -32,18 +34,14 @@ def as_traded_prices(frame):
 
 
 def fetch_security_prices(ticker, position_id, start, end, *, factory=None):
-    if factory is None:
-        import yfinance as yf
-        factory = yf.Ticker
-    instrument = factory(ticker)
-    frame = instrument.history(start=start, end=(date.today()+timedelta(days=1)).isoformat(),
-        auto_adjust=False, back_adjust=False, actions=True, repair=False, timeout=10, raise_errors=True)
+    bars = YahooAdapter(factory).daily(DailyRequest(
+        ticker, Basis.ACTIONS, start, (date.today() + timedelta(days=1)).isoformat()))
+    frame = bars.frame
     from portfolio_app.market.currencies import quote_unit
-    metadata = instrument.history_metadata
-    currency, multiplier = quote_unit(metadata.get('currency', ''))
+    currency, multiplier = quote_unit(bars.currency)
     from portfolio_app.performance.history_valuation import listing_calendar, exchange_calendar
     from datetime import datetime, timezone
-    calendar, zone = listing_calendar(metadata)
+    calendar, zone = listing_calendar(bars)
     now = datetime.now(timezone.utc)
     def completed(stamp):
         if stamp < now.date().isoformat():
@@ -60,11 +58,8 @@ def fetch_security_prices(ticker, position_id, start, end, *, factory=None):
 def fetch_fx(source, target, start, end, *, factory=None):
     if source == target:
         return ()
-    if factory is None:
-        import yfinance as yf
-        factory = yf.Ticker
-    frame = factory(f'{source}{target}=X').history(start=start, end=(date.fromisoformat(end)+timedelta(days=1)).isoformat(),
-        auto_adjust=False, actions=False, repair=False, timeout=10, raise_errors=True)
+    frame = YahooAdapter(factory).daily(DailyRequest(
+        FXPair(source, target), Basis.FX, start, (date.fromisoformat(end) + timedelta(days=1)).isoformat())).frame
     result = []
     for stamp, value in frame.Close.items():
         amount = Decimal(str(value))

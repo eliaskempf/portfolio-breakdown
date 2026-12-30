@@ -8,6 +8,8 @@ from threading import RLock
 
 import pandas as pd
 
+from portfolio_app.market.contracts import Basis, DailyRequest, DailyBars
+from portfolio_app.market.yahoo import YahooAdapter
 from portfolio_app.analytics.analytics_cache import AnalyticsCache
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.index_sources import index_etf, RETIRED_INDEX
@@ -21,9 +23,17 @@ def _provider_timestamp(value):
 
 
 def yahoo_series(frame, metadata, basis, now):
+    """Compatibility wrapper for callers supplying a historical frame."""
+    regular = (metadata.get('currentTradingPeriod') or {}).get('regular') or {}
+    return monitoring_series(DailyBars(frame, metadata.get('currency', ''), zone=metadata.get('exchangeTimezoneName'),
+                                       regular_end=regular.get('end'), price=metadata.get('regularMarketPrice'),
+                                       price_time=metadata.get('regularMarketTime')), basis, now)
+
+
+def monitoring_series(bars, basis, now):
     """Daily bars can still be developing. Never infer a close from fetch time."""
-    unit, factor = quote_unit(metadata.get('currency', ''))
-    zone = metadata.get('exchangeTimezoneName')
+    frame, zone = bars.frame, bars.zone
+    unit, factor = quote_unit(bars.currency)
     if len(unit) != 3 or not zone or 'Close' not in frame:
         raise ValueError('Currency, exchange timezone or closing prices are missing.')
     local = pd.Timestamp(now).tz_convert(zone)
@@ -56,8 +66,7 @@ def yahoo_series(frame, metadata, basis, now):
         prices = adjusted * (anchor.iloc[0]/anchor.iloc[1])
     else:
         prices = raw
-    regular = (metadata.get('currentTradingPeriod') or {}).get('regular') or {}
-    end = _provider_timestamp(regular['end']) if regular.get('end') else None
+    end = _provider_timestamp(bars.regular_end) if bars.regular_end else None
     current_close_confirmed = end is not None and end.tz_convert(zone).date() == local.date() and pd.Timestamp(now) >= end+pd.Timedelta(minutes=15)
     dates, values, complete = [], [], []
     for stamp, value in prices.items():
@@ -68,8 +77,7 @@ def yahoo_series(frame, metadata, basis, now):
             raise ValueError('Invalid closing observation')
         dates.append(day.isoformat()); values.append(float(value)*factor)
         complete.append(day < local.date() or current_close_confirmed)
-    quote = metadata.get('regularMarketPrice')
-    quote_time = metadata.get('regularMarketTime')
+    quote, quote_time = bars.price, bars.price_time
     if quote is not None and quote_time:
         quote = float(quote)*factor
         if not math.isfinite(quote) or quote <= 0:
@@ -102,29 +110,15 @@ def select_series(spec, fetch, *, mode):
 
 
 class MonitoringProvider:
+    def __init__(self, market=None):
+        self.market = market or YahooAdapter()
+
     def fetch(self, spec, *, now=None):
         now = now or utc_now()
         if issue := quote_issue(spec.symbol):
             raise ValueError(issue)
-        import yfinance as yf
-        instrument = yf.Ticker(spec.symbol)
-        frame = instrument.history(period='max', interval='1d', auto_adjust=False, actions=True, keepna=True, timeout=15)
-        source = instrument.history_metadata
-        # Do not enumerate this lazy mapping: that fetches unrelated intraday
-        # tradingPeriods and can fail even when daily history is complete.
-        metadata = {key: source.get(key) for key in ('currency', 'exchangeTimezoneName',
-                    'currentTradingPeriod', 'regularMarketPrice', 'regularMarketTime')}
-        # Only the quote endpoint provides an actual observation timestamp on
-        # sources whose daily chart metadata omits regularMarketTime.
-        if not metadata.get('regularMarketTime'):
-            try:
-                info = instrument.get_info()
-            except Exception:
-                info = {}  # Daily history remains usable without intraday metadata.
-            for key in ('regularMarketTime', 'regularMarketPrice'):
-                if key in info:
-                    metadata[key] = info[key]
-        return yahoo_series(frame, metadata, spec.basis, now)
+        bars = self.market.daily(DailyRequest(spec.symbol, Basis.ACTIONS, period='max', include_session=True, timeout=15))
+        return monitoring_series(bars, spec.basis, now)
 
 
 class SyntheticMonitoringProvider:

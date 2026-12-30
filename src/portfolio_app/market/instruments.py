@@ -8,8 +8,8 @@ import unicodedata
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-import yfinance as yf
-
+from portfolio_app.market.contracts import ListingDetails
+from portfolio_app.market.yahoo import YahooAdapter
 from portfolio_app.interface.shared.display_names import display_name
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.listing_quality import quote_issue
@@ -230,9 +230,8 @@ def lookup_isin_candidates(query: str, *, exact_stock_symbol: str = '') -> list[
 
 
 class InstrumentSearch:
-    def __init__(self, cache_dir: Path):
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        yf.set_tz_cache_location(str(cache_dir))
+    def __init__(self, cache_dir: Path, *, market=None):
+        self.market = market or YahooAdapter()
         self.last_error = ""
 
     def search(self, query: str) -> list[Instrument]:
@@ -242,9 +241,7 @@ class InstrumentSearch:
         local = catalog_search(query)
         self.last_error = ""
         try:
-            response = yf.Search(query, max_results=20, news_count=0, lists_count=0,
-                                 include_cb=False, timeout=10)
-            results = normalize_results(response.quotes)
+            results = self.market.search(query, 20)
         except Exception:
             self.last_error = "Live search is temporarily unavailable. Showing matching listings from the local catalog."
             if local:
@@ -261,17 +258,16 @@ class InstrumentSearch:
         """Unavailable optional metadata must not prevent adding the listing."""
         if listing.isin and listing.currency:
             return listing
-        ticker = yf.Ticker(listing.ticker)
         try:
-            info = ticker.get_info() or {}
+            details = self.market.details(listing.ticker)
         except Exception:
-            info = {}
-        result = replace(listing, currency=str(info.get("currency") or listing.currency))
+            details = ListingDetails()
+        result = replace(listing, currency=details.currency or listing.currency)
         if listing.kind == "CRYPTOCURRENCY":
             return result
         # Metadata fetched for this exact ticker can provide an identifier even
         # when search suggestions omit it. Invalid provider values stay unknown.
-        result = replace(result, isin=result.isin or valid_isin(info.get("isin")))
+        result = replace(result, isin=result.isin or details.isin)
         if result.isin:
             return result
         for query in dict.fromkeys([listing.ticker, listing.name]):

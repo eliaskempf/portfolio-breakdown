@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import lru_cache
 
+from portfolio_app.market.contracts import DailyBars
 from portfolio_app.performance.history_observations import index_observations, lookup, rate
 
 
@@ -115,8 +116,12 @@ def fx_closed_day(day, source, target):
 
 
 def listing_calendar(metadata):
-    calendar, zone = VENUES.get(metadata.get('exchangeName'), ('', ''))
-    return (calendar, zone) if zone and metadata.get('exchangeTimezoneName') == zone else ('', '')
+    if isinstance(metadata, DailyBars):
+        venue, timezone = metadata.venue, metadata.zone
+    else:
+        venue, timezone = metadata.get('exchangeName'), metadata.get('exchangeTimezoneName')
+    calendar, zone = VENUES.get(venue, ('', ''))
+    return (calendar, zone) if zone and timezone == zone else ('', '')
 
 
 @lru_cache(maxsize=64)
