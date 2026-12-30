@@ -4,7 +4,9 @@ from bisect import bisect_right
 from datetime import date, datetime, timedelta, timezone
 from math import isfinite
 
+from portfolio_app.market.acquisition import read_source
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
+from portfolio_app.market.history import check_history_replacement
 from portfolio_app.market.service import market_for, using_market
 from portfolio_app.market.sessions import first_open_day, trading_days
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, utc_now
@@ -116,6 +118,29 @@ def _demo_series(ticker, start, end):
     return dict(currency='EUR', calendar='XNYS', prices=prices, splits={})
 
 
+def _check_replacement(previous, incoming, since):
+    """Keep the converted close, total-return close and share units together."""
+    saved = previous.data
+    before, after = read_source(saved.get('source')), read_source(incoming.get('source'))
+    if (any(saved.get(key) and saved[key] != incoming.get(key) for key in ('currency', 'zone', 'calendar'))
+            or saved.get('through', '') > incoming.get('through', '')
+            or before and (not after or before.basis != after.basis)):
+        raise ValueError('Historical quote identity or coverage changed.')
+    check_history_replacement(saved['prices'].items(), incoming['prices'].items(),
+                              since=since, old_source=before, new_source=after)
+    if 'splits' in saved:
+        # A completed split affects every preceding as-traded price. A
+        # different delivery cannot introduce one inside the old window.
+        original = {day: ratio for day, ratio in saved['splits'].items() if day >= str(since)}
+        current = incoming['splits']
+        if not current.keys() >= original.keys():
+            raise ValueError('Missing prior stock split.')
+        if before and (before.provider, before.origin) != (after.provider, after.origin):
+            last = saved.get('through') or max(saved['prices'])
+            if {k: v for k, v in current.items() if str(since) <= k <= last} != original:
+                raise ValueError('Conflicting split histories.')
+
+
 class ContributionMarket:
     def __init__(self, directory, target, *, demo=False, start=None, observations=None):
         from portfolio_app.performance.history_observations import index_observations
@@ -218,7 +243,8 @@ class ContributionMarket:
                 if self.demo:
                     symbol = isin
                 else:
-                    result = self.cache.get('verified-listing:' + isin, lambda: self._listing(isin))
+                    result = self.cache.get('verified-listing:' + isin, lambda: self._listing(isin),
+                                            preserve_updates=True)
                     # Preserve the last confirmed mapping on disk during an
                     # outage, but never silently re-certify a stale identity.
                     evidence = result.data or {}
@@ -235,15 +261,19 @@ class ContributionMarket:
             data = None
             if symbol:
                 key = 'prices-units-v5:' + range_key + symbol
-                previous, due = self.cache.cached(key)
-                data = previous.data
+                result, due = self.cache.cached(key)
+                data = result.data
                 now = utc_now()
                 cutoff = self._cutoff(data, ticker, now)
-                newly_completed = (cutoff is not None and previous.status == 'cached' and data['through'] < str(cutoff)
+                newly_completed = (cutoff is not None and result.status == 'cached' and data['through'] < str(cutoff)
                                    and _could_trade(ticker, data['calendar'], date.fromisoformat(data['through']), cutoff))
                 if due or newly_completed:
-                    data = self.cache.get(key, fetch, refresh=newly_completed).data
+                    result = self.cache.get(key, fetch, refresh=newly_completed, preserve_updates=True,
+                                            validate_update=lambda old, new: _check_replacement(old, new, start))
+                    data = result.data
                     cutoff = self._cutoff(data, ticker, utc_now())
+                if result.status == 'stale':
+                    self.notes.add('The refresh failed. Contribution estimates use saved market observations.')
                 self.cutoffs[ticker] = cutoff
             self.download_starts[ticker] = start
             self.series[ticker] = (data, sorted(data['prices'])) if data else (None, [])

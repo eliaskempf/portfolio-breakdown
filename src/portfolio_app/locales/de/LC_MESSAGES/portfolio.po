@@ -15746,3 +15746,6 @@ msgstr "Gespeicherte Beobachtungen können von aktuellen Marktwerten abweichen."
 
 msgid "Dated metadata"
 msgstr "Datierte Angaben"
+
+msgid "The refresh failed. Contribution estimates use saved market observations."
+msgstr "Die Aktualisierung ist fehlgeschlagen. Die Beitragsschätzungen beruhen auf gespeicherten Marktdaten."
