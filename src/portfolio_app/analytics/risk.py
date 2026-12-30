@@ -42,6 +42,8 @@ def eur_prices(prices, currency, fx=None):
 
 def weekly_returns(prices, *, today=None):
     today = pd.Timestamp(today or date.today()).normalize()
+    if through := prices.attrs.get('confirmed_through'):
+        today = min(today, pd.Timestamp(through) + pd.Timedelta(days=1))
     prices = daily_prices(prices)
     prices = prices.loc[prices.index < today]
     if prices.empty:
@@ -70,6 +72,8 @@ def native_future_weekly_returns(prices, *, fx=None, current_fx=1., today=None):
         # Use the FX on the actual last index observation of each week. last()
         # would silently substitute an earlier FX when the closing FX is absent.
         endpoints = aligned_fx.resample('W-FRI').apply(lambda values: values.iloc[-1] if len(values) else np.nan)
+        if through := fx.attrs.get('confirmed_through'):
+            endpoints = endpoints.loc[:through]
         returns = returns * endpoints.reindex(returns.index) / current_fx
     return returns
 
@@ -156,6 +160,10 @@ def risk_analytics(valued, histories: dict[str, pd.Series], benchmark: pd.Series
             # An observation from Saturday through Friday belongs to that week.
             # The tolerance leaves empty weeks missing, including their next return.
             closes = daily_prices(histories[identity]).reindex(fridays, method='ffill', tolerance='6D')
+            # A pre-close Friday snapshot may still be cached at the weekend.
+            # It cannot establish Thursday as that week's final close.
+            if through := histories[identity].attrs.get('confirmed_through'):
+                closes = closes.where(fridays <= pd.Timestamp(through))
             series = closes.pct_change(fill_method=None).replace([np.inf, -np.inf], np.nan).iloc[1:]
         else:
             result.excluded[identity] = f'{label}: {(failures or {}).get(identity, "market history unavailable")}'

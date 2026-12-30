@@ -1,9 +1,89 @@
-"""Calendar-independent bounds for the end of an observation's labelled day."""
-from datetime import datetime, timezone
+"""Verified venues, session closes and conservative issuer-day bounds."""
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from portfolio_app.market.contracts import DailyBars
 
-def first_open_day(bars, now: datetime):
+
+# Provider venue codes, not ticker suffixes or an instrument's domicile.
+VENUES = {
+    'NYQ': ('XNYS', 'America/New_York'),
+    'NMS': ('XNAS', 'America/New_York'),
+    'NGM': ('XNAS', 'America/New_York'),
+    'NCM': ('XNAS', 'America/New_York'),
+    'PCX': ('XNYS', 'America/New_York'),
+    'ASE': ('XNYS', 'America/New_York'),
+    'GER': ('XETR', 'Europe/Berlin'),
+    'FRA': ('XFRA', 'Europe/Berlin'),
+    'STU': ('XSTU', 'Europe/Berlin'),
+    'LSE': ('XLON', 'Europe/London'),
+    'PAR': ('XPAR', 'Europe/Paris'),
+    'AMS': ('XAMS', 'Europe/Amsterdam'),
+    'EBS': ('XSWX', 'Europe/Zurich'),
+}
+
+
+def listing_calendar(metadata):
+    if isinstance(metadata, dict):
+        venue, timezone = metadata.get('exchangeName'), metadata.get('exchangeTimezoneName')
+    else:
+        venue, timezone = getattr(metadata, 'venue', ''), getattr(metadata, 'zone', '')
+    calendar, zone = VENUES.get(venue, ('', ''))
+    return (calendar, zone) if zone and timezone == zone else ('', '')
+
+
+@lru_cache(maxsize=64)
+def exchange_calendar(name, year):
+    import exchange_calendars as calendars
+    return calendars.get_calendar(name, start=f'{year-1}-01-01', end=f'{year+1}-12-31')
+
+
+@lru_cache(maxsize=32)
+def _session_index(name, start_year, end_year):
+    """Fetch one schedule per span, including for multi-decade charts."""
+    if end_year - start_year <= 2:
+        return exchange_calendar(name, start_year + 1).sessions
+    import exchange_calendars as calendars
+    return calendars.get_calendar(name, start=f'{start_year}-01-01', end=f'{end_year}-12-31').sessions
+
+
+def trading_days(index, calendar):
+    """Return a mask in local trading dates. Require an exact venue and zone."""
+    days = index.tz_localize(None).normalize()
+    if days.empty or not calendar:
+        return days.notna()
+    return days.isin(_session_index(calendar, days.min().year, days.max().year))
+
+
+def through_last_session(last, through, calendar):
+    """A missing scheduled close cannot be replaced by an earlier weekday."""
+    if not calendar or last >= through:
+        return through
+    sessions = _session_index(calendar, last.year, through.year)
+    position = sessions.searchsorted(str(last), side='right')
+    if position < len(sessions):
+        return min(through, sessions[position].date() - timedelta(days=1))
+    return through
+
+
+def confirmed_through(bars, now: datetime):
+    """Latest elapsed session day, irrespective of holes in delivered prices."""
+    calendar, zone = listing_calendar(bars)
+    if not calendar:
+        return first_open_day(bars, now) - timedelta(days=1)
+    if bars.source:
+        now = bars.source.as_of(now)
+    day = now.astimezone(ZoneInfo(zone)).date()
+    exchange = exchange_calendar(calendar, day.year)
+    if exchange.is_session(str(day)) and exchange.session_close(str(day)).to_pydatetime() > now:
+        return day - timedelta(days=1)
+    # No scheduled trading today also settles the bound. A closed Friday
+    # can complete a week with the previous session's observation.
+    return day
+
+
+def first_open_day(bars: DailyBars, now: datetime):
     """Wait for the day to end in UTC, the date index and the publisher zone.
 
     Used for market FX and listings without a verified closing bell. A date
@@ -18,5 +98,8 @@ def first_open_day(bars, now: datetime):
         try:
             zones.append(ZoneInfo(name))
         except (ValueError, ZoneInfoNotFoundError):
-            pass
+            if not bars.frame.index.tz:
+                # Without an offset an unrecognized zone could still be on
+                # the previous calendar date.
+                zones.append(timezone(-timedelta(hours=12)))
     return min(now.astimezone(zone).date() for zone in zones)

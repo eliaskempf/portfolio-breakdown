@@ -30,11 +30,13 @@ class ConversionLeg:
     inverse: bool = False
     factor: float = 1.
     attempted_at: str = ''
+    confirmed_through: str = ''
 
     @classmethod
     def from_history(cls, history, pair=None, *, inverse=False, factor=1.):
         return cls(history.currency, history.source, history.fetched_at, history.status, pair, inverse, factor,
-                   getattr(history, 'attempted_at', ''))
+                   getattr(history, 'attempted_at', ''),
+                   getattr(history.prices, 'attrs', {}).get('confirmed_through', ''))
 
     def label(self):
         unit = f'{self.pair.base}/{self.pair.target}' if self.pair else self.currency
@@ -70,10 +72,12 @@ def converted_source(legs, index, target, *, omitted=False):
         origin += leg.label()
     first, last = index.min().date().isoformat(), index.max().date().isoformat()
     partial = omitted or any(item.coverage.complete is False for item in inputs)
+    bounds = [item.coverage.confirmed_through for item in inputs] + [leg.confirmed_through for leg in legs]
+    through = min(filter(None, bounds), default='')
     return ConvertedSource(
         provider='calculated', origin=origin, basis=legs[0].source.basis if legs[0].source else '',
         retrieved=timestamp((item.retrieved for item in inputs), latest=True),
         started=timestamp(item.started or item.retrieved for item in inputs),
-        coverage=Coverage(last, target, first, last, False if partial else None),
+        coverage=Coverage(last, target, first, last, False if partial else None, confirmed_through=through),
         legs=tuple(legs),
     )

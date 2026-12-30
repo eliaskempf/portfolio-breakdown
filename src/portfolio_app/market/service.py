@@ -21,6 +21,7 @@ from portfolio_app.market.acquisition import (
 from portfolio_app.market.contracts import Basis, DailyBars, DailyRequest, FXPair
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.listing_quality import quote_issue
+from portfolio_app.market.sessions import confirmed_through
 from portfolio_app.market.yahoo import YahooAdapter
 
 if TYPE_CHECKING:
@@ -51,13 +52,16 @@ def capability(request: DailyRequest) -> Capability:
     return _BASES[request.basis]
 
 
-def _zone(bars):
+def _named_zone(bars):
     if bars.zone:
         try:
             return ZoneInfo(bars.zone)
-        except ZoneInfoNotFoundError:
+        except (ValueError, ZoneInfoNotFoundError):
             pass  # Unknown exchange zones still allow dated historical closes.
-    return bars.frame.index.tz or 'UTC'
+
+
+def _zone(bars):
+    return _named_zone(bars) or bars.frame.index.tz or 'UTC'
 
 
 def _check_daily(request: DailyRequest, bars: DailyBars, now) -> Coverage:
@@ -115,7 +119,9 @@ def _check_daily(request: DailyRequest, bars: DailyBars, now) -> Coverage:
     if partial:
         observed = local[present.to_numpy()]
         first, last = observed[0].date().isoformat(), observed[-1].date().isoformat()
-    return Coverage(last, bars.currency, first, last, False if partial else None)
+    zone = getattr(_named_zone(bars), 'key', '') or getattr(frame.index.tz, 'key', '') or getattr(frame.index.tz, 'zone', '') or ''
+    return Coverage(last, bars.currency, first, last, False if partial else None,
+                    venue=bars.venue, zone=zone)
 
 
 def _consistent(request, provider, bars, previous_key, previous):
@@ -139,6 +145,7 @@ def _consistent(request, provider, bars, previous_key, previous):
         return False
     same = provider.id == previous.source.provider
     if (bars.currency != prior.currency or prior.venue and prior.venue != bars.venue
+            or _named_zone(prior) and prior.zone != bars.zone
             or request.end == old.end and bars.frame.index[-1].date() < prior.frame.index[-1].date()):
         raise Unavailable(Failure.CONFLICT)
     if not same and (_zone(prior) != _zone(bars) or (not isinstance(request.instrument, FXPair)
@@ -147,8 +154,9 @@ def _consistent(request, provider, bars, previous_key, previous):
     before, after = prior.frame.copy(deep=False), bars.frame.copy(deep=False)
     before.index = before.index.tz_localize(None).normalize()
     after.index = after.index.tz_localize(None).normalize()
-    cutoff = pd.Timestamp(previous.source.started or previous.source.retrieved).tz_convert(
-        _zone(prior)).tz_localize(None).normalize()
+    if not same:
+        acquired = pd.Timestamp(previous.source.started or previous.source.retrieved)
+        through = pd.Timestamp(confirmed_through(prior, acquired))
     if request.start:
         before = before.loc[request.start:]
     if request.end:
@@ -185,7 +193,7 @@ def _consistent(request, provider, bars, previous_key, previous):
         if replacement.isna().any():
             raise Unavailable(Failure.INCOMPLETE)
         different = ~replacement.eq(known).fillna(False)
-        if not same and different.loc[different.index < cutoff].any():
+        if not same and different.loc[different.index <= through].any():
             raise Unavailable(Failure.CONFLICT)
         changed |= same and bool(different.any())
     return changed

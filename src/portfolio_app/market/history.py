@@ -12,9 +12,11 @@ from portfolio_app.market.acquisition import Provenance, fresh_request, read_sou
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
 from portfolio_app.market.conversion import ConversionLeg, check_history_unit, converted_source, timestamp
 from portfolio_app.market.service import current_market
+from portfolio_app.market.sessions import confirmed_through
 from portfolio_app.workspace.atomic_file import staged_text
 from threading import Lock
 from typing import Protocol
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pandas as pd
 
@@ -64,7 +66,11 @@ class DailyHistory:
             raise ValueError(issue)
         pair = FXPair.from_key(ticker)
         bars = self.market.daily(DailyRequest(pair or ticker, Basis.FX if pair else Basis.CLOSE, period=period))
-        return replace(normalize_history(bars.frame, bars.currency), source=bars.source)
+        source = bars.source
+        if source:
+            through = confirmed_through(bars, datetime.now(timezone.utc))
+            source = replace(source, coverage=replace(source.coverage, confirmed_through=through.isoformat()))
+        return replace(normalize_history(bars.frame, bars.currency), source=source)
 
 
 # Compatibility for existing provider injection and instrumentation.
@@ -104,6 +110,21 @@ def _validated_history(result):
     return replace(result, dates=dates, prices=prices)
 
 
+def _completed(stamp, day, source):
+    if source.coverage.confirmed_through:
+        return day.isoformat() <= source.coverage.confirmed_through
+    acquired = datetime.fromisoformat(source.started or source.retrieved)
+    if zone := source.coverage.zone:
+        try:
+            return day < acquired.astimezone(ZoneInfo(zone)).date()
+        except (ValueError, ZoneInfoNotFoundError):
+            pass
+    # Legacy chart rows may be the only evidence of the original UTC offset.
+    if offset := pd.Timestamp(stamp).tzinfo:
+        acquired = acquired.astimezone(offset)
+    return day < acquired.date()
+
+
 def check_history_replacement(previous, incoming, *, since, old_source, new_source):
     """Require a complete replacement on known local trading days. Never stitch feeds."""
     updates = {}
@@ -115,15 +136,17 @@ def check_history_replacement(previous, incoming, *, since, old_source, new_sour
     if not updates:
         raise ValueError('Refresh returned no market prices')
     latest = max(updates)
-    switch = old_source and new_source and old_source.provider != new_source.provider
-    if switch:
-        # A developing bar from the earlier retrieval day can still change.
-        completed_before = datetime.fromisoformat(old_source.started or old_source.retrieved).date()
+    switch = old_source and new_source and (old_source.provider, old_source.origin) != (new_source.provider, new_source.origin)
+    if old_source:
+        prior = old_source.coverage
+        if (prior.venue and (not new_source or new_source.coverage.venue != prior.venue)
+                or prior.zone and (not new_source or new_source.coverage.zone != prior.zone)):
+            raise ValueError('The verified listing venue or time zone changed.')
     for stamp, value in previous:
         day = _trading_day(stamp)
         if day > latest or day >= since and day not in updates:
             raise ValueError('Refresh lost a known trading date.')
-        if switch and since <= day < completed_before and updates[day] != value:
+        if switch and day >= since and updates[day] != value and _completed(stamp, day, old_source):
             raise ValueError('Conflicting historical observations from different providers.')
 
 

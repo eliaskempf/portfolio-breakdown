@@ -11,6 +11,7 @@ import pandas as pd
 from portfolio_app.market.acquisition import Provenance, read_source
 from portfolio_app.market.contracts import Basis, DailyRequest, DailyBars
 from portfolio_app.market.service import market_for, current_market
+from portfolio_app.market.sessions import confirmed_through, listing_calendar, trading_days
 from portfolio_app.analytics.analytics_cache import AnalyticsCache
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.index_sources import index_etf, RETIRED_INDEX
@@ -54,6 +55,11 @@ def monitoring_series(bars, basis, now):
         c in frame for c in ('Open', 'High', 'Low', 'Close', 'Volume')) else pd.Series(False, index=frame.index)
     omitted = int(empty.sum())
     frame = frame.loc[~empty]
+    calendar, _ = listing_calendar(bars)
+    if calendar:
+        # A non-session row must not become the adjustment anchor or count
+        # towards an average. Keep an actual open session for display only.
+        frame = frame.loc[trading_days(frame.index, calendar)]
     # A partial final bar must not erase the chart or authorize decisions.
     # An interior gap still invalidates the response, even for adjusted prices.
     fields = ['Close', 'Adj Close'] if basis == 'adjusted' else ['Close']
@@ -76,6 +82,8 @@ def monitoring_series(bars, basis, now):
         prices = raw
     end = _provider_timestamp(bars.regular_end) if bars.regular_end else None
     current_close_confirmed = end is not None and end.tz_convert(zone).date() == local.date() and pd.Timestamp(now) >= end+pd.Timedelta(minutes=15)
+    if current_close_confirmed and calendar:
+        current_close_confirmed = confirmed_through(bars, now) >= local.date()
     dates, values, complete = [], [], []
     for stamp, value in prices.items():
         day = pd.Timestamp(stamp).date()
@@ -181,6 +189,8 @@ def _check_update(previous, incoming):
     """Keep every known completed session of a Max request through restarts."""
     if previous.currency != incoming.currency or previous.timezone != incoming.timezone:
         raise ValueError('Monitoring currency or time zone changed.')
+    if previous.source.coverage.venue and previous.source.coverage.venue != incoming.source.coverage.venue:
+        raise ValueError('The monitoring venue changed.')
     if previous.quote is not None and incoming.quote is not None and (
             datetime.fromisoformat(incoming.quote_at) < datetime.fromisoformat(previous.quote_at)):
         raise ValueError('Monitoring quote time regressed.')

@@ -4,11 +4,12 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from contextvars import copy_context
 from dataclasses import asdict, dataclass, replace
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from functools import partial
 from hashlib import sha256
 from threading import BoundedSemaphore
 from typing import Protocol
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import numpy as np
 import pandas as pd
@@ -19,6 +20,7 @@ from portfolio_app.market.service import current_market, market_for
 from portfolio_app.market.acquisition import Provenance, read_source
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.history import check_history_replacement
+from portfolio_app.market.sessions import confirmed_through, listing_calendar, through_last_session, trading_days
 from portfolio_app.workspace.workspace_lock import in_workspace_transaction
 
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, ObservedCacheInput, utc_now
@@ -86,13 +88,51 @@ def _request_start(today, years):
     return (pd.Timestamp(today) - pd.DateOffset(years=years) - pd.Timedelta(days=14)).date()
 
 
-def _decoded_history(ticker, raw):
+def _dated(prices, source):
+    if source and source.coverage.confirmed_through:
+        prices.attrs['confirmed_through'] = source.coverage.confirmed_through
+    return prices
+
+
+def _week_due(raw, fetched, now):
+    """Recheck a developing week once, after Friday has ended in both clocks."""
+    source = raw.get('source') or {}
+    coverage = source.get('coverage') or {}
+    through = coverage.get('confirmed_through')
+    if not through:
+        return False
+    try:
+        zone = ZoneInfo(coverage.get('zone') or 'UTC')
+    except (ValueError, ZoneInfoNotFoundError):
+        zone = timezone.utc
+
+    def earlier_day(stamp):
+        return min(stamp.astimezone(timezone.utc).date(), stamp.astimezone(zone).date())
+
+    day = earlier_day(now)
+    last_friday = day - timedelta(days=(day.weekday() - 5) % 7 + 1)
+    return through < str(last_friday) and earlier_day(fetched) <= last_friday
+
+
+def _decoded_history(ticker, raw, fetched_at=''):
     source = read_source(raw.get('source'))
     check_history_unit(ticker, raw['currency'], source)
     series = pd.Series(raw['prices'], index=pd.to_datetime(raw['dates']), dtype=float)
     if series.empty or series.index.hasnans or (~np.isfinite(series) | series.le(0)).any():
         raise ValueError('Invalid history cache')
-    return daily_prices(series), source
+    prices = daily_prices(series)
+    if source and source.coverage.confirmed_through and prices.index[-1] > pd.Timestamp(source.coverage.confirmed_through):
+        raise ValueError('Adjusted prices extend beyond confirmed sessions.')
+    if fetched_at and ('source' not in raw or source and source.provider == 'yahoo' and not source.coverage.confirmed_through):
+        # Older adjusted files recorded neither close status nor venue. Do
+        # not promote the acquisition day's bar while waiting for a refresh.
+        started = datetime.fromisoformat(fetched_at)
+        if source:
+            started = source.as_of(started)
+        through = started.astimezone(timezone(-timedelta(hours=12))).date() - timedelta(days=1)
+        prices = prices.loc[:str(through)]
+        prices.attrs['confirmed_through'] = str(through)
+    return _dated(prices, source), source
 
 
 class AdjustedRiskReader:
@@ -107,7 +147,26 @@ class AdjustedRiskReader:
         frame, currency = bars.frame, bars.currency
         if frame.empty or 'Close' not in frame:
             raise ValueError('No adjusted market history')
-        return AdjustedHistory(daily_prices(frame.Close), currency, source=bars.source)
+        through = confirmed_through(bars, utc_now())
+        calendar, _ = listing_calendar(bars)
+        prices = daily_prices(frame.Close)
+        prices = prices.loc[trading_days(prices.index, calendar)].loc[:str(through)]
+        if prices.empty:
+            raise ValueError('No completed adjusted market history')
+        source = bars.source
+        if source:
+            first, last = (stamp.date().isoformat() for stamp in (prices.index[0], prices.index[-1]))
+            admitted = through_last_session(prices.index[-1].date(), through, calendar)
+            if pair and prices.index[-1].date() < through:
+                from portfolio_app.performance.history_valuation import fx_closed_day
+                admitted = prices.index[-1].date()
+                while admitted < through and fx_closed_day(admitted + timedelta(days=1), pair.base, pair.target):
+                    admitted += timedelta(days=1)
+            coverage = replace(source.coverage, first=first, last=last, observed=last,
+                               complete=False if admitted < through else source.coverage.complete,
+                               confirmed_through=admitted.isoformat())
+            source = replace(source, coverage=coverage)
+        return AdjustedHistory(_dated(prices, source), currency, source=source)
 
 
 # Compatibility for existing provider injection and instrumentation.
@@ -171,7 +230,7 @@ class RiskHistoryService:
         self.acquired = set()
         # AdjustedRiskReader requests local calendar days. Cache ages use UTC.
         self._today = date.today if now is None else lambda: now().date()
-        self.provider, self.cache = provider, AnalyticsCache(directory, now=now or utc_now)
+        self.provider, self.cache = provider, AnalyticsCache(directory, now=now or utc_now, expires=_week_due)
         self._inputs = {} if track_inputs else None
 
     @classmethod
@@ -210,7 +269,7 @@ class RiskHistoryService:
     def _validate_update(self, ticker, years, saved, incoming):
         previous = saved.data
         try:
-            prices, old_source = _decoded_history(ticker, previous)
+            prices, old_source = _decoded_history(ticker, previous, saved.fetched_at)
         except (ValueError, TypeError, KeyError, AttributeError):
             return  # A malformed legacy cache cannot block its own repair.
         if previous['currency'] != incoming['currency']:
@@ -264,7 +323,9 @@ class RiskHistoryService:
             return AdjustedHistory(pd.Series(dtype=float), '', result.status, result.fetched_at, result.note)
         try:
             raw = result.data
-            series, source = _decoded_history(ticker, raw)
+            series, source = _decoded_history(ticker, raw, result.fetched_at)
+            if series.empty:
+                raise ValueError('No confirmed prices in legacy history')
             return AdjustedHistory(series, raw['currency'], result.status, result.fetched_at,
                                    result.note or raw.get('note', ''), source)
         except (ValueError, TypeError, KeyError, AttributeError):
@@ -328,6 +389,6 @@ def _converted_history(prices, target, original, legs):
         return _missing_fx(target)
     stale = any(leg.status == 'stale' for leg in legs)
     source = converted_source(legs, prices.index, target, omitted=len(prices) < len(original.prices))
-    return AdjustedHistory(prices, target, 'stale' if stale else original.status,
+    return AdjustedHistory(_dated(prices, source), target, 'stale' if stale else original.status,
                            timestamp(leg.fetched_at for leg in legs),
                            'Cached market or FX history is stale.' if stale else original.note, source)

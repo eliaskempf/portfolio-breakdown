@@ -4,7 +4,9 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import lru_cache
 
-from portfolio_app.market.contracts import DailyBars
+from portfolio_app.market.sessions import (
+    VENUES as VENUES, exchange_calendar as exchange_calendar, listing_calendar as listing_calendar,
+)
 from portfolio_app.performance.history_observations import index_observations, lookup, rate
 
 
@@ -78,23 +80,6 @@ def scope_observation_dates(journal, scope, observations, target):
     return ScopeObservationDates(frozenset(chart), frozenset(boundaries), frozenset(negative), requires_fx_validation)
 
 
-# Provider venue codes, not ticker suffixes or an instrument's domicile.
-VENUES = {
-    'NYQ': ('XNYS', 'America/New_York'),
-    'NMS': ('XNAS', 'America/New_York'),
-    'NGM': ('XNAS', 'America/New_York'),
-    'NCM': ('XNAS', 'America/New_York'),
-    'PCX': ('XNYS', 'America/New_York'),
-    'ASE': ('XNYS', 'America/New_York'),
-    'GER': ('XETR', 'Europe/Berlin'),
-    'FRA': ('XFRA', 'Europe/Berlin'),
-    'STU': ('XSTU', 'Europe/Berlin'),
-    'LSE': ('XLON', 'Europe/London'),
-    'PAR': ('XPAR', 'Europe/Paris'),
-    'AMS': ('XAMS', 'Europe/Amsterdam'),
-    'EBS': ('XSWX', 'Europe/Zurich'),
-}
-
 # Public historical FX session facts, not equity/bank holiday rules. Late
 # reopenings at/after 17:00 New York begin the next daily closing session.
 # Sources: OANDA holiday-trading-hours and QuantConnect/Lean
@@ -113,21 +98,6 @@ FX_HOLIDAY_CURRENCIES = frozenset({'EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CAD', 'AU
 def fx_closed_day(day, source, target):
     return day.weekday() >= 5 or (day.isoformat() in FX_DAILY_CLOSURES
         and {source, target} <= FX_HOLIDAY_CURRENCIES)
-
-
-def listing_calendar(metadata):
-    if isinstance(metadata, DailyBars):
-        venue, timezone = metadata.venue, metadata.zone
-    else:
-        venue, timezone = metadata.get('exchangeName'), metadata.get('exchangeTimezoneName')
-    calendar, zone = VENUES.get(venue, ('', ''))
-    return (calendar, zone) if zone and timezone == zone else ('', '')
-
-
-@lru_cache(maxsize=64)
-def exchange_calendar(name, year):
-    import exchange_calendars as calendars
-    return calendars.get_calendar(name, start=f'{year-1}-01-01', end=f'{year+1}-12-31')
 
 
 @lru_cache(maxsize=16384)

@@ -6,6 +6,7 @@ from math import isfinite
 
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
 from portfolio_app.market.service import market_for, using_market
+from portfolio_app.market.sessions import first_open_day, trading_days
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, utc_now
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.performance.history_valuation import closed_interval, fx_closed_day, listing_calendar
@@ -150,7 +151,8 @@ class ContributionMarket:
             if not zone:
                 offset = fx_zone.utcoffset(None)
                 zone = str(timezone(offset)) if offset is not None else str(fx_zone)
-            through = _completed_day(zone, '', now, fx=True)
+            zone = bars.zone or zone
+            through = min(_completed_day(zone, '', now, fx=True), first_open_day(bars, now) - timedelta(days=1))
             rows = {str(d.date()): [float(v), float(v)] for d, v in frame['Close'].items()
                     if isfinite(v) and v > 0 and d.date() <= through}
             if not rows:
@@ -167,7 +169,8 @@ class ContributionMarket:
         calendar = _equity_calendar(bars)
         zone = bars.zone
         through = str(_completed_day(zone, calendar, now, fx=False))
-        adjusted = {str(d.date()): value for d, value in frame['Adj Close'].items()}
+        sessions = frame.loc[trading_days(frame.index, calendar)]
+        adjusted = {str(d.date()): value for d, value in sessions['Adj Close'].items()}
         rows = {day: [float(price) * factor, adjusted[day] * factor] for day, price in as_traded_prices(frame)
                 if isfinite(adjusted.get(day, float('nan'))) and adjusted[day] > 0 and day <= through}
         if not rows:

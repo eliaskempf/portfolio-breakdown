@@ -12,7 +12,7 @@ from concurrent.futures import Future
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from email.utils import parsedate_to_datetime
 from enum import StrEnum
 import math
@@ -125,6 +125,11 @@ class Coverage:
     last: str = ''
     complete: bool | None = None
     published: str = ''
+    venue: str = ''
+    zone: str = ''
+    # The latest date whose session can be complete at acquisition. This
+    # says nothing about whether all expected observations were delivered.
+    confirmed_through: str = ''
 
 
 @dataclass(frozen=True)
@@ -163,7 +168,10 @@ def read_source(record) -> Provenance | None:
     if (not source.provider or not source.origin or
             not all(isinstance(s, str) and len(s) <= 256 for s in (
                 source.provider, source.origin, source.retrieved, source.basis, coverage.observed,
-                coverage.currency, coverage.first, coverage.last, coverage.published))
+                coverage.currency, coverage.first, coverage.last, coverage.published,
+                coverage.venue, coverage.zone, coverage.confirmed_through))
+            or coverage.confirmed_through and
+            date.fromisoformat(coverage.confirmed_through).isoformat() != coverage.confirmed_through
             or coverage.complete is not None and type(coverage.complete) is not bool
             or datetime.fromisoformat(source.retrieved).tzinfo is None
             or not isinstance(source.started, str)
