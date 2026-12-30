@@ -5,7 +5,7 @@ the local selection of observations are never part of a bulk request.
 """
 from concurrent.futures import Future
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from functools import partial
 from io import BytesIO
@@ -13,7 +13,7 @@ import re
 from threading import Lock
 from xml.etree import ElementTree as ET
 
-from portfolio_app.market.acquisition import Attempt, Capability, Coverage, Failure, Result, Unavailable
+from portfolio_app.market.acquisition import Attempt, Capability, Coverage, Failure, Request, Result, Unavailable
 from portfolio_app.market.feeds import (
     BUNDESBANK, ECB_EXR, ECB_XML, FRANKFURTER, Feeds, public_feeds,
 )
@@ -110,15 +110,56 @@ def _size(book):
     return 256 + sum(320 + 220 * len(row) for row in book.values())
 
 
-def _project(book, currency, first, last, days):
-    result = {}
-    for offset in range((last - first).days + 1):
-        key = (first + timedelta(days=offset)).isoformat()
-        if (rate := book.get(key, {}).get(currency)) is not None:
-            result[key] = {currency: rate}
-    if not result or any(not any((d - timedelta(days=i)).isoformat() in result for i in range(8)) for d in days):
-        raise Unavailable(Failure.INCOMPLETE)
-    return result, Coverage(currency=currency, first=min(result), last=max(result))
+def _selection(gateway, currency, first, last, days):
+    """Compare exact decimals before applying the seven-day lookback.
+
+    A partial primary is evidence for rows it did supply. Never take its
+    prices to fill an alternate file, or silently move to an older fixing.
+    """
+    year = last.year
+    intervals = [tuple((day - timedelta(days=i)).isoformat() for i in range(8)) for day in days]
+    partials = []
+
+    def check(known, current, *, correction=False):
+        for window in intervals:
+            prior = next((stamp for stamp in window if stamp in known), None)
+            if prior and prior not in current:
+                raise Unavailable(Failure.INCOMPLETE)
+        changed = any(rate != current[stamp] for stamp, rate in known.items() if stamp in current)
+        if changed and not correction:
+            raise Unavailable(Failure.CONFLICT)
+        return changed
+
+    def select(source, document):
+        current = {}
+        for offset in range((last - first).days + 1):
+            key = (first + timedelta(days=offset)).isoformat()
+            if (rate := document.value.get(key, {}).get(currency)) is not None:
+                current[key] = rate
+        if not current or any(not any(day in current for day in window) for window in intervals):
+            if current:
+                partials.append(current)
+            raise Unavailable(Failure.INCOMPLETE)
+        for known in partials:
+            check(known, current)
+
+        def compare(route, _rows, key, saved):
+            if key[:2] != (currency, year):
+                return False
+            known = dict(saved.value)
+            if any(day <= str(last) and day not in current for day in known):
+                raise Unavailable(Failure.INCOMPLETE)
+            earlier = saved.source
+            current_at = datetime.fromisoformat(document.source.started or document.source.retrieved)
+            prior_at = datetime.fromisoformat(earlier.started or earlier.retrieved)
+            return check(known, current, correction=route == ECB_XML and current_at >= prior_at)
+
+        gateway.check_projection(Request(Capability.FIXING, (currency, year, last), _BASIS), source, document.source,
+                                 tuple(current.items()), compare=compare, size=384 + len(current) * 256)
+        return ({day: {currency: rate} for day, rate in current.items()},
+                Coverage(currency=currency, first=min(current), last=max(current)))
+
+    return select
 
 
 def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None, pin='') -> Result[dict[str, dict[str, Decimal]]]:
@@ -141,7 +182,8 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
             # drop the central-bank selector and return blended rates.
             fetch = partial(get_bytes, hosts={host}, limit=128 * 1024, timeout=15, redirects=False)
             publications[route] = ((currency, first, last, today), partial(loader, currency, first, last, fetch))
-    return (feeds or public_feeds()).select(
+    registry = feeds or public_feeds()
+    return registry.select(
         Capability.FIXING, 'EUR', _BASIS, publications, pin=pin,
-        select=partial(_project, currency=currency, first=first, last=last, days=days),
+        select=_selection(registry.gateway, currency, first, last, days),
         validate=_coverage, ttl=3600, size=_size, timeout=50)

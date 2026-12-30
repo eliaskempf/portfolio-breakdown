@@ -236,3 +236,48 @@ def test_mirror_provider_parameter_cannot_be_removed_by_redirect(monkeypatch):
     monkeypatch.setattr('portfolio_app.market.transport._open', read)
     result = dated_fixings('USD', 2025, TODAY, ['2025-01-02'], feeds=choose(FRANKFURTER))
     assert result.failures[0].reason == Failure.DENIED
+
+
+@pytest.mark.parametrize('bad', ['value', 'omitted', 'older', 'agree'])
+@pytest.mark.parametrize('prior', ['partial', 'saved'])
+def test_secondary_cannot_lose_or_revise_known_fixing_even_with_a_usable_lookback(monkeypatch, bad, prior):
+    policy = choose(ECB_XML, ECB_EXR)
+    primary = {'2025-01-02': {'USD': Decimal(2)}, '2025-01-03': {'USD': Decimal(3)}}
+    alternative = {**primary, '2025-06-02': {'USD': Decimal(4)}}
+    if bad == 'value':
+        alternative['2025-01-03'] = {'USD': Decimal('3.00000000000000001')}
+    if bad in {'omitted', 'older'}:
+        alternative.pop('2025-01-03')
+    if bad == 'omitted':
+        alternative.pop('2025-01-02')
+    loader = lambda: primary
+    monkeypatch.setattr('portfolio_app.market.fixings._bulk_xml', loader)
+    monkeypatch.setattr('portfolio_app.market.fixings.ecb_exr', lambda _: alternative)
+    if prior == 'saved':
+        published = dated_fixings('USD', 2025, TODAY, ['2025-01-03'], feeds=policy).require()
+        published['2025-01-03']['USD'] = Decimal(99)
+        # Simulate the original route now being unavailable across views.
+        policy.policies[Capability.FIXING, 'EUR'] = Policy((ECB_EXR,))
+    answer = dated_fixings('USD', 2025, TODAY, ['2025-01-03', '2025-06-02'], feeds=policy)
+    if bad == 'agree':
+        assert answer.require() == alternative and answer.source.provider == ECB_EXR.id
+        assert answer.source.fallback == (Failure.INCOMPLETE if prior == 'partial' else None)
+    else:
+        assert answer.value is None
+        assert answer.failures[-1].reason == (Failure.CONFLICT if bad == 'value' else Failure.INCOMPLETE)
+
+
+def test_later_primary_can_correct_but_an_older_mirror_cannot_undo_that_correction(monkeypatch):
+    policy = choose(ECB_XML, ECB_EXR)
+    day = '2025-01-03'
+    first = {day: {'USD': Decimal(2)}}
+    newer = {day: {'USD': Decimal('2.01')}}
+    monkeypatch.setattr('portfolio_app.market.fixings._bulk_xml', lambda: first)
+    monkeypatch.setattr('portfolio_app.market.fixings.ecb_exr', lambda _: first)
+    lookup = lambda pin: dated_fixings('USD', 2025, TODAY, [day], feeds=policy, pin=pin)
+    assert lookup(ECB_XML.id).require() == lookup(ECB_EXR.id).require() == first
+    monkeypatch.setattr('portfolio_app.market.fixings._bulk_xml', lambda: newer)
+    with fresh_request():
+        assert lookup(ECB_XML.id).require() == newer
+    assert lookup(ECB_EXR.id).failures[-1].reason == Failure.CONFLICT
+    assert lookup(ECB_XML.id).require() == newer

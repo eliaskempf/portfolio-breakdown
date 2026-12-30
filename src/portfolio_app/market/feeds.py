@@ -119,7 +119,7 @@ class Feeds:
             if document.value is not None:
                 attempts -= int(not document.cached)
                 try:
-                    value, coverage = select(document.value)
+                    value, coverage = select(source, document)
                 except Unavailable as exc:
                     failures.extend(document.failures)
                     failures.append(Attempt(source.id, exc.reason, document.cached))

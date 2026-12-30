@@ -469,6 +469,12 @@ class Gateway:
             while len(self._cache) > self.entries or self._size > self.max_bytes:
                 self._size -= self._cache.popitem(last=False)[1].size
 
+    def _retire(self, keys):
+        """Under the publication and cache locks, discard replaced evidence."""
+        for key in keys:
+            if old := self._cache.pop(key, None):
+                self._size -= old.size
+
     def _block(self, key, error):
         with self._lock:
             previous = self._stops.pop(key, None)
@@ -564,6 +570,23 @@ class Gateway:
             if compare(source, value, query.key, saved):
                 retire.append((query, route))
         return retire
+
+    def check_projection(self, request: Request, source: Source, lineage: Provenance,
+                         evidence, *, compare, size: int):
+        """Check a public projection that can come from different file shapes.
+
+        Retain only immutable public evidence for subsequent comparisons, in
+        the same bounded cache as the underlying files. This is never a route
+        to a cached answer. Explicit pins still check the same published facts.
+        """
+        if request.capability == Capability.ACCOUNT or lineage.provider != source.id or size <= 0:
+            raise ValueError('Invalid projection evidence.')
+        key = replace(request, basis='evidence: ' + request.basis, pin='')
+        with self._publication:
+            retire = self._check_prior(key, source, evidence, compare)
+            with self._lock:
+                self._retire(retire)
+                self._remember((key, source), Result(evidence, lineage), size)
 
     def _cached(self, request, source, ttl, stale, project, validate, compare):
         now = self.clock()
@@ -679,9 +702,7 @@ class Gateway:
                         result = Result(value, provenance, tuple(failures))
                         with self._lock:
                             self._stops.pop(key, None)
-                            for superseded in retire:
-                                if old := self._cache.pop(superseded, None):
-                                    self._size -= old.size
+                            self._retire(retire)
                             if weight:
                                 self._remember((request, source), result, weight)
                 except Exception as exc:
