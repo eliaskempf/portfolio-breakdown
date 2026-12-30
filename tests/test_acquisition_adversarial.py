@@ -296,3 +296,37 @@ def test_force_groups_are_scoped_and_propagate_during_load(gateway):
     assert not refresh_requested()
     with fresh_request():
         assert refresh_group() is not group
+
+
+def test_quota_follows_actual_send_after_slow_setup(gateway):
+    from portfolio_app.market.acquisition import remaining_timeout
+
+    gateway.admission.limit('feed', 1, 5)
+    gateway.admission.limit('feed', 2, 60)
+    def slow():
+        gateway.clock.advance(6)
+        assert wire_timeout(10) == 4
+        assert remaining_timeout(8) == 4
+        return (3,)
+
+    assert bars(gateway, BRIEF, slow, wire_limit=1, timeout=10).require() == (3,)
+    assert bars(gateway, BROAD, unexpected).failures[0].reason == Failure.LIMITED
+    gateway.clock.advance(5)
+    assert bars(gateway, BROAD, lambda: (wire_timeout(2),)).require() == (2,)
+    gateway.clock.advance(6)
+    assert bars(gateway, BRIEF, unexpected).failures[0].reason == Failure.LIMITED
+
+
+def test_slow_first_send_cannot_displace_a_newer_reservation():
+    admission = Admission()
+    admission.limit('feed', 1, 5)
+    first = admission.enter('feed', 0.)
+    second = admission.enter('feed', 6.)
+    with pytest.raises(Unavailable) as error:
+        admission.charge('feed', 7., first)
+    assert error.value.reason == Failure.LIMITED
+    admission.charge('feed', 8., second)
+    admission.leave('feed', 8., None)
+    admission.leave('feed', 8., None)
+    with pytest.raises(Unavailable):
+        admission.enter('feed', 12.)

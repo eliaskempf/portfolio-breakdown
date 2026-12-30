@@ -15,9 +15,12 @@ from time import monotonic
 from typing import TYPE_CHECKING
 from urllib.parse import urljoin, urlsplit
 
-from portfolio_app.market.acquisition import Failure, Unavailable, refresh_group, reject_response, wire_timeout
+from portfolio_app.market.acquisition import (
+    Failure, Unavailable, refresh_group, reject_response, remaining_timeout, wire_timeout,
+)
 from portfolio_app.market.contracts import Basis, DailyBars, DailyRequest, FXPair, ListingDetails, OptionChain
 from portfolio_app.market.listing_quality import quote_issue
+from portfolio_app.market.transport import read_bounded
 
 if TYPE_CHECKING:
     from portfolio_app.analytics.fundamentals import Fundamentals
@@ -37,6 +40,7 @@ _configured = None
 _session = None
 _HOSTS = {'query1.finance.yahoo.com', 'query2.finance.yahoo.com', 'finance.yahoo.com', 'fc.yahoo.com'}
 _MAX_BODY = 16 * 1024**2
+_REDIRECTS = {301, 302, 303, 307, 308}
 
 
 def _sdk():
@@ -60,37 +64,61 @@ def _read_once(send, curl, url, kwargs, timeout):
     """Bound decoded content before either SDK backend can buffer it."""
     deadline = monotonic() + timeout
     content = bytearray()
+    aborted = None
+
+    def check_status(response):
+        status = response.status_code
+        # The cookie bootstrap deliberately visits a non-resource returning 404.
+        if status == 404 and urlsplit(url).hostname == 'fc.yahoo.com':
+            return
+        if status != 200 and status not in _REDIRECTS:
+            reject_response(status, response.headers)
 
     def append(chunk):
-        if monotonic() > deadline:
-            raise Unavailable(Failure.TEMPORARY)
-        if len(content) + len(chunk) > _MAX_BODY:
-            raise Unavailable(Failure.INVALID)
+        nonlocal aborted
+        try:
+            remaining_timeout(deadline - monotonic())
+            if len(content) + len(chunk) > _MAX_BODY:
+                raise Unavailable(Failure.INVALID)
+        except Unavailable as exc:
+            # Returning the libcurl abort signal preserves status and headers
+            # on its error response. Raising from CFFI would discard them.
+            from curl_cffi.curl import CURL_WRITEFUNC_ERROR
+            aborted = exc
+            return CURL_WRITEFUNC_ERROR
         content.extend(chunk)
         return len(chunk)
 
     def read_response(response, **options):
+        nonlocal content
         # requests consumes even a disabled redirect's body while preparing
         # Response.next. A response hook runs before that implicit read.
         try:
-            for chunk in response.iter_content(chunk_size=64 * 1024):
-                append(chunk)
-            response._content = bytes(content)
+            check_status(response)
+            response.raw.decode_content = True
+            content = read_bounded(response.raw, limit=_MAX_BODY, deadline=deadline, clock=monotonic)
+            response._content = content
             response._content_consumed = True
         except Exception:
             response.close()
             raise
 
     options = dict(content_callback=append) if curl else dict(stream=True, hooks={'response': read_response})
-    response = send('GET', url, timeout=timeout, allow_redirects=False, **options, **kwargs)
+    try:
+        response = send('GET', url, timeout=timeout, allow_redirects=False, **options, **kwargs)
+    except Exception as exc:
+        response = getattr(exc, 'response', None)
+        if response is not None and getattr(response, 'status_code', 0) >= 400:
+            check_status(response)
+        if aborted:
+            raise aborted from None
+        raise
+    check_status(response)
+    if aborted:
+        raise aborted
     if curl:
         response.content = bytes(content)
-    if response.status_code >= 400 and not (
-            response.status_code == 404 and urlsplit(url).hostname == 'fc.yahoo.com'):
-        # The cookie bootstrap deliberately visits a non-resource returning 404.
-        reject_response(response.status_code, response.headers)
-    if monotonic() > deadline:
-        raise Unavailable(Failure.TEMPORARY)
+    remaining_timeout(deadline - monotonic())
     length = response.headers.get('Content-Length')
     if length is not None:
         # Content-Length refers to the encoded bytes on the wire.
@@ -99,6 +127,9 @@ def _read_once(send, curl, url, kwargs, timeout):
             size = response.download_size if curl else response.raw.tell()
         if not length.isdecimal() or int(length) != size:
             raise Unavailable(Failure.INVALID)
+    if urlsplit(url).path == '/v1/test/getcrumb' and b'Too Many Requests' in content:
+        # yfinance otherwise saves this notice as a crumb and proceeds.
+        reject_response(429, response.headers)
     return response
 
 
@@ -106,6 +137,10 @@ def _instrument_session(session):
     """Meter every GET including cookie, timezone and redirected requests."""
     send = session.request
     curl = 'content_callback' in inspect.signature(send).parameters
+    if not curl:
+        # An explicit auth handler disables implicit .netrc credentials, while
+        # retaining requests' environment proxy and CA bundle support.
+        session.auth = lambda prepared: prepared
 
     def request(method, url, **kwargs):
         timeout = min(float(kwargs.pop('timeout', None) or 10), 15)
@@ -120,16 +155,19 @@ def _instrument_session(session):
             if not math.isfinite(timeout) or timeout <= 0:
                 raise Unavailable(Failure.BUDGET)
             timeout = wire_timeout(timeout)
+            if curl and timeout < .001:
+                # libcurl truncates to milliseconds and zero means no timeout.
+                raise Unavailable(Failure.BUDGET)
             started = monotonic()
             try:
                 response = _read_once(send, curl, url, kwargs, timeout)
             except Exception as exc:
                 # curl_cffi and requests expose different network exceptions.
                 if isinstance(exc, (TimeoutError, ConnectionError)) or type(exc).__name__ in {
-                        'ConnectionError', 'Timeout', 'ConnectTimeout', 'ReadTimeout', 'DNSError'}:
+                        'ConnectionError', 'Timeout', 'ConnectTimeout', 'ReadTimeout', 'ReadTimeoutError', 'DNSError'}:
                     raise Unavailable(Failure.TEMPORARY) from None
                 raise
-            if response.status_code not in (301, 302, 303, 307, 308):
+            if response.status_code not in _REDIRECTS:
                 return response
             if not follow or not (location := response.headers.get('Location')):
                 raise Unavailable(Failure.INVALID)

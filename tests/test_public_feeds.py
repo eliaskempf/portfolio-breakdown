@@ -1,7 +1,9 @@
 """Only invented transport responses. Candidate routes are explicitly enrolled per test."""
 from datetime import datetime, timezone
-from io import BytesIO
+from http.client import HTTPResponse
+from io import BufferedReader, BytesIO, RawIOBase
 import json
+from types import SimpleNamespace
 from urllib.error import HTTPError
 from urllib.request import Request
 
@@ -30,6 +32,7 @@ def test_redirect_requires_approved_get_and_never_relays_secrets():
     for request, target in [
         (Request(URL), 'https://unrelated.invalid'),
         (Request(URL, headers={'X-Invented-Key': 'fake'}), 'https://other.invalid'),
+        (Request(URL, headers={'X-Invented-Key': 'fake'}), URL + '/another'),
         (Request(URL, data=b'{}'), URL + '/another'),
     ]:
         with pytest.raises(Unavailable):
@@ -51,6 +54,51 @@ def test_public_download_uses_byte_limit_even_without_headers(monkeypatch):
     with pytest.raises(Unavailable, match='invalid response'):
         transport.get_bytes(URL, hosts={HOST}, limit=3, timeout=1)
     assert sizes == [4]
+
+
+def test_slow_download_checks_clock_between_socket_reads(monkeypatch):
+    now, timeouts = [0.], []
+    chunks = [b'HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n'] + [b'x'] * 6
+
+    class SocketInput(RawIOBase):
+        _sock = SimpleNamespace(settimeout=timeouts.append)
+
+        def makefile(self, *args):
+            return BufferedReader(self)
+
+        def readable(self):
+            return True
+
+        def readinto(self, buffer):
+            data = chunks.pop(0)
+            if len(data) == 1:
+                now[0] += .9
+            buffer[:len(data)] = data
+            return len(data)
+
+    response = HTTPResponse(SocketInput())
+    response.begin()
+    monkeypatch.setattr(transport, 'monotonic', lambda: now[0])
+    monkeypatch.setattr(transport, '_open', lambda *args, **kwargs: response)
+    with pytest.raises(Unavailable) as error:
+        transport.get_bytes(URL, hosts={HOST}, limit=128, timeout=1)
+    assert error.value.reason == Failure.BUDGET
+    assert timeouts == pytest.approx([1., .1])
+    assert len(chunks) == 4 and response.closed
+
+
+def test_redirect_does_not_restart_the_operation_clock(monkeypatch):
+    now = [2.]
+    monkeypatch.setattr(transport, 'monotonic', lambda: now[0])
+    redirect = transport._Redirects({HOST}, deadline=3.).redirect_request
+    request = Request(URL)
+    request.timeout = 3.
+    redirect(request, None, 301, 'new name', {}, URL + '/v2')
+    assert request.timeout == 1.
+    now[0] = 3.
+    with pytest.raises(Unavailable) as error:
+        redirect(request, None, 301, 'new name', {}, URL + '/v2')
+    assert error.value.reason == Failure.BUDGET
 
 
 def test_all_public_routes_require_opt_in_and_keep_candidate_lists_separate():

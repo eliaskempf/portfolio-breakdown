@@ -12,7 +12,8 @@ from time import monotonic
 
 from portfolio_app.derivatives.derivative_types import currency, decimal
 from portfolio_app.ledger.account_journal import MarginRequirement
-from portfolio_app.market.acquisition import Failure, Unavailable, status_failure
+from portfolio_app.market.acquisition import Failure, Unavailable, remaining_timeout, status_failure
+from portfolio_app.market.transport import read_bounded
 from portfolio_app.portfolio.holdings import DataError
 
 
@@ -20,18 +21,25 @@ _LIMIT = 2_000_000
 _LOCAL = 'ibkr-local'
 
 
-def _request(path):
+def _request(path, admission, reservation):
     """Only the fixed local Client Portal understands these authenticated GETs."""
     try:
         context = ssl.create_default_context(cafile=os.environ.get('IBKR_GATEWAY_CA') or None)
     except (OSError, ValueError):
         raise DataError('Check the IBKR Gateway certificate file.') from None
+    deadline = monotonic() + 5
     connection = HTTPSConnection('localhost', 5000, timeout=5, context=context)
     try:
         connection.connect()
         if not ip_address(connection.sock.getpeername()[0]).is_loopback:
             raise Unavailable(Failure.DENIED)
+        now = monotonic()
+        connection.sock.settimeout(remaining_timeout(deadline - now))
+        admission.charge(_LOCAL, now, reservation)
+        if path == 'accounts':
+            admission.charge('ibkr-accounts', now)
         connection.request('GET', '/v1/api/portfolio/' + path)
+        connection.sock.settimeout(remaining_timeout(deadline - monotonic()))
         response = connection.getresponse()
         if response.status != 200:
             failure = status_failure(response.status, response.headers, datetime.now(timezone.utc))
@@ -41,8 +49,8 @@ def _request(path):
             # IBKR documents a possible ten-minute IP penalty for rate limits.
             delay = 600 if response.status == 429 else 60
             raise Unavailable(failure.reason, max(delay, failure.retry_after))
-        raw = response.read(_LIMIT + 1)
-        if len(raw) > _LIMIT or response.length not in (0, None):
+        raw = read_bounded(response, limit=_LIMIT, deadline=deadline, clock=monotonic)
+        if response.length not in (0, None):
             raise ValueError
         return json.loads(raw, parse_float=Decimal)
     finally:
@@ -56,14 +64,12 @@ def _gateway(path, parse):
     if path != 'accounts' and not re.fullmatch('[A-Za-z0-9_-]+/summary', path):
         raise DataError('Select an IBKR account.')
     try:
-        _ADMISSION.enter(_LOCAL, monotonic())
+        reservation = _ADMISSION.enter(_LOCAL, monotonic())
     except Unavailable:
         raise DataError('IBKR Gateway is busy or paused. Check access and try again later.') from None
     failure = None
     try:
-        if path == 'accounts':
-            _ADMISSION.charge('ibkr-accounts', monotonic())
-        return parse(_request(path))
+        return parse(_request(path, _ADMISSION, reservation))
     except Unavailable as exc:
         failure = exc
         raise DataError('Margin request declined. Check access and try again later.') from None

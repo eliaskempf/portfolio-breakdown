@@ -16,7 +16,7 @@ OTHER = 'https://query2.finance.yahoo.com/synthetic'
 
 @pytest.fixture(params=['requests', 'curl_cffi'])
 def wire(request, monkeypatch):
-    state = SimpleNamespace(now=0., delay=0., calls=[], replies=[])
+    state = SimpleNamespace(now=0., delay=0., calls=[], replies=[], authorized=[])
     monkeypatch.setattr(yahoo, 'monotonic', lambda: state.now)
 
     def reply(url, timeout):
@@ -31,12 +31,14 @@ def wire(request, monkeypatch):
         class FakeAdapter(requests.adapters.BaseAdapter):
             def send(self, request, **kwargs):
                 assert kwargs['stream']
+                state.authorized.append('Authorization' in request.headers)
                 code, headers, body = reply(request.url, kwargs['timeout'])
                 response = requests.Response()
                 response.request = request
                 response.status_code, response.url = code, request.url
                 response.headers.update(headers)
-                response.raw = HTTPResponse(body=BytesIO(body), headers=headers, preload_content=False)
+                response.raw = HTTPResponse(body=BytesIO(body) if isinstance(body, bytes) else body,
+                                            headers=headers, preload_content=False)
                 return response
 
             def close(self):
@@ -48,6 +50,7 @@ def wire(request, monkeypatch):
         session.mount('http://', FakeAdapter())
     else:
         curl = pytest.importorskip('curl_cffi.requests')
+        from curl_cffi.curl import CURL_WRITEFUNC_ERROR
         session = curl.Session()
 
         def send(**kwargs):
@@ -56,13 +59,18 @@ def wire(request, monkeypatch):
             size = len(body)
             if headers.get('Content-Encoding') == 'gzip':
                 body = gzip.decompress(body)
-            for offset in range(0, len(body), 8):
-                chunk = body[offset:offset + 8]
-                assert kwargs['content_callback'](chunk) == len(chunk)
             response = curl.Response()
             response.status_code, response.url = code, kwargs['url']
             response.headers.update(headers)
             response.download_size = size
+            for offset in range(0, len(body), 8):
+                chunk = body[offset:offset + 8]
+                count = kwargs['content_callback'](chunk)
+                if count == CURL_WRITEFUNC_ERROR:
+                    # Session._request_once parses status and headers on a
+                    # libcurl write abort, including oversized error pages.
+                    raise curl.exceptions.RequestException('aborted', 23, response)
+                assert count == len(chunk)
             return response
 
         monkeypatch.setattr(session, '_request_once', send)
@@ -87,6 +95,42 @@ def test_redirect_is_charged_and_shares_remaining_time(wire):
     response = fetch(wire).require()
     assert response.json() == {'ok': True}
     assert wire.calls == [(URL, 3.), (OTHER, 2.5)]
+
+
+@pytest.mark.parametrize('wire', ['requests'], indirect=True)
+def test_requests_keeps_proxy_support_but_never_sends_machine_credentials(wire, monkeypatch):
+    import requests
+
+    wire.session.trust_env = True
+    monkeypatch.setattr(requests.sessions, 'get_netrc_auth', lambda *args: ('made-up', 'invented'))
+    monkeypatch.setattr(requests.sessions, 'resolve_proxies', lambda *args: {})
+    monkeypatch.setattr(requests.sessions, 'get_environ_proxies', lambda *args, **kwargs: {})
+    wire.replies = [(302, {'Location': OTHER}, b''), (200, {}, b'{}')]
+    assert fetch(wire).require().content == b'{}'
+    assert wire.authorized == [False, False]
+
+
+@pytest.mark.parametrize('wire', ['requests'], indirect=True)
+@pytest.mark.parametrize('compressed', [False, True])
+def test_requests_checks_deadline_without_waiting_for_a_full_chunk(wire, compressed):
+    class Trickle(BytesIO):
+        def read1(self, size):
+            wire.now += 1.
+            return super().read1(1)
+
+    headers = {'Content-Encoding': 'gzip'} if compressed else {}
+    body = gzip.compress(b'123456') if compressed else b'123456'
+    wire.replies = [(200, headers, Trickle(body))]
+    assert fetch(wire).failures[-1].reason == Failure.BUDGET
+    assert wire.now == 3.
+
+
+@pytest.mark.parametrize('wire', ['curl_cffi'], indirect=True)
+def test_curl_rejects_sub_millisecond_timeout_before_it_can_round_to_zero(wire):
+    with pytest.raises(Unavailable) as error:
+        wire.session.get(URL, timeout=.0009)
+    assert error.value.reason == Failure.BUDGET
+    assert not wire.calls
 
 
 def test_redirect_cannot_exceed_wire_limit(wire):
@@ -134,6 +178,32 @@ def test_rate_limit_on_redirect_prevents_retries(wire):
     wire.replies = [(302, {'Location': OTHER}, b''), (429, {'Retry-After': '60'}, b'limited')]
     assert fetch(wire).failures[-1].reason == Failure.LIMITED
     assert len(wire.calls) == 2
+
+
+@pytest.mark.parametrize(('status', 'reason'), [(429, Failure.LIMITED), (403, Failure.DENIED)])
+def test_oversized_error_body_preserves_status_and_provider_stop(wire, monkeypatch, status, reason):
+    monkeypatch.setattr(yahoo, '_MAX_BODY', 1)
+    wire.replies = [(status, {'Retry-After': '600'}, b'{}')]
+    gateway = Gateway(clock=lambda: wire.now)
+    for symbol in ('SYN', 'OTHER'):
+        route = Route(Source('mock', 'Mock'), lambda: wire.session.get(URL))
+        result = gateway.acquire(Request(Capability.DAILY, symbol), [route], ttl=0, validate=lambda r: Coverage())
+        assert result.failures[-1].reason == reason
+    assert gateway.admission.blocked('mock', 599.) == reason
+    assert len(wire.calls) == 1
+
+
+@pytest.mark.parametrize('status', [206, 304])
+def test_reject_partial_or_not_modified_without_complete_evidence(wire, status):
+    wire.replies = [(status, {}, b'{}')]
+    assert fetch(wire).failures[-1].reason == Failure.INVALID
+
+
+def test_crumb_notice_is_never_accepted_as_an_authentication_token(wire):
+    wire.replies = [(200, {}, b'Edge: Too Many Requests')]
+    with pytest.raises(Unavailable) as error:
+        wire.session.get('https://query1.finance.yahoo.com/v1/test/getcrumb')
+    assert error.value.reason == Failure.LIMITED
 
 
 def test_length_check_uses_encoded_size_but_cap_applies_to_decoded_content(wire, monkeypatch):

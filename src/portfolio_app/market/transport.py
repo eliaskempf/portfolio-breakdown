@@ -6,11 +6,14 @@ user's local broker has a dedicated entry point outside this transport.
 from __future__ import annotations
 
 from http.cookiejar import CookieJar
+from io import BytesIO
 import json
+from time import monotonic
+from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import build_opener, HTTPCookieProcessor, HTTPRedirectHandler, Request
 
-from portfolio_app.market.acquisition import Failure, Unavailable, reject_response, wire_timeout
+from portfolio_app.market.acquisition import Failure, Unavailable, reject_response, remaining_timeout, wire_timeout
 
 
 def _check_url(url, hosts):
@@ -24,9 +27,10 @@ class _Redirects(HTTPRedirectHandler):
     max_redirections = 4
     max_repeats = 2
 
-    def __init__(self, hosts):
+    def __init__(self, hosts, deadline=None):
         self.hosts = hosts
         self.visited = {}
+        self.deadline = deadline
 
     def http_error_302(self, req, fp, code, msg, headers):
         # urllib otherwise drains an unbounded redirect response. Close our
@@ -51,22 +55,81 @@ class _Redirects(HTTPRedirectHandler):
             # A redirect must never transform an approved POST into a GET,
             # or relay its body or authentication header to another URL.
             raise Unavailable(Failure.DENIED)
-        # Secret and session headers are never forwarded to another authority.
-        if (urlsplit(newurl).hostname != urlsplit(req.full_url).hostname
-                and any(k.lower() not in {'user-agent', 'accept', 'content-type', 'accept-encoding'}
-                        for k in req.headers)):
+        # A different path on the same host can be a different service.
+        if any(k.lower() not in {'user-agent', 'accept', 'content-type', 'accept-encoding'}
+               for k in req.headers):
             raise Unavailable(Failure.DENIED)
         next_request = super().redirect_request(req, fp, code, msg, headers, newurl)
         if next_request is not None:
-            req.timeout = wire_timeout(req.timeout)
+            left = req.timeout if self.deadline is None else remaining_timeout(self.deadline - monotonic())
+            req.timeout = wire_timeout(min(req.timeout, left))
         return next_request
 
 
 def _open(request, *, timeout, hosts, cookies):
-    handlers = [_Redirects(hosts)]
+    handlers = [_Redirects(hosts, monotonic() + timeout)]
     if cookies:
         handlers.append(HTTPCookieProcessor(CookieJar()))
-    return build_opener(*handlers).open(request, timeout=timeout)
+    try:
+        return build_opener(*handlers).open(request, timeout=timeout)
+    except HTTPError as exc:
+        exc.close()
+        reject_response(exc.code, exc.headers)
+
+
+class _TimedReader:
+    """Apply the remaining budget to each encoded read within a decoder."""
+    def __init__(self, stream, deadline, clock):
+        self.stream, self.deadline, self.clock = stream, deadline, clock
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+    def read1(self, size):
+        left = remaining_timeout(self.deadline - self.clock())
+        # http.client may detach the connection with the body socket still open.
+        fp = getattr(self.stream, 'fp', None)
+        sock = getattr(getattr(fp, 'raw', None), '_sock', None)
+        if sock is not None:
+            sock.settimeout(left)
+        return self.stream.read1(size)
+
+
+def read_bounded(response, *, limit, deadline, clock):
+    """Check elapsed time between socket reads, including for chunked bodies.
+
+    HTTPResponse.read(n) can wait for n bytes while each small arrival resets
+    the socket timeout. Both http.client and urllib3 provide read1 instead.
+    """
+    read = getattr(response, 'read1', None)
+    if read is None or isinstance(response, BytesIO):
+        # Already-buffered data and one-shot readers provided by offline adapters.
+        remaining_timeout(deadline - clock())
+        content = response.read(limit + 1)
+        remaining_timeout(deadline - clock())
+        if len(content) > limit:
+            raise Unavailable(Failure.INVALID)
+        return content
+    # One urllib3 read1 can perform several encoded reads before it has
+    # decoded data to return. Monitor its underlying http.client reader too.
+    inner = getattr(response, '_fp', None)
+    if inner is not None:
+        response._fp = _TimedReader(inner, deadline, clock)
+    else:
+        read = _TimedReader(response, deadline, clock).read1
+    try:
+        content = bytearray()
+        while True:
+            chunk = read(min(64 * 1024, limit + 1 - len(content)))
+            remaining_timeout(deadline - clock())
+            if not chunk:
+                return bytes(content)
+            if len(content) + len(chunk) > limit:
+                raise Unavailable(Failure.INVALID)
+            content.extend(chunk)
+    finally:
+        if inner is not None:
+            response._fp = inner
 
 
 def get_bytes(url: str, *, hosts, limit, timeout, headers=None, json_body=None, cookies=False) -> bytes:
@@ -78,18 +141,18 @@ def get_bytes(url: str, *, hosts, limit, timeout, headers=None, json_body=None, 
         options['Content-Type'] = 'application/json'
         body = json.dumps(json_body, allow_nan=False).encode('utf-8')
     request = Request(url, data=body, headers=options)
-    with _open(request, timeout=wire_timeout(timeout), hosts=hosts, cookies=cookies) as response:
+    timeout = wire_timeout(timeout)
+    deadline = monotonic() + timeout
+    with _open(request, timeout=timeout, hosts=hosts, cookies=cookies) as response:
         status = getattr(response, 'status', 200)
         if status != 200:
             reject_response(status, getattr(response, 'headers', None))
         length = getattr(response, 'headers', {}).get('Content-Length')
         if length is not None and (not str(length).isdecimal() or int(length) > limit):
             raise Unavailable(Failure.INVALID)
-        content = response.read(limit + 1)
+        content = read_bounded(response, limit=limit, deadline=deadline, clock=monotonic)
         if length is not None and len(content) != int(length):
             raise Unavailable(Failure.INCOMPLETE)
-    if len(content) > limit:
-        raise Unavailable(Failure.INVALID)
     if not content:
         raise Unavailable(Failure.MISSING)
     return content

@@ -270,6 +270,18 @@ def wire_timeout(seconds: float) -> float:
     return current.timeout(seconds) if current else seconds
 
 
+def remaining_timeout(seconds: float) -> float:
+    """Time left for the current I/O operation without starting a new request."""
+    if stop := _rejection.get():
+        raise stop
+    current = _budget.get()
+    if current:
+        seconds = min(seconds, current.until - current.clock())
+    if seconds <= 0:
+        raise Unavailable(Failure.BUDGET)
+    return seconds
+
+
 def reject_response(status, headers=None):
     """Stop an SDK that would otherwise retry a denied or throttled response."""
     failure = status_failure(status, headers, datetime.now(timezone.utc))
@@ -321,23 +333,29 @@ class Admission:
             if stop and (stop.until > now or scope in self._probes):
                 return stop.reason
 
-    def charge(self, scope, now, first=False):
+    def charge(self, scope, now, reservation=None):
         with self._lock:
             if reason := self.blocked(scope, now):
                 if self._probes.get(scope) != get_ident():
                     raise _LocalLimit(reason)
-            if not first:
-                self._charge(scope, now)
+            self._charge(scope, now, move=reservation)
 
-    def _charge(self, scope, now):
+    def _charge(self, scope, now, *, move=None):
+        # A slow setup (e.g. TLS) must not advance the start of the rolling
+        # quota window. Replace this operation's admission with its send time.
         for window, count in self._limits.get(scope, {}).items():
             stamps = self._timestamps.setdefault((scope, window), deque())
-            while stamps and now - stamps[0] >= window:
+            while stamps and now - stamps[0][0] >= window:
                 stamps.popleft()
-            if len(stamps) >= count:
-                raise _LocalLimit(Failure.LIMITED, window - (now - stamps[0]))
+            if len(stamps) >= count and (move is None or move not in stamps):
+                raise _LocalLimit(Failure.LIMITED, window - (now - stamps[0][0]))
+        new = now, object()
         for window in self._limits.get(scope, ()):
-            self._timestamps[scope, window].append(now)
+            stamps = self._timestamps[scope, window]
+            if move is not None and move in stamps:
+                stamps.remove(move)
+            stamps.append(new)
+        return new
 
     def enter(self, scope, now, wait=0., clock=None):
         with self._available:
@@ -353,10 +371,11 @@ class Admission:
                 now = clock()
             if reason := self.blocked(scope, now):
                 raise Unavailable(reason)
-            self._charge(scope, now)
+            reservation = self._charge(scope, now)
             if scope in self._stops:
                 self._probes[scope] = get_ident()
             self._active[scope] += 1
+            return reservation
 
     def leave(self, scope, now, failure):
         with self._lock:
@@ -593,9 +612,8 @@ class Gateway:
                     failures.append(Attempt(source.id, Failure.BUDGET, True))
                     break
                 try:
-                    self.admission.enter(source.scope, self.clock(),
-                                         0. if _wire_charge.get() else min(budget.until - self.clock(), 10.),
-                                         self.clock)
+                    reservation = self.admission.enter(source.scope, self.clock(),
+                        0. if _wire_charge.get() else min(budget.until - self.clock(), 10.), self.clock)
                 except Unavailable as exc:
                     failures.append(Attempt(source.id, exc.reason, True))
                     self._record(request.capability, source.id, 'suppressed')
@@ -606,14 +624,10 @@ class Gateway:
                 attempts -= 1
                 error = None
                 rejection = _rejection.set(None)
-                first = True
-
                 def charge():
-                    # Admission already reserved the first request. Count the
-                    # SDK's additional HTTP operations and redirects as well.
-                    nonlocal first
-                    self.admission.charge(source.scope, self.clock(), first)
-                    first = False
+                    nonlocal reservation
+                    self.admission.charge(source.scope, self.clock(), reservation)
+                    reservation = None
 
                 meter = _wire_charge.set(charge)
                 started = self.now().isoformat()

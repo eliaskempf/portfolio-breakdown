@@ -19,7 +19,7 @@ from test_margin_sources import STAMP, summary
 def portal(monkeypatch):
     """Pretend TLS and HTTP peer, recording only invented request parameters."""
     fake = SimpleNamespace(now=0., calls=[], closed=0, ip='::1', status=200, headers={}, length=0,
-                           body=None, admission=service._new_admission())
+                           body=None, admission=service._new_admission(), handshake=0., timeouts=[], chunks=None)
     context = object()
 
     def create_context(*, cafile):
@@ -32,13 +32,20 @@ def portal(monkeypatch):
             assert kwargs == dict(timeout=5, context=context)
 
         def connect(self):
-            self.sock = SimpleNamespace(getpeername=lambda: (fake.ip, 5000))
+            fake.now += fake.handshake
+            self.sock = SimpleNamespace(getpeername=lambda: (fake.ip, 5000), settimeout=fake.timeouts.append)
 
         def request(self, method, path):
             assert method == 'GET'
             fake.calls.append(path)
 
         def getresponse(self):
+            if fake.chunks is not None:
+                def read1(limit):
+                    fake.now += 2.
+                    return fake.chunks.pop(0)
+                return SimpleNamespace(status=200, read1=read1, length=0)
+
             def read(limit):
                 assert limit == 2_000_001
                 if isinstance(fake.body, Exception):
@@ -93,6 +100,32 @@ def test_local_quota_is_shared_across_calls_without_caching_accounts(portal):
     assert len(portal.calls) == 12
     portal.now = 7
     assert broker.broker_snapshot('SYNTHETIC', now=STAMP).maintenance == 205
+
+
+def test_local_account_window_begins_at_send_after_tls(portal):
+    portal.handshake = 3.
+    assert broker.gateway_accounts() == ('SYNTHETIC',)
+    assert portal.timeouts == [2., 2.]
+    portal.handshake = 0.
+    portal.now = 5.
+    with pytest.raises(DataError):
+        broker.gateway_accounts()
+    assert len(portal.calls) == 1
+    portal.now = 8.
+    assert broker.gateway_accounts() == ('SYNTHETIC',)
+
+
+def test_local_deadline_limits_tls_and_slow_body(portal):
+    portal.handshake = 5.
+    with pytest.raises(DataError):
+        broker.gateway_accounts()
+    assert not portal.calls
+    portal.handshake = 0.
+    portal.chunks = [b'[', b' ', b' ', b'{"accountId":"SYNTHETIC"}]', b'']
+    with pytest.raises(DataError):
+        broker.gateway_accounts()
+    assert len(portal.chunks) == 2
+    assert len(portal.calls) == 1 and portal.closed == 2
 
 
 @pytest.mark.parametrize(('status', 'delay', 'hint'), [
