@@ -18,6 +18,7 @@ from portfolio_app.market.acquisition import (
     Coverage, Capability, Failure, Provenance, Unavailable, fresh_request, read_source,
 )
 from portfolio_app.market.feeds import ESMA, public_feeds
+from portfolio_app.market.instruments import valid_isin
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.workspace.atomic_file import staged_text, replace_when_readers_close
 from portfolio_app.workspace.storage import revision
@@ -25,6 +26,9 @@ from portfolio_app.workspace.workspace_lock import workspace_lock
 
 REGISTER = 'https://registers.esma.europa.eu/publication/searchRegister?core=esma_registers_firds_files'
 _CODES = {'G': 'Accumulating', 'I': 'Distributing', 'J': 'Mixed'}
+# ISO 10962 CE attributes. X is unspecified. Do not infer a payout from
+# position four alone when the remaining classification is malformed.
+_ETF_CLASS = re.compile('CE[CMOX][GIJX][BCDEFKLMRVX][SUX]')
 _POLICIES = {*_CODES.values(), 'Unknown', 'Conflict'}
 _MAX_DOWNLOAD = 24 * 1024 * 1024
 _MAX_XML = 256 * 1024 * 1024
@@ -51,22 +55,35 @@ def parse_archive(payload: bytes, day: date) -> dict[str, str]:
         with archive.open(member) as stream:
             # Namespace revisions differ between years. Only read the general
             # instrument attributes, never underlying or trading venue IDs.
-            report = None
+            report, ns, parents = None, '', []
             for event, node in ET.iterparse(stream, events=('start', 'end')):
                 if event == 'start':
                     if node.tag.endswith('}FinInstrmRptgRefDataRpt'):
+                        if report is not None:
+                            raise ValueError('Multiple FIRDS reports')
                         report = node
+                        ns = node.tag.removesuffix('FinInstrmRptgRefDataRpt')
+                    parents.append(node)
                     continue
-                if node.tag.endswith('}RptgPrd'):
-                    stamp = node.findtext('{*}Dt')
-                elif node.tag.endswith('}RefData') and report is not None:
-                    ns = node.tag.removesuffix('RefData')
-                    facts = node.find(ns + 'FinInstrmGnlAttrbts')
-                    if facts is None:
-                        raise ValueError('Missing FIRDS attributes')
-                    isin = facts.findtext(ns + 'Id', '')
-                    code = facts.findtext(ns + 'ClssfctnTp', '')
-                    if code.startswith('CE') and len(code) == 6 and re.fullmatch('[A-Z]{2}[A-Z0-9]{9}[0-9]', isin):
+                parents.pop()
+                if node.tag == ns + 'RptHdr':
+                    if stamp is not None or not parents or parents[-1] is not report:
+                        raise ValueError('Unexpected FIRDS report header')
+                    period, = node.findall(ns + 'RptgPrd')
+                    published, = period.findall(ns + 'Dt')
+                    stamp = published.text
+                    if stamp != day.isoformat():
+                        raise ValueError('Mismatched FIRDS report date')
+                elif node.tag.endswith('}RefData'):
+                    if not parents or parents[-1] is not report or node.tag != ns + 'RefData' or not stamp:
+                        raise ValueError('Unexpected FIRDS record')
+                    facts, = node.findall(ns + 'FinInstrmGnlAttrbts')
+                    identity, = facts.findall(ns + 'Id')
+                    classification, = facts.findall(ns + 'ClssfctnTp')
+                    isin, code = identity.text or '', classification.text or ''
+                    if code.startswith('CE') and isin and valid_isin(isin) == isin:
+                        if not _ETF_CLASS.fullmatch(code) or len(identity) or len(classification):
+                            raise ValueError('Invalid FIRDS ETF classification')
                         policy = _CODES.get(code[3], 'Unknown')
                         previous = policies.get(isin, 'Unknown')
                         if previous == 'Unknown':
@@ -79,6 +96,15 @@ def parse_archive(payload: bytes, day: date) -> dict[str, str]:
     return policies
 
 
+def _check_same_publication(previous, current):
+    """A repeat of a Saturday file must preserve coverage and known disagreements."""
+    if not previous.keys() <= current.keys():
+        raise Unavailable(Failure.INCOMPLETE)
+    for isin, earlier in previous.items():
+        if earlier not in ('Unknown', current[isin]) and current[isin] != 'Conflict':
+            raise Unavailable(Failure.CONFLICT)
+
+
 def _publication(day):
     if day.weekday() != 5 or day > date.today():
         raise ValueError('Expected a published FIRDS Saturday.')
@@ -87,9 +113,14 @@ def _publication(day):
         payload = get_bytes(archive_url(day), hosts={'firds.esma.europa.eu'}, limit=_MAX_DOWNLOAD, timeout=25)
         return parse_archive(payload, day)
 
+    def compare(source, policies, key, saved):
+        if key == ('fund-policy', day):
+            _check_same_publication(saved.value, policies)
+        return False
+
     return public_feeds().read(Capability.REGISTER, 'fund-policy', day, 'CFI distribution policy',
                                {ESMA: load}, validate=lambda _: Coverage(published=day.isoformat()),
-                               ttl=86400, timeout=55, size=lambda rows: len(rows)*160 + 128, copy=dict)
+                               ttl=86400, timeout=55, size=lambda rows: len(rows)*160 + 128, copy=dict, compare=compare)
 
 
 def download(day):
@@ -159,7 +190,10 @@ def request_snapshot(directory, year, cached, *, today=None, force=False, jobs=N
             return False
         updated = Snapshot(previous_snapshot.as_of, previous_snapshot.policies, today, previous_snapshot.source)
         try:
-            updated = resolve(stamp)
+            incoming = resolve(stamp)
+            if stamp == previous_snapshot.as_of:
+                _check_same_publication(previous_snapshot.policies, incoming.policies)
+            updated = incoming
         except (HTTPError, Unavailable) as exc:
             # Publication can lag behind the scheduled Saturday. Bound retries
             # and never replace fresher evidence with an older publication.
