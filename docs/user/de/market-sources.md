@@ -156,6 +156,10 @@ Das Optionsmodell nutzt die [täglichen nominalen Par-Renditen des US-Finanzmini
 Die App verwendet eine höchstens sieben Tage alte Kurve, interpoliert zwischen
 verfügbaren Laufzeiten und hält außerhalb dieses Bereichs die nächstgelegene
 Rendite konstant. Daraus schätzt sie einen stetig verzinsten Zinssatz.
+Die Spalte „Annahmen“ und ihr Export nennen die Datenquelle, gegebenenfalls
+auch [YieldWatch](https://yieldwatch.io/methodology/). Für eine Bewertung
+im Januar kann nach Prüfung der Januardaten eine Dezemberrendite gelten.
+Bei unterschiedlichen Quellen nennt die Zusammenfassung beide.
 
 Für den gesonderten Futures-Referenzzins verwendet die App einen einzelnen
 €STR-Wert aus den sieben vorangegangenen Kalendertagen. Prüfen Sie vor

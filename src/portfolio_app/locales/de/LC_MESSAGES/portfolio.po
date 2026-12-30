@@ -15805,3 +15805,9 @@ msgstr "Veralteter Marktpreis"
 #, python-brace-format
 msgid "Oldest history input retrieved {fetched_at}"
 msgstr "Älteste verwendete Kursreihe abgerufen am {fetched_at}"
+
+msgid "US Treasury via YieldWatch"
+msgstr "US Treasury über YieldWatch"
+
+msgid "January coverage"
+msgstr "Datenabdeckung im Januar"

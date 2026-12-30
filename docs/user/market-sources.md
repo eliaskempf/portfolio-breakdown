@@ -140,6 +140,10 @@ label. Issuer documents and data have their own terms, including
 supply an option model input. The app takes a curve up to seven days old,
 interpolates between available maturities, holds the nearest yield outside
 that range and estimates a continuously compounded rate.
+The assumptions column and its export identify the delivery, including
+[YieldWatch](https://yieldwatch.io/methodology/) when credited. A January
+mark may use a December yield after checking January dates. The summary
+names both sources when they differ.
 
 For the separate futures reference rate, the app uses one €STR observation
 from the preceding seven calendar days. Check the effective date before

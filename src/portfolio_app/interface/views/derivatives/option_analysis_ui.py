@@ -29,8 +29,24 @@ def percent(value):
     return '—' if value is None else f'{value:.2%}'
 
 
+def _curve_credit(source):
+    if source and source.origin == 'US Treasury':
+        if source.provider == 'yieldwatch':
+            return tr('US Treasury via YieldWatch')
+        return {'treasury-csv': 'US Treasury CSV', 'treasury-xml': 'US Treasury XML'}.get(source.provider)
+
+
 def _summary(quote):
-    return str(quote.assumptions or '').partition('\n')[0]
+    # The table's CSV export includes this field, but omits caption help.
+    parts = [str(quote.assumptions or '').partition('\n')[0]]
+    if quote.curve:
+        rate = _curve_credit(quote.curve.source)
+        coverage = _curve_credit(quote.curve.mark_year)
+        if rate:
+            parts.append(rate)
+        if coverage and coverage != rate:
+            parts.extend((tr('January coverage'), coverage))
+    return ' · '.join(parts)
 
 
 def _input_help(contracts):
@@ -61,6 +77,9 @@ def _input_help(contracts):
         else:
             lines.append(quote.source + ' · ' + tr('Retrieved') + ' ' + quote.retrieved)
             lines.append(tr('Some input sources were not recorded.'))
+        if quote.curve and (coverage := _curve_credit(quote.curve.mark_year)):
+            lines.append(' · '.join((tr('January coverage'), coverage,
+                                     tr('Retrieved') + ' ' + quote.curve.mark_year.retrieved)))
         # Render stored labels as text, never as Markdown links or images.
         blocks.append('  \n'.join('`' + line.replace('`', '’') + '`' for line in lines))
     if blocks:

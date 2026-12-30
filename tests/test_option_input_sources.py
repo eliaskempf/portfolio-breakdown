@@ -74,7 +74,7 @@ def test_persisted_inputs_follow_exact_year_and_observed_dates(monkeypatch, tmp_
     assert sorted(map(str, provider.calls)) == ['2024', '2025', 'chain', 'history']
     assert saved.retrieved == TIMES[0].isoformat()
     assert saved.dividend == Decimal('.005')
-    assert ui._summary(saved) == SUMMARY
+    assert ui._summary(saved) == SUMMARY + ' · US Treasury XML'
     details = ui._input_help([(CONTRACT, saved)])
     assert 'Saved observations' in details
     assert 'Synthetic Exchange (alternate) · Alternative (temporarily unavailable)' in details
@@ -135,7 +135,11 @@ def test_repeat_download_writes_only_when_evidence_changes(monkeypatch, tmp_path
     current, second = refresh(tmp_path, provider)
     assert first != second
     assert current.retrieved == (TIMES[0] + provider.offset).isoformat()
-    assert current.delta == previous.delta and ui._summary(current) == ui._summary(previous)
+    assert current.delta == previous.delta
+    if field == 'rate_provider':
+        assert ui._summary(current) == SUMMARY + ' · US Treasury CSV'
+    else:
+        assert ui._summary(current) == ui._summary(previous)
     assert current.assumptions != previous.assumptions
 
 
@@ -209,12 +213,9 @@ def test_manual_and_legacy_marks_do_not_infer_current_publishers():
     assert 'Some input sources were not recorded.' in details and 'Yahoo' not in details
 
 
-def test_prices_and_analysis_attach_input_details_to_existing_caption(monkeypatch, tmp_path):
+def _render_inputs(tmp_path, saved, monkeypatch):
     from streamlit.testing.v1 import AppTest
 
-    provider = Provider()
-    monkeypatch.setattr(rate_feeds, 'treasury', provider.curve)
-    saved, _ = refresh(tmp_path, provider)
     leg = SimpleNamespace(balance=SimpleNamespace(contract=CONTRACT, quantity=1), mark=saved.mark(CONTRACT),
                           value=None, market_exposure=None, effective_shares=None)
     monkeypatch.setattr(ui, 'tr', lambda text: text)
@@ -230,7 +231,15 @@ evidence(st.session_state.directory, None, st.session_state.strategy, quotes, re
     app.session_state['strategy'] = SimpleNamespace(legs=[leg], transfer_pending=True)
     app.run()
     assert not app.exception
-    assert app.dataframe[0].value.iloc[0]['Assumptions'] == SUMMARY
+    return app
+
+
+def test_prices_and_analysis_attach_input_details_to_existing_caption(monkeypatch, tmp_path):
+    provider = Provider()
+    monkeypatch.setattr(rate_feeds, 'treasury', provider.curve)
+    saved, _ = refresh(tmp_path, provider)
+    app = _render_inputs(tmp_path, saved, monkeypatch)
+    assert app.dataframe[0].value.iloc[0]['Assumptions'] == SUMMARY + ' · US Treasury XML'
     assert SUMMARY in app.caption[1].value
     for caption in app.caption[:2]:
         assert 'treasury-xml' not in caption.value and 'treasury-xml' in caption.proto.help
@@ -540,3 +549,28 @@ def test_new_trailing_observation_is_not_a_revision_of_the_preceding_day(tmp_pat
         assert saved.curve.day == f'2025-01-0{day}' and saved.curve.mark_year is None
         provider.offset += timedelta(hours=1)
     assert not replies
+
+
+@pytest.mark.parametrize('rate,year,expected', [
+    ('treasury-csv', 'yieldwatch', 'US Treasury CSV · January coverage · US Treasury via YieldWatch'),
+    ('yieldwatch', 'treasury-xml', 'US Treasury via YieldWatch · January coverage · US Treasury XML'),
+    ('yieldwatch', 'yieldwatch', 'US Treasury via YieldWatch'),
+])
+def test_option_credit_follows_both_annual_inputs_through_storage_and_export(
+        monkeypatch, tmp_path, rate, year, expected):
+    provider = Provider()
+    provider.rate_provider = rate
+
+    def annual(requested):
+        result = provider.curve(requested)
+        return replace(result, source=replace(result.source, provider=year)) if requested == 2025 else result
+
+    monkeypatch.setattr(ui, 'tr', lambda text: text)
+    monkeypatch.setattr(rate_feeds, 'treasury', annual)
+    saved, _ = refresh(tmp_path, provider)
+    assert saved.curve.source.provider == rate and saved.curve.mark_year.provider == year
+    app = _render_inputs(tmp_path, saved, monkeypatch)
+    values = app.dataframe[0].value
+    assert values.iloc[0]['Assumptions'] == SUMMARY + ' · ' + expected
+    assert expected in app.caption[1].value and expected in values.to_csv(index=False)
+    assert 'January coverage' in app.caption[1].proto.help
