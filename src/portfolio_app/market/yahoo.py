@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 from collections import OrderedDict
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
+from functools import partial
 import inspect
 import math
 from numbers import Real
@@ -22,6 +23,7 @@ from portfolio_app.market.acquisition import (
 from portfolio_app.market.contracts import Basis, DailyBars, DailyRequest, FXPair, ListingDetails, OptionChain
 from portfolio_app.market.currencies import SUBUNITS, quote_unit
 from portfolio_app.market.listing_quality import quote_issue
+from portfolio_app.market.provider_json import decode_json
 from portfolio_app.market.transport import read_bounded
 
 if TYPE_CHECKING:
@@ -134,6 +136,10 @@ def _read_once(send, curl, url, kwargs, timeout):
     if urlsplit(url).path == '/v1/test/getcrumb' and b'Too Many Requests' in content:
         # yfinance otherwise saves this notice as a crumb and proceeds.
         reject_response(429, response.headers)
+    if hasattr(response, 'content'):
+        # Both backends otherwise accept duplicate keys before the SDK (or
+        # even get_raw_json) can check the symbol or any quoted amount.
+        response.json = partial(decode_json, response.content)
     return response
 
 
@@ -275,18 +281,98 @@ def _check_expiry(chain, requested):
             raise Unavailable(Failure.CONFLICT)
 
 
+def _valid_prices(column, count):
+    return (isinstance(column, list) and len(column) == count
+            and all(value is None or _positive_number(value) for value in column))
+
+
+@dataclass(repr=False)
+class _Chart:
+    """Keep track of inputs that the SDK drops, coerces or fills from another series."""
+    excluded: dict[str, Failure] = field(default_factory=dict)
+    observed: bool = False
+
+    def inspect(self, row):
+        stamps = row.get('timestamp')
+        if not stamps:
+            return row
+        if not (row.get('meta') or {}).get('symbol'):
+            raise Unavailable(Failure.INCOMPLETE)
+        if (not isinstance(stamps, list) or any(type(t) is not int for t in stamps)
+                or not isinstance(row.get('indicators'), dict)):
+            raise Unavailable(Failure.INVALID)
+        if len(set(stamps)) != len(stamps):
+            raise Unavailable(Failure.CONFLICT)
+        indicators = row['indicators']
+        quotes = indicators.get('quote')
+        if (not isinstance(quotes, list) or len(quotes) != 1 or not isinstance(quotes[0], dict)
+                or not _valid_prices(quotes[0].get('close'), len(stamps))):
+            raise Unavailable(Failure.INVALID)
+        # parse_quotes defaults Adj Close to Close, including for auto_adjust.
+        adjusted = indicators.get('adjclose')
+        if (not isinstance(adjusted, list) or len(adjusted) != 1 or not isinstance(adjusted[0], dict)
+                or not _valid_prices(adjusted[0].get('adjclose'), len(stamps))):
+            self.excluded['Adj Close'] = Failure.INCOMPLETE
+        events = row.get('events') or {}
+        currency = (row.get('meta') or {}).get('currency')
+        # History drops the currency column even with repair disabled. Do not
+        # convert or relabel foreign payouts or confuse GBP with GBp.
+        for event in (events.get('dividends') or {}).values():
+            unit = event.get('currency')
+            amount = event.get('amount')
+            if not _positive_number(amount) or type(event.get('date')) is not int:
+                self.excluded['Dividends'] = Failure.INVALID
+            elif unit not in (None, '') and (not isinstance(unit, str) or quote_unit(unit) != quote_unit(currency)):
+                self.excluded['Dividends'] = Failure.CONFLICT
+        for event in (events.get('splits') or {}).values():
+            if (type(event.get('date')) is not int or not _positive_number(event.get('numerator'))
+                    or not _positive_number(event.get('denominator'))):
+                self.excluded['Stock Splits'] = Failure.INVALID
+        self.observed = True
+        # A bad optional field can break SDK parsing even with actions=False.
+        # Remove it from the SDK input and also discard the filled output.
+        if 'Adj Close' in self.excluded:
+            row = dict(row, indicators={key: v for key, v in indicators.items() if key != 'adjclose'})
+        if 'Dividends' in self.excluded or 'Stock Splits' in self.excluded:
+            events = dict(events)
+            if 'Dividends' in self.excluded:
+                events.pop('dividends', None)
+            if 'Stock Splits' in self.excluded:
+                events.pop('splits', None)
+            row = dict(row, events=events)
+        return row
+
+    def checked(self, request, frame):
+        required = set(request.required)
+        if request.basis in (Basis.ADJUSTED, Basis.FX_ADJUSTED):
+            required.add('Adj Close')
+        if request.basis == Basis.DIVIDENDS:
+            required.add('Dividends')
+        for name, reason in self.excluded.items():
+            if name in required:
+                raise Unavailable(reason)
+        # A later projection may demand more evidence than this caller did.
+        return frame.drop(columns=list(self.excluded), errors='ignore') if self.excluded else frame
+
+
 @dataclass(repr=False)
 class _ListingResponse:
-    """Delegate decoding to the active HTTP backend exactly once."""
+    """Validate single-listing envelopes after one decode of the response."""
     response: object
     symbol: str
     requested_url: str
+    chart: _Chart | None = None
 
     def __getattr__(self, name):
         return getattr(self.response, name)
 
     def json(self, *args, **kwargs):
-        return _check_listing(self.response.json(*args, **kwargs), self.symbol, self.requested_url)
+        payload = _check_listing(self.response.json(*args, **kwargs), self.symbol, self.requested_url)
+        if self.chart is not None:
+            envelope = (payload or {}).get('chart') or {}
+            if rows := envelope.get('result'):
+                return dict(payload, chart=dict(envelope, result=[self.chart.inspect(rows[0])]))
+        return payload
 
 
 @dataclass(repr=False)
@@ -295,15 +381,22 @@ class _ListingData:
     data: object
     symbol: str
     terms: dict
+    chart: _Chart | None = None
 
     def get_raw_json(self, *args, **kwargs):
         return _check_listing(self.data.get_raw_json(*args, **kwargs), self.symbol, terms=self.terms)
 
+    def _read(self, load, url, kwargs):
+        # The timezone preflight also uses /chart and has no events parameter.
+        params = kwargs.get('params') or {}
+        chart = self.chart if params.get('interval') == '1d' and 'events' in params else None
+        return _ListingResponse(load(url=url, **kwargs), self.symbol, url, chart)
+
     def get(self, url, **kwargs):
-        return _ListingResponse(self.data.get(url=url, **kwargs), self.symbol, url)
+        return self._read(self.data.get, url, kwargs)
 
     def cache_get(self, url, **kwargs):
-        return _ListingResponse(self.data.cache_get(url=url, **kwargs), self.symbol, url)
+        return self._read(self.data.cache_get, url, kwargs)
 
 
 class YahooAdapter:
@@ -354,7 +447,14 @@ class YahooAdapter:
             kwargs.update(back_adjust=False, repair=False)
         if request.include_session:
             kwargs['keepna'] = True
+        data = getattr(ticker, '_data', None)
+        chart = _Chart()
+        if isinstance(data, _ListingData):
+            data.chart = chart
         frame = ticker.history(**kwargs)
+        if self._factory is None and isinstance(data, _ListingData) and not frame.empty and not chart.observed:
+            raise Unavailable(Failure.INCOMPLETE)
+        frame = chart.checked(request, frame)
         identity = dict(instrument=request.instrument, basis=request.basis)
         if request.basis == Basis.PREMIUM and frame.empty:
             return DailyBars(frame, '', **identity)

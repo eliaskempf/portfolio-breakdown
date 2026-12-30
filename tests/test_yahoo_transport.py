@@ -213,3 +213,12 @@ def test_length_check_uses_encoded_size_but_cap_applies_to_decoded_content(wire,
     assert fetch(wire).require().content == b'X' * 1024
     monkeypatch.setattr(yahoo, '_MAX_BODY', 64)
     assert fetch(wire).failures[-1].reason == Failure.INVALID
+
+
+def test_raw_listing_data_must_not_silently_discard_duplicate_symbols(wire):
+    from portfolio_app.market.provider_json import DuplicateField
+
+    wire.replies = [(200, {}, b'{"meta":{"symbol":"OTHER","symbol":"SYN"}}')]
+    response = fetch(wire).require()
+    with pytest.raises(DuplicateField):
+        response.json()
