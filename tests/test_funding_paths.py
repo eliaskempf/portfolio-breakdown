@@ -3,6 +3,8 @@ from contextlib import closing
 from dataclasses import asdict
 import json
 from pathlib import Path
+import subprocess
+import sys
 
 import pytest
 
@@ -84,12 +86,27 @@ def test_workspace_history_reference_cannot_name_another_file(tmp_path, invalid)
         load_funding_settings(tmp_path)
 
 
+@pytest.mark.parametrize('kind', ['is_symlink', 'is_junction'])
+def test_link_check_never_opens_the_target(tmp_path, monkeypatch, kind):
+    source = tmp_path / 'funding-history.csv'
+    save_funding_settings(tmp_path, STUDY, source, None)
+    original = getattr(Path, kind)
+    monkeypatch.setattr(Path, kind, lambda p: p == source or original(p))
+    with pytest.raises(DataError, match='link'):
+        load_funding_settings(tmp_path)
+
+
 def test_link_cannot_replace_the_referenced_input(tmp_path):
     source = tmp_path / 'funding-history.csv'
     save_funding_settings(tmp_path, STUDY, source, None)
-    try:
+    if sys.platform == 'win32':
+        # A local directory junction requires no symlink privilege.
+        (tmp_path / 'target').mkdir()
+        subprocess.run(['cmd.exe', '/d', '/c', 'mklink', '/J', source.name, 'target'],
+                       cwd=tmp_path, check=True, capture_output=True)
+        assert source.is_junction()
+    else:
         source.symlink_to(tmp_path / 'unrelated.csv')
-    except OSError:
-        pytest.skip('Creating symbolic links is unavailable.')
+        assert source.is_symlink()
     with pytest.raises(DataError, match='link'):
         load_funding_settings(tmp_path)
