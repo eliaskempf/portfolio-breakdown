@@ -53,9 +53,13 @@ def test_exr_null_holidays_and_status_checks():
 TREASURY_ENTRY = """
 <entry><content><m:properties>
 <d:NEW_DATE>2024-03-01T00:00:00</d:NEW_DATE>
-<d:BC_1MONTH>0</d:BC_1MONTH><d:BC_1_5MONTH>2.55</d:BC_1_5MONTH>
-<d:BC_2MONTH m:null="true"/><d:BC_3MONTH>2.8</d:BC_3MONTH>
+<d:BC_1MONTH>0</d:BC_1MONTH><d:BC_1_5MONTH m:null="true"/>
+<d:BC_2MONTH>2.55</d:BC_2MONTH><d:BC_3MONTH>2.8</d:BC_3MONTH>
 <d:BC_4MONTH>3</d:BC_4MONTH><d:BC_10YEAR>3.25</d:BC_10YEAR>
+<d:BC_6MONTH>3.1</d:BC_6MONTH><d:BC_1YEAR>3.2</d:BC_1YEAR>
+<d:BC_2YEAR>3.3</d:BC_2YEAR><d:BC_3YEAR>3.4</d:BC_3YEAR>
+<d:BC_5YEAR>3.5</d:BC_5YEAR><d:BC_7YEAR>3.4</d:BC_7YEAR>
+<d:BC_20YEAR>3.6</d:BC_20YEAR><d:BC_30YEAR>3.7</d:BC_30YEAR>
 <d:BC_30YEARDISPLAY>4</d:BC_30YEARDISPLAY>
 </m:properties></content></entry>"""
 
@@ -67,8 +71,9 @@ def treasury_feed(entries):
 def test_nominal_curve_preserves_tenors_zero_and_missing_points_for_model():
     fetch = Mock(return_value=treasury_feed(TREASURY_ENTRY))
     curve = treasury_xml(2024, fetch)
-    expected = {FIRST: {'Date': '03/01/2024', '1 Mo': '0', '1.5 Month': '2.55',
-                        '3 Mo': '2.8', '4 Mo': '3', '10 Yr': '3.25'}}
+    expected = {FIRST: {'Date': '03/01/2024', '1 Mo': '0', '2 Mo': '2.55', '3 Mo': '2.8', '4 Mo': '3',
+                        '6 Mo': '3.1', '1 Yr': '3.2', '2 Yr': '3.3', '3 Yr': '3.4', '5 Yr': '3.5',
+                        '7 Yr': '3.4', '10 Yr': '3.25', '20 Yr': '3.6', '30 Yr': '3.7'}}
     assert curve == expected
     assert model_rate(curve, LAST, date(2024, 7, 4)) == model_rate(expected, LAST, date(2024, 7, 4))
     with pytest.raises(DataError):
@@ -160,3 +165,17 @@ def test_transport_errors_reach_the_router_without_adapter_retries():
     with pytest.raises(TimeoutError):
         treasury_xml(2024, fetch)
     fetch.assert_called_once()
+
+
+@pytest.mark.parametrize('day,term,published', [
+    ('1993-09-30', '20 Yr', False), ('1993-10-01', '20 Yr', True),
+    ('2001-07-30', '1 Mo', False), ('2001-07-31', '1 Mo', True),
+    ('2002-02-15', '30 Yr', True), ('2002-02-19', '30 Yr', False),
+    ('2006-02-08', '30 Yr', False), ('2006-02-09', '30 Yr', True),
+    ('2018-10-15', '2 Mo', False), ('2018-10-16', '2 Mo', True),
+    ('2022-10-18', '4 Mo', False), ('2022-10-19', '4 Mo', True),
+    ('2025-02-14', '1.5 Month', False), ('2025-02-18', '1.5 Month', True),
+])
+def test_nominal_curve_maturities_follow_publication_schedule(day, term, published):
+    from portfolio_app.market.official_feeds import _published_terms
+    assert (term in _published_terms(date.fromisoformat(day))) == published

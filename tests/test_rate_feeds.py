@@ -19,7 +19,18 @@ from portfolio_app.studies.study_market import benchmark_history, parse_benchmar
 START, END = date(2024, 3, 1), date(2024, 3, 4)
 ESTR = b'KEY,TIME_PERIOD,OBS_VALUE\nEST.B.EU000A2X2A25.WT,2024-03-01,-0.5\n'
 SONIA = b'DATE,IUDSOIA\n01 Mar 2024,1.25\n'
-CURVE = b'Date,1 Mo,1.5 Month,3 Mo,10 Yr\n03/01/2024,N/A,1.5,2.1,3.8\n'
+CURVE = (b'Date,1 Mo,1.5 Month,2 Mo,3 Mo,4 Mo,6 Mo,1 Yr,2 Yr,3 Yr,5 Yr,7 Yr,10 Yr,20 Yr,30 Yr\n'
+         b'03/01/2024,2.1,N/A,2.1,2.1,1.5,2.3,2.5,3,3,3,3.1,3.8,4,4.1\n')
+
+
+def xml_curve(*days, point='<BC_4MONTH>1.5</BC_4MONTH>'):
+    fields = ('<BC_1MONTH>2.1</BC_1MONTH><BC_2MONTH>2.1</BC_2MONTH><BC_3MONTH>2.1</BC_3MONTH>'
+              f'{point}<BC_6MONTH>2.3</BC_6MONTH><BC_1YEAR>2.5</BC_1YEAR><BC_2YEAR>3</BC_2YEAR>'
+              '<BC_3YEAR>3</BC_3YEAR><BC_5YEAR>3</BC_5YEAR><BC_7YEAR>3.1</BC_7YEAR>'
+              '<BC_10YEAR>3.8</BC_10YEAR><BC_20YEAR>4</BC_20YEAR><BC_30YEAR>4.1</BC_30YEAR>')
+    records = ''.join(f'<entry><content><properties><NEW_DATE>{day}</NEW_DATE>{fields}'
+                      '</properties></content></entry>' for day in days)
+    return f'<feed>{records}</feed>'.encode()
 
 
 @pytest.fixture
@@ -132,7 +143,7 @@ def test_treasury_cache_isolated_and_model_uses_existing_terms(routes):
     _, wire = routes
     wire.side_effect = [CURVE]
     curve = treasury_curve(2024)
-    rate, label = model_rate(curve, END, date(2024, 4, 15))
+    rate, label = model_rate(curve, END, date(2024, 3, 15))
     assert rate == pytest.approx(0.0208905, abs=1e-6)
     assert label == 'USD Treasury par proxy 2024-03-01 (flat extrapolation)'
     curve[START]['3 Mo'] = '99'
@@ -163,8 +174,7 @@ def test_xml_loaders_require_explicit_registry_admission(routes):
         registry.policies[policy] = feeds.Policy(existing.active + existing.candidates)
     wire.side_effect = [
         b'', b'<root><series SCODE="IUDSOIA"><obs TIME="2024-03-01" OBS_VALUE="1.25"/></series></root>',
-        b'', b'<feed><entry><content><properties><NEW_DATE>2024-03-01</NEW_DATE>'
-        b'<BC_3MONTH>2.1</BC_3MONTH><BC_10YEAR>3.8</BC_10YEAR></properties></content></entry></feed>']
+        b'', xml_curve(START)]
     result = rate_feeds.overnight('GBP', START, END)
     assert result.require() == {START: Decimal('1.25')}
     assert result.source.provider == 'boe-xml' and result.source.fallback == Failure.INVALID
@@ -241,21 +251,19 @@ def test_sonia_xml_value_cannot_revive_a_superseded_csv_rate(routes):
 
 
 @pytest.mark.parametrize('point,expected', [
-    ('<BC_1_5MONTH>1.50</BC_1_5MONTH>', None),
-    ('<BC_1_5MONTH>1.51</BC_1_5MONTH>', Failure.CONFLICT), ('', Failure.INCOMPLETE)])
+    ('<BC_4MONTH>1.50</BC_4MONTH>', None),
+    ('<BC_4MONTH>1.51</BC_4MONTH>', Failure.CONFLICT), ('', Failure.INVALID)])
 def test_treasury_xml_must_preserve_all_previous_published_terms(routes, point, expected):
     from portfolio_app.market.acquisition import fresh_request
 
     registry, wire = routes
     registry.policies[Capability.CURVE, 'USD'] = feeds.Policy((feeds.TREASURY_CSV, feeds.TREASURY_XML))
-    wire.side_effect = [CURVE, b'', ('<feed><entry><content><properties><NEW_DATE>2024-03-01</NEW_DATE>'
-        f'{point}<BC_3MONTH>2.10</BC_3MONTH><BC_10YEAR>3.8</BC_10YEAR>'
-        '</properties></content></entry></feed>').encode()]
+    wire.side_effect = [CURVE, b'', xml_curve(START, point=point)]
     rate_feeds.treasury(2024).require()
     with fresh_request():
         next_curve = rate_feeds.treasury(2024)
     if expected is None:
-        assert next_curve.require()[START]['1.5 Month'] == '1.50'
+        assert next_curve.require()[START]['4 Mo'] == '1.50'
     else:
         assert next_curve.value is None and next_curve.failures[-1].reason == expected
 
@@ -266,12 +274,9 @@ def test_qualified_alternate_can_extend_a_matching_history_by_a_publication(rout
     registry, wire = routes
     registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))
     registry.policies[Capability.CURVE, 'USD'] = feeds.Policy((feeds.TREASURY_CSV, feeds.TREASURY_XML))
-    previous = ('<BC_1_5MONTH>1.5</BC_1_5MONTH><BC_3MONTH>2.1</BC_3MONTH><BC_10YEAR>3.8</BC_10YEAR>')
-    extra = ''.join(f'<entry><content><properties><NEW_DATE>{day}</NEW_DATE>{previous}'
-                    '</properties></content></entry>' for day in (START, END))
     wire.side_effect = [SONIA, CURVE, b'', b'<root><series SCODE="IUDSOIA">'
                         b'<obs TIME="2024-03-01" OBS_VALUE="1.25"/><obs TIME="2024-03-04" OBS_VALUE="1.30"/>'
-                        b'</series></root>', b'', ('<feed>'+extra+'</feed>').encode()]
+                        b'</series></root>', b'', xml_curve(START, END)]
     assert len(rate_feeds.overnight('GBP', START, END).require()) == 1
     assert len(rate_feeds.treasury(2024).require()) == 1
     with fresh_request():
@@ -339,3 +344,51 @@ def test_unrecognized_partial_date_or_an_entirely_empty_curve_still_fails(routes
     registry.policies[Capability.CURVE, 'USD'] = feeds.Policy((source,))
     wire.side_effect = [old_curve([(day, '' if day.year == 2010 else '2')], source)]
     assert rate_feeds.treasury(day.year).value is None
+
+
+@pytest.mark.parametrize('source', [feeds.TREASURY_CSV, feeds.TREASURY_XML])
+@pytest.mark.parametrize('missing', ['4 Mo', '1 Mo', '3 Yr', '30 Yr'])
+def test_first_annual_read_must_include_intermediate_and_tail_maturities(routes, source, missing):
+    registry, wire = routes
+    registry.policies[Capability.CURVE, 'USD'] = feeds.Policy((source,))
+    if source == feeds.TREASURY_CSV:
+        header, row = CURVE.splitlines()
+        values = row.split(b',')
+        values[header.split(b',').index(missing.encode())] = b''
+        bad = header + b'\n' + b','.join(values)
+    else:
+        field = next(code for code, name in rate_feeds._TENORS.items() if name == missing)
+        bad = xml_curve(START).replace(field.encode(), b'WRONG_TERM')
+    wire.side_effect = [bad]
+    assert rate_feeds.treasury(2024).value is None
+
+
+@pytest.mark.parametrize('source', [feeds.TREASURY_CSV, feeds.TREASURY_XML])
+def test_placeholder_may_not_disappear_on_initial_load_or_fallback(routes, source):
+    from portfolio_app.market.acquisition import fresh_request
+
+    registry, wire = routes
+    gap, before, after = date(2010, 10, 11), date(2010, 10, 8), date(2010, 10, 12)
+
+    def publication(delivery, include):
+        rows = [(before, '2'), (after, '2')]
+        if include:
+            rows.append((gap, ''))
+        raw = old_curve(rows, delivery)
+        if delivery == feeds.TREASURY_XML:
+            return raw.replace(b'</NEW_DATE>', b'</NEW_DATE><BC_3MONTH>2</BC_3MONTH>', 2)
+        return raw.replace(b'2,,2', b'2,2,2', 2)
+
+    registry.policies[Capability.CURVE, 'USD'] = feeds.Policy((source,))
+    wire.side_effect = [publication(source, False)]
+    assert rate_feeds.treasury(2010).value is None
+    other = feeds.TREASURY_XML if source == feeds.TREASURY_CSV else feeds.TREASURY_CSV
+    registry = feeds.Feeds(Gateway(), {(Capability.CURVE, 'USD'): feeds.Policy((other, source))})
+    from unittest.mock import patch
+    with patch.object(rate_feeds, 'public_feeds', lambda: registry):
+        wire.side_effect = [publication(other, True), b'', publication(source, False)]
+        curve = rate_feeds.treasury(2010).require()
+        with pytest.raises(DataError, match='Missing Treasury maturities'):
+            model_rate(curve, gap, after)
+        with fresh_request():
+            assert rate_feeds.treasury(2010).value is None

@@ -116,6 +116,30 @@ _TENORS = {
     'BC_1_5MONTH': '1.5 Month',
     **{f'BC_{n}YEAR': f'{n} Yr' for n in (1, 2, 3, 5, 7, 10, 20, 30)},
 }
+_ADDITIONS = {
+    '20 Yr': date(1993, 10, 1),
+    '1 Mo': date(2001, 7, 31),
+    '2 Mo': date(2018, 10, 16),
+    '4 Mo': date(2022, 10, 19),
+    '1.5 Month': date(2025, 2, 18),
+}
+_BLANK_DATE = date(2010, 10, 11)
+
+
+def _published_terms(day):
+    """Nominal Treasury series start dates and publication gaps since 1990.
+
+    https://home.treasury.gov/interest-rates-data-csv-archive/
+    https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve
+    """
+    if day == _BLANK_DATE:
+        return set()
+    terms = {term for term in _TENORS.values() if day >= _ADDITIONS.get(term, date.min)}
+    if date(2002, 2, 18) <= day < date(2006, 2, 9):
+        terms.remove('30 Yr')
+    if day.year == 2008 and day.month == 12 and day.day in {10, 18, 24}:
+        terms.remove('3 Mo')
+    return terms
 
 
 def check_nominal_curve(curve):
@@ -125,18 +149,14 @@ def check_nominal_curve(curve):
     available terms. The all-blank dated row must stay blank so the model
     cannot silently step back to a different publication on that day.
     """
-    available = False
+    if not curve or curve.keys() == {_BLANK_DATE}:
+        raise DataError('No published Treasury observations.')
+    if next(iter(curve)).year == _BLANK_DATE.year and _BLANK_DATE not in curve:
+        raise DataError('Missing Treasury publication date.')
     for day, point in curve.items():
         present = {term for term in _TENORS.values() if point.get(term) not in (None, '', 'N/A')}
-        if not present and day == date(2010, 10, 11):
-            continue
-        if not {'3 Mo', '10 Yr'} <= present:
-            if not (day.year == 2008 and day.month == 12 and day.day in {10, 18, 24}
-                    and present == {'1 Mo', '6 Mo', '1 Yr', '2 Yr', '3 Yr', '5 Yr', '7 Yr', '10 Yr', '20 Yr', '30 Yr'}):
-                raise DataError('Incomplete nominal Treasury curve.')
-        available = True
-    if not available:
-        raise DataError('No published Treasury observations.')
+        if present != _published_terms(day):
+            raise DataError('Unexpected maturities for this Treasury publication date.')
 
 
 def treasury_xml(year: int, fetch: Fetch) -> dict[date, dict[str, str]]:

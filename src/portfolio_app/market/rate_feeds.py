@@ -227,11 +227,12 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
         if key != ('USD', year):
             return False
         current, previous = points(rows), points(prior.value)
-        if not current.keys() >= previous.keys():
+        if not rows.keys() >= prior.value.keys() or not current.keys() >= previous.keys():
             raise Unavailable(Failure.INCOMPLETE)
         previous_end = max(prior.value)
-        if any(current[point] != value for point, value in previous.items()) or any(
-                day <= previous_end and (day, term) not in previous for day, term in current):
+        if (any(day <= previous_end and day not in prior.value for day in rows)
+                or any(current[point] != value for point, value in previous.items())
+                or any(day <= previous_end and (day, term) not in previous for day, term in current)):
             return _revision(source, TREASURY_CSV, started, prior)
         return max(rows) > previous_end
 
