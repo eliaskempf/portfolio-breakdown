@@ -80,6 +80,8 @@ def refresh_history(directory, as_of, *, service=None, fetch=None):
                price_dates=prices.index.strftime('%Y-%m-%d').tolist(), prices=prices.tolist(),
                rate_dates=rates.index.strftime('%Y-%m-%d').tolist(), rates=rates.tolist(),
                rate_source=ESTR_SOURCE, fetched_at=datetime.now(timezone.utc).isoformat())
+    if getattr(observed, 'source', None):
+        raw['price_provenance'] = asdict(observed.source)
     if history.provenance is not None:
         raw['rate_provenance'] = asdict(history.provenance)
     unpack_history(raw)

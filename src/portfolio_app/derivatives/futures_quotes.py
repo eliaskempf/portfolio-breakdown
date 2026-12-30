@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from threading import Lock, Thread
 
+from portfolio_app.market.acquisition import fresh_request
 from portfolio_app.ledger import account_journal as ledger
 from portfolio_app.workspace.atomic_file import staged_text
 from portfolio_app.derivatives.derivative_market import _known_product
@@ -192,7 +193,8 @@ class QuoteCollector:
                     attempted = self.now()
                     quote, error = None, ''
                     try:
-                        quote = self.fetch(contract)
+                        with fresh_request(force):
+                            quote = self.fetch(contract)
                     except (DataError, OSError, ValueError) as exc:
                         error = str(exc)
                     record_result(directory, contract, quote, error, attempted_at=attempted, now=self.now())

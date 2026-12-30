@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from threading import Lock, Thread
 
+from portfolio_app.market.acquisition import fresh_request
 from portfolio_app.ledger import account_journal as ledger
 from portfolio_app.derivatives.derivative_market import (SettlementCache, _known_product, fetch_settlement,
     SettlementNotPublished, SettlementUnavailable)
@@ -79,7 +80,8 @@ def fetch_archived(directory, contract, day, *, refresh=False, fetch=fetch_settl
             archive.record(contract,cached)
             saved = archive.load(contract,day)
     if refresh or saved is None:
-        archive.record(contract,fetch(contract,day))
+        with fresh_request(refresh):
+            archive.record(contract,fetch(contract,day))
         saved = archive.load(contract,day)
     latest = archive.latest(contract,day)
     if latest and saved and latest.price != saved.price:
@@ -87,14 +89,15 @@ def fetch_archived(directory, contract, day, *, refresh=False, fetch=fetch_settl
     return saved
 
 
-def scan_dates(directory, contract, days, *, fetch=fetch_settlement, now=None):
+def scan_dates(directory, contract, days, *, fetch=fetch_settlement, now=None, refresh=True):
     """Network reads run in parallel; request start orders concurrent results."""
     from dataclasses import replace
     now = now or utc_now()
     archive = SettlementArchive(directory)
     def retrieve(day):
         try:
-            quote = fetch(contract, day)
+            with fresh_request(refresh):
+                quote = fetch(contract, day)
             if quote.contract_id != contract.id or quote.date != day or quote.kind != 'daily_settlement':
                 raise DataError('Retrieved settlement identity does not match the request.')
             return day, replace(quote, observed_at=now.isoformat()), 'checked', ''
@@ -253,7 +256,7 @@ class SettlementCollector:
                     if not days:
                         continue
                     attempted = self.now()
-                    scan_dates(directory,contract,days,fetch=self.fetch,now=attempted)
+                    scan_dates(directory,contract,days,fetch=self.fetch,now=attempted,refresh=force)
                     _save_status(directory,cid,{'attempted_at':attempted.isoformat(),'dates':{}})
                 with workspace_lock(directory):
                     apply_archived_settlements(directory, today=business_date(self.now()))

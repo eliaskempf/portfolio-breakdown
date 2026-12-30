@@ -6,14 +6,17 @@ normalization are isolated here because this website is not a guaranteed API.
 from datetime import date, timedelta
 from decimal import Decimal
 import json
+import logging
 import re
 from time import monotonic
 from urllib.parse import urlencode
 
-from websockets.sync.client import connect
+from websockets.sync.client import reconnect
 from websockets.exceptions import WebSocketException
 
-from portfolio_app.derivatives.derivative_market import _known_product, _rows, _url, download, statistics_request
+from portfolio_app.derivatives.derivative_market import _known_product, _rows, download, statistics, statistics_request
+from portfolio_app.market.acquisition import Capability, Coverage, Unavailable, reject_response, wire_timeout
+from portfolio_app.market.feeds import EUREX_WIDGET, public_feeds
 from portfolio_app.derivatives.derivative_types import PriceObservation, decimal
 from portfolio_app.derivatives.futures_clock import business_date, instant, utc_now
 from portfolio_app.portfolio.holdings import DataError
@@ -21,37 +24,52 @@ from portfolio_app.portfolio.holdings import DataError
 HOST = 'eurex-api.factsetdigitalsolutions.com'
 
 
+class _SingleOrigin(reconnect):
+    """Used once as a context manager. No redirects, retries or token logging."""
+    def process_redirect(self, exc):
+        return exc
+
+
 class WebsiteSession:
     """Bounded, non-streaming reads using the public widget's own protocol."""
     def __init__(self, token):
+        if not isinstance(token, str) or not 1 <= len(token) <= 16_384:
+            raise DataError('Invalid public quote session.')
         self.token = token
         self.connection = None
         self.job = 0
 
     def __enter__(self):
-        self.connection = connect('wss://' + HOST + '/ws',
+        self._session = _SingleOrigin('wss://' + HOST + '/ws',
             subprotocols=['v2.ws-jsjson.mdgms.com'], origin='https://www.eurex.com',
-            open_timeout=10, close_timeout=2, max_size=2**20)
+            open_timeout=wire_timeout(10), close_timeout=2, max_size=2**20,
+            logger=logging.Logger('public-quote-session', logging.CRITICAL + 1))
         try:
+            self.connection = self._session.__enter__()
+            remaining = wire_timeout(10)
             self.connection.send(json.dumps(dict(Message='AuthenticationByTokenRequest', Version=1,
                 token={'value': {'b64': self.token}}, software='Portfolio public delayed quotes', os='',
                 feature_flags_wanted={'value': 0}, maximum_idle_interval=60000000,
                 maximum_receivable_message_size=1048576, flags=0,
                 cache_authentication_salt={'value': []},
                 cache_authentication_encrypted_secret={'encrypted_secret': []})))
-            reply = json.loads(self.connection.recv(timeout=10))
+            self.token = ''
+            reply = json.loads(self.connection.recv(timeout=remaining))
             if reply.get('Message') != 'Foundation::AuthenticationByTokenResponse':
                 raise DataError('Public quote session is unavailable.')
             return self
         except BaseException:
-            self.connection.close()
+            self.__exit__(None, None, None)
             raise
 
-    def __exit__(self, *_):
-        self.connection.close()
+    def __exit__(self, *exc):
         self.token = ''
+        if self.connection is not None:
+            self.connection = None
+            self._session.__exit__(*exc)
 
     def get(self, path, **params):
+        deadline = monotonic() + wire_timeout(10)
         self.job += 1
         self.connection.send(json.dumps(dict(Message='HighLevelRequest', Version=3,
             header=dict(dataset={'id_dataset': 0}, id_job=self.job, flags_r2=0,
@@ -61,7 +79,6 @@ class WebsiteSession:
                 tracing={'value': {'value': ''}}),
             accept='application/json', content_type='application/json', body={'value': []},
             query=urlencode(params), path='/api/v3/' + path, method={'value': 1})))
-        deadline = monotonic() + 10
         for _ in range(12):
             remaining = deadline - monotonic()
             if remaining <= 0:
@@ -71,8 +88,9 @@ class WebsiteSession:
                 raise DataError('Public quote request failed; saved prices are retained.')
             if raw.get('header', {}).get('id_job') != self.job:
                 continue
-            if raw.get('status_code', {}).get('value') != 200:
-                raise DataError('Public quote request was not accepted.')
+            status = raw.get('status_code', {}).get('value')
+            if status != 200:
+                reject_response(status)
             result = json.loads(raw['body']['value'])
             return result['data']
         raise DataError('Public quote response timed out.')
@@ -142,11 +160,8 @@ def parse_quote(contract, notation, metadata, raw, *, now=None):
         raise DataError(f'Cannot verify exact-contract quote: {exc}') from exc
 
 
-def fetch_quote(contract, *, fetch=download, session=WebsiteSession, now=None):
+def _read_quote(contract, fetch, session, now):
     product = _known_product(contract)
-    now = now or utc_now()
-    if business_date(now).isoformat() > (contract.last_trade_date or contract.expiry):
-        raise DataError('Contract no longer trades; retain its historical valuation.')
     try:
         html = fetch(product.source)
         settings = [json.loads(value) for value in re.findall(
@@ -155,7 +170,7 @@ def fetch_quote(contract, *, fetch=download, session=WebsiteSession, now=None):
         if len(settings) != 1:
             raise ValueError('Public quote configuration is missing or ambiguous')
         day, _ = statistics_request(html, product)
-        rows = _rows(json.loads(fetch(_url(product, day))), product, day)
+        rows = _rows(statistics(product, day, fetch).require(), product, day)
         exact = [r for r in rows if r.get('contractType') == 'M' and r.get('date') == contract.expiry.replace('-', '')]
         monthly = [r for r in rows if r.get('contractType') == 'M' and r.get('date', '')[:6] == contract.expiry.replace('-', '')[:6]]
         if len(exact) != 1 or len(monthly) != 1:
@@ -170,8 +185,29 @@ def fetch_quote(contract, *, fetch=download, session=WebsiteSession, now=None):
             metadata = client.get('future/get', **identity)
             raw = client.get('customer/prices/get', **identity)
         return parse_quote(contract, notation, metadata, raw, now=now)
-    except DataError:
+    except (OSError, WebSocketException):
+        # Let the gateway inspect HTTP status codes before discarding details.
         raise
-    except (OSError, TimeoutError, WebSocketException, KeyError, ValueError, TypeError) as exc:
-        # Never leak the session token or raw provider responses into saved errors.
-        raise DataError('Free delayed quotes unavailable; previous dated prices are retained.') from exc
+    except (KeyError, ValueError, TypeError, AttributeError) as exc:
+        if isinstance(exc, Unavailable):
+            raise
+        raise DataError('Free delayed quotes unavailable. Previous dated prices are retained.') from None
+
+
+def fetch_quote(contract, *, fetch=download, session=WebsiteSession, now=None):
+    product = _known_product(contract)
+    now = now or utc_now()
+    if business_date(now).isoformat() > (contract.last_trade_date or contract.expiry):
+        raise DataError('Contract no longer trades. Retain its historical valuation.')
+    if fetch is not download or session is not WebsiteSession:
+        # Injected transports must never populate the public feed.
+        return _read_quote(contract, fetch, session, now)
+    key = (contract.id, product.product_isin, contract.return_convention, contract.last_trade_date)
+    result = public_feeds().read(
+        Capability.DELAYED, 'EUREX', key, 'delayed monthly contract',
+        {EUREX_WIDGET: lambda: _read_quote(contract, fetch, session, now)},
+        validate=lambda quote: Coverage(observed=quote.quote_at, currency=product.currency),
+        ttl=30, timeout=50, wire_limit=12, retry=False, size=lambda quote: 1024)
+    if result.value is None:
+        raise DataError('Free delayed quotes unavailable. Previous dated prices are retained.')
+    return result.value

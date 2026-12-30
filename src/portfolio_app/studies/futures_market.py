@@ -1,10 +1,11 @@
 """Dated FMWN settlements and an explicitly labelled EUR equity volatility proxy."""
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import date, datetime, timezone
 import json
 import math
-import re
-from urllib.request import Request, urlopen
+from portfolio_app.derivatives.derivative_market import (
+    CATALOG, _url, download, statistics, statistics_request as product_statistics_request,
+)
 from urllib.parse import urlparse, parse_qs
 
 import numpy as np
@@ -23,21 +24,19 @@ PROXY_URL = 'https://www.ishares.com/de/privatanleger/de/produkte/251882/ishares
 PROXY_TICKER = 'EUNL.DE'  # EUR Xetra listing of the accumulating MSCI World ETF.
 
 
-def download(url):
-    with urlopen(Request(url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=20) as response:
-        return response.read().decode('utf-8')
-
-
 def statistics_request(html):
-    """Use the public product page's business date, never the download date."""
-    for script in re.findall(r'<script\b[^>]*data-product="33934"[^>]*>(.*?)</script>', html, re.S):
-        raw = json.loads(script)
-        if raw.get('productId') == '33934' and 'busDate' in raw:
-            day = datetime.strptime(raw['busDate'], '%Y%m%d').date()
-            if day > date.today():
-                raise DataError('Eurex returned a future business date.')
-            return day, f'https://www.eurex.com/api/v1/overallstatistics/33934?busdate={day:%Y%m%d}&filtertype=overview'
-    raise DataError('Eurex business date unavailable; the previous price is retained.')
+    """Use the verified product business date, never the download date."""
+    day, _ = product_statistics_request(html, CATALOG['FMWN'])
+    return day, _url(CATALOG['FMWN'], day)
+
+
+def _settlement(day, fetch, expiry=None):
+    product = CATALOG['FMWN']
+    report = statistics(product, day, fetch)
+    row = parse_settlement(report.require(), day, _url(product, day), contract_expiry=expiry)
+    if report.source:
+        row['fetched_at'] = report.source.retrieved
+    return row
 
 
 def parse_settlement(raw, business_date, source, *, contract_expiry=None):
@@ -65,7 +64,11 @@ def parse_settlement(raw, business_date, source, *, contract_expiry=None):
             rows = [row for row in rows if row['date'] == contract_expiry.strftime('%Y%m%d')]
             if len(rows) != 1:
                 raise ValueError('Requested contract settlement is unavailable or ambiguous')
+        if len(rows) > 1 and rows[0]['date'] == rows[1]['date']:
+            raise ValueError('Nearest contract is ambiguous.')
         row = rows[0]  # Exact requested maturity, or nearest unexpired quarterly contract.
+        if isinstance(row['dSettle'], bool):
+            raise ValueError('Invalid settlement')
         price = float(row['dSettle'])
         if not math.isfinite(price) or price <= 0:
             raise ValueError('No valid settlement for the nearest contract')
@@ -79,8 +82,7 @@ def parse_settlement(raw, business_date, source, *, contract_expiry=None):
 
 def fetch_contract_settlement(business_date, contract_expiry, fetch=download):
     """Read an exact maturity on an explicit business day, without saving a trade."""
-    url = f'https://www.eurex.com/api/v1/overallstatistics/33934?busdate={business_date:%Y%m%d}&filtertype=overview'
-    return parse_settlement(json.loads(fetch(url)), business_date, url, contract_expiry=contract_expiry)
+    return _settlement(business_date, fetch, contract_expiry)
 
 
 def position_from_settlements(position, entry, mark, *, contracts=1, collateral_budget=0., entry_convention=''):
@@ -104,8 +106,8 @@ def position_from_settlements(position, entry, mark, *, contracts=1, collateral_
 def refresh_quote(directory, fetch=download):
     path = directory / QUOTE_FILE
     expected = revision(path)
-    day, url = statistics_request(fetch(EUREX_URL))
-    result = parse_settlement(json.loads(fetch(url)), day, url)
+    day, _ = statistics_request(fetch(EUREX_URL))
+    result = _settlement(day, fetch)
     save_document(path, json.dumps(result, indent=2) + '\n', expected)
     return result
 
@@ -189,5 +191,7 @@ def refresh_volatility(directory, as_of, service=None):
     if result.currency != 'EUR' or result.status not in ('fresh', 'cached'):
         raise DataError('Fresh EUR proxy history unavailable; previous observation retained.')
     observation = estimate_volatility(result.prices, as_of)
+    if getattr(result, 'source', None):
+        observation['price_provenance'] = asdict(result.source)
     save_document(path, json.dumps(observation, indent=2) + '\n', expected)
     return observation

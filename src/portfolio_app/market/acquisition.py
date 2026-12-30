@@ -29,6 +29,7 @@ class Capability(StrEnum):
     QUOTE = 'quote'
     DAILY = 'daily'
     FX = 'market-fx'
+    FX_ADJUSTED = 'adjusted-market-fx'
     ADJUSTED = 'adjusted'
     ACTIONS = 'actions'
     MONITOR = 'session'
@@ -56,6 +57,8 @@ class Capability(StrEnum):
 
 class Failure(StrEnum):
     MISSING = 'no observations'
+    NOT_PUBLISHED = 'awaiting publication'
+    NO_HISTORY = 'no history for requested date'
     UNSUPPORTED = 'unsupported request'
     INCOMPLETE = 'incomplete observations'
     INVALID = 'invalid response'
