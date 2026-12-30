@@ -73,11 +73,7 @@ def _open(request, *, timeout, hosts, cookies):
     handlers = [_Redirects(hosts, monotonic() + timeout)]
     if cookies:
         handlers.append(HTTPCookieProcessor(CookieJar()))
-    try:
-        return build_opener(*handlers).open(request, timeout=timeout)
-    except HTTPError as exc:
-        exc.close()
-        reject_response(exc.code, exc.headers)
+    return build_opener(*handlers).open(request, timeout=timeout)
 
 
 class _TimedReader:
@@ -151,10 +147,23 @@ def get_bytes(url: str, *, hosts, limit, timeout, headers=None, json_body=None, 
     deadline = monotonic() + timeout
     # The initial URL was checked above. A single-request quota permits no
     # second delivery, even from the same host.
-    with _open(request, timeout=timeout, hosts=hosts if redirects else (), cookies=cookies) as response:
+    def rejected(status, fields):
+        try:
+            if inspect_headers is not None:
+                inspect_headers(fields or {})
+        finally:
+            # A local quota-receipt error cannot undo a provider denial.
+            reject_response(status, fields)
+
+    try:
+        opened = _open(request, timeout=timeout, hosts=hosts if redirects else (), cookies=cookies)
+    except HTTPError as exc:
+        exc.close()
+        rejected(exc.code, exc.headers)
+    with opened as response:
         status = getattr(response, 'status', 200)
         if status != 200:
-            reject_response(status, getattr(response, 'headers', None))
+            rejected(status, getattr(response, 'headers', None))
         if inspect_headers is not None:
             inspect_headers(getattr(response, 'headers', {}))
         length = getattr(response, 'headers', {}).get('Content-Length')

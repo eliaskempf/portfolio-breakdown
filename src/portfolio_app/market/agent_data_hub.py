@@ -74,8 +74,10 @@ def _request(url, fetch, now):
     path = state_path() / 'market' / 'agent-data-hub.json'
     with ExitStack() as stack:
         attempts = _reserve(path, now, stack)
+        until = 0
 
         def inspect(headers):
+            nonlocal until
             # One credit per verified call. Respect a shared-IP stop even
             # when the local installation has ample quota remaining.
             cost = headers.get('X-Credit-Cost', '1')
@@ -97,7 +99,7 @@ def _request(url, fetch, now):
         except Unavailable as exc:
             if exc.reason == Failure.LIMITED or exc.retry_after:
                 delay = exc.retry_after or 3600
-                _save(path, attempts, ceil(now.timestamp() + delay))
+                _save(path, attempts, max(until, ceil(now.timestamp() + delay)))
             raise
 
 

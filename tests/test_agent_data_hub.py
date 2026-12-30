@@ -235,3 +235,30 @@ def test_corrupt_state_refuses_before_contact(bad):
     path.write_bytes(bad)
     with pytest.raises(Unavailable, match=Failure.BUSY):
         hub.estr_history(pytest.fail, lambda: NOW)
+
+
+@pytest.mark.parametrize('limited,seconds', [
+    ('2019-11-01T00:00:00Z', 0), ('2019-11-02T00:00:00Z', 200), ('2019-11-01T00:00:00Z', 35 * 86400),
+])
+@pytest.mark.parametrize('via_error', [True, False])
+def test_shared_monthly_stop_and_retry_after_survive_rejected_headers(monkeypatch, limited, seconds, via_error):
+    from urllib.error import HTTPError
+
+    headers = {'X-Free-Tier-Remaining': '0', 'X-Free-Tier-Reset': limited, 'Retry-After': str(seconds)}
+    opener = Mock()
+    if via_error:
+        opener.open.side_effect = HTTPError('https://api.agentdatahub.de/', 429, '', headers, BytesIO())
+    else:
+        response = BytesIO(b'No credits')
+        response.headers = headers
+        response.status = 429
+        opener.open.return_value = response
+    monkeypatch.setattr(transport, 'build_opener', lambda *args: opener)
+    with pytest.raises(Unavailable, match=Failure.LIMITED):
+        hub.estr_history(transport.get_bytes, lambda: NOW)
+    with pytest.raises(Unavailable, match=Failure.LIMITED):
+        hub.estr_history(transport.get_bytes, lambda: NOW + timedelta(days=2))
+    stop = max(datetime.fromisoformat(limited).timestamp(), NOW.timestamp() + seconds)
+    state = state_path() / 'market' / 'agent-data-hub.json'
+    assert json.loads(state.read_bytes())['until'] == stop
+    opener.open.assert_called_once()
