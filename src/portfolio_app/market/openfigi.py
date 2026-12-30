@@ -8,6 +8,7 @@ from portfolio_app.market.instruments import valid_isin
 
 
 _MAPPING = 'https://api.openfigi.com/v3/mapping'
+_SECURITY_TYPES = ('Common Stock', 'Depositary Receipt', 'Mutual Fund')
 
 
 def _valid_figi(value: object) -> bool:
@@ -32,7 +33,7 @@ def _match(job: object) -> dict | None:
     for row in rows:
         if not isinstance(row, dict) or not _valid_figi(row.get('figi')):
             raise ValueError('Invalid listing FIGI.')
-        for field in ('ticker', 'exchCode'):
+        for field in ('ticker', 'exchCode', 'securityType2'):
             value = row.get(field)
             if value is not None and (not isinstance(value, str) or not value.strip()):
                 raise ValueError('Invalid OpenFIGI listing metadata.')
@@ -41,12 +42,13 @@ def _match(job: object) -> dict | None:
 
 def verify_listing(
     isin: str, ticker: str, mic: str, currency: str, *,
+    security_type: str,
     post: Callable[[str, list[dict[str, str]]], bytes],
 ) -> bool:
-    """Require two independent jobs to agree on a single listing FIGI.
+    """Require two jobs from the same directory to agree on one listing FIGI.
 
-    Use a native exchange symbol supplied by the caller. Never strip a vendor
-    suffix or infer a vendor symbol from a FIGI or its descriptive metadata.
+    The caller supplies the native exchange symbol and OpenFIGI securityType2.
+    Never infer a provider symbol or security type from a vendor display label.
     Missing, ambiguous and conflicting evidence leave the listing unverified.
     Transport errors propagate. Invalid requests and payloads raise ValueError.
     """
@@ -57,9 +59,12 @@ def verify_listing(
             and re.fullmatch(r'[A-Z0-9][A-Z0-9/-]{0,19}', ticker)
             and re.fullmatch(r'[A-Z0-9]{4}', mic) and re.fullmatch(r'[A-Z]{3}', currency)):
         raise ValueError('Expected an ISIN, native exchange symbol, MIC and currency.')
+    if security_type not in _SECURITY_TYPES:
+        raise ValueError('Unsupported OpenFIGI security type.')
+    filters = {'micCode': mic, 'currency': currency}
     jobs = [
-        {'idType': kind, 'idValue': value, 'micCode': mic, 'currency': currency}
-        for kind, value in (('ID_ISIN', isin), ('ID_EXCH_SYMBOL', ticker))
+        {'idType': 'ID_ISIN', 'idValue': isin, **filters},
+        {'idType': 'ID_EXCH_SYMBOL', 'idValue': ticker, 'securityType2': security_type, **filters},
     ]
     payload = post(_MAPPING, jobs)
     if not isinstance(payload, bytes) or len(payload) > 1_048_576:
@@ -73,6 +78,7 @@ def verify_listing(
     # exchCode and ticker are vendor labels. MIC and currency are request
     # filters and may be absent from the returned mapping.
     for row in (by_isin, by_symbol):
-        if row.get('micCode', mic) != mic or row.get('currency', currency) != currency:
+        if (row.get('micCode', mic) != mic or row.get('currency', currency) != currency
+                or row.get('securityType2', security_type) != security_type):
             return False
     return all(by_isin.get(key) == by_symbol.get(key) for key in ('exchCode', 'ticker'))

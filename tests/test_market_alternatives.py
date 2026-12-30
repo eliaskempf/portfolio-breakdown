@@ -20,18 +20,32 @@ def encode(data):
     return json.dumps(data).encode()
 
 
-def test_openfigi_uses_one_post_with_two_venue_and_currency_constrained_jobs():
+@pytest.mark.parametrize('kind', ['Common Stock', 'Depositary Receipt', 'Mutual Fund'])
+def test_openfigi_uses_one_post_with_two_venue_and_currency_constrained_jobs(kind):
     calls = []
 
     def post(url, jobs):
         calls.append((url, jobs))
-        return encode([HIT, HIT])
+        return encode([HIT, {'data': [dict(FIGI, securityType2=kind)]}])
 
-    assert verify_listing(*LISTING, post=post)
+    assert verify_listing(*LISTING, security_type=kind, post=post)
     assert calls == [('https://api.openfigi.com/v3/mapping', [
         {'idType': 'ID_ISIN', 'idValue': 'ZZSYNTHETIC4', 'micCode': 'XZZZ', 'currency': 'EUR'},
-        {'idType': 'ID_EXCH_SYMBOL', 'idValue': 'SYN', 'micCode': 'XZZZ', 'currency': 'EUR'},
+        {'idType': 'ID_EXCH_SYMBOL', 'idValue': 'SYN', 'micCode': 'XZZZ', 'currency': 'EUR',
+         'securityType2': kind},
     ])]
+
+
+@pytest.mark.parametrize('kind', [None, '', 'ETF', 'Equity', 'Certificate', 'common stock', 'Common Stock '])
+def test_openfigi_requires_an_explicit_supported_type_before_transport(kind):
+    with pytest.raises(ValueError):
+        verify_listing(*LISTING, security_type=kind, post=lambda *_: pytest.fail('unexpected request'))
+
+
+def test_openfigi_type_is_mandatory_even_if_omitted_from_the_response():
+    with pytest.raises(TypeError):
+        verify_listing(*LISTING, post=lambda *_: pytest.fail('unexpected request'))
+    assert verify_listing(*LISTING, security_type='Common Stock', post=lambda *_: encode([HIT, HIT]))
 
 
 @pytest.mark.parametrize('job', [
@@ -39,11 +53,13 @@ def test_openfigi_uses_one_post_with_two_venue_and_currency_constrained_jobs():
     {'data': [FIGI, dict(FIGI, figi='BBG000000025')]},
     {'data': [dict(FIGI, figi='BBG000000025', compositeFIGI=FIGI['figi'])]},
     {'data': [dict(FIGI, currency='USD')]}, {'data': [dict(FIGI, micCode='XYZZ')]},
+    {'data': [dict(FIGI, securityType2='Depositary Receipt')]},
+    {'data': [dict(FIGI, securityType2=None)]},
     {'data': [dict(FIGI, ticker='OTHER')]}, {'data': [dict(FIGI, exchCode='ZY')]},
 ])
 def test_unresolved_or_conflicting_listing_is_never_verified(job):
-    assert not verify_listing(*LISTING, post=lambda *_: encode([HIT, job]))
-    assert not verify_listing(*LISTING, post=lambda *_: encode([job, HIT]))
+    assert not verify_listing(*LISTING, security_type='Common Stock', post=lambda *_: encode([HIT, job]))
+    assert not verify_listing(*LISTING, security_type='Common Stock', post=lambda *_: encode([job, HIT]))
 
 
 @pytest.mark.parametrize('reply', [
@@ -53,10 +69,11 @@ def test_unresolved_or_conflicting_listing_is_never_verified(job):
     encode([HIT, {}]), encode([HIT, {'data': [None]}]), encode([HIT, {'data': [{}]}]),
     encode([HIT, {'data': [dict(FIGI, figi='BBG000000017')]}]),
     encode([HIT, {'data': [dict(FIGI, ticker=False)]}]),
+    encode([{'data': [dict(FIGI, securityType2=False)]}, HIT]),
 ])
 def test_mapping_error_or_malformed_job_is_distinct_from_no_match(reply):
     with pytest.raises(ValueError):
-        verify_listing(*LISTING, post=lambda *_: reply)
+        verify_listing(*LISTING, security_type='Common Stock', post=lambda *_: reply)
 
 
 @pytest.mark.parametrize('index,invalid', [(0, 'ZZSYNTHETIC5'), (1, ''), (1, 'SYN.DE'), (2, ''), (3, 'GBp')])
@@ -64,7 +81,7 @@ def test_incomplete_listing_or_vendor_symbol_stops_before_transport(index, inval
     listing = list(LISTING)
     listing[index] = invalid
     with pytest.raises(ValueError):
-        verify_listing(*listing, post=lambda *_: pytest.fail('unexpected request'))
+        verify_listing(*listing, security_type='Common Stock', post=lambda *_: pytest.fail('unexpected request'))
 
 
 def stamp(seconds):
@@ -165,7 +182,7 @@ def test_transport_errors_propagate_without_an_adapter_retry():
         raise TimeoutError('Synthetic timeout')
 
     with pytest.raises(TimeoutError):
-        verify_listing(*LISTING, post=unavailable)
+        verify_listing(*LISTING, security_type='Common Stock', post=unavailable)
     for adapter in (metalcharts_quote, goldprice_quote):
         with pytest.raises(TimeoutError):
             adapter('XAU', fetch=unavailable, now=NOW)
