@@ -1,4 +1,4 @@
-"""Verified Eurex sessions for valuation and freshness, never for cash posting.
+"""Verified Eurex sessions for valuation, freshness and polling, never for cash posting.
 
 Sources: https://www.eurex.com/ex-en/trade/trading-calendar/holiday-regulations
 and the 2026 trading-hours calendar linked there (including the CEST footnote).
@@ -14,7 +14,8 @@ _EXTENDED = frozenset(('FMWN', 'FMWO', 'FMWB', 'FXXP', 'FESX', 'FDAX', 'FDXM', '
 # exchange closures: e.g. a USD holiday does not close MSCI World USD futures.
 _EASTER = {2026: ('04-03', '04-06'), 2027: ('03-26', '03-29'),
            2028: ('04-14', '04-17'), 2029: ('03-30', '04-02'), 2030: ('04-19', '04-22')}
-_FIXED = frozenset(('01-01', '05-01', '12-24', '12-25', '12-26', '12-31'))
+_FIXED = frozenset(('01-01', '05-01', '12-25', '12-26'))
+_TRADING_ONLY_CLOSURES = frozenset(('12-24', '12-31'))
 _UK_2026 = frozenset(('05-04', '05-25', '08-31', '12-28'))
 
 
@@ -25,11 +26,21 @@ def _supported(contract, day):
             and day < date.fromisoformat(contract.last_trade_date or contract.expiry))
 
 
-def _bounds(product, day):
+def _closed(product, day, *, settlement=False):
     short = day.strftime('%m-%d')
-    if day.weekday() >= 5 or short in _FIXED or short in _EASTER[day.year]:
-        return None
-    if product == 'FTUK' and short in _UK_2026:
+    # On weekday Christmas Eve and New Year's Eve, clearing and settlement remain open.
+    return (day.weekday() >= 5 or short in _FIXED or short in _EASTER[day.year]
+            or (not settlement and short in _TRADING_ONLY_CLOSURES)
+            or (product == 'FTUK' and short in _UK_2026))
+
+
+def settlement_closed(contract, day):
+    """Only verified settlement closures can suppress an automatic source check."""
+    return _supported(contract, day) and _closed(contract.product, day, settlement=True)
+
+
+def _bounds(product, day):
+    if _closed(product, day):
         return None
     # Extended sessions start 00:10 UTC: 01:10 CET / 02:10 CEST.
     midday = datetime.combine(day, time(12), EXCHANGE_ZONE)
