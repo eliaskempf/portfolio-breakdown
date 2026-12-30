@@ -12,7 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from portfolio_app.market.acquisition import Provenance
+from portfolio_app.market.acquisition import Provenance, Result
 from portfolio_app.market.contracts import Basis, DailyRequest
 from portfolio_app.market.option_symbols import matches_contract, verified_chain
 from portfolio_app.market.service import current_market, market_for
@@ -140,6 +140,26 @@ def _publisher(source):
     return f'{source.origin} ({source.provider})'
 
 
+def _delivery(source):
+    """Keep the original publisher distinct from its delivery route."""
+    if not isinstance(source, Provenance):
+        return 'Source not recorded'
+    label = f'{source.origin} ({source.provider})'
+    if source.fallback:
+        label += f' · Alternative ({source.fallback})'
+    return f'{label} · Retrieved {source.retrieved}'
+
+
+def _same_mark(old, new):
+    # Keep the original acquisition times when a repeat download adds no
+    # evidence. Changes to any observation, input, route or fallback count.
+    def evidence(quote):
+        return [line.rsplit(' · Retrieved ', 1)[0] for line in str(quote.assumptions).splitlines()]
+
+    return (replace(new, retrieved=old.retrieved, assumptions=old.assumptions) == old
+            and evidence(new) == evidence(old))
+
+
 def select_quote(series, row, spot, now, *, quote_time=None, spot_time=None, provenance=None):
     """The last trade timestamp never certifies the age of a two-sided quote."""
     if (
@@ -173,6 +193,14 @@ def select_quote(series, row, spot, now, *, quote_time=None, spot_time=None, pro
     aligned = (positive(spot) and spot_time and spot_time.tzinfo and spot_time <= now
                and abs((stamp - spot_time).total_seconds()) <= 1800)
     iv = positive(row.get('impliedVolatility')) if aligned else None
+    iv = iv if iv and 0.0001 < iv < 10 else None
+    # The first line remains the compact assumption shown in the table.
+    # The chain does not timestamp IV separately from the trade or spot.
+    details = ['', f'Option chain · {_delivery(provenance)}', f'Premium · {stamp.astimezone(NY).isoformat()}']
+    if aligned:
+        details.append(f'Spot · {spot_time.astimezone(NY).isoformat()}')
+    if iv is not None:
+        details.append('IV · Chain estimate without a separate timestamp')
     return Quote(
         series.id,
         day.isoformat(),
@@ -180,9 +208,10 @@ def select_quote(series, row, spot, now, *, quote_time=None, spot_time=None, pro
         positive(spot) if aligned else None,
         source,
         provenance.retrieved if provenance else now.isoformat(),
-        iv=iv if iv and 0.0001 < iv < 10 else None,
+        iv=iv,
         bid=bid if midpoint else None,
         ask=ask if midpoint else None,
+        assumptions='\n'.join(details),
     )
 
 
@@ -297,7 +326,7 @@ def refresh_quotes(directory, state, provider, now, enrich=None):
                             quotes[c.id] = enrich(c, q)
                         except Exception as exc:
                             errors.append(f'{c.label}: {exc}')
-                    if old and replace(quotes[c.id], retrieved=old.retrieved) == old:
+                    if old and _same_mark(old, quotes[c.id]):
                         quotes[c.id] = old
         except Exception as exc:
             errors.append(f'{symbol} {expiry}: {exc}')
@@ -423,17 +452,26 @@ def backfill(directory, journal, provider, through):
     return save_closes(directory, rows, sources=sources), errors
 
 
-def treasury_curve(year):
-    """Daily USD par yields. Read once per year within a refresh batch."""
-    from portfolio_app.market.rate_feeds import treasury
+def _curve_input(year, load=None):
+    if load is None:
+        from portfolio_app.market.rate_feeds import treasury
+        load = treasury
 
     try:
-        return treasury(year).require()
+        result = load(year)
+        if isinstance(result, Result):
+            return result.require(), result.source
+        return result, None  # Legacy injected mappings have no recorded delivery.
     except ValueError as exc:
         raise DataError('Missing dated Treasury yields.') from exc
 
 
-def model_rate(curve, day, expiry):
+def treasury_curve(year):
+    """Daily USD par yields for callers requiring just the published rows."""
+    return _curve_input(year)[0]
+
+
+def _dated_rate(curve, day, expiry):
     """Interpolate quoted yields by term, clamp tails, approximate continuous rates."""
     import numpy as np
 
@@ -448,13 +486,18 @@ def model_rate(curve, day, expiry):
     t = (expiry - day).days / 365
     y = np.interp(t, *zip(*available))
     extrapolated = ' (flat extrapolation)' if t < available[0][0] or t > available[-1][0] else ''
-    return 2 * math.log1p(y / 200), f'USD Treasury par proxy {stamp}{extrapolated}'
+    return 2 * math.log1p(y / 200), f'USD Treasury par proxy {stamp}{extrapolated}', stamp
+
+
+def model_rate(curve, day, expiry):
+    return _dated_rate(curve, day, expiry)[:2]
 
 
 class ModelInputs:
-    def __init__(self, provider, curve=treasury_curve):
+    def __init__(self, provider, curve=None):
         self.provider, self.curve = provider, curve
-        self.curves, self.histories = {}, {}
+        self.loaded = set()
+        self.curves, self.curve_sources, self.histories = {}, {}, {}
 
     def __call__(self, c, q):
         from portfolio_app.derivatives.option_model import with_greeks
@@ -463,39 +506,45 @@ class ModelInputs:
             return q
         day = date.fromisoformat(q.date)
         for year in {day.year, (day - timedelta(days=7)).year}:
-            if year not in self.curves:
-                self.curves[year] = {}
-                self.curves[year] = self.curve(year)
-        rate, source = model_rate(
-            {d: row for curve in self.curves.values() for d, row in curve.items()},
-            day,
-            date.fromisoformat(c.expiry),
-        )
+            if year not in self.loaded:
+                self.loaded.add(year)
+                rows, source = _curve_input(year, self.curve)
+                self.curves.update(rows)
+                self.curve_sources.update(dict.fromkeys(rows, source))
+        # A January quote may use a December yield. Attribute the exact row
+        # selected by the model, never just the most recently fetched file.
+        rate, label, observed = _dated_rate(self.curves, day, date.fromisoformat(c.expiry))
         if c.listing not in self.histories:
-            self.histories[c.listing] = None
+            self.histories[c.listing] = (None, None)
             bars = self.provider.dividends(c.listing)
             if bars.currency == c.currency and 'Dividends' in bars.frame:
-                self.histories[c.listing] = bars.frame.Dividends
-        dividends = self.histories[c.listing]
+                self.histories[c.listing] = bars.frame.Dividends, getattr(bars, 'source', None)
+        dividends, dividend_source = self.histories[c.listing]
         start = day - timedelta(days=365)
-        if (
-            dividends is None
-            or dividends.empty
-            or dividends.index.min().date() > start
-            or dividends.index.max().date() < day - timedelta(days=4)
-        ):
+        if dividends is None or dividends.empty or dividends.index.min().date() > start:
             raise DataError('Missing dividend history.')
-        trailing = dividends[(dividends.index.date > start) & (dividends.index.date <= day)]
+        # A later row in shared history cannot establish coverage on the mark date.
+        dates = dividends.index.date
+        trailing = dividends[(dates > start) & (dates <= day)]
+        if trailing.empty or trailing.index.max().date() < day - timedelta(days=4):
+            raise DataError('Missing dividend history.')
         if len(trailing) < 200 or trailing.isna().any():
             raise DataError('Incomplete dividend history.')
         dividend = float(trailing.sum()) / float(q.spot)
+        summary = f'{label} · trailing 365-day yield through {day} held constant'
+        details = q.assumptions.splitlines()[1:]
+        if q.iv is None:
+            details.append('IV · Implied by premium')
+        details.append(f'Rate · {observed} · {_delivery(self.curve_sources[observed])}')
+        span = f'{trailing.index.min().date()} – {trailing.index.max().date()}'
+        details.append(f'Dividend history · {span} · {_delivery(dividend_source)}')
         return with_greeks(
             c,
             replace(
                 q,
                 rate=rate,
                 dividend=dividend,
-                assumptions=f'{source} · trailing 365-day yield through {day} held constant',
+                assumptions='\n'.join([summary, *details]),
             ),
         )
 

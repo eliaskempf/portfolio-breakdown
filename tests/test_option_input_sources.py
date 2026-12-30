@@ -1,0 +1,235 @@
+"""Dated mark evidence, using invented listings and offline market readers."""
+from dataclasses import replace
+from datetime import date, timedelta
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pandas as pd
+import pytest
+
+from portfolio_app.interface.views.derivatives import option_analysis_ui as ui
+from portfolio_app.market import option_market as options, rate_feeds
+from portfolio_app.market.acquisition import Capability, Failure, Gateway, Provenance, Result
+from portfolio_app.market.contracts import Basis, DailyBars, OptionChain
+from portfolio_app.market.feeds import Feeds, Policy, TREASURY_CSV, TREASURY_XML
+from portfolio_app.market.service import Market
+from portfolio_app.portfolio.holdings import DataError
+from test_official_feeds import TREASURY_ENTRY, treasury_feed
+from test_option_market import NOW, SERIES, quote
+
+
+CONTRACT = SERIES[0]
+TIMES = [NOW + timedelta(minutes=m) for m in (1, 2, 3)]
+SUMMARY = 'USD Treasury par proxy 2024-12-31 · trailing 365-day yield through 2025-01-07 held constant'
+
+
+class Provider:
+    def __init__(self):
+        self.calls = []
+        self.offset = timedelta()
+        self.rate_provider = 'treasury-xml'
+        self.dividend_provider = 'directory'
+        self.chain_fallback = Failure.TEMPORARY
+
+    def chain(self, ticker, expiry):
+        self.calls.append('chain')
+        source = Provenance('alternate', 'Synthetic Exchange', 'chain', (TIMES[0] + self.offset).isoformat(),
+                            fallback=self.chain_fallback)
+        underlying = dict(symbol=ticker, currency='USD', regularMarketPrice=400,
+                          regularMarketTime=(NOW - timedelta(minutes=5)).timestamp())
+        return OptionChain(pd.DataFrame([quote(c) for c in SERIES]), None, underlying, expiry, source)
+
+    def curve(self, year):
+        self.calls.append(year)
+        if year == 2025:
+            return Result({date(2025, 1, 8): {'1 Mo': '5'}},
+                          Provenance('unused', 'US Treasury', 'nominal par percent', TIMES[1].isoformat()))
+        return Result({date(2024, 12, 31): {'1 Mo': '3', '1 Yr': '4'}},
+                      Provenance(self.rate_provider, 'US Treasury', 'nominal par percent',
+                                 (TIMES[1] + self.offset).isoformat(), fallback=Failure.INCOMPLETE), cached=True)
+
+    def dividends(self, ticker):
+        self.calls.append('history')
+        index = pd.bdate_range('2023-01-03', '2025-01-06', tz='America/New_York')
+        frame = pd.DataFrame({'Dividends': 0.}, index=index)
+        frame.iloc[-1, 0] = 2.
+        source = Provenance(self.dividend_provider, 'Synthetic Publisher', Basis.DIVIDENDS,
+                            (TIMES[2] + self.offset).isoformat(), fallback=Failure.LIMITED)
+        return DailyBars(frame, 'USD', instrument=ticker, basis=Basis.DIVIDENDS, source=source)
+
+
+def refresh(tmp_path, provider):
+    state = SimpleNamespace(options={c.id: SimpleNamespace(contract=c, quantity=1) for c in SERIES})
+    errors = options.refresh_quotes(tmp_path, state, provider, TIMES[2] + provider.offset, options.ModelInputs(provider))
+    assert not errors
+    marks, revision = options.read_quotes(tmp_path)
+    return marks[CONTRACT.id], revision
+
+
+def test_persisted_inputs_follow_exact_year_and_observed_dates(monkeypatch, tmp_path):
+    provider = Provider()
+    monkeypatch.setattr(rate_feeds, 'treasury', provider.curve)
+    saved, _ = refresh(tmp_path, provider)
+    assert sorted(map(str, provider.calls)) == ['2024', '2025', 'chain', 'history']
+    assert saved.retrieved == TIMES[0].isoformat()
+    assert saved.dividend == Decimal('.005')
+    assert ui._summary(saved) == SUMMARY
+    details = ui._input_help([(CONTRACT, saved)])
+    assert 'Saved observations' in details
+    assert 'Synthetic Exchange (alternate) · Alternative (temporarily unavailable)' in details
+    assert 'Premium · 2025-01-07T12:00:00-05:00' in details
+    assert 'Spot · 2025-01-07T11:55:00-05:00' in details
+    assert 'Chain estimate without a separate timestamp' in details
+    assert 'Rate · 2024-12-31 · US Treasury (treasury-xml) · Alternative (incomplete observations)' in details
+    assert 'Dividend history · 2024-01-09 – 2025-01-06 · Synthetic Publisher (directory)' in details
+    assert 'Alternative (rate limited)' in details and 'unused' not in details
+    for stamp in TIMES:
+        assert 'Retrieved ' + stamp.isoformat() in details
+
+
+def test_actual_reader_deliveries_reach_the_model_without_reloading(monkeypatch):
+    # Enroll XML for this synthetic gateway only. Public policy is unchanged.
+    day = NOW + timedelta(days=3)
+    gateway = Gateway(now=lambda: day)
+    feeds = Feeds(gateway, {(Capability.CURVE, 'USD'): Policy((TREASURY_CSV, TREASURY_XML))})
+    wire = []
+
+    def serve(url, **kwargs):
+        wire.append(url)
+        if '.csv' in url:
+            return b'Incomplete'
+        return treasury_feed(TREASURY_ENTRY.replace('2024-03-01', '2025-01-08'))
+
+    def daily(request):
+        wire.append(request.instrument)
+        assert request.basis == Basis.DIVIDENDS
+        frame = pd.DataFrame({'Dividends': 0.}, index=pd.bdate_range('2023-01-03', day.date()))
+        return DailyBars(frame, 'USD', instrument=request.instrument, basis=request.basis)
+
+    monkeypatch.setattr(rate_feeds, 'public_feeds', lambda: feeds)
+    monkeypatch.setattr(rate_feeds, 'get_bytes', serve)
+    reader = options.OptionReader(Market(gateway=gateway, adapters={'yahoo': SimpleNamespace(daily=daily)}))
+    inputs = options.ModelInputs(reader)
+    for contract in SERIES:
+        row = quote(contract) | {'lastTradeDate': day}
+        q = options.select_quote(contract, row, 400, day, spot_time=day)
+        summary = inputs(contract, q).assumptions
+        assert 'Rate · 2025-01-08 · US Treasury (treasury-xml) · Alternative' in summary
+        assert '2025-01-10 · Yahoo Finance (yahoo) · Retrieved ' + day.isoformat() in summary
+    assert len(wire) == 3 and wire[-1] == 'SYN'
+
+
+@pytest.mark.parametrize(('field', 'value'), [
+    ('rate_provider', 'treasury-csv'), ('dividend_provider', 'other'), ('chain_fallback', None),
+])
+def test_repeat_download_writes_only_when_evidence_changes(monkeypatch, tmp_path, field, value):
+    provider = Provider()
+    monkeypatch.setattr(rate_feeds, 'treasury', provider.curve)
+    previous, first = refresh(tmp_path, provider)
+    provider.offset = timedelta(minutes=10)
+    with monkeypatch.context() as context:
+        context.setattr(options, 'write_quotes', lambda *_: pytest.fail('Redundant write'))
+        assert refresh(tmp_path, provider) == (previous, first)
+    setattr(provider, field, value)
+    current, second = refresh(tmp_path, provider)
+    assert first != second
+    assert current.retrieved == (TIMES[0] + provider.offset).isoformat()
+    assert current.delta == previous.delta and ui._summary(current) == ui._summary(previous)
+    assert current.assumptions != previous.assumptions
+
+
+def test_unknown_sources_and_model_implied_volatility_are_explicit():
+    provider = Provider()
+    missing_iv = quote(CONTRACT) | {'impliedVolatility': None}
+    q = options.select_quote(CONTRACT, missing_iv, 400, NOW, spot_time=NOW)
+    uncredited = SimpleNamespace(dividends=lambda ticker: replace(provider.dividends(ticker), source=None))
+    result = options.ModelInputs(uncredited, curve=lambda year: provider.curve(year).require())(CONTRACT, q)
+    assert result.iv > 0
+    details = ui._input_help([(CONTRACT, result)])
+    assert details.count('Source not recorded') == 3
+    assert 'Yahoo' not in details and 'treasury-xml' not in details
+    assert 'Implied by premium' in details
+
+
+@pytest.mark.parametrize('days_before', [0, 4, 5])
+def test_dividend_recency_uses_last_eligible_day_not_later_rows(days_before):
+    provider = Provider()
+    last = NOW.date() - timedelta(days=days_before)
+    index = pd.bdate_range('2023-01-03', last, tz=options.NY)
+    frame = pd.DataFrame({'Dividends': 0.}, index=index)
+    frame.iloc[-1, 0] = 2.
+    frame.loc[pd.Timestamp('2025-01-08', tz=options.NY)] = 100.
+    inputs = options.ModelInputs(SimpleNamespace(dividends=lambda ticker: DailyBars(frame, 'USD')), provider.curve)
+    mark = options.select_quote(CONTRACT, quote(CONTRACT), 400, NOW, spot_time=NOW)
+    if days_before > 4:
+        with pytest.raises(DataError, match='Missing dividend history'):
+            inputs(CONTRACT, mark)
+    else:
+        result = inputs(CONTRACT, mark)
+        assert result.dividend == Decimal('.005')
+        assert f' – {last} · Source not recorded' in result.assumptions
+
+
+def test_cached_dividends_are_rechecked_for_each_mark_and_never_erase_premium(tmp_path):
+    provider = Provider()
+    bars = provider.dividends('SYN')
+    frame = bars.frame.loc[:'2025-01-02'].copy()
+    frame.loc[pd.Timestamp('2025-01-08', tz=options.NY)] = 100.
+    calls = []
+
+    def dividends(ticker):
+        calls.append(ticker)
+        return replace(bars, frame=frame)
+
+    provider.dividends = dividends
+    inputs = options.ModelInputs(provider, provider.curve)
+    earlier = NOW - timedelta(days=1)
+    first = options.select_quote(CONTRACT, quote(CONTRACT) | {'lastTradeDate': earlier}, 400, NOW,
+                                 spot_time=earlier)
+    assert inputs(CONTRACT, first).dividend == 0
+    state = SimpleNamespace(options={CONTRACT.id: SimpleNamespace(contract=CONTRACT, quantity=1)})
+    errors = options.refresh_quotes(tmp_path, state, provider, TIMES[2], inputs)
+    assert len(errors) == 1 and 'Missing dividend history' in errors[0]
+    saved = options.read_quotes(tmp_path)[0][CONTRACT.id]
+    assert saved.premium == 18 and saved.spot == 400
+    assert saved.dividend is saved.delta is saved.rate is None
+    assert 'Dividend history' not in saved.assumptions and calls == ['SYN']
+
+
+def test_manual_and_legacy_marks_do_not_infer_current_publishers():
+    manual = options.Quote(CONTRACT.id, NOW.date().isoformat(), 15, 400, 'Manual', NOW.isoformat(),
+                           assumptions='Manual')
+    legacy = replace(manual, source='Saved mark', assumptions=SUMMARY)
+    assert ui._summary(legacy) == SUMMARY
+    assert ui._summary(manual) == 'Manual'
+    details = ui._input_help([(CONTRACT, manual)])
+    assert 'Manual · Saved ' + NOW.isoformat() in details and 'Retrieved' not in details
+    details = ui._input_help([(CONTRACT, legacy)])
+    assert 'Some input sources were not recorded.' in details and 'Yahoo' not in details
+
+
+def test_prices_and_analysis_attach_input_details_to_existing_caption(monkeypatch, tmp_path):
+    from streamlit.testing.v1 import AppTest
+
+    provider = Provider()
+    monkeypatch.setattr(rate_feeds, 'treasury', provider.curve)
+    saved, _ = refresh(tmp_path, provider)
+    leg = SimpleNamespace(balance=SimpleNamespace(contract=CONTRACT, quantity=1), mark=saved.mark(CONTRACT),
+                          value=None, market_exposure=None, effective_shares=None)
+    monkeypatch.setattr(ui, 'tr', lambda text: text)
+    app = AppTest.from_string('''
+import streamlit as st
+from portfolio_app.interface.views.derivatives.option_analysis_ui import analyse, evidence
+from portfolio_app.market.option_market import read_quotes
+quotes, revision = read_quotes(st.session_state.directory)
+analyse(st.session_state.strategy, quotes)
+evidence(st.session_state.directory, None, st.session_state.strategy, quotes, revision)
+''')
+    app.session_state['directory'] = tmp_path
+    app.session_state['strategy'] = SimpleNamespace(legs=[leg], transfer_pending=True)
+    app.run()
+    assert not app.exception
+    assert app.dataframe[0].value.iloc[0]['Assumptions'] == SUMMARY
+    assert SUMMARY in app.caption[1].value
+    for caption in app.caption[:2]:
+        assert 'treasury-xml' not in caption.value and 'treasury-xml' in caption.proto.help

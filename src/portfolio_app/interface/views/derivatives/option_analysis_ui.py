@@ -29,6 +29,44 @@ def percent(value):
     return '—' if value is None else f'{value:.2%}'
 
 
+def _summary(quote):
+    return str(quote.assumptions or '').partition('\n')[0]
+
+
+def _input_help(contracts):
+    """Use only the evidence retained with each mark, including legacy quotes."""
+    labels = {
+        'Option chain': tr('Option chain'), 'Premium': tr('Premium'), 'Spot': tr('Spot'),
+        'Rate': tr('Rate'), 'Dividend history': tr('Dividend history'),
+        'Source not recorded': tr('Source not recorded'),
+        'Implied by premium': tr('Implied by premium'),
+        'Chain estimate without a separate timestamp': tr('Chain estimate without a separate timestamp'),
+    }
+
+    def field(text):
+        if text.startswith('Retrieved '):
+            return tr('Retrieved') + text[len('Retrieved'):]
+        if text.startswith('Alternative ('):
+            return tr('Alternative') + text[len('Alternative'):]
+        return labels.get(text, text)
+
+    blocks = []
+    for contract, quote in contracts:
+        details = str(quote.assumptions or '').splitlines()[1:]
+        lines = [contract.label + ' · ' + quote.date]
+        if quote.source == 'Manual':
+            lines.append(tr('Manual') + ' · ' + tr('Saved') + ' ' + quote.retrieved)
+        elif details:
+            lines.extend(' · '.join(field(token) for token in line.split(' · ')) for line in details)
+        else:
+            lines.append(quote.source + ' · ' + tr('Retrieved') + ' ' + quote.retrieved)
+            lines.append(tr('Some input sources were not recorded.'))
+        # Render stored labels as text, never as Markdown links or images.
+        blocks.append('  \n'.join('`' + line.replace('`', '’') + '`' for line in lines))
+    if blocks:
+        return '\n\n'.join([tr('Saved observations may differ from current market values.'), *blocks])
+
+
 def _metrics(items):
     for col, (label, value) in zip(st.columns(len(items)), items):
         col.metric(label, value)
@@ -91,6 +129,7 @@ def analyse(result, quotes):
     else:
         _payoff([(x.balance.contract, x.balance.quantity) for x in active], result.net_cash)
     rows = []
+    inputs = []
     for x in active:
         c = x.balance.contract
         q = quotes.get(c.id) if x.mark else None
@@ -112,6 +151,7 @@ def analyse(result, quotes):
             else None,
         }
         if q:
+            inputs.append((c, q))
             row.update(
                 {
                     'IV': percent(q.iv),
@@ -119,7 +159,7 @@ def analyse(result, quotes):
                     tr('Date'): q.date,
                     tr('Rate'): percent(q.rate),
                     tr('Dividend yield'): percent(q.dividend),
-                    tr('Assumptions'): q.assumptions,
+                    tr('Assumptions'): _summary(q),
                     'Spot': amount(q.spot),
                     tr('Moneyness'): percent(
                         (q.spot / c.strike - 1) * (1 if c.right == 'call' else -1) if q.spot else None
@@ -152,7 +192,8 @@ def analyse(result, quotes):
         st.caption(
             tr(
                 'Signed totals. Delta in shares, gamma per price unit, theta per day, vega and rho per percentage point. Mixed dates are indicative.'
-            )
+            ),
+            help=_input_help(inputs),
         )
 
 
@@ -264,8 +305,9 @@ def evidence(directory, journal, result, quotes, revision):
     if q:
         st.caption(
             ' · '.join(
-                [tr(q.source), q.date, amount(q.premium) + ' ' + c.currency, 'Δ ' + amount(q.delta), q.assumptions]
-            )
+                [tr(q.source), q.date, amount(q.premium) + ' ' + c.currency, 'Δ ' + amount(q.delta), _summary(q)]
+            ),
+            help=_input_help([(c, q)]),
         )
     mode = st.radio(tr('Source'), [tr('Current mark'), tr('Daily close'), 'CSV'], horizontal=True)
     today = date.today()

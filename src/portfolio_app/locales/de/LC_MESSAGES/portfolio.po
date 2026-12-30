@@ -15722,3 +15722,24 @@ msgstr "EZB €STR · {first} – {last}"
 
 msgid "OFR republishes New York Fed rates later in the day and may miss subsequent revisions."
 msgstr "Das OFR veröffentlicht die Zinssätze der New York Fed später am Tag und erfasst nachträgliche Korrekturen möglicherweise nicht."
+
+msgid "Option chain"
+msgstr "Optionskette"
+
+msgid "Dividend history"
+msgstr "Dividendenhistorie"
+
+msgid "Source not recorded"
+msgstr "Quelle nicht erfasst"
+
+msgid "Implied by premium"
+msgstr "Aus der Prämie abgeleitet"
+
+msgid "Chain estimate without a separate timestamp"
+msgstr "Schätzwert aus der Optionskette ohne eigenen Zeitstempel"
+
+msgid "Some input sources were not recorded."
+msgstr "Einige Quellen der Eingabedaten wurden nicht erfasst."
+
+msgid "Saved observations may differ from current market values."
+msgstr "Gespeicherte Beobachtungen können von aktuellen Marktwerten abweichen."
