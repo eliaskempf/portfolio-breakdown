@@ -173,7 +173,8 @@ def public(monkeypatch):
     feed = Feeds(Gateway(clock=lambda: fake.now, pause=lambda seconds: None))
     cache = tables.PublicMargins(clock=lambda: fake.now)
 
-    def fetch(url, *, hosts, timeout, limit, headers):
+    def fetch(url, *, hosts, timeout, limit, headers, redirects):
+        assert not redirects
         assert hosts == {'www.interactivebrokers.ie'}
         assert (timeout, limit) == (8, 5_000_000)
         fake.calls.append(url)

@@ -121,7 +121,7 @@ def parse_overnight(html, *, observed=None):
 
 def _read_table():
     html = get_bytes(IBKR_URL, hosts={'www.interactivebrokers.ie'}, limit=5_000_000, timeout=8,
-                     headers={'User-Agent': 'Mozilla/5.0'})
+                     headers={'User-Agent': 'Mozilla/5.0'}, redirects=False)
     return parse_overnight(html.decode('utf-8'))
 
 

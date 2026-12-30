@@ -131,8 +131,9 @@ def manual_mark(contract, business_date, price, *, source='manual', kind='manual
                             observed_at=datetime.now(timezone.utc).isoformat())
 
 
-def _get(url):
-    return get_bytes(url, hosts={'www.eurex.com'}, timeout=20, limit=4 * 1024**2).decode('utf-8-sig')
+def _get(url, *, redirects=True):
+    return get_bytes(url, hosts={'www.eurex.com'}, timeout=20, limit=4 * 1024**2,
+                     redirects=redirects).decode('utf-8-sig')
 
 
 def download(url):
@@ -185,6 +186,15 @@ def _rows(raw, product, day):
         rows = raw.get('dataRows', [])
         if not isinstance(rows, list) or not rows or not all(isinstance(row, dict) for row in rows):
             raise ValueError('No observations for requested business date')
+        # The list of available dates alone does not identify a selected
+        # date. Reject any explicit conflicting business date. A row's
+        # 'date' field is the contract maturity.
+        labels = {day.isoformat(), day.strftime('%Y%m%d'), day.strftime('%d-%m-%Y')}
+        for item in (raw, raw['header'], raw['meta'], *rows):
+            for name in ('busDate', 'busdate', 'businessDate', 'selectedTradingDate'):
+                if (name in item and str(item[name]) not in labels
+                        and datetime.strptime(str(item[name]), '%d-%m-%Y %H:%M').date() != day):
+                    raise ValueError('Mismatched business date')
         return rows
     except (KeyError, ValueError, TypeError) as exc:
         raise DataError(f'Could not verify Eurex observations: {exc}') from exc
@@ -211,7 +221,9 @@ def statistics(product, day, fetch=download):
         return Result(json.loads(fetch(url), object_pairs_hook=_unique_pairs))
 
     def load():
-        raw = json.loads(_get(url), object_pairs_hook=_unique_pairs)
+        # The exact query selects a business date. A redirect could drop it
+        # while still advertising that date in the selector.
+        raw = json.loads(_get(url, redirects=False), object_pairs_hook=_unique_pairs)
         meta = raw['meta']
         if (meta['productCode'] != product.product or meta['isin'] != product.product_isin
                 or meta.get('productType', 'F') != 'F'):

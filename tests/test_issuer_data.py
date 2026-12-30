@@ -164,7 +164,8 @@ def test_legacy_proxy_uses_only_the_configured_export(monkeypatch):
     monkeypatch.setattr(transport, '_open', open_request)
     _, frame, _, _ = retrieve_snapshot(isin, proxy)
     assert proxy.proxy_source and not frame.empty
-    assert calls == [(proxy.url, {'www.blackrock.com'}, 'GET')]
+    # No redirect host is allowed for a product-specific GET.
+    assert calls == [(proxy.url, (), 'GET')]
 
 
 @pytest.mark.parametrize('vaneck_export,limit', [(False, 15), (True, 5)])

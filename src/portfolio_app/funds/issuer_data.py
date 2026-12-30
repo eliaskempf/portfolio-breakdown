@@ -110,7 +110,7 @@ def read_document(url: str, *, json_body=None, request_headers=None, holdings: H
 
     def load():
         return get_bytes(url, hosts={host}, limit=limit, timeout=timeout, headers=headers,
-                         json_body=body, cookies=cookies)
+                         json_body=body, cookies=cookies, redirects=holdings is None or body is not None)
 
     return public_feeds().read(Capability.HOLDINGS if holdings else Capability.FUND, issuer.id,
         key, holdings.basis if holdings else 'issuer directory', {issuer: load}, pin=issuer.id,

@@ -157,3 +157,41 @@ def test_current_estr_requires_prior_recent_date_and_preserves_delivery(deliveri
     assert alternative.value == ('2025-01-09', .0124)
     assert alternative.source.provider == feeds.ECB_ESTR.id
     assert alternative.source.fallback and len(requests) == 3
+
+
+@pytest.mark.parametrize('where', ['meta', 'header', 'row', 'root'])
+def test_eurex_never_accepts_a_conflicting_selected_day(deliveries, where):
+    files, requests, _ = deliveries
+    product = exchange.CATALOG['FMWN']
+    day = date(2001, 1, 2)
+    raw = synthetic_statistics()
+    section = dict(meta=raw['meta'], header=raw['header'], row=raw['dataRows'][0], root=raw)[where]
+    section['busDate'] = '20010103'
+    url = exchange._url(product, day)
+    files[url] = json.dumps(raw)
+    for _ in range(2):
+        with pytest.raises(DataError):
+            exchange.fetch_settlement(exchange.make_contract('FMWN', '2001-03-16'), day)
+    assert requests == [url]
+
+
+def test_eurex_cannot_redirect_statistics_to_another_advertised_day(monkeypatch):
+    from types import SimpleNamespace
+    calls = []
+    product = exchange.CATALOG['FMWN']
+    day = date(2001, 1, 2)
+    url = exchange._url(product, day)
+
+    def opener(redirect):
+        def send(request, timeout):
+            request.timeout = timeout
+            calls.append(request.full_url)
+            next_url = exchange._url(product, date(2001, 1, 3))
+            redirect.redirect_request(request, None, 302, 'other day', {}, next_url)
+            pytest.fail('A dated request followed a redirect')
+        return SimpleNamespace(open=send)
+
+    monkeypatch.setattr(transport, 'build_opener', opener)
+    with pytest.raises(DataError):
+        exchange.fetch_settlement(exchange.make_contract('FMWN', '2001-03-16'), day)
+    assert calls == [url]
