@@ -53,6 +53,7 @@ class FixingBatch(Feeds):
         registry = public_feeds()
         super().__init__(registry.gateway, registry.policies)
         self._documents = {}
+        self._overruns = {}
         self._lock = Lock()
 
     def _expired(self, pending, ttl):
@@ -60,28 +61,35 @@ class FixingBatch(Feeds):
             return False
         answer = pending.result()
         if answer.source is None:
-            return False  # Keep a failure shared for this pass.
+            # A caller that only ran out of time waiting did not establish
+            # a delivery failure. Let the next listing try to join again.
+            return bool(answer.failures) and all(f.suppressed and f.reason == Failure.BUDGET
+                                                 for f in answer.failures)
         return (answer.receipt is None or
                 answer.receipt.age(self.gateway.clock(), self.gateway.now()) >= ttl)
 
     def read(self, capability, variant, key, basis, loaders, *, pin='', timeout=24., ttl, **options):
         if capability != Capability.FIXING or not pin:
             raise ValueError('Expected a pinned fixing publication.')
-        # Ordinary jobs already share the gateway. An inherited warm hit
-        # must never satisfy a queued sibling upgraded to a live refresh.
-        # NBB has no process cache, so every owner there is already live.
-        if pin != NBB_STAT.id and not refresh_requested():
-            return super().read(capability, variant, key, basis, loaders, pin=pin,
-                                timeout=timeout, ttl=ttl, **options)
         identity = variant, key, basis, pin
+        # A delivery that overran this action's deadline has no process-wide
+        # cooldown. Share it here without letting an ordinary warm hit satisfy
+        # a queued sibling upgraded to a forced refresh.
+        live = pin == NBB_STAT.id or refresh_requested()
         # NBB.Stat requests no storage. Share parsed observations only while
         # computing this action. The gateway still receives a zero lifetime.
         lifetime = 60. if pin == NBB_STAT.id else ttl
+        pending = existing = None
         with self._lock:
-            existing = self._documents.get(identity)
-            if existing is None or self._expired(existing, lifetime):
-                existing = None
-                self._documents[identity] = pending = Future()
+            if live:
+                existing = self._documents.get(identity)
+                if existing is None or self._expired(existing, lifetime):
+                    existing = None
+                    self._documents[identity] = pending = Future()
+            elif identity in self._overruns:
+                existing = self._documents.get(identity)
+                if existing is None or existing.done():
+                    return self._overruns[identity].reused()
         if existing is not None:
             try:
                 answer = existing.result(timeout)
@@ -93,9 +101,17 @@ class FixingBatch(Feeds):
         try:
             result = super().read(capability, variant, key, basis, loaders, pin=pin, timeout=timeout, ttl=ttl, **options)
         except BaseException as exc:
-            pending.set_exception(exc)
+            if pending is not None:
+                pending.set_exception(exc)
             raise
-        pending.set_result(result)
+        with self._lock:
+            if result.source is not None:
+                self._overruns.pop(identity, None)
+            elif (live or identity not in self._documents) and any(
+                    f.reason == Failure.BUDGET and not f.suppressed for f in result.failures):
+                self._overruns[identity] = result
+        if pending is not None:
+            pending.set_result(result)
         return result
 
 

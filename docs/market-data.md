@@ -157,6 +157,12 @@ requested range loses its confirmation. An unrelated cached range remains
 eligible. A minimum interval can still serve a verified warm answer.
 At most 1,024 failed keys are retained per gateway.
 
+If a fixing delivery runs beyond its allotted time, later listings in the
+same tax calculation reuse that failure and can use another eligible source.
+Waiting for someone else's download can also time out. That alone leaves
+the delivery eligible. A queued upgrade to an explicit refresh can still
+challenge an ordinary timeout once and share the new result.
+
 All app readers share four active delivery slots, at most two per scope.
 The gateway can hold 256 in-flight acquisitions. The feature queue allows
 256 outstanding batches, four workers, at most two concurrent fundamentals

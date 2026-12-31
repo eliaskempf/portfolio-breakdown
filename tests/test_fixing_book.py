@@ -307,3 +307,115 @@ def test_second_provider_rechecks_release_edition_after_waiting(monkeypatch, exp
     assert later.cached == (expires_after < 5)
     assert request(reader).require()[DAY]['USD'] == RATE
     assert exr.call_count == 2
+
+
+@pytest.mark.parametrize('forced', [False, True])
+def test_one_slow_publication_for_staggered_listings_until_an_explicit_upgrade(monkeypatch, forced):
+    from portfolio_app.market.acquisition import wire_timeout
+    from portfolio_app.market.feeds import BUNDESBANK
+
+    clock = [0.]
+    data = {DAY: {'USD': RATE, 'CAD': RATE}}
+    sends = []
+
+    def xml():
+        limit = wire_timeout(20.)
+        sends.append(limit)
+        if len(sends) == 1:
+            # Even a complete response that finishes beyond its deadline
+            # is unavailable to this action.
+            clock[0] += limit + .01
+        return data
+
+    monkeypatch.setattr(fixings, '_bulk_xml', xml)
+    mirror = Mock(return_value=data)
+    monkeypatch.setattr(fixings, 'ecb_exr', mirror)
+    registry = Feeds(Gateway(now=lambda: NOW, clock=lambda: clock[0]),
+                     {(Capability.FIXING, 'EUR'): Policy((ECB_XML, ECB_EXR, BUNDESBANK))})
+    monkeypatch.setattr(fixings, 'public_feeds', lambda: registry)
+    batch = fixings.FixingBatch()
+    with fresh_request(forced):
+        first = request(batch, currency='USD')
+        second = request(batch, currency='CAD')
+    assert first.source.provider == second.source.provider == ECB_EXR.id
+    assert len(sends) == 1 and mirror.call_count == 1
+    assert first.failures[0].reason == Failure.BUDGET and not first.failures[0].suppressed
+    assert second.cached and second.failures[0].reason == Failure.BUDGET and second.failures[0].suppressed
+    assert second.require()[DAY]['CAD'] == RATE
+    # A user upgrade may challenge an ordinary overrun once. A separately
+    # submitted tax action may also try even after a forced overrun.
+    target = fixings.FixingBatch() if forced else batch
+    with fresh_request():
+        assert request(target).source.provider == ECB_XML.id
+        assert request(target, currency='CAD').source.provider == ECB_XML.id
+    assert request(target).source.provider == ECB_XML.id and len(sends) == 2
+
+
+@pytest.mark.parametrize('forced', [False, True])
+def test_wait_only_timeout_does_not_consume_a_fixing_batch_attempt(monkeypatch, forced):
+    from portfolio_app.market.acquisition import Attempt, Result
+
+    original = Feeds.read
+    attempted = []
+
+    def waiting(instance, *args, **kwargs):
+        attempted.append(kwargs['pin'])
+        if len(attempted) == 1:
+            return Result(failures=(Attempt(ECB_XML.id, Failure.BUDGET, True),))
+        return original(instance, *args, **kwargs)
+
+    monkeypatch.setattr(Feeds, 'read', waiting)
+    xml = Mock(return_value={DAY: {'USD': RATE}})
+    monkeypatch.setattr(fixings, '_bulk_xml', xml)
+    registry = Feeds(Gateway(now=lambda: NOW), {(Capability.FIXING, 'EUR'): Policy((ECB_XML,))})
+    monkeypatch.setattr(fixings, 'public_feeds', lambda: registry)
+    batch = fixings.FixingBatch()
+    with fresh_request(forced):
+        assert request(batch).failures == (Attempt(ECB_XML.id, Failure.BUDGET, True),)
+        assert request(batch).require()[DAY]['USD'] == RATE
+    assert xml.call_count == 1
+
+def test_ordinary_sibling_can_join_an_upgrade_after_a_delivery_overrun(monkeypatch):
+    from concurrent.futures import Future, ThreadPoolExecutor
+    from threading import Event
+    from portfolio_app.market.acquisition import Unavailable
+
+    started, joined = Event(), Event()
+
+    class ObservedFuture(Future):
+        def result(self, timeout=None):
+            if not self.done():
+                joined.set()
+            return super().result(timeout)
+
+    def upgraded():
+        started.set()
+        assert joined.wait(4)
+        return {DAY: {'USD': RATE, 'CAD': RATE}}
+
+    sends = []
+    def xml():
+        sends.append('XML')
+        if len(sends) == 1:
+            raise Unavailable(Failure.BUDGET)
+        return upgraded()
+
+    monkeypatch.setattr(fixings, 'Future', ObservedFuture)
+    monkeypatch.setattr(fixings, '_bulk_xml', xml)
+    registry = Feeds(Gateway(now=lambda: NOW), {(Capability.FIXING, 'EUR'): Policy((ECB_XML,))})
+    monkeypatch.setattr(fixings, 'public_feeds', lambda: registry)
+    batch = fixings.FixingBatch()
+    assert request(batch).failures[0].reason == Failure.BUDGET
+
+    def force():
+        with fresh_request():
+            return request(batch)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(force)
+        assert started.wait(4)
+        cad = request(batch, currency='CAD')
+        usd = future.result(5)
+    assert cad.cached and not usd.cached and cad.sequence == usd.sequence
+    assert cad.require()[DAY]['CAD'] == RATE and usd.require()[DAY]['USD'] == RATE
+    assert len(sends) == 2
