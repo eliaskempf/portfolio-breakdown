@@ -127,6 +127,18 @@ def _quote_kind(raw, settlement, stamp):
     return 'indicative'
 
 
+def quote_terms(contract):
+    """Canonical identity for a delayed quote, beyond exchange/product/expiry."""
+    product = _known_product(contract)
+    return {
+        'contract': contract.id, 'product_isin': product.product_isin,
+        'currency': product.currency, 'multiplier': str(product.multiplier),
+        'tick': str(product.tick), 'return_convention': product.return_convention,
+        'last_trade_date': contract.last_trade_date or contract.expiry,
+        'final_settlement_date': contract.final_settlement_date or contract.expiry,
+    }
+
+
 def parse_quote(contract, notation, metadata, raw, *, now=None):
     now = now or utc_now()
     product = _known_product(contract)
@@ -153,6 +165,8 @@ def parse_quote(contract, notation, metadata, raw, *, now=None):
         stamp = instant(raw['latest']['time'])
         if stamp > now + timedelta(seconds=5):
             raise ValueError('Quote time is in the future')
+        if business_date(stamp).isoformat() > (contract.last_trade_date or contract.expiry):
+            raise ValueError('Quote follows the last trading day')
         kind = _quote_kind(raw, metadata['settlement'], stamp)
         return PriceObservation(contract.id, business_date(stamp).isoformat(), raw['latest']['price'],
             kind=kind, source=product.source, observed_at=now.isoformat(),
@@ -196,18 +210,18 @@ def _read_quote(contract, fetch, session, now):
 
 
 def fetch_quote(contract, *, fetch=download, session=WebsiteSession, now=None):
-    product = _known_product(contract)
+    terms = quote_terms(contract)
     now = now or utc_now()
-    if business_date(now).isoformat() > (contract.last_trade_date or contract.expiry):
+    if business_date(now).isoformat() > terms['last_trade_date']:
         raise DataError('Contract no longer trades. Retain its historical valuation.')
     if fetch is not download or session is not WebsiteSession:
         # Injected transports must never populate the public feed.
         return _read_quote(contract, fetch, session, now)
-    key = (contract.id, product.product_isin, contract.return_convention, contract.last_trade_date)
+    key = tuple(terms.values())
     result = public_feeds().read(
         Capability.DELAYED, 'EUREX', key, 'delayed monthly contract',
         {EUREX_WIDGET: lambda: _read_quote(contract, fetch, session, now)},
-        validate=lambda quote: Coverage(observed=quote.quote_at, currency=product.currency),
+        validate=lambda quote: Coverage(observed=quote.quote_at, currency=contract.currency),
         ttl=30, timeout=50, wire_limit=12, retry=False, size=lambda quote: 1024)
     if result.value is None:
         raise DataError('Free delayed quotes unavailable. Previous dated prices are retained.')

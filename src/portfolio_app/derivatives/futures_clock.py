@@ -20,6 +20,17 @@ def business_date(now):
     return now.astimezone(EXCHANGE_ZONE).date()
 
 
+def available_by(quote, stamp, cutoff):
+    """A past market timestamp alone cannot establish when a price was known."""
+    if cutoff is None:
+        return True
+    try:
+        return stamp <= cutoff and (not quote.observed_at or instant(quote.observed_at) <= cutoff)
+    except ValueError:
+        # A local timestamp without a time zone cannot establish receipt order.
+        return False
+
+
 def settlement_reference(day):
     # The curated Eurex equity-index products specify 17:30 local reference.
     # This is a comparison/polling boundary, NOT the source publication time.

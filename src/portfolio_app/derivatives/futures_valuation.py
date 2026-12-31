@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 from portfolio_app.ledger.account_journal import effective_events, replay
 from portfolio_app.ledger.account_observations import BASIS_KINDS, current_marks
 from portfolio_app.derivatives.derivative_types import ESTIMATE_KINDS, ContractSpec, PriceObservation
-from portfolio_app.derivatives.futures_clock import EXCHANGE_ZONE, business_date, instant, settlement_reference, utc_now
+from portfolio_app.derivatives.futures_clock import EXCHANGE_ZONE, available_by, business_date, instant, settlement_reference, utc_now
 
 # Only used when effective times coincide. Date-only execution fallbacks
 # rank below independent observations for that day.
@@ -92,6 +92,9 @@ def _freshness(observation, *, now=None, fallback=False, error='', closed=False,
         if disputed:
             status, label = 'revised', f'Revised · {age}'
             detail += ' Conflicting source prices at this quote time; first observation retained pending a newer quote or manual mark.'
+        if not available_by(observation, stamp, now + timedelta(seconds=5)):
+            status, label = 'stale', 'Stale'
+            detail += ' Check the clock. The quote or receipt time cannot be verified for this view.'
     else:
         status = 'basis' if fallback else 'settlement' if observation.kind == 'daily_settlement' else 'manual'
         label = {'basis': 'Recorded', 'settlement': 'Settlement', 'manual': 'Manual'}[status] + ' · ' + date.fromisoformat(observation.date).strftime('%d %b')
@@ -114,6 +117,9 @@ def select_valuations(journal, manual=None, automatic=None, settlements=None, *,
     Same-day date-only manual marks win ambiguous comparisons. Accepted source
     settlements cannot override recorded corrections/voids on that date.
     """
+    if automatic:
+        from portfolio_app.derivatives.futures_quotes import usable_quote
+
     now = now or utc_now()
     today = business_date(now)
     manual = current_marks(journal, manual or {}, today=today)
@@ -139,9 +145,7 @@ def select_valuations(journal, manual=None, automatic=None, settlements=None, *,
         if isinstance(quotes, PriceObservation):
             quotes = (quotes,)
         for quote in quotes:
-            if (quote.contract_id != balance.contract.id or not quote.quote_at
-                    or instant(quote.quote_at) > now + timedelta(seconds=5)
-                    or (last and quote.date < last.date)):
+            if not usable_quote(balance.contract, quote, now) or (last and quote.date < last.date):
                 continue
             # A confirmed, corrected or voided settlement supersedes estimates
             # for its business day. Only an actual later trade can outrank it.
@@ -175,10 +179,11 @@ def load_valuations(directory, journal, *, now=None, state=None):
     now = now or utc_now()
     manual, rates, _ = load_observations(directory)
     try:
-        snapshot = read_quote_snapshot(directory, now=now)
+        snapshot = read_quote_snapshot(directory, now=now, contracts=journal.contracts)
         automatic = dict(snapshot.candidates())
         disputed = snapshot.disputed
         errors = {cid: item.get('error', '') for cid, item in snapshot.raw['contracts'].items()}
+        errors.update(snapshot.issues)
     except DataError as exc:
         automatic, disputed, errors = {}, set(), {c.id: str(exc) for c in journal.contracts}
     if collector.error(directory):

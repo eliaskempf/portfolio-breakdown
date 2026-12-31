@@ -367,6 +367,16 @@ source fields. Revaluation replaces the map, including for manual prices.
   data. For other old rows, only a series pinned to Yahoo can recover
   Yahoo attribution from that format. Never infer a provider from a
   similar value or today's default.
+* Delayed futures quotes in version-one `futures-quotes.json` retain the
+  original rows. A successful refresh adds a `terms` constraint for reuse.
+  Match the exchange, product, expiry, product ISIN, units, multiplier,
+  tick, return convention, last trading day and final settlement day.
+  A catalogue rename does not change those economics. Earlier files lack
+  the original terms. They still require a matching catalogue contract,
+  a price within its trading life and valid market and receipt times.
+  A later refresh cannot certify the original terms of an older row.
+  Retain incompatible evidence for review. Manual marks and posted
+  settlements follow their own selection rules.
 * Option marks can include a separate `curve_inputs` map alongside the
   original version-one quote rows. It records the selected Treasury day,
   all reported maturities in percent and delivery metadata. A January
