@@ -156,7 +156,10 @@ def test_tax_fx_fallback_export_and_failed_refresh(tmp_path, backup, label):
         # A fresh server and context must reopen the saved observation without a second acquisition.
         for reopen in (False, True):
             with synthetic_view(tmp_path, _render) as url:
-                page = browser.new_page(viewport={'width': 1440, 'height': 950})
+                # The default region follows the browser. Confirm both decimal
+                # separators without changing saved evidence or exported numbers.
+                page = browser.new_page(viewport={'width': 1440, 'height': 950},
+                                        locale='de-DE' if reopen else 'en-US')
 
                 def guard(route):
                     if route.request.url.startswith(url + '/'):
@@ -167,8 +170,8 @@ def test_tax_fx_fallback_export_and_failed_refresh(tmp_path, backup, label):
                 open_app(page, url)
                 table = page.get_by_role('table', name='Fund tax estimates')
                 # EUR 100 opening, 110 closing, and 0.50 payout for 100 shares.
-                expect(table).to_contain_text('€127.10', timeout=15000)
-                expect(table).to_contain_text('€23.46')
+                expect(table).to_contain_text('€127,10' if reopen else '€127.10', timeout=15000)
+                expect(table).to_contain_text('€23,46' if reopen else '€23.46')
                 assert (data / 'operations').read_text().splitlines() == expected
                 saved = read_market(data, 2025, 'SYNTHETIC001', 'SYN-A')
                 source = saved['fixing_source']

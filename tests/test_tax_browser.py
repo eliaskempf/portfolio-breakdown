@@ -175,7 +175,7 @@ def test_tax_field_sources_follow_the_selected_values_and_csv(tmp_path, language
         def download():
             with page.expect_download() as downloading:
                 page.get_by_text(tr('Download fund estimates'), exact=True).click()
-            with downloading.value.path().open(newline='') as exported:
+            with downloading.value.path().open(newline='', encoding='utf-8') as exported:
                 return {row['Fund']: row for row in csv.DictReader(exported)}
         review('Alpha')
         verify_help(tr('Year-start price'), conversion('2025-01-03', '2025-01-02'))
@@ -283,7 +283,7 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             playwright.expect(page.get_by_text('Calculation and sources', exact=True)).to_be_visible()
             with page.expect_download() as downloading:
                 page.get_by_text('Download fund estimates', exact=True).click()
-            with downloading.value.path().open(newline='') as exported:
+            with downloading.value.path().open(newline='', encoding='utf-8') as exported:
                 records = list(csv.DictReader(exported))
             assert [r['Fund'] for r in records] == ['Invented Alpha ETF', 'Invented Beta ETF']
             assert {r['Account'] for r in records} == {'Invented broker A'}
