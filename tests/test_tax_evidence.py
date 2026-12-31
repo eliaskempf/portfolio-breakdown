@@ -382,7 +382,9 @@ def test_saved_fixing_corrections_require_authority_and_order(tmp_path, clock, p
     assert saved['fixings']['2025-01-02']['units_per_eur'] == ('1.2' if accepted else '1.1')
 
 
-def test_pending_tax_conversion_reopens_once_after_an_ecb_release(tmp_path, monkeypatch, clock):
+@pytest.mark.parametrize('before', ['none', 'failed', 'crossed'])
+@pytest.mark.parametrize('after', ['success', 'failed'])
+def test_pending_tax_conversion_reopens_once_after_an_ecb_release(tmp_path, monkeypatch, clock, before, after):
     from dataclasses import asdict
     from datetime import datetime, timezone
     from portfolio_app.market.acquisition import Coverage, Provenance
@@ -390,6 +392,7 @@ def test_pending_tax_conversion_reopens_once_after_an_ecb_release(tmp_path, monk
 
     clock.day = '2025-12-31'
     now = [datetime(2025, 12, 31, 14, 58, tzinfo=timezone.utc)]
+    released = datetime(2025, 12, 31, 15, 15, tzinfo=timezone.utc)
     monkeypatch.setattr(service, '_now', lambda: now[0], raising=False)
     jobs = Jobs()
     calls = []
@@ -397,7 +400,13 @@ def test_pending_tax_conversion_reopens_once_after_an_ecb_release(tmp_path, monk
 
     def download(ticker, year):
         calls.append(ticker)
-        close = end if len(calls) == 2 else '2025-12-30'
+        if len(calls) == 2 and before != 'none':
+            if before == 'crossed':
+                now[0] = released
+            raise TimeoutError
+        if now[0] >= released and after == 'failed':
+            raise TimeoutError
+        close = end if now[0] >= released else '2025-12-30'
         data = market_from_frame(frame([(first, 100, 0, 0), (end, 300, 0, 0)]), 'USD', year, end,
                                  {first: {'USD': D(2)}, close: {'USD': D(3)}})
         return dict(data, ticker=ticker, fetched_on=end,
@@ -406,15 +415,32 @@ def test_pending_tax_conversion_reopens_once_after_an_ecb_release(tmp_path, monk
                     fixings={first: dict(effective=first, units_per_eur='2'),
                              end: dict(effective=close, units_per_eur='3')})
 
-    def submit():
-        return request_market(tmp_path, 2025, 'invented', 'SYN', jobs=jobs, download=download)
+    args = tmp_path, 2025, 'invented', 'SYN'
+
+    def submit(**kwargs):
+        return request_market(*args, jobs=jobs, download=download, **kwargs)
 
     assert submit()
     jobs.run()
     assert not submit()
-    now[0] = datetime(2025, 12, 31, 15, 30, tzinfo=timezone.utc)
-    assert submit()
+    if before != 'none':
+        assert submit(force=True)
+        jobs.run()
+        if before == 'failed':
+            assert not submit()
+        jobs = Jobs()  # A restart has no in-memory state from the failed attempt.
+    now[0] = released
+    if before != 'none':
+        legacy = read_market(*args)
+        legacy.pop('retry_after_fixing')
+        assert not submit(cached=legacy)
+        assert not submit(cached=dict(legacy, retry_after_fixing='2025-12-30T16:15:00+01:00'))
+    assert submit(cached=read_market(*args))
     jobs.run()
     assert not submit()
-    assert calls == ['SYN', 'SYN']
-    assert read_market(tmp_path, 2025, 'invented', 'SYN')['fixings'][end]['effective'] == end
+    assert not submit(cached=read_market(*args))
+    assert calls == ['SYN'] * (2 if before == 'none' else 3)
+    result = read_market(*args)
+    assert 'retry_after_fixing' not in result
+    assert ('error' in result) == (after == 'failed')
+    assert result['fixings'][end]['effective'] == (end if after == 'success' else '2025-12-30')

@@ -364,8 +364,11 @@ source fields. Revaluation replaces the map, including for manual prices.
   premature observations the app rejects a same-day fixing requested
   before the usual 14:10 central bank consultation. At 16:15,
   after a local grace period, a current-year conversion still using an
-  earlier rate for today may recheck once. Keep failure cooldowns and
-  historical file lifetimes. Reject holiday rows. Under a multi-source
+  earlier rate for today may recheck once. If a refresh started before
+  that boundary fails, keep the pending release time alongside the
+  previous observations. A failed post-release attempt consumes that
+  recheck. Provider cooldowns and historical file lifetimes still apply.
+  Reject holiday rows. Under a multi-source
   policy require the due fixing for each event, including the previous
   TARGET day for a weekend. An XML-only request preserves the original
   seven-day lookback and flags missing scheduled observations as incomplete.

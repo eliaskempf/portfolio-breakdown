@@ -158,6 +158,7 @@ def _snapshot(directory, year, instrument, ticker, today, *, keep_future=False):
                 # Ignore an impossible retry deadline independently of the
                 # verified observations it did not replace.
                 raw.pop('failed_on')
+                raw.pop('retry_after_fixing', None)
                 raw.pop('error')
         fetched = _day(raw['fetched_on'])
         if fetched > today and not keep_future:
@@ -405,14 +406,16 @@ def _now():
     return datetime.now(timezone.utc)
 
 
-def _pending_fixing(data, today):
+def _pending_release(data, today) -> datetime | None:
+    """Return the next publication boundary for a pending same-day conversion."""
     stamp = today.isoformat()
     selected = data.get('fixings', {}).get(stamp)
     if not selected or selected['effective'] == stamp or not target_day(today):
-        return False
+        return None
     release = fixing_release(today)
     source = data['fixing_source']
-    return datetime.fromisoformat(source.get('started') or source['retrieved']) < release <= _now()
+    before_release = datetime.fromisoformat(source.get('started') or source['retrieved']) < release
+    return release if before_release else None
 
 
 def request_market(directory, year, instrument, ticker, *, force=False, download=download_market, jobs=None, cached=None):
@@ -437,9 +440,10 @@ def request_market(directory, year, instrument, ticker, *, force=False, download
             return True  # Leave a later validated file intact through a clock rollback.
         if refresh:
             return False
+        release = _pending_release(data, today)
         if data.get('failed_on') == today.isoformat():
-            return True
-        return data.get('fetched_on') == today.isoformat() and not _pending_fixing(data, today)
+            return not (release and data.get('retry_after_fixing') == release.isoformat() and release <= _now())
+        return data.get('fetched_on') == today.isoformat() and not (release and release <= _now())
 
     today = date.today()
     initial = cached or _snapshot(directory, year, instrument, ticker, today, keep_future=True)
@@ -456,6 +460,10 @@ def request_market(directory, year, instrument, ticker, *, force=False, download
             return False
         batch = isinstance(download, _DownloadBatch)
         checks = download.comparisons if batch else WorkspaceFixings(_retained_fixings)
+        # A request started before the release cannot verify the new edition,
+        # even if it eventually fails on the other side of the boundary.
+        release = _pending_release(previous, today)
+        retry_at = release.isoformat() if release and _now() < release else None
         try:
             with market_scope(directory):
                 # Only the built-in reader (plain or shared batch) needs the
@@ -475,6 +483,9 @@ def request_market(directory, year, instrument, ticker, *, force=False, download
         with checks.publishing(directory, _saved_fixings(data) if data else None) as accepted:
             if not accepted or data is None:
                 data = dict(previous, error='Market evidence unavailable. Retry or enter inputs.', failed_on=today.isoformat())
+                data.pop('retry_after_fixing', None)
+                if retry_at:
+                    data['retry_after_fixing'] = retry_at
             data = dict(data, year=year, instrument=instrument, ticker=ticker)
             save_document(path, json.dumps(data, indent=2)+'\n', expected)
     return jobs.request(directory, key, Refreshable(work, force)) or jobs.pending(directory, key)
