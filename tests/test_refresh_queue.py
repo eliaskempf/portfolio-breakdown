@@ -9,6 +9,7 @@ import pytest
 from portfolio_app.analytics.fundamental_refresh import BackgroundFundamentals
 from portfolio_app.analytics.fundamentals import FundamentalsService, normalize_info
 from portfolio_app.market.acquisition import Capability, Coverage, Gateway, Request, Route, Source, refresh_requested
+from portfolio_app.market.contracts import Basis
 from portfolio_app.market.history import HistoryResult
 from portfolio_app.market.market_data import BackgroundHistory, BackgroundPrices, RequestCoordinator
 from portfolio_app.market.prices import PriceService, Quote
@@ -37,8 +38,8 @@ def queue():
 @pytest.mark.parametrize('grouped, reuse', [(False, False), (True, False), (True, True)])
 def test_queued_refresh_uses_a_live_read_once_and_preserves_the_original_snapshot(queue, tmp_path, now, grouped, reuse):
     jobs, release = queue
-    gateway = Gateway()
-    key = Request(Capability.QUOTE, 'SYN')
+    gateway = Gateway(now=lambda: now)
+    key = Request(Capability.QUOTE, 'SYN', Basis.CLOSE)
     source = Source('test', 'synthetic')
     load = Mock(side_effect=[43, 77])
 
@@ -60,7 +61,9 @@ def test_queued_refresh_uses_a_live_read_once_and_preserves_the_original_snapsho
         assert not result.quote
     release.set()
     finish(jobs, tmp_path)
-    assert service.cached('price:SYN')[0].quote.price == 77
+    refreshed, due = service.cached('price:SYN')
+    assert not due and refreshed.quote.price == 77
+    assert refreshed.quote.source.basis == Basis.CLOSE
     assert load.call_count == 2 and jobs.revision(tmp_path) == 1
     assert not original.still_current()
 
