@@ -51,7 +51,10 @@ def test_observation_date_and_publisher_follow_the_selected_endpoint(side):
 
 
 def test_prices_payouts_and_classification_use_independent_dated_evidence():
+    from portfolio_app.taxes.tax_service import PolicyOrigin
+
     market = merge_market({}, history(distribution_policy='Distributing',
+        distribution_origin=PolicyOrigin.FIRDS,
         distribution_verified_on='2025-05-01', distribution_source='https://firds.esma.europa.eu/invented',
         exemption=Decimal('.30'), exemption_checked='2025-01-06', exemption_source='https://example.invalid/profile'))
     # Legacy Automatic drafts may carry an unused amount.

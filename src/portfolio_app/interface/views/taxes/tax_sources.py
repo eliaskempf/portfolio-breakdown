@@ -4,6 +4,7 @@ from datetime import date
 from portfolio_app.interface.shared.language import display_date, tr
 from portfolio_app.interface.shared.quote_sources import describe_source
 from portfolio_app.portfolio.valuation import valuation_sources
+from portfolio_app.taxes.tax_service import PolicyEntry, PolicyOrigin
 from portfolio_app.taxes.vorabpauschale import RULES, number
 
 _OLD_HISTORY = 'Yahoo unadjusted market history; ECB reference FX'
@@ -153,17 +154,36 @@ def current_source(item, market, *, display=False):
                  _date(item.quote_date, display))
 
 
+_REGISTER_CREDIT = 'ESMA FIRDS · derived from ETF classification codes'
+
+
+def policy_entries(market):
+    if market.get('distribution_policy') == 'Conflict':
+        return tuple(PolicyEntry(*entry) for entry in market.get('conflicting_sources', ()))
+    if market.get('distribution_source'):
+        return (PolicyEntry(market['distribution_policy'], market['distribution_verified_on'],
+                            market['distribution_source'], market.get('distribution_origin', PolicyOrigin.PROFILE)),)
+    return ()
+
+
+def register_credit(manual, market):
+    if manual.get('distribution_mode', 'Automatic') == 'Automatic':
+        if any(entry.origin is PolicyOrigin.FIRDS for entry in policy_entries(market)):
+            return _REGISTER_CREDIT
+    return ''
+
+
 def _policy_source(manual, market):
     mode = manual.get('distribution_mode', 'Automatic')
     if mode != 'Automatic':
         return _join('Manually set', mode)
-    sources = market.get('conflicting_sources', ())
-    if market.get('distribution_source'):
-        sources = [(market['distribution_policy'], market['distribution_verified_on'], market['distribution_source'])]
-    def describe(policy, day, source):
-        publisher = 'ESMA FIRDS · derived from ETF classification codes' if source.startswith('https://firds.esma.europa.eu/') else ''
-        return _join(policy, publisher, day, source if source.startswith('https://') else 'Saved fund profile')
-    return ' / '.join(describe(*entry) for entry in sources) or market.get('distribution_policy', 'Unknown')
+    def describe(entry):
+        if entry.origin is PolicyOrigin.FEE_OVERRIDE:
+            return _join(entry.policy, entry.day, 'Saved fund fee')
+        publisher = _REGISTER_CREDIT if entry.origin is PolicyOrigin.FIRDS else ''
+        return _join(entry.policy, publisher, entry.day,
+                     entry.source if entry.source.startswith('https://') else 'Saved fund profile')
+    return ' / '.join(map(describe, policy_entries(market))) or market.get('distribution_policy', 'Unknown')
 
 
 def _payout_source(manual, market, inputs, forecast):

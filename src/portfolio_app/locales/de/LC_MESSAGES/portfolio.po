@@ -16127,3 +16127,9 @@ msgstr "Der EZB-Zinssatz widerspricht einer anderen gespeicherten Studie. Aktual
 
 msgid "First January curve pending at check"
 msgstr "Erste Januarkurve stand bei der Prüfung noch aus"
+
+msgid "Derived from ESMA FIRDS classification codes"
+msgstr "Aus Klassifizierungscodes von ESMA FIRDS abgeleitet"
+
+msgid "Saved fund fee"
+msgstr "Gespeicherte Fondsgebühr"

@@ -135,12 +135,13 @@ def test_tax_components_distinguish_partial_and_missing_subtotals_from_zero(tmp_
         assert not app.exception
         amounts = breakdown()
         assert amounts.name == f'Amount ({calculated}/3 holdings calculated)'
-        assert amounts['Basiszins'] == '2.53%'
+        rate = 'Basiszins · Source: Deutsche Bundesbank'
+        assert amounts[rate] == '2.53%'
         if calculated:
             assert amounts['Church tax'] == '€0.00'
             assert amounts['Capital gains tax'] != '€0.00'
         else:
-            assert set(amounts.drop('Basiszins')) == {'Unavailable'}
+            assert set(amounts.drop(rate)) == {'Unavailable'}
 
 
 def test_fund_export_leaves_unknowns_blank_and_keeps_calculated_zero(tmp_path, monkeypatch):

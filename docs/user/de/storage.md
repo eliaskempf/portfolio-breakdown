@@ -51,6 +51,13 @@ Unter **App-Menü → Einstellungen** sehen Sie den aktiven Portfolio-Ordner. Di
 
 ## Datenschutz {#privacy}
 
+Sicherungen können ein jährliches Verzeichnis der Ertragsverwendung
+enthalten, das die App aus ETF-Klassifizierungscodes von
+[ESMA FIRDS](https://registers.esma.europa.eu/publication/legalNoticePage)
+ableitet. Es kann auch Instrumente außerhalb des Portfolios umfassen.
+Bewahren Sie das Verzeichnis mit den privaten Sicherungsdateien auf und
+prüfen Sie vor der Weitergabe abgeleiteter Daten die Registerbedingungen.
+
 Behandeln Sie Portfolio-Ordner, Exporte und Sicherungen als vertraulich. Für Kursabfragen oder Fondsaktualisierungen kann die App die konfigurierte Datenquelle kontaktieren. Die Sprachauswahl und Zahlenformate liegen bei den lokalen Anwendungseinstellungen. Eine Sprachumschaltung braucht keine Übermittlung von Portfoliodaten.
 
 ## Lokale Dateien und ältere Arbeitsbereiche {#migration}

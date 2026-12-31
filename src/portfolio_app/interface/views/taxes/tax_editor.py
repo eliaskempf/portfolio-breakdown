@@ -11,11 +11,12 @@ from portfolio_app.interface.shared.language import (column_labels, display_date
     localized_dialog, option_labels, tr)
 from portfolio_app.interface.shared.money import euros
 from portfolio_app.interface.shared.render_sections import render_sections
-from portfolio_app.interface.views.taxes.tax_sources import current_source, observation_source
+from portfolio_app.interface.shared.source_text import literal_label, source_url
+from portfolio_app.interface.views.taxes.tax_sources import current_source, observation_source, policy_entries
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.portfolio.position_entry import compact_decimal, decimal_input
 from portfolio_app.taxes.tax_evidence import evidence_key, save_inputs
-from portfolio_app.taxes.tax_service import result_for
+from portfolio_app.taxes.tax_service import PolicyOrigin, result_for
 from portfolio_app.taxes.vorabpauschale import EXEMPTIONS, TaxLot, cents, estimate_tax, number
 
 EXEMPTION_LABELS = ['None / not applied', 'Mixed fund · 15%', 'Equity fund · 30%',
@@ -87,14 +88,16 @@ def _choice(key, title, labels, saved, detected, placeholder, status, reset, hel
     return selected, explicit
 
 
-def _source(policy, day, source):
+def _source(policy, day, source, origin=PolicyOrigin.PROFILE):
     label = tr(policy)
-    if source.startswith('https://firds.esma.europa.eu/'):
-        label += ' · ESMA FIRDS'
+    if origin is PolicyOrigin.FIRDS:
+        label += ' · ' + tr('Derived from ESMA FIRDS classification codes')
+    elif origin is PolicyOrigin.FEE_OVERRIDE:
+        label += ' · ' + tr('Saved fund fee')
     stamp = display_date(date.fromisoformat(day))
-    if source.startswith('https://'):
-        return f'[{label}]({source}) · {stamp}'
-    return f'{label} · {source} · {stamp}'
+    if source.startswith('https://') and (link := source_url(source)):
+        return f'[{label}]({link}) · {stamp}'
+    return f'{label} · {literal_label(source)} · {stamp}'
 
 
 def _policy(manual, market, prefix):
@@ -118,13 +121,10 @@ def _policy(manual, market, prefix):
         detected, status = 'Market history', tr('Observed payouts')
     if market.get('policy_assumed'):
         status = format_message('Assumed from {year} profile', year=market['distribution_verified_on'][:4])
-    sources = market.get('conflicting_sources', [])
-    if market.get('distribution_source'):
-        sources = [(policy, market['distribution_verified_on'], market['distribution_source'])]
     help_text = tr('Whole-year gross distributions per share, including payments before acquisition. An empty download does not prove zero.')
     mode = st.session_state.tax_edit_draft.get(prefix+'mode', None if saved == 'Automatic' else saved)
     if mode is None:
-        for source in sources:
+        for source in policy_entries(market):
             help_text += '\n\n' + _source(*source)
     if observed is not None and (mode or detected) == 'Market history':
         # Market history can be selected without a separate amount field.

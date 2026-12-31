@@ -410,6 +410,8 @@ def test_tax_component_grid_download_preserves_english_csv_across_display_modes(
                     assert downloaded.startswith('\ufeffComponent,Amount\nCapital gains tax,€77.48\n'.encode('utf-8'))
                     expected = downloaded
                 assert downloaded == keyboard_bytes == expected, (language, region)
+                assert list(csv.DictReader(downloaded.decode('utf-8-sig').splitlines()))[-1] == {
+                    'Component': 'Basiszins · Source: Deutsche Bundesbank', 'Amount': '2.53%'}
                 if region == 'current':
                     grid.hover()
                     fullscreen = grid.get_by_role('button', name=translate('Fullscreen'), exact=True)

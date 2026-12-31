@@ -20,7 +20,9 @@ from portfolio_app.taxes.vorabpauschale import RULES, CHURCH_RATES, GUIDANCE, LA
 
 from portfolio_app.interface.views.taxes.tax_editor import close_edit, edit_inputs, legacy_zero
 from portfolio_app.interface.shared.visible_choices import select_scope
-from portfolio_app.interface.views.taxes.tax_sources import basiszins_source, export_sources, merge_market, quote_evidence
+from portfolio_app.interface.views.taxes.tax_sources import (
+    basiszins_source, export_sources, merge_market, quote_evidence, register_credit,
+)
 
 
 def money(value):
@@ -45,7 +47,10 @@ def _component_table(tax, rule, count, total, include_sources):
         rows.append((label, canonical))
         display_amounts[canonical] = display_money(rounded, 'EUR', missing=tr('Unavailable'), region=presentation.region)
     rate = f'{rule.basis_rate:.2%}'
-    rows.append(('Basiszins', rate))
+    # Keep both the publisher and the unchanged rate in a native CSV,
+    # including when the optional source column is off.
+    basis = 'Basiszins' if include_sources else 'Basiszins · Source: Deutsche Bundesbank'
+    rows.append((basis, rate))
     frame = pd.DataFrame(rows, columns=['Component', amount])
     if include_sources:
         frame['Source'] = [''] * len(components) + [basiszins_source(rule.year)]
@@ -58,7 +63,8 @@ def _component_table(tax, rule, count, total, include_sources):
     labels = {'Component': tr('Component'), amount: heading}
     if include_sources:
         labels['Source'] = tr('Source')
-    st.dataframe(frame.style.format({'Component': tr, amount: display_amounts.__getitem__}),
+    st.dataframe(frame.style.format({'Component': lambda label: 'Basiszins' if label == basis else tr(label),
+                                     amount: display_amounts.__getitem__}),
                  column_config=labels, hide_index=True, width='stretch')
 
 
@@ -185,6 +191,8 @@ def _fund_csv(rows, columns, prepared, forecast, include_sources):
     records = []
     for row, (item, manual, market, inputs, *_) in zip(rows, prepared, strict=True):
         record = {column.key: row[column.key] for column in columns}
+        if credit := register_credit(manual, market):
+            record['Status'] += ' · ' + credit
         if include_sources:
             record.update(export_sources(item, manual, market, inputs, forecast))
         records.append(record)
@@ -390,10 +398,10 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
             st.caption(format_message('Basiszins {year} · **Source: Deutsche Bundesbank**', year=str(year)))
             st.markdown(format_message('[§18 InvStG]({law}) · [BMF guidance]({guidance}) · [Basiszins]({source})',
                 law=LAW, guidance=GUIDANCE, source=RULES[year].source))
-            if references:
+            if any(register_credit(manual, market) for _, manual, market, *_ in prepared):
                 st.markdown(format_message('[ESMA FIRDS]({url}) · payout policy derived from ETF classification codes', url=firds.REGISTER))
-                if any(ref.failed_on for ref in references.values()):
-                    st.caption(tr('Policy refresh failed · using available evidence'))
+            if any(isin in automatic_isins and ref.failed_on for isin, ref in references.items()):
+                st.caption(tr('Policy refresh failed · using available evidence'))
             st.caption(tr('Current-year forecasts keep holdings and prices unchanged. Observed payouts plus any additional expected payouts are used. Market prices are estimates; no tax is posted.'))
             st.markdown(tr('[Teilfreistellung](https://www.gesetze-im-internet.de/invstg_2018/__20.html) · [Tax formula](https://www.gesetze-im-internet.de/estg/__32d.html) · [Solidarity surcharge](https://www.gesetze-im-internet.de/solzg_1995/__4.html)'))
         cache = st.session_state.get('parsed_inputs', {})

@@ -73,7 +73,7 @@ beside a detected value for its source and check date. A check date records when
 policy was observed. It does not establish when the policy took effect.
 
 Automatic detection works for earlier years without rewriting saved inputs.
-The **Distribution policy** dropdown shows the detected policy when available.
+**Distribution policy** shows the detected choice when available.
 Choosing **Accumulating** or **Distributing** sets it manually for the selected
 year. **Reset policy** resumes detection. A distributing fund's editable gross
 payout field uses available payments. Entering a different amount leaves
@@ -134,10 +134,15 @@ are not modelled.
 The estimate identifies the price basis used by the selected holdings. When
 the summary shows **Mixed price bases**, choose **Review inputs** on a fund row to inspect its price basis.
 Under **Calculation and sources**, **Download fund estimates** exports the selected
-fund/account rows as CSV. Unavailable amounts remain blank. Select **Include
-sources in CSV** to include the origin of each input. The same choice adds the
-*Basiszins* credit and series link to the component table download. Keep the
-credit with any copy you forward.
+fund/account rows as CSV. Unavailable amounts remain blank. When a policy
+comes from ESMA FIRDS, **Status** identifies it as derived from the ETF
+classification code. The component table credits Deutsche Bundesbank for
+the *Basiszins*. Keep these credits with any copy you forward.
+
+Select **Include sources in CSV** for the origin of each input and the
+*Basiszins* series link. A policy from a fee you entered appears as
+**Saved fund fee** with its date. Its private source note stays out of
+the export, even if it points to the same URL as a register record.
 
 For longer lists, search by name. **Select matches** and **Clear matches**
 affect only the search results. The estimate still includes selected holdings

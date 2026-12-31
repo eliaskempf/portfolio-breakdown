@@ -3,8 +3,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from enum import Enum, auto
 from hashlib import sha256
 from types import MappingProxyType
+from typing import NamedTuple
 import json
 
 from portfolio_app.taxes.tax_history import project_holdings, depot_key, TaxHolding
@@ -205,13 +207,28 @@ def issuer_profiles(funds):
     return profiles
 
 
+class PolicyOrigin(Enum):
+    """Transient evidence type. A source URL alone cannot establish provenance."""
+    PROFILE = auto()
+    FEE_OVERRIDE = auto()
+    FIRDS = auto()
+
+
+class PolicyEntry(NamedTuple):
+    policy: str
+    day: str
+    source: str
+    origin: PolicyOrigin = PolicyOrigin.PROFILE
+
+
 def distribution_evidence(candidate, market, overrides=None, *, year=None, reference=None, profile=None):
     """Resolve policy and tax class independently. Manual tax modes win in prepare_inputs."""
     from portfolio_app.analytics.fundamentals import PUBLIC_FEES
     from portfolio_app.taxes.firds import archive_url
     overrides = overrides or {}
     isin = candidate.isin or candidate.instrument
-    fee = overrides.get('isin:'+isin) or overrides.get('ticker:'+candidate.ticker) or PUBLIC_FEES.get(isin)
+    override = overrides.get('isin:'+isin) or overrides.get('ticker:'+candidate.ticker)
+    fee = override or PUBLIC_FEES.get(isin)
     profile = profile or {}
     category = profile.get('german_tax_category')
     if isinstance(category, str) and category in _TAX_RATES:
@@ -219,23 +236,26 @@ def distribution_evidence(candidate, market, overrides=None, *, year=None, refer
                       exemption_checked=profile['as_of'])
     sources = []
     if fee and fee.accumulating:
-        sources.append(('Accumulating', fee.verified_on, fee.source))
+        origin = PolicyOrigin.FEE_OVERRIDE if override else PolicyOrigin.PROFILE
+        sources.append(PolicyEntry('Accumulating', fee.verified_on, fee.source, origin))
     if profile.get('policy') in ('Accumulating', 'Distributing'):
-        sources.append((profile['policy'], profile['as_of'], profile['source']))
+        sources.append(PolicyEntry(profile['policy'], profile['as_of'], profile['source']))
     if reference and reference.as_of:
         policy = reference.policies.get(isin)
         if policy and policy != 'Unknown':
-            sources.append((policy, reference.as_of.isoformat(), archive_url(reference.as_of)))
+            sources.append(PolicyEntry(policy, reference.as_of.isoformat(), archive_url(reference.as_of),
+                                       PolicyOrigin.FIRDS))
     if not sources:
         return market
     # Same-year observations take precedence over a later or older profile.
     # A mixed class can pay out. Only an unambiguous accumulating class gives zero.
-    applicable = [s for s in sources if s[1][:4] == str(year)] or sources
-    policy, checked, source = applicable[0]
-    if policy == 'Conflict' or any(s[0] != policy for s in applicable):
+    applicable = [s for s in sources if s.day[:4] == str(year)] or sources
+    choice = applicable[0]
+    if choice.policy == 'Conflict' or any(s.policy != choice.policy for s in applicable):
         return dict(market, distribution_policy='Conflict', conflicting_sources=applicable)
-    return dict(market, distribution_policy=policy, distribution_source=source,
-                distribution_verified_on=checked, policy_assumed=bool(year and checked[:4] != str(year)))
+    return dict(market, distribution_policy=choice.policy, distribution_source=choice.source,
+                distribution_verified_on=choice.day, distribution_origin=choice.origin,
+                policy_assumed=bool(year and choice.day[:4] != str(year)))
 
 
 def combined(results, allowance=ZERO, church_rate=ZERO):

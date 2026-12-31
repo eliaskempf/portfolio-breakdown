@@ -98,6 +98,12 @@ observations do not create transactions. Missing or failed downloads do not just
 reconstructing account balances from estimated prices. Keep the whole workspace,
 including caches and study inputs, private.
 
+Backups can contain an annual index of distribution policies derived
+from ETF classification codes in [ESMA FIRDS](https://registers.esma.europa.eu/publication/legalNoticePage).
+That index can include instruments outside the portfolio. Keep it with
+the private recovery files. Check the register’s terms before sharing
+any derived data.
+
 When existing cash is adopted by an account, its original holding identity is
 retained and linked to one native account balance. Account cash replaces that
 holding's valuation contribution. Subsequent balance changes belong in

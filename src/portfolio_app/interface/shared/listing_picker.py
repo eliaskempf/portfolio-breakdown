@@ -1,5 +1,6 @@
 """One inline listing control with a lazy, searchable popup."""
 from portfolio_app.interface.shared.language import tr
+from portfolio_app.interface.shared.source_text import literal_label
 from dataclasses import replace
 from uuid import uuid4
 
@@ -8,11 +9,6 @@ import streamlit as st
 from portfolio_app.market.instruments import InstrumentSearch, normalized_query, result_groups
 from portfolio_app.interface.shared.search_widget import render_search_box
 from portfolio_app.ingestion.transaction_matching import exact_listings, instrument_fields, listing_currency, listing_label
-
-
-def literal_label(text):
-    """Keep external labels from becoming Markdown images or links."""
-    return ''.join('\\' + char if char in '\\[]!<>' else char for char in text)
 
 
 def render_listing_picker(asset, listings, default, *, key, directory, currency, demo, searches,

@@ -1,11 +1,10 @@
 """ETF snapshot presentation, separate from portfolio calculations."""
-from urllib.parse import quote, urlsplit
 
 from portfolio_app.interface.shared.language import format_message, option_labels, tr
 from portfolio_app.interface.shared.chart_hover import chart_hover
 from portfolio_app.interface.shared.ui_help import column_help
 from portfolio_app.interface.shared.visible_choices import choose
-from portfolio_app.interface.shared.listing_picker import literal_label
+from portfolio_app.interface.shared.source_text import literal_label, source_url as _source_url
 
 import pandas as pd
 import plotly.express as px
@@ -57,19 +56,6 @@ def classified_fund_table(fund: FundSnapshot, holdings: pd.DataFrame, classifica
     for name in taxonomy_names(classifications):
         table[f"classification:{name}"] = [describe(classifications, asset_id, name) for asset_id in asset_ids]
     return table.sort_values("weight", ascending=False, kind="stable", ignore_index=True)
-
-
-def _source_url(value):
-    """Keep external evidence inside a single Markdown link destination."""
-    if not isinstance(value, str) or not value.startswith(('https://', 'http://')):
-        return ''
-    try:
-        parsed = urlsplit(value)
-        if parsed.scheme in ('http', 'https') and parsed.hostname and parsed.username is None:
-            return quote(value, safe=":/?#@$&'+,;=%~")
-    except ValueError:
-        pass
-    return ''
 
 
 def render_fund_details(funds: list[FundSnapshot], selected: pd.DataFrame, *, holdings: pd.DataFrame | None = None,
