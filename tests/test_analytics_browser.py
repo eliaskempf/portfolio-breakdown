@@ -4,6 +4,38 @@ from test_ux_browser import ux_page, playwright
 from browser_support import choose_appearance, select_tab, settle
 
 
+@pytest.mark.parametrize('named', [False, True])
+def test_risk_keeps_holdings_without_a_named_account(ux_page, named):
+    page, directory = ux_page
+    holdings = directory / 'holdings.csv'
+    # Include a real name equal to the fallback label for the blank account.
+    holdings.write_text(holdings.read_text().replace(',First,', ',,').replace(
+        ',Second,', ',Unassigned account,' if named else ',,'))
+    page.set_viewport_size({'width': 390 if named else 1280, 'height': 850})
+    page.reload()
+    page.get_by_role('radio', name='Analytics', exact=True).click()
+    button = page.get_by_role('button', name='Calculate risk')
+    playwright.expect(button).to_be_visible()
+    settle(page)
+    button.press('Enter')
+    chart = page.locator('.st-key-risk_correlations .js-plotly-plot')
+    playwright.expect(chart).to_be_visible()
+    settle(page)
+    assert chart.evaluate('plot => plot.data[0].x.length') == 3
+    controls = page.locator('.st-key-tour_risk_controls')
+    account = controls.get_by_text('Unassigned account', exact=True)
+    playwright.expect(account).to_be_visible()
+    if named:
+        playwright.expect(controls.get_by_text('Unassigned account (System option)', exact=True)).to_be_visible()
+        named_account = account.locator('xpath=ancestor::button')
+        named_account.press('Space')
+        page.wait_for_function("document.querySelector('.st-key-risk_correlations .js-plotly-plot')?.data?.[0]?.x.length === 2")
+        settle(page)
+        assert chart.evaluate('plot => plot.layout.xaxis.ticktext') == ['Invented Global', 'Invented Satellite']
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+    assert not page.get_by_test_id('stException').count()
+
+
 @pytest.mark.parametrize('ux_page', ['count_app_runs'], indirect=True)
 def test_analytics_views_dialog_and_mobile_layout(ux_page):
     page, directory = ux_page

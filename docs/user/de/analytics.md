@@ -2,6 +2,9 @@
 
 ## Historisches Risiko {#risk}
 
+Unter **Nicht zugeordnetes Konto** stehen Positionen ohne Kontonamen.
+Anfangs sind alle Konten ausgewählt.
+
 Wählen Sie in der Übersicht **Kennzahlen → Risiko berechnen**. Die Analyse verwendet die heutigen Gewichte und historische Wochenrenditen. Sie beschreibt, wie die heutige Zusammensetzung im betrachteten Zeitraum geschwankt hätte. Die persönliche historische Rendite finden Sie unter [Wertentwicklung](performance.md#performance).
 
 Die Voreinstellung nutzt drei Jahre bereinigter Börsenkurse des iShares MSCI ACWI ETF (`IUSQ.DE`) in Berichtswährung. Fondskosten und Abweichungen vom Index beeinflussen die Rendite. Über **Benchmark-Ticker**, **Betrachtungszeitraum** und **Konten** ändern Sie den Vergleich und die Auswahl. Für die gemeinsame Stichprobe sind mindestens 52 Wochenrenditen erforderlich. Die Umrechnung in die Berichtswährung lässt das Währungsrisiko bestehen.

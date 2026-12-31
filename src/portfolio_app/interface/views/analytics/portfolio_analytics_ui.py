@@ -1,5 +1,5 @@
 """Analytics within Overview's existing category navigation and visual style."""
-from portfolio_app.interface.shared.language import column_labels, format_message, tr
+from portfolio_app.interface.shared.language import column_labels, control_labels, format_message, tr
 from functools import cache
 from hashlib import sha256
 
@@ -46,8 +46,13 @@ def render_portfolio_analytics(valued, data_dir, funds, *, demo=False, scope='Po
                 accounts.append(future_account)
             # Changing categories can also change the eligible accounts.
             scope_key = key + '_accounts_' + sha256(repr(accounts).encode()).hexdigest()[:16]
-            account_names = {value: tr('Futures position · no account assigned') if value == future_account else str(value)
-                             for value in accounts}
+            # A blank option label drops off the browser's selection on rerun.
+            # Keep the account key and distinguish any literal namesakes.
+            implicit = {'': tr('Unassigned account')} if '' in accounts else {}
+            if future is not None:
+                implicit[future_account] = tr('Futures position · no account assigned')
+            labels = control_labels(implicit, {value: str(value) for value in accounts if value not in implicit})
+            account_names = {value: labels[value] for value in accounts}
             with st.container(horizontal=True, vertical_alignment='top'):
                 benchmark, years = risk_settings(key)
                 selected_accounts, _ = select_scope('Accounts', account_names, scope_key)

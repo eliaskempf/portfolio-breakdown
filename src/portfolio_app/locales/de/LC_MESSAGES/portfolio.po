@@ -16187,3 +16187,6 @@ msgstr "Kursart"
 
 msgid "The date under Contract terms is the catalogue review date. The maturity and price have their own dates."
 msgstr "Das Datum unter Kontraktdaten gibt an, wann der Katalogeintrag geprüft wurde. Fälligkeit und Kursdatum stehen separat."
+
+msgid "Unassigned account"
+msgstr "Nicht zugeordnetes Konto"

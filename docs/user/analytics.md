@@ -9,7 +9,9 @@ For an individual trade's recorded charges, open the holding and choose **Transa
 
 ## Historical risk {#risk}
 
-Choose **Calculate risk**. The default is three years against the accumulating
+Choose **Calculate risk**. **Unassigned account** includes holdings with a
+blank account. All accounts are selected initially.
+The default is three years against the accumulating
 iShares MSCI ACWI ETF (`IUSQ.DE`). The calculation uses adjusted exchange prices
 in the reporting currency. ETF costs and tracking differences affect returns.
 Currency translation does not hedge currency risk.
