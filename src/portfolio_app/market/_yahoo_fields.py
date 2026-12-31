@@ -14,6 +14,24 @@ if TYPE_CHECKING:
     from portfolio_app.market.instruments import Instrument
 
 
+_CATALOG_VENUES = {
+    'NASDAQ': ('NMS', 'NGM', 'NCM'), 'NYSE': ('NYQ',), 'Xetra': ('GER',),
+    'Stuttgart': ('STU',), 'London': ('LSE',), 'Milan': ('MIL',),
+    'Euronext Paris': ('PAR',), 'Paris': ('PAR',), 'CCC': ('CCC',),
+}
+
+
+def _catalog_conflict(listing: Instrument, isin: str, currency: str, venue: str, kind: str) -> bool:
+    # Yahoo categorizes this issuer-verified ETC as a mutual fund. The
+    # exception does not authorize a different identifier, unit or venue.
+    category_exception = listing.ticker == 'EWG2.SG' and kind == 'MUTUALFUND'
+    venue_codes = _CATALOG_VENUES.get(listing.exchange, ())
+    return bool(isin and isin != listing.isin
+                or currency and quote_unit(currency) != quote_unit(listing.currency)
+                or venue and venue != listing.exchange.upper() and venue not in venue_codes
+                or kind and kind != listing.kind and not category_exception)
+
+
 def normalize_results(quotes: list[dict]) -> list[Instrument]:
     from portfolio_app.market.instruments import CATALOG_BY_TICKER, Instrument, valid_isin
 
@@ -22,23 +40,27 @@ def normalize_results(quotes: list[dict]) -> list[Instrument]:
         if not isinstance(quote, dict):
             continue
         ticker = str(quote.get("symbol") or "").strip().upper()
-        if quote_issue(ticker):
+        if not ticker or ticker in ambiguous or quote_issue(ticker):
             continue
         kind = str(quote.get("quoteType") or "").upper()
-        # Verified listing metadata takes precedence over provider categories
-        # (Yahoo labels EUWAX Gold II as MUTUALFUND). Match exact symbols only.
-        if ticker in CATALOG_BY_TICKER:
-            results[ticker] = CATALOG_BY_TICKER[ticker]
-            continue
-        if not ticker or kind not in {"EQUITY", "ETF", "CRYPTOCURRENCY"} or ticker in ambiguous:
+        catalog = CATALOG_BY_TICKER.get(ticker)
+        if not catalog and kind not in {"EQUITY", "ETF", "CRYPTOCURRENCY"}:
             continue
         # A symbol cannot identify two different securities in one search.
         # Compare actual venue codes independently of display names. An
         # intermediate sparse row must not erase a field seen earlier.
         isin = valid_isin(quote.get('isin'))
         currency = str(quote.get('currency') or '')
+        venue = str(quote.get('exchange') or '').strip().upper()
+        if catalog:
+            if _catalog_conflict(catalog, isin, currency, venue, kind):
+                ambiguous.add(ticker)
+                results.pop(ticker, None)
+            else:
+                results[ticker] = catalog
+            continue
         identity = identities.setdefault(ticker, {})
-        checks = {'isin': isin, 'kind': kind, 'venue': quote.get('exchange'),
+        checks = {'isin': isin, 'kind': kind, 'venue': venue,
                   'unit': quote_unit(currency) if currency else None}
         if any(value and value != identity.setdefault(key, value) for key, value in checks.items()):
             ambiguous.add(ticker)

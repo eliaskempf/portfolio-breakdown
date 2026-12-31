@@ -294,10 +294,48 @@ def test_conflicting_search_identities_do_not_depend_on_response_order(differenc
     assert [r.ticker for r in yahoo.normalize_results([*items, dict(row, symbol='ALT')])] == ['ALT']
 
 
-def test_deduplicate_equivalent_units_and_keep_catalogue_authority():
+def test_deduplicate_equivalent_units_but_omit_conflicting_live_catalogue_evidence():
+    from portfolio_app.market.instruments import catalog_search
+
     rows = [dict(symbol='SYN', quoteType='EQUITY', currency=unit) for unit in ('GBp', 'GBX')]
     rows += [dict(symbol='EXS1.DE', quoteType='ETF', currency=unit) for unit in ('USD', 'EUR')]
-    assert [(i.ticker, i.currency) for i in yahoo.normalize_results(rows)] == [('SYN', 'GBp'), ('EXS1.DE', 'EUR')]
+    assert [(i.ticker, i.currency) for i in yahoo.normalize_results(rows)] == [('SYN', 'GBp')]
+    assert catalog_search('EXS1.DE')[0].currency == 'EUR'
+
+
+@pytest.mark.parametrize('bad', [
+    dict(isin='US0378331005'), dict(currency='EUR'), dict(exchange='GER'), dict(quoteType='ETF'),
+])
+@pytest.mark.parametrize('duplicate', [False, True])
+def test_catalogue_cannot_make_a_contradictory_live_identity_verified(bad, duplicate):
+    correct = dict(symbol='NVDA', quoteType='EQUITY', exchange='NMS', isin='US67066G1040', currency='USD')
+    conflict = dict(correct, **bad)
+    quotes = [correct, conflict, correct] if duplicate else [conflict]
+    with pytest.raises(Unavailable) as rejected:
+        yahoo.normalize_results(quotes)
+    assert rejected.value.reason == Failure.CONFLICT
+    assert yahoo.normalize_results([correct])[0].isin == correct['isin']
+
+
+def test_a_catalogued_pound_listing_does_not_authorize_a_pence_quote():
+    with pytest.raises(Unavailable) as rejected:
+        yahoo.normalize_results([dict(symbol='SMGB.L', quoteType='ETF', currency='GBp')])
+    assert rejected.value.reason == Failure.CONFLICT
+
+
+def test_contribution_analysis_cannot_confirm_a_known_symbol_from_contradictory_evidence(tmp_path, monkeypatch):
+    from portfolio_app.exposure.contribution_market import ContributionMarket
+    from portfolio_app.market.instruments import InstrumentSearch
+
+    rows = [dict(symbol='NVDA', quoteType='EQUITY', currency='USD', isin='US0378331005')]
+    monkeypatch.setattr('yfinance.Search', lambda *a, **k: SimpleNamespace(quotes=rows))
+    reader = ContributionMarket(tmp_path, 'EUR')
+    with pytest.raises(Unavailable) as rejected:
+        reader._listing('US67066G1040')
+    assert rejected.value.reason == Failure.CONFLICT
+    search = InstrumentSearch(tmp_path, market=reader.market)
+    assert search.search('NVDA')[0].ticker == 'NVDA'
+    assert 'local catalog' in search.last_error
 
 
 def test_option_discovery_reuses_only_expiry_map_and_verified_terms():
