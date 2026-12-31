@@ -24,7 +24,9 @@ from portfolio_app.market.rate_evidence import can_correct, check_rates
 from portfolio_app.market.rate_windows import calendar_for, estr_document, scheduled_rates
 from portfolio_app.market.target_calendar import FRANKFURT, estr_edition, estr_expected, target_day
 from portfolio_app.market.transport import get_bytes
-from portfolio_app.market.us_publications import NEW_YORK, THROUGH, check_curve_dates, curve_cutoff, curve_latest
+from portfolio_app.market.us_publications import (
+    NEW_YORK, THROUGH, before_first_curve, check_curve_dates, curve_cutoff, curve_latest,
+)
 from portfolio_app.portfolio.holdings import DataError
 
 
@@ -353,6 +355,12 @@ def _curve_coverage(rows):
     observed = max((day for day, point in rows.items() if point.get('10 Yr') not in (None, '', 'N/A')), default=None)
     return replace(_coverage('USD', rows), observed=observed.isoformat() if observed else '',
                    complete=False if incomplete else None)
+
+
+def pending_first_curve(day: date):
+    """Use exactly the publication clock that gates the annual files."""
+    now = public_feeds().gateway.now()
+    return now.isoformat() if before_first_curve(day, now) else None
 
 
 def treasury(year: int) -> Result[dict[date, dict[str, str]]]:

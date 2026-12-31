@@ -70,6 +70,14 @@ def curve_latest(now: datetime) -> date:
     return local.date() - timedelta(days=int(local.hour < 12))
 
 
+def before_first_curve(mark: date, checked: datetime) -> bool:
+    """A January file cannot yet contain an admissible observation."""
+    if not checked.tzinfo or not 1991 <= mark.year <= THROUGH or mark.month != 1 or mark.day > 7:
+        return False
+    local = checked.astimezone(NEW_YORK).date()
+    return mark == local == min(publication_dates(mark.year)) and curve_latest(checked) < mark
+
+
 def check_curve_dates(days, year: int, now: datetime):
     expected = publication_dates(year)
     if year == _BLANK_DATE.year:

@@ -148,6 +148,14 @@ def treasury_terms(row):
                  if row.get(term) not in (None, '', 'N/A'))
 
 
+def check_nominal_terms(day, point, *, allow_missing=False):
+    """Validate one published observation, including historical changes in tenors."""
+    present = {term for term in _TENORS.values() if point.get(term) not in (None, '', 'N/A')}
+    expected = _published_terms(day)
+    if present - expected or (present != expected and not allow_missing):
+        raise DataError('Unexpected maturities for this Treasury publication date.')
+
+
 def check_nominal_curve(curve, *, allow_missing=False):
     """Keep actual gaps in the Treasury's historical CSV and XML publications.
 
@@ -162,10 +170,7 @@ def check_nominal_curve(curve, *, allow_missing=False):
     if not allow_missing and next(iter(curve)).year == _BLANK_DATE.year and _BLANK_DATE not in curve:
         raise DataError('Missing Treasury publication date.')
     for day, point in curve.items():
-        present = {term for term in _TENORS.values() if point.get(term) not in (None, '', 'N/A')}
-        expected = _published_terms(day)
-        if present - expected or (present != expected and not allow_missing):
-            raise DataError('Unexpected maturities for this Treasury publication date.')
+        check_nominal_terms(day, point, allow_missing=allow_missing)
 
 
 def treasury_xml(year: int, fetch: Fetch, *, allow_missing=False) -> dict[date, dict[str, str]]:

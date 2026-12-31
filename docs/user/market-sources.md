@@ -169,7 +169,10 @@ that range and estimates a continuously compounded rate.
 The assumptions column and its export identify the delivery, including
 [YieldWatch](https://yieldwatch.io/methodology/) when credited. A January
 mark may use a December yield after checking January dates. The summary
-names both sources when they differ.
+names both sources when they differ. Before noon in New York on the first
+scheduled January session, the model can use the last published December
+curve. The assumptions show that the first January curve was pending
+when checked. A later refresh can replace that estimate.
 
 For the separate futures reference rate, the app uses one €STR observation
 from the preceding seven calendar days. Check the effective date before

@@ -16124,3 +16124,6 @@ msgstr "Der verwendete Wechselkurs ist veraltet."
 
 msgid "The ECB rate conflicts with another saved study. Refresh the official observations."
 msgstr "Der EZB-Zinssatz widerspricht einer anderen gespeicherten Studie. Aktualisieren Sie die offiziellen Daten."
+
+msgid "First January curve pending at check"
+msgstr "Erste Januarkurve stand bei der Prüfung noch aus"

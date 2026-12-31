@@ -189,7 +189,11 @@ Rendite konstant. Daraus schätzt sie einen stetig verzinsten Zinssatz.
 Die Spalte „Annahmen“ und ihr Export nennen die Datenquelle, gegebenenfalls
 auch [YieldWatch](https://yieldwatch.io/methodology/). Für eine Bewertung
 im Januar kann nach Prüfung der Januardaten eine Dezemberrendite gelten.
-Bei unterschiedlichen Quellen nennt die Zusammenfassung beide.
+Bei unterschiedlichen Quellen nennt die Zusammenfassung beide. Am ersten
+vorgesehenen Handelstag im Januar kann das Modell vor 12 Uhr New Yorker
+Zeit die letzte veröffentlichte Dezemberkurve verwenden. Die Annahmen
+zeigen dann, dass die erste Januarkurve bei der Prüfung noch ausstand.
+Eine spätere Aktualisierung kann die Schätzung ersetzen.
 
 Für den gesonderten Futures-Referenzzins verwendet die App einen einzelnen
 €STR-Wert aus den sieben vorangegangenen Kalendertagen. Prüfen Sie vor

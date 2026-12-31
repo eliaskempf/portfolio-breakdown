@@ -1,13 +1,14 @@
 """Dated US Treasury evidence retained with automatic option estimates."""
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from portfolio_app.derivatives.derivative_types import decimal, iso_date
 from portfolio_app.market.acquisition import Provenance, read_source
 from portfolio_app.market.feeds import TREASURY_CSV
-from portfolio_app.market.official_feeds import treasury_terms
+from portfolio_app.market.official_feeds import check_nominal_terms, treasury_terms
 from portfolio_app.market.rate_evidence import can_correct, can_supersede
+from portfolio_app.market.us_publications import before_first_curve, curve_latest, publication_dates
 from portfolio_app.portfolio.holdings import DataError
 
 
@@ -19,10 +20,14 @@ class CurveInput:
     # A December curve used in January also relies on the absence of an
     # eligible row in the successfully checked January publication.
     mark_year: Provenance | None = None
+    # Alternatively, the calendar could preclude any January publication.
+    # This never certifies a gap in a document we have not read.
+    before_first_release: str | None = None
 
     @classmethod
     def read(cls, record):
-        if not isinstance(record, dict) or set(record) - {'mark_year'} != {'day', 'terms', 'source'}:
+        if (not isinstance(record, dict)
+                or set(record) - {'mark_year', 'before_first_release'} != {'day', 'terms', 'source'}):
             raise DataError('Missing Treasury evidence.')
         source = read_source(record['source'])
         terms = record['terms']
@@ -32,7 +37,8 @@ class CurveInput:
         canonical = treasury_terms(dict(terms))
         if len(terms) != len(canonical):
             raise DataError('Invalid Treasury terms.')
-        return cls(record['day'], canonical, source, read_source(record.get('mark_year')))
+        return cls(record['day'], canonical, source, read_source(record.get('mark_year')),
+                   record.get('before_first_release'))
 
     def verify(self, mark_day):
         when = date.fromisoformat(self.day)
@@ -42,6 +48,19 @@ class CurveInput:
                 or coverage.currency not in ('', 'USD') or coverage.first and self.day < coverage.first
                 or coverage.last and self.day > coverage.last):
             raise DataError('Invalid Treasury observation for this mark.')
+        if self.before_first_release is not None:
+            try:
+                checked = datetime.fromisoformat(self.before_first_release)
+            except (TypeError, ValueError) as exc:
+                raise DataError('Invalid Treasury publication time for this mark.') from exc
+            day = date.fromisoformat(mark_day)
+            if (self.mark_year or when.year != day.year - 1 or not before_first_curve(day, checked)
+                    or not self.source.request_time <= datetime.fromisoformat(self.source.retrieved) <= checked
+                    or curve_latest(self.source.request_time) < when or coverage.last != self.day
+                    or coverage.first != min(publication_dates(when.year)).isoformat()
+                    or when != max(publication_dates(when.year))):
+                raise DataError('Invalid Treasury publication time for this mark.')
+            check_nominal_terms(when, dict(self.terms))
         if self.mark_year:
             scope = self.mark_year.coverage
             first, last = date.fromisoformat(scope.first), date.fromisoformat(scope.last)
@@ -60,6 +79,8 @@ class CurveInput:
     def checked_gaps(self, mark_day):
         for point in self.subsequent_dates(mark_day):
             if point[:4] != self.day[:4]:
+                if self.before_first_release:
+                    continue
                 # Older combined readers checked January first but only kept
                 # the December provenance. Do not authorize a mirror revision.
                 yield point, self.mark_year or self.source
@@ -100,16 +121,23 @@ class CurveEvidence:
     def __init__(self):
         self.observed: dict[str, set[CurveInput]] = {}
         self.gaps: dict[str, set[Provenance]] = {}
+        self.latest_year = ''
 
     def remember(self, mark):
         last = RateCheck.last(mark)
         if last and last.curve:
+            # A January check can establish a new publication year even
+            # when the rate itself was selected from December.
+            checked = last.curve.day if last.curve.before_first_release else last.date
+            self.latest_year = max(self.latest_year, checked[:4])
             self.observed.setdefault(last.curve.day, set()).add(last.curve)
             for point, source in last.curve.checked_gaps(last.date):
                 self.gaps.setdefault(point, set()).add(source)
 
     def check(self, candidate):
         curve = candidate.curve
+        if curve.before_first_release and self.latest_year >= candidate.date[:4]:
+            raise DataError('Conflicting Treasury publication time for this mark.')
         # A known early close counts before it becomes calendar-mandatory.
         # The model's seven-day horizon bounds these lookups per contract.
         if any(day in self.observed for day in curve.subsequent_dates(candidate.date)):

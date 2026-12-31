@@ -304,6 +304,14 @@ source fields. Revaluation replaces the map, including for manual prices.
   eligible row and the seven-day lookback includes December. In that case
   the December yield remains the rate input. The separate `mark_year`
   field preserves which January publication established the missing dates.
+  There is one exception on the first scheduled January session before
+  noon in New York. No same-day curve can pass the time check yet. Use
+  the last scheduled December row from a validated prior-year archive
+  and record the time of the calendar check in `before_first_release`.
+  This does not certify any January gaps. A previously observed January
+  publication blocks the shortcut, even on another contract. Recheck
+  the clock after fetching the inputs. From noon, require the normal
+  annual file checks before adding a new estimate.
   Compare the latest eligible curve date across all automatic marks, even
   for an observation that arrived before the scheduled deadline. Check
   acquisition order for both annual publications. A new confirmation can

@@ -74,6 +74,11 @@ class Quote:
             if self.rate is None or self.source == 'Manual':
                 raise DataError('Unexpected Treasury evidence for this mark.')
             self.curve.verify(self.date)
+            if self.curve.before_first_release:
+                checked = datetime.fromisoformat(self.curve.before_first_release)
+                premium = self.premium_time
+                if not premium or premium > checked or datetime.fromisoformat(self.retrieved) > checked:
+                    raise DataError('Invalid Treasury publication time for this mark.')
         if self.prior_rate and (self.rate is not None or self.source == 'Manual' or self.prior_rate.date > self.date):
             raise DataError('Unexpected Treasury comparison for this mark.')
         for name in (
@@ -166,10 +171,14 @@ def write_quotes(directory, quotes, revision):
     for q in quotes.values():
         row = asdict(q)
         if check := row.pop('prior_rate'):
+            if check['curve'] and check['curve']['before_first_release'] is None:
+                check['curve'].pop('before_first_release')
             doc.setdefault('prior_rates', {})[q.contract_id] = check
         if curve := row.pop('curve'):
             if curve['mark_year'] is None:
                 curve.pop('mark_year')
+            if curve['before_first_release'] is None:
+                curve.pop('before_first_release')
             doc.setdefault('curve_inputs', {})[q.contract_id] = curve
         doc['quotes'].append(row)
     content = json.dumps(doc, default=str, indent=2)
@@ -215,8 +224,17 @@ def _same_mark(old, new):
 
     # A new Treasury confirmation advances the time against which a later
     # revision is checked. A repeated cache hit retains the original source.
-    return (replace(new, retrieved=old.retrieved, assumptions=old.assumptions) == old
-            and evidence(new) == evidence(old))
+    if old.date != new.date or evidence(new) != evidence(old):
+        return False
+    curve = new.curve
+    if curve and curve.before_first_release:
+        if not old.curve or not old.curve.before_first_release:
+            return False
+        # Rechecking the calendar alone adds no market evidence.
+        curve = replace(curve, before_first_release=old.curve.before_first_release)
+        if curve != old.curve:
+            return False
+    return replace(new, retrieved=old.retrieved, assumptions=old.assumptions, curve=curve) == old
 
 
 def select_quote(series, row, spot, now, *, quote_time=None, spot_time=None, provenance=None):
@@ -671,8 +689,13 @@ class ModelInputs:
         if not q.spot or c.currency != 'USD' or q.date >= c.expiry:
             return q
         day = date.fromisoformat(q.date)
-        self._load_year(day.year)
         first = day - timedelta(days=7)
+        pending = None
+        if first.year != day.year and day.year not in self.loaded and day.year not in self.failed:
+            from portfolio_app.market.rate_feeds import pending_first_curve
+            pending = pending_first_curve(day)
+        if not pending:
+            self._load_year(day.year)
         if first.year != day.year and not any(d.year == day.year and d <= day for d in self.curves):
             self._load_year(first.year)
         # A January quote may use a December yield. Attribute the exact row
@@ -701,7 +724,13 @@ class ModelInputs:
             details.append('IV · Implied by premium')
         origin = self.curve_sources[observed]
         mark_year = self.annual_sources.get(day.year) if observed.year != day.year else None
-        curve = CurveInput(observed.isoformat(), treasury_terms(self.curves[observed]), origin, mark_year) if origin else None
+        if pending:
+            # A slow download may have crossed the first possible release.
+            pending = pending_first_curve(day)
+            if not origin or not pending:
+                raise DataError('Missing dated Treasury yields.')
+        curve = CurveInput(observed.isoformat(), treasury_terms(self.curves[observed]), origin,
+                           mark_year, pending) if origin else None
         details.append(f'Rate · {observed} · {_delivery(origin)}')
         span = f'{trailing.index.min().date()} – {trailing.index.max().date()}'
         details.append(f'Dividend history · {span} · {_delivery(dividend_source)}')

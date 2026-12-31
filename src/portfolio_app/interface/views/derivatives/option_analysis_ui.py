@@ -46,6 +46,8 @@ def _summary(quote):
             parts.append(rate)
         if coverage and coverage != rate:
             parts.extend((tr('January coverage'), coverage))
+        if quote.curve.before_first_release:
+            parts.append(tr('First January curve pending at check'))
     return ' · '.join(parts)
 
 
@@ -80,6 +82,8 @@ def _input_help(contracts):
         if quote.curve and (coverage := _curve_credit(quote.curve.mark_year)):
             lines.append(' · '.join((tr('January coverage'), coverage,
                                      tr('Retrieved') + ' ' + quote.curve.mark_year.retrieved)))
+        elif quote.curve and quote.curve.before_first_release:
+            lines.append(' · '.join((tr('First January curve pending at check'), quote.curve.before_first_release)))
         # Render stored labels as text, never as Markdown links or images.
         blocks.append('  \n'.join('`' + line.replace('`', '’') + '`' for line in lines))
     if blocks:
