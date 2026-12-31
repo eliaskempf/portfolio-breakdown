@@ -33,7 +33,9 @@ class SyntheticHistory:
 if 'synthetic_history' not in st.session_state:st.session_state.synthetic_history=SyntheticHistory()
 detail.history_for=lambda _:st.session_state.synthetic_history
 st.button('Open position',on_click=request_position,args=('position-0',))
-render_position_dialog(root/'holdings.csv',read_snapshot(root/'holdings.csv'),{},demo=False)
+from portfolio_app.market.prices import PriceService, UnavailableProvider
+render_position_dialog(root/'holdings.csv',read_snapshot(root/'holdings.csv'),{},demo=False,
+                       prices=PriceService(UnavailableProvider()))
 ''')
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0)); port = sock.getsockname()[1]

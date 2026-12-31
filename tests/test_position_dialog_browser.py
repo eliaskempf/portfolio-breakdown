@@ -45,7 +45,9 @@ if not st.session_state.get('scheduled'):
     coordinator.request(root,'invented-refresh',lambda:release.wait(60),channel='valuation')
     st.session_state.scheduled=True
 render_market_status(root,coordinator.channel_state(root,'valuation')[0])
-render_position_dialog(root/'holdings.csv',read_snapshot(root/'holdings.csv'),{},demo=False)
+from portfolio_app.market.prices import PriceService, UnavailableProvider
+render_position_dialog(root/'holdings.csv',read_snapshot(root/'holdings.csv'),{},demo=False,
+                       prices=PriceService(UnavailableProvider()))
 # The opener exercises fragment navigation once its target is registered.
 st.button('Open position',on_click=request_position,args=('position-0',))
 ''')
