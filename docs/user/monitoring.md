@@ -174,6 +174,8 @@ recorded observations show what monitoring actually evaluated. Provider revision
 can change a historical chart without rewriting the observation log.
 
 Editing or pausing/resuming creates a new rule revision and evaluation baseline.
+If you save a rule during a check, the app checks the latest saved rules
+again when that pass finishes. It discards results for an older revision.
 Deleting a rule preserves its recorded history. Data lives in private
 `monitoring.json` and is included in workspace backups. Rule edits retain document
 backups; frequent observation writes use atomic replacement without making a full

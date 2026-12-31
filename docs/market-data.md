@@ -169,7 +169,10 @@ The gateway can hold 256 in-flight acquisitions. The feature queue allows
 jobs and one risk job. A batch or backfill can involve many acquisitions.
 Price and FX jobs publish
 one consistent valuation snapshot. A manual request upgrades matching
-queued work in place. A running feature job finishes once. At the gateway,
+queued work in place. Duplicate requests share a running job. Saving a
+monitoring rule while a check runs schedules one follow-up in the same
+queue slot. Further edits before that check starts share it. The writer
+rejects observations for superseded rule revisions. At the gateway,
 a forced read can join a live-only producer or another forced read. It
 bypasses ordinary freshness, observes minimum update intervals and cannot
 clear an active stop. Matching positions in that pass can reuse the same

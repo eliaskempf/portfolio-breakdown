@@ -380,7 +380,7 @@ def _browse(directory, holdings, *, demo=False, existing=None):
                 _clear_browse_draft()
             st.session_state.pop('monitoring_editing', None)
             open_rule(saved.id)
-            service.schedule(refresh=True)
+            service.schedule(rules_changed=True)
             st.rerun()
         if existing:
             _cancel_rule_edit(actions)
@@ -465,7 +465,7 @@ def _account_editor(directory, holdings, journal, *, demo=False, existing=None):
         save_rule(directory, rule, expected_rule_revision=existing.revision if existing else None)
         st.session_state.pop('monitoring_editing', None)
         open_rule(rule.id)
-        monitoring_for(directory, demo=demo).schedule(refresh=True)
+        monitoring_for(directory, demo=demo).schedule(rules_changed=True)
         st.rerun()
 
 
@@ -547,7 +547,7 @@ def _tracked(directory, holdings, journal, doc, *, demo=False):
     if a.button(tr('Resume rule') if not rule.enabled else tr('Pause rule'), key='monitoring_pause', disabled=rule.retired_index):
         st.session_state.pop('monitoring_delete_requested', None)
         save_rule(directory, replace(rule, revision=rule.revision+1, enabled=not rule.enabled, created_at=utc_now().isoformat()), expected_rule_revision=rule.revision)
-        monitoring_for(directory,demo=demo).schedule(refresh=True)
+        monitoring_for(directory, demo=demo).schedule(rules_changed=True)
         st.rerun()
     def edit_rule():
         st.session_state.pop('monitoring_delete_requested', None)

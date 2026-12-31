@@ -106,13 +106,15 @@ class MonitoringService:
                 self._remember(key)
         return series
 
-    def schedule(self, *, refresh=False):
+    def schedule(self, *, refresh=False, rules_changed=False):
+        refresh = refresh or rules_changed
         now = self.now()
         with self.lock:
             if not refresh and self.last_attempt and timedelta() <= now-self.last_attempt < timedelta(minutes=5):
                 return
             work = Refreshable(lambda force: self.evaluate(refresh=force), refresh)
-            if coordinator.request(self.directory, 'monitoring-evaluate', work, channel='monitoring'):
+            if coordinator.request(self.directory, 'monitoring-evaluate', work, channel='monitoring',
+                                   inputs_changed=rules_changed):
                 self.last_attempt = now
 
     def evaluate(self, *, refresh=False):

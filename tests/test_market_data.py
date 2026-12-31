@@ -293,6 +293,67 @@ def test_queue_is_bounded(jobs):
     finish(jobs, 'one')
 
 
+def test_changed_inputs_wait_behind_other_work_and_keep_only_the_latest_request(tmp_path):
+    from contextvars import ContextVar
+    from portfolio_app.market.market_data import Refreshable
+
+    jobs = RequestCoordinator(workers=1, capacity=2, channel_limits={'rules': 1})
+    started, release = Event(), Event()
+    context = ContextVar('synthetic_context', default='old')
+    calls = []
+
+    def original(refresh):
+        calls.append(('old', refresh, context.get()))
+        started.set()
+        assert release.wait(5)
+        raise ValueError('Invented failure')
+
+    def updated(refresh):
+        calls.append(('latest', refresh, context.get()))
+
+    try:
+        assert jobs.request(tmp_path, 'evaluation', Refreshable(original), channel='rules')
+        assert started.wait(5)
+        assert not jobs.request(tmp_path, 'evaluation', Refreshable(original, True), channel='rules')
+        assert not jobs.request(tmp_path, 'evaluation', Refreshable(updated, True, scope='different'),
+                                channel='rules', inputs_changed=True)
+        assert not jobs.request(tmp_path, 'evaluation', Refreshable(updated, True),
+                                channel='different', inputs_changed=True)
+        assert jobs.request(tmp_path, 'other', lambda: calls.append('other'))
+        assert jobs.request(tmp_path, 'evaluation', Refreshable(original, True), channel='rules', inputs_changed=True)
+        token = context.set('new')
+        try:
+            assert jobs.request(tmp_path, 'evaluation', Refreshable(updated, True), channel='rules', inputs_changed=True)
+        finally:
+            context.reset(token)
+    finally:
+        release.set()
+        jobs.close()
+    assert calls == [('old', False, 'old'), 'other', ('latest', True, 'new')]
+    assert jobs.channel_state(tmp_path, 'rules') == (1, False)
+    assert jobs.revision(tmp_path) == 3 and not jobs.pending(tmp_path)
+
+
+def test_changed_inputs_cannot_replace_a_group_publication(tmp_path):
+    from portfolio_app.market.market_data import Refreshable
+
+    jobs = RequestCoordinator(workers=1)
+    calls = []
+    release = Event()
+    try:
+        assert jobs.request(tmp_path, 'other', lambda: release.wait(5))
+        assert jobs.request_group(tmp_path, [('price', Refreshable(lambda _: calls.append('original')))],
+                                  channel='prices', capture=lambda: 'snapshot')
+        replacement = Refreshable(lambda _: calls.append('replacement'), True)
+        assert not jobs.request(tmp_path, 'price', replacement, channel='prices', inputs_changed=True)
+        with pytest.raises(ValueError, match='standalone'):
+            jobs.request(tmp_path, 'price', replacement, capture=lambda: 'snapshot', inputs_changed=True)
+    finally:
+        release.set()
+        jobs.close()
+    assert calls == ['original']
+
+
 def test_concurrent_price_cache_writers_preserve_distinct_keys(tmp_path, now, jobs):
     class Provider:
         def price(self, ticker):

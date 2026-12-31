@@ -39,6 +39,92 @@ def test_factory_alias_shares_service_and_background_completion(tmp_path, monkey
     assert service.browse(spec).dates
 
 
+def test_edits_during_a_check_evaluate_only_the_latest_revision_next(tmp_path, monkeypatch):
+    from threading import Event
+    from portfolio_app.monitoring import monitoring_service
+    from portfolio_app.market.market_data import RequestCoordinator
+
+    pool = RequestCoordinator(workers=2, capacity=1)
+    monkeypatch.setattr(monitoring_service, 'coordinator', pool)
+    service = MonitoringService(tmp_path, now=lambda: NOW)
+    started, release = Event(), Event()
+    calls = []
+
+    def get(spec, *, refresh):
+        calls.append(refresh)
+        if len(calls) == 1:
+            started.set()
+            assert release.wait(5)
+        else:
+            assert release.is_set()
+        return history()
+
+    monkeypatch.setattr(service.market, 'get', get)
+    current = rule()
+    save_rule(tmp_path, current)
+    try:
+        service.schedule()
+        assert started.wait(5)
+        for revision in range(2, 5):
+            current = replace(current, revision=revision, threshold=-float(revision))
+            save_rule(tmp_path, current, expected_rule_revision=revision-1)
+            service.schedule(rules_changed=True)
+        service.schedule(refresh=True)
+        assert calls == [False]
+        assert not pool.request(tmp_path, 'other', lambda: None)
+    finally:
+        release.set()
+        pool.close()
+    assert calls == [False, True] and not service.error
+    assert pool.channel_state(tmp_path, 'monitoring') == (2, False)
+    doc, _ = load_monitoring(tmp_path)
+    assert [entry['revision'] for entry in doc['observations']] == [4]
+    assert doc['states'][current.id]['quality'] == 'valid'
+
+
+def test_edit_while_queued_reads_the_new_rule_once(tmp_path, monkeypatch):
+    from threading import Event
+    from portfolio_app.monitoring import monitoring_service
+    from portfolio_app.market.market_data import RequestCoordinator
+    from portfolio_app.workspace.workspace_lock import write_context
+    from portfolio_app.workspace.workspace_selection import Selection, save_selection
+
+    pool = RequestCoordinator(workers=1)
+    monkeypatch.setattr(monitoring_service, 'coordinator', pool)
+    service = MonitoringService(tmp_path, now=lambda: NOW)
+    release = Event()
+    calls = []
+
+    def get(spec, *, refresh):
+        calls.append(refresh)
+        return history()
+
+    monkeypatch.setattr(service.market, 'get', get)
+    original = Selection(tmp_path.resolve(), 1)
+    other = tmp_path / 'other'
+    other.mkdir()
+    save_selection(tmp_path, original)
+    token = write_context.set((tmp_path, original))
+    try:
+        assert pool.request(tmp_path, 'other', lambda: release.wait(5))
+        service.schedule()
+        # A second window can switch away and back before a saved edit.
+        save_selection(tmp_path, Selection(other.resolve(), 2))
+        current = Selection(tmp_path.resolve(), 3)
+        save_selection(tmp_path, current)
+        write_context.set((tmp_path, current))
+        save_rule(tmp_path, rule())
+        service.schedule(rules_changed=True)
+    finally:
+        write_context.reset(token)
+        release.set()
+        pool.close()
+    assert calls == [True] and not service.error
+    assert pool.channel_state(tmp_path, 'monitoring') == (1, False)
+    assert len(load_monitoring(tmp_path)[0]['observations']) == 1
+    assert not (other / 'monitoring.json').exists()
+
+
 def test_catchup_only_completed_closes_after_recorded_observation(tmp_path, monkeypatch):
     from portfolio_app.monitoring import monitoring
     original = monitoring.indicator_frame

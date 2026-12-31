@@ -3,7 +3,7 @@ from collections import OrderedDict, deque
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from contextvars import copy_context
+from contextvars import Context, copy_context
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Condition, RLock
@@ -29,6 +29,17 @@ class Refreshable:
             return self.work(self.refresh)
 
 
+@dataclass(slots=True)
+class _Pending:
+    """Keep each job's workspace context paired with the work it authorizes."""
+    context: Context
+    work: Callable[[], object]
+    standalone: bool
+    channel: str | None
+    started: bool = False
+    replacement: '_Pending | None' = None
+
+
 class RequestCoordinator:
     """Bound outstanding requests, count a portfolio batch once, and share workers fairly."""
     def __init__(self, workers=4, capacity=256, *, channel_limits=None):
@@ -52,9 +63,25 @@ class RequestCoordinator:
         self._errors = {}
         self.capacity = capacity
 
-    def request(self, workspace, key, work, *, channel=None, capture=None, prepare_write=None):
+    def request(self, workspace, key, work, *, channel=None, capture=None, prepare_write=None, inputs_changed=False):
+        """Changed inputs can replace a standalone refresh even after dispatch."""
+        if inputs_changed and (not isinstance(work, Refreshable) or capture is not None or prepare_write is not None):
+            raise ValueError('Replacing inputs requires a standalone refresh.')
         identity = str(workspace), key
         with self._lock:
+            if inputs_changed and not self._closed and identity in self._pending:
+                pending = self._pending[identity]
+                if (not pending.standalone or pending.channel != channel
+                        or not isinstance(pending.work, Refreshable) or pending.work.scope != work.scope):
+                    return False
+                replacement = _Pending(copy_context(), work, True, channel)
+                if pending.started:
+                    # The worker may already have read the previous definitions.
+                    pending.replacement = replacement
+                else:
+                    work.refresh |= pending.work.refresh
+                    self._pending[identity] = replacement
+                return True
             if self._join(identity, work):
                 return False
             return self._enqueue(workspace, [(key, work)], identity, channel, capture, prepare_write)
@@ -63,8 +90,10 @@ class RequestCoordinator:
         """Upgrade queued work in place. A running read remains one request."""
         with self._lock:
             job = self._pending.get((str(workspace), key))
-            if job is not None and job.scope == scope:
-                job.refresh = True
+            if job and job.started:
+                job = job.replacement
+            if job and isinstance(job.work, Refreshable) and job.work.scope == scope:
+                job.work.refresh = True
 
     def _join(self, identity, work):
         if identity not in self._pending:
@@ -103,15 +132,16 @@ class RequestCoordinator:
         self._batch_sizes[batch] = self._batch_sizes.get(batch, 0) + len(missing)
         for key, work in missing.items():
             identity = workspace, key
-            self._pending[identity] = work if isinstance(work, Refreshable) else None
-            queue.append((copy_context(), identity, group, work))
+            standalone = batch == identity and capture is None and prepare_write is None
+            self._pending[identity] = _Pending(copy_context(), work, standalone, channel)
+            queue.append((identity, group))
         self._dispatch()
         return True
 
     def _dispatch(self):
         while self._queue and self._running < self._workers:
             for batch, queue in self._queue.items():
-                group = queue[0][2]
+                group = queue[0][1]
                 channel = group[1] if group else None
                 if self._available_by_channel.get(channel, 1) > 0:
                     break
@@ -120,16 +150,19 @@ class RequestCoordinator:
             del self._queue[batch]
             if channel in self._available_by_channel:
                 self._available_by_channel[channel] -= 1
-            context, identity, group, work = queue.popleft()
+            identity, group = queue.popleft()
             if queue:
                 self._queue[batch] = queue
             self._running += 1
-            self._pool.submit(context.run, self._run, identity, group, batch, work)
+            self._pool.submit(self._start, identity, group, batch)
+
+    def _start(self, identity, group, batch):
+        with self._lock:
+            job = self._pending[identity]
+            job.started = True
+        job.context.run(self._run, identity, group, batch, job.work)
 
     def _run(self, identity, group, batch, work):
-        if isinstance(work, Refreshable):
-            with self._lock:
-                self._pending[identity] = None
         try:
             changed = work()
             error = ''
@@ -161,17 +194,22 @@ class RequestCoordinator:
         channel = group[1] if group else None
         if channel in self._available_by_channel:
             self._available_by_channel[channel] += 1
-        if group is not None:
-            if changed is not False:
-                self._channel_revisions[group] = self._channel_revisions.get(group, 0) + 1
-            self._channel_sizes[group] -= 1
-            if not self._channel_sizes[group]:
-                del self._channel_sizes[group]
-                self._snapshots.pop(group, None)
-        self._batch_sizes[batch] -= 1
-        if not self._batch_sizes[batch]:
-            del self._batch_sizes[batch]
-        del self._pending[identity]
+        if group is not None and changed is not False:
+            self._channel_revisions[group] = self._channel_revisions.get(group, 0) + 1
+        if replacement := self._pending[identity].replacement:
+            # Keep the same batch and channel pending. Let other queued work run first.
+            self._pending[identity] = replacement
+            self._queue.setdefault(batch, deque()).append((identity, group))
+        else:
+            if group is not None:
+                self._channel_sizes[group] -= 1
+                if not self._channel_sizes[group]:
+                    del self._channel_sizes[group]
+                    self._snapshots.pop(group, None)
+            self._batch_sizes[batch] -= 1
+            if not self._batch_sizes[batch]:
+                del self._batch_sizes[batch]
+            del self._pending[identity]
         if error:
             self._errors[identity] = error
         else:
