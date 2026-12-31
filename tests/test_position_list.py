@@ -25,7 +25,7 @@ def test_open_exact_position_then_rename_and_return_to_list(tmp_path):
     assert not app.exception
     assert app.session_state.to_dict().get('position_edit_action', 'Positions') == 'Edit position'
     assert app.session_state['position_edit_selected'] == 'second'
-    assert by_label(app.text_input, 'Account / broker').value == 'Second'
+    assert by_label(app.text_input, 'Account / broker (optional)').value == 'Second'
     assert not by_label(app.text_input, 'Instrument name').disabled
     assert by_label(app.text_input, 'Ticker').disabled
     by_label(app.text_input, 'Instrument name').set_value('My custom token')

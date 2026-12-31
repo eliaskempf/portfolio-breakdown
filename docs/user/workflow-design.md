@@ -50,7 +50,18 @@ In **Add position**, keep **Position type** first while choosing an asset.
 Put the entry method before the instrument or contract. Follow with amounts
 and dates, account and allocation, then the primary action and a way back.
 A purchase into an existing holding shows the destination before trade inputs.
-Use its saved account and allocation. Keep other trade fields in the same order.
+Keep its saved account, category and target visible in their usual row.
+Make these values read-only while the trade goes to that holding. Choosing
+**New account / holding** makes that row editable.
+
+Use the same selected listing summary for investments and option underlyings.
+Keep the ticker, name, exchange, currency and ISIN together when available.
+Give the user a direct way to change the listing without losing trade amounts.
+
+Append **(optional)** to inputs the user can leave blank or unassigned,
+including names that fall back to a generated value. A required amount
+prefilled with zero still needs a value. When a manual price is entered,
+its unit, currency and date become required together.
 
 Use one reading order across the width of the form. Share a row for fields
 read together, such as a contract and its premium or a name and its identifiers.

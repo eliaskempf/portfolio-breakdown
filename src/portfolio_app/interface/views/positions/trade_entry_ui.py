@@ -99,7 +99,8 @@ def _opening_balance(directory, book, prefix, draft, quantity, expected, cancel_
         st.rerun()
 
 
-def render_trade(directory, snapshot, journal, revision, position_id, prefix, *, kind='buy', on_saved=None, on_review=None, on_another=None, reviewing=False, cancel_button=None):
+def render_trade(directory, snapshot, journal, revision, position_id, prefix, *, kind='buy', on_saved=None, on_review=None, on_another=None,
+                 reviewing=False, cancel_button=None, inputs_prefix=None, after_inputs=None):
     from portfolio_app.ledger.history_commands import book_for, save_history
     from portfolio_app.ledger.trade_commands import (
         TradeReviewRequired, default_to_history, overlaps_holding, pending_opening, preview_trade, save_trade,
@@ -122,7 +123,9 @@ def render_trade(directory, snapshot, journal, revision, position_id, prefix, *,
         if draft.get('setting_opening'):
             _opening_balance(directory, book, prefix, draft, _current_quantity(directory, journal, revision, book), expected, cancel_button)
             return
-        event, error = trade_inputs(prefix, journal, kind=kind, draft=draft)
+        event, error = trade_inputs(inputs_prefix or prefix, journal, kind=kind, draft=draft)
+        if after_inputs:
+            after_inputs()
         trade_date = draft['date']
         pending = pending_opening(book)
         covered = bool(trade_date and overlaps_holding(book, trade_date.isoformat(), opening_date))

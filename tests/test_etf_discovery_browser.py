@@ -191,8 +191,8 @@ def test_isin_search_fills_verified_listing_identity(fund_page, isin, ticker, ex
     selection = dialog.locator('.results article > button').first
     playwright.expect(selection).to_have_accessible_name(re.compile(f'^Select {re.escape(ticker)} .*EUR · {re.escape(exchange)}'))
     selection.click()
-    playwright.expect(dialog.get_by_role('textbox', name='Ticker', exact=True)).to_have_value(ticker)
+    playwright.expect(dialog.locator('.listing-summary strong')).to_have_text(ticker)
     page.wait_for_function("document.querySelector('[data-testid=stApp]')?.getAttribute('data-test-script-state') === 'notRunning'")
     playwright.expect(dialog.locator('[data-testid=stExpander]')).to_have_count(0)
-    playwright.expect(dialog.get_by_role('textbox', name='ISIN (optional)', exact=True)).to_have_value(isin)
+    playwright.expect(dialog.locator('.listing-summary')).to_contain_text(isin)
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)

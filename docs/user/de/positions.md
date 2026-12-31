@@ -40,7 +40,7 @@ In den Positionsdetails können Sie weitere Käufe und Verkäufe buchen. Bei ein
 
 ## Vorhandenen Bestand erfassen {#edit}
 
-Nach der Auswahl erscheinen Name, Ticker und ISIN anstelle der Suche. Über **Manuelle Eingabe** können Sie selbst einen Namen und bei Bedarf einen Ticker eingeben. Wählen Sie unter **Bewertungsmethode** die **Manuelle Bewertung**, um Einheit, Stückpreis, Währung und Datum einzutragen. Mit **Automatisch** verwenden Sie wieder Marktkurse. Beim Wechsel der Börsennotierung werden manuelle Preise der bisherigen Notierung nicht übernommen.
+Nach der Auswahl erscheint dieselbe Übersicht wie bei einem Optionsbasiswert. Über **Umbenennen** ändern Sie den Namen einer neuen Anlage. Bei einem weiteren Kauf für eine vorhandene Position bleiben Konto, Kategorie und Zielgewicht sichtbar und schreibgeschützt. Über **Manuelle Eingabe** können Sie selbst einen Namen und bei Bedarf einen Ticker eingeben. Wählen Sie unter **Bewertungsmethode** die **Manuelle Bewertung**, um Einheit, Stückpreis, Währung und Datum einzutragen. Mit **Automatisch** verwenden Sie wieder Marktkurse. Beim Wechsel der Börsennotierung werden manuelle Preise der bisherigen Notierung nicht übernommen.
 
 Wenn Sie den heutigen Bestand kennen, die Käufe aber noch nicht rekonstruieren möchten, erfassen Sie eine bestehende Position mit Stückzahl und Stichtag. Prüfen Sie die Börsennotierung, auch wenn der Name des Suchergebnisses bereits passt. Sie können einen eigenen Anzeigenamen, das Depot und die Zuordnung zur Kategorie festlegen. Fehlt eine passende Kursquelle, bleiben die erfassten Bestandsdaten nutzbar.
 

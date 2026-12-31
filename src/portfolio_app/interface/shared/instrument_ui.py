@@ -13,21 +13,31 @@ from portfolio_app.interface.shared.currency_display import reporting_currency
 from portfolio_app.interface.shared.render_sections import render_sections
 
 from portfolio_app.market.currencies import quote_unit
-from portfolio_app.market.instruments import InstrumentSearch, catalog_search, listing_currency, normalized_query, result_groups, valid_isin
+from portfolio_app.market.instruments import Instrument, InstrumentSearch, catalog_search, listing_currency, normalized_query, result_groups, valid_isin
 from portfolio_app.interface.shared.search_widget import SEARCH_KEY, render_search_box
 
 
-def selected_listing(listing, change_label, change, *, title=None):
+def held_listing(ticker, name, isin, kind, quote):
+    """Keep the saved identity and add available metadata from the same listing."""
+    if quote and quote.ticker == ticker and not (isin and quote.isin and isin != quote.isin):
+        return Instrument(ticker, name, quote.exchange or tr('Held'), kind, isin or quote.isin, quote.currency)
+    return Instrument(ticker, name, tr('Held'), kind, isin)
+
+
+def selected_listing(listing, change_label, change, *, rename=None):
     """Show the exact selected quote listing and a consistent action to replace it."""
     meta = ' · '.join(v for v in (listing.exchange, listing_currency(listing), listing.isin) if v)
     with st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='center',
                       border=True, key='selected_listing'):
         st.html(
             '<div class="listing-summary"><strong>' + escape(listing.ticker) + '</strong>'
-            + '<div>' + escape(title or listing.name) + ('<small>' + escape(meta) + '</small>' if meta else '')
+            + '<div>' + escape(listing.name) + ('<small>' + escape(meta) + '</small>' if meta else '')
             + '</div></div>', width='content',
         )
-        st.button(change_label, on_click=change)
+        with st.container(horizontal=True, width='content', vertical_alignment='center'):
+            if rename:
+                st.button(tr('Rename'), on_click=rename, type='tertiary')
+            st.button(change_label, on_click=change)
 
 
 def option_symbol(query):
@@ -59,6 +69,21 @@ def cached_search(query: str, cache_dir: Path, *, disabled: bool = False):
         else:
             _, results, error = entry
     return results, error
+
+
+def _draft_destination(matches, identity, draft):
+    """Keep the current destination unless the user has entered allocation details."""
+    if draft.get('target') is not None:
+        return ''  # A purchase must never update a saved target.
+    if not any(draft.get(field) for field in ('account', 'portfolio', 'bucket')):
+        return None
+    candidates = matches.loc[matches.id.eq(identity)]
+    for field, column in (('account', 'account'), ('portfolio', 'portfolio'), ('bucket', 'bucket_id')):
+        if draft.get(field):
+            if column not in candidates:
+                return ''
+            candidates = candidates.loc[candidates[column].eq(draft[field])]
+    return candidates.iloc[0].position_id if len(candidates) == 1 else ''
 
 
 def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Path, *, filters, disabled: bool = False) -> None:
@@ -110,13 +135,19 @@ def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Pat
                     # Reusing an existing identity must not discard this new
                     # position's amount/account draft. Saved holdings stay untouched.
                     fields = ('shares', 'buy_in', 'total_buy_in', 'cost_source', 'currency',
-                              'bucket', 'target', 'account', 'portfolio',
-                              'trade_date', 'trade_currency', 'trade_quantity', 'trade_price', 'trade_fees')
+                              'bucket', 'target', 'account', 'portfolio', 'snapshot_date')
                     st.session_state['position_edit_pending_fields'] = {
                         field: st.session_state[prefix + field]
                         for field in fields if prefix + field in st.session_state}
-                    st.session_state["position_edit_pending_instrument"] = matches.iloc[0]["id"]
+                    identity = matches.iloc[0]["id"]
+                    st.session_state["position_edit_pending_instrument"] = identity
+                    st.session_state["position_edit_fields_held_listing"] = listing
+                    st.session_state["position_edit_search_applied"] = listing.ticker
+                    destination = _draft_destination(matches, identity, st.session_state['position_edit_pending_fields'])
+                    if destination is not None:
+                        st.session_state['position_edit_fields_destination_' + identity] = destination
                     st.rerun()
+                st.session_state[prefix + 'rename'] = False
                 for field in ("name", "ticker", "isin"):
                     st.session_state[prefix + field] = getattr(listing, field)
                 st.session_state[prefix + 'instrument_type'] = {'EQUITY': 'equity', 'ETF': 'etf', 'ETC': 'etc', 'CRYPTOCURRENCY': 'crypto'}.get(listing.kind, 'unknown')

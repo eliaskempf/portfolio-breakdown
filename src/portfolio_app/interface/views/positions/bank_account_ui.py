@@ -31,7 +31,7 @@ def _category(config, current, prefix):
     default = matches[0] if len(matches) == 1 else ''
     if current is not None:
         default = current if current in categories else ''
-    selected = st.selectbox(tr('Category'), choices, index=choices.index(default),
+    selected = st.selectbox(tr('Category (optional)'), choices, index=choices.index(default),
                             format_func=labels.__getitem__, key=prefix+'category')
     return ('' if selected == create else selected), selected == create
 

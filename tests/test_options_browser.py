@@ -60,6 +60,12 @@ def exercise_options(page, root):
     playwright.expect(popup.get_by_role('radio', name='Option', exact=True)).to_be_checked()
     playwright.expect(popup.get_by_role('radio', name='Listed US contracts')).to_be_checked()
     search = popup.get_by_role('searchbox', name='Underlying')
+    # On a second visit, a native EUR default used to remove search on the next keystroke.
+    for label in ('Listed investment', 'Option'):
+        popup.get_by_role('radio', name=label, exact=True).click()
+        settle(page)
+    playwright.expect(popup.get_by_role('combobox', name='Premium currency')).to_have_value('USD')
+    playwright.expect(popup.get_by_role('radio', name='Listed US contracts')).to_be_checked()
     frame = popup.bounding_box()
     playwright.expect(search).to_be_visible()
     playwright.expect(popup.locator('.results article')).to_have_count(0)
@@ -153,7 +159,7 @@ def exercise_options(page, root):
     playwright.expect(dialog.locator('[data-testid=stExpander]')).to_have_count(0)
     playwright.expect(dialog.get_by_label('Fees', exact=True)).to_have_value('0.00')
     playwright.expect(dialog.get_by_label('Taxes', exact=True)).to_have_value('0.00')
-    playwright.expect(dialog.get_by_label('Strategy name', exact=True)).to_have_value(
+    playwright.expect(dialog.get_by_label('Strategy name (optional)', exact=True)).to_have_value(
         re.compile('SYN .*400 call / 450 call')
     )
     header = dialog.get_by_text('Premium per unit · USD').bounding_box()
@@ -161,7 +167,7 @@ def exercise_options(page, root):
     assert abs(header['y'] - mode['y']) < 12
     fill('Account name', 'Example broker')
     fill('Actual opening cash (USD)', 10000)
-    fill('Strategy name', 'Synthetic spread')
+    fill('Strategy name (optional)', 'Synthetic spread')
     playwright.expect(dialog.get_by_label('Capital for returns (USD)')).to_have_count(0)
     playwright.expect(dialog.get_by_label('Broker trade ID')).to_have_count(0)
     playwright.expect(dialog.get_by_label('Deferred cash date')).to_have_count(0)
@@ -213,7 +219,7 @@ def exercise_options(page, root):
     assert summary.evaluate('e => e.scrollWidth <= e.clientWidth')
     click('Edit trade')
     page.set_viewport_size({'width': 1360, 'height': 930})
-    playwright.expect(dialog.get_by_label('Strategy name', exact=True)).to_have_value('Synthetic spread')
+    playwright.expect(dialog.get_by_label('Strategy name (optional)', exact=True)).to_have_value('Synthetic spread')
     click('Edit contracts')
     playwright.expect(dialog.get_by_role('combobox', name='Side 2')).to_have_value('Sell')
     playwright.expect(dialog.get_by_label('Strike 2', exact=True)).to_have_value('450.0000')

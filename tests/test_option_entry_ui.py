@@ -39,7 +39,7 @@ def entry(root, *, shortcut=False):
     assert not app.exception
     assert app.session_state.position_edit_dialog
     assert by_label(app.get('button_group'), 'Position type').value == 'Option'
-    assert not any(w.label in ('Broker', 'Strategy name') for w in [*app.text_input, *app.selectbox])
+    assert not any(w.label in ('Broker', 'Strategy name (optional)') for w in [*app.text_input, *app.selectbox])
     return app
 
 
@@ -82,7 +82,7 @@ def test_shortcut_single_contract_and_cancel(tmp_path):
     by_label(app.text_input, 'Listing ticker').set_value('SYN')
     by_label(app.number_input, 'Strike 1').set_value(50.0)
     click(app, 'Continue to trade details')
-    assert not any(w.label == 'Strategy name' for w in app.text_input)
+    assert not any(w.label == 'Strategy name (optional)' for w in app.text_input)
     click(app, 'Cancel')
     assert not load_journal(tmp_path)[0].option_series
     assert not app.session_state.get('position_edit_dialog')
@@ -96,18 +96,18 @@ def test_trade_details_follow_contract_edits_and_keep_custom_name(tmp_path):
     click(app, 'Continue to trade details')
     assert not any(w.label == 'Broker' for w in app.selectbox)
     assert not any(w.label == 'Premium entry' for w in app.get('button_group'))
-    assert '50' in by_label(app.text_input, 'Position name').value
+    assert '50' in by_label(app.text_input, 'Position name (optional)').value
     assert by_label(app.number_input, 'Fees').value == by_label(app.number_input, 'Taxes').value == 0
     assert by_label(app.metric, 'Net cash').value == '—'
     click(app, 'Edit contracts')
     by_label(app.number_input, 'Strike 1').set_value(75.0)
     click(app, 'Continue to trade details')
-    assert '75' in by_label(app.text_input, 'Position name').value
-    by_label(app.text_input, 'Position name').set_value('Custom entry')
+    assert '75' in by_label(app.text_input, 'Position name (optional)').value
+    by_label(app.text_input, 'Position name (optional)').set_value('Custom entry')
     click(app, 'Edit contracts')
     by_label(app.number_input, 'Strike 1').set_value(80.0)
     click(app, 'Continue to trade details')
-    assert by_label(app.text_input, 'Position name').value == 'Custom entry'
+    assert by_label(app.text_input, 'Position name (optional)').value == 'Custom entry'
 
 
 def test_new_trade_posts_cash_without_settlement_or_reference_fields(tmp_path):
@@ -117,7 +117,7 @@ def test_new_trade_posts_cash_without_settlement_or_reference_fields(tmp_path):
     by_label(app.number_input, 'Strike 1').set_value(100.0)
     click(app, 'Continue to trade details')
     by_label(app.number_input, 'Premium per unit 1 (USD)').set_value(1.25)
-    by_label(app.text_input, 'Position name').set_value('Example <mark>contract</mark>')
+    by_label(app.text_input, 'Position name (optional)').set_value('Example <mark>contract</mark>')
     assert not any(w.label in ('Broker trade ID', 'Deferred cash date') for w in [*app.text_input, *app.date_input])
     assert not any('Capital for returns' in w.label for w in app.number_input)
     assert not any('settlement' in w.label.lower() for w in app.button)
@@ -156,15 +156,15 @@ def test_trade_selectors_preserve_broker_and_category_through_review(tmp_path):
     broker = by_label(app.selectbox, 'Broker')
     assert broker.value == 'a'
     assert len(set(broker.options)) == len(broker.options) == 4
-    assert by_label(app.selectbox, 'Category').value == ''
+    assert by_label(app.selectbox, 'Category (optional)').value == ''
     by_label(app.number_input, 'Premium per unit 1 (USD)').set_value(1.25)
-    by_label(app.selectbox, 'Category').set_value('b7')
+    by_label(app.selectbox, 'Category (optional)').set_value('b7')
     broker.set_value('second').run()
     assert not any(w.label == 'Account name' for w in app.text_input)
     by_label(app.number_input, 'Actual opening cash (USD)').set_value(1000.0)
     click(app, 'Review transaction')
     click(app, 'Edit trade')
-    assert by_label(app.selectbox, 'Category').value == 'b7'
+    assert by_label(app.selectbox, 'Category (optional)').value == 'b7'
     assert by_label(app.selectbox, 'Broker').value == 'second'
     click(app, 'Review transaction')
     click(app, 'Save transaction')
@@ -188,7 +188,7 @@ def test_combined_credit_with_fees_and_custom_name(tmp_path):
     by_label(app.text_input, 'Account name').set_value('Test broker')
     by_label(app.number_input, 'Actual opening cash (USD)').set_value(1000.0)
     by_label(app.number_input, 'Fees').set_value(2.0)
-    by_label(app.text_input, 'Strategy name').set_value('Test credit spread')
+    by_label(app.text_input, 'Strategy name (optional)').set_value('Test credit spread')
     click(app, 'Review transaction')
     click(app, 'Save transaction')
     journal, _ = load_journal(tmp_path)
@@ -299,6 +299,9 @@ def test_listing_lookup_is_scoped_to_symbol_and_expiry(tmp_path, monkeypatch):
 def test_non_usd_contracts_use_manual_terms(tmp_path):
     app = entry(tmp_path)
     by_label(app.selectbox, 'Premium currency').set_value('EUR').run()
+    for kind in ('Listed investment', 'Option'):
+        by_label(app.get('button_group'), 'Position type').set_value(kind).run()
+    assert by_label(app.selectbox, 'Premium currency').value == 'EUR'
     assert not app.exception
     assert not any(w.label == 'Contract entry' for w in app.get('button_group'))
     assert by_label(app.text_input, 'Listing ticker').value == ''

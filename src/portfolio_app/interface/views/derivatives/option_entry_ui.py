@@ -56,8 +56,14 @@ def _choose_contracts(directory, snapshot, demo):
     from portfolio_app.interface.views.positions.position_ui import _remember_draft
 
     mode_box, currency_box = st.columns([3, 1])
-    st.session_state.setdefault(FIELDS + 'currency', 'USD')
-    currency = currency_box.selectbox(tr('Premium currency'), CURRENCIES, key=FIELDS + 'currency')
+    # A remounted widget can send its native default on the first search rerun.
+    # Keep that default aligned with the draft, including deliberate non-USD entries.
+    saved = FIELDS + 'premium_currency'
+    currency = currency_box.selectbox(
+        tr('Premium currency'), CURRENCIES, index=CURRENCIES.index(st.session_state.get(saved, 'USD')),
+        key=FIELDS + 'currency',
+    )
+    st.session_state[saved] = currency
     rows = leg_editor(
         snapshot.holdings,
         currency,
@@ -176,7 +182,7 @@ def _trade_name(contracts):
     if default != last and st.session_state.get(field) == last:
         st.session_state[field] = default
     st.session_state[previous] = default
-    label = tr('Strategy name') if len(contracts) > 1 else tr('Position name')
+    label = tr('Strategy name (optional)') if len(contracts) > 1 else tr('Position name (optional)')
     return st.text_input(label, placeholder=default, key=field).strip() or default
 
 
@@ -225,7 +231,7 @@ def _trade_details(journal, contracts, allocation):
     category = ''
     if allocation:
         choices = control_labels({'': tr('Unassigned')}, category_labels(allocation))
-        category = fields[1].selectbox(tr('Category'), list(choices), format_func=choices.get, key=FIELDS + 'category')
+        category = fields[1].selectbox(tr('Category (optional)'), list(choices), format_func=choices.get, key=FIELDS + 'category')
     account = ''
     if brokers:
         labels = control_labels({'': tr('New broker account')}, brokers)

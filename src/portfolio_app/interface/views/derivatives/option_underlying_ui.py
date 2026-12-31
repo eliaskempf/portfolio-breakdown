@@ -5,7 +5,7 @@ import re
 
 import streamlit as st
 
-from portfolio_app.interface.shared.instrument_ui import cached_search, option_symbol, selected_listing
+from portfolio_app.interface.shared.instrument_ui import cached_search, held_listing, option_symbol, selected_listing
 from portfolio_app.interface.shared.language import tr
 from portfolio_app.interface.shared.search_widget import render_search_box
 from portfolio_app.market.instruments import Instrument, merge_search_results, normalized_query, result_groups
@@ -33,13 +33,14 @@ def _listed_underlying(eligible, key, directory):
         render_search_box('', [], '', key=search_key, underlying=True)
         return ''
 
+    results, error = cached_search(query, directory / '.cache' / 'yahoo')
+    quotes = {r.ticker: r for r in results if r.kind in ('EQUITY', 'ETF')}
     held = [
-        Instrument(r.ticker, r.name, tr('Held'), r.instrument_type.upper(), r.isin)
+        held_listing(r.ticker, r.name, r.isin, r.instrument_type.upper(), quotes.get(r.ticker))
         for r in eligible.itertuples()
         if r.ticker and query in normalized_query(f'{r.ticker} {r.name} {r.isin}')
     ]
-    results, error = cached_search(query, directory / '.cache' / 'yahoo')
-    listings = merge_search_results(query, held, [r for r in results if r.kind in ('EQUITY', 'ETF')])
+    listings = merge_search_results(query, held, list(quotes.values()))
     candidates = {r.ticker: r for r in listings}
     groups = result_groups(listings, query=query, currency='USD')
     # A missing search result need not prevent a direct request to the options feed.
@@ -124,11 +125,14 @@ def choose_underlying(holdings, key, directory, *, listed_available, simulation,
     if listed_available:
         modes = {'listed': tr('Listed US contracts'), 'manual': tr('Manual entry')}
         # An unset control during a rerun must never opt into manual entry.
-        if st.session_state.get(key + 'mode') not in modes:
+        saved = key + 'contract_mode'
+        if key + 'mode' in st.session_state and st.session_state[key + 'mode'] not in modes:
             st.session_state[key + 'mode'] = 'listed'
         mode = mode_box.segmented_control(
-            tr('Contract entry'), list(modes), format_func=modes.get, required=True, key=key + 'mode'
+            tr('Contract entry'), list(modes), default=st.session_state.get(saved, 'listed'),
+            format_func=modes.get, required=True, key=key + 'mode',
         )
+        st.session_state[saved] = mode or 'listed'
         listed = mode != 'manual'
 
     aid = ''

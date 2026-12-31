@@ -265,7 +265,7 @@ def render_future_entry(directory, snapshot, *, valued=None, allocation=None, st
         capital = Decimal(0) if parent else _money_input(f'Initial allocated capital ({contract.currency})', key+'investment_capital', help=field_help('Initial allocated capital'))
         categories = allocation.descendants() if allocation else set()
         labels = {b.id: b.name for b in allocation.buckets} if allocation else {}
-        bucket = category_box.selectbox(tr('Category'), ['', *sorted(categories)], format_func=lambda x: labels.get(x, 'Unassigned'), key=key+'bucket', help=field_help('Category'))
+        bucket = category_box.selectbox(tr('Category (optional)'), ['', *sorted(categories)], format_func=lambda x: labels.get(x, 'Unassigned'), key=key+'bucket', help=field_help('Category'))
         proxies = snapshot.holdings.loc[snapshot.holdings.get('instrument_type', pd.Series('', index=snapshot.holdings.index)).eq('etf')]
         names = position_names(proxies)
         from portfolio_app.derivatives.index_proxies import listed_product

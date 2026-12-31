@@ -22,6 +22,12 @@ def launch_editor(path, action='Add position', *, manual=False):
     return app
 
 
+def selection(app):
+    summary, = [item.proto.body for item in app.get('html') if 'class="listing-summary"' in item.proto.body]
+    assert not any(w.label in ('Ticker', 'Ticker (optional)', 'ISIN (optional)') for w in app.text_input)
+    return summary
+
+
 def stub_search(monkeypatch):
     class Search:
         calls = []
@@ -80,10 +86,11 @@ def test_search_fill_and_save_preserves_buy_in_currency_and_quantities(monkeypat
     assert any(item.value == "NASDAQ" for item in app.caption)
     by_label(app.button, "Select NVDA").click().run()
     assert not app.exception
-    assert by_label(app.text_input, "Ticker").value == "NVDA"
-    assert by_label(app.text_input, "ISIN (optional)").value == "US67066G1040"
+    assert "NVDA" in selection(app)
+    assert "US67066G1040" in selection(app)
     assert by_label(app.selectbox, "Buy-in currency").value == "GBP"
     assert by_label(app.text_input, "Quantity held (total)").value == '2.5'
+    by_label(app.button, "Rename").click().run()
     by_label(app.text_input, "Instrument name").set_value("Invented display name").run()
     by_label(app.button, "Save position").click().run()
     assert not app.exception
@@ -104,13 +111,16 @@ def test_changed_listing_cannot_post_the_old_price_or_save_while_searching(monke
     assert by_label(app.selectbox, 'Valuation method').value == 'Automatic'
     by_label(app.selectbox, 'Valuation method').set_value('Manual pricing').run()
     by_label(app.number_input, 'Manual unit price (optional)').set_value(71.0)
-    by_label(app.text_input, 'Quantity unit').set_value('shares')
+    by_label(app.text_input, 'Quantity unit (optional)').set_value('shares')
     by_label(app.text_input, 'Quantity held (total)').set_value('3').run()
+    assert by_label(app.text_input, 'Quantity unit').value == 'shares'
+    assert by_label(app.text_input, 'Manual price date').placeholder == 'YYYY-MM-DD'
+    assert by_label(app.text_input, 'Manual price currency').value == ''
     by_label(app.button, 'Change investment').click().run()
     assert by_label(app.button, 'Save position').disabled
     assert not any(w.label == 'Ticker' for w in app.text_input)
     by_label(app.button, 'Select NVD.DE').click().run()
-    assert by_label(app.text_input, 'Ticker').value == 'NVD.DE'
+    assert 'NVD.DE' in selection(app)
     assert by_label(app.text_input, 'Quantity held (total)').value == '3'
     assert by_label(app.selectbox, 'Valuation method').value == 'Automatic'
     by_label(app.selectbox, 'Valuation method').set_value('Manual pricing').run()
@@ -141,10 +151,8 @@ def test_selection_without_isin_clears_previous_identifier(monkeypatch, tmp_path
     by_label(app.button, "Change investment").click().run()
     by_label(app.button, "Select NVD.DE").click().run()
     assert not app.exception
-    assert by_label(app.text_input, "Ticker").value == "NVD.DE"
-    assert by_label(app.text_input, "ISIN (optional)").value == ""
-    assert by_label(app.text_input, "ISIN (optional)").disabled
-    assert by_label(app.text_input, "Ticker").disabled
+    assert "NVD.DE" in selection(app)
+    assert "US67066G1040" not in selection(app)
     assert not app.exception
 
 
@@ -155,20 +163,65 @@ def test_existing_exact_listing_reuses_identity(monkeypatch, tmp_path):
     app = launch_editor(path)
     by_label(app.text_input, 'Quantity held (total)').set_value('3.125').run()
     by_label(app.text_input, 'Average buy-in per unit (optional)').set_value('20').run()
-    by_label(app.text_input, 'Account / broker').set_value('Synthetic second account').run()
+    by_label(app.text_input, 'Account / broker (optional)').set_value('Synthetic second account').run()
     search(app, "Nvidia")
     by_label(app.button, "Select NVDA").click().run()
     assert not app.exception
     assert by_label(app.selectbox, "Existing instrument").value == "existing"
     assert by_label(app.text_input, 'Quantity held (total)').value == '3.125'
     assert by_label(app.text_input, 'Total buy-in (optional)').value == '62.5'
-    assert by_label(app.text_input, 'Account / broker').value == 'Synthetic second account'
-    assert by_label(app.text_input, "Ticker").disabled
-    by_label(app.text_input, "Account / broker").set_value("Demo B")
+    assert by_label(app.text_input, 'Account / broker (optional)').value == 'Synthetic second account'
+    assert "NVDA" in selection(app)
+    by_label(app.text_input, "Account / broker (optional)").set_value("Demo B")
     by_label(app.text_input, "Quantity held (total)").set_value(str(2.)).run()
     by_label(app.button, "Save position").click().run()
     assert not app.exception
     assert load_holdings(path)["id"].tolist() == ["existing", "existing"]
+
+
+def test_purchase_selection_keeps_fields_and_shows_saved_allocation(monkeypatch, tmp_path):
+    stub_search(monkeypatch)
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,ticker,shares,account,target_allocation\nexisting,NVIDIA,NVDA,1,Demo A,0.2\n')
+    app = launch_editor(path)
+    by_label(app.get('button_group'), 'Entry method').set_value('New purchase').run()
+    by_label(app.text_input, 'Quantity bought').set_value('3')
+    by_label(app.text_input, 'Unit price').set_value('10')
+    by_label(app.text_input, 'Fees').set_value('2').run()
+    search(app, 'Nvidia')
+    by_label(app.button, 'Select NVDA').click().run()
+    assert 'NVDA' in selection(app)
+    assert 'NASDAQ · USD' in selection(app)
+    account = by_label(app.text_input, 'Account / broker (optional)')
+    target = by_label(app.number_input, 'Target allocation % (optional)')
+    assert account.disabled and account.value == 'Demo A'
+    assert target.disabled and target.value == 20
+    by_label(app.button, 'Change investment').click().run()
+    assert not app.exception
+    assert not by_label(app.text_input, 'Account / broker (optional)').disabled
+    assert by_label(app.number_input, 'Target allocation % (optional)').value is None
+    by_label(app.button, 'Select NVD.DE').click().run()
+    assert 'NVD.DE' in selection(app)
+    assert by_label(app.text_input, 'Quantity bought').value == '3'
+    assert by_label(app.text_input, 'Unit price').value == '10'
+    assert by_label(app.text_input, 'Fees').value == '2'
+
+
+@pytest.mark.parametrize('broker, existing', [('Demo A', True), ('Demo B', False)])
+def test_purchase_selection_keeps_an_explicit_account(monkeypatch, tmp_path, broker, existing):
+    stub_search(monkeypatch)
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,ticker,shares,account\nexisting,NVIDIA,NVDA,1,Demo A\n')
+    app = launch_editor(path)
+    by_label(app.get('button_group'), 'Entry method').set_value('New purchase').run()
+    by_label(app.text_input, 'Account / broker (optional)').set_value(broker).run()
+    search(app, 'Nvidia')
+    by_label(app.button, 'Select NVDA').click().run()
+    assert not app.exception
+    assert bool(by_label(app.selectbox, 'Purchase destination').value) == existing
+    account = by_label(app.text_input, 'Account / broker (optional)')
+    assert account.disabled == existing and account.value == broker
+    assert 'NVDA' in selection(app)
 
 
 def test_search_does_not_replace_a_different_exchange_listing(monkeypatch, tmp_path):
@@ -179,7 +232,7 @@ def test_search_does_not_replace_a_different_exchange_listing(monkeypatch, tmp_p
     search(app, "Nvidia")
     by_label(app.button, "Select NVDA").click().run()
     assert by_label(app.selectbox, "Existing instrument").value == ""
-    assert by_label(app.text_input, "Ticker").value == "NVDA"
+    assert "NVDA" in selection(app)
     by_label(app.text_input, "Quantity held (total)").set_value(str(2.)).run()
     by_label(app.button, "Save position").click().run()
     assert not app.exception
@@ -195,7 +248,7 @@ def test_empty_or_failed_search_clears_old_results_and_keeps_manual_form(monkeyp
         assert not any(item.label.startswith("Select ") for item in app.button)
         assert "leave it blank" in by_label(app.button, "Manual entry").help
     by_label(app.button, "Manual entry").click().run()
-    ticker = by_label(app.text_input, "Ticker")
+    ticker = by_label(app.text_input, "Ticker (optional)")
     assert ticker.value == "" and not ticker.disabled and "quantity unit" in ticker.help
     by_label(app.text_input, "Instrument name").set_value("Manual example")
     by_label(app.text_input, "Quantity held (total)").set_value("0").run()
@@ -232,8 +285,8 @@ def test_gold_search_filter_fills_and_saves_non_equity_security(monkeypatch, tmp
     by_label(app.get('button_group'), "Search for").set_value("ETCs").run()
     by_label(app.button, "Select EWG2.SG").click().run()
     assert not app.exception
-    assert by_label(app.text_input, "Ticker").value == "EWG2.SG"
-    assert by_label(app.text_input, "ISIN (optional)").value == "DE000EWG2LD7"
+    assert "EWG2.SG" in selection(app)
+    assert "DE000EWG2LD7" in selection(app)
     assert by_label(app.selectbox, "Instrument type").value == "etc"
     assert by_label(app.selectbox, "Underlying exposure").value == "non_equity"
     by_label(app.text_input, 'Quantity held (total)').set_value('0').run()
@@ -268,8 +321,8 @@ def test_crypto_search_offers_eur_and_fills_crypto_form(monkeypatch, tmp_path, s
     assert choices == [f"Select {symbol}-EUR", f"Select {symbol}-USD"]
     by_label(app.button, f"Select {symbol}-EUR").click().run()
     assert not app.exception
-    assert by_label(app.text_input, "Ticker").value == f"{symbol}-EUR"
-    assert by_label(app.text_input, "ISIN (optional)").value == ""
+    assert f"{symbol}-EUR" in selection(app)
+    assert 'EUR</small>' in selection(app)
     assert by_label(app.selectbox, "Instrument type").value == "crypto"
     assert by_label(app.selectbox, "Underlying exposure").value == "non_equity"
 
@@ -286,7 +339,7 @@ def test_crypto_pair_currency_guides_lookup_and_selection_notice(monkeypatch, tm
     assert [button.label for button in app.button if button.label.startswith('Select ')] == [
         'Select SYNTH-USD', 'Select SYNTH-EUR']
     by_label(app.button, 'Select SYNTH-USD').click().run()
-    assert any('Synthetic venue · USD' in item.value for item in app.text)
+    assert 'Synthetic venue · USD' in selection(app)
 
 
 def test_selected_quote_with_a_different_isin_preserves_the_draft(monkeypatch, tmp_path):

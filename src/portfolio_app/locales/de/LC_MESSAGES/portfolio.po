@@ -5096,8 +5096,11 @@ msgstr "Eigene Vorgabe"
 msgid "Manual price currency"
 msgstr "Währung des manuellen Kurses"
 
-msgid "Manual price date (YYYY-MM-DD)"
-msgstr "Stichtag des manuellen Kurses (JJJJ-MM-TT)"
+msgid "Manual price date"
+msgstr "Stichtag des manuellen Kurses"
+
+msgid "YYYY-MM-DD"
+msgstr "JJJJ-MM-TT"
 
 msgid "Manual pricing"
 msgstr "Manuelle Bewertung"
@@ -15866,3 +15869,24 @@ msgstr "Schließen Sie unter Positionen zuerst den Entwurf ab oder verwerfen Sie
 
 msgid "Retry lookup"
 msgstr "Suche wiederholen"
+
+msgid "Account / broker (optional)"
+msgstr "Konto / Broker (optional)"
+
+msgid "Category (optional)"
+msgstr "Kategorie (optional)"
+
+msgid "Portfolio / sleeve (optional)"
+msgstr "Portfolio / Teilportfolio (optional)"
+
+msgid "Ticker (optional)"
+msgstr "Ticker (optional)"
+
+msgid "Position name (optional)"
+msgstr "Positionsname (optional)"
+
+msgid "Strategy name (optional)"
+msgstr "Strategiename (optional)"
+
+msgid "{label} (optional)"
+msgstr "{label} (optional)"

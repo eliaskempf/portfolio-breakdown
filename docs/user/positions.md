@@ -57,8 +57,10 @@ no separate review or history-application step is needed.
 For another purchase of an investment already saved, select **Existing instrument**
 and its **Purchase destination**. Choose **New account / holding** only when it
 belongs in a different account or portfolio. Enter the broker in **Account / broker**
-above the trade fields. Existing categories and targets are preserved when adding a
-trade to an existing position.
+below the trade fields. Choosing a ticker you already own shows the same
+destination choice. The saved account, category and target stay visible and
+read-only for an existing position. If you enter a different account before
+selecting the ticker, the form keeps it under **New account / holding**.
 
 In a position's **Transactions** view, choose **Add buy** or **Add sell**.
 The **Transaction** dropdown lets you change the type. Switching between Buy
@@ -122,8 +124,9 @@ If there is no quote, choose **Manual pricing** under **Valuation method**.
 Enter the quantity unit, unit price, currency and date. Choose **Automatic**
 to use market quotes again.
 
-Selecting a listing replaces search with the instrument name, ticker and ISIN.
-You can edit the name. **Change investment** reopens search while retaining
+Selecting a listing replaces search with the same summary used for option
+underlyings. Choose **Rename** to edit a new investment’s name.
+**Change investment** reopens search while retaining
 quantity, cost and allocation. A manual price belongs to the selected listing.
 A replacement listing starts with automatic pricing. The ticker and ISIN from
 search are read-only. The provider may omit the ISIN without affecting prices.

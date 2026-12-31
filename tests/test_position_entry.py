@@ -89,7 +89,7 @@ def test_existing_holding_saves_direct_cost_and_metadata_without_purchases(tmp_p
     path = tmp_path / 'holdings.csv'
     app = launch_editor(path, manual=True)
     by_label(app.text_input, 'Instrument name').set_value('Invented holding')
-    by_label(app.text_input, 'Account / broker').set_value('Synthetic account')
+    by_label(app.text_input, 'Account / broker (optional)').set_value('Synthetic account')
     by_label(app.number_input, 'Target allocation % (optional)').set_value(25.)
     by_label(app.text_input, 'Quantity held (total)').set_value('7').run()
     by_label(app.text_input, 'Average buy-in per unit (optional)').set_value('50').run()

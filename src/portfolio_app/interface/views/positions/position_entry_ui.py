@@ -1,10 +1,11 @@
 """Compact holding inputs for the position dialog."""
-from portfolio_app.interface.shared.language import option_labels, tr
+from portfolio_app.interface.shared.language import control_labels, format_message, option_labels, tr
 from decimal import Decimal
 
 import pandas as pd
 import streamlit as st
 
+from portfolio_app.portfolio.strategic import category_labels
 from portfolio_app.portfolio.physical_assets import METALS, WEIGHT_UNITS
 from portfolio_app.portfolio.holdings import DataError, metadata_dimensions
 from portfolio_app.interface.shared.currency_display import reporting_currency
@@ -61,21 +62,54 @@ def optional_number(value) -> float | None:
     return None if value is None or pd.isna(value) or value == "" else float(value)
 
 
+def _price_label(label, price):
+    # Unit, currency and date become required together when a price is entered.
+    return format_message('{label} (optional)', label=label) if price is None else label
+
+
 def manual_price_fields(prefix, row, *, physical=False, quantity_unit=None, columns=None):
     price_box, currency_box, date_box = columns or st.columns(3)
     manual_price = price_box.number_input(tr('Current unit price (optional)') if physical else tr('Manual unit price (optional)'),
         min_value=0., value=optional_number(row.get('manual_price')), key=prefix + 'manual_price',
         help=f'Price for one unit ({quantity_unit}). Leave blank for an unknown value.' if physical else tr('Overrides market quotes. Clear to return to provider pricing.'))
-    manual_currency = currency_box.text_input(tr('Price currency') if physical else tr('Manual price currency'), help=tr('Currency of the manually entered current unit price.'),
+    currency_label = tr('Price currency') if physical else tr('Manual price currency')
+    manual_currency = currency_box.text_input(_price_label(currency_label, manual_price), help=tr('Currency of the manually entered current unit price.'),
                                     value=row.get('manual_price_currency') or (reporting_currency() if physical else ''), key=prefix + 'manual_currency')
     if physical:
         from datetime import date
         initial_date = date.fromisoformat(row['manual_price_date']) if row.get('manual_price_date') else date.today()
         manual_date = date_box.date_input(tr('Price date'), value=initial_date, max_value=date.today(), key=prefix + 'manual_date').isoformat()
     else:
-        manual_date = date_box.text_input(tr('Manual price date (YYYY-MM-DD)'), help=tr('Date the manual price was observed, in year-month-day format.'), value=row.get('manual_price_date', ''), key=prefix + 'manual_date')
+        manual_date = date_box.text_input(_price_label(tr('Manual price date'), manual_price),
+            placeholder=tr('YYYY-MM-DD'), help=tr('Date the manual price was observed, in year-month-day format.'), value=row.get('manual_price_date', ''), key=prefix + 'manual_date')
 
     return manual_price, manual_currency, manual_date
+
+
+def position_allocation(prefix, row, allocation, *, physical, locked=False):
+    """Reuse the same row for editable allocations and the destination of an existing buy."""
+    account_box, category_column, target_column = st.columns([2, 1, 1], vertical_alignment='bottom')
+    account = account_box.text_input(tr('Storage location (optional)') if physical else tr('Account / broker (optional)'),
+        value=row.get('account', ''), key=prefix + 'account', disabled=locked,
+        help=tr('Optional location or account label. Use separate positions for holdings in different accounts.'))
+    bucket = ''
+    with category_column:
+        if allocation:
+            bucket_ids = ['', *sorted(allocation.descendants())]
+            bucket_names = control_labels({'': tr('Unassigned')}, category_labels(allocation))
+            bucket = st.selectbox(tr('Category (optional)'), bucket_ids, index=bucket_ids.index(row.get('bucket_id', '')),
+                key=prefix + 'bucket', disabled=locked, format_func=bucket_names.__getitem__,
+                help=tr('Category owning this holding. The position target beside it is a share of this category.'))
+        else:
+            st.caption(tr('Add categories in Rebalance → Targets.'))
+    with target_column:
+        target_field = 'within_bucket_target' if allocation else 'target_allocation'
+        initial_target = optional_number(row.get(target_field))
+        target = st.number_input(tr('Target within category % (optional)') if allocation else tr('Target allocation % (optional)'),
+            min_value=0.0, max_value=100.0, value=None if initial_target is None else initial_target * 100,
+            key=prefix + 'target', disabled=locked, help=tr('Share of the selected category, not the whole portfolio. Blank means undecided.') if allocation else
+            tr('Share of the whole portfolio. Blank means undecided.'))
+    return account, bucket, target_field, initial_target, target
 
 
 def position_metadata(prefix, row, holdings, *, physical, price_source, quantity_unit, ticker):
@@ -96,12 +130,12 @@ def position_metadata(prefix, row, holdings, *, physical, price_source, quantity
             index=int(manual_default), format_func=option_labels(), key=price_key + 'pricing')
         if method == 'Manual pricing':
             unit, *prices = st.columns(4)
-            quantity_unit = unit.text_input(tr('Quantity unit'),
+            manual_price, manual_currency, manual_date = manual_price_fields(price_key, row, columns=prices)
+            quantity_unit = unit.text_input(_price_label(tr('Quantity unit'), manual_price),
                 help=tr('Required for a manual unit price, e.g. shares or units.'),
                 value=quantity_unit, key=price_key + 'quantity_unit')
-            manual_price, manual_currency, manual_date = manual_price_fields(price_key, row, columns=prices)
     short_name = short_box.text_input(tr('Short display name (optional)'), help=tr('Optional shorter label for charts and lists; the full instrument name is retained.'), value=row.get('short_name', ''), key=prefix + 'short_name')
-    portfolio = sleeve_box.text_input(tr('Portfolio / sleeve'), help=tr('Optional label for grouping holdings into separate portfolios or strategies.'), value=row.get('portfolio', ''), key=prefix + 'portfolio')
+    portfolio = sleeve_box.text_input(tr('Portfolio / sleeve (optional)'), help=tr('Optional label for grouping holdings into separate portfolios or strategies.'), value=row.get('portfolio', ''), key=prefix + 'portfolio')
     if physical:
         instrument_type, exposure_kind = 'physical', 'non_equity'
     else:
@@ -115,7 +149,7 @@ def position_metadata(prefix, row, holdings, *, physical, price_source, quantity
     extras = {}
     for column in metadata_dimensions(holdings):
         if column not in {'portfolio', 'account', 'bucket_id', 'instrument_type', 'exposure_kind'}:
-            extras[column] = st.text_input(column.replace('_', ' ').title(), help=tr('Optional saved classification or grouping label for this position.'), value=row.get(column, ''), key=prefix + 'extra_' + column)
+            extras[column] = st.text_input(format_message('{label} (optional)', label=column.replace('_', ' ').title()), help=tr('Optional saved classification or grouping label for this position.'), value=row.get(column, ''), key=prefix + 'extra_' + column)
     return dict(
         short_name=short_name, portfolio=portfolio, instrument_type=instrument_type,
         exposure_kind=exposure_kind, quantity_unit=quantity_unit, price_source=price_source,

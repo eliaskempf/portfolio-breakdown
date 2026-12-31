@@ -221,7 +221,7 @@ def test_linked_entry_layout_tooltips_and_save(ux_page):
     playwright.expect(dialog.get_by_role('textbox', name='Average buy-in per unit (optional)', exact=True)).to_have_value('40')
     enter(dialog, 'Quantity held (total)', '4')
     playwright.expect(dialog.get_by_role('textbox', name='Average buy-in per unit (optional)', exact=True)).to_have_value('25')
-    category = dialog.get_by_role('combobox', name='Category', exact=True)
+    category = dialog.get_by_role('combobox', name='Category (optional)', exact=True)
     target = dialog.get_by_role('spinbutton', name='Target within category % (optional)', exact=True)
     assert abs(category.bounding_box()['y'] - target.bounding_box()['y']) < 6
     for width in (620, 390):
@@ -303,11 +303,12 @@ def test_search_selection_and_settings_help(ux_page):
     playwright.expect(dialog.get_by_role('button', name='Change investment', exact=True)).to_be_visible()
     playwright.expect(search).to_have_count(0)
     name = dialog.get_by_role('textbox', name='Instrument name', exact=True)
-    ticker = dialog.get_by_role('textbox', name='Ticker', exact=True)
-    playwright.expect(name).to_have_value('VanEck Semiconductor UCITS ETF')
-    playwright.expect(name).to_be_editable()
-    playwright.expect(ticker).to_have_value('SMH.L')
-    playwright.expect(ticker).to_be_disabled()
+    summary = dialog.locator('.listing-summary')
+    ticker = summary.locator('strong')
+    playwright.expect(summary).to_contain_text('VanEck Semiconductor UCITS ETF')
+    playwright.expect(ticker).to_have_text('SMH.L')
+    playwright.expect(summary).to_contain_text('London · USD')
+    playwright.expect(summary).to_contain_text('IE00BMC38736')
     dialog.get_by_role('button', name='Change investment', exact=True).click()
     search.fill('IE00BMC38736')
     playwright.expect(suggested).to_have_accessible_name(re.compile('^Select SMH[.]L .*USD · London'))
@@ -317,24 +318,21 @@ def test_search_selection_and_settings_help(ux_page):
     playwright.expect(suggested).to_have_accessible_name(re.compile('^Select SMH[.]L .*USD · London'))
     suggested.click()
     playwright.expect(dialog.get_by_role('button', name='Change investment', exact=True)).to_be_visible()
-    playwright.expect(ticker).to_have_value('SMH.L')
+    playwright.expect(ticker).to_have_text('SMH.L')
     playwright.expect(search).to_have_count(0)
     settle_layout(page)
-    # Read both tops in one render frame after the search results collapse.
-    name_y, ticker_y = name.or_(ticker).evaluate_all('fields => fields.map(field => field.getBoundingClientRect().top)')
-    assert abs(name_y - ticker_y) < 6
-    playwright.expect(dialog.get_by_text('Investment details', exact=True)).to_have_count(0)
-    playwright.expect(dialog.get_by_text('VanEck Semiconductor UCITS ETF', exact=True)).to_have_count(0)
+    playwright.expect(summary).to_have_count(1)
+    dialog.get_by_role('button', name='Rename', exact=True).click()
+    playwright.expect(name).to_have_value('VanEck Semiconductor UCITS ETF')
+    playwright.expect(name).to_be_editable()
     enter(dialog, 'Instrument name', 'Invented display name')
     playwright.expect(name).to_have_value('Invented display name')
     dialog.get_by_role('button', name='Close', exact=True).click()
     page.get_by_role('button', name='Resume unsaved edit', exact=True).click()
     playwright.expect(name).to_have_value('Invented display name')
-    playwright.expect(ticker).to_have_value('SMH.L')
+    playwright.expect(ticker).to_have_text('SMH.L')
     playwright.expect(dialog.locator('[data-testid=stExpander]')).to_have_count(0)
-    isin = dialog.get_by_role('textbox', name='ISIN (optional)', exact=True)
-    playwright.expect(isin).to_have_value('IE00BMC38736')
-    playwright.expect(isin).to_be_disabled()
+    playwright.expect(summary).to_contain_text('IE00BMC38736')
     settle(page)
 
 
@@ -379,7 +377,7 @@ def test_buy_same_instrument_at_another_broker(ux_page):
                           ('Purchase destination', 'New account / holding')]:
         dialog.get_by_role('combobox', name=label, exact=True).click()
         runs.click(page, page.get_by_role('option', name=choice, exact=True))
-    for label, value in [('Account / broker', 'Third'), ('Quantity bought', '3'), ('Unit price', '80')]:
+    for label, value in [('Account / broker (optional)', 'Third'), ('Quantity bought', '3'), ('Unit price', '80')]:
         field = dialog.get_by_role('textbox', name=label, exact=True)
         playwright.expect(field).to_be_visible()
         runs.commit_text(page, field, value)
@@ -472,6 +470,12 @@ def test_purchase_ticker_selection_preserves_draft_and_single_action_row(ux_page
     else:
         playwright.expect(dialog.get_by_role('button', name='Change investment', exact=True)).to_be_visible()
     settle(page)
+    playwright.expect(dialog.locator('.listing-summary strong')).to_have_text('VVSM.DE')
+    for role, label in [('textbox', 'Account / broker (optional)'), ('combobox', 'Category (optional)'),
+                        ('spinbutton', 'Target within category % (optional)')]:
+        field = dialog.get_by_role(role, name=label, exact=True)
+        playwright.expect(field).to_be_visible()
+        assert field.is_disabled() == request.node.callspec.params['ux_page'].endswith('_existing')
     counts = page.evaluate('''() => {window.purchaseActionObserver.disconnect();return window.purchaseActionCounts;}''')
     assert counts and max(counts) <= 1, f'Duplicate Save purchase actions during selection: {max(counts)}'
     for label, value in [('Quantity bought', '2.5'), ('Unit price', '100'), ('Fees', '3')]:

@@ -495,7 +495,7 @@ def test_guided_setup_and_physical_asset_in_dark_narrow_view(intro_page):
     price.fill('2000')
     price.press('Enter')
     settle(page)
-    dialog.get_by_role('combobox', name='Category', exact=True).click()
+    dialog.get_by_role('combobox', name='Category (optional)', exact=True).click()
     runs.click(page, page.get_by_role('option', name='Collectibles', exact=True))
     dialog.get_by_role('textbox', name='Average buy-in per unit (optional)', exact=True).fill('1500')
     page.screenshot(path=str(directory / 'synthetic-physical-position.png'))
