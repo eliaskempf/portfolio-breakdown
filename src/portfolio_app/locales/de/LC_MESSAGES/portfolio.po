@@ -16112,3 +16112,6 @@ msgstr "Name des neuen Szenarios"
 
 msgid "Price and FX inputs"
 msgstr "Kurs- und Währungsdaten"
+
+msgid "Selected observations, rates unchanged."
+msgstr "Ausgewählte Beobachtungen, unveränderte Kurse."

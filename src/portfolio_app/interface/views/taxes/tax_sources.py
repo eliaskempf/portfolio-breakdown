@@ -78,6 +78,11 @@ def _fixing_credit(fixing, display):
         credit = _label('Source: {source}', display).format(source='Deutsche Bundesbank')
     elif delivery == 'nbb-stat':
         credit = _label('Source: {source}', display).format(source='National Bank of Belgium (NBB.Stat)')
+    elif delivery == 'datahub-ecb':
+        credit = _join('DataHub Core · Euro Exchange Rates, Daily · Rufus Pollock',
+                       'https://datahub.io/core/euro-exchange-rates',
+                       'CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/',
+                       _label('Selected observations, rates unchanged.', display))
     else:
         credit = _FIXING_LABELS.get(delivery, delivery) if display else ''
     return _join(origin, credit, '' if display else delivery,

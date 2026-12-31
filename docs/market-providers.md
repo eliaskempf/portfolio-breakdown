@@ -177,6 +177,25 @@ selected dates, divisors and credits as calculation evidence. The bounded
 comparison ledger checks fingerprints of the exact decimals and cannot
 serve a rate to a later calculation.
 
+The [DataHub Core compilation](https://datahub.io/core/euro-exchange-rates)
+of daily ECB rates by Rufus Pollock carries [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Credit the compilation and the ECB separately. The app selects observations,
+leaves the rates unchanged and identifies the calculation. The archive has
+41 currency codes, including retired units. The candidate uses only the 29
+active currencies in the verified period above. The separate
+[access terms](https://docs.datahub.io/terms-of-service) include eligibility
+requirements such as age 18 and authority to agree. Use only for eligible
+personal access. Enrollment and `PORTFOLIO_DATAHUB_PERSONAL=1` are both
+required. See the [request privacy notice](https://docs.datahub.io/privacy).
+
+Always enter through the documented daily file. Require exactly one HTTPS
+302 to the reviewed storage object on `r2.datahub.io`. Do not send credentials,
+cookies, ticker symbols or event dates. Both sends count against the same
+budget and local ceiling of six sends per minute and 60 per day. Recheck
+the package descriptor, byline, licence and storage object if the redirect
+changes. A matching historical archive alone says nothing about when the
+latest rate will appear. Agent Data Hub is a separate service.
+
 For tax evidence, the [ECB historical XML](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) gives foreign currency units per EUR. The ECB normally sets references around 14:10 CET and publishes around 16:00 on working days except TARGET closures. Divide by the latest available rate on or up to seven calendar days before the event. Keep the actual date and select one coherent publication for the calculation. The 90-day file cannot cover a full tax year.
 
 | Delivery | Comparable history and limitations |

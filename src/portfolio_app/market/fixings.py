@@ -15,10 +15,10 @@ import re
 from threading import Lock
 from xml.etree import ElementTree as ET
 
-from portfolio_app.market import nbb
+from portfolio_app.market import datahub, nbb
 from portfolio_app.market.acquisition import Attempt, Capability, Coverage, Failure, Provenance, Result, Unavailable
 from portfolio_app.market.feeds import (
-    BUNDESBANK, ECB_EXR, ECB_XML, FRANKFURTER, NBB_STAT, Feeds, public_feeds,
+    BUNDESBANK, DATAHUB_ECB, ECB_EXR, ECB_XML, FRANKFURTER, NBB_STAT, Feeds, public_feeds,
 )
 from portfolio_app.market.fixing_book import FixingBook, compact
 from portfolio_app.market.fixing_mirrors import bundesbank, frankfurter
@@ -285,6 +285,10 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
             fetch = partial(get_bytes, hosts={nbb.HOST}, headers={'Accept': nbb.ACCEPT},
                             limit=4 * 1024**2, timeout=16, redirects=False)
             publications[NBB_STAT] = ((first, last, edition), partial(nbb.annual, first, last, fetch))
+        if currency not in _END and os.environ.get('PORTFOLIO_DATAHUB_PERSONAL') == '1':
+            fetch = partial(get_bytes, hosts={'datahub.io', 'r2.datahub.io'}, redirect_to=datahub.STORAGE,
+                            limit=4 * 1024**2, timeout=16, inspect_headers=datahub.check_storage)
+            publications[DATAHUB_ECB] = (edition, partial(datahub.exchange_rates, fetch))
     if currency in {'USD', 'GBP', 'JPY', 'CHF'} and first >= _FIRST:
         for route, loader, host in ((BUNDESBANK, bundesbank, 'api.statistiken.bundesbank.de'),
                                     (FRANKFURTER, frankfurter, 'api.frankfurter.dev')):

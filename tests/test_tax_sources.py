@@ -198,6 +198,7 @@ def test_tax_field_help_names_the_actual_fx_delivery_when_used():
     market = merge_market({}, history())
     for provider, name in [('ecb-xml', 'ECB XML'), ('ecb-exr', 'ECB EXR'),
                            ('nbb-stat', 'National Bank of Belgium (NBB.Stat)'),
+                           ('datahub-ecb', 'DataHub Core'),
                            ('bundesbank-ecb', 'Deutsche Bundesbank'), ('frankfurter-ecb', 'Frankfurter')]:
         market['fixing_source'].update(provider=provider,
                                        fallback='temporarily unavailable' if provider != 'ecb-xml' else None)
@@ -213,6 +214,7 @@ def test_tax_field_help_names_the_actual_fx_delivery_when_used():
 @pytest.mark.parametrize('provider, credit', [
     ('bundesbank-ecb', 'Deutsche Bundesbank'),
     ('nbb-stat', 'National Bank of Belgium (NBB.Stat)'),
+    ('datahub-ecb', 'DataHub Core'),
 ])
 def test_conversion_credit_and_unrounded_divisor_follow_the_selected_event(display, provider, credit):
     market = merge_market({}, history())
@@ -221,7 +223,14 @@ def test_conversion_credit_and_unrounded_divisor_follow_the_selected_event(displ
     market['fixings']['2025-04-04']['units_per_eur'] = '1.1789'
     market['fixings']['2025-06-02']['units_per_eur'] = '1.1500'
     price = observation_source(market, 'start_price', display=display)
-    assert 'Source: ECB statistics.' in price and 'Source: ' + credit in price
+    assert 'Source: ECB statistics.' in price and credit in price
+    if provider == 'datahub-ecb':
+        for expected in ('Rufus Pollock', 'https://datahub.io/core/euro-exchange-rates',
+                         'CC BY 4.0', 'https://creativecommons.org/licenses/by/4.0/',
+                         'Selected observations, rates unchanged.'):
+            assert expected in price
+    else:
+        assert 'Source: ' + credit in price
     assert 'Backup source' in price and 'Divided by 1.2040 USD per EUR' in price
     assert '1.1789' not in price and '1.1500' not in price
     payouts = observation_source(market, 'distributions', display=display)

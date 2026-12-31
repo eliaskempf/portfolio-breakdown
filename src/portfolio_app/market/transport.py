@@ -42,16 +42,19 @@ class _Redirects(HTTPRedirectHandler):
     max_redirections = 4
     max_repeats = 2
 
-    def __init__(self, hosts, deadline=None):
+    def __init__(self, hosts, deadline=None, redirect_to=None):
         self.hosts = hosts
         self.visited = {}
         self.deadline = deadline
+        self.redirect_to = redirect_to
 
     def http_error_302(self, req, fp, code, msg, headers):
         # urllib otherwise drains an unbounded redirect response. Close our
         # one-shot connection before following an explicitly approved URL.
         fp.close()
         location = redirect_location(code, headers)
+        if self.redirect_to is not None and (code != 302 or self.visited or location != self.redirect_to):
+            raise Unavailable(Failure.UNSUPPORTED)
         url = urljoin(req.full_url, location)
         count = self.visited.get(url, 0)
         if count >= self.max_repeats or sum(self.visited.values()) >= self.max_redirections:
@@ -82,8 +85,8 @@ class _Redirects(HTTPRedirectHandler):
         return next_request
 
 
-def _open(request, *, timeout, hosts, cookies):
-    handlers = [_Redirects(hosts, monotonic() + timeout)]
+def _open(request, *, timeout, hosts, cookies, redirect_to=None):
+    handlers = [_Redirects(hosts, monotonic() + timeout, redirect_to)]
     if cookies:
         handlers.append(HTTPCookieProcessor(CookieJar()))
     return build_opener(*handlers).open(request, timeout=timeout)
@@ -145,9 +148,16 @@ def read_bounded(response, *, limit, deadline, clock):
 
 
 def get_bytes(url: str, *, hosts, limit, timeout, headers=None, json_body=None, cookies=False,
-              redirects=True, inspect_headers=None) -> bytes:
-    """Bound downloads even without Content-Length. Never retain response objects."""
+              redirects=True, inspect_headers=None, redirect_to=None) -> bytes:
+    """Bound downloads. A pinned redirect requires one exact, credentialless 302."""
     _check_url(url, hosts)
+    target = {}
+    if redirect_to is not None:
+        _check_url(redirect_to, hosts)
+        if (not redirects or cookies or json_body is not None or headers
+                or redirect_to == url or urlsplit(redirect_to).query):
+            raise Unavailable(Failure.UNSUPPORTED)
+        target = {'redirect_to': redirect_to}
     options = {'User-Agent': 'Portfolio local research', **(headers or {})}
     if any(field.lower() == 'proxy-authorization' for field in options):
         raise Unavailable(Failure.UNSUPPORTED)
@@ -169,7 +179,7 @@ def get_bytes(url: str, *, hosts, limit, timeout, headers=None, json_body=None, 
             reject_response(status, fields)
 
     try:
-        opened = _open(request, timeout=timeout, hosts=hosts if redirects else (), cookies=cookies)
+        opened = _open(request, timeout=timeout, hosts=hosts if redirects else (), cookies=cookies, **target)
     except HTTPError as exc:
         exc.close()
         rejected(exc.code, exc.headers)
@@ -177,6 +187,8 @@ def get_bytes(url: str, *, hosts, limit, timeout, headers=None, json_body=None, 
         status = getattr(response, 'status', 200)
         if status != 200:
             rejected(status, getattr(response, 'headers', None))
+        if redirect_to is not None and response.geturl() != redirect_to:
+            raise Unavailable(Failure.UNSUPPORTED)
         if inspect_headers is not None:
             inspect_headers(getattr(response, 'headers', {}))
         length = getattr(response, 'headers', {}).get('Content-Length')
