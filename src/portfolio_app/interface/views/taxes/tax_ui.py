@@ -14,7 +14,7 @@ from portfolio_app.interface.shared.list_ui import ListColumn, render_list
 from portfolio_app.interface.shared.input_cache import cached_input, file_stamp, observation_snapshot
 from portfolio_app.taxes import firds
 from portfolio_app.taxes.tax_evidence import (FILE, load_inputs, save_inputs, evidence_key, read_market,
-    request_market, cache_path, market_key, download_market, market_download_batch)
+    request_market, cache_path, market_key, market_download_batch, consistent_conversions)
 from portfolio_app.taxes.tax_service import candidates, result_for, combined, observation_market, index_observations, distribution_evidence, issuer_profiles
 from portfolio_app.taxes.vorabpauschale import RULES, CHURCH_RATES, GUIDANCE, LAW, number, estimate_tax, cents
 
@@ -211,6 +211,26 @@ def _scope_multiselect(label, options, key):
     return selected, unavailable
 
 
+def _market_evidence(directory, year, items):
+    signatures = {}
+
+    def load():
+        markets = {}
+        for key, (path, signature) in signatures.items():
+            _, _, instrument, ticker = key
+            markets[key] = cached_input('tax_market:' + path.stem, signature,
+                lambda: read_market(directory, year, instrument, ticker), immutable=True)
+        return consistent_conversions(markets)
+
+    today = date.today()
+    for item in items:
+        key = market_key(year, item.instrument, item.ticker)
+        if key not in signatures:
+            path = cache_path(directory, year, item.instrument, item.ticker)
+            signatures[key] = path, (today, file_stamp(path), file_stamp(cache_path(directory, year, item.instrument)))
+    return cached_input('tax_market_selection', signatures, load)
+
+
 def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=False):
     try:
         raw, revision = cached_input('tax_inputs', file_stamp(directory/FILE), lambda: load_inputs(directory))
@@ -315,14 +335,12 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
             cached, _ = _references(directory, year, {edited.isin}, demo=demo, retry=False, cached_only=True)
             references.update(cached)
         prepared, requested = [], set()
-        download = market_download_batch() if retry else download_market
+        download = market_download_batch(refresh=retry)
+        markets = _market_evidence(directory, year, items)
         for item in items:
             manual = manual_by_id[item.instrument]
             key = market_key(year, item.instrument, item.ticker)
-            path = cache_path(directory, year, item.instrument, item.ticker)
-            signature = (date.today(), file_stamp(path), file_stamp(cache_path(directory, year, item.instrument)))
-            fetched = cached_input('tax_market:'+path.stem, signature,
-                lambda: read_market(directory, year, item.instrument, item.ticker))
+            fetched = markets[key]
             recorded = observation_market(item, observations, year, boundary)
             # A failed fetch must not hide valid observations already in history.
             market = merge_market(recorded, fetched)

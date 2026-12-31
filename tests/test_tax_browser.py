@@ -41,12 +41,19 @@ from portfolio_app.interface.views.taxes import tax_ui
 
 def downloaded(directory, year, instrument, ticker):
     history = dict(start_price='101', start_date='2025-01-03', original_currency='USD',
-        price_source=dict(origin='Invented provider', provider='invented', retrieved='2026-01-05T06:00:00Z'),
-        fixing_source=dict(origin='ECB', provider='ecb-xml', retrieved='2026-01-05T05:00:00Z'),
-        fixings={'2025-01-03': {'effective': '2025-01-02'}, '2025-06-02': {'effective': '2025-05-30'},
-                 '2025-12-30': {'effective': '2025-12-30'}})
+        price_source=dict(origin='Invented provider', provider='invented', basis='Split-normalized',
+                          retrieved='2026-01-05T06:00:00Z'),
+        fixing_source=dict(origin='ECB', provider='ecb-xml', retrieved='2026-01-05T05:00:00Z',
+                           basis='Foreign units per EUR', coverage={'currency': 'USD'}),
+        fixings={'2025-01-03': {'effective': '2025-01-02', 'units_per_eur': '1.2'}})
     if ticker == 'SYN-A':
-        return dict(history, end_price=None)
+        return dict(history, end_price=None, distribution_dates=[])
+    history['fixings'].update({'2025-06-02': {'effective': '2025-05-30', 'units_per_eur': '1.15'},
+                               '2025-12-30': {'effective': '2025-12-30', 'units_per_eur': '1.25'}})
+    if (directory/'revised').exists():
+        history['fixing_source']['retrieved'] = '2026-01-05T07:00:00Z'
+        history['fixings']['2025-01-03']['units_per_eur'] = '1.212'
+        history['start_price'] = '100'
     return dict(history, end_price='115', end_date='2025-12-30', distributions='0.5',
                 distribution_dates=['2025-06-02'], distribution_count=1)
 
@@ -191,6 +198,22 @@ def test_tax_field_sources_follow_the_selected_values_and_csv(tmp_path, language
         assert alpha['Year-end price source'] == 'Recorded EUR close · 2025-12-29'
         assert records['Invented Beta ETF']['Payout source'] == 'Manually set'
         assert load_inputs(data)[0]['funds']['2025:SYNTHETIC002']['distributions'] == '1.50'
+        (data / 'revised').touch()
+        open_app(page, url)
+        playwright.expect(table).to_be_visible()
+        review('Alpha')
+        playwright.expect(dialog).to_contain_text(tr('Conflicting ECB rates. Refresh market data or enter inputs.'))
+        verify_help(tr('Year-end price'), tr('Recorded EUR close') + ' · ' + day('2025-12-29'))
+        dialog.get_by_role('button', name=tr('Cancel')).click()
+        playwright.expect(dialog).to_have_count(0)
+        settle(page)
+        if not page.get_by_role('checkbox', name=tr('Include sources in CSV')).is_checked():
+            page.streamlit_reruns.click(page, page.get_by_text(tr('Include sources in CSV'), exact=True))
+        revised = download()
+        assert revised['Invented Alpha ETF']['Year-start price source'] == 'Unavailable'
+        assert revised['Invented Alpha ETF']['Vorabpauschale'] == ''
+        assert revised['Invented Beta ETF']['Vorabpauschale']
+        assert revised['Invented Beta ETF']['Payout source'] == 'Manually set'
         assert not page.get_by_test_id('stException').count()
         browser.close()
 

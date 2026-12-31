@@ -6,6 +6,7 @@ from functools import partial
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 
 from portfolio_app.market.contracts import Basis, DailyRequest
 from portfolio_app.market.currencies import quote_unit
@@ -15,6 +16,7 @@ from portfolio_app.market.fixings import FixingBatch, SavedFixings, dated_fixing
 from portfolio_app.market.target_calendar import fixing_release, target_day
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import save_document, revision
+from portfolio_app.taxes.tax_fixings import ComparedFixings, WorkspaceFixings
 from portfolio_app.taxes.vorabpauschale import FundInputs, number, ZERO
 
 FILE = 'tax-inputs.json'
@@ -273,7 +275,57 @@ def _saved_fixings(previous):
             (day, row['effective'], number(row['units_per_eur'])) for day, row in previous['fixings'].items()))
 
 
-def download_market(ticker, year, *, today=None, factory=None, fx_loader=None, fixing_feeds=None, saved=None):
+def consistent_conversions(markets):
+    """Keep simultaneous estimates consistent during a partial refresh or correction."""
+    converted = {key: _saved_fixings(row) for key, row in markets.items() if row.get('fixings')}
+    if len(converted) < 2:
+        return markets
+    known = ComparedFixings()
+    for saved in converted.values():
+        known.add(saved)
+    result = markets.copy()
+    for key, saved in converted.items():
+        conflicts = {event for event, _ in known.conflicts(saved)}
+        if conflicts:
+            row = dict(markets[key], error='Conflicting ECB rates. Refresh market data or enter inputs.')
+            for side in ('start', 'end'):
+                if row.get(side + '_date') in conflicts:
+                    row[side + '_price'] = None
+                    row.pop(side + '_date')
+            if conflicts.intersection(row['distribution_dates']):
+                row['distributions'] = None
+            result[key] = row
+    return result
+
+
+def _retained_fixings(directory):
+    """Only records that belong to their exact listing, including unshadowed legacy files."""
+    folder = directory / '.cache' / 'tax'
+    if not folder.exists():
+        return
+    if folder.is_symlink() or folder.parent.is_symlink():
+        raise DataError('Invalid tax market cache')
+    for path in folder.iterdir():
+        if not re.fullmatch(r'[a-f0-9]{64}\.json', path.name) or path.is_symlink() or not path.is_file():
+            continue
+        try:
+            row = json.loads(path.read_bytes())
+            if not isinstance(row, dict) or not row.get('fixings') or not row.get('fetched_on'):
+                continue
+            year, instrument, ticker = row['year'], row['instrument'], row['ticker']
+            if type(year) is not int or not isinstance(instrument, str) or not isinstance(ticker, str) or not ticker:
+                continue
+            current = cache_path(directory, year, instrument, ticker)
+            if path != current and (current.exists() or path != cache_path(directory, year, instrument)):
+                continue
+            _validate_observations(row, year, ticker, _day(row['fetched_on']))
+            yield _saved_fixings(row)
+        except (ValueError, KeyError, TypeError, ArithmeticError):
+            continue
+
+
+def download_market(ticker, year, *, today=None, factory=None, fx_loader=None, fixing_feeds=None,
+                    saved=None, compare=None):
     today = today or date.today()
     bars = current_market(factory).daily(DailyRequest(
         ticker, Basis.ACTIONS, f'{year}-01-01', (today + timedelta(days=1)).isoformat(),
@@ -285,7 +337,7 @@ def download_market(ticker, year, *, today=None, factory=None, fx_loader=None, f
     rates = fx_loader(today.isoformat()) if currency != 'EUR' and fx_loader else {}
     result = market_from_frame(frame, currency, year, today.isoformat(), rates, multiplier=Decimal(str(multiplier)),
         fixing_loader=None if fx_loader else lambda days: dated_fixings(
-            currency, year, today, days, feeds=fixing_feeds, saved=saved))
+            currency, year, today, days, feeds=fixing_feeds, saved=saved, compare=compare))
     if bars.source:
         result['price_source'] = asdict(bars.source)
         result['source'] = f'{bars.source.origin} · {bars.source.basis}'
@@ -294,9 +346,18 @@ def download_market(ticker, year, *, today=None, factory=None, fx_loader=None, f
     return dict(result, ticker=ticker, fetched_on=today.isoformat())
 
 
-def market_download_batch():
-    """Share the lazy public fixing delivery across all jobs from one refresh."""
-    return partial(download_market, fixing_feeds=FixingBatch())
+class _DownloadBatch:
+    def __init__(self, refresh):
+        self.feeds = FixingBatch() if refresh else None
+        self.comparisons = WorkspaceFixings(_retained_fixings)
+
+    def __call__(self, ticker, year, **kwargs):
+        return download_market(ticker, year, fixing_feeds=self.feeds, **kwargs)
+
+
+def market_download_batch(*, refresh=True):
+    """Share private comparisons across jobs and one delivery per explicit refresh."""
+    return _DownloadBatch(refresh)
 
 
 def _lost_coverage(previous, data, year):
@@ -390,12 +451,15 @@ def request_market(directory, year, instrument, ticker, *, force=False, download
         previous = _snapshot(directory, year, instrument, ticker, today, keep_future=True)
         if attempted(previous, today, refresh):
             return False
+        batch = isinstance(download, _DownloadBatch)
+        checks = download.comparisons if batch else WorkspaceFixings(_retained_fixings)
         try:
             with market_scope(directory):
                 # Only the built-in reader (plain or shared batch) needs the
                 # selection constraint. Injected readers keep their contract.
-                if download is download_market or isinstance(download, partial) and download.func is download_market:
-                    data = download(ticker, year, saved=_saved_fixings(previous))
+                if download is download_market or batch or isinstance(download, partial) and download.func is download_market:
+                    data = download(ticker, year, saved=_saved_fixings(previous),
+                                    compare=partial(checks.check, directory))
                 else:
                     data = download(ticker, year)
             _validate_observations(data, year, ticker, today)
@@ -404,9 +468,12 @@ def request_market(directory, year, instrument, ticker, *, force=False, download
             if _lost_coverage(previous, data, year):
                 raise DataError('Incomplete tax market refresh')
         except Exception:
-            data = dict(previous, error='Market evidence unavailable. Retry or enter inputs.', failed_on=today.isoformat())
-        data = dict(data, year=year, instrument=instrument, ticker=ticker)
-        save_document(path, json.dumps(data, indent=2)+'\n', expected)
+            data = None
+        with checks.publishing(directory, _saved_fixings(data) if data else None) as accepted:
+            if not accepted or data is None:
+                data = dict(previous, error='Market evidence unavailable. Retry or enter inputs.', failed_on=today.isoformat())
+            data = dict(data, year=year, instrument=instrument, ticker=ticker)
+            save_document(path, json.dumps(data, indent=2)+'\n', expected)
     return jobs.request(directory, key, Refreshable(work, force)) or jobs.pending(directory, key)
 
 

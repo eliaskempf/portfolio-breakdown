@@ -147,7 +147,7 @@ class SavedFixings:
                     raise Unavailable(Failure.CONFLICT)
 
 
-def _selection(gateway, currency, first, last, days, saved, *, alternate):
+def _selection(gateway, currency, first, last, days, saved, *, alternate, compare=None):
     """Compare exact decimals before applying the seven-day lookback.
 
     A partial delivery is evidence for the rows it did supply. Never take
@@ -189,10 +189,16 @@ def _selection(gateway, currency, first, last, days, saved, *, alternate):
                        for day in days)
         if not complete and (source != ECB_XML or alternate):
             raise Unavailable(Failure.INCOMPLETE)
+        coverage = Coverage(currency=currency, first=min(current), last=max(current), complete=complete)
+        if compare:
+            uses = []
+            for window in intervals:
+                stamp = next(day for day in window if day in current)
+                uses.append((window[0], stamp, current[stamp]))
+            compare(SavedFixings(replace(document.source, coverage=coverage), tuple(uses)))
         check_rates(gateway, Capability.FIXING, currency, current, document.source, ECB_XML,
                     first=first.isoformat(), last=last.isoformat(), sequence=document.sequence)
-        return ({day: {currency: rate} for day, rate in current.items()},
-                Coverage(currency=currency, first=min(current), last=max(current), complete=complete))
+        return {day: {currency: rate} for day, rate in current.items()}, coverage
 
     def select(source, document):
         now = gateway.now()
@@ -218,7 +224,7 @@ def _selection(gateway, currency, first, last, days, saved, *, alternate):
 
 
 def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None, pin='',
-                  saved: SavedFixings | None = None) -> Result[dict[str, dict[str, Decimal]]]:
+                  saved: SavedFixings | None = None, compare=None) -> Result[dict[str, dict[str, Decimal]]]:
     """One complete delivery per calculation, including the seven-day lookback."""
     start = date(year, 1, 1)
     first, last = start - timedelta(days=7), min(date(year, 12, 31), today)
@@ -249,5 +255,5 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
     alternate = not pin and bool(policy and any(s != ECB_XML and s in publications for s in policy.active))
     return registry.select(
         Capability.FIXING, 'EUR', _BASIS, publications, pin=pin,
-        select=_selection(registry.gateway, currency, first, last, days, saved, alternate=alternate),
+        select=_selection(registry.gateway, currency, first, last, days, saved, alternate=alternate, compare=compare),
         validate=_coverage, ttl=3600, size=_size, timeout=50)

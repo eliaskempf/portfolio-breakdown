@@ -14032,6 +14032,9 @@ msgstr "Geben Sie ein Erwerbsdatum bis einschließlich zum Stichtag an."
 msgid "Market evidence unavailable. Retry or enter inputs."
 msgstr "Keine Marktdaten verfügbar. Versuchen Sie es erneut oder ergänzen Sie die Eingaben."
 
+msgid "Conflicting ECB rates. Refresh market data or enter inputs."
+msgstr "Widersprüchliche EZB-Kurse. Aktualisieren Sie die Marktdaten oder geben Sie die Werte ein."
+
 msgid "Broker / account"
 msgstr "Broker / Konto"
 
