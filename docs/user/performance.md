@@ -250,7 +250,9 @@ cash movements, incoming transfers and separately dated fees. Those fee dates
 also count when checking for known negative equity, even if the balance later
 recovers.
 
-**Correct market data** provides focused forms for missing or incorrect dated
+For one holding, open **Details → Correct market data**. The editor covers the
+holding’s full recorded history. For the portfolio selection, use **Correct market
+data** in **Overview → Performance**. Both let you correct missing or incorrect dated
 prices and exchange rates. Known dates, holdings and currencies are preselected;
 only the selected holdings' observations are shown. Changing the holding, date or
 currency starts a fresh amount entry. When correcting a price's denomination,

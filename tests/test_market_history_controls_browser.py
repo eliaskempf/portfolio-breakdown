@@ -32,7 +32,8 @@ class History:
             if KIND == 'position-revised' and ticker == 'SYNTH':
                 return HistoryResult(('2024-01-01','2024-01-02'), (100.,110.), 'EUR', 'stale')
             return HistoryResult(note='Invented pending history')
-        currency = {'^FTSE': 'GBP', '^GDAXI': 'EUR', 'USDEUR=X': 'EUR', 'GBPEUR=X': 'EUR'}.get(
+        currency = {'^FTSE': 'GBP', '^GDAXI': 'EUR', 'USDEUR=X': 'EUR', 'GBPEUR=X': 'EUR',
+                    'EUNL.DE': 'EUR'}.get(
             ticker, 'GBP' if period == '6M' else 'USD')
         fx = ticker.endswith('EUR=X')
         return HistoryResult(('2024-01-01','2024-01-02'), (.9,.8) if fx else (100.,110.),
@@ -51,7 +52,7 @@ def dialog():
     if KIND.startswith('position'):
         market.render_market_history('SYNTH',root,key='market_',service=History())
     else:
-        render_futures_chart(root,[make_contract(code,'2027-03-19') for code in ('FDAX','FTUK')],key='future_')
+        render_futures_chart(root,[make_contract(code,'2027-03-19') for code in ('FDAX','FTUK','FMWN')],key='future_')
 dialog()
 """.replace('KIND', repr(kind)))
     with socket.socket() as sock:
@@ -75,9 +76,8 @@ dialog()
             page.goto(f'http://127.0.0.1:{port}')
             dialog = page.get_by_role('dialog')
             dialog.get_by_text('Updating market-price history in the background…', exact=True).wait_for()
-            details = dialog.get_by_test_id('stExpander')
             if kind == 'futures':
-                details.get_by_text('Chart details', exact=True).click()
+                assert not dialog.get_by_test_id('stExpander').count()
             chart = dialog.locator('.js-plotly-plot')
             if kind == 'position-revised':
                 chart.wait_for()
@@ -107,12 +107,25 @@ dialog()
                 settle(page)
                 assert chart.evaluate('el => Array.from(el.data[0].y)') == [100, 110]
             else:
-                playwright.expect(details.get_by_text('History last retrieved: 2024-01-03')).to_be_visible(timeout=6000)
-                playwright.expect(details.get_by_text('Invented source coverage')).to_be_visible()
-                details.get_by_role('combobox', name='Contract market').click()
+                help_icon = dialog.get_by_test_id('stTooltipIcon')
+                help_icon.hover()
+                playwright.expect(page.get_by_text('History last retrieved: 2024-01-03')).to_be_visible(timeout=6000)
+                playwright.expect(page.get_by_text('Invented source coverage')).to_be_visible()
+                dialog.get_by_role('combobox', name='Contract market').click()
                 page.get_by_role('option', name='FTUK', exact=False).click()
-                playwright.expect(dialog.get_by_text('Source: Yahoo Finance · ^FTSE · GBP')).to_have_count(1)
+                dialog.get_by_text('FTSE 100 · Price return · GBP').wait_for(timeout=6000)
+                help_icon.hover()
+                playwright.expect(page.get_by_text('Source: Yahoo Finance · ^FTSE · GBP')).to_be_visible()
                 playwright.expect(chart).to_have_count(1)
+                page.mouse.move(0, 0)
+                dialog.get_by_role('combobox', name='Contract market').click()
+                page.get_by_role('option', name='FMWN', exact=False).click()
+                dialog.get_by_text('iShares Core MSCI World UCITS ETF · EUNL.DE · EUR · ETF proxy').wait_for(timeout=6000)
+                assert not dialog.get_by_role('radio', name='Index', exact=True).count()
+                dialog.get_by_role('radio', name='6M', exact=True).click()
+                settle(page)
+                playwright.expect(chart).to_have_count(1)
+                assert chart.evaluate('el => el.layout.yaxis.tickprefix') == '€'
             assert (tmp_path/'renders').read_text().splitlines() == ['dialog']
             assert not page.get_by_test_id('stException').count()
             browser.close()

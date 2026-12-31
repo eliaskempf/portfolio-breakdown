@@ -16,11 +16,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_move_map_accounts_for_original_modules_and_retained_paths():
     guide = (ROOT / 'docs/user/package-layout.md').read_text()
-    rows = re.findall(r'^\| `(\w+\.py)` \| `([^`]+\.py)` \| (No|Adapter|Unchanged) \|$', guide, re.M)
+    rows = re.findall(r'^\| `(\w+\.py)` \| `([^`]+\.py)` \| (No|Adapter|Unchanged|Retired) \|$', guide, re.M)
     assert len(rows) == 284
     assert len({old for old, _, _ in rows}) == len(rows)
     assert len({new for _, new, _ in rows}) == len(rows)
+    assert [(old, new) for old, new, status in rows if status == 'Retired'] == [
+        ('msci_history.py', 'market/msci_history.py')]
     for old, new, retained in rows:
+        if retained == 'Retired':
+            assert not package_path(new).exists() and not package_path(old).exists()
+            continue
         assert package_path(new).is_file(), new
         assert path_problem('src/portfolio_app/' + new) is None
         assert package_path(old).is_file() == (retained != 'No'), old

@@ -14,8 +14,7 @@ from portfolio_app.portfolio.physical_assets import METALS
 from portfolio_app.interface.shared.number_format import return_metric
 
 
-def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edit=None, funds=(),
-                           input_revisions=None, checked_journal=None, qualified_name=None):
+def position_header(title):
     # Keep the native accessible dialog name; put visible actions alongside the
     # same asset heading, rather than in a separate, widely spaced metadata row.
     st.html('''<style>\n    [role="dialog"]:has(.st-key-position_detail_header) > h2[slot="title"] {display:none;}\n    [role="dialog"] .st-key-position_detail_header {padding-right:40px;}\n    /* Keep the top edge fixed as the content changes height.
@@ -32,8 +31,13 @@ def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edi
     .st-key-position_summary [data-testid="stMetric"] {min-height:104px;}
     </style>''')
     with st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='center', key='position_detail_header'):
-        st.subheader(qualified_name or instrument_name(row), width='content')
-        actions = st.container(horizontal=True, width='content', gap='small')
+        st.subheader(title, width='content')
+        return st.container(horizontal=True, width='content', gap='small')
+
+
+def render_position_detail(row, data_dir, *, demo=False, allocation=None, on_edit=None, funds=(),
+                           input_revisions=None, checked_journal=None, qualified_name=None):
+    actions = position_header(qualified_name or instrument_name(row))
     identifiers = [str(row.get(k) or '') for k in ('ticker', 'isin')]
     if any(identifiers):
         st.caption(' · '.join(x for x in identifiers if x))
@@ -122,7 +126,7 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
             return
         from portfolio_app.interface.views.history.history_ui import render_history_results, _key
         from portfolio_app.performance.history_observations import HistoryScope
-        render_history_results(data_dir,journal,HistoryScope((row.position_id,)),key=_key(data_dir,row.position_id)+'result_',label='Position value',automatic=not demo,show_summary=False,
+        render_history_results(data_dir,journal,HistoryScope((row.position_id,)),key=_key(data_dir,row.position_id)+'result_',label='Position value',automatic=not demo,show_summary=False,include_inputs=False,
                                is_active=view_guard(), input_revisions=input_revisions, headline_repairs=headline_repairs)
         return
     if view == 'Transactions':
@@ -196,6 +200,11 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
         st.dataframe(pd.DataFrame(details.items(), columns=['Position', 'Details']), column_config=column_labels('Position', 'Details'), hide_index=True, width='stretch')
         if has_history and components.reasons:
             st.caption(tr('Some gain components need evidence'), help=' '.join(components.reasons))
+    if has_history:
+        from portfolio_app.interface.views.history.history_data_ui import render_history_data
+        from portfolio_app.performance.history_observations import HistoryScope
+        render_history_data(data_dir, journal, HistoryScope((row.position_id,)), observations, revision,
+                            None, target, key=f'position_detail_{row.position_id}_')
     from portfolio_app.funds.etf import matching_fund
     if fund := matching_fund(row, funds):
         from portfolio_app.interface.views.funds.etf_ui import render_fund_details

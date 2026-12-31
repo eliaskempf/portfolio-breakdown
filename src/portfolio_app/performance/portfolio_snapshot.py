@@ -104,6 +104,9 @@ def _account_components(state, accounts):
             contract = position.contract
             name = f'{contract.name or contract.product} · {contract.expiry}'
             components[account].append(AccountComponent(name, position.quantity, 'contracts'))
+    for leg in state.options.values():
+        if leg.strategy.account_id in accounts and leg.quantity:
+            components[leg.strategy.account_id].append(AccountComponent(leg.contract.label, leg.quantity, 'contracts'))
     return components
 
 

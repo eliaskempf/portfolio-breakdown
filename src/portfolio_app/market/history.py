@@ -201,8 +201,10 @@ class HistoryService:
             stamp = self.now().isoformat()
             result = replace(result, fetched_at=stamp, attempted_at=stamp)
         except Exception:
-            result = replace(cached, status='stale' if cached.prices else 'unavailable', attempted_at=self.now().isoformat(),
-                             note='Refresh failed; showing cached market prices.' if cached.prices else 'Market-price history could not be loaded. Try again later.')
+            note = ('Refresh failed; showing cached market prices.' if cached.prices else
+                    'Market-price history could not be loaded. Try again later.')
+            result = replace(cached, status='stale' if cached.prices else 'unavailable',
+                             attempted_at=self.now().isoformat(), note=note)
         if path:
             try:
                 from portfolio_app.workspace.workspace_lock import workspace_lock, document_workspace

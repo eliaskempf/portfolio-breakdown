@@ -70,6 +70,48 @@ class Purchases:
         return cls(draft.purchases(), messages, draft, problems)
 
 
+def ordinary_allocation(allocation, positions):
+    """Infer a sole child's share before filtering any ordinary holdings.
+
+    Include fixed cash and dormant positions in the structure. Account-backed
+    futures were already removed by capital_plan_positions.
+    """
+    if positions.empty or not allocation or not allocation.buckets:
+        return allocation, ()
+    if all(c.target is not None for c in allocation.buckets):
+        return allocation, ()
+    occupied = set(positions.bucket_id)
+    children = defaultdict(list)
+    for category in allocation.buckets:
+        children[category.parent].append(category)
+    inferred = tuple(c.id for c in allocation.buckets if c.target is None
+                     and c.parent not in occupied and len(children[c.parent]) == 1)
+    if not inferred:
+        return allocation, ()
+    updated = tuple(replace(c, target=1.) if c.id in inferred else c for c in allocation.buckets)
+    return replace(allocation, buckets=updated), inferred
+
+
+def missing_targets(allocation, positions, eligible):
+    """Group missing ancestors of purchase candidates by their editor scope."""
+    if positions.empty:
+        return {}
+    categories = {c.id: c for c in allocation.buckets}
+    pending = set(positions.loc[positions.position_id.isin(eligible), 'bucket_id'])
+    visited = set()
+    while pending:
+        key = pending.pop()
+        if not key or key in visited or key not in categories:
+            continue
+        visited.add(key)
+        pending.add(categories[key].parent)
+    missing = defaultdict(list)
+    for c in allocation.buckets:
+        if c.id in visited and c.target is None:
+            missing[c.parent].append(c.id)
+    return dict(missing)
+
+
 class Ordinary:
     """Value tracked funding once, then use the same validated tree for every candidate."""
     def __init__(self, rows, allocation, options, *, source='', amount=0):
@@ -79,6 +121,7 @@ class Ordinary:
                                        'portfolio', 'bucket_id', 'within_bucket_target', 'shares',
                                        'current_value_reporting', 'fixed_cash']).copy()
         self.rows.attrs.clear()
+        allocation, _ = ordinary_allocation(allocation, self.rows)
         self.allocation = allocation
         self.options = options
         self.cache = {}

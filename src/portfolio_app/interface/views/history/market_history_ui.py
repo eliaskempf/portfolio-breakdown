@@ -26,7 +26,7 @@ class _MarketReading:
 
 
 def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
-                          heading='Market-price history', index_points=False, is_active=None,
+                          heading='Market-price history', index_points=False, is_active=None, reference_source=None,
                           expected_currency=None, native_currency=None, service=None, compact=False, render_details=None,
                           caption='Instrument closing prices in {currency} · Excludes dividend reinvestment · Not your personal return history'):
     if not compact and heading:
@@ -69,6 +69,8 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
         if is_active is not None and not is_active():
             return
         ready, publication = publication, None
+        if render_details:
+            heading = st.container()
         with st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='bottom'):
             period = st.segmented_control(tr('Period'), list(PERIODS), default='1Y', required=True,
                                           key=key+'period', label_visibility='collapsed') or '1Y'
@@ -82,6 +84,9 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
                     help=tr('Chart currency. Conversion uses historical exchange rates.'))
         reading = ready if ready is not None and ready.units == units else read(source, period, units)
         result = reading.display
+        if render_details:
+            with heading:
+                render_details(result)
         sections = render_sections(key, 'market_plot', 'market_description', 'market_status')
         if result.prices:
             with sections['market_plot']:
@@ -100,9 +105,19 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
             details = render_sections(key, 'market_retrieved', 'market_note', 'market_refresh')
             if result.prices and not compact:
                 details['market_retrieved'].caption(format_message('History last retrieved: {fetched_at}', fetched_at=result.fetched_at))
-            if result.note and (not compact or result.status not in {'fresh', 'cached'}):
-                message = details['market_note'].warning if result.status == 'stale' else details['market_note'].info
-                message(result.note)
+            if reference_source and result.prices and result.status == 'stale':
+                from datetime import date
+                from portfolio_app.interface.shared.language import display_date
+                last = display_date(date.fromisoformat(result.dates[-1][:10]))
+                label = format_message('Saved {source} index through {date}', source=reference_source, date=last)
+                if reading.pending:
+                    details['market_note'].caption(label)
+                else:
+                    details['market_note'].warning(tr('Refresh failed') + ' · ' + label)
+            elif result.note and (not compact or result.status not in {'fresh', 'cached'}):
+                failed = result.status == 'stale' or ((reference_source or expected_currency) and result.status == 'unavailable' and not reading.pending)
+                message = details['market_note'].warning if failed else details['market_note'].info
+                message(tr(result.note) if reference_source else result.note)
             with details['market_refresh']:
                 if reading.pending:
                     st.caption(tr('Updating market-price history in the background…'))
@@ -113,8 +128,6 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
                                 service.get(symbol, period, refresh=True)
                         reading.pending = True
                         st.rerun(scope='fragment')
-            if render_details is not None:
-                render_details(result)
 
             redraw_status = owner_refresh_after_poll()
 
@@ -141,7 +154,8 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
                     return
                 previous, reading = reading.display, updated
                 current = updated.display
-                if options_changed or (current.dates, current.prices, current.currency) != (previous.dates, previous.prices, previous.currency):
+                details_changed = render_details and (current.fetched_at, current.note) != (previous.fetched_at, previous.note)
+                if options_changed or details_changed or (current.dates, current.prices, current.currency) != (previous.dates, previous.prices, previous.currency):
                     publication = updated
                     redraw_chart()
                 else:

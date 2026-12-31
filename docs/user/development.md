@@ -560,10 +560,9 @@ development requirements. These notes contain no working portfolio data.
 - Risk uses adjusted market-price histories, converted with historical FX to
   the reporting currency. The latest available price within each completed Friday-ending week is
   used. Empty weeks are not filled, and returns do not bridge missing endpoints.
-- Default benchmark is the direct MSCI ACWI net-return index (892400, NETR),
-  requested in reporting currency and validated against returned metadata.
-  Usable cached index levels precede a disclosed IUSQ.DE fallback. Custom tickers
-  do not substitute automatically; neither index nor equity histories are stitched.
+- The default benchmark uses adjusted prices of the MSCI ACWI ETF (`IUSQ.DE`).
+  Custom benchmarks retain their selected ticker. The shared history selector
+  supports reviewed alternative listings for equities with insufficient history.
   Windows are 1, 3, or 5 years, default 3. All included holdings and the benchmark share the same
   sample of at least 52 weekly returns. Provider-supplied betas are not used.
 - Portfolio weekly return is the sum of holding weekly returns × today's

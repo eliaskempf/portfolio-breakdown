@@ -240,7 +240,7 @@ def prepare_risk_check(directory, *, scenario='risk'):
     prepare_fundamental_check(directory, expired=False)
     rows = _prepare_listed_quotes(directory)
     listings = list(dict.fromkeys(row['ticker'] for row in rows))
-    requests = [DEFAULT_BENCHMARK + ':EUR', *listings]
+    requests = [DEFAULT_BENCHMARK, *listings]
     if scenario == 'risk-cold':
         return requests
     stale = scenario == 'risk-stale'

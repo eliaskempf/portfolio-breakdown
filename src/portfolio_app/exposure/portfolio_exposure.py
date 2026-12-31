@@ -34,11 +34,11 @@ class PortfolioExposure:
 
     @property
     def net_exposure(self):
-        return float(self.exposures.exposure_reporting.sum())
+        return float(self.exposures.exposure_reporting.sum(skipna=False))
 
     @property
     def gross_exposure(self):
-        return float(self.exposures.exposure_reporting.abs().sum())
+        return float(self.exposures.exposure_reporting.abs().sum(skipna=False))
 
     def ratio(self, amount):
         return amount / self.denominator if self.denominator and self.exposure_complete else None
@@ -56,7 +56,7 @@ class PortfolioExposure:
         if bucket_ids is not None:
             rows = rows.loc[rows.bucket_id.isin(bucket_ids)]
         values = rows.market_exposure_reporting
-        return float((values.abs() if gross else values).sum())
+        return float((values.abs() if gross else values).sum(skipna=False))
 
     @property
     def net_market_multiple(self):
@@ -83,7 +83,7 @@ class PortfolioExposure:
 
     @property
     def futures_multiple(self):
-        return self.ratio(float(self.exposures.loc[self.exposures.source_type.eq('future'), 'exposure_reporting'].sum()))
+        return self.ratio(float(self.exposures.loc[self.exposures.source_type.eq('future'), 'exposure_reporting'].sum(skipna=False)))
 
 
 def finite(value):
@@ -114,6 +114,10 @@ def calculate_portfolio_exposure(valued, funds=(), *, future=None, allocation=No
                        if (fund := matching_fund(row, funds))} if factors else set()
     resolve = constituent_resolver(valued)
     positions = None
+    underlyings = {}
+    if 'instrument_type' in valued and valued.instrument_type.eq('option').any():
+        underlyings = {row['id']: row for row in valued.to_dict('records')
+                       if row.get('instrument_type') in ('equity', 'etf')}
     def bucket(key):
         if key and key not in categories:
             issues.append('An exposure assignment is no longer an existing leaf; shown as Unassigned.')
@@ -141,7 +145,39 @@ def calculate_portfolio_exposure(valued, funds=(), *, future=None, allocation=No
         factor = factors.get(pid)
         if kind == 'liability':
             capital[-1]['kind'] = 'liability'
-        if not finite(value):
+        if kind == 'option':
+            exposure = position['delta_exposure_reporting']
+            if not finite(value):
+                issues.append('Missing option price or FX: net equity is unavailable.')
+            if not finite(exposure):
+                complete = False
+                issues.append('Missing option delta, underlying price or FX.')
+            key = position['underlying_id']
+            underlying = underlyings.get(key, {'ticker': position['underlying_name']})
+            fund = matching_fund(underlying, funds)
+            adapter = factors.get(underlying.get('position_id'))
+            if fund is None or fund.isin in leveraged_isins or adapter:
+                market = exposure
+                if adapter or fund is not None:
+                    scale = adapter.factor if adapter else None
+                    exposure = market = exposure * scale if scale is not None else float('nan')
+                elif underlying.get('exposure_kind') == 'non_equity':
+                    exposure = 0.
+                elif underlying.get('instrument_type') == 'etf' and underlying.get('exposure_kind') != 'equity':
+                    exposure = market = float('nan')
+                if not finite(exposure):
+                    complete = False
+                aid = underlying.get('analysis_asset_id')
+                name = underlying.get('analysis_asset_name')
+                add(common, aid if isinstance(aid, str) and aid else key,
+                    name if isinstance(name, str) and name else underlying.get('name', position['underlying_name']),
+                    value, exposure, 'option', '' if finite(exposure) else 'Unknown option exposure',
+                    'Delta-adjusted shares', position.get('quote_date', ''), market=market)
+                continue
+            common['option_fund'] = fund.isin
+            declared = underlying.get('exposure_kind', 'unknown')
+            declared_overnight = declared == 'non_equity' and is_overnight_fund(fund)
+        if not finite(value) and kind != 'option':
             complete = False
             issues.append('Missing price or FX: recorded net equity and exposure ratios are unavailable.')
             add(common, position['id'], position['name'], float('nan'), float('nan'), 'instrument', 'Missing valuation')
@@ -182,15 +218,15 @@ def calculate_portfolio_exposure(valued, funds=(), *, future=None, allocation=No
             else:
                 add(common, position['id'], position['name'], value, value * factor.factor, 'leveraged_fund',
                     'Approximate equity exposure; underlying constituents unresolved', factor.method, factor.as_of)
-        elif kind in {'cash', 'crypto', 'physical'} or (declared == 'non_equity' and not declared_overnight):
+        elif kind in {'cash', 'crypto', 'physical'} or (kind != 'option' and declared == 'non_equity' and not declared_overnight):
             add(common, position['id'], position['name'], value, 0., 'instrument', 'Funding' if kind == 'cash' else 'Non-equity', market=0. if kind == 'cash' else value)
         elif kind == 'equity' and fund is None:
             add(common, position.get('analysis_asset_id') or position['id'], position.get('analysis_asset_name') or position['name'], value, value, 'instrument')
         elif fund:
             basis = fund_kind(fund, equity_declared=declared == 'equity')
             for constituent in constituent_records(fund_breakdown(fund)):
-                amount = value * constituent['weight']
-                if not amount:
+                amount = (position['delta_exposure_reporting'] if kind == 'option' else value) * constituent['weight']
+                if not constituent['weight'] or (not amount and kind != 'option'):
                     continue
                 interpreted = interpret_constituent(constituent, fallback_kind=basis)
                 residual, ck = interpreted.residual, interpreted.kind
@@ -216,9 +252,11 @@ def calculate_portfolio_exposure(valued, funds=(), *, future=None, allocation=No
                 # An overnight benchmark alone does not establish that exposure.
                 market_by_value = ck in {'bond', 'non_equity', 'crypto', 'physical'} or (
                     ck == 'overnight_rate' and declared_overnight)
-                add(common, asset_id, name, amount, exposure, 'etf_other' if residual else 'etf_constituent',
+                is_option = kind == 'option'
+                add(common, asset_id, name, value * constituent['weight'], exposure,
+                    'option' if is_option else 'etf_other' if residual else 'etf_constituent',
                     'Unresolved equity allocation; fund-value basis' if unresolved_allocation else 'Unresolved equity residual' if residual and ck == 'equity' else 'Unresolved equity fund' if nested_equity else 'Unknown composition' if not finite(exposure) else '',
-                    method, str(fund.as_of),
+                    ('Delta-adjusted shares · ' if is_option else '') + method, str(fund.as_of),
                     market=amount if market_by_value else exposure)
         elif declared == 'equity':
             add(common, position['id'], position['name'], value, value, 'instrument', 'Unresolved equity fund')
@@ -275,6 +313,8 @@ def calculate_portfolio_exposure(valued, funds=(), *, future=None, allocation=No
         issues.append('Net equity is zero or negative; exposure ratios are unavailable.')
     columns = ['source_position_id', 'source_instrument', 'bucket_id', 'account', 'asset_id', 'asset_name',
                'value', 'exposure_reporting', 'market_exposure_reporting', 'source_type', 'status', 'method', 'as_of']
+    if any('option_fund' in row for row in rows):
+        columns.append('option_fund')
     exposures = pd.DataFrame(rows, columns=columns)
     if reporting_currency == 'EUR':
         exposures['exposure_eur'] = exposures.exposure_reporting

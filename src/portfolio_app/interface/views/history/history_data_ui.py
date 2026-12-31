@@ -444,6 +444,10 @@ def render_history_data(directory, journal, scope, observations, revision, view,
     if not panel.open:
         return
     with panel:
+        if view is None:
+            # Position details do not otherwise need a history chart.
+            from portfolio_app.interface.views.history.history_ui import prepared_history_view
+            view = prepared_history_view(directory, journal, scope, observations, revision, 'All', target=target)
         names = scope_names(directory, journal, scope)
         issues = missing_inputs(view, journal, scope, observations, target)
         options = (['Missing prices or rates'] if issues else []) + ['Correct a price', 'Correct an exchange rate', 'Advanced corrections']

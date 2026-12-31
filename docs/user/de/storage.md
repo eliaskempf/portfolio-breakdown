@@ -59,7 +59,9 @@ Die Positionsübersicht in `holdings.csv` enthält den aktuellen Bestand. Je nac
 
 ### Kompatibilität historischer Buchungen {#transaction-history-compatibility}
 
-Wenn Sie Futures-Anlagen zu einer Strategie zusammenfassen, wird das Journal in Version 8 gespeichert. Die Trennung einer Strategie erhält den Verlauf und die Journalversion. Ziele für Sicherheiten und Finanzierungsregeln stehen separat in `futures-policy.json`.
+Das Zusammenfassen von Futures-Anlagen zu einer Strategie erfordert mindestens Journalversion 8. Die Trennung einer Strategie erhält den Verlauf und die Journalversion. Ziele für Sicherheiten und Finanzierungsregeln stehen separat in `futures-policy.json`.
+
+Futures-Strategien mit einer einzigen Anlage sowie Optionseinträge erfordern Journalversion 9. Jede Ausführung enthält die Strategie und die einzelnen Teilgeschäfte. Das Journal berechnet daraus eine einzige Nettobuchung für das Konto. Bei einer Korrektur bleibt der ursprüngliche Eintrag erhalten.
 
 Bei einem überführten Guthaben verweist das Konto auf den ursprünglichen Bestand. Spätere Änderungen erfassen Sie beim zuständigen Konto. Ursprüngliche Währungen und Beträge bleiben erhalten. Eine Korrektur oder Stornierung kann die Auswertung verändern und zugleich den ursprünglichen Vorgang als Nachweis bewahren. Kopieren Sie für eine Wiederherstellung daher den vollständigen Arbeitsbereich zusammen mit den Verlaufsdateien.
 

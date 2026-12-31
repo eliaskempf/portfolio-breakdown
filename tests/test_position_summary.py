@@ -59,6 +59,7 @@ def test_personal_headlines_are_identical_across_charts_ranges_and_tabs(tmp_path
     by_label(app.get('button_group'), 'History type').set_value('Holdings').run()
     by_label(app.get('button_group'), 'Period').set_value('All').run()
     assert headlines(app) == expected
+    assert 'Correct market data' not in [panel.label for panel in app.expander]
     figure = json.loads(app.get('plotly_chart')[0].proto.spec)
     assert figure['layout']['meta']['historyInspection']['metrics'] == []
     assert 'Total gain:' in figure['data'][0]['text'][-1]
@@ -66,6 +67,7 @@ def test_personal_headlines_are_identical_across_charts_ranges_and_tabs(tmp_path
     by_label(app.get('button_group'), 'Position detail view').set_value('Details').run()
     assert headlines(app) == expected
     details = app.dataframe[0].value.set_index('Position').Details
+    assert 'Correct market data' in [panel.label for panel in app.expander]
     assert details['Return on cost'] == return_percent(275)
     assert details['Unrealized gain'] == '+€220.00'
 

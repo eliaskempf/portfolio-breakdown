@@ -7,7 +7,7 @@ from portfolio_app.analytics.fundamentals import (PUBLIC_FEES, DemoFundamentalsP
     FundamentalsService, FundFee, Metric, YahooFundamentalsProvider, apply_fund_metadata, fee_key,
     load_fee_overrides, finite)
 from portfolio_app.analytics.risk import risk_analytics, native_future_weekly_returns
-from portfolio_app.analytics.risk_data import RiskHistoryService, benchmark_risk_history, equity_risk_history
+from portfolio_app.analytics.risk_data import RiskHistoryService, equity_risk_history
 
 
 def load_metrics(holdings, data_dir, *, demo=False, fetch=True, refresh=False):
@@ -146,8 +146,8 @@ def load_risk(valued, data_dir, demo, benchmark, years, refresh=False, *, future
         from portfolio_app.portfolio.holdings import DataError
         raise DataError('Integrated leverage risk currently requires EUR reporting.')
     memo, histories, failures, status = {}, {}, {}, []
-    bench, benchmark_symbol = benchmark_risk_history(service, benchmark, target, years, refresh=refresh, memo=memo, today=today)
-    status.append(dict(Instrument=benchmark_symbol, Status=bench.status, Retrieved=bench.fetched_at, Note=bench.note))
+    bench = service.in_currency(benchmark, target, years, refresh=refresh, memo=memo)
+    status.append(dict(Instrument=benchmark, Status=bench.status, Retrieved=bench.fetched_at, Note=bench.note))
     listings = []
     for identity, rows in valued.loc[valued.shares.gt(0)].groupby('id'):
         row = rows.iloc[0]
@@ -219,6 +219,5 @@ def load_risk(valued, data_dir, demo, benchmark, years, refresh=False, *, future
     if actual:
         result.note += ' Futures replay native weekly moves at current native notional, converting variation at historical week-end FX; cash, debt and unsettled claims carry separate FX risk.'
     sources = pd.DataFrame(status).drop_duplicates('Instrument')
-    sources.attrs['benchmark_symbol'] = benchmark_symbol
-    sources.attrs['benchmark_fallback'] = benchmark.startswith('MSCI:') and benchmark_symbol == 'IUSQ.DE'
+    sources.attrs['benchmark_symbol'] = benchmark
     return result, sources

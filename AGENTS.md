@@ -74,6 +74,11 @@ area unless there is a compelling usability reason to keep them. Apply the same
 [exception criteria](docs/user/workflow-design.md#dropdowns-and-expandable-sections)
 to new controls. Explain each exception in the change review.
 
+Use the shared `command_menu` for all command menus, including dialog headers.
+Follow the [menu convention](docs/user/workflow-design.md#menus-and-button-placement)
+used by the App menu and portfolio selector. Do not build action menus from
+stacks of buttons in a plain popover.
+
 ---
 
 ## Environment

@@ -35,10 +35,17 @@ def _collateral(reserve, key):
     upper = right.number_input(tr('Upper (%)'), value=None if band.upper is None else 100.*band.upper,
                                min_value=0., placeholder=tr('No limit'), key=key+day+'high')
     updated = Band(day, minimum/100, target/100, None if upper is None else upper/100)
-    with st.expander(tr('Rate history')):
-        for b in reversed(reserve.bands):
-            high = '—' if b.upper is None else f'{b.upper:.2%}'
-            st.write(f'{b.effective} · {b.minimum:.2%} / {b.target:.2%} / {high}')
+    with st.expander(tr('Collateral policy history')):
+        from portfolio_app.interface.shared.language import display_date
+        st.dataframe([{
+            tr('Effective date'): display_date(date.fromisoformat(b.effective)),
+            tr('Minimum (%)'): 100 * b.minimum,
+            tr('Target (%)'): 100 * b.target,
+            tr('Upper (%)'): None if b.upper is None else 100 * b.upper,
+        } for b in reversed(reserve.bands)], hide_index=True, width='stretch')
+        st.caption(tr('A new date changes the policy from that day onward. Saving the same date replaces that version. '
+                      'P&L / target uses the target in effect each day. See Strategy coverage for available cash, '
+                      'Cash & financing for cash movements and Settlement history for settlements.'))
     return reserve.with_band(updated) if reserve.band(day) is None or replace(band, effective=day) != updated else reserve
 
 
@@ -245,29 +252,28 @@ def edit_contract(directory, journal, journal_revision, state, allocation, polic
                     starting=starting, embedded=embedded)
 
 
-def held_settings(directory, journal, journal_revision, state, allocation, identity, instance, toolbar):
+def held_settings(directory, journal, journal_revision, state, allocation, identity, instance):
     # A position is already in a dialog. Use its body and scope drafts to this opening.
     from portfolio_app.interface.shared.input_cache import cached_input, file_stamp
     try:
         policy, rev = cached_input('held_contract_policy', file_stamp(directory/FILE),
                                    lambda: load_policy(directory), immutable=True)
     except DataError:
-        return False
+        return None
     if not policy.reserves:
-        return False
+        return None
     groups = strategy_members(journal)
     policy = bind_recorded(policy, groups, state)
     reserve = next((r for r in policy.reserves if identity in groups.get(r.id, ('', ()))[1]
                     and any(p.id == identity for p in r.products)), None)
     if not reserve:
-        return False
+        return None
     select = _editor_key(directory, rev, journal_revision, instance, identity)
-    if select not in st.session_state:
-        toolbar.button(tr('Contract settings'), key=select+'edit', icon=':material/settings:',
-                       on_click=st.session_state.__setitem__, args=(select, identity))
-        return False
-    edit_contract(directory, journal, journal_revision, state, allocation, policy, rev, reserve, select, embedded=True)
-    return True
+
+    def render_editor():
+        edit_contract(directory, journal, journal_revision, state, allocation, policy, rev, reserve, select, embedded=True)
+
+    return select, render_editor
 
 
 def _editor(directory, journal, journal_revision, state, allocation, initial, rev, key, section):

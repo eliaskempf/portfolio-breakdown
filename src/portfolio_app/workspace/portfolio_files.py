@@ -18,7 +18,7 @@ from portfolio_app.workspace.workspace import inventory, workspace_files
 # A launch path may be an existing user folder. Never recursively remove it.
 _DOCUMENTS = frozenset("""
 holdings.csv allocation.yaml classifications.yaml portfolio.yaml display-preferences.json
-account-journal.json account-observations.json history-observations.json monitoring.json
+account-journal.json option-marks.json account-observations.json history-observations.json monitoring.json
 company-identities.yaml company-merges.yaml company-names.yaml exposure-targets.json
 fund-fees.json generalized-study-settings.json leverage-settings.json tax-inputs.json
 settlement-archive.json settlement-collection.json futures-comparison.json futures-entry-quote.json
@@ -39,7 +39,8 @@ def _portfolio_paths(directory):
             stem = re.sub(r'-(?:[0-9a-f]{32}|\d+T\d+Z-[0-9a-f]{8})$', '', path.stem)
             if stem != path.stem and stem + path.suffix in _DOCUMENTS:
                 result.add(name)
-        if name in {'.cache/prices.json', '.cache/history-views/summary.json', '.cache/history-views/chart.json',
+        if name in {'.cache/prices.json', '.cache/monitoring-account-prices.json',
+                    '.cache/history-views/summary.json', '.cache/history-views/chart.json',
                     '.cache/etf-refresh/status.json', '.cache/etf-refresh/preferences.json'} or re.fullmatch(
                 r'\.cache/(?:tax/firds-\d{4}|[^/]+/[0-9a-f]{64})\.json', name):
             result.add(name)

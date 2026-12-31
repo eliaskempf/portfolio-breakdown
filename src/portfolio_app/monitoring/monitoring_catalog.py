@@ -1,12 +1,12 @@
 """Broad equity benchmarks and portfolio-specific choices for monitoring."""
 from portfolio_app.derivatives.futures_chart_reference import ChartReference, REFERENCES
-from portfolio_app.market.msci_history import INDEX_NAMES
+from portfolio_app.market.index_sources import INDEX_NAMES
 
 
 BENCHMARKS = {f'MSCI:{code}:NETR:{currency}': ChartReference(
-    f'MSCI:{code}:NETR:{currency}', name, currency, 'Net total return', source='MSCI')
+    f'MSCI:{code}:NETR:{currency}', name, currency, 'ETF closing price', index_points=False)
     for code, name in INDEX_NAMES.items() for currency in ('EUR', 'USD', 'GBP')}
-KNOWN_REFERENCES = {**REFERENCES, **BENCHMARKS}
+KNOWN_REFERENCES = {**{k: v for k, v in REFERENCES.items() if v.index_points}, **BENCHMARKS}
 
 
 def portfolio_instruments(holdings):

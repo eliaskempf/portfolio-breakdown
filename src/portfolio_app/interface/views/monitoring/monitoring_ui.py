@@ -16,10 +16,11 @@ from portfolio_app.interface.shared.input_cache import cached_input, monitoring_
 
 from portfolio_app.interface.shared.charts import style_figure
 from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.market.index_sources import index_etf
 from portfolio_app.monitoring.monitoring import Rule, SeriesSpec, evaluate_series, indicator_frame, condition, utc_now
 from portfolio_app.monitoring.monitoring_presentation import observation_time, alert_details, comparison_observation, sma_label
 from portfolio_app.monitoring.monitoring_service import monitoring_for
-from portfolio_app.monitoring.monitoring_store import (rule_from_dict, save_rule, delete_rule, mark_events)
+from portfolio_app.monitoring.monitoring_store import (retired_rule, rule_from_dict, save_rule, delete_rule, mark_events)
 
 
 def request_monitoring(*, symbol='', account=''):
@@ -45,13 +46,30 @@ def _value(value, suffix='%'):
     return '—' if value is None else f'{value:,.2f}{suffix}'
 
 
+def _proxy_label(ticker):
+    return format_message('ETF proxy · {ticker}', ticker=ticker)
+
+
+def _series_description(rule, ticker):
+    if ticker:
+        return _proxy_label(ticker) + ' · Yahoo Finance · ' + rule.series.currency
+    return f'{rule.series.source} · {rule.series.currency} · {rule.series.convention}'
+
+
+def _proxy(evaluation):
+    return evaluation.get('inputs', {}).get('proxy_ticker', '')
+
+
 def describe(rule):
     if rule.kind == 'sma':
         spec = rule.series
         timing = {'daily': 'Daily close', 'monthly': 'Month-end close', 'intraday': 'Intraday observation'}[rule.cadence]
         if rule.comparison_window is not None:
             timing += f' · {rule.comparison_window}-session SMA'
-        return (f'{spec.name or spec.symbol} · {spec.currency or "Source currency"} · {spec.convention} · '
+        convention = spec.convention
+        if rule.source_mode in {'etf', 'auto'}:
+            convention = _proxy_label(index_etf(spec.symbol))
+        return (f'{spec.name or spec.symbol} · {spec.currency or "Source currency"} · {convention} · '
                 f'{timing} {"at or below" if rule.direction == "below" else "at or above"} {signed_percent(rule.threshold)} '
                 f'relative to the {sma_label(rule)} · {"Developing period included" if rule.developing else "Completed periods"}')
     return (f'{"LTV" if rule.kind == "ltv" else "Maintenance headroom"} '
@@ -68,7 +86,11 @@ def _plot(rule, series, *, key='monitoring_chart_', show_condition=True, tracked
     if frame.empty:
         st.info(tr('No completed observations available.'))
         return
-    chart_key = key+sha256((rule.series.symbol+rule.series.basis).encode()).hexdigest()[:10]+'_'
+    symbol = series.proxy_ticker or rule.series.symbol
+    if series.proxy_ticker:
+        st.caption(_proxy_label(series.proxy_ticker) + ' · ' + series.currency + ' · Yahoo Finance',
+                   help=tr('ETF closing prices can differ from the index. The displayed averages use ETF history only.'))
+    chart_key = key+sha256((symbol+rule.series.basis).encode()).hexdigest()[:10]+'_'
     toolbar, details = st.columns([4, 1], vertical_alignment='bottom')
     ranges = ['1 year', '3 years', '5 years', '10 years', 'All history', 'Dotcom (1999–2003)', 'GFC (2007–2009)', 'Custom dates']
     selected = toolbar.selectbox(tr('Chart period'), ranges, index=1, key=chart_key+'range',
@@ -88,13 +110,11 @@ def _plot(rule, series, *, key='monitoring_chart_', show_condition=True, tracked
         start = a.date_input(tr('Start date'), value=start, min_value=date(1900,1,1), max_value=date.today(), key=chart_key+'start')
         end = b.date_input(tr('End date'), value=end, min_value=date(1900,1,1), max_value=date.today(), key=chart_key+'end')
     with details.popover(tr('Data details'), width='stretch'):
-        st.write(f'{rule.series.source} · {series.currency} · {rule.series.convention}')
+        st.write(_series_description(rule, series.proxy_ticker))
         st.write(format_message('Available history: {dates} to {series_dates}',
             dates=series.dates[0], series_dates=series.dates[-1]))
         st.write('Retrieved '+observation_time(series.fetched_at))
         st.write(series.note)
-        if rule.series.symbol.startswith('MSCI:'):
-            st.caption(tr('This source provides daily history from 2000. Initial SMA values need their full warm-up window.'))
     if start > end:
         st.warning(tr('Start date must be on or before end date.'))
         return
@@ -123,7 +143,7 @@ def _plot(rule, series, *, key='monitoring_chart_', show_condition=True, tracked
             figure.add_scatter(x=[series.quote_at], y=[current.reference], name='Current SMA reference', mode='markers', marker=dict(size=10, symbol='diamond'))
     figure = style_figure(figure)
     figure.update_layout(height=440, yaxis_title=series.currency, legend=dict(orientation='h'), margin=dict(l=12,r=12,t=20,b=30),
-                         meta=dict(symbol=rule.series.symbol, basis=rule.series.basis, start=str(start), end=str(end)))
+                         meta=dict(symbol=symbol, basis=rule.series.basis, start=str(start), end=str(end)))
     with st.container(key='tour_monitoring_chart'):
         st.plotly_chart(chart_hover(figure), width='stretch')
     historical = end < latest.date()
@@ -231,7 +251,7 @@ def _browse(directory, holdings, *, demo=False, existing=None):
             _clear_browse_draft()
             key = browse_draft_key()
         if seed:
-            st.session_state[key+'source'] = 'Portfolio assets' if seed in holdings_choices else 'Market indices' if seed in BENCHMARKS else 'Provider ticker'
+            st.session_state[key+'source'] = 'Portfolio assets' if seed in holdings_choices else 'Index ETFs' if seed in BENCHMARKS else 'Provider ticker'
             if seed in holdings_choices:
                 st.session_state[key+'holding'] = seed
             elif seed in BENCHMARKS:
@@ -243,15 +263,15 @@ def _browse(directory, holdings, *, demo=False, existing=None):
             # A sold or removed asset's condition must not silently target another holding.
             st.session_state[key+'source'] = 'Portfolio assets'
             st.info(tr('The selected asset is no longer held. Choose an instrument for a new rule.'))
-        source = st.segmented_control(tr('Instrument source'), ['Market indices','Portfolio assets','Provider ticker'], format_func=option_labels(),
-            default=None if key+'source' in st.session_state else 'Market indices', required=True, key=key+'source',
-            help=tr('Market indices are a fixed set of broad equity benchmarks. Portfolio assets are the unique market tickers of your current nonzero holdings. Provider ticker accepts other instruments.')) or 'Market indices'
-        if source == 'Market indices':
-            from portfolio_app.market.msci_history import INDEX_NAMES
+        source = st.segmented_control(tr('Instrument source'), ['Index ETFs','Portfolio assets','Provider ticker'], format_func=option_labels(),
+            default=None if key+'source' in st.session_state else 'Index ETFs', required=True, key=key+'source',
+            help=tr('Index ETFs use exchange prices of funds tracking broad equity benchmarks. Choose a portfolio asset or enter another ticker to monitor it directly.')) or 'Index ETFs'
+        if source == 'Index ETFs':
+            from portfolio_app.market.index_sources import INDEX_NAMES
             a,b = st.columns([3,1])
             code = a.selectbox(tr('Market index'), list(INDEX_NAMES), format_func=INDEX_NAMES.get, key=key+'index')
-            currency = b.selectbox(tr('Index currency'), ['EUR','USD','GBP'], format_func=option_labels(), key=key+'index_currency',
-                help=tr('Published net-return index currency. No ETF substitution or portfolio-currency conversion.'))
+            currency = b.selectbox(tr('ETF currency'), ['EUR','USD','GBP'], format_func=option_labels(), key=key+'index_currency',
+                help=tr('Trading currency of the ETF. Portfolio currency does not affect this rule.'))
             symbol = f'MSCI:{code}:NETR:{currency}'
             name = INDEX_NAMES[code]
         elif source == 'Portfolio assets':
@@ -270,12 +290,24 @@ def _browse(directory, holdings, *, demo=False, existing=None):
                 return
     reference = KNOWN_REFERENCES.get(symbol)
     basis_options = ['close'] if reference else ['close', 'adjusted']
-    comparison_column, basis_column, preset_column, cadence_column = st.columns(4)
+    ticker = index_etf(symbol)
+    confirmed = True
+    if ticker:
+        if existing and existing.retired_index:
+            confirmed = st.checkbox(format_message('Use {ticker} for this rule', ticker=ticker),
+                key=key+'use_etf', help=tr('Preview only until saved. ETF alerts can differ from index alerts.'))
+        comparison_column, preset_column, cadence_column = st.columns(3)
+    else:
+        comparison_column, basis_column, preset_column, cadence_column = st.columns(4)
     mode = comparison_column.selectbox(tr('Comparison'), ['Price vs. SMA', 'SMA vs. SMA'], format_func=option_labels(),
         index=int(bool(existing and existing.comparison_window is not None)), key=key+'comparison')
     pair = mode == 'SMA vs. SMA'
-    basis = basis_column.selectbox(tr('Price basis'), basis_options, index=basis_options.index(existing.series.basis) if existing else 0,
-                         format_func=lambda x: 'Published index levels' if reference else 'Closing prices (split adjusted)' if x == 'close' else 'Dividend-adjusted history', key=key+'basis_'+('index' if reference else 'market'), help=tr('Indices use their published return convention. Closing prices include provider split adjustments; dividend-adjusted history is a separate choice.'))
+    source_mode = 'etf' if ticker else 'direct'
+    if ticker:
+        basis = 'close'
+    else:
+        basis = basis_column.selectbox(tr('Price basis'), basis_options, index=basis_options.index(existing.series.basis) if existing else 0,
+                             format_func=lambda x: 'Published index levels' if reference else 'Closing prices (split adjusted)' if x == 'close' else 'Dividend-adjusted history', key=key+'basis_'+('index' if reference else 'market'), help=tr('Indices use their published return convention. Closing prices include provider split adjustments; dividend-adjusted history is a separate choice.'))
     spec = SeriesSpec(symbol, reference.name if reference else name,
         reference.currency if reference else existing.series.currency if existing else '', basis,
         reference.source if reference else 'Yahoo Finance', reference.convention if reference else 'Dividend adjusted' if basis == 'adjusted' else 'Closing price')
@@ -299,7 +331,7 @@ def _browse(directory, holdings, *, demo=False, existing=None):
             period, window = ('months',10) if preset == '10 months' else ('sessions',200)
         cadences = ['daily', 'monthly'] + ([] if symbol.startswith('MSCI:') else ['intraday'])
         cadence = cadence_column.selectbox(tr('Evaluate on'), cadences, index=cadences.index(existing.cadence) if existing else 0,
-            format_func=lambda x: {'daily':'Completed daily close', 'monthly':'Completed month-end close', 'intraday':'Latest intraday observation'}[x], key=key+'cadence_'+('msci' if symbol.startswith('MSCI:') else 'market'), help=tr('Daily and month-end decisions use completed closes. Direct MSCI references supply daily levels only.'))
+            format_func=lambda x: {'daily':'Completed daily close', 'monthly':'Completed month-end close', 'intraday':'Latest intraday observation'}[x], key=key+'cadence_'+('msci' if symbol.startswith('MSCI:') else 'market'), help=tr('Daily and month-end decisions use completed closes. Index ETFs use completed closes only.'))
     with st.container(key='tour_monitoring_condition'):
         direction, threshold, warning = _rule_controls(key, existing)
     if not existing:
@@ -313,12 +345,12 @@ def _browse(directory, holdings, *, demo=False, existing=None):
     service = monitoring_for(directory, demo=demo)
     refresh = refresh_slot.button(tr('Refresh market data'), key=key+'refresh',
         help=tr('Refresh the selected instrument’s prices and history. This does not check saved rules.'))
-    series = service.browse(spec, refresh=refresh)
+    series = service.browse(spec, refresh=refresh, mode=source_mode)
     default_name = existing.name if existing else f'{spec.name or symbol} SMA {window}'
     if pair and not existing:
         default_name = f'{spec.name or symbol} SMA {comparison_window} vs. {window}'
     rule = Rule(existing.id if existing else uuid4().hex, default_name, comparison_window=comparison_window,
-        series=spec, window=window, period=period, cadence=cadence, developing=developing,
+        series=spec, window=window, period=period, cadence=cadence, developing=developing, source_mode=source_mode,
         # The calculation definition needs a finite threshold. This placeholder
         # is never shown as a condition or saved while the draft is incomplete.
         direction=direction, threshold=threshold if threshold is not None else 0., warning_band=warning, max_age_minutes=age)
@@ -334,7 +366,7 @@ def _browse(directory, holdings, *, demo=False, existing=None):
             delivery = _delivery(key, existing)
         actions = action_slot.container(horizontal=True)
         if actions.button(tr('Save changes') if existing else tr('Track rule'), key=key+'save', type='primary',
-                            disabled=threshold is None or not name_input.strip() or not series or not series.dates,
+                            disabled=not confirmed or threshold is None or not name_input.strip() or not series or not series.dates,
                             help=tr('Enter a trigger threshold and name, and load market history before saving.')):
             saved = replace(rule, name=name_input, delivery=delivery, revision=existing.revision+1 if existing else 1,
                             enabled=existing.enabled if existing else True, created_at=utc_now().isoformat())
@@ -350,6 +382,8 @@ def _browse(directory, holdings, *, demo=False, existing=None):
     if series and series.dates:
         _plot(rule, series, key=key+'chart_', show_condition=threshold is not None, tracked=False)
     else:
+        if series and series.proxy_ticker:
+            st.caption(_proxy_label(series.proxy_ticker))
         st.info(series.note if series else tr('Loading indicator history…'))
 
 
@@ -476,8 +510,10 @@ def _tracked(directory, holdings, journal, doc, *, demo=False):
         state = doc['states'].get(rule.id, {})
         latest = state.get('latest', {}) if state.get('quality') == 'not_applicable' else state.get('last_valid', {})
         value = latest.get('value')
-        records.append({'Rule': rule.name, 'Status': 'Paused' if not rule.enabled else state.get('condition', 'Waiting').title(),
-            'Data': state.get('quality','Waiting'), 'Value (%)': value, 'Trigger (%)': rule.threshold,
+        status = tr('Source retired') if rule.retired_index else 'Paused' if not rule.enabled else state.get('condition', 'Waiting').title()
+        label = rule.name + (' · ' + _proxy_label(_proxy(latest)) if _proxy(latest) else '')
+        records.append({'Rule': label, 'Status': status,
+            'Data': '—' if rule.retired_index else state.get('quality','Waiting'), 'Value (%)': value, 'Trigger (%)': rule.threshold,
             'Distance to trigger (pp)': abs(value-rule.threshold) if value is not None else None,
             'Observed': latest.get('observed_at','—')})
     with st.container(key='tour_monitoring_tracked'):
@@ -494,6 +530,8 @@ def _tracked(directory, holdings, journal, doc, *, demo=False):
     if st.session_state.get('monitoring_delete_requested') != identity:
         st.session_state.pop('monitoring_delete_requested', None)
     st.caption(describe(rule))
+    if rule.retired_index:
+        st.warning(tr('Direct index updates have ended. Alerts are paused. Edit the rule to use an ETF.'))
     if st.session_state.get('monitoring_editing') == identity:
         if rule.kind == 'sma':
             _browse(directory, holdings, demo=demo, existing=rule)
@@ -501,7 +539,7 @@ def _tracked(directory, holdings, journal, doc, *, demo=False):
             _account_editor(directory, holdings, journal, demo=demo, existing=rule)
         return
     a,b,c = st.columns(3)
-    if a.button(tr('Resume rule') if not rule.enabled else tr('Pause rule'), key='monitoring_pause'):
+    if a.button(tr('Resume rule') if not rule.enabled else tr('Pause rule'), key='monitoring_pause', disabled=rule.retired_index):
         st.session_state.pop('monitoring_delete_requested', None)
         save_rule(directory, replace(rule, revision=rule.revision+1, enabled=not rule.enabled, created_at=utc_now().isoformat()), expected_rule_revision=rule.revision)
         monitoring_for(directory,demo=demo).schedule(refresh=True)
@@ -526,10 +564,14 @@ def _tracked(directory, holdings, journal, doc, *, demo=False):
             st.rerun()
     state = doc['states'].get(identity, {})
     latest = state.get('latest', {})
+    if rule.retired_index:
+        _history(doc, identity)
+        return
     if latest.get('quality') != 'valid' and latest.get('note'):
         st.warning(latest['note'])
     if rule.kind == 'sma':
-        series = monitoring_for(directory,demo=demo).browse(rule.series)
+        series = monitoring_for(directory,demo=demo).browse(
+            rule.series, mode=rule.source_mode)
         if series and series.dates:
             _plot(rule, series, key='monitoring_chart_'+rule.id+'_')
     else:
@@ -568,7 +610,8 @@ def _history(doc, identity=None):
     st.markdown(tr('**Alert history**'))
     events = [x for x in doc['events'] if identity is None or x['rule_id'] == identity]
     if events:
-        st.dataframe(pd.DataFrame([{k:e.get(k) for k in ('name','condition','observed_at','recorded_at','acknowledged','resolved','recovered')} for e in events[::-1]]), hide_index=True, width='stretch')
+        st.dataframe(pd.DataFrame([dict({k:e.get(k) for k in ('name','condition','observed_at','recorded_at','acknowledged','resolved','recovered')},
+                                        proxy=_proxy(e['evaluation'])) for e in events[::-1]]), hide_index=True, width='stretch')
     else:
         st.caption(tr('No alert episodes yet.'))
 
@@ -641,7 +684,7 @@ def watch_monitoring(directory, *, demo=False, evaluate_rules=True, visible=True
 
 def _monitoring_banners(doc):
     for raw in doc['rules']:
-        if not raw['enabled'] or raw['delivery'] == 'center':
+        if not raw['enabled'] or raw['delivery'] == 'center' or retired_rule(raw):
             continue
         state = doc['states'].get(raw['id'], {})
         if state.get('condition') in {'approaching', 'triggered'}:
@@ -654,6 +697,8 @@ def _monitoring_banners(doc):
             if raw.get('comparison_window') is not None:
                 observed = comparison_observation(rule_from_dict(raw), latest)
                 message = f"{raw['name']} · {status.title()} · {observed} · observed {latest['observed_at']}"
+            if _proxy(latest):
+                message += ' · ' + _proxy_label(_proxy(latest))
             if latest.get('value') is None and latest.get('note'):
                 message += ' · '+latest['note']
             if state.get('quality') != 'valid':
@@ -673,7 +718,7 @@ def render_alert_dialog(directory):
         doc = monitoring_document(directory)
     except DataError:
         return
-    rules = {r['id']:r for r in doc['rules'] if r['enabled'] and r['delivery'] == 'dialog'}
+    rules = {r['id']:r for r in doc['rules'] if r['enabled'] and r['delivery'] == 'dialog' and not retired_rule(r)}
     events = [e for e in doc['events'] if e['rule_id'] in rules and e['revision'] == rules[e['rule_id']]['revision']
               and e['condition'] == 'triggered' and not e['acknowledged'] and not e.get('resolved')
               and doc['states'].get(e['rule_id'],{}).get('quality') == 'valid']
@@ -708,13 +753,15 @@ def render_alert_event(directory, rule, event, *, review=None):
     """Shared alert explanation and acknowledgment for delivery and the isolated tour."""
     condition_text, observed = alert_details(rule, event['evaluation'])
     st.markdown(format_message('Your rule **{name}** has triggered.', name=event['name']))
+    if _proxy(event['evaluation']):
+        st.caption(_proxy_label(_proxy(event['evaluation'])))
     st.markdown('**Condition:** '+condition_text)
     st.markdown('**Observed:** '+observed)
     st.caption(observation_time(event['observed_at']) + (' · Recovered completed-close event' if event.get('recovered') else ''))
     with st.expander(tr('Observation details')):
         evaluation = event['evaluation']
         if rule.kind == 'sma':
-            st.write(f'{rule.series.source} · {rule.series.currency} · {rule.series.convention}')
+            st.write(_series_description(rule, _proxy(evaluation)))
             a,b = st.columns(2)
             if rule.comparison_window is None:
                 a.metric(tr('Observed price'), _value(evaluation.get('price'), ' '+rule.series.currency))

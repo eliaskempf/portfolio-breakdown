@@ -66,7 +66,7 @@ def test_navigation_benchmark_portfolio(tmp_path, profile, positions, etfs, comp
         from portfolio_app.analytics.risk import DEFAULT_BENCHMARK
         cold = profile == 'multi-account'
         listings = fixture.prepare_risk_check(workspace, scenario='risk-cold' if cold else 'risk')
-        assert listings == [DEFAULT_BENCHMARK + ':EUR', *dict.fromkeys(holdings.ticker)]
+        assert listings == [DEFAULT_BENCHMARK, *dict.fromkeys(holdings.ticker)]
         assert read_snapshot(workspace / 'holdings.csv').holdings.manual_price.isna().all()
         cache = AnalyticsCache(workspace / '.cache' / 'risk-history')
         missing = [ticker for ticker in listings if cache.cached(f'adjusted-daily-v1:{ticker}:3')[1]]

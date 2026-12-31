@@ -155,10 +155,11 @@ def test_edit_button_and_settlement_history_in_normal_popup(tmp_path):
     save_journal(tmp_path,journal,None)
     app=launch_actual(tmp_path)
     open_investment(app,tmp_path)
+    by_label(app.get('button_group'),'Futures position view').set_value('Details').run()
     assert by_label(app.metric,'Realized P&L').value=='+€0.00'
     assert by_label(app.metric,'Unrealized P&L').value=='+€200.00'
     assert by_label(app.metric,'Net P&L').value=='+€192.00'
-    by_label(app.button,'Edit position').click().run()
+    by_label(app.button,'Investment name & allocation').click().run()
     assert by_label(app.text_input,'Investment name')
     assert not any(control.label=='Futures position view' for control in app.get('button_group'))
     by_label(app.button,'Back to position').click().run()
@@ -172,14 +173,14 @@ def test_edit_button_and_settlement_history_in_normal_popup(tmp_path):
 def test_action_forms_return_to_selected_view_without_writing(tmp_path):
     app,journal=start(tmp_path)
     view=by_label(app.get('button_group'),'Futures position view')
-    assert view.options==['Chart','Settlements','Contract history']
+    assert view.options==['Chart','Performance','Settlements','Contract history','Details']
     view.set_value('Contract history').run()
     by_label(app.button,'Roll contracts').click().run()
     assert by_label(app.button,'Back to position')
     assert not any(control.label=='Futures position view' for control in app.get('button_group'))
     by_label(app.button,'Back to position').click().run()
     assert by_label(app.get('button_group'),'Futures position view').value=='Contract history'
-    by_label(app.button,'Edit position').click().run()
+    by_label(app.button,'Investment name & allocation').click().run()
     by_label(app.button,'Back to position').click().run()
     assert by_label(app.get('button_group'),'Futures position view').value=='Contract history'
     assert load_journal(tmp_path)[0]==journal

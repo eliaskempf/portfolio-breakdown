@@ -144,7 +144,7 @@ def render_company_move(result, rows):
             left.metric(tr('Estimated P&L'), format_money(pnl, result.reporting_currency))
             right.metric(tr('Portfolio impact'), signed_percent(impact))
             sources = rows.loc[rows.asset_id.eq(asset)].copy()
-            sources['Channel'] = sources.source_type.map(lambda kind: 'Futures proxy' if kind == 'future' else 'ETF holdings' if kind.startswith('etf_') else 'Direct holdings')
+            sources['Channel'] = sources.source_type.map(lambda kind: tr('Option') if kind == 'option' else 'Futures proxy' if kind == 'future' else 'ETF holdings' if kind.startswith('etf_') else 'Direct holdings')
             table = sources.groupby('Channel').exposure_reporting.sum().rename(f'Exposure ({result.reporting_currency})').reset_index()
             table[f'Estimated P&L ({result.reporting_currency})'] = table[f'Exposure ({result.reporting_currency})'] * change / 100
             st.dataframe(table, hide_index=True, width='stretch')

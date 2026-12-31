@@ -6,10 +6,11 @@ import numpy as np
 import pandas as pd
 
 from portfolio_app.market.currencies import quote_unit
+from portfolio_app.market.index_sources import ACWI_RISK_ETF
 
 from portfolio_app.analytics.fundamentals import finite
 
-DEFAULT_BENCHMARK = 'MSCI:892400:NETR'
+DEFAULT_BENCHMARK = ACWI_RISK_ETF
 MIN_OBSERVATIONS = 52
 
 

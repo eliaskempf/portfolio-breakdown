@@ -14,4 +14,7 @@ UNRELIABLE_QUOTES = {
 
 
 def quote_issue(ticker: str) -> str:
+    if ticker.strip().upper().startswith('MSCI:'):
+        from portfolio_app.market.index_sources import RETIRED_INDEX
+        return RETIRED_INDEX
     return UNRELIABLE_QUOTES.get(ticker.strip().upper(), '')
