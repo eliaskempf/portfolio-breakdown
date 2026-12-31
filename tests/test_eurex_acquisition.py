@@ -146,6 +146,9 @@ def test_public_delayed_session_closes_once_and_never_retains_token(monkeypatch,
 
 def test_current_estr_requires_prior_recent_date_and_preserves_delivery(deliveries, monkeypatch):
     files, requests, registry = deliveries
+    # First exercise the page by itself. A speculative SDMX failure on
+    # these dates would put the second half of the example in cooldown.
+    registry.policies[Capability.BENCHMARK, 'snapshot'] = feeds.Policy((feeds.ECB_SNAPSHOT,))
     files[references.ECB_URL], files[references.IBKR_URL] = synthetic_reference_html()
     current = references._snapshot(date(2025, 1, 3))
     assert current.value == ('2025-01-02', .0125)
