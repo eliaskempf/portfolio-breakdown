@@ -6,9 +6,10 @@ import json
 import math
 from zoneinfo import ZoneInfo
 
-from portfolio_app.derivatives.contract_margin import IBKR_URL, TableRows, download_overnight, parse_overnight
+from portfolio_app.derivatives.contract_margin import IBKR_URL, download_overnight, parse_overnight
 from portfolio_app.market.acquisition import Failure, Unavailable, read_source
 from portfolio_app.market.feeds import ECB_SNAPSHOT, public_feeds
+from portfolio_app.market.html_tables import tables
 from portfolio_app.market.rate_evidence import can_supersede
 from portfolio_app.market.rate_feeds import as_annual_fraction, estr_publication
 from portfolio_app.market.transport import get_bytes
@@ -24,16 +25,23 @@ REFERENCE_FILE = 'futures-reference.json'
 
 
 def _parse_estr(html):
-    ecb = TableRows()
-    ecb.feed(html)
+    fields = {}
+    for number, table in enumerate(tables(html)):
+        for row in table:
+            key = row.cells[0]
+            if key in ('Rate', 'Reference date'):
+                if not row.regular or key in fields or len(row.cells) != 2:
+                    raise DataError('Could not verify the current ECB rate.')
+                fields[key] = (number, row.cells[1])
     try:
-        rate, = (Decimal(row[1]) for row in ecb.rows if row and row[0] == 'Rate')
-        day, = (datetime.strptime(row[1], '%d-%m-%Y').date() for row in ecb.rows
-                if row and row[0] == 'Reference date')
-        if not rate.is_finite() or not -10 < rate < 100:
+        table, value = fields['Rate']
+        reference, text = fields['Reference date']
+        rate = Decimal(value)
+        day = datetime.strptime(text, '%d-%m-%Y').date()
+        if table != reference or not rate.is_finite() or not -10 < rate < 100:
             raise ValueError
         return {day: rate}
-    except (IndexError, ValueError, InvalidOperation) as exc:
+    except (KeyError, ValueError, InvalidOperation) as exc:
         raise DataError('Could not verify the current ECB rate.') from exc
 
 

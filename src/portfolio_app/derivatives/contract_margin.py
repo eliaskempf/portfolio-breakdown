@@ -3,7 +3,6 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from decimal import Decimal
-from html.parser import HTMLParser
 import re
 from threading import Lock
 from time import monotonic
@@ -13,35 +12,12 @@ from portfolio_app.derivatives.derivative_types import decimal
 from portfolio_app.derivatives.futures_clock import business_date
 from portfolio_app.market.acquisition import Capability, Coverage
 from portfolio_app.market.feeds import IBKR_TABLE, public_feeds
+from portfolio_app.market.html_tables import tables
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
 
 IBKR_URL = 'https://www.interactivebrokers.ie/en/trading/margin-futures-fops.php?ex=eu&hm=eu&pm=0&rgt=0&rsk=1&rst=040404040404040104'
 _PUBLIC_TTL = 3600
-
-
-class TableRows(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.rows, self.row, self.cell = [], [], None
-
-    def handle_starttag(self, tag, attrs):
-        if tag == 'tr':
-            self.row = []
-        if tag in ('td', 'th'):
-            self.cell = []
-
-    def handle_data(self, data):
-        if self.cell is not None:
-            self.cell.append(data)
-
-    def handle_endtag(self, tag):
-        if tag in ('td', 'th') and self.cell is not None:
-            self.row.append(' '.join(' '.join(self.cell).split()))
-            self.cell = None
-        if tag == 'tr' and self.row:
-            self.rows.append(self.row)
-            self.row = []
 
 
 @dataclass(frozen=True)
@@ -84,22 +60,28 @@ def _amount(value):
     return decimal(value.replace(',', ''))
 
 
+def _overnight_rows(html):
+    for table in tables(html):
+        valid = False
+        for line in table:
+            row = line.cells
+            if (line.heading or not line.regular or row[0].startswith('Exchange')
+                    or 'Trading Class' in row or 'Currency' in row):
+                valid = (line.regular and len(row) == 12 and row[0] in ('Exchange', 'Exchange EUREX')
+                         and row[3] == 'Trading Class'
+                         and row[6:9] == ('Overnight Initial', 'Overnight Maintenance', 'Currency')
+                         and row[10:] == ('Short Overnight Initial', 'Short Overnight Maintenance'))
+            elif len(row) != 12 or not re.fullmatch('[A-Z]{3}', row[8]):
+                valid = False
+            elif valid and row[0] == 'EUREX':
+                yield row
+
+
 def parse_overnight(html, *, observed=None):
     """Match the exchange, trading class, currency and header for each row."""
-    table = TableRows()
-    table.feed(html)
-    valid = False
     seen = set()
     rates = {}
-    for row in table.rows:
-        if row[0].startswith('Exchange'):
-            valid = (row[0] in ('Exchange', 'Exchange EUREX') and len(row) == 12
-                     and row[3] == 'Trading Class'
-                     and row[6:9] == ['Overnight Initial', 'Overnight Maintenance', 'Currency']
-                     and row[10:] == ['Short Overnight Initial', 'Short Overnight Maintenance'])
-            continue
-        if not valid or len(row) != 12 or row[0] != 'EUREX':
-            continue
+    for row in _overnight_rows(html):
         code = row[3]
         if code not in CATALOG or row[8] != CATALOG[code].currency:
             continue

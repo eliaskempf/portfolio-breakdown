@@ -145,7 +145,8 @@ def test_scanner_joining_an_older_request_cannot_undo_a_later_revision(monkeypat
 
 
 @pytest.mark.parametrize('restart', [True, False])
-@pytest.mark.parametrize('bad', ['older rate', 'older margins', 'conflicting margins', 'contradictory alternative'])
+@pytest.mark.parametrize('bad', ['older rate', 'older margins', 'conflicting margins', 'contradictory alternative',
+                                 'unrelated date'])
 def test_whole_saved_reference_survives_conflicting_refresh(monkeypatch, tmp_path, restart, bad):
     from dataclasses import replace
     from datetime import datetime, timedelta, timezone
@@ -175,6 +176,9 @@ def test_whole_saved_reference_survives_conflicting_refresh(monkeypatch, tmp_pat
         feeds = registry()
     if bad == 'older rate':
         point[0] -= timedelta(days=1)
+    elif bad == 'unrelated date':
+        ecb = ecb.replace('</tr><tr>', '</tr></table><table><tr>')
+        point[1] = '2.75'
     elif bad == 'older margins':
         book[0] = replace(book[0], observed=now - timedelta(minutes=5))
     elif bad == 'conflicting margins':

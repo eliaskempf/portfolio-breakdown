@@ -239,6 +239,19 @@ def test_one_table_for_background_views_and_reference_downloads(public):
     assert len(public.calls) == 3
 
 
+def test_unrelated_intraday_table_cannot_replace_the_displayed_estimate(public):
+    current = tables.download_overnight()
+    overnight = public.body.replace(b'FMWN', b'FXXP')
+    intraday = public.body.replace(b'Exchange', b'Market').replace(b'Overnight', b'Intraday')
+    public.body = overnight + intraday.replace(b'2000', b'200').replace(b'1500', b'150')
+    assert public.cache.read(refresh=True) == (current, True, False)
+    partial = public.cache._task.result(timeout=3)
+    assert set(partial.rates) == {('FXXP', 1), ('FXXP', -1)}
+    assert public.cache.read() == (current, False, True)
+    assert tables.download_overnight() == partial
+    assert len(public.calls) == 2
+
+
 def test_invalid_public_refresh_keeps_only_the_displayed_estimate(public):
     current = tables.download_overnight()
     public.body = b'<html>unavailable</html>'
