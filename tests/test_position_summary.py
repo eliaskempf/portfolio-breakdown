@@ -315,8 +315,9 @@ def test_open_position_reuses_inputs_until_the_selected_sources_change(tmp_path,
         current()
 
 
-@pytest.mark.parametrize('currency,has_rate', [('USD', True), ('GBP', False), ('EUR', True)])
-def test_position_details_explain_the_current_quote_conversion(tmp_path, currency, has_rate):
+@pytest.mark.parametrize('currency,has_rate,stale', [
+    ('USD', True, False), ('GBP', False, False), ('GBP', False, True), ('EUR', True, False)])
+def test_position_details_explain_the_current_quote_conversion(tmp_path, currency, has_rate, stale):
     import json
     (tmp_path/'holdings.csv').write_text(
         'id,name,ticker,shares,acquisition_price,acquisition_currency\n'
@@ -327,6 +328,7 @@ def test_position_details_explain_the_current_quote_conversion(tmp_path, currenc
         'fx': {'USD': {'price': .8, 'currency': 'EUR', 'observed_at': rate_date}},
     }))
     app = AppTest.from_string(f"""
+from datetime import datetime, timedelta
 from pathlib import Path
 from portfolio_app.interface.views.positions.position_detail import render_position_detail
 from portfolio_app.market.prices import PriceService, StaticProvider
@@ -334,7 +336,9 @@ from portfolio_app.portfolio.positions import read_snapshot
 from portfolio_app.portfolio.valuation import value_holdings
 from portfolio_app.performance.performance import position_performance
 root = Path({str(tmp_path)!r})
-valued = value_holdings(read_snapshot(root/'holdings.csv').holdings, PriceService(StaticProvider(root/'prices.json')))
+checked = datetime.fromisoformat({quote_date!r}) + timedelta(days={8 if stale else 1})
+prices = PriceService(StaticProvider(root/'prices.json'), now=lambda: checked)
+valued = value_holdings(read_snapshot(root/'holdings.csv').holdings, prices)
 render_position_detail(position_performance(valued).iloc[0], root, demo=True)
 """).run()
     by_label(app.get('button_group'), 'Position detail view').set_value('Details').run()
@@ -350,7 +354,25 @@ render_position_detail(position_performance(valued).iloc[0], root, demo=True)
     else:
         assert details['Exchange rate (EUR per GBP)'] == 'Unavailable'
         assert 'Exchange rate date' not in details.index
-        assert any(caption.value == 'Missing GBP/EUR exchange rate' for caption in app.caption)
+        expected = 'Missing GBP/EUR exchange rate'
+        if stale:
+            expected += '. Using a stale price.'
+        assert any(caption.value == expected for caption in app.caption)
+
+
+def test_missing_rate_and_quote_age_are_localized_without_rewriting_provider_text(monkeypatch):
+    from portfolio_app.interface.shared import language
+    from portfolio_app.interface.shared.quote_sources import display_valuation_note
+    from portfolio_app.localization import PresentationPreferences
+
+    monkeypatch.setattr(language, 'preferences', lambda: PresentationPreferences('de', 'current'))
+    missing = 'Missing GBP/EUR exchange rate'
+    assert display_valuation_note(missing) == 'Wechselkurs GBP/EUR fehlt'
+    assert display_valuation_note(missing + ' Using a stale price.') == (
+        'Wechselkurs GBP/EUR fehlt. Der verwendete Kurs ist veraltet.')
+    assert display_valuation_note(missing + ': no observation! Using a stale price.') == (
+        'Wechselkurs GBP/EUR fehlt: no observation! Der verwendete Kurs ist veraltet.')
+    assert display_valuation_note('Provider: ' + missing) == 'Provider: ' + missing
 
 
 @pytest.mark.parametrize('source,label', [('', 'Manual unit price'), ('snapshot', 'Snapshot unit price')])

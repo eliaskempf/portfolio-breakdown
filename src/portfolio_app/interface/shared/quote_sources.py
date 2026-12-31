@@ -1,19 +1,26 @@
 """Quote and conversion attribution on demand, with stable export labels."""
-from portfolio_app.interface.shared.language import tr
+import re
+
+from portfolio_app.interface.shared.language import format_message, tr
 from portfolio_app.market.conversion import ConvertedSource
 
 
 def display_valuation_note(note):
-    """Translate just the app's trailing age warnings, preserving the original evidence."""
-    if not isinstance(note, str) or 'Using a stale' not in note:
+    """Localize the app's warnings without rewriting a provider's explanation."""
+    if not isinstance(note, str) or not note:
         return note
-    rate = ''
+    rate = price = ''
     if note.endswith('Using a stale exchange rate.'):
         note = note.removesuffix('Using a stale exchange rate.').removesuffix(' ')
         rate = tr('Using a stale exchange rate.')
     if note.endswith('Using a stale price.'):
-        note = note.removesuffix('Using a stale price.') + tr('Using a stale price.')
-    return ' '.join(filter(None, (note, rate)))
+        note = note.removesuffix('Using a stale price.').removesuffix(' ')
+        price = tr('Using a stale price.')
+    if match := re.match(r'Missing ([A-Z]{3}/[A-Z]{3}) exchange rate(?=: |$)', note):
+        note = format_message('Missing {pair} exchange rate', pair=match[1]) + note[match.end():]
+    if note and (price or rate) and not note.endswith(('.', '!', '?')):
+        note += '.'
+    return ' '.join(filter(None, (note, price, rate)))
 
 
 def _observation_status(status, label):

@@ -16133,3 +16133,6 @@ msgstr "Aus Klassifizierungscodes von ESMA FIRDS abgeleitet"
 
 msgid "Saved fund fee"
 msgstr "Gespeicherte Fondsgebühr"
+
+msgid "Missing {pair} exchange rate"
+msgstr "Wechselkurs {pair} fehlt"
