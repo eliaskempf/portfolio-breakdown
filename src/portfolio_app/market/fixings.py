@@ -17,6 +17,7 @@ from portfolio_app.market.acquisition import Attempt, Capability, Coverage, Fail
 from portfolio_app.market.feeds import (
     BUNDESBANK, ECB_EXR, ECB_XML, FRANKFURTER, Feeds, public_feeds,
 )
+from portfolio_app.market.fixing_book import FixingBook, compact
 from portfolio_app.market.fixing_mirrors import bundesbank, frankfurter
 from portfolio_app.market.official_feeds import _day, _decimal, ecb_exr
 from portfolio_app.market.rate_evidence import can_correct, can_supersede, check_rates
@@ -39,7 +40,8 @@ class FixingBatch(Feeds):
 
     Every listing still runs Feeds.select with its own currency and event dates.
     Keep the original result, including retrieval time and any failure, only
-    until the last job in the batch releases this reader.
+    until the last job releases this reader. A suspended batch must still
+    respect the delivery's lifetime when work resumes.
     """
     def __init__(self):
         registry = public_feeds()
@@ -47,21 +49,34 @@ class FixingBatch(Feeds):
         self._documents = {}
         self._lock = Lock()
 
-    def read(self, capability, variant, key, basis, loaders, *, pin='', timeout=24., **options):
+    def _expired(self, pending, ttl):
+        if not pending.done() or pending.exception():
+            return False
+        answer = pending.result()
+        if answer.source is None:
+            return False  # Keep a failure shared for this explicit pass.
+        return (answer.receipt is None or
+                answer.receipt.age(self.gateway.clock(), self.gateway.now()) >= ttl)
+
+    def read(self, capability, variant, key, basis, loaders, *, pin='', timeout=24., ttl, **options):
         if capability != Capability.FIXING or not pin:
             raise ValueError('Expected a pinned fixing publication.')
         identity = variant, key, basis, pin
         with self._lock:
             existing = self._documents.get(identity)
-            if existing is None:
+            if existing is None or self._expired(existing, ttl):
+                existing = None
                 self._documents[identity] = pending = Future()
         if existing is not None:
             try:
-                return replace(existing.result(timeout), cached=True)
+                answer = existing.result(timeout)
+                if self._expired(existing, ttl):
+                    return Result(failures=(Attempt(pin, Failure.BUDGET, True),))
+                return replace(answer, cached=True)
             except TimeoutError:
                 return Result(failures=(Attempt(pin, Failure.BUDGET, True),))
         try:
-            result = super().read(capability, variant, key, basis, loaders, pin=pin, timeout=timeout, **options)
+            result = super().read(capability, variant, key, basis, loaders, pin=pin, timeout=timeout, ttl=ttl, **options)
         except BaseException as exc:
             pending.set_exception(exc)
             raise
@@ -69,47 +84,46 @@ class FixingBatch(Feeds):
         return result
 
 
-def parse_ecb(payload):
+def _xml_days(payload):
     """Reject duplicate observations, silent unit changes and invalid cells."""
-    result = {}
+    seen = set()
     codes = {}
     today = date.today()
     for _, node in ET.iterparse(BytesIO(payload)):
         if 'time' not in node.attrib:
             continue
         stamp = node.attrib['time']
-        if stamp in result or not date(1999, 1, 4) <= _day(stamp) <= today:
+        if stamp in seen or not date(1999, 1, 4) <= _day(stamp) <= today:
             raise DataError('Invalid or duplicate ECB fixing date.')
         values = {}
         for child in node:
             raw = child.get('currency', '')
-            code = codes.setdefault(raw, raw)
+            # Every daily row repeats the same alphabet. Validate each
+            # distinct token once, while still checking every rate and pair.
+            if (code := codes.get(raw)) is None:
+                if not re.fullmatch('[A-Z]{3}', raw) or raw == 'EUR':
+                    raise DataError('Invalid or duplicate ECB reference rate.')
+                codes[raw] = code = raw
             rate = _decimal(child.get('rate'))
-            if not re.fullmatch('[A-Z]{3}', code) or code == 'EUR' or code in values or rate <= 0:
+            if code in values or rate <= 0:
                 raise DataError('Invalid or duplicate ECB reference rate.')
             values[code] = rate
         if not values:
             raise DataError('Empty ECB reference day.')
-        result[stamp] = values
+        seen.add(stamp)
         node.clear()
-    if not result:
+        yield stamp, values
+    if not seen:
         raise DataError('Missing ECB reference rates.')
-    return result
+
+
+def parse_ecb(payload):
+    return dict(_xml_days(payload))
 
 
 def _bulk_xml():
-    return parse_ecb(get_bytes(_XML, hosts={'www.ecb.europa.eu'}, limit=16 * 1024**2, timeout=20, redirects=False))
-
-
-def _coverage(book):
-    if not book:
-        raise Unavailable(Failure.MISSING)
-    return Coverage(first=min(book), last=max(book))
-
-
-def _size(book):
-    # Bound the nested dictionaries and Decimal cells, including currency keys.
-    return 256 + sum(320 + 220 * len(row) for row in book.values())
+    raw = get_bytes(_XML, hosts={'www.ecb.europa.eu'}, limit=16 * 1024**2, timeout=20, redirects=False)
+    return FixingBook.from_days(_xml_days(raw))
 
 
 def can_correct_fixing(prior, current):
@@ -212,7 +226,7 @@ def _selection(gateway, currency, first, last, days, saved, *, alternate, compar
         for offset in range((last - first).days + 1):
             day = first + timedelta(days=offset)
             key = day.isoformat()
-            if (rate := document.value.get(key, {}).get(currency)) is not None:
+            if (rate := document.value.rate(key, currency)) is not None:
                 if day > latest or day >= _FIRST and not target_day(day):
                     raise Unavailable(Failure.CONFLICT)
                 current[key] = rate
@@ -259,6 +273,7 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
     policy = registry.policies.get((Capability.FIXING, 'EUR'))
     alternate = not pin and bool(policy and any(s != ECB_XML and s in publications for s in policy.active))
     return registry.select(
-        Capability.FIXING, 'EUR', _BASIS, publications, pin=pin,
+        Capability.FIXING, 'EUR', _BASIS,
+        {route: (key, partial(compact, load)) for route, (key, load) in publications.items()}, pin=pin,
         select=_selection(registry.gateway, currency, first, last, days, saved, alternate=alternate, compare=compare),
-        validate=_coverage, ttl=3600, size=_size, timeout=50)
+        validate=FixingBook.coverage, ttl=3600, size=lambda book: book.size, timeout=50)

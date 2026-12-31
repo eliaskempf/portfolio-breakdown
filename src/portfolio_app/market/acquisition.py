@@ -196,6 +196,20 @@ def read_source(record) -> Provenance | None:
     return source
 
 
+@dataclass(frozen=True, slots=True)
+class _Receipt:
+    """Local only. Projections and refresh batches retain the original two clocks."""
+    at: float
+    received: datetime
+
+    def age(self, tick, wall):
+        # A monotonic timer may pause during suspend. A wall clock may
+        # move backward. Neither can make an old observation young again.
+        elapsed = tick - self.at
+        dated = (wall - self.received).total_seconds()
+        return max(elapsed, dated) if elapsed >= 0 and dated >= 0 else math.inf
+
+
 @dataclass(frozen=True)
 class Result(Generic[T]):
     value: T | None = field(default=None, repr=False)
@@ -206,6 +220,7 @@ class Result(Generic[T]):
     # Break ties on coarse clocks in this gateway. Never add process
     # ordering to the delivered financial observation or saved provenance.
     sequence: int = field(default=0, compare=False, repr=False)
+    receipt: _Receipt | None = field(default=None, compare=False, repr=False)
 
     @property
     def order(self):
@@ -484,17 +499,8 @@ def _backoff(count):
 @dataclass(eq=False)
 class _Entry:
     result: Result
-    at: float
     size: int
-    received: datetime
     failed: bool = False
-
-    def age(self, tick, wall):
-        # A monotonic timer may pause during suspend. A wall clock may
-        # move backward. Neither can make an old observation young again.
-        elapsed = tick - self.at
-        dated = (wall - self.received).total_seconds()
-        return max(elapsed, dated) if elapsed >= 0 and dated >= 0 else math.inf
 
 
 @dataclass
@@ -549,7 +555,7 @@ class Gateway:
             if not self.entries or size > self.max_bytes:
                 return
             self._size += size
-            self._cache[key] = _Entry(result, self.clock(), size, datetime.fromisoformat(result.source.retrieved))
+            self._cache[key] = _Entry(result, size)
             while len(self._cache) > self.entries or self._size > self.max_bytes:
                 self._size -= self._cache.popitem(last=False)[1].size
 
@@ -748,7 +754,7 @@ class Gateway:
         with self._lock:
             entry = self._cache.get(key)
             retained = None
-            if entry and (age := entry.age(now, wall)) < ttl + stale:
+            if entry and (age := entry.result.receipt.age(now, wall)) < ttl + stale:
                 self._cache.move_to_end(key)
                 retained = replace(entry.result, cached=True, stale=entry.failed or age >= ttl)
                 if not retained.stale:
@@ -757,7 +763,7 @@ class Gateway:
                 return retained
             candidates = [(r.key, item.result) for (r, s), item in reversed(self._cache.items())
                           if s == source and r.capability == request.capability and r.basis == request.basis
-                          and r.pin == request.pin and now - item.at < ttl and item.age(now, wall) < ttl
+                          and r.pin == request.pin and item.result.receipt.age(now, wall) < ttl
                           and not item.failed and (r, s) not in self._stops]
         for other, result in candidates:
             try:
@@ -794,7 +800,7 @@ class Gateway:
             with self._lock:
                 # Until the wall clock catches up, an earlier timestamp
                 # cannot supersede a later delivery. Avoid a futile request.
-                if (entry := self._cache.get(key)) and self.now() < entry.received:
+                if (entry := self._cache.get(key)) and self.now() < entry.result.receipt.received:
                     entry.failed = True
                     failures.append(Attempt(source.id, Failure.CONFLICT, True))
                     self._record(request.capability, source.id, 'suppressed')
@@ -893,7 +899,8 @@ class Gateway:
                             raise Unavailable(Failure.CONFLICT)
                         provenance = Provenance(source.id, source.origin, request.basis, received.isoformat(),
                                                 coverage, _fallback(failures, source), started.isoformat())
-                        result = Result(value, provenance, tuple(failures), sequence=sequence)
+                        result = Result(value, provenance, tuple(failures), sequence=sequence,
+                                        receipt=_Receipt(self.clock(), received))
                         with self._lock:
                             if source in flight.superseded or self._newer(key, started):
                                 raise Unavailable(Failure.CONFLICT)

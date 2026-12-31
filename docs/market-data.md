@@ -231,6 +231,14 @@ by declared size. These are admission estimates. Temporary response buffers,
 data frames, provider internals and application state consume additional
 memory. Never answer a request from the comparison cache.
 
+Validated ECB fixing archives retain the published cells by day as exact
+decimal text. Only the requested currency and dates are decoded for a
+calculation. A second delivery keeps its own observation dates and values.
+The release boundary separates editions even in one tax refresh. A batch
+shares the original receipt time with the gateway. Reusing an archive
+cannot restart its one-hour lifetime. Elapsed time on either the wall
+clock or the monotonic timer can expire it, including across suspension.
+
 The Yahoo adapter can share up to 64 scalar profiles for 60 seconds and
 16 option expiry maps for five minutes. Each map holds at most 1,024
 dated identifiers and the listing terms needed to check the next chain.
