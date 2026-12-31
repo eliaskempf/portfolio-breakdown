@@ -372,4 +372,36 @@ Retain the last verified snapshot and its date on failure. Preserve manual snaps
 - **Fund costs.** Keep each ISIN, verification date and original evidence for total expense ratios or estimated ongoing charges. Check [VanEck](https://www.vaneck.com/ucits/en/semiconductor-etf/), [DWS](https://etf.dws.com/en-gb/product-finder/), [iShares](https://www.ishares.com/uk/individual/en/products/264659/ishares-msci-emerging-markets-imi-ucits-etf) and the [Amundi KIID](https://www.amundietf.com/pdfDocuments/kiid/LU1681041460/ENG/GBR/20260211). Preserve manual overrides.
 - **Identifiers and units.** Review listing aliases, exchange suffixes, approved proxies and quoted subunits against the selected trading line. Check [ISO currency codes](https://www.iso.org/iso-4217-currency-codes.html), [troy weights](https://nvlpubs.nist.gov/nistpubs/hb/2026/NIST.HB.44-2026.pdf#page=549) and [UN M49 geography](https://unstats.un.org/unsd/methodology/m49/) separately. Verify rights before bundling data tables, names or third-party classifications.
 
+### Static reference tables
+
+These are local inputs. An outage at a publisher does not require a live
+substitute. Updating a table can still change classification, import or
+contract economics. Compare old and replacement versions before shipping.
+
+* `exposure/countries.py` combines [UN Statistics Division M49](https://unstats.un.org/unsd/methodology/m49/)
+  (27 September 2026) and the [Debian iso-codes](https://salsa.debian.org/iso-codes-team/iso-codes)
+  alpha-2 to alpha-3 mapping. Preserve the US grouping, Taiwan in Asia,
+  Antarctica as unknown and existing names and aliases. The original
+  iso-codes release is unspecified. Check the [UN terms](https://www.un.org/en/about-us/terms-of-use/),
+  obtain any required permission for a modified table and identify the
+  applicable Debian copyright, licence, changes and source obligations.
+  [Unicode CLDR](https://github.com/unicode-org/cldr/tree/release-48/common)
+  offers a separately licensed cross-check for identifiers and regional
+  containment. Its English names differ. If adopting it, preserve the
+  [Unicode notice](https://github.com/unicode-org/cldr/blob/release-48/LICENSE).
+* `ingestion/consors_pdf.py` filters the [SIX currency and fund list](https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml)
+  to exclude test and no-currency markers. A list of current legal tender
+  omits valid fund, metal and accounting units. Check the revision and
+  reuse terms with [SIX](https://www.six-group.com/en/products-services/financial-information/market-reference-data/data-standards.html)
+  before replacing or distributing the allowlist. It validates statement
+  fields and does not authorize an FX conversion.
+* `derivatives/derivative_market.py` and `eurex_products.py` hold
+  specifications checked on 11 October and 24 December 2026. Preserve
+  the product URL, review date, currency, multiplier, outright tick and
+  return convention separately from maturity selection, market prices
+  and trading sessions. Check the [Eurex terms](https://www.eurex.com/ex-en/disclaimer)
+  and permissions for the catalogue, calendar and
+  [MSCI product workbook](https://www.eurex.com/resource/blob/140534/c11ebe28386d05c6ac9a32ed7521d3d1/data/msci-specs-vendor-codes.xlsx)
+  before redistribution. Personal web access does not establish those rights.
+
 Carry the original publisher, delivery, effective date, units, transformations, delay and required notices through affected reports and exports. A user’s private workspace, a backup and an installer have different audiences. Keep personal evidence, credentials, account identifiers and raw provider payloads out of public packages.

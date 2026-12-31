@@ -162,6 +162,11 @@ label. Issuer documents and data have their own terms, including
 [Amundi](https://www.amundietf.lu/en/individual/terms-of-use) and
 [VanEck](https://www.vaneck.com/corp/en/legal).
 
+When reading Consors statements, the app checks currency and fund codes
+against a local list from [SIX](https://www.six-group.com/en/products-services/financial-information/market-reference-data/data-standards.html).
+A recognized code alone does not provide an exchange rate. The
+[geography guide](exposure.md) describes the separate country mappings.
+
 ## Derivatives
 
 [US Treasury daily nominal par yields](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve)

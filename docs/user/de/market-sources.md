@@ -183,6 +183,11 @@ Bedingungen der Anbieter, darunter
 [Amundi](https://www.amundietf.lu/en/individual/terms-of-use) und
 [VanEck](https://www.vaneck.com/corp/en/legal).
 
+Bei Consors-Abrechnungen prüft die App Währungs- und Fondscodes anhand
+einer lokalen Liste von [SIX](https://www.six-group.com/en/products-services/financial-information/market-reference-data/data-standards.html).
+Ein bekannter Code liefert noch keinen Wechselkurs. Die [Anleitung zu
+Exposure](exposure.md) erklärt die Zuordnung der Länder zu Regionen.
+
 ## Derivate
 
 Das Optionsmodell nutzt die [täglichen nominalen Par-Renditen des US-Finanzministeriums](https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve).

@@ -298,6 +298,21 @@ does not extend the 30-second price lifetime. Transaction
 import remembers up to 256 searches per workspace for two minutes on
 success or 15 seconds on failure.
 
+Three interface caches sit above these readers.
+
+* Position search retains up to 40 sets of matches and errors per session
+  for five minutes. Its key combines the normalized query and whether live
+  lookup is disabled. Product type and reporting currency filter or sort
+  those results locally. **Retry search** removes just that entry.
+* Maturity selection caches the public list or the failure by product in
+  Streamlit for 15 minutes. A manual maturity remains a separate choice.
+* Planning shares a pool of four workers. It retains one lookup per
+  catalogue product for up to 15 minutes. A failed task is evicted and
+  the session waits 30 seconds or until **Retry Eurex data**.
+
+Retrying at the interface still respects the gateway's cooldowns and
+provider stops. These caches hold no holdings, executions or broker data.
+
 History refresh keeps at most 32 completed requests per workspace and 256
 in total. Successful requests can cover a subset for one hour. Errors
 expire after five minutes. Running and queued jobs keep their own identity.
@@ -347,7 +362,11 @@ source fields. Revaluation replaces the map, including for manual prices.
   their saved evidence where available, including listing details, price
   and FX caches, charts, risk, monitoring, studies, tax and fund snapshots.
   Preserve the previous record when a refresh conflicts or lacks coverage.
-  A legacy record without provenance stays unattributed.
+  Leave a legacy record unattributed unless its format identifies the
+  original source. Monitoring version two explicitly marked synthetic
+  data. For other old rows, only a series pinned to Yahoo can recover
+  Yahoo attribution from that format. Never infer a provider from a
+  similar value or today's default.
 * Option marks can include a separate `curve_inputs` map alongside the
   original version-one quote rows. It records the selected Treasury day,
   all reported maturities in percent and delivery metadata. A January

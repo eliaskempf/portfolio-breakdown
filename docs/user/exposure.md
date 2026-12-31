@@ -29,6 +29,12 @@ holdings across all geographies** to see its direct and fund contributions acros
 all its assigned countries within the selected portfolio. The stock-only view
 excludes non-equity sources and reports unresolved coverage separately.
 
+The app groups countries using [UN M49](https://unstats.un.org/unsd/methodology/m49/)
+and matches two- and three-letter codes using [Debian iso-codes](https://salsa.debian.org/iso-codes-team/iso-codes).
+The United States has its own group. Taiwan appears in Asia, and Antarctica
+stays under unknown geography. These rules apply after the app identifies
+the country of an asset.
+
 The Sector view distinguishes **No business sector** from **Unclassified**.
 Explicitly identified money-market exposure, precious metals, crypto and cash appear under
 the former, with separate subcategories. They remain in the portfolio denominator.

@@ -6,6 +6,12 @@
 
 Ein Filter auf die Quellpositionen verändert den betrachteten Ausschnitt. Die Suche innerhalb der daraus berechneten Liste blendet Zeilen aus. Ihr Prozentwert bezieht sich weiterhin auf denselben Ausschnitt. Eine geografische Zuordnung zum Sitz eines Unternehmens beschreibt seinen Standort. Sie sagt allein nichts über die Herkunft seiner Umsätze aus.
 
+Nach der Länderzuordnung gruppiert die App die Länder anhand von
+[UN M49](https://unstats.un.org/unsd/methodology/m49/). Für die zwei- und
+dreistelligen Ländercodes verwendet sie [Debian iso-codes](https://salsa.debian.org/iso-codes-team/iso-codes).
+Die USA bilden eine eigene Gruppe. Taiwan erscheint unter Asien, die
+Antarktis bleibt geografisch ohne Zuordnung.
+
 ## Marktexposure und Netto Portfoliowert
 
 Bei Futures berücksichtigt das **Marktexposure** den Nominalwert mit Vorzeichen. Eine Short-Position kann einen negativen Beitrag liefern. Die Bezugsgröße einer Prozentangabe steht an der jeweiligen Spalte. Ein Anteil am **Netto Portfoliowert** kann bei Hebeleinsatz über 100 % liegen. Kontoguthaben fließt in den Netto Portfoliowert ein und hat ein Marktexposure von null.
