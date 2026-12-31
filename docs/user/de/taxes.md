@@ -4,6 +4,12 @@
 
 Für abgeschlossene Jahre zählt der Bestand am 31. Dezember. Die Vorschau für das laufende Jahr schreibt den aktuellen Bestand und letzten verfügbaren Kurs bis zum Jahresende fort. Erwartete weitere Ausschüttungen können Sie ergänzen. Prüfen Sie Kursstichtag und Prognosegrundlage.
 
+Gleichnamige Konten erhalten in der Auswahl, der Prüfung und der CSV
+eigene Nummern. Wenn Sie ein Konto im Journal umbenennen, bleiben
+Fondsauswahl und Freibetrag erhalten. Eine Änderung der ausgewählten
+Fondspositionen setzt den Freibetrag zurück. Getrennte Depots bleiben
+auch mit einem gemeinsamen Verrechnungskonto getrennt.
+
 Bei längeren Listen können Sie nach Namen suchen. **Treffer auswählen**
 und **Treffer abwählen** ändern nur die angezeigten Einträge. Bereits
 ausgewählte Positionen außerhalb der Treffer zählen weiterhin mit.

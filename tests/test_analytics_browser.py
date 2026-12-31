@@ -245,3 +245,29 @@ def test_company_detail_prepares_once_on_open_and_reads_external_changes(ux_page
     assert analysis.read_text().splitlines() == ['analysis', 'analysis']
     assert full_runs.read_text() != before
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+def test_risk_filters_only_the_selected_same_named_journal_account(ux_page):
+    from portfolio_app.ledger.account_journal import Account, Event, HoldingLink, Journal, save_journal
+
+    page, directory = ux_page
+    journal = Journal(
+        accounts=(Account('left', 'Desk'), Account('right', 'Desk')),
+        events=tuple(Event('opening-'+key, '2024-01-02', 'cash_open', account_id=key, currency='EUR', amount=10)
+                     for key in ('left', 'right')),
+        holding_links=(HoldingLink('fund-a', 'left'), HoldingLink('fund-b', 'right'),
+                       HoldingLink('stock-c', 'left')))
+    save_journal(directory, journal, None)
+    page.set_viewport_size({'width': 390, 'height': 850})
+    page.reload()
+    page.get_by_role('radio', name='Analytics', exact=True).click(timeout=10000)
+    controls = page.locator('.st-key-tour_risk_controls')
+    second = controls.get_by_role('button', name='Desk · 2', exact=True)
+    playwright.expect(second).to_be_visible()
+    second.press('Space'); settle(page)
+    page.get_by_role('button', name='Calculate risk', exact=True).press('Enter')
+    chart = page.locator('.st-key-risk_correlations .js-plotly-plot')
+    playwright.expect(chart).to_be_visible()
+    settle(page)
+    assert chart.evaluate('plot => plot.layout.xaxis.ticktext') == ['Invented Global', 'Invented Satellite']
+    assert not page.get_by_test_id('stException').count()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')

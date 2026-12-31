@@ -9,6 +9,11 @@ row to see its evidence or correct its inputs. On a narrow screen, select the
 underlined fund name. The estimate does not book transactions or claim to reproduce a
 bank's tax statement.
 
+Accounts with matching names have separate numbers in the selector, review
+and CSV. Renaming a journal account keeps the selected funds and allowance.
+Choosing a different set of fund holdings resets the allowance. Separate
+custody accounts stay distinct even if they share one cash account.
+
 Completed years use ownership at 31 December. The current-year forecast keeps
 current shares and the latest available price unchanged through year-end, with
 no future trades. It uses observed distributions plus any additional expected

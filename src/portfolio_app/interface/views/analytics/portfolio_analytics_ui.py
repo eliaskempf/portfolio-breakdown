@@ -1,5 +1,5 @@
 """Analytics within Overview's existing category navigation and visual style."""
-from portfolio_app.interface.shared.language import column_labels, control_labels, format_message, tr
+from portfolio_app.interface.shared.language import column_labels, format_message, tr
 from functools import cache
 from hashlib import sha256
 
@@ -8,6 +8,7 @@ import streamlit as st
 
 from portfolio_app.interface.shared.dialog_runtime import close_dialog_button
 from portfolio_app.interface.shared.listing_picker import literal_label
+from portfolio_app.interface.shared.account_scope import FUTURE_OVERLAY, account_labels, risk_accounts
 from portfolio_app.interface.shared.visible_choices import select_scope
 from portfolio_app.interface.views.analytics.risk_source_ui import history_notices, render_histories
 from portfolio_app.interface.shared.chart_hover import chart_hover
@@ -32,37 +33,29 @@ def coverage(metric, universe):
             if metric.eligible_value > 0 else f'No valued {universe}')
 
 
-def render_portfolio_analytics(valued, data_dir, funds, *, demo=False, scope='Portfolio', future=None, portfolio_result=None, scoped=False, portfolio_net_equity=None, current_view=None, allocation=None):
+def render_portfolio_analytics(valued, data_dir, funds, *, demo=False, scope='Portfolio', future=None, portfolio_result=None, scoped=False, portfolio_net_equity=None, current_view=None, allocation=None, journal=None):
     key = context_key(data_dir, demo) + '_overview'
     with st.container(key='tour_risk'):
         with st.container(key='tour_risk_controls'):
             heading, action = st.columns([4, 1], vertical_alignment='center')
             heading.markdown(tr('**Historical risk**'))
-            accounts = sorted(valued.account.unique())
-            future_account = '__future_overlay__'
-            while future_account in accounts:
-                future_account += '_'
-            if future is not None:
-                accounts.append(future_account)
-            # Changing categories can also change the eligible accounts.
-            scope_key = key + '_accounts_' + sha256(repr(accounts).encode()).hexdigest()[:16]
-            # A blank option label drops off the browser's selection on rerun.
-            # Keep the account key and distinguish any literal namesakes.
-            implicit = {'': tr('Unassigned account')} if '' in accounts else {}
-            if future is not None:
-                implicit[future_account] = tr('Futures position · no account assigned')
-            labels = control_labels(implicit, {value: str(value) for value in accounts if value not in implicit})
-            account_names = {value: labels[value] for value in accounts}
+            owners = risk_accounts(valued, journal)
+            account_names = account_labels(zip(owners, valued.account), overlay=future is not None)
+            # Changing categories can change the eligible owners. A rename
+            # alone must never transfer or reset a selection.
+            identities = sorted(account_names, key=repr)
+            scope_key = key + '_accounts_' + sha256(repr(identities).encode()).hexdigest()[:16]
             with st.container(horizontal=True, vertical_alignment='top'):
                 benchmark, years = risk_settings(key)
                 selected_accounts, _ = select_scope('Accounts', account_names, scope_key)
-            selected = valued.loc[valued.account.isin(selected_accounts) & valued.shares.gt(0)].copy()
-            scope_active = scoped or set(selected_accounts) != set(accounts)
-            risk_future = future if future_account in selected_accounts else None
+            selected = valued.loc[owners.isin(selected_accounts) & valued.shares.gt(0)].copy()
+            filtered = len(selected_accounts) != len(account_names)
+            scope_active = scoped or filtered
+            risk_future = future if FUTURE_OVERLAY in selected_accounts else None
             if selected.empty and risk_future is None:
                 st.info(tr('No held positions in this category and account selection.'))
                 return
-            if set(selected_accounts) != set(accounts):
+            if filtered:
                 heading.caption(format_message('{scope} · Account filter active', scope=scope))
             benchmark_slot = heading.container()
             from portfolio_app.interface.views.onboarding.tour import active

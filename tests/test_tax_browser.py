@@ -521,3 +521,51 @@ def test_automatic_history_refresh_reuses_one_snapshot_without_changing_saved_in
         assert (data/'requests').read_text().splitlines() == ['2025-12-27']
         assert not page.get_by_test_id('stException').count()
         browser.close()
+
+def _duplicate_brokers():
+    from dataclasses import replace
+    from pathlib import Path
+    import streamlit as st
+    from portfolio_app.interface.views.taxes.tax_ui import render_taxes
+    from portfolio_app.ledger.account_journal import Account, load_journal
+    from portfolio_app.portfolio.positions import read_snapshot
+
+    directory = Path(__file__).parent / 'sample'
+    original = load_journal(directory)[0]
+    accounts = (Account('left', 'Desk'), Account('right', 'Desk'))
+    if st.checkbox('Rename brokers'):
+        accounts = (Account('left', 'South'), Account('right', 'North'))
+    journal = replace(original, accounts=accounts, securities=tuple(
+        replace(book, account_id=key) for book, key in zip(original.securities, ('left', 'left', 'right'), strict=True)))
+    st.session_state.setdefault('tax_year', 2025)
+    st.session_state.main_tabs = 'Taxes'
+    render_taxes(directory, read_snapshot(directory / 'holdings.csv').holdings, journal, demo=True)
+
+
+def test_same_named_broker_scope_in_tax_review_and_export(tmp_path):
+    from synthetic_view import synthetic_view
+
+    create_tax_sample(tmp_path/'sample')
+    with synthetic_view(tmp_path, _duplicate_brokers) as url, browser_session() as runner:
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
+        page = browser.new_page(viewport={'width': 390, 'height': 850})
+        open_app(page, url)
+        table = page.get_by_role('table', name='Fund tax estimates')
+        second = table.get_by_role('button', name='Review inputs for Invented Alpha · Desk · 2', exact=True)
+        playwright.expect(second).to_be_visible()
+        page.get_by_role('button', name='Desk · 2', exact=True).press('Space')
+        settle(page)
+        playwright.expect(second).to_have_count(0)
+        playwright.expect(page.get_by_text('€354.20', exact=True)).to_be_visible()
+        with page.expect_download() as download:
+            page.get_by_role('button', name='Download fund estimates', exact=True).press('Enter')
+        with download.value.path().open(encoding='utf-8-sig', newline='') as stream:
+            rows = list(csv.DictReader(stream))
+        assert [row['Account'] for row in rows] == ['Desk · 1', 'Desk · 1']
+        page.get_by_role('checkbox', name='Rename brokers').press('Space')
+        settle(page)
+        playwright.expect(page.get_by_text('€354.20', exact=True)).to_be_visible()
+        playwright.expect(table.get_by_role('button', name='Review inputs for Invented Alpha · South', exact=True)).to_be_visible()
+        assert not page.get_by_test_id('stException').count()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+        browser.close()

@@ -26,6 +26,7 @@ class Candidate:
     current_price: Decimal | None = None
     quote_date: str = ''
     isin: str = ''
+    account_scope: tuple[str, str] | str = ''
 
     @property
     def key(self):
@@ -86,6 +87,7 @@ def candidates(holdings, journal, as_of, funds=(), valued=None):
         if kind in ('crypto', 'etc', 'physical', 'future'):
             continue
         book = next((owners[p] for p in holding.positions if p in owners), None)
+        scope = (book.account_scope if book else None) or row.get('account', '')
         account = account_names.get(book.account_id, '') if book else ''
         account = account or row.get('account') or 'Unassigned account'
         current = values.get(row.get('position_id'), {})
@@ -100,7 +102,7 @@ def candidates(holdings, journal, as_of, funds=(), valued=None):
                 pass
         result.append(Candidate(instrument, depot, row.get('name') or 'Unlinked investment fund', account,
                                 row.get('ticker', ''), holding, is_fund, current_price,
-                                str(current.get('price_observed_at', ''))[:10], isin))
+                                str(current.get('price_observed_at', ''))[:10], isin, scope))
     return tuple(result)
 
 

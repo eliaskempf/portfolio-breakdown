@@ -1,6 +1,7 @@
 """On-demand Vorabpauschale estimates; ordinary status stays beside results."""
 from portfolio_app.interface.shared.language import format_message, display_date, preferences, tr
 from copy import deepcopy
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from hashlib import sha256
@@ -19,6 +20,7 @@ from portfolio_app.taxes.tax_service import candidates, result_for, combined, ob
 from portfolio_app.taxes.vorabpauschale import RULES, CHURCH_RATES, GUIDANCE, LAW, number, estimate_tax, cents
 
 from portfolio_app.interface.views.taxes.tax_editor import close_edit, edit_inputs, legacy_zero
+from portfolio_app.interface.shared.account_scope import account_labels
 from portfolio_app.interface.shared.visible_choices import select_scope
 from portfolio_app.interface.views.taxes.tax_sources import (
     basiszins_source, export_sources, merge_market, quote_evidence, register_credit,
@@ -241,7 +243,6 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
             lambda: candidates(holdings, journal, boundary, funds, valued), immutable=True)
         quote_sources = {}
         if forecast and valued is not None:
-            from dataclasses import replace
             prices = {r['position_id']: r for r in valued.to_dict('records')}
             refreshed = []
             for item in all_items:
@@ -255,19 +256,22 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
                     quote_sources[item.key] = quote_evidence(quote, valued)
                 refreshed.append(replace(item, current_price=price, quote_date=str(quote.get('price_observed_at', ''))[:10]))
             all_items = tuple(refreshed)
+        accounts = account_labels((item.account_scope, item.account) for item in all_items)
+        all_items = tuple(replace(item, account=accounts[item.account_scope])
+                          if item.account != accounts[item.account_scope] else item for item in all_items)
         names = position_names(holdings, account='separate')
         labels = {item.key: next((names[pid] for pid in item.holding.positions if pid in names),
                                  compact_fund_name(item.name)) for item in all_items}
         items = [c for c in all_items if include_other or c.is_fund
                  or raw['funds'].get(evidence_key(year, c.instrument), {}).get('is_fund')]
         eligible_count = len(items)
-        accounts = sorted({c.account for c in items})
+        eligible_accounts = {c.account_scope for c in items}
         workspace = sha256(str(directory.resolve()).encode()).hexdigest()[:16]
         account_slot, fund_slot = st.columns([1, 1.65])
         with account_slot:
             chosen_accounts, unavailable_accounts = select_scope('Broker / account',
-                {account: account for account in accounts}, 'tax_accounts_'+workspace)
-        options = {c.key: c for c in items if c.account in chosen_accounts}
+                {key: name for key, name in accounts.items() if key in eligible_accounts}, 'tax_accounts_'+workspace)
+        options = {c.key: c for c in items if c.account_scope in chosen_accounts}
         with fund_slot:
             selected, unavailable_funds = select_scope('ETFs',
                 {key: f'{labels[key]} · {item.account}' for key, item in options.items()}, 'tax_funds_'+workspace)

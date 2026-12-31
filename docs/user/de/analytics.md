@@ -3,7 +3,11 @@
 ## Historisches Risiko {#risk}
 
 Unter **Nicht zugeordnetes Konto** stehen Positionen ohne Kontonamen.
-Anfangs sind alle Konten ausgewählt.
+Anfangs sind alle Konten ausgewählt. Gleichnamige Konten erhalten eigene
+Nummern. Wenn Sie ein Konto umbenennen, bleibt Ihre Auswahl diesem Konto
+zugeordnet. Importierte Depots bleiben auch bei einem gemeinsamen
+Verrechnungskonto getrennt. Für Positionen ohne Zuordnung im Journal
+gilt der eingetragene Kontoname.
 
 Wählen Sie in der Übersicht **Kennzahlen → Risiko berechnen**. Die Analyse verwendet die heutigen Gewichte und historische Wochenrenditen. Sie beschreibt, wie die heutige Zusammensetzung im betrachteten Zeitraum geschwankt hätte. Die persönliche historische Rendite finden Sie unter [Wertentwicklung](performance.md#performance).
 

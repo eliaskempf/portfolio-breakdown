@@ -10,7 +10,11 @@ For an individual trade's recorded charges, open the holding and choose **Transa
 ## Historical risk {#risk}
 
 Choose **Calculate risk**. **Unassigned account** includes holdings with a
-blank account. All accounts are selected initially.
+blank account. All accounts are selected initially. Accounts with the same
+name get separate numbers. A rename keeps your selection with the same
+journal account. Imported depots remain separate when they share one cash
+account. Holdings without a journal link are grouped by their account text.
+
 The default is three years against the accumulating
 iShares MSCI ACWI ETF (`IUSQ.DE`). The calculation uses adjusted exchange prices
 in the reporting currency. ETF costs and tracking differences affect returns.
