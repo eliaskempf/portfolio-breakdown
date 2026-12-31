@@ -5,7 +5,6 @@ from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.views.studies.benchmark_notices import (
     bank_caption, bank_cells, bank_details, notice_records, source_detail,
 )
-from dataclasses import asdict
 from datetime import date, timedelta
 from hashlib import sha256
 import json
@@ -23,6 +22,7 @@ from portfolio_app.interface.views.studies.study_validation import (
     COHORTS, FORWARD, MODES, MONTE_CARLO, PROXY, ROLLING, SETTLEMENTS,
     _integer, active_currencies, policy, study_issues,
 )
+from portfolio_app.studies.proxy_inputs import fetch_proxy_rows
 from portfolio_app.studies.bank_rates import (
     bank_evidence as _bank_evidence, bank_rate_rows as _bank_rate_rows,
     retain_bank_evidence as _retain_bank_evidence,
@@ -406,7 +406,8 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
             if st.button(tr('Load free proxy and dated FX'), key=prefix+'load_history', disabled=not ticker.strip(),
                          help=tr('Load dated prices and FX for a public listing. Verify that the index, currency and return convention match the contract.')):
                 try:
-                    rows, evidence = fetch_proxy_rows(ticker.strip(), years, reporting_currency, directory)
+                    rows, evidence = fetch_proxy_rows(ticker.strip(), years, reporting_currency, directory,
+                        active=active_currencies(config, currency, reporting_currency))
                     import_table('history', rows)
                     draft['proxy_evidence'] = evidence
                     replace_field('history_currency', evidence['currency'])
@@ -643,37 +644,3 @@ def prepare_study(config, contract, reporting_currency):
             else:
                 raise DataError('Unsupported study mode.')
     return scenario, paths, policies
-
-
-def fetch_proxy_rows(ticker, years, reporting_currency, directory=None, *, service=None):
-    """Free adjusted history plus exact-date FX; never infer instrument semantics."""
-    if service is None:
-        from portfolio_app.market.service import market_for_cache
-        from portfolio_app.analytics.risk_data import RiskHistoryService, AdjustedRiskReader
-        cache = Path(directory)/'.cache'/'generalized-study-history' if directory else None
-        service = RiskHistoryService(AdjustedRiskReader(market_for_cache(cache)), cache)
-    observed = service.get(ticker, years, refresh=True)
-    if observed.prices.empty or observed.status not in ('fresh', 'cached') or observed.currency not in CURRENCIES:
-        raise DataError('Fresh supported-currency proxy history is unavailable. Enter identified manual observations.')
-
-    def provenance(series):
-        source = getattr(series, 'source', None)
-        return asdict(source) if source else None
-
-    evidence = dict(ticker=ticker, currency=observed.currency, reporting=reporting_currency,
-                    price=provenance(observed), fx={})
-    fx = {}
-    for currency in CURRENCIES:
-        if currency == reporting_currency:
-            fx[currency] = pd.Series(1., index=observed.prices.index)
-        else:
-            rates = service.cash(currency, reporting_currency, years, refresh=True)
-            if rates.status not in ('fresh', 'cached') or rates.currency != reporting_currency:
-                raise DataError('Dated FX is unavailable. Existing observations are retained; manual entry remains available.')
-            fx[currency] = rates.prices.reindex(observed.prices.index)
-            evidence['fx'][currency] = provenance(rates)
-    frame = pd.DataFrame(dict(price=observed.prices, **fx))
-    if frame.isna().any().any():
-        raise DataError('Proxy and FX dates do not fully align. Supply exact dated observations; no forward fill is applied.')
-    rows = [dict(date=stamp.date().isoformat(), **row) for stamp, row in frame.to_dict('index').items()]
-    return rows, evidence

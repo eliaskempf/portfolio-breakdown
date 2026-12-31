@@ -95,7 +95,8 @@ def test_free_history_uses_exact_fx_and_does_not_guess_proxy_identity():
     assert rows[1]['price'] == 101.
     assert rows[1]['USD'] == .81
     assert provenance == {'ticker': 'SYNTHETIC', 'currency': 'USD', 'reporting': 'EUR',
-                          'price': None, 'fx': {'USD': None, 'GBP': None}}
+                          'price': None, 'fx': {'USD': None}}
+    assert rows[0]['GBP'] is None
     class Missing(Service):
         def cash(self, *args, **kwargs):
             return SimpleNamespace(prices=pd.Series([.8,.82],index=dates[[0,2]]),currency='EUR',status='fresh')
@@ -153,6 +154,7 @@ def test_imported_proxy_keeps_native_currency_and_provenance_until_edit(tmp_path
     evidence = saved['other_inputs']['proxy_evidence']
     assert evidence['price']['retrieved'] == price.retrieved
     assert evidence['fx']['USD']['provider'] == fx.provider
+    assert 'GBP' not in evidence['fx'] and all(row['GBP'] is None for row in saved['history'])
     assert saved['history_currency'] == 'USD'
     app = AppTest.from_string(script).run()
     assert field(app.selectbox, 'Historical series currency').disabled
@@ -533,3 +535,65 @@ def test_bank_notice_on_rates_and_results_stays_out_of_settings(tmp_path, curren
     assert not app.exception
     assert all('bank_rate_details' not in df.value for df in app.dataframe)
     assert all(credit not in (c.help or '') for c in app.caption)
+
+
+@pytest.mark.parametrize('currency,active,expected', [
+    ('EUR', ('EUR',), []),
+    ('EUR', ('GBP',), ['GBPEUR=X']),
+    ('USD', ('EUR', 'GBP'), ['USDEUR=X', 'GBPEUR=X']),
+    ('GBP', ('EUR', 'USD'), ['GBPEUR=X', 'USDEUR=X']),
+])
+def test_proxy_import_reads_only_the_required_fx_once(currency, active, expected):
+    from portfolio_app.analytics.risk_data import AdjustedHistory, RiskHistoryService
+    dates = pd.date_range('2026-01-05', periods=3)
+    calls = []
+
+    class Service(RiskHistoryService):
+        def get(self, ticker, years=3, *, refresh=False):
+            calls.append(ticker)
+            assert refresh
+            if ticker == 'PROXY':
+                return AdjustedHistory(pd.Series([100., 110., 109.], index=dates), currency)
+            assert ticker in expected, 'Unexpected unused FX series'
+            rate = {'USDEUR=X': .8, 'GBPEUR=X': 1.2}[ticker]
+            return AdjustedHistory(pd.Series(rate, index=dates), 'EUR')
+
+    rows, evidence = fetch_proxy_rows('PROXY', 3, currency, active=active, service=Service(None))
+    assert calls == ['PROXY', *expected]
+    assert set(evidence['fx']) == set(active) - {currency}
+    for observation in rows:
+        assert observation[currency] == 1.
+        for unit in {'EUR', 'USD', 'GBP'} - {currency, *active}:
+            assert observation[unit] is None
+    if currency == 'USD':
+        assert rows[1]['GBP'] == pytest.approx(1.5)
+        assert rows[1]['EUR'] == pytest.approx(1.25)
+    if currency == 'GBP':
+        assert rows[1]['USD'] == pytest.approx(.8 / 1.2)
+
+
+def test_proxy_import_rejects_an_invalid_payment_currency_before_market_access():
+    from portfolio_app.interface.views.studies.study_validation import active_currencies
+    saved = config('Historical proxy reconstruction')
+    saved['payments'][0].update(date='2026-01-02', currency='INVALID')
+    with pytest.raises(DataError, match='currency'):
+        fetch_proxy_rows('PROXY', 3, 'EUR', active=active_currencies(saved, 'EUR', 'EUR'), service=object())
+
+
+@pytest.mark.parametrize('origin', ['payment', 'collateral', 'bank', 'broker'])
+def test_scenario_only_requires_a_new_history_when_currency_becomes_active(origin):
+    from portfolio_app.interface.views.studies.study_validation import active_currencies, study_issues
+    data = config('Historical proxy reconstruction')
+    contract = ScenarioContract('SYNTHETIC', 'EUR', 10., data['expiry'], return_convention='price')
+    for item in data['history']:
+        item['USD'] = item['GBP'] = None
+    assert active_currencies(data, 'EUR', 'EUR') == {'EUR'}
+    assert not study_issues(data, contract, 'EUR')
+    if origin == 'payment':
+        data['payments'][0].update(date='2026-01-02', currency='GBP', amount=3.)
+    elif origin == 'collateral':
+        data['collateral'][0].update(currency='GBP', value=10.)
+    else:
+        data['pools'][2][origin] = 10.
+    assert active_currencies(data, 'EUR', 'EUR') == {'GBP', 'EUR'}
+    assert any('dated FX' in issue for issue in study_issues(data, contract, 'EUR'))
