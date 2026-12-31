@@ -414,7 +414,7 @@ def evidence(directory, journal, result, quotes, revision):
 
 
 def simulate(snapshot, results, key, exposure):
-    from portfolio_app.interface.views.derivatives.option_choices import choose
+    from portfolio_app.interface.shared.visible_choices import choose
 
     st.caption(tr('Hypothetical purchase from cash. Other holdings stay fixed. Nothing is saved.'))
     target = reporting_currency()

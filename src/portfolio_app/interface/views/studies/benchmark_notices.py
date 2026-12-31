@@ -1,6 +1,13 @@
 """Attribution for study inputs. Keep presentation metadata out of the scenario."""
+from datetime import date
+from math import isfinite
+
 from portfolio_app.interface.shared.language import tr
+from portfolio_app.interface.shared.listing_picker import literal_label
 from portfolio_app.studies.study_market import BENCHMARKS
+
+_SONIA_NOTICE = 'https://www.bankofengland.co.uk/legal'
+_OGL = 'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/'
 
 
 def source_detail(source):
@@ -29,9 +36,52 @@ def publisher_notice(currency):
     if currency == 'GBP':
         return ' · '.join(('SONIA © Governor and Company of the Bank of England',
             tr('The Bank of England holds the registered trade marks “Bank of England” and “SONIA”.'),
-            'https://www.bankofengland.co.uk/legal',
-            'Open Government Licence v3.0 https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/'))
+            'SONIA © ' + _SONIA_NOTICE, 'Open Government Licence v3.0 ' + _OGL))
     return ''
+
+
+def bank_caption(record, *, short=False):
+    label = record['benchmark'] if short else ' · '.join([record['currency'], record['benchmark'], record['day_count']])
+    if record['currency'] == 'GBP' and (record['benchmark'], record['day_count'], record['source']) == BENCHMARKS['GBP']:
+        return f'[{label}]({_SONIA_NOTICE}) · [OGL v3.0]({_OGL})'
+    return literal_label(label)
+
+
+def _observation(row):
+    value, day, currency, source = (row.get(k) for k in ('bank_credit', 'date', 'currency', 'source'))
+    if type(value) not in (int, float) or not isfinite(value) or not all(isinstance(s, str) for s in (day, currency, source)):
+        return None
+    try:
+        if date.fromisoformat(day).isoformat() == day:
+            return currency, day, source
+    except ValueError:
+        pass
+    return None
+
+
+def notice_records(rows, records):
+    """Display saved attributions without inferring any missing delivery evidence."""
+    remaining = dict.fromkeys(key for row in rows if (key := _observation(row)))
+    notices = []
+    for record in records:
+        days = []
+        for day in record['dates']:
+            key = record['currency'], day, record['source']
+            if key in remaining:
+                del remaining[key]
+                days.append(day)
+        if days:
+            notices.append(record if days == record['dates'] else {**record, 'dates': days})
+    # Older settings stored only the publisher URL on individual schedule rows.
+    legacy = {}
+    for currency, day, source in remaining:
+        identity = BENCHMARKS.get(currency)
+        if identity and source == identity[2]:
+            legacy.setdefault(currency, []).append(day)
+    for currency, days in legacy.items():
+        benchmark, day_count, source = BENCHMARKS[currency]
+        notices.append(dict(currency=currency, benchmark=benchmark, day_count=day_count, source=source, dates=days))
+    return notices
 
 
 def bank_details(record):
@@ -54,7 +104,7 @@ def bank_cells(rows, records):
         notice = bank_details(record)
         for day in record['dates']:
             details.setdefault((record['currency'], day, record['source']), notice)
-    return [details.get((row.get('currency'), row.get('date'), row.get('source')), '') for row in rows]
+    return [details.get(_observation(row), '') for row in rows]
 
 
 def estr_inputs(settings, reference):

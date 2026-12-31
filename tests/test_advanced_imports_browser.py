@@ -52,8 +52,7 @@ def test_price_import_replaces_old_browser_fields_and_survives_save(synthetic_im
     playwright.expect(source).to_be_disabled()
     playwright.expect(page.get_by_role('button', name='Run study')).to_be_disabled()
     playwright.expect(page.get_by_text('Historical prices must be in contract currency.', exact=False)).to_be_visible()
-    page.get_by_text('Cash, collateral and currency', exact=True).click()
-    settle(page)
+    playwright.expect(page.get_by_text('Cash, collateral and currency', exact=True)).to_be_visible()
     page.get_by_role('button', name='Load free bank benchmark rates').click()
     playwright.expect(page.get_by_text('EUR · SYNTH · ACT/360', exact=True)).to_be_visible()
     settle(page)
@@ -65,8 +64,9 @@ def test_price_import_replaces_old_browser_fields_and_survives_save(synthetic_im
     assert persisted['other_inputs']['bank_evidence'][0]['dates'] == ['2026-01-01', '2026-01-02']
 
 
-@pytest.mark.parametrize('language,width', [('en', 1440), ('de', 390)])
-def test_downloaded_rate_evidence_in_native_csv(request, language, width):
+@pytest.mark.parametrize('language,width,legacy', [('en', 1440, False), ('de', 390, False),
+                                                  ('en', 390, True), ('de', 1440, True)])
+def test_downloaded_rate_evidence_in_native_csv(request, language, width, legacy):
     import csv
     from portfolio_app.localization import catalog, save_choice
     from portfolio_app.studies.study_market import BENCHMARKS
@@ -81,18 +81,26 @@ def test_downloaded_rate_evidence_in_native_csv(request, language, width):
     evidence = dict(currency='GBP', benchmark=benchmark, day_count=convention, source=source, dates=[row['date']],
                     provenance=dict(origin='Synthetic bank', provider='stub', retrieved='2026-01-06'),
                     qualification='Synthetic delay')
-    saved = dict(config(), rate_schedule=[row], other_inputs=dict(bank_evidence=[evidence]))
+    saved = dict(config(), rate_schedule=[row], other_inputs={} if legacy else dict(bank_evidence=[evidence]))
     save_study_settings(root, 'manual:EUR', saved, None)
     select_tab(page, tr('Futures'))
     for option in ('Studies', 'Advanced studies'):
         page.get_by_role('radio', name=tr(option), exact=True).click()
         settle(page)
     select(page, tr('Strategy or investment'), tr('Manual contract'))
-    page.get_by_text(tr('Cash, collateral and currency'), exact=True).click()
+    playwright.expect(page.get_by_text(tr('Cash, collateral and currency'), exact=True)).to_be_visible()
+    panel = page.locator('[class*="_benchmark_rates"]')
+    panel.get_by_role('radio', name='EUR', exact=True).focus()
+    page.keyboard.press('ArrowRight')
     settle(page)
-    caption = page.get_by_text('GBP · SONIA · ACT/365F', exact=True)
+    playwright.expect(panel.get_by_role('radio', name='USD', exact=True)).to_be_checked()
+    caption = panel.get_by_role('link', name='GBP · SONIA · ACT/365F', exact=True)
     playwright.expect(caption).to_be_visible()
-    grid = caption.locator('xpath=ancestor::details[1]').get_by_test_id('stDataFrame').last
+    playwright.expect(caption).to_have_attribute('href', 'https://www.bankofengland.co.uk/legal')
+    playwright.expect(panel.get_by_role('link', name='OGL v3.0')).to_have_attribute(
+        'href', 'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/')
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    grid = panel.get_by_test_id('stDataFrame').last
     grid.scroll_into_view_if_needed()
     download = grid.get_by_role('button', name=tr('Download as CSV'), exact=True)
     download.focus()
@@ -102,6 +110,11 @@ def test_downloaded_rate_evidence_in_native_csv(request, language, width):
     with downloading.value.path().open(encoding='utf-8-sig') as file:
         record, = csv.DictReader(file)
     details = next(value for value in record.values() if 'Open Government Licence' in value)
-    assert 'Synthetic delay' in details and '2026-01-06' in details
+    if legacy:
+        assert tr('Source as recorded. Retrieval details unavailable.') in details
+        assert 'Synthetic delay' not in details and '2026-01-06' not in details
+    else:
+        assert 'Synthetic delay' in details and '2026-01-06' in details
+    assert 'https://www.bankofengland.co.uk/legal' in details
     assert ('eingetragenen Marken' if language == 'de' else 'registered trade marks') in details
     assert not page.get_by_test_id('stException').count()

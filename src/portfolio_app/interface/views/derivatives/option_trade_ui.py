@@ -8,7 +8,8 @@ import streamlit as st
 
 from portfolio_app.derivatives.derivative_types import CURRENCIES
 from portfolio_app.interface.shared.language import tr
-from portfolio_app.interface.views.derivatives.option_choices import choose, underlying
+from portfolio_app.interface.shared.visible_choices import choose
+from portfolio_app.interface.views.derivatives.option_choices import underlying
 from portfolio_app.ledger.account_journal import (
     Account,
     Event,

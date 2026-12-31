@@ -735,7 +735,7 @@ cash at an opening, maintenance or roll check, converted at that observation's F
 The largest unfunded transfer is separate under **Policy components**.
 Ending wealth includes bank cash, broker cash, transfers in transit and dedicated
 noncash collateral. Switch policies under **Sample path** to inspect the same
-first path and open **Path accounting details** for the individual checks.
+first path. **Path accounting details** lists the individual checks below the chart.
 
 Choose **Study mode**, then **Run study**. The mode determines
 which dates, assumptions and historical inputs are shown. Monte Carlo studies

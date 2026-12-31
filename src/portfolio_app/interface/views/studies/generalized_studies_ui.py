@@ -2,7 +2,9 @@
 from copy import deepcopy
 from portfolio_app.interface.shared.language import format_message, option_labels, preferences, tr
 from portfolio_app.interface.shared.money import format_money
-from portfolio_app.interface.views.studies.benchmark_notices import bank_cells, bank_details, source_detail
+from portfolio_app.interface.views.studies.benchmark_notices import (
+    bank_caption, bank_cells, bank_details, notice_records, source_detail,
+)
 from dataclasses import asdict
 from datetime import date, timedelta
 from hashlib import sha256
@@ -215,14 +217,14 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
     def checkbox(label, name):
         return remember(name, st.checkbox(tr(label), value=draft.get(name, False), key=prefix+name))
 
-    def table(label, name, defaults, *, columns=None, help=None):
+    def table(label, name, defaults, *, columns=None, help=None, notices=()):
         st.caption(tr(label), help=tr(help) if help else None)
         field = _draft_field(mode, name)
         generation = st.session_state.get(prefix+field+'_generation', 0)
         # A change in the cash grid's visible FX column remounts Streamlit's editor.
         # Seed the new layout from the same complete draft, including filtered columns.
         layout = '_dated_fx' if name == 'pools' and mode in (SETTLEMENTS, PROXY) else ''
-        if name == 'rate_schedule' and draft.get('bank_evidence') and preferences().language != 'en':
+        if notices and preferences().language != 'en':
             # The editor's read-only publication notes follow the selected language.
             layout = '_'+preferences().language
         widget = prefix+field+layout+str(generation)
@@ -230,8 +232,8 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
         if widget not in st.session_state or field not in bases:
             values = draft.get(field, defaults)
             bases[field] = pd.DataFrame(values) if values else pd.DataFrame(columns=defaults[0])
-            if name == 'rate_schedule' and draft.get('bank_evidence'):
-                bases[field]['bank_rate_details'] = bank_cells(values, draft['bank_evidence'])
+            if notices:
+                bases[field]['bank_rate_details'] = bank_cells(values, notices)
             if name == 'history' and mode in (PROXY, COHORTS):
                 bases[field] = bases[field].drop(columns=['roll_entry', 'next_expiry'], errors='ignore')
             if name == 'history':
@@ -328,8 +330,9 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
     path_label = {FORWARD: 'Monte Carlo assumptions', ROLLING: 'Monte Carlo assumptions and rolls',
                   SETTLEMENTS: 'Observed settlements', PROXY: 'Historical proxy', COHORTS: 'Funding cohort inputs'}[mode]
     path_area = settings_area.expander(tr(path_label), expanded=mode != FORWARD)
-    cash_area = settings_area.expander(tr('Cash, collateral and currency'))
+    cash_area = settings_area.container()
     with cash_area:
+        st.markdown('**' + tr('Cash, collateral and currency') + '**')
         st.caption(format_message('All totals report in {reporting_currency}. FX is {reporting_currency_next} per currency unit. '
             'These are separate scenario reserves, never additional assets in your portfolio. Foreign '
             'collateral supports margin after a haircut but does not pay settlement.',
@@ -466,8 +469,9 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
                 number('Prior volatility limit (%)', 'threshold', 15., min_value=0.)
             st.caption(tr('Cohort dates are translated to the scenario start. FX movements use the opening FX rates. '
                        'Overlapping cohorts are dependent observations.'))
-    with cash_area:
-        benchmark_currency = st.selectbox(tr('Optional free bank-rate benchmark currency'), CURRENCIES, key=prefix+'rate_currency')
+    with cash_area.container(key=prefix+'benchmark_rates'):
+        benchmark_currency = st.radio(tr('Optional free bank-rate benchmark currency'), CURRENCIES,
+                                      horizontal=True, key=prefix+'rate_currency')
         importing_rates = st.button(tr('Load free bank benchmark rates'), key=prefix+'load_rates')
         if importing_rates:
             try:
@@ -480,21 +484,23 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
                 import_table('rate_schedule', rows)
             except (DataError, ValueError, TypeError, OSError, ImportError) as exc:
                 st.error(tr(str(exc)))
-        previous = draft.get('rate_schedule', ())
+        previous = draft.get('rate_schedule', [])
+        notices = notice_records(previous, draft.get('bank_evidence', ()))
         rows = table('Dated annual rate overrides by effective date', 'rate_schedule',
             [dict(date='', currency=reporting_currency, bank_credit=0., broker_credit=0., broker_debit=0., source='Manual')],
-            columns={'source': tr('Bank rate source')}, help='Publication may follow the effective date.')
-        if importing_rates or (previous and previous != rows):
+            columns={'source': tr('Bank rate source')}, help='Publication may follow the effective date.', notices=notices)
+        if importing_rates or previous != rows:
             prior = draft.get('bank_evidence', [])
             draft['bank_evidence'], reset = _retain_bank_evidence(prior, previous, rows)
-            if reset or (not importing_rates and prior != draft['bank_evidence']):
+            updated = notice_records(rows, draft['bank_evidence'])
+            if reset or (not importing_rates and notices != updated):
                 # Remount the editor so its visible and exported source labels match the draft.
                 import_table('rate_schedule', rows)
                 st.rerun()
+            notices = updated
         with st.container():
-            for record in draft.get('bank_evidence', ()):
-                st.caption(' · '.join([record['currency'], record['benchmark'], record['day_count']]),
-                           help=bank_details(record))
+            for record in notices:
+                st.caption(bank_caption(record), help=bank_details(record))
         st.caption(tr('Downloaded benchmark rates apply only to bank yield; broker credit/debit assumptions remain explicit. '
                    'A prospective run holds the latest known input rate; historical overrides are never applied before their date.'))
     if selected_contract:
@@ -543,7 +549,7 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
                 result = compare_policies(scenario, path_source, policy_map)
             # A later import can change delivery or retrieval time without
             # changing the calculation. Keep exports tied to the run.
-            st.session_state[prefix+'result'] = (digest, result, deepcopy(draft.get('bank_evidence', ())))
+            st.session_state[prefix+'result'] = (digest, result, deepcopy(notices))
         except (DataError, ValueError, TypeError, KeyError, OverflowError) as exc:
             controls_area.error(tr(str(exc)))
     with results_area:

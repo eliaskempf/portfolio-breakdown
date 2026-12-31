@@ -215,6 +215,26 @@ def test_reloading_equal_rates_keeps_the_existing_run_and_exports_with_their_own
     check_run('new-delivery')
 
 
+def test_policy_search_can_show_no_matches_and_recover():
+    app = AppTest.from_string('''
+import streamlit as st
+from portfolio_app.interface.shared.visible_choices import choose
+selected = choose('Sample path', {str(i): 'Policy '+str(i) for i in range(10)}, 'inspect')
+if selected is not None:
+    st.caption('Selected ' + selected)
+''').run()
+    assert app.radio[0].value == '0'
+    app.radio[0].set_value('5').run()
+    app.text_input[0].set_value('Policy 7').run()
+    assert not app.exception and app.radio[0].options == ['Policy 7']
+    assert [c.value for c in app.caption] == ['Selected 7']
+    app.text_input[0].set_value('unknown').run()
+    assert not app.exception and not app.radio
+    assert [c.value for c in app.caption] == ['No matching rows.']
+    app.text_input[0].set_value('').run()
+    assert not app.exception and len(app.radio[0].options) == 10
+
+
 def test_bank_provenance_follows_bank_rates_only(tmp_path, monkeypatch):
     from portfolio_app.market.acquisition import Provenance
     from portfolio_app.studies import study_market
@@ -472,7 +492,8 @@ render_generalized_studies(Path(st.session_state.root), positions=(position,))
 @pytest.mark.parametrize('currency,credit', [
     ('EUR', 'European Central Bank'), ('USD', 'Federal Reserve Bank of New York'),
     ('GBP', 'Open Government Licence v3.0')])
-def test_bank_notice_on_rates_and_results_stays_out_of_settings(tmp_path, currency, credit):
+@pytest.mark.parametrize('legacy', [False, True])
+def test_bank_notice_on_rates_and_results_stays_out_of_settings(tmp_path, currency, credit, legacy):
     from portfolio_app.studies.study_market import BENCHMARKS
 
     benchmark, day_count, source = BENCHMARKS[currency]
@@ -481,7 +502,7 @@ def test_bank_notice_on_rates_and_results_stays_out_of_settings(tmp_path, curren
     record = dict(currency=currency, benchmark=benchmark, source=source, day_count=day_count,
                   dates=[row['date']], qualification='Synthetic delay',
                   provenance=dict(origin='Synthetic bank', provider='stub', retrieved='2026-01-06'))
-    inputs = dict(config(), rate_schedule=[row], other_inputs=dict(bank_evidence=[record]))
+    inputs = dict(config(), rate_schedule=[row], other_inputs={} if legacy else dict(bank_evidence=[record]))
     save_study_settings(tmp_path, 'manual:EUR', inputs, None)
     script = ('from pathlib import Path\n'
               'from portfolio_app.interface.views.studies.generalized_studies_ui import render_generalized_studies\n'
@@ -491,12 +512,20 @@ def test_bank_notice_on_rates_and_results_stays_out_of_settings(tmp_path, curren
     assert not app.exception and not app.error
     schedule, = (df.value for df in app.dataframe if 'bank_rate_details' in df.value)
     details = schedule.bank_rate_details.iloc[0]
-    assert all(v in details for v in (credit, day_count, 'Synthetic delay', '2026-01-06', 'stub', source))
+    assert all(v in details for v in (credit, day_count, source))
+    if legacy:
+        assert 'Retrieval details unavailable' in details
+        assert not any(v in details for v in ('Synthetic delay', '2026-01-06', 'stub'))
+    else:
+        assert all(v in details for v in ('Synthetic delay', '2026-01-06', 'stub'))
     assert any(c.help and details in c.help for c in app.caption)
     exports = [df.value for df in app.dataframe if 'Bank rate inputs' in df.value]
     assert len(exports) == 4 and all(df['Bank rate inputs'].iloc[0] == details for df in exports)
     next(b for b in app.button if b.label == 'Save study settings').click().run()
-    assert load_study_settings(tmp_path)[0]['manual:EUR']['rate_schedule'] == [row]
+    saved = load_study_settings(tmp_path)[0]['manual:EUR']
+    assert saved['rate_schedule'] == [row]
+    if legacy:
+        assert not saved['other_inputs'].get('bank_evidence')
 
     key = next(k for k in app.session_state.to_dict() if k.endswith('_rate_schedule0'))
     app.session_state[key] = {'edited_rows': {0: {'source': 'My assumption'}}, 'added_rows': [], 'deleted_rows': []}

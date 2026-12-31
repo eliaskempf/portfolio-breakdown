@@ -77,8 +77,8 @@ Sie Bezugsdatum und Abrufzeit in den gespeicherten Annahmen. Bei einer
 verspäteten oder unvollständigen Veröffentlichung kann der zuletzt
 bestätigte Wert erhalten bleiben.
 
-Öffnen Sie in den [erweiterten Futures-Studien](futures.md) **Guthaben,
-Sicherheiten und Währung**. Der Abruf aktualisiert den Bankzins für die
+Wählen Sie in den [erweiterten Futures-Studien](futures.md) unter **Guthaben,
+Sicherheiten und Währung** die Währung des Referenzzinses. Der Abruf aktualisiert den Bankzins für die
 gewählte Währung an den gelieferten Stichtagen. Manuelle Bankzinsen und die
 Soll- und Habenzinsen beim Broker bleiben unverändert. Bei Widersprüchen
 zu gespeicherten Beobachtungen bleibt die bisherige Tabelle erhalten.
@@ -103,7 +103,9 @@ Verzug können sie vom damaligen Kenntnisstand abweichen.
 
 Die Hilfe am Referenzzins zeigt die Quelle. Bei abgerufenen Werten enthält
 auch die CSV-Datei der Tabelle die schreibgeschützte Spalte **Details zum
-Bankzins**. Wenn Sie Bankzins, Datum oder Währung ändern, entfällt die
+Bankzins**. Ältere Zinsreihen nennen mitunter nur die Währung und den Link
+zum Herausgeber. In diesem Fall bleiben Anbieter und Abrufzeit unbekannt.
+Wenn Sie Bankzins, Datum oder Währung ändern, entfällt die
 Zuordnung zur abgerufenen Quelle. Eine Änderung der Brokerzinsen lässt die
 Zuordnung bestehen. **Bankzinsvorgaben** in den Ergebnissen nennt die
 importierten Zinsreihen. Liefert ein anderer Anbieter später dieselben
@@ -124,7 +126,8 @@ in der ersten Zeile.
   die Anwendung weder genehmigt noch unterstützt oder empfohlen. Sie übernimmt
   keine Verantwortung für die Weiterveröffentlichung und keine Haftung für die
   Nutzung. Auch DTCC Solutions LLC, verbundene Unternehmen und Datenlieferanten
-  schließen eine Haftung aus.
+  schließen eine Haftung aus. Diese Zusammenfassung gilt für lokale Studien.
+  Prüfen Sie vor der Weitergabe die vorgeschriebenen Hinweise.
 - **SONIA © Governor and Company of the Bank of England.** Die Bank of England
   ist Inhaberin der eingetragenen Marken „Bank of England“ und „SONIA“.
   Beachten Sie den [Quellenhinweis der Bank zu SONIA](https://www.bankofengland.co.uk/legal)

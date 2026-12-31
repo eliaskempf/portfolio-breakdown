@@ -69,7 +69,8 @@ uses the ECB rate. Check the effective date and retrieval time in the
 saved assumptions. A delayed or incomplete release can leave the last
 confirmed value in place.
 
-In [advanced futures studies](futures.md), open **Cash, collateral and currency**.
+In [advanced futures studies](futures.md), choose the benchmark currency
+under **Cash, collateral and currency**.
 A benchmark updates the bank yield for its currency on the dates returned.
 Manual bank rates and your broker credit and debit rates stay as entered.
 If a download conflicts with saved observations, the schedule stays intact.
@@ -92,6 +93,8 @@ inputs different from what you could have known at the time.
 
 Use the help beside a benchmark for delivery details. The read-only **Bank rate
 details** column travels with downloaded observations in the grid CSV.
+Older schedules can identify the publisher from the recorded currency and
+source link alone. In that case the provider and retrieval time remain unknown.
 Changing the bank rate, currency or date removes its downloaded attribution.
 Changing only a broker rate keeps the bank evidence. **Bank rate inputs** in
 the results identifies the imported schedule. If another provider later
@@ -110,7 +113,8 @@ The sample path CSV carries the notice once, on its first row.
   apply. The New York Fed has no affiliation with Portfolio Breakdown and
   provides no approval, endorsement or recommendation. It accepts no
   responsibility for republication or liability for use. DTCC Solutions LLC,
-  its affiliates and data suppliers also disclaim liability.
+  its affiliates and data suppliers also disclaim liability. This summary
+  covers local study use. Check the prescribed notices before sharing results.
 - **SONIA © Governor and Company of the Bank of England.** The Bank of
   England holds the registered trade marks “Bank of England” and “SONIA”.
   See the [Bank’s SONIA attribution](https://www.bankofengland.co.uk/legal) and the

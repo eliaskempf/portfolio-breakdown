@@ -21,6 +21,42 @@ def _rate_source(provider, day):
                              Coverage(currency='EUR')))
 
 
+def test_legacy_notices_only_cover_the_right_currency_publisher_and_bank_observation():
+    from portfolio_app.interface.views.studies.benchmark_notices import bank_cells, notice_records
+    from portfolio_app.studies.study_market import BENCHMARKS
+
+    url = BENCHMARKS['GBP'][2]
+    original = dict(currency='GBP', date='2026-01-02', source=url, bank_credit=.02)
+    rows = [original, dict(original, currency='USD'), dict(original, date='2026-01-05', source='Manual'),
+            dict(original, date='2026-01-06', bank_credit=None), dict(original, date=''),
+            dict(original, date='2026-01-07', source=url + '.invalid')]
+    notices = notice_records(rows, [])
+    assert len(notices) == 1 and notices[0]['dates'] == ['2026-01-02']
+    assert not {'percent', 'provenance'} & notices[0].keys()
+    first, *rest = bank_cells(rows, notices)
+    assert 'SONIA' in first and 'https://www.bankofengland.co.uk/legal' in first
+    assert not any(rest)
+
+
+def test_mixed_rate_schedule_keeps_real_evidence_only_on_corresponding_days():
+    from portfolio_app.interface.views.studies.benchmark_notices import bank_caption, bank_cells, notice_records
+    from portfolio_app.studies.study_market import BENCHMARKS
+
+    name, convention, url = BENCHMARKS['GBP']
+    first, second, removed = '2026-01-02', '2026-01-05', '2026-01-06'
+    rows = [dict(currency='GBP', date=d, source=url, bank_credit=0.) for d in (first, second)]
+    saved = dict(currency='GBP', benchmark=name, day_count=convention, source=url, dates=[second, removed],
+                 provenance=dict(provider='example', origin='BoE', retrieved='2026-01-08'))
+    records = notice_records(rows, [saved, saved])
+    assert [r['dates'] for r in records] == [[second], [first]]
+    assert saved['dates'] == [second, removed]
+    legacy, actual = bank_cells(rows, records)
+    assert 'example' not in legacy and 'example' in actual
+    assert 'https://www.bankofengland.co.uk/legal' in bank_caption(records[1])
+    assert 'https://' not in bank_caption(dict(saved, day_count='ACT/360'))
+    assert 'https://' not in bank_caption(dict(saved, source='Manual'))
+
+
 def test_source_follows_effective_reference_and_manual_selection(tmp_path):
     snapshot = synthetic_history_snapshot()
     snapshot['rate_provenance'] = _rate_source('stub', '2003-10-02')

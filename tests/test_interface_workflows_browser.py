@@ -255,7 +255,12 @@ def test_study_results_precede_assumptions_and_inputs_stay_explicit(futures_page
     chart = page.locator('.js-plotly-plot')
     playwright.expect(chart).to_have_count(1)
     playwright.expect(page.get_by_text('Funding policy comparison', exact=True)).to_be_visible()
-    select(page, 'Sample path · First path by policy', 'Top up from bank')
+    page.get_by_role('radio', name='No transfers', exact=True).focus()
+    page.keyboard.press('ArrowRight')
+    settle(page)
+    playwright.expect(page.get_by_role('radio', name='Top up from bank', exact=True)).to_be_checked()
+    for heading in ('Policy components', 'Path accounting details'):
+        playwright.expect(page.get_by_text(heading, exact=True)).to_be_visible()
     playwright.expect(chart).to_have_count(1)
     page.set_viewport_size({'width': 610, 'height': 850})
     settle(page)

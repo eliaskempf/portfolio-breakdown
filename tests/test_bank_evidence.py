@@ -73,7 +73,7 @@ render_generalized_studies(st.session_state.directory)
 ''')
     app.session_state['directory'] = tmp_path
     app.run()
-    next(s for s in app.selectbox if s.label == 'Optional free bank-rate benchmark currency').select('GBP').run()
+    next(s for s in app.radio if s.label == 'Optional free bank-rate benchmark currency').set_value('GBP').run()
     next(b for b in app.button if b.label == 'Load free bank benchmark rates').click().run()
     assert not app.exception and any('saved' in x.value for x in app.error)
     next(b for b in app.button if b.label == 'Save study settings').click().run()

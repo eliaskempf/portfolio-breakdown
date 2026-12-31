@@ -6,7 +6,8 @@ from portfolio_app.interface.shared.chart_hover import chart_hover
 from portfolio_app.interface.shared.charts import chart_config, style_figure
 from portfolio_app.interface.shared.language import format_message, tr
 from portfolio_app.interface.shared.money import format_money
-from portfolio_app.interface.views.studies.benchmark_notices import bank_details, with_input_notice
+from portfolio_app.interface.shared.visible_choices import choose
+from portfolio_app.interface.views.studies.benchmark_notices import bank_caption, bank_details, with_input_notice
 
 
 def comparison(result, prefix, unit, bank_evidence=()):
@@ -20,7 +21,7 @@ def comparison(result, prefix, unit, bank_evidence=()):
     sources = ' | '.join(dict.fromkeys(bank_details(record) for record in bank_evidence))
     inputs = {tr('Bank rate inputs'): sources} if sources else {}
     if sources:
-        names = dict.fromkeys(record['benchmark'] for record in bank_evidence)
+        names = dict.fromkeys(bank_caption(record, short=True) for record in bank_evidence)
         st.caption(' · '.join([tr('Bank rate inputs'), *names]), help=sources)
     def amount(value):
         return format_money(value, unit)
@@ -38,20 +39,32 @@ def comparison(result, prefix, unit, bank_evidence=()):
         st.warning(tr('Opening failed on some paths. Check broker cash, initial margin and entry costs.'))
     if summary.worst_unfunded.any():
         st.caption(tr('Some transfers exceed bank reserves. See policy components.'))
-    with st.expander(tr('Policy components')):
-        st.dataframe([{tr('Funding policy'): r.policy, tr('Roll failed'): percent(r.roll_failure_fraction),
-                       tr('Largest unfunded transfer'): amount(r.worst_unfunded),
-                       tr('Paths with issues'): percent(r.issue_fraction), **inputs} for r in summary.itertuples()],
-                     hide_index=True)
-        st.caption(tr('Median amounts · Cash and long index start with the same capital and exclude futures costs and taxes. Settlement paths have no index benchmark.'))
-        columns = {'cash_benchmark': tr('Cash benchmark'), 'index_benchmark': tr('Index benchmark'),
-                   'market_pnl': tr('Market P&L'), 'fx_pnl': tr('FX P&L'), 'bank_interest': tr('Bank interest'),
-                   'broker_interest': tr('Broker interest'), 'fees': tr('Fees'), 'taxes': tr('Taxes'),
-                   'transfer_costs': tr('Transfer costs')}
-        amounts = runs.groupby('policy', sort=False)[list(columns)].median().rename(columns=columns)
-        st.dataframe(amounts.rename_axis(tr('Funding policy')).assign(**inputs))
-    chosen = st.selectbox(tr('Sample path · First path by policy'), list(examples), key=prefix+'inspect')
-    example = examples[chosen]
+    chosen = choose(tr('Sample path · First path by policy'), {k: k for k in examples}, prefix+'inspect')
+    if chosen is not None:
+        _sample_path(examples[chosen], unit)
+    st.markdown('**' + tr('Policy components') + '**')
+    st.dataframe([{tr('Funding policy'): r.policy, tr('Roll failed'): percent(r.roll_failure_fraction),
+                   tr('Largest unfunded transfer'): amount(r.worst_unfunded),
+                   tr('Paths with issues'): percent(r.issue_fraction), **inputs} for r in summary.itertuples()],
+                 hide_index=True)
+    st.caption(tr('Median amounts · Cash and long index start with the same capital and exclude futures costs and taxes. Settlement paths have no index benchmark.'))
+    columns = {'cash_benchmark': tr('Cash benchmark'), 'index_benchmark': tr('Index benchmark'),
+               'market_pnl': tr('Market P&L'), 'fx_pnl': tr('FX P&L'), 'bank_interest': tr('Bank interest'),
+               'broker_interest': tr('Broker interest'), 'fees': tr('Fees'), 'taxes': tr('Taxes'),
+               'transfer_costs': tr('Transfer costs')}
+    amounts = runs.groupby('policy', sort=False)[list(columns)].median().rename(columns=columns)
+    st.dataframe(amounts.rename_axis(tr('Funding policy')).assign(**inputs))
+    if chosen is not None:
+        example = examples[chosen]
+        events = example.events
+        st.markdown('**' + tr('Path accounting details') + '**')
+        st.caption(format_message('Cash reconciliation error: {reconciliation_error:.8f} {reporting_currency}. Notional and '
+            'eligible collateral columns use contract currency; currency-labelled cash columns use their '
+            'native currencies.', reconciliation_error=example.reconciliation_error, reporting_currency=unit))
+        st.dataframe(with_input_notice(events, sources, column=tr('Bank rate inputs')), hide_index=True)
+
+
+def _sample_path(example, unit):
     events = example.events
     figure = go.Figure()
     for column, label in [('wealth', tr('Total value')), ('bank', tr('Bank')), ('broker', tr('Broker')),
@@ -65,8 +78,3 @@ def comparison(result, prefix, unit, bank_evidence=()):
     st.plotly_chart(chart_hover(style_figure(figure)), width='stretch', config=chart_config())
     for issue in example.issues:
         st.caption(tr(issue))
-    with st.expander(tr('Path accounting details')):
-        st.caption(format_message('Cash reconciliation error: {reconciliation_error:.8f} {reporting_currency}. Notional and '
-            'eligible collateral columns use contract currency; currency-labelled cash columns use their '
-            'native currencies.', reconciliation_error=example.reconciliation_error, reporting_currency=unit))
-        st.dataframe(with_input_notice(events, sources, column=tr('Bank rate inputs')), hide_index=True)
