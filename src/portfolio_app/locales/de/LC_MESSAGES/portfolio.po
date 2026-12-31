@@ -15865,3 +15865,6 @@ msgstr "US Treasury über YieldWatch"
 
 msgid "January coverage"
 msgstr "Datenabdeckung im Januar"
+
+msgid "Exchange rate"
+msgstr "Wechselkurs"

@@ -9,10 +9,18 @@ from portfolio_app.interface.views.funds.etf_refresh_ui import REFRESH_PROGRESS,
 from portfolio_app.funds.etf_refresh import coordinator
 
 
+def _manual_prices(valued):
+    """Only dated position prices can be maintained using the pricing workflow."""
+    manual = valued.price_status.eq('manual')
+    if 'journal_managed' in valued:
+        manual &= ~valued.journal_managed.eq(True)
+    return manual
+
+
 def notification_fingerprints(valued, status, *, refresh_issues=(), cache_warning='', exposure_issues=()):
     """Identify actual notices, excluding routine refresh progress and prices."""
     details = list(refresh_issues)
-    manual = valued.loc[valued.price_status.eq('manual')]
+    manual = valued.loc[_manual_prices(valued)]
     for row in manual.to_dict('records'):
         details.append(('manual', row.get('position_id'), str(row.get('quote_date', ''))))
     if cache_warning:
@@ -187,7 +195,7 @@ def render_notifications(directory, valued, status, doc, refresh_messages, settl
                     Destination('settlements'), 'Review settlement history'), on_navigate)
     if prices_pending:
         st.caption(tr('Updating market prices…'))
-    manual = int(valued.price_status.eq('manual').sum())
+    manual = int(_manual_prices(valued).sum())
     if manual:
         _card(Notice('manual', 'Manually maintained prices', f'{manual} dated manual/snapshot prices · Update these manually or connect live prices.',
                     'information', Destination('pricing'), 'Connect live prices'), on_navigate)

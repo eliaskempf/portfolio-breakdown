@@ -174,7 +174,8 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
         if observed := row.get('fx_observed_at'):
             details['Exchange rate date'] = observed
         if pd.notna(rate):
-            details[tr('Exchange rate source')] = describe_source(sources.fx, status=row.get('fx_status'))
+            from portfolio_app.interface.shared.quote_sources import describe_rate
+            details[tr('Exchange rate source')] = describe_rate(sources, row.get('fx_status'))
     details.update({'Account': row.get('account') or '—',
                'Category': names.get(row.get('bucket_id'), row.get('portfolio') or 'Unassigned'),
                'Average buy-in': money(row.get('acquisition_price'), currency=row.get('acquisition_currency') or 'currency unspecified'),

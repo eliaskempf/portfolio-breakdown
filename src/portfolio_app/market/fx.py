@@ -8,6 +8,7 @@ import pandas as pd
 
 from portfolio_app.market.acquisition import Coverage, Provenance, preserves_order, read_source
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
+from portfolio_app.market.conversion import ConversionLeg, ConvertedSource, timestamp
 from portfolio_app.market.service import current_market, market_for_cache
 from portfolio_app.market.sessions import first_open_day, fx_closed_day
 from portfolio_app.analytics.analytics_cache import AnalyticsCache
@@ -61,11 +62,15 @@ def rate_with_sources(prices, source, target, *, refresh=False):
     # cross rate is a calculation, even if both legs share a publisher.
     provenance = numerator if target == 'EUR' else None
     if target != 'EUR':
-        retrieved = [s.retrieved for s in (numerator, denominator) if isinstance(s, Provenance)]
-        if retrieved:
-            provenance = Provenance('calculated', _rate_label(legs), Basis.FX,
-                                    max(retrieved, key=datetime.fromisoformat),
-                                    Coverage(stamp.isoformat(), target))
+        evidence = [s for s in (numerator, denominator) if isinstance(s, Provenance)]
+        if evidence:
+            ordered = tuple(ConversionLeg('EUR', original, original.retrieved if original else '',
+                            item.status, FXPair(code), inverse=inverse)
+                            for code, item, original, inverse in (
+                                (source, a, numerator, False), (target, b, denominator, True)))
+            provenance = ConvertedSource('calculated', _rate_label(legs), Basis.FX,
+                timestamp((s.retrieved for s in evidence), latest=True), Coverage(stamp.isoformat(), target),
+                started=timestamp(s.started or s.retrieved for s in evidence), legs=ordered)
     quote = Quote(rate, target, stamp, provenance)
     return PriceResult(quote, status, '; '.join(r.error for r in (a, b) if r.error)), legs
 

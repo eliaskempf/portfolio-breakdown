@@ -222,24 +222,23 @@ def position_dialog_sources(directory):
 def _reload_dialog_values(directory, *, demo, prices=None, inputs=None, journal_snapshot=None):
     """Use the normal valuation pipeline after a child workflow changes facts."""
     from portfolio_app.interface.shared.input_cache import load_inputs
-    from portfolio_app.application import prepare_application, select_price_service, historical_for
+    from portfolio_app.application import AccountInputs, prepare_application, select_price_service, historical_for
     from portfolio_app.performance.history_observations import ObservationFX, load_observations
     from portfolio_app.ledger.account_journal import load_journal
     inputs = inputs or load_inputs(directory)
     prices = select_price_service(directory, offline_demo=demo, supplied=prices)
     historical = ObservationFX(load_observations(directory)[0], historical_for(directory, demo=demo))
-    valued = prepare_application(inputs, prices, reporting_currency=reporting_currency(), historical=historical).valued
+    accounts = None
     journal, revision = journal_snapshot if journal_snapshot is not None else load_journal(directory)
     if journal.accounts:
-        from portfolio_app.portfolio.actual_portfolio import journal_positions
         from portfolio_app.derivatives.futures_valuation import load_valuations
         from portfolio_app.interface.shared.input_cache import current_account_state
         state = current_account_state(directory, journal, revision)
         valuations, rates = load_valuations(directory, journal, state=state)
         from portfolio_app.interface.views.derivatives.option_refresh import portfolio_marks
-        valued = journal_positions(valued, journal, prices, reporting_currency=reporting_currency(),
-                                  option_marks=portfolio_marks(directory, journal, state),
-                                  valuations=valuations, fx_rates=rates, state=state)
+        accounts = AccountInputs(journal, state, valuations, rates, portfolio_marks(directory, journal, state))
+    valued = prepare_application(inputs, prices, reporting_currency=reporting_currency(),
+                                 historical=historical, accounts=accounts).valued
     return inputs.snapshot, inputs.allocation, valued
 
 

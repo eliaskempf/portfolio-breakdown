@@ -18,6 +18,7 @@ from portfolio_app.portfolio.row_evidence import RowEvidence
 class ValuationSources:
     price: Provenance | None = None
     fx: Provenance | None = None
+    manual_fx: tuple[tuple[str, str, str], ...] = ()  # Original base, quote and observed day.
 
 
 _UNKNOWN = ValuationSources()

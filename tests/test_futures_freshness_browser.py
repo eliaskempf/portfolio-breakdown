@@ -296,3 +296,51 @@ def test_provisional_mark_disclosed_until_official_settlement_arrives(futures_pa
     playwright.expect(value.get_by_test_id('stMetricValue')).to_have_text(before)
     assert ledger.load_journal(root)[0] == journal
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+def test_exposure_keyboard_shows_account_fx_and_unchanged_dates_on_narrow_screen(futures_page):
+    """Check the rendered source table, including the values sent to the canvas."""
+    import pyarrow as pa
+    from streamlit.proto.ForwardMsg_pb2 import ForwardMsg
+    from portfolio_app.ledger.account_observations import save_observations
+    from browser_support import select_tab
+
+    page, root, journal, _ = futures_page
+    journal = ledger.append_events(journal, (
+        ledger.Event('dollars', '2026-01-03', 'cash_open', account_id='a', currency='USD', amount=30),))
+    ledger.save_journal(root, journal, ledger.load_journal(root)[1])
+    save_observations(root, {}, {('EUR','USD'): dict(source_currency='EUR', target_currency='USD',
+        rate='1.25', date='2026-01-03', source='Synthetic private note')}, None)
+    select_tab(page, 'Exposure')
+    sources = page.get_by_role('checkbox', name='Source positions & price details', exact=True)
+    sources.focus()
+    page.keyboard.press('Space')
+    details = page.get_by_role('checkbox', name='Show price details', exact=True)
+    playwright.expect(details).to_be_attached()
+    settle(page)
+    page.set_viewport_size(dict(width=390, height=820))
+    tables = []
+
+    def table_received(payload):
+        if isinstance(payload, bytes):
+            data = ForwardMsg.FromString(payload).delta.new_element.dataframe.arrow_data.data
+            if data:
+                rows = pa.ipc.open_stream(data).read_all()
+                if 'Exchange rate source' in rows.column_names:
+                    tables.append(rows.to_pandas())
+
+    page.reruns.socket.on('framereceived', table_received)
+    details.focus()
+    page.keyboard.press('Space')
+    playwright.expect(details).to_be_checked()
+    settle(page)
+    page.reruns.wait()
+    assert not page.locator('[data-testid="stException"]').count()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    assert tables
+    delivered = tables[-1]
+    cash = delivered.loc[delivered.quote_currency.eq('USD')].iloc[0]
+    assert cash.fx_status == 'manual' and cash.fx_to_reporting == .8
+    assert cash['Exchange rate source'] == 'Manually set · EUR/USD 2026-01-03'
+    assert 'Synthetic private note' not in delivered.to_csv()
+    assert '2026-01-03' == cash.fx_observed_at
+    assert 'Invented delayed quote' in delivered['Price source'].values

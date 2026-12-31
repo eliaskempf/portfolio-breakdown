@@ -17,6 +17,8 @@ def describe_legs(source, *, display=True):
     """Keep the original delivery, retrieval and current status together on each leg."""
     label = tr if display else str
     for leg in source.legs:
+        if leg.status == 'identity':
+            continue
         parts = [leg.label()]
         stamp = leg.source.retrieved if leg.source else leg.fetched_at
         if leg.source is None:
@@ -49,3 +51,14 @@ def describe_source(source, *, display=True, status=''):
     if state := _observation_status(status, label):
         parts.append(state)
     return ' · '.join(parts)
+
+
+def describe_rate(sources, status, *, display=True):
+    """Keep entry direction and observation days for direct, inverse and cross conversions."""
+    if status in ('identity', 'not_required'):
+        return ''
+    if sources.manual_fx:
+        parts = [tr('Manually set') if display else 'Manually set']
+        parts.extend(f'{base}/{quote} {day}'.strip() for base, quote, day in sources.manual_fx)
+        return ' · '.join(parts)
+    return describe_source(sources.fx, status=status, display=display)

@@ -30,8 +30,7 @@ from portfolio_app.interface.views.exposure.label_ui import render_label_compari
 from portfolio_app.exposure.label_presentation import asset_badges, badge_column, taxonomy_colors
 from portfolio_app.portfolio.holdings import DataError, metadata_dimensions
 from portfolio_app.portfolio.portfolio import prepare_portfolio
-from portfolio_app.portfolio.valuation import valuation_sources
-from portfolio_app.interface.shared.quote_sources import describe_source
+from portfolio_app.interface.views.exposure.source_details import price_columns, show_details
 from portfolio_app.interface.views.portfolio.performance_ui import performance_column_config
 from portfolio_app.performance.performance_allocation import performance_exposures, add_performance_column
 from portfolio_app.market.prices import PriceService, StaticProvider
@@ -448,36 +447,39 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
         from portfolio_app.interface.views.exposure.portfolio_exposure_ui import render_company_move
         if measure == 'Market exposure':
             render_company_move(result, exposures)
-        provenance_area = settings_panel if companies_only else st
-        provenance = provenance_area.expander(tr('Exposure provenance & unresolved coverage'), key='exposure_provenance_open', on_change='rerun')
-        if provenance.open:
-            with provenance:
-                fields = {'source_position_id': 'Source', 'asset_name': 'Asset', 'value': measure_label,
-                    'market_exposure_reporting': 'Total market exposure', 'exposure_reporting': 'Equity exposure',
-                    'status': 'Coverage', 'method': 'Method', 'as_of': 'As of'}
-                details = exposures[[column for column in fields if column in exposures]].copy()
-                details['source_position_id'] = details.source_position_id.map(valued.set_index('position_id').name)
-                # Selected amount and the two analytical bases can have the same
-                # display label; present each measure once.
-                details = details.rename(columns=fields)
-                st.dataframe(details.loc[:, ~details.columns.duplicated()], hide_index=True, width='stretch')
-                st.caption(tr('Futures proxy weights approximate index composition. Dates and unresolved amounts remain explicit; notional is never wealth.'))
+        if st.checkbox(tr('Exposure provenance & unresolved coverage'), key='exposure_provenance_open'):
+            fields = {'source_position_id': 'Source', 'asset_name': 'Asset', 'value': measure_label,
+                'market_exposure_reporting': 'Total market exposure', 'exposure_reporting': 'Equity exposure',
+                'status': 'Coverage', 'method': 'Method', 'as_of': 'As of'}
+            details = exposures[[column for column in fields if column in exposures]].copy()
+            details.attrs = {}
+            details['source_position_id'] = details.source_position_id.map(valued.set_index('position_id').name)
+            # Selected amount and the two analytical bases can have the same
+            # display label; present each measure once.
+            details = details.rename(columns=fields)
+            st.dataframe(details.loc[:, ~details.columns.duplicated()], hide_index=True, width='stretch')
+            st.caption(tr('Futures proxy weights approximate index composition. Dates and unresolved amounts remain explicit; notional is never wealth.'))
     with settings_panel:
         if display_group is not None:
             render_group_members(selected, display_group)
-        source_panel = st.expander(tr('Source positions & price details'), key='exposure_sources_open', on_change='rerun')
-        if source_panel.open:
-            with source_panel:
-                if unified:
-                    totals = exposures.groupby('source_position_id').value
-                    amounts = totals.sum().mask(totals.count() < totals.size())
-                    sources = selected[['position_id', 'name', 'account']].copy()
-                    sources[measure] = sources.position_id.map(amounts)
-                    if measure == 'Market exposure':
-                        sources['% of portfolio equity'] = sources[measure] * 100 / equity if complete and equity else float('nan')
-                    st.dataframe(sources.drop(columns='position_id'), hide_index=True, width='stretch')
-                else:
-                    render_source_positions(selected, valued, names, saved_classifications, show_tickers, performance_percent, dimensions, allocation=allocation)
+    if st.checkbox(tr('Source positions & price details'), key='exposure_sources_open'):
+        if unified:
+            totals = exposures.groupby('source_position_id').value
+            amounts = totals.sum().mask(totals.count() < totals.size())
+            sources = selected[['position_id', 'name', 'account']].copy()
+            sources.attrs = {}
+            sources[measure] = sources.position_id.map(amounts)
+            if measure == 'Market exposure':
+                sources['% of portfolio equity'] = sources[measure] * 100 / equity if complete and equity else float('nan')
+            if show_details():
+                evidence = selected.copy()
+                fields = ['quote_currency', 'fx_to_reporting', *price_columns(evidence, valued)]
+                sources[fields] = evidence[fields]
+            st.dataframe(sources.drop(columns='position_id'), hide_index=True, width='stretch',
+                         column_config={'quote_currency': tr('Currency'), 'fx_to_reporting': tr('Exchange rate')})
+        else:
+            render_source_positions(selected, valued, names, saved_classifications, show_tickers, performance_percent,
+                                    dimensions, allocation=allocation)
     return valued
 
 
@@ -615,6 +617,7 @@ def render_theme_view(exposures, selected, holdings, classifications, names, dim
 def render_source_positions(selected, valued, names, classifications, show_tickers, performance_percent, dimensions, *, allocation=None):
     displayed_classifications = ['labels'] if 'labels' in names else names
     table = selected.sort_values("portfolio_weight", ascending=False, kind="stable", na_position="last").copy()
+    table.attrs = {}
     if 'within_bucket_target' in table:
         bucket_values = valued.groupby('bucket_id').current_value_reporting.agg(lambda values: values.sum() if values.notna().all() else float('nan'))
         if allocation is not None:
@@ -649,26 +652,9 @@ def render_source_positions(selected, valued, names, classifications, show_ticke
     if 'quantity_unit' in table and table.quantity_unit.ne('').any():
         columns += ['quantity_unit']
     manual = table.price_status.eq('manual')
-    if st.checkbox(tr("Show price details"), key="exposure_show_price_details", help=tr("Quote timestamps, FX status and valuation notes")):
-        if manual.any():
-            saved_dates = table.get('manual_price_date')
-            table.loc[manual, 'price_observed_at'] = saved_dates.loc[manual] if saved_dates is not None else ''
-        sources = [valuation_sources(valued, key) for key in table.position_id]
-        # Choose temporary table labels without overwriting user dimensions.
-        def extra(label, values):
-            name = tr(label)
-            while name in table:
-                name += ' '
-            table[name] = values
-            return name
-        prices = extra('Price source', [
-            describe_source(source.price) if not fixed and pd.notna(price) else ''
-            for source, fixed, price in zip(sources, manual, table.current_price)])
-        rates = extra('Exchange rate source', [
-            describe_source(source.fx) if status != 'identity' and pd.notna(rate) else ''
-            for source, status, rate in zip(sources, table.fx_status, table.fx_to_reporting)])
-        columns += ["price_status", prices, "price_observed_at", "price_age_hours", "fx_status", rates,
-                    "fx_observed_at", "fx_age_hours", "valuation_note"]
+    detailed = show_details()
+    if detailed:
+        columns += price_columns(table, valued)
     if 'bucket_id' in dimensions:
         paths = category_labels(allocation) if allocation else {}
         table['bucket_id'] = table.bucket_id.map(lambda value: _category_label(value, paths))
@@ -677,7 +663,7 @@ def render_source_positions(selected, valued, names, classifications, show_ticke
         'Current bucket %': st.column_config.NumberColumn(tr('Current (% of category)'), help=tr('Current position value divided by the current value of its category.'), format='%.2f %%'),
         'Target bucket %': st.column_config.NumberColumn(tr('Target (% of category)'), help=tr('Desired share of this position’s assigned category.'), format='%.2f %%'),
         'holdings_confirmed_on': 'Holdings last confirmed', 'quantity_unit': 'Quantity unit',
-        "quote_currency": "Currency", "fx_to_reporting": None,
+        "quote_currency": "Currency", "fx_to_reporting": tr("Exchange rate") if detailed else None,
         "price_observed_at": "Price observation date",
         "current_value_reporting": st.column_config.NumberColumn(tr("Current value"), help=tr('Current quantity multiplied by its price and converted to the portfolio currency where available.'), format=money_format()),
         "portfolio_weight": st.column_config.NumberColumn(tr("Selected weight (%)"), help=tr('Share of the currently selected exposure, normalized within that selection.'), format="%.2f %%"),

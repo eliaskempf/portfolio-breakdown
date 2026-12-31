@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 from test_etf_selection import multi_fund_workspace as multi_fund_workspace, effective
-from test_ui import by_label, launch, theme_view
+from test_ui import theme_results, by_label, launch, theme_view
 from list_helpers import list_frame
 from portfolio_app.exposure.label_comparison import Label
 
@@ -187,16 +187,16 @@ def test_label_sets_remember_selections_and_ai_analysis_is_unchanged(geography_w
     theme_view(app, 'selected_labels')
     ai = Label('labels', ('Invented AI',)).key
     by_label(app.multiselect, 'Labels to compare').set_value([ai]).run()
-    before = app.tabs[1].dataframe[-1].value.copy()
+    before = theme_results(app).copy()
     by_label(app.selectbox, 'Label set').set_value('sector').run()
     sector = Label('sector', ('Invented sector',)).key
     by_label(app.multiselect, 'Labels to compare').set_value([sector]).run()
     by_label(app.selectbox, 'Label set').set_value('labels').run()
     assert by_label(app.multiselect, 'Labels to compare').value == [ai]
-    pd.testing.assert_frame_equal(before, app.tabs[1].dataframe[-1].value)
+    pd.testing.assert_frame_equal(before, theme_results(app))
     by_label(app.selectbox, 'Label set').set_value('sector').run()
     assert by_label(app.multiselect, 'Labels to compare').value == [sector]
     open_geography(app)
     theme_view(app, 'selected_labels')
     by_label(app.selectbox, 'Label set').set_value('labels').run()
-    pd.testing.assert_frame_equal(before, app.tabs[1].dataframe[-1].value)
+    pd.testing.assert_frame_equal(before, theme_results(app))

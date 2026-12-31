@@ -20,6 +20,10 @@ class RowEvidence(str):
     def without(self, positions):
         return type(self)((key, source) for key, source in self._rows.items() if key not in positions)
 
+    def updated(self, replacements):
+        """An adopted position must lose all evidence of the row it replaced."""
+        return type(self)(self._rows | replacements)
+
     def __eq__(self, other):
         return self is other or type(other) is type(self) and self._rows == other._rows
 

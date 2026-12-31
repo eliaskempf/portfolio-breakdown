@@ -6,6 +6,11 @@ import sys
 import pytest
 from streamlit.testing.v1 import AppTest
 
+def theme_results(app):
+    """The optional source price table follows the analysis results."""
+    return next(table for item in reversed(app.tabs[1].dataframe) if 'Value' in (table := item.value))
+
+
 def activate(app, tab, subtab=None):
     app.session_state["main_tabs"] = tab
     if subtab:
@@ -129,7 +134,7 @@ def test_optional_smh_grouping_stock_choice_lookthrough_and_filters(grouped_data
     for representation in ("Instruments", "ETF look-through"):
         by_label(app.toggle, "Break down ETFs").set_value(representation == "ETF look-through").run()
         assert not app.exception
-        table = app.tabs[1].dataframe[-1].value
+        table = theme_results(app)
         assert table["Value"].sum() == 944
         assert table.loc[table.Category == "SMH + related stocks", "Value"].tolist() == [560]
         # This synthetic selection includes an unpriced position.
@@ -139,18 +144,18 @@ def test_optional_smh_grouping_stock_choice_lookthrough_and_filters(grouped_data
     assert effective.loc[effective.Asset == "Nvidia", "Total"].tolist() == [256]
     theme_view(app)
     by_label(app.checkbox, "Show tickers").check().run()
-    assert app.tabs[1].dataframe[-1].value.Category.str.contains("view-group").sum() == 0
+    assert theme_results(app).Category.str.contains("view-group").sum() == 0
     by_label(app.multiselect, "Stocks in the SMH group").set_value(["nvda"]).run()
     assert not app.exception
-    table = app.tabs[1].dataframe[-1].value
+    table = theme_results(app)
     assert table.loc[table.Category == "SMH + related stocks", "Value"].tolist() == [440]
     by_label(app.multiselect, "Holdings").set_value(["nvda"]).run()
     assert not app.exception
-    assert app.tabs[1].dataframe[-1].value["Value"].tolist() == [240]
-    assert app.tabs[1].dataframe[-1].value["Allocation %"].tolist() == [100.]
+    assert theme_results(app)["Value"].tolist() == [240]
+    assert theme_results(app)["Allocation %"].tolist() == [100.]
     by_label(app.checkbox, "Group SMH with related stocks").uncheck().run()
     assert not app.exception
-    assert app.tabs[1].dataframe[-1].value.Category.tolist() == ["Nvidia (NVDA)"]
+    assert theme_results(app).Category.tolist() == ["Nvidia (NVDA)"]
     assert all((grouped_data / name).read_bytes() == content for name, content in before.items())
 
 
@@ -162,17 +167,17 @@ def test_smh_group_uses_fund_labels_and_shows_original_members(grouped_data):
     by_label(app.checkbox, "Group SMH with related stocks").check().run()
     by_label(app.toggle, "Break down ETFs").set_value(True).run()
     assert not app.exception
-    assert app.tabs[1].dataframe[-1].value["Value"].sum() == 944  # Includes Unclassified.
+    assert theme_results(app)["Value"].sum() == 944  # Includes Unclassified.
     root = (Label("labels", ("Group A",)).key,)
     by_label(app.selectbox, "Detail view").set_value(root).run()
     assert not app.exception
-    assert app.tabs[1].dataframe[-1].value.Investment.tolist() == ["SMH + related stocks"]
+    assert theme_results(app).Investment.tolist() == ["SMH + related stocks"]
     detail = next(item.value for item in app.dataframe if "Within group (%)" in item.value)
     assert detail["Value"].sum() == 560
     assert set(detail.Investment) == {"Synthetic Fund", "Nvidia", "TSMC"}
     by_label(app.multiselect, "Stocks in the SMH group").set_value([]).run()
     assert not app.exception
-    assert app.tabs[1].dataframe[-1].value["Value"].sum() == 560  # Fund and stocks separate within Group A.
+    assert theme_results(app)["Value"].sum() == 560  # Fund and stocks separate within Group A.
 
 
 def test_warm_navigation_reads_the_journal_once_per_render(sample_data_dir, monkeypatch):
@@ -377,12 +382,12 @@ def test_hierarchy_controls_charts_and_branch_filters(sample_data_dir):
     assert not app.exception
     by_label(app.selectbox, "View depth").set_value(1).run()
     assert not app.exception
-    table = app.tabs[1].dataframe[-1].value
+    table = theme_results(app)
     assert table["Value"].sum() == 384
     assert set(table["Category"].str.strip()) == {"Energy", "Networking"}
     assert "Classification path" not in table
     by_label(app.checkbox, "Show classification paths").check().run()
-    assert "Classification path" in app.tabs[1].dataframe[-1].value
+    assert "Classification path" in theme_results(app)
     by_label(app.checkbox, "Show individual assets beneath labels").check().run()
     for kind in ("Sunburst", "Bar", "Treemap", "Pie"):
         by_label(app.selectbox, "Chart").set_value(kind).run()
@@ -551,9 +556,9 @@ def test_etf_breakdown_and_look_through(tmp_path, sample_data_dir):
     theme_view(app, "taxonomy:ai")
     by_label(app.selectbox, "Hierarchy root").set_value(("AI", "Compute", "GPUs")).run()
     assert not app.exception
-    assert app.tabs[1].dataframe[-1].value.empty  # The selected leaf is shown as the separate total.
+    assert theme_results(app).empty  # The selected leaf is shown as the separate total.
     by_label(app.checkbox, "Show individual assets beneath labels").check().run()
-    assert app.tabs[1].dataframe[-1].value.iloc[0]["Value"] == pytest.approx(800 + nvidia_indirect)
+    assert theme_results(app).iloc[0]["Value"] == pytest.approx(800 + nvidia_indirect)
     by_label(app.selectbox, "Chart").set_value("Pie").run()
     assert not app.exception
     by_label(app.toggle, "Break down ETFs").set_value(False).run()
@@ -609,7 +614,7 @@ def test_show_tickers_preserves_merged_hierarchy_leaf_across_exchanges(tmp_path,
     by_label(app.checkbox, "Show individual assets beneath labels").check().run()
     by_label(app.checkbox, "Show tickers").check().run()
     assert not app.exception
-    table = app.tabs[1].dataframe[-1].value
+    table = theme_results(app)
     leaf = table.loc[table.Category.str.strip() == "Synthetic Supplier (NVD.DE)"]
     assert len(leaf) == 1
     assert leaf.iloc[0]["Value"] == pytest.approx(80 + 1000 * weight)

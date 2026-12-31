@@ -8,6 +8,10 @@ from test_ui import activate, by_label
 
 def test_data_notices_live_in_notifications_and_navigation_preserves_portfolio(tmp_path, monkeypatch):
     _, journal, _ = grouped(tmp_path)
+    # Only the independent manual position can be switched to live prices.
+    # The adopted account cash must not produce a second reminder.
+    with (tmp_path / 'holdings.csv').open('a') as holdings:
+        holdings.write('manual,Invented manual,,2,equity,equity,1,EUR,2026-01-02,Invented account,units\n')
     save_journal(tmp_path, journal, None)
     app = launch_actual(tmp_path)
     assert not app.exception
@@ -21,7 +25,7 @@ def test_data_notices_live_in_notifications_and_navigation_preserves_portfolio(t
     app.session_state['workspace_notifications'] = True
     app.run()
     assert not app.exception
-    assert any('manual/snapshot prices' in item.value for item in app.markdown)
+    assert any('1 dated manual/snapshot prices' in item.value for item in app.markdown)
     seen = app.session_state['notification_seen'][str(tmp_path.resolve())].copy()
     assert seen
     assert app.session_state['main_tabs'] == 'Overview'

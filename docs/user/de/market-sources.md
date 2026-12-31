@@ -47,8 +47,11 @@ Nach einer Zugriffsverweigerung bei einer öffentlichen Quelle stoppt sie
 automatische Abrufe über diesen Zugang für die verbleibende Laufzeit des
 Prozesses. Beim lokalen Broker können Sie sich erneut anmelden. Ein gespeicherter Kurs
 bleibt mit seinem ursprünglichen Datum erkennbar. Die Positionsdetails und
-die erweiterten Kursdetails der Ausgangspositionen zeigen die Quellen der
-Kurse und Umrechnungen. Der Abrufzeitpunkt gibt an, wann die App den Kurs
+die Kursdetails der Ausgangspositionen unter den Ergebnissen der
+Exposure-Ansicht zeigen die Kursquellen und die Umrechnung von Kontosalden.
+Bei manuellen Kursen sehen Sie die ursprünglichen Währungspaare und ihre
+Kursdaten, bei Kreuzkursen die einzelnen verwendeten Kurse.
+Der Abrufzeitpunkt gibt an, wann die App den Kurs
 erhalten hat. Das Kursdatum zeigt, wann er festgestellt wurde. Die
 Steuerprognose kennzeichnet gespeicherte Kurse, deren Aktualisierung
 fehlgeschlagen ist. Bei älteren Einträgen kann die Quellenangabe fehlen.
