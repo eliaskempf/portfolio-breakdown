@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
-from portfolio_app.market.conversion import ConversionLeg, check_history_unit, converted_source, timestamp
+from portfolio_app.market.conversion import check_history_unit, converted_source, timestamp
 from portfolio_app.market.service import current_market, market_for
 from portfolio_app.market.acquisition import Provenance, read_source
 from portfolio_app.market.currencies import quote_unit
@@ -26,6 +26,7 @@ from portfolio_app.market.sessions import (
 from portfolio_app.workspace.workspace_lock import in_workspace_transaction
 
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, ObservedCacheInput, utc_now
+from portfolio_app.analytics.risk_sources import HistoryInput, inputs_for
 from portfolio_app.market.index_sources import RETIRED_INDEX, select_history
 from portfolio_app.analytics.risk import DEFAULT_BENCHMARK, MIN_OBSERVATIONS, daily_prices, eur_prices as eur_prices, weekly_returns
 
@@ -66,10 +67,13 @@ def equity_risk_history(service, ticker, isin, target, benchmark, years=3, *, re
     if not switched:
         return original
     if observations(fallback.prices) < MIN_OBSERVATIONS:
-        return replace(original, note=(original.note + f' Alternative {symbol} history lacks sufficient comparable returns.').strip())
-    return replace(fallback, note=(f'Risk history: {ticker} → {symbol}, reviewed same-share listing; '
-        f'adjusted prices converted to {target} at historical FX. Held listing has insufficient comparable history. '
-        + fallback.note).strip())
+        reason = f'Alternative {symbol} history lacks sufficient comparable returns.'
+        return replace(original, selection=reason, inputs=inputs_for(original, ticker),
+                       note=f'{original.note} {reason}'.strip())
+    reason = (f'Risk history: {ticker} → {symbol}, reviewed same-share listing; '
+              f'adjusted prices converted to {target} at historical FX. Held listing has insufficient comparable history.')
+    return replace(fallback, inputs=inputs_for(fallback, symbol), selection=reason,
+                   note=f'{reason} {fallback.note}'.strip())
 
 
 @dataclass(frozen=True)
@@ -80,6 +84,9 @@ class AdjustedHistory:
     fetched_at: str = ''
     note: str = ''
     source: Provenance | None = None
+    inputs: tuple[HistoryInput, ...] = ()
+    selection: str = ''
+    omitted: bool = False
 
 
 class RiskHistoryProvider(Protocol):
@@ -352,53 +359,65 @@ class RiskHistoryService:
     def in_currency(self, ticker, target, years=3, *, refresh=False, memo=None):
         memo = memo if memo is not None else {}
         result = self._listing(ticker, years, refresh, memo)
+        native_pair = FXPair.from_key(ticker)
         if result.prices.empty:
-            return result
+            return replace(result, inputs=inputs_for(result, ticker)) if native_pair else result
         currency, factor = quote_unit(result.currency)
         if len(currency) != 3 or not currency.isalpha() or not currency.isupper():
             return AdjustedHistory(pd.Series(dtype=float), '', 'unavailable', note='History currency is unavailable')
-        native_pair = FXPair.from_key(ticker)
         if native_pair and result.currency != native_pair.target:
-            return _missing_fx(target)
+            return _missing_fx(target, inputs_for(result, ticker))
         if currency == target and factor == 1:
             return result
         prices = result.prices * factor
-        legs = [ConversionLeg.from_history(result, native_pair, factor=factor)]
+        inputs = [HistoryInput.from_history(ticker, result, factor=factor)]
         if currency != target:
             for units, inverse in ((currency, False), (target, True)):
                 if units == 'EUR':
                     continue
                 pair = FXPair(units)
                 fx = self._listing(pair.key, years, refresh, memo)
+                inputs.append(HistoryInput.from_history(pair.key, fx, inverse=inverse))
                 if fx.prices.empty or fx.currency != 'EUR':
-                    return _missing_fx(target)
+                    return _missing_fx(target, inputs)
                 rates = fx.prices.reindex(prices.index)
                 prices = prices / rates if inverse else prices * rates
-                legs.append(ConversionLeg.from_history(fx, pair, inverse=inverse))
-        return _converted_history(prices, target, result, legs)
+        return _converted_history(prices, target, result, inputs)
 
     def cash(self, source, target, years=3, *, refresh=False, memo=None):
         # EUR cash starts with a constant EUR value on target FX observation dates.
         if source == 'EUR':
             pair = FXPair(target)
             fx = self._listing(pair.key, years, refresh, memo if memo is not None else {})
+            inputs = [HistoryInput.from_history(pair.key, fx, inverse=True)]
             if fx.prices.empty or fx.currency != 'EUR':
-                return _missing_fx(target)
-            return _converted_history(1 / fx.prices, target, fx, [ConversionLeg.from_history(fx, pair, inverse=True)])
+                return _missing_fx(target, inputs)
+            return _converted_history(1 / fx.prices, target, fx, inputs)
         return self.in_currency(FXPair(source).key, target, years, refresh=refresh, memo=memo)
 
 
-def _missing_fx(target):
+def _missing_fx(target, inputs=()):
     return AdjustedHistory(pd.Series(dtype=float), target, 'unavailable',
-                           note=f'Historical {target} exchange rates unavailable')
+                           note=f'Historical {target} exchange rates unavailable', inputs=tuple(inputs))
 
 
-def _converted_history(prices, target, original, legs):
+def _converted_history(prices, target, original, inputs):
     prices = daily_prices(prices)
+    legs = tuple(item.delivery for item in inputs)
+    # pandas can discard both series' attributes during alignment. The earlier
+    # confirmed session still governs a legacy pair without publisher metadata.
+    through = min(filter(None, (leg.confirmed_through or
+                  (leg.source.coverage.confirmed_through if leg.source else '') for leg in legs)), default='')
+    if through and not prices.empty:
+        if prices.index[-1] > pd.Timestamp(through):
+            prices = prices.loc[:through]
+        prices.attrs['confirmed_through'] = through
     if prices.empty:
-        return _missing_fx(target)
+        return _missing_fx(target, inputs)
     stale = any(leg.status == 'stale' for leg in legs)
-    source = converted_source(legs, prices.index, target, omitted=len(prices) < len(original.prices))
+    omitted = len(prices) < len(original.prices)
+    source = converted_source(legs, prices.index, target, omitted=omitted)
     return AdjustedHistory(_dated(prices, source), target, 'stale' if stale else original.status,
                            timestamp(leg.fetched_at for leg in legs),
-                           'Cached market or FX history is stale.' if stale else original.note, source)
+                           'Cached market or FX history is stale.' if stale else original.note, source,
+                           tuple(inputs), omitted=omitted)
