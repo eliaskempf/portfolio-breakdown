@@ -12,7 +12,7 @@ import pandas as pd
 from portfolio_app.market.acquisition import Provenance, read_source
 from portfolio_app.market.contracts import Basis, DailyRequest, DailyBars
 from portfolio_app.market.service import market_for, current_market
-from portfolio_app.market.sessions import confirmed_through, listing_calendar, trading_days
+from portfolio_app.market.sessions import confirmed_through, listing_calendar, through_last_session, trading_days
 from portfolio_app.analytics.analytics_cache import AnalyticsCache
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.index_sources import index_etf, RETIRED_INDEX
@@ -82,9 +82,12 @@ def monitoring_series(bars, basis, now):
     else:
         prices = raw
     end = _provider_timestamp(bars.regular_end) if bars.regular_end else None
-    current_close_confirmed = end is not None and end.tz_convert(zone).date() == local.date() and pd.Timestamp(now) >= end+pd.Timedelta(minutes=15)
-    if current_close_confirmed and calendar:
-        current_close_confirmed = confirmed_through(bars, now) >= local.date()
+    cutoff = now - timedelta(minutes=15)
+    through = confirmed_through(bars, cutoff) if calendar else None
+    current_close_confirmed = (
+        end is not None and end.tz_convert(zone).date() == local.date() and end <= cutoff
+        and (through is None or through >= local.date())
+    )
     dates, values, complete = [], [], []
     for stamp, value in prices.items():
         day = pd.Timestamp(stamp).date()
@@ -104,6 +107,13 @@ def monitoring_series(bars, basis, now):
         quote, stamp = None, ''
     if not dates:
         raise ValueError('No market history')
+    if through is not None and not incomplete:
+        # A developing bar or fresh quote may follow an entirely absent close.
+        last = next((day for day, closed in zip(reversed(dates), reversed(complete)) if closed), None)
+        if last:
+            covered = through_last_session(date.fromisoformat(last), through, calendar)
+            if covered < through:
+                incomplete = (covered + timedelta(days=1)).isoformat()
     note = 'Provider observations may be delayed. Regular-session quotes only.'
     if omitted:
         note += f' {omitted} empty source rows omitted; no prices filled. Averages use available closing observations.'

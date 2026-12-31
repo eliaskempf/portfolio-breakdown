@@ -51,6 +51,18 @@ def test_unfinished_daily_bar_cannot_renew_expired_sma_signal(period):
     assert result.quality == 'stale' and result.condition == 'normal'
 
 
+def test_monthly_decision_with_session_sma_ages_from_the_completed_input():
+    r = replace(rule(period='sessions', cadence='monthly'), window=2)
+    dates = ('2026-08-31', '2026-09-29', '2026-09-30', '2026-10-09', '2026-10-12')
+    s = replace(history((100., 120., 80., 90., 110.), dates), complete=(True,)*4 + (False,))
+    result = evaluate_series(r, s, now=NOW)
+    assert result.quality == 'valid' and result.observed_at == '2026-09-30'
+    assert result.reference == 100 and result.value == pytest.approx(-20)
+    assert result.condition == 'triggered'
+    old = replace(s, complete=(True,)*3 + (False, False))
+    assert evaluate_series(r, old, now=NOW).quality == 'stale'
+
+
 def test_ten_month_sma_and_missing_months_never_forward_fill():
     dates = tuple(x.date().isoformat() for x in pd.date_range('2025-12-31','2026-09-30',freq='ME'))
     s = history(tuple(100.+i for i in range(10)), dates)

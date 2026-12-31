@@ -307,7 +307,7 @@ def _latest_indicator(rule, series, frame, now):
     # A monthly decision stays current until the next completed month; assess
     # source freshness using the latest daily input, not that decision's date.
     age_stamp = stamp
-    if rule.cadence != 'intraday' and rule.period == 'months':
+    if rule.cadence == 'monthly':
         age_stamp = next((day for day, complete in zip(reversed(series.dates), reversed(series.complete))
                           if complete), stamp)
     observed = pd.Timestamp(age_stamp)

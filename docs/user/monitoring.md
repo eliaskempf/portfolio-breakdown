@@ -84,8 +84,12 @@ retrospective alerts across a change of source.
 | [ACWI](https://www.ishares.com/uk/individual/en/products/251850/ishares-msci-acwi-ucits-etf) | IUSQ.DE | ISAC.L | SSAC.L |
 
 If a provider omits the latest close, earlier history remains visible while
-alerts wait for a complete observation. Monitoring rules are independent of
-the futures chart and the portfolio risk benchmark.
+alerts wait for a complete observation. When the exchange and time zone identify
+a supported calendar, this check also catches an entirely absent session
+15 minutes after its scheduled close. A newer intraday quote cannot fill that
+gap. Monthly rules keep the last completed month's decision and use the latest
+completed daily input to check freshness, even for averages measured in sessions.
+Monitoring rules are independent of the futures chart and the portfolio risk benchmark.
 
 For intraday monitoring choose **Provider ticker** directly. Regular-session
 provider quotes may be delayed. Freshness limits are editable: defaults are 30 minutes for intraday

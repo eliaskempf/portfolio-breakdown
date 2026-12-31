@@ -11,7 +11,7 @@ from portfolio_app.market.contracts import DailyBars
 from portfolio_app.market.fx import HistoricalFX, PurchaseRates
 from portfolio_app.market.service import Market
 from portfolio_app.monitoring.monitoring import Rule, SeriesSpec, evaluate_series
-from portfolio_app.monitoring.monitoring_market import MonitoringMarket, MonitoringProvider
+from portfolio_app.monitoring.monitoring_market import MonitoringMarket, MonitoringProvider, monitoring_series
 
 
 NOW = datetime(2026, 3, 5, 12, tzinfo=timezone.utc)
@@ -31,6 +31,36 @@ def market(values, days=DAYS, **kwargs):
 def monitoring(path, *args, **kwargs):
     provider = MonitoringProvider(market(*args, **kwargs))
     return MonitoringMarket(path, provider=provider, now=lambda: NOW)
+
+
+@pytest.mark.parametrize('basis', ['close', 'adjusted'])
+@pytest.mark.parametrize('cadence', ['daily', 'intraday'])
+def test_an_absent_final_session_pauses_decisions_even_with_a_new_quote(basis, cadence):
+    now = datetime(2026, 1, 6, 17, tzinfo=timezone.utc)
+    days = ('2025-12-31', '2026-01-02', '2026-01-06')
+    frame = pd.DataFrame({'Close': [100., 80., 56.], 'Adj Close': [100., 80., 56.]},
+                         index=pd.to_datetime(days))
+    bars = DailyBars(frame, 'EUR', 'NYQ', 'America/New_York', price=56., price_time=now)
+    rule = Rule('sma', 'Synthetic rule', series=replace(SPEC, basis=basis), window=2, cadence=cadence)
+    result = monitoring_series(bars, basis, now)
+    assert result.dates == days and result.complete == (True, True, False)
+    assert result.quality == 'stale' and '2026-01-05' in result.note
+    assert evaluate_series(rule, result, now=now).value is None
+
+
+def test_monitoring_waits_for_the_scheduled_close_and_grace_period():
+    # Thursday was a holiday. Friday's short session closed at 18:00 UTC.
+    frame = pd.DataFrame({'Close': [100., 80.]}, index=pd.to_datetime(['2025-11-25', '2025-11-26']))
+    bars = DailyBars(frame, 'EUR', 'NYQ', 'America/New_York')
+    due = datetime(2025, 11, 28, 18, 15, tzinfo=timezone.utc)
+    assert monitoring_series(bars, 'close', due - timedelta(seconds=1)).quality == 'valid'
+    assert monitoring_series(bars, 'close', due).quality == 'stale'
+    unknown = replace(bars, zone='UTC')
+    assert monitoring_series(unknown, 'close', due).quality == 'valid'
+    frame.loc[pd.Timestamp('2025-11-28'), 'Close'] = 95.
+    reported_early = replace(bars, regular_end=due - timedelta(hours=1))
+    assert not monitoring_series(reported_early, 'close', due - timedelta(seconds=1)).complete[-1]
+    assert monitoring_series(reported_early, 'close', due).complete[-1]
 
 
 @pytest.mark.parametrize('basis', ['close', 'adjusted'])

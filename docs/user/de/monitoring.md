@@ -13,6 +13,14 @@ des Anbieters ändert weder den ETF noch die Kursbasis. Die erste
 Beobachtung aus einer anderen Quelle muss aktueller sein. Frühere Lücken
 bleiben beim Wechsel offen.
 
+Fehlt der letzte Schlusskurs, bleibt der bisherige Verlauf sichtbar und
+Warnungen pausieren. Bei eindeutig zugeordnetem Handelskalender erkennt
+die App auch einen vollständig fehlenden Handelstag ab 15 Minuten nach
+dem vorgesehenen Börsenschluss. Ein neuer Intraday-Kurs ersetzt diesen
+Schlusskurs nicht. Monatliche Regeln verwenden den letzten abgeschlossenen
+Monat für die Entscheidung. Für die Aktualität zählt der jüngste abgeschlossene
+Handelstag mit Kurs, auch bei Durchschnitten über Handelstage.
+
 ## Kontoregeln {#account-alerts}
 
 Kontobezogene Regeln verwenden die Daten des ausgewählten Kontos. Prüfen Sie Konto, Währung und verfügbare Beobachtungen, bevor Sie einen Hinweis als Aussage über das ganze Portfolio lesen.
