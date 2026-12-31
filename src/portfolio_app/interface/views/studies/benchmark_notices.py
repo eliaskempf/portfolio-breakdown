@@ -8,6 +8,7 @@ from portfolio_app.studies.study_market import BENCHMARKS
 
 _SONIA_NOTICE = 'https://www.bankofengland.co.uk/legal'
 _OGL = 'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/'
+_SOFR_NOTICE = 'https://www.newyorkfed.org/privacy/termsofuse#use_restrictions'
 
 
 def source_detail(source):
@@ -51,8 +52,8 @@ def publisher_notice(currency):
             tr('The ECB provides the original statistics free of charge.'),
             'https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html'))
     if currency == 'USD':
-        return ' · '.join(('Secured Overnight Financing Rate (SOFR) © Federal Reserve Bank of New York',
-            'Terms of Use https://www.newyorkfed.org/privacy/termsofuse',
+        return ' · '.join(('Secured Overnight Financing Rate (SOFR) Data © Federal Reserve Bank of New York',
+            'Terms of Use ' + _SOFR_NOTICE,
             tr('The New York Fed has no affiliation with Portfolio Breakdown and does not approve, endorse or recommend it. '
                'The New York Fed accepts no responsibility for republication or liability for use. '
                'DTCC Solutions LLC, its affiliates and data suppliers also disclaim liability.')))
@@ -65,8 +66,12 @@ def publisher_notice(currency):
 
 def bank_caption(record, *, short=False):
     label = record['benchmark'] if short else ' · '.join([record['currency'], record['benchmark'], record['day_count']])
-    if record['currency'] == 'GBP' and (record['benchmark'], record['day_count'], record['source']) == BENCHMARKS['GBP']:
-        return f'[{label}]({_SONIA_NOTICE}) · [OGL v3.0]({_OGL})'
+    currency = record['currency']
+    if (record['benchmark'], record['day_count'], record['source']) == BENCHMARKS.get(currency):
+        if currency == 'GBP':
+            return f'[{label}]({_SONIA_NOTICE}) · [OGL v3.0]({_OGL})'
+        if currency == 'USD':
+            return f'[{label}]({_SOFR_NOTICE})'
     return literal_label(label)
 
 

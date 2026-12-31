@@ -39,6 +39,28 @@ def test_legacy_notices_only_cover_the_right_currency_publisher_and_bank_observa
     assert not any(rest)
 
 
+def test_us_bank_rate_keeps_the_publisher_and_direct_rules_across_mirrors():
+    from portfolio_app.interface.views.studies.benchmark_notices import bank_caption, bank_cells, notice_records
+    from portfolio_app.studies.study_market import BENCHMARKS
+
+    terms = 'https://www.newyorkfed.org/privacy/termsofuse#use_restrictions'
+    name, convention, url = BENCHMARKS['USD']
+    first, second = '2026-01-02', '2026-01-05'
+    rows = [dict(currency='USD', date=day, source=url, bank_credit=.02) for day in (first, second)]
+    imported = dict(currency='USD', benchmark=name, day_count=convention, source=url, dates=[first],
+                    provenance=dict(origin='New York Fed', provider='ofr', retrieved='2026-01-07T21:00:00Z'))
+    records = notice_records(rows, [imported])
+    recorded, legacy = bank_cells(rows, records)
+    for cell, item in zip((recorded, legacy), records, strict=True):
+        assert 'Secured Overnight Financing Rate (SOFR) Data' in cell
+        assert '© Federal Reserve Bank of New York' in cell and 'DTCC Solutions LLC' in cell
+        assert terms in cell and url in cell and 'ACT/360' in cell
+        assert terms in bank_caption(item) and terms in bank_caption(item, short=True)
+    assert ' · ofr · ' in recorded and ' · ofr · ' not in legacy
+    for field in ('source', 'day_count', 'benchmark'):
+        assert terms not in bank_caption({**imported, field: 'Manual'})
+
+
 def test_mixed_rate_schedule_keeps_real_evidence_only_on_corresponding_days():
     from portfolio_app.interface.views.studies.benchmark_notices import bank_caption, bank_cells, notice_records
     from portfolio_app.studies.study_market import BENCHMARKS

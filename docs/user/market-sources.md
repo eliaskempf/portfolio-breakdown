@@ -120,12 +120,14 @@ The sample path CSV carries the notice once, on its first row.
   spreads and scenarios. See the [ECB conditions](https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html)
   and [ESCB statistical terms](https://www.bundesbank.de/en/homepage/user-information/terms-of-use-regarding-the-reuse-of-escb-statistics-621188).
 - **SOFR © Federal Reserve Bank of New York.** The [New York Fed terms and
-  reference rate disclaimers](https://www.newyorkfed.org/privacy/termsofuse)
+  reference rate disclaimers](https://www.newyorkfed.org/privacy/termsofuse#use_restrictions)
   apply. The New York Fed has no affiliation with Portfolio Breakdown and
   provides no approval, endorsement or recommendation. It accepts no
   responsibility for republication or liability for use. DTCC Solutions LLC,
-  its affiliates and data suppliers also disclaim liability. This summary
-  covers local study use. Check the prescribed notices before sharing results.
+  its affiliates and data suppliers also disclaim liability. The app converts
+  percentages to annual fractions and computes study results. Check the
+  publisher’s prescribed notices before presenting SOFR data or related
+  results. The app and its exports contain a summary.
 - **SONIA © Governor and Company of the Bank of England.** The Bank of
   England holds the registered trade marks “Bank of England” and “SONIA”.
   See the [Bank’s SONIA attribution](https://www.bankofengland.co.uk/legal) and the

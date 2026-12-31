@@ -135,13 +135,16 @@ in der ersten Zeile.
   Szenarien. Beachten Sie die [Bedingungen der EZB](https://www.ecb.europa.eu/services/using-our-site/disclaimer/html/index.en.html)
   und die [Regeln für ESZB-Statistiken](https://www.bundesbank.de/en/homepage/user-information/terms-of-use-regarding-the-reuse-of-escb-statistics-621188).
 - **SOFR © Federal Reserve Bank of New York.** Es gelten die [Nutzungsbedingungen
-  und Haftungsausschlüsse für Referenzzinssätze](https://www.newyorkfed.org/privacy/termsofuse).
+  und Haftungsausschlüsse für Referenzzinssätze](https://www.newyorkfed.org/privacy/termsofuse#use_restrictions).
   Die New York Fed steht mit Portfolio Breakdown in keiner Verbindung und hat
   die Anwendung weder genehmigt noch unterstützt oder empfohlen. Sie übernimmt
   keine Verantwortung für die Weiterveröffentlichung und keine Haftung für die
   Nutzung. Auch DTCC Solutions LLC, verbundene Unternehmen und Datenlieferanten
-  schließen eine Haftung aus. Diese Zusammenfassung gilt für lokale Studien.
-  Prüfen Sie vor der Weitergabe die vorgeschriebenen Hinweise.
+  schließen eine Haftung aus. Die App rechnet Prozentsätze in jährliche
+  Dezimalzinssätze um und berechnet die Studienergebnisse. Prüfen Sie
+  vor der Darstellung der SOFR-Daten oder zugehöriger Ergebnisse die
+  vorgeschriebenen Hinweise. Die App und ihre Exporte enthalten eine
+  Zusammenfassung.
 - **SONIA © Governor and Company of the Bank of England.** Die Bank of England
   ist Inhaberin der eingetragenen Marken „Bank of England“ und „SONIA“.
   Beachten Sie den [Quellenhinweis der Bank zu SONIA](https://www.bankofengland.co.uk/legal)
