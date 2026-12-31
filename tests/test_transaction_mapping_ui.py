@@ -449,6 +449,46 @@ def test_refreshed_identity_dispute_blocks_an_automatic_mapping_until_reviewed(t
     set_listing(app, 'SYN', '')
     assert not app.exception and app.session_state.result[1][0]['ticker'] == ''
 
+@pytest.mark.parametrize('mixed', [False, True])
+@pytest.mark.parametrize('selected', ['NVDA', 'OTHER'])
+def test_reselected_listing_keeps_the_scope_of_a_refreshed_dispute(tmp_path, monkeypatch, mixed, selected):
+    from types import SimpleNamespace
+    from portfolio_app.interface.views.ingestion import transaction_mapping_ui as ui
+    from portfolio_app.market.instruments import InstrumentSearch
+
+    replies = [dict(symbol='NVDA', quoteType='EQUITY', currency='USD', isin='US67066G1040')]
+    calls = []
+    def search(query, **_):
+        calls.append(query)
+        return SimpleNamespace(quotes=replies)
+    monkeypatch.setattr('yfinance.Search', search)
+    directory = InstrumentSearch(tmp_path/'initial')
+    monkeypatch.setattr(ui, 'InstrumentSearch', lambda *args: directory)
+    app = AppTest.from_function(scoped_mapping_app, args=(str(tmp_path), ['NVDA'])).run()
+    assert not app.exception and listing_value(app, 'NVDA') == 'NVDA'
+    key = listing_key(app, 'NVDA')
+    # Model the completed picker callback, including deliberate reselection.
+    assert app.session_state['import_controls'].pop(key + '_suggested') == 'NVDA'
+    if selected == 'OTHER':
+        app.session_state['import_tx_chosen_listings'][key][selected] = Instrument('OTHER', 'Manual')
+    set_listing(app, 'NVDA', selected)
+    assert app.session_state.result[1][0]['ticker'] == selected
+    replies[0] = dict(replies[0], isin='US0378331005')
+    if mixed:
+        replies.append(dict(symbol='ALT', quoteType='EQUITY'))
+    directory = InstrumentSearch(tmp_path/'refreshed')
+    for _ in range(2):
+        app.session_state['import_tx_listing_cache'].clear()
+        app.run()
+        assert not app.exception
+        if selected == 'OTHER':
+            assert app.session_state.result[1][0]['ticker'] == selected
+        else:
+            assert app.session_state.result == ({}, [])
+            assert any('Choose the price listing again' in warning.value for warning in app.warning)
+    assert calls == ['NVDA', 'NVDA']
+
+
 def test_a_failed_automatic_lookup_cannot_dispute_an_unrelated_explicit_listing(tmp_path, monkeypatch):
     from portfolio_app.interface.views.ingestion import transaction_mapping_ui as ui
     from portfolio_app.market.acquisition import Failure, Unavailable

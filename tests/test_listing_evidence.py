@@ -232,7 +232,17 @@ def test_search_conflicts_cannot_return_as_catalogue_fallback(tmp_path, monkeypa
     for _ in range(2):
         matches = directory.search('NVDA')
         assert [x.ticker for x in matches] == (['ALT'] if mixed else [])
+        assert matches.conflicts == frozenset({'NVDA'})
+        assert not matches.unscoped_conflict
         assert 'conflict' in directory.last_error.lower()
+    receipt = directory.market.search_result('NVDA')
+    assert receipt.cached and receipt.source.coverage.complete is False
+    assert receipt.require().conflicts == frozenset({'NVDA'})
+    if not mixed:
+        with pytest.raises(Unavailable) as rejected:
+            directory.market.search('NVDA')
+        assert rejected.value.reason == Failure.CONFLICT
+        assert 'NVDA' not in str(rejected.value)
     assert len(calls) == 1
     assert instruments.catalog_search('NVDA')[0].ticker == 'NVDA'
 

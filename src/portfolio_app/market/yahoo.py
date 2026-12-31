@@ -20,7 +20,7 @@ from urllib.parse import urljoin, urlsplit
 from weakref import WeakValueDictionary
 
 from portfolio_app.market._yahoo_fields import (
-    _details, _has_statistics, _listing_fields, normalize_info, normalize_results,
+    _details, _has_statistics, _listing_fields, normalize_info, normalize_results as normalize_results, search_evidence,
 )
 from portfolio_app.market._yahoo_response import _Chart, _ListingData, _match_terms, _positive_number, _underlying
 from portfolio_app.market.acquisition import (
@@ -343,7 +343,7 @@ class YahooAdapter:
     def search(self, query: str, limit: int = 20) -> list[Instrument]:
         result = _open(_sdk().Search, query, max_results=limit, news_count=0, lists_count=0,
                        include_cb=False, timeout=10)
-        return normalize_results(result.quotes)
+        return search_evidence(result.quotes)
 
     def _info(self, ticker):
         """Share only listing and accounting fields. Live session quotes bypass this cache."""

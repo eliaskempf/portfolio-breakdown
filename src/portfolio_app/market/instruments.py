@@ -8,7 +8,7 @@ import unicodedata
 from urllib.parse import urlencode
 
 from portfolio_app.market.acquisition import Capability, Coverage, Failure, Unavailable
-from portfolio_app.market.contracts import ListingDetails, SearchResults, verify_listing
+from portfolio_app.market.contracts import ListingDetails, RejectedListings, SearchResults, verify_listing
 from portfolio_app.market.feeds import INSIDER, Feeds
 from portfolio_app.market.service import current_market, market_for_cache, using_market
 from portfolio_app.market.transport import get_bytes
@@ -282,6 +282,8 @@ class InstrumentSearch:
         self.last_error = ""
         try:
             results = self.market.search(query, 20)
+        except RejectedListings as error:
+            results = SearchResults([], conflicts=error.conflicts)
         except Exception as error:
             if isinstance(error, Unavailable) and error.reason in (Failure.CONFLICT, Failure.IDENTITY):
                 # With no usable live response we cannot identify the disputed

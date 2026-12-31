@@ -8,7 +8,7 @@ from enum import StrEnum
 import re
 from typing import TYPE_CHECKING, Protocol
 
-from portfolio_app.market.acquisition import Provenance
+from portfolio_app.market.acquisition import Failure, Provenance, Unavailable
 from portfolio_app.market.currencies import SUBUNITS
 
 if TYPE_CHECKING:
@@ -120,7 +120,6 @@ class ListingDetails:
 
 def verify_listing(previous: ListingDetails | None, incoming: ListingDetails | None, *, replacing=True):
     """Compare declared listing fields. Replacements must preserve known identity."""
-    from portfolio_app.market.acquisition import Failure, Unavailable
     from portfolio_app.market.currencies import quote_unit
 
     if not previous:
@@ -148,6 +147,14 @@ class DailyProvider(Protocol):
     def daily(self, request: DailyRequest) -> DailyBars: ...
 
 
+class RejectedListings(Unavailable):
+    """No usable rows. Known exclusions are still relevant to a saved draft."""
+
+    def __init__(self, conflicts: frozenset[str]):
+        super().__init__(Failure.CONFLICT)
+        self.conflicts = conflicts
+
+
 class SearchResults(list['Instrument']):
     """Keep the list interface while retaining evidence excluded by an adapter.
 
@@ -161,6 +168,14 @@ class SearchResults(list['Instrument']):
 
     def copy(self):
         return SearchResults(self, conflicts=self.conflicts, unscoped_conflict=self.unscoped_conflict)
+
+    def checked(self) -> SearchResults:
+        # Empty and contradicted is not the same as a successful no-match.
+        # Delay this check until after acquisition. A generic failed attempt
+        # keeps a safe reason code and would discard the rejected symbols.
+        if self.conflicts and not self:
+            raise RejectedListings(self.conflicts)
+        return self
 
 
 class DirectoryProvider(Protocol):

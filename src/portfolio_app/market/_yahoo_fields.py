@@ -34,6 +34,11 @@ def _catalog_conflict(listing: Instrument, isin: str, currency: str, venue: str,
 
 
 def normalize_results(quotes: list[dict]) -> SearchResults:
+    return search_evidence(quotes).checked()
+
+
+def search_evidence(quotes: list[dict]) -> SearchResults:
+    """Carry rejected symbols as data until the caller has a copy from the gateway."""
     from portfolio_app.market.instruments import CATALOG_BY_TICKER, Instrument, valid_isin
 
     results, identities, ambiguous = {}, {}, set()
@@ -88,8 +93,6 @@ def normalize_results(quotes: list[dict]) -> SearchResults:
             kind=identity['kind'],
             isin=identity.get('isin', ''), currency=identity.get('currency', ''),
         )
-    if ambiguous and not results:
-        raise Unavailable(Failure.CONFLICT)
     return SearchResults(results.values(), conflicts=ambiguous)
 
 

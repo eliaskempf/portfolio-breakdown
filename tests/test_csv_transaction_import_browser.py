@@ -736,6 +736,8 @@ def test_namesake_destinations_keep_the_requested_price_listing(import_page, ext
 def _disputed_listing_review():
     from pathlib import Path
     from dataclasses import replace
+    from types import SimpleNamespace
+    from unittest.mock import patch
     import streamlit as st
     from portfolio_app.interface.shared import listing_picker
     from portfolio_app.interface.shared.presentation import apply_style
@@ -744,7 +746,7 @@ def _disputed_listing_review():
     from portfolio_app.ledger.account_journal import Journal
     from portfolio_app.localization import PresentationPreferences
     from portfolio_app.market.acquisition import Failure, Unavailable
-    from portfolio_app.market.instruments import Instrument
+    from portfolio_app.market.instruments import Instrument, InstrumentSearch
     from portfolio_app.portfolio.positions import read_snapshot
 
     root = Path(__file__).parent
@@ -754,13 +756,21 @@ def _disputed_listing_review():
 
     class SyntheticDirectory:
         def __init__(self, _): self.last_error = ''
-        def search(self, _): return [Instrument('SYN', 'Synthetic', 'Venue', 'ETF', 'DE0005933931')]
+        def search(self, query):
+            if not (root / 'refreshed').exists():
+                return [Instrument('SYN', 'Synthetic', 'Venue', 'ETF', 'DE0005933931')]
+            rows = [dict(symbol='SYN', quoteType='ETF', currency=unit) for unit in ('GBP', 'GBp')]
+            with patch('yfinance.Search', return_value=SimpleNamespace(quotes=rows)):
+                return InstrumentSearch(root / 'refreshed-directory').search(query)
         def details(self, item):
             if not (root / 'confirmed').exists():
                 raise Unavailable(Failure.CONFLICT)
             return replace(item, currency='EUR')
 
     listing_picker.InstrumentSearch = mapping_ui.InstrumentSearch = SyntheticDirectory
+    if st.button('Refresh synthetic directory'):
+        (root / 'refreshed').touch()
+        st.session_state['import_tx_listing_cache'].clear()
     rows = read_csv('reference,date,type,asset,quantity,amount,currency\nabc,2024-01-02,buy,SYN,1,100,EUR\n')
     mapping, additions, _ = mapping_ui.render_mapping(root, read_snapshot(root / 'holdings.csv'), Journal(),
                                                       rows, 'synthetic-import')
@@ -803,6 +813,8 @@ def test_disputed_listing_callback_prevents_draft_application(tmp_path, language
         select.click()
         playwright.expect(query).not_to_be_visible()
         playwright.expect(page.get_by_text('Mapping SYN', exact=True)).to_be_visible()
+        page.get_by_role('button', name='Refresh synthetic directory').click()
+        playwright.expect(page.get_by_text('Mapping blocked', exact=True)).to_be_visible()
         assert not page.locator('[data-testid=stException]').count()
         assert not (tmp_path / 'holdings.csv').exists()
         browser.close()

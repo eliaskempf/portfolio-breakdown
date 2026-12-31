@@ -143,7 +143,8 @@ class Market:
     def search(self, query: str, limit: int = 20) -> list[Instrument]:
         if not _valid_search(query, limit):
             return []
-        return self.search_result(query, limit).require()
+        rows = self.search_result(query, limit).require()
+        return rows.checked() if isinstance(rows, SearchResults) else rows
 
     def details_result(self, ticker: str, *, pin='') -> Result[ListingDetails]:
         def check(details):
