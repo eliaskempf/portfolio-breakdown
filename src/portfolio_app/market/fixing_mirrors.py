@@ -15,11 +15,11 @@ from portfolio_app.market.provider_json import decode_json
 from portfolio_app.portfolio.holdings import DataError
 
 
-_CURRENCIES = ('USD', 'GBP', 'CHF', 'JPY')
+_BANK_PLACES = {'USD': 4, 'GBP': 5, 'CHF': 4, 'JPY': 2}
 
 
 def _check_request(currency, start, end):
-    if currency not in _CURRENCIES:
+    if currency not in _BANK_PLACES:
         raise DataError('Unsupported ECB mirror currency.')
     if type(start) is not date or type(end) is not date or not date(1999, 1, 4) <= start <= end <= date.today():
         raise DataError('Invalid ECB mirror date range.')
@@ -52,7 +52,11 @@ def _fixings(currency, start, end, rows, *, leading=False):
 
 
 def _bank_rows(payload, currency, series):
-    metadata = {'Einheit': currency, 'Dimension': 'Eins', 'Format der Zeitangabe': 'P1D'}
+    places = _BANK_PLACES[currency]
+    required = {'Einheit': currency, 'Dimension': 'Eins', 'Format der Zeitangabe': 'P1D',
+                'Dezimalstellen': str(places), 'Quelle': 'Europäische Zentralbank (EZB).'}
+    seen = set()
+    numeric = re.compile(rf'[0-9]+,[0-9]{{{places}}}')
     started = False
     with TextIOWrapper(BytesIO(payload), encoding='utf-8-sig', newline='') as stream:
         rows = csv.reader(stream, delimiter=';', strict=True)
@@ -65,18 +69,22 @@ def _bank_rows(payload, currency, series):
                 raise DataError('Incomplete Bundesbank row.')
             stamp, value, flag = (field.strip() for field in row)
             if not started and not stamp[:1].isdigit():
-                if stamp in metadata and value != metadata[stamp]:
-                    raise DataError('Unexpected Bundesbank unit or frequency.')
-                if (value.startswith('BBEX3.') or value in ('.', '...')
-                        or stamp != 'Dezimalstellen' and re.fullmatch(r'[0-9]+(?:,[0-9]+)?', value)):
+                if stamp in required:
+                    if stamp in seen or flag or value != required[stamp]:
+                        raise DataError('Unexpected Bundesbank metadata.')
+                    seen.add(stamp)
+                elif (value.startswith('BBEX3.') or value in ('.', '...')
+                      or re.fullmatch(r'[0-9]+(?:,[0-9]+)?', value)):
                     raise DataError('Missing Bundesbank date.')
                 continue
+            if not started and seen != required.keys():
+                raise DataError('Missing Bundesbank metadata.')
             started = True
             # Missing cells can carry a reason. A flag on a numeric rate
             # needs independent review before that value can be used.
             if value in ('.', '...'):
                 yield stamp, None
-            elif flag or not re.fullmatch(r'[0-9]+(?:,[0-9]+)?', value):
+            elif flag or not numeric.fullmatch(value):
                 raise DataError('Invalid or flagged Bundesbank fixing.')
             else:
                 yield stamp, value.replace(',', '.')
@@ -86,7 +94,7 @@ def bundesbank(currency: str, start: date, end: date, fetch: Fetch) -> dict[str,
     """Read the specific Bundesbank daily ECB series in German CSV format."""
     _check_request(currency, start, end)
     key = f'D.{currency}.EUR.BB.AC.000'
-    query = urlencode({'startPeriod': start, 'endPeriod': end, 'format': 'csv'})
+    query = urlencode({'startPeriod': start, 'endPeriod': end, 'format': 'bbk_csv', 'lang': 'de'})
     payload = fetch(f'https://api.statistiken.bundesbank.de/rest/data/BBEX3/{key}?{query}')
     try:
         return _fixings(currency, start, end, _bank_rows(payload, currency, 'BBEX3.' + key))

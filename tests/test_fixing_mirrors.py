@@ -15,18 +15,23 @@ START, END = date(2024, 3, 1), date(2024, 3, 4)
 SERIES = 'BBEX3.D.USD.EUR.BB.AC.000'
 HEADER = f'"";{SERIES};{SERIES}_FLAGS\n'
 PREAMBLE = ('"";"Example series; foreign units per euro";\nDezimalstellen;4;\n'
-            'Dimension;Eins;\nEinheit;USD;\nFormat der Zeitangabe;P1D;\n')
+            'Dimension;Eins;\nEinheit;USD;\nFormat der Zeitangabe;P1D;\n'
+            'Quelle;Europäische Zentralbank (EZB).;\n')
 OBS = '2024-03-01;0,8123;'
 POINT = dict(date='2024-03-01', base='EUR', quote='USD', rate=0.8123)
 
 
 @pytest.mark.parametrize('currency', ['USD', 'CHF', 'JPY', 'GBP'])
 def test_same_daily_observations_and_omitted_missing_dates(currency):
-    bank = HEADER + PREAMBLE + OBS + '\n2024-03-02;.;Missing\n2024-03-03;...;\n2024-03-04;2;'
-    fetch_bank = Mock(return_value=bank.replace('USD', currency).encode('utf-8-sig'))
-    mirror = [dict(POINT, quote=currency), dict(POINT, quote=currency, date=str(END), rate=2)]
+    digits = {'GBP': 5, 'JPY': 2}.get(currency, 4)
+    rate = Decimal('0.81')
+    bank = (HEADER + PREAMBLE + f'2024-03-01;{rate:.{digits}f};'.replace('.', ',')
+            + '\n2024-03-02;.;Missing\n2024-03-03;...;\n2024-03-04;2,' + '0' * digits + ';')
+    bank = bank.replace('USD', currency).replace('Dezimalstellen;4', f'Dezimalstellen;{digits}')
+    fetch_bank = Mock(return_value=bank.encode('utf-8-sig'))
+    mirror = [dict(POINT, quote=currency, rate=float(rate)), dict(POINT, quote=currency, date=str(END), rate=2)]
     fetch_mirror = Mock(return_value=json.dumps(mirror).encode())
-    expected = {str(START): {currency: Decimal('0.8123')}, str(END): {currency: Decimal(2)}}
+    expected = {str(START): {currency: rate}, str(END): {currency: Decimal(2)}}
     assert bundesbank(currency, START, END, fetch_bank) == expected
     assert frankfurter(currency, START, END, fetch_mirror) == expected
     fetch_bank.assert_called_once()
@@ -34,7 +39,8 @@ def test_same_daily_observations_and_omitted_missing_dates(currency):
     url = urlparse(fetch_bank.call_args.args[0])
     assert url.scheme == 'https' and url.netloc == 'api.statistiken.bundesbank.de'
     assert url.path == f'/rest/data/BBEX3/D.{currency}.EUR.BB.AC.000'
-    assert parse_qs(url.query) == {'startPeriod': [str(START)], 'endPeriod': [str(END)], 'format': ['csv']}
+    assert parse_qs(url.query) == {'startPeriod': [str(START)], 'endPeriod': [str(END)],
+                                    'format': ['bbk_csv'], 'lang': ['de']}
     url = urlparse(fetch_mirror.call_args.args[0])
     assert url.scheme == 'https' and url.netloc == 'api.frankfurter.dev' and url.path == '/v2/rates'
     assert parse_qs(url.query) == {'providers': ['ecb'], 'base': ['eur'], 'quotes': [currency.lower()],
@@ -60,21 +66,32 @@ def test_gateway_owns_transport_failures(adapter):
 
 
 @pytest.mark.parametrize('body', [
+    HEADER + OBS, HEADER + PREAMBLE.replace('Dezimalstellen;4;', 'Dezimalstellen;5;') + OBS,
+    HEADER + PREAMBLE.replace('Europäische Zentralbank (EZB).', 'Other') + OBS,
+    HEADER + PREAMBLE.replace('Einheit;USD;', 'Einheit;USD;Provisional') + OBS,
+    *[HEADER + PREAMBLE.replace(line, '') + OBS for line in PREAMBLE.splitlines(keepends=True)[1:]],
+    *[HEADER + PREAMBLE + line + OBS for line in PREAMBLE.splitlines(keepends=True)[1:]],
     HEADER.replace('USD', 'GBP') + OBS, HEADER.replace('D.USD.EUR', 'D.EUR.USD') + OBS,
     HEADER.replace('BB.AC', 'BB.ZZ') + OBS, HEADER.replace('_FLAGS', '') + OBS,
     HEADER + HEADER + OBS, HEADER + PREAMBLE.replace('Eins', 'Tausend') + OBS,
     HEADER + PREAMBLE.replace('P1D', 'P1M') + OBS, HEADER + PREAMBLE.replace('USD', 'CHF') + OBS,
-    HEADER + OBS + '\n' + OBS, HEADER + '2024-03-01;.;Missing\n' + OBS, HEADER + '2024-03-02;.;',
-    HEADER + OBS + 'Provisional', HEADER + OBS[:-1], HEADER + OBS + ';', HEADER + OBS.replace(',', '.'),
-    HEADER + OBS.replace('0,8123', '1.000,23'), HEADER + OBS.replace('0,8123', '-1'),
-    HEADER + OBS.replace('0,8123', 'NaN'), HEADER + OBS.replace('0,8123', '0'),
-    HEADER + OBS.replace('03-01', '02-30'), HEADER + OBS.replace('03-01', '03-05'),
-    HEADER + OBS.replace('2024-03-01', '') + '\n' + OBS, HEADER + 'bad date;2;\n' + OBS,
-    HEADER + OBS + '\n2024-03-04;"oops',
 ])
 def test_bundesbank_rejects_malformed_or_ambiguous_series(body):
     with pytest.raises(DataError):
         bundesbank('USD', START, END, lambda _: body.encode())
+
+
+@pytest.mark.parametrize('body', [
+    OBS + '\n' + OBS, '2024-03-01;.;Missing\n' + OBS, '2024-03-02;.;', OBS + 'Provisional',
+    OBS[:-1], OBS + ';', OBS.replace(',', '.'), OBS.replace('0,8123', '1.000,23'),
+    OBS.replace('0,8123', '-1,0000'), OBS.replace('0,8123', 'NaN'), OBS.replace('0,8123', '0,0000'),
+    OBS.replace('0,8123', '0,812'), OBS.replace('0,8123', '0,81230'),
+    OBS.replace('03-01', '02-30'), OBS.replace('03-01', '03-05'),
+    OBS.replace('2024-03-01', '') + '\n' + OBS, 'bad date;2;\n' + OBS, OBS + '\n2024-03-04;"oops',
+])
+def test_bundesbank_rejects_invalid_values_with_valid_metadata(body):
+    with pytest.raises(DataError):
+        bundesbank('USD', START, END, lambda _: (HEADER + PREAMBLE + body).encode())
 
 
 @pytest.mark.parametrize('bad', [
