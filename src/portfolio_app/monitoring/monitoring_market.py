@@ -9,7 +9,7 @@ from weakref import WeakValueDictionary
 
 import pandas as pd
 
-from portfolio_app.market.acquisition import Provenance, read_source
+from portfolio_app.market.acquisition import Provenance, preserves_order, read_source
 from portfolio_app.market.contracts import Basis, DailyRequest, DailyBars
 from portfolio_app.market.service import market_for, current_market
 from portfolio_app.market.sessions import (
@@ -200,6 +200,8 @@ def _read_series(spec, data):
 
 def _check_update(previous, incoming, *, legacy=False):
     """Keep every known completed session of a Max request through restarts."""
+    if not preserves_order(previous.source, incoming.source):
+        raise ValueError('Monitoring history predates the saved observation.')
     if previous.currency != incoming.currency or previous.timezone != incoming.timezone:
         raise ValueError('Monitoring currency or time zone changed.')
     if previous.source.coverage.venue and previous.source.coverage.venue != incoming.source.coverage.venue:

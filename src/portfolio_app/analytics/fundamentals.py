@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 from typing import Protocol
 
-from portfolio_app.market.acquisition import Provenance, read_source
+from portfolio_app.market.acquisition import Provenance, preserves_order, read_source
 from portfolio_app.market.contracts import ListingDetails, verify_listing
 from portfolio_app.market.service import current_market
 from portfolio_app.market.yahoo import normalize_info as normalize_info
@@ -230,8 +230,19 @@ class FundamentalsService:
                 return
             if previous.kind != 'unknown' and previous.kind != incoming['kind']:
                 raise ValueError('Different security type.')
+            if not preserves_order(previous.source, read_source(incoming.get('source'))):
+                raise ValueError('Company statistics predate the saved observation.')
             listing = incoming.get('listing')
-            verify_listing(previous.listing, ListingDetails(**listing) if listing else None)
+            current = ListingDetails(**listing) if listing else None
+            verify_listing(previous.listing, current)
+            # A fresh fund supplement can share an earlier company profile.
+            if (previous.listing and previous.listing.profile_retrieved
+                    and any(metric.delivery == 'profile' for metric in previous.metrics.values())
+                    and any(metric.get('delivery') == 'profile' for metric in incoming['metrics'].values())
+                    and (not current or not current.profile_retrieved
+                         or datetime.fromisoformat(current.profile_retrieved)
+                         < datetime.fromisoformat(previous.listing.profile_retrieved))):
+                raise ValueError('Company profile predates the saved observation.')
 
         result = self.cache.get('fundamentals-v1:' + ticker, fetch, refresh=refresh,
                                 preserve_updates=True, validate_update=check)

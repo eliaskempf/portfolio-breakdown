@@ -1,12 +1,12 @@
 """Current cross rates and dated cost conversions, independent of rendering."""
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta, timezone
 import math
 import re
 
 import pandas as pd
 
-from portfolio_app.market.acquisition import Coverage, Provenance
+from portfolio_app.market.acquisition import Coverage, Provenance, preserves_order, read_source
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
 from portfolio_app.market.service import current_market, market_for_cache
 from portfolio_app.market.sessions import first_open_day, fx_closed_day
@@ -103,6 +103,14 @@ class PurchaseRates:
 YahooFXHistory = PurchaseRates
 
 
+def _leg_source(leg):
+    evidence = read_source(leg.get('source'))
+    if evidence and (evidence.basis != Basis.FX or evidence.coverage.currency not in ('', 'EUR')
+                     or evidence.provider != leg.get('provider') or evidence.origin != leg.get('origin')):
+        raise ValueError('Invalid purchase FX source.')
+    return evidence
+
+
 def _dated_rate(result, when, source, target):
     raw = result.data
     rate, observed = float(raw['rate']), date.fromisoformat(raw['observed_on'])
@@ -125,6 +133,7 @@ def _dated_rate(result, when, source, target):
                     or isinstance(leg.get('value'), bool) or not math.isfinite(leg['value']) or leg['value'] <= 0
                     or currency == 'EUR' and leg['value'] != 1.):
                 raise ValueError
+            _leg_source(leg)
         if label != _rate_label(legs) or legs[0]['value'] / legs[1]['value'] != rate:
             raise ValueError
     return DatedRate(rate, observed.isoformat(), label, note=result.note), through
@@ -170,8 +179,10 @@ class HistoricalFX:
                 raise ValueError('Historical FX lost a known purchase-date observation.')
             if incoming['observed_on'] == saved.observed_on:
                 for old, new in zip(previous.data.get('legs', ()), incoming['legs']):
-                    if (old.get('provider') and old.get('provider') != new.get('provider')
-                            and old['value'] != new['value']):
+                    if not preserves_order(_leg_source(old), _leg_source(new)):
+                        raise ValueError('A purchase FX leg predates the saved observation.')
+                    if (old.get('provider') and old['value'] != new['value']
+                            and (old['provider'] != new.get('provider') or old.get('origin') != new.get('origin'))):
                         raise ValueError('Conflicting purchase-day rates from different providers.')
 
         def fetch():
@@ -182,7 +193,12 @@ class HistoricalFX:
             for currency in (source, target):
                 series = pd.Series(1., index=days) if currency == 'EUR' else self.provider.fetch(currency, start.isoformat(), end.isoformat())
                 legs.append(series.reindex(days))
-                evidence.append(_leg(currency, series.attrs.get('source')))
+                provenance = series.attrs.get('source')
+                leg = _leg(currency, provenance)
+                if isinstance(provenance, Provenance):
+                    leg['source'] = asdict(provenance)
+                    _leg_source(leg)
+                evidence.append(leg)
                 through = min(through, series.attrs.get('through', through))
             rates = (legs[0] / legs[1]).replace([math.inf, -math.inf], float('nan')).dropna()
             rates = rates.loc[rates.gt(0) & (rates.index <= pd.Timestamp(through))]

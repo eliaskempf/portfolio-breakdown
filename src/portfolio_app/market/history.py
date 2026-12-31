@@ -8,7 +8,7 @@ import math
 import os
 import re
 from pathlib import Path
-from portfolio_app.market.acquisition import Provenance, fresh_request, read_source
+from portfolio_app.market.acquisition import Provenance, fresh_request, preserves_order, read_source
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
 from portfolio_app.market.conversion import ConversionLeg, check_history_unit, converted_source, timestamp
 from portfolio_app.market.service import current_market
@@ -113,7 +113,7 @@ def _validated_history(result):
 def _completed(stamp, day, source):
     if source.coverage.confirmed_through:
         return day.isoformat() <= source.coverage.confirmed_through
-    acquired = datetime.fromisoformat(source.started or source.retrieved)
+    acquired = source.request_time
     if zone := source.coverage.zone:
         try:
             return day < acquired.astimezone(ZoneInfo(zone)).date()
@@ -138,12 +138,17 @@ def check_history_replacement(previous, incoming, *, since, old_source, new_sour
     latest = max(updates)
     switch = old_source and new_source and (old_source.provider, old_source.origin) != (new_source.provider, new_source.origin)
     if old_source:
+        if not new_source or old_source.basis != new_source.basis:
+            raise ValueError('The verified history basis changed.')
         prior = old_source.coverage
-        if (prior.venue and (not new_source or new_source.coverage.venue != prior.venue)
-                or prior.zone and (not new_source or new_source.coverage.zone != prior.zone)):
+        if (prior.venue and new_source.coverage.venue != prior.venue
+                or prior.zone and new_source.coverage.zone != prior.zone):
             raise ValueError('The verified listing venue or time zone changed.')
+    ordered = preserves_order(old_source, new_source)
     for stamp, value in previous:
         day = _trading_day(stamp)
+        if not ordered and day >= since:
+            raise ValueError('The overlapping history request predates the saved observation.')
         if day > latest or day >= since and day not in updates:
             raise ValueError('Refresh lost a known trading date.')
         if switch and day >= since and updates[day] != value and _completed(stamp, day, old_source):
