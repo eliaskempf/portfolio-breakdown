@@ -17,7 +17,7 @@ from xml.etree import ElementTree as ET
 
 from portfolio_app.market import datahub, nbb
 from portfolio_app.market.acquisition import (
-    Attempt, Capability, Coverage, Failure, Provenance, Request, Result, Unavailable, refresh_requested,
+    Attempt, Capability, Coverage, Failure, Provenance, Result, Unavailable, refresh_requested,
 )
 from portfolio_app.market.feeds import (
     BUNDESBANK, DATAHUB_ECB, ECB_EXR, ECB_XML, FRANKFURTER, NBB_STAT, Feeds, public_feeds,
@@ -284,14 +284,8 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
     latest = (today, 'after release') if after_release else today
     edition = latest if year == today.year else today
 
-    def bulk(source):
-        # A cold archive fetch has the same URL and edition for every year.
-        # Older years may reuse a still-warm earlier edition while waiting
-        # for today's update. Never put a new download under the earlier
-        # key on a cold start or let pre-release data serve today's lookup.
-        if not after_release or year == today.year or refresh_requested():
-            return latest
-
+    earlier = {}
+    if after_release and year < today.year:
         def relevant(book):
             # A current-only file says nothing about a closed year. Once
             # there are observations for this year and currency, the newer
@@ -299,17 +293,13 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
             return any(book.rate((first + timedelta(days=i)).isoformat(), currency) is not None
                        for i in range((last - first).days + 1))
 
-        def warm(key):
-            request = Request(Capability.FIXING, ('EUR', key), _BASIS)
-            return registry.gateway.has_fresh(request, source, _TTL, covers=relevant)
+        earlier = {source: (today, relevant) for source in (ECB_XML, ECB_EXR, DATAHUB_ECB)}
 
-        return today if warm(today) and not warm(latest) else latest
-
-    publications = {ECB_XML: (bulk(ECB_XML), _bulk_xml)}
+    publications = {ECB_XML: (latest, _bulk_xml)}
     if (currency in _EXR_CODES and first >= _FIRST and last <= _END.get(currency, last)
             and (currency != 'ISK' or first >= date(2018, 2, 1))):
         fetch = partial(get_bytes, hosts={'data-api.ecb.europa.eu'}, limit=32 * 1024**2, timeout=20, redirects=False)
-        publications[ECB_EXR] = (bulk(ECB_EXR), partial(ecb_exr, fetch))
+        publications[ECB_EXR] = (latest, partial(ecb_exr, fetch))
         if currency in nbb.CODES and os.environ.get('PORTFOLIO_NBB_NONCOMMERCIAL') == '1':
             fetch = partial(get_bytes, hosts={nbb.HOST}, headers={'Accept': nbb.ACCEPT},
                             limit=4 * 1024**2, timeout=16, redirects=False)
@@ -317,7 +307,7 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
         if currency not in _END and os.environ.get('PORTFOLIO_DATAHUB_PERSONAL') == '1':
             fetch = partial(get_bytes, hosts={'datahub.io', 'r2.datahub.io'}, redirect_to=datahub.STORAGE,
                             limit=4 * 1024**2, timeout=16, inspect_headers=datahub.check_storage)
-            publications[DATAHUB_ECB] = (bulk(DATAHUB_ECB), partial(datahub.exchange_rates, fetch))
+            publications[DATAHUB_ECB] = (latest, partial(datahub.exchange_rates, fetch))
     if currency in {'USD', 'GBP', 'JPY', 'CHF'} and first >= _FIRST:
         for route, loader, host in ((BUNDESBANK, bundesbank, 'api.statistiken.bundesbank.de'),
                                     (FRANKFURTER, frankfurter, 'api.frankfurter.dev')):
@@ -331,4 +321,5 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
         Capability.FIXING, 'EUR', _BASIS,
         {route: (key, partial(compact, load)) for route, (key, load) in publications.items()}, pin=pin,
         select=_selection(registry.gateway, currency, first, last, days, saved, alternate=alternate, compare=compare),
-        validate=FixingBook.coverage, ttl=_TTL, lifetimes={NBB_STAT: 0.}, size=lambda book: book.size, timeout=50)
+        validate=FixingBook.coverage, ttl=_TTL, lifetimes={NBB_STAT: 0.}, prior_editions=earlier,
+        size=lambda book: book.size, timeout=50)

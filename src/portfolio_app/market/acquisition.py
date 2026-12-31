@@ -549,15 +549,36 @@ class Gateway:
         with self._lock:
             return dict(self._counts)
 
-    def has_fresh(self, request: Request, source: Source, ttl: float, *, covers: Callable[[T], bool]) -> bool:
-        """A read-only hint for choosing an edition. Acquisition still revalidates."""
-        with self._lock:
-            key = request, source
+    def earlier_edition(self, request: Request, source: Source, ttl: float, *,
+                        earlier: Hashable, covers: Callable[[T], bool]) -> Result[T] | None:
+        """Cache-only access to an immutable archive for a closed period.
+
+        A miss must never start acquisition under the earlier edition.
+        Preserve the original receipt and recheck after evaluating coverage.
+        """
+        if request.capability != Capability.FIXING or request.pin or refresh_requested():
+            return None
+        prior = replace(request, key=earlier), source
+        current = request, source
+
+        def warm(key):
             entry = self._cache.get(key)
-            if (not entry or entry.failed or key in self._stops
-                    or entry.result.receipt.age(self.clock(), self.now()) >= ttl):
-                return False
-        return covers(entry.result.value)
+            if (entry and not entry.failed and key not in self._stops
+                    and entry.result.receipt.age(self.clock(), self.now()) < ttl):
+                return entry
+
+        with self._lock:
+            if (old := warm(prior)) is None:
+                return None
+            new = warm(current)
+        if new and covers(new.result.value) or not covers(old.result.value):
+            return None
+        with self._lock:
+            if warm(prior) is not old or warm(current) is not new:
+                return None
+            self._cache.move_to_end(prior)
+            self._record(request.capability, source.id, 'hit')
+            return old.result.reused()
 
     def _record(self, capability, provider, event):
         with self._lock:

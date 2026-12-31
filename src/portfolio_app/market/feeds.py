@@ -122,7 +122,7 @@ class Feeds:
         return self.gateway.acquire(request, routes, validate=validate, ttl=ttl, **options)
 
     def select(self, capability, variant, basis, publications, *, validate, select,
-               ttl, size, timeout=40., pin='', project=None, lifetimes=None):
+               ttl, size, timeout=40., pin='', project=None, lifetimes=None, prior_editions=None):
         """Select from complete publications with different request granularity.
 
         For example, an annual conversion can use a bulk file or a single
@@ -141,10 +141,22 @@ class Feeds:
                 break
             key, load = publications[source]
             slots = min(attempts, len(eligible) - i)
-            document = self.read(
-                capability, variant, key, basis, {source: load}, validate=validate, pin=source.id,
-                ttl=(lifetimes or {}).get(source, ttl), size=size, project=project,
-                timeout=left / slots, max_attempts=attempts - slots + 1)
+            lifetime = (lifetimes or {}).get(source, ttl)
+            document = None
+            if prior_editions and source in prior_editions:
+                prior, covers = prior_editions[source]
+                document = self.gateway.earlier_edition(
+                    Request(capability, (variant, key), basis), source, lifetime,
+                    earlier=(variant, prior), covers=covers)
+                left = deadline - self.gateway.clock()
+                if left < .1:
+                    failures.append(Attempt(source.id, Failure.BUDGET, True))
+                    break
+            if document is None:
+                document = self.read(
+                    capability, variant, key, basis, {source: load}, validate=validate, pin=source.id,
+                    ttl=lifetime, size=size, project=project,
+                    timeout=left / slots, max_attempts=attempts - slots + 1)
             attempts -= sum(not f.suppressed for f in document.failures)
             if document.value is not None:
                 attempts -= int(not document.cached)

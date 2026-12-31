@@ -275,3 +275,35 @@ def test_upgraded_queued_job_refreshes_an_inherited_batch_hit_once(monkeypatch, 
     assert refreshed.sequence == shared.sequence > first.sequence
     assert xml.call_count == 2
     assert request(reader).require()[DAY]['USD'] == 3
+
+@pytest.mark.parametrize('expires_after', [4, 6])
+def test_second_provider_rechecks_release_edition_after_waiting(monkeypatch, expires_after):
+    from portfolio_app.market.acquisition import Unavailable
+
+    clock = [fixings.fixing_release(TODAY) - timedelta(seconds=3590)]
+    tick = [0.]
+    stamp = '2025-01-03'
+    rows = {stamp: {'USD': Decimal(2)}, DAY: {'USD': RATE}}
+    exr = Mock(side_effect=[{stamp: rows[stamp]}, rows, rows])
+    monkeypatch.setattr(fixings, 'ecb_exr', exr)
+
+    def advance(seconds):
+        tick[0] += seconds
+        clock[0] += timedelta(seconds=seconds)
+
+    def slow_primary():
+        advance(expires_after)
+        raise Unavailable(Failure.MISSING)
+
+    monkeypatch.setattr(fixings, '_bulk_xml', slow_primary)
+    gateway = Gateway(now=lambda: clock[0], clock=lambda: tick[0])
+    reader = Feeds(gateway, {(Capability.FIXING, 'EUR'): Policy((ECB_XML, ECB_EXR))})
+    # Seed five seconds of remaining lifetime just after the cutoff.
+    first = fixings.dated_fixings('USD', 2025, TODAY, [stamp], feeds=reader, pin=ECB_EXR.id)
+    assert first.require()[stamp]['USD'] == 2
+    advance(3595)
+    later = fixings.dated_fixings('USD', 2025, TODAY, [stamp], feeds=reader)
+    assert later.require()[stamp]['USD'] == 2
+    assert later.cached == (expires_after < 5)
+    assert request(reader).require()[DAY]['USD'] == RATE
+    assert exr.call_count == 2
