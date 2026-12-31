@@ -200,7 +200,7 @@ def test_guided_categories_targets_and_first_physical_position(tmp_path):
     by_label(app.text_input, 'Quantity held (total)').set_value(str(2.5)).run()
     by_label(app.number_input, 'Current unit price (optional)').set_value(2000.)
     gold = next(b.id for b in config.buckets if b.name == 'Invented gold')
-    by_label(app.selectbox, 'Category').set_value(gold)
+    by_label(app.radio, 'Category').set_value(gold)
     by_label(app.button, 'Save position').click().run()
     assert not app.exception and not app.error
     saved = read_snapshot(personal / 'holdings.csv').holdings
@@ -237,7 +237,7 @@ def test_guided_optional_targets_and_finish_later(tmp_path):
     before = (personal / 'allocation.yaml').read_bytes()
     app = launch_workspaces(personal, create_demo_data(tmp_path / 'second-demo'))
     by_label(app.button, 'Start my portfolio').click().run()
-    assert not app.exception and by_label(app.selectbox, 'Category')
+    assert not app.exception and 'Invented reserve' in by_label(app.radio, 'Category').options
     assert (personal / 'allocation.yaml').read_bytes() == before
 
 

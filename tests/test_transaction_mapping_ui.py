@@ -310,7 +310,7 @@ def test_same_named_destinations_select_the_exact_position(tmp_path, monkeypatch
     (tmp_path/'holdings.csv').write_text(
         'position_key,id,name,ticker,instrument_type,shares,account\n'
         'first,first,Fund,XYZ,equity,1,Desk\n'
-        'second,second,Fund,ABC,equity,1,Desk\n' + extra)
+        'second,second,Fund,ABC,equity,1,Desk\n' + extra, encoding='utf-8')
     monkeypatch.setattr(ui, '_fetch', lambda *_: pytest.fail('A local match needs no public lookup'))
     app = AppTest.from_function(scoped_mapping_app, args=(str(tmp_path), ['Fund'])).run()
     assert not app.exception and app.session_state.result == ({}, [])

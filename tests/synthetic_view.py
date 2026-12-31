@@ -14,7 +14,7 @@ from browser_runtime import start_server
 @contextmanager
 def synthetic_view(tmp_path, render):
     app = tmp_path / 'synthetic_app.py'
-    app.write_text(inspect.getsource(render) + f'\n{render.__name__}()\n')
+    app.write_text(inspect.getsource(render) + f'\n{render.__name__}()\n', encoding='utf-8')
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
