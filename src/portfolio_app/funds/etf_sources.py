@@ -79,9 +79,63 @@ def _publication(raw):
                                          'proxy_source', 'asset_class', 'replication', 'breakdown_basis'))
 
 
+def _mounted(fund, raw):
+    return {fund.manifest_path.parent / raw[key]: revision
+            for key, revision in (('holdings_file', fund.holdings_revision), ('basket_file', fund.basket_revision))
+            if raw.get(key)}
+
+
+def _stamp(path):
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        return None
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def capture_files(fund, prior):
+    """Distinguish a pre-existing damaged CSV from an edit during a download."""
+    if fund.manifest_revision and (not prior or sha256(prior).hexdigest() != fund.manifest_revision):
+        raise DataError('ETF configuration changed. Please reload before updating.')
+    raw = yaml.safe_load(prior) if prior else {}
+    if not isinstance(raw, dict):
+        raise DataError('Invalid ETF configuration.')
+    mounted = _mounted(fund, raw)
+    return {path: _stamp(path) for path in mounted}
+
+
+def _verify_files(mounted, captured, payloads):
+    versions = {path: _stamp(path) for path in mounted}
+    if captured is not None and versions != captured:
+        raise DataError('ETF holdings or basket changed during download. Please reload before updating.')
+    contents = {path: path.read_bytes() if stamp else None for path, stamp in versions.items()}
+    for path, revision in mounted.items():
+        original = contents[path]
+        if revision and (original is None or sha256(original).hexdigest() != revision):
+            # Only repair files already damaged at fetch time, and only
+            # when the validated issuer response reproduces their exact bytes.
+            if captured is not None and any(dest == path and sha256(body).hexdigest() == revision
+                                            for dest, body in payloads):
+                continue
+            raise DataError('ETF holdings or basket changed. Please reload before updating.')
+    return versions, contents
+
+
+def _preserve_csv(path, original):
+    """A content-addressed CSV may have been corrected in place."""
+    folder = path.parent / '.backups'
+    folder.mkdir(exist_ok=True)
+    backup = folder / f'{sha256(original).hexdigest()}.csv'
+    if not backup.exists():
+        with backup.open('xb') as handle:
+            handle.write(original)
+    if backup.read_bytes() != original:
+        raise DataError('Could not preserve the previous ETF file.')
+
+
 def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, source: Source | None = None,
                      notes: str = '', basket: pd.DataFrame | None = None, prior: bytes | None = None,
-                     today: date | None = None, retrieved_at: str = '') -> FundSnapshot:
+                     today: date | None = None, retrieved_at: str = '', captured=None) -> FundSnapshot:
     """Publish validated CSVs before switching the manifest; preserve prior files."""
     if fund.manifest_path is None:
         raise DataError('A private snapshot destination is required')
@@ -96,15 +150,13 @@ def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, so
     if prior is not None and (str(raw.get('as_of')) != fund.as_of.isoformat() or
                               (fund.manifest_revision and sha256(prior).hexdigest() != fund.manifest_revision)):
         raise DataError('ETF configuration changed; reload before updating')
-    # A same-date metadata refresh can republish the mounted frame. A manual CSV
-    # may have been corrected in place without changing its manifest.
-    mounted_file = manifest.parent / raw['holdings_file'] if prior and source is None and stamp == fund.as_of else None
+    mounted = _mounted(fund, raw)
     prior_ids = {r.isin: r.constituent_id for r in fund.constituents.itertuples() if r.isin}
     frame = frame.copy()
     frame['constituent_id'] = [prior_ids.get(r.isin, r.constituent_id) if r.isin else r.constituent_id for r in frame.itertuples()]
     from portfolio_app.funds.fund_summary import with_maturity
     frame = with_maturity(validate_constituents(frame), stamp)
-    updated = replace(fund, as_of=stamp, constituents=frame, notes=notes, basket=basket)
+    updated = replace(fund, as_of=stamp, constituents=frame, notes=notes, basket=basket, basket_revision='')
     if source:
         if fund.wkn and source.wkn and fund.wkn != source.wkn:
             raise DataError('Provider WKN conflicts with the saved fund identity; review the snapshot.')
@@ -149,6 +201,8 @@ def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, so
         revision = sha256(csv).hexdigest()
         if key == 'holdings_file':
             updated = replace(updated, holdings_revision=revision)
+        else:
+            updated = replace(updated, basket_revision=revision)
         filename = f'{manifest.stem}-{key}-{stamp}-{revision[:12]}.csv'
         raw[key] = filename
         payloads.append((manifest.parent / filename, csv))
@@ -172,23 +226,32 @@ def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, so
     from portfolio_app.workspace.workspace_lock import workspace_lock
     with workspace_lock(manifest.parent.parent):
         manifest.parent.mkdir(parents=True, exist_ok=True)
-        if mounted_file is not None and fund.holdings_revision:
-            if not mounted_file.is_file() or sha256(mounted_file.read_bytes()).hexdigest() != fund.holdings_revision:
-                raise DataError('ETF holdings changed; reload before updating')
+        versions, mounted_bytes = _verify_files(mounted, captured, payloads)
         staged = []
         try:
             for destination, payload in payloads:
                 # Preserve the file revision used by mounted views. A changed
                 # manifest must still pass the optimistic write check below.
-                if destination != manifest or prior == payload:
-                    if destination.exists() and destination.stat().st_size == len(payload) and destination.read_bytes() == payload:
-                        continue
+                previous = (mounted_bytes[destination] if destination in mounted_bytes else
+                            destination.read_bytes() if destination.exists() else None)
+                if any(_stamp(path) != version for path, version in versions.items()):
+                    raise DataError('ETF holdings or basket changed during publication. Please reload before updating.')
+                if destination == manifest and previous != prior:
+                    raise DataError('ETF configuration changed during download; reload before updating')
+                if previous == payload:
+                    continue
+                if previous is not None and destination != manifest:
+                    _preserve_csv(destination, previous)
                 with NamedTemporaryFile(mode='wb', dir=manifest.parent, suffix='.tmp', delete=False) as handle:
                     staged.append(Path(handle.name))
                     handle.write(payload)
-                if destination == manifest and (manifest.read_bytes() if manifest.exists() else None) != prior:
+                if any(_stamp(path) != version for path, version in versions.items()):
+                    raise DataError('ETF holdings or basket changed during publication. Please reload before updating.')
+                if (destination.read_bytes() if destination.exists() else None) != previous:
                     raise DataError('ETF configuration changed during download; reload before updating')
                 staged[-1].replace(destination)
+                if destination in versions:
+                    versions[destination] = _stamp(destination)
         finally:
             for path in staged:
                 path.unlink(missing_ok=True)
@@ -230,13 +293,14 @@ def refresh_snapshot(fund: FundSnapshot, *, fetch: Callable[[str], bytes] | None
     if fund.manifest_path is None:
         raise DataError('No configured provider integration for this ETF')
     prior = fund.manifest_path.read_bytes() if fund.manifest_path.exists() else None
+    captured = capture_files(fund, prior)
     source = source or source_for(fund, fetch)
     if source is None:
         raise DataError('No configured provider integration for this ETF')
     stamp, frame, notes, basket = retrieve_snapshot(fund.isin, source, fetch)
     check_refresh_coverage(fund, stamp, frame, basket)
     return publish_snapshot(fund, frame, stamp, source=source, notes=notes, basket=basket, prior=prior,
-                            today=today, retrieved_at=fetch.retrieved_at)
+                            today=today, retrieved_at=fetch.retrieved_at, captured=captured)
 
 
 def retrieve_snapshot(isin: str, source: Source, fetch=download):

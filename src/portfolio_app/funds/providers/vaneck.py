@@ -88,15 +88,18 @@ def refresh_snapshot(
     """
     if fund.isin != "IE00BMC38736" or fund.manifest_path is None:
         raise DataError("Online updates are supported only for a configured VanEck Semiconductor UCITS snapshot.")
-    from portfolio_app.funds.etf_sources import check_refresh_coverage, publish_snapshot
+    if fund.provider == 'manual':
+        raise DataError('Keep the manual fund source until a new source is selected.')
+    from portfolio_app.funds.etf_sources import capture_files, check_refresh_coverage, publish_snapshot
     prior = fund.manifest_path.read_bytes()
+    captured = capture_files(fund, prior)
     documents = IssuerDocuments()
     content = fetch(documents=documents) if fetch is download_holdings else fetch()
     stamp, frame = parse_holdings(BytesIO(content))
     check_refresh_coverage(fund, date.fromisoformat(stamp), frame, fund.basket)
     return publish_snapshot(replace(fund, source=SOURCE, provider=fund.provider or 'VanEck'), frame, date.fromisoformat(stamp),
                             notes=fund.notes, basket=fund.basket, prior=prior, today=today,
-                            retrieved_at=documents.retrieved_at)
+                            retrieved_at=documents.retrieved_at, captured=captured)
 
 
 def main() -> None:

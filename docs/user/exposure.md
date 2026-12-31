@@ -128,6 +128,8 @@ While a refresh runs, **Notifications** shows its progress separately from alert
 Progress does not count as an unread notification; saved snapshots remain usable
 until the completed update is loaded.
 
+If a holdings or substitute basket file changes during a download or after a preview, reload the fund before updating it. The app can repair a previously damaged snapshot when the issuer supplies the original data again. Before replacing a changed CSV at the same path, it keeps a private recovery copy in `etfs/.backups/`.
+
 ## Set up and inspect a source {#sources}
 
 Open **Data & settings → ETF refresh & snapshots** for status, source links and

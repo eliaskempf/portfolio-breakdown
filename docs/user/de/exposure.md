@@ -16,6 +16,8 @@ Deckt eine veröffentlichte Bestandsliste nur einen Teil des ETF ab, bleibt der 
 
 ## Datenquellen {#sources}
 
+Ändert sich eine Bestandsliste oder ein Ersatzkorb während des Abrufs oder nach der Vorschau, laden Sie den Fonds vor der Aktualisierung erneut. Liefert der Anbieter die ursprünglichen Daten erneut, kann die App eine zuvor beschädigte Datei reparieren. Vor dem Überschreiben einer geänderten CSV-Datei am selben Pfad sichert die App deren Inhalt unter `etfs/.backups/`.
+
 Unter den Daten und Einstellungen des Exposure-Bereichs lassen sich hinterlegte Fondsquellen prüfen und aktualisieren. Das Datum der Bestandsliste kann vom Kursdatum abweichen. Bei einer Näherung finden Sie die verwendete Quelle in den Details.
 
 ## Anleihe- und Tagesgeld-ETFs {#bonds}

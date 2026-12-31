@@ -602,3 +602,24 @@ def test_constituent_records_preserve_normalized_and_provider_specific_values():
         pd.testing.assert_frame_equal(pd.DataFrame(rows), pd.DataFrame(expected))
         if 'quantity' in snapshot:
             assert rows[1]['quantity'] is None
+
+def test_vaneck_does_not_override_an_explicit_manual_source(configured_fund):
+    fund = replace(configured_fund, provider='manual')
+    with pytest.raises(DataError, match='manual'):
+        refresh_snapshot(fund, fetch=lambda: pytest.fail('A manual fund must not request issuer prices'))
+
+
+def test_vaneck_preserves_concurrent_csv_edit(configured_fund, provider_xlsx):
+    import yaml
+    fund = configured_fund
+    prior = fund.manifest_path.read_bytes()
+    path = fund.manifest_path.parent / yaml.safe_load(prior)['holdings_file']
+    changed = path.read_bytes() + b'\n'
+
+    def fetch():
+        path.write_bytes(changed)
+        return provider_xlsx.read_bytes()
+
+    with pytest.raises(DataError, match='changed'):
+        refresh_snapshot(fund, fetch=fetch, today=date(2026, 9, 5))
+    assert fund.manifest_path.read_bytes() == prior and path.read_bytes() == changed

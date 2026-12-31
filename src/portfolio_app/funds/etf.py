@@ -41,6 +41,7 @@ class FundSnapshot:
     manifest_revision: str = ''
     holdings_revision: str = ''
     retrieved_at: str = ''
+    basket_revision: str = ''
 
 
 def snapshot_age_days(fund: FundSnapshot, today: date | None = None) -> int:
@@ -131,6 +132,8 @@ def _load_funds(directory, read_constituents):
             content = manifest.read_bytes()
             raw = yaml.safe_load(content)
             frame, holdings_revision = read_constituents(manifest.parent / raw["holdings_file"])
+            basket, basket_revision = (read_constituents(manifest.parent / raw['basket_file'], allow_signed=True)
+                                       if raw.get('basket_file') else (None, ''))
             fund = FundSnapshot(
                 fund_id=raw["fund_id"], name=raw["name"], isin=raw["isin"].upper(),
                 tickers=tuple(ticker.upper() for ticker in raw["tickers"]),
@@ -146,7 +149,7 @@ def _load_funds(directory, read_constituents):
                     'provider': '', 'product_url': '', 'asset_class': '', 'replication': '',
                     'breakdown_basis': 'holdings', 'wkn': '', 'summaries': {},
                 }.items()},
-                basket=read_constituents(manifest.parent / raw['basket_file'], allow_signed=True)[0] if raw.get('basket_file') else None,
+                basket=basket, basket_revision=basket_revision,
             )
             if not fund.fund_id or not fund.name or len(fund.isin) != 12:
                 raise ValueError("Fund ID, name, and a 12-character ISIN are required")

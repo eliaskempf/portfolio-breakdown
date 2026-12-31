@@ -20,7 +20,7 @@ def render_snapshot_controls(funds: list[FundSnapshot], *, demo: bool = False) -
     updated = []
     for fund in funds:
         source = SOURCES.get(fund.isin)
-        if fund.isin == "IE00BMC38736" or source is not None:
+        if fund.provider != 'manual' and (fund.isin == "IE00BMC38736" or source is not None):
             provider = source.provider if source else 'VanEck'
             label = f'Update from {provider}' + (' (proxy)' if fund.proxy_source else '')
             if st.button(label, help=tr('Download and validate a fund snapshot from its configured provider. Offline demos retain their synthetic snapshots.'), disabled=demo, key=f"refresh_etf_{fund.fund_id}"):
