@@ -6,7 +6,7 @@ import json
 from math import ceil
 from urllib.parse import urlencode
 
-from portfolio_app.market.acquisition import Failure, Unavailable
+from portfolio_app.market.acquisition import Failure, LocalLimit, Unavailable
 from portfolio_app.market.official_feeds import _daily, _day
 from portfolio_app.market.provider_json import decode_json
 from portfolio_app.market.target_calendar import ESTR_START, FRANKFURT, check_estr, estr_edition
@@ -21,11 +21,13 @@ _SOURCE = 'https://data.ecb.europa.eu/data/datasets/EST/' + _SERIES
 _PUBLISHER = 'European Central Bank Data Portal'
 _API = 'overnight-reference-rates'
 _LIMIT = 40
+_SECOND = 1_000_000
+_DAY = 86400 * _SECOND
 
 
 def _save(path, attempts, until=0):
     # No key, URL, response body or information about the study.
-    data = json.dumps({'attempts': attempts, 'until': until})
+    data = json.dumps({'attempts_us': attempts, 'until': until})
     try:
         with staged_text(path, lambda handle: handle.write(data), sync=True) as staged:
             staged.replace(path)
@@ -35,7 +37,7 @@ def _save(path, attempts, until=0):
 
 def _reserve(path, now, stack):
     """Charge before I/O. Serialize one request per installation across processes."""
-    stamp = int(now.timestamp())
+    stamp = (now - datetime(1970, 1, 1, tzinfo=timezone.utc)) // timedelta(microseconds=1)
     try:
         stack.enter_context(write_lock(path.with_suffix('.lock'), blocking=False))
         try:
@@ -45,24 +47,34 @@ def _reserve(path, now, stack):
                     raise ValueError
                 data = decode_json(content)
         except FileNotFoundError:
-            data = {'attempts': [], 'until': 0}
-        previous, until = data['attempts'], data['until']
-        if (set(data) != {'attempts', 'until'} or type(until) is not int or until < 0
+            data = {'attempts_us': [], 'until': 0}
+        field = 'attempts' if 'attempts' in data else 'attempts_us'
+        previous, until = data[field], data['until']
+        if (set(data) != {field, 'until'} or type(until) is not int or until < 0 or len(str(until)) > 12
                 or not isinstance(previous, list) or len(previous) > _LIMIT
                 or any(type(t) is not int or t <= 0 for t in previous) or previous != sorted(previous)):
             raise ValueError
-        attempts = [t for t in previous if stamp - t < 86400]
+        if field == 'attempts':
+            # Older receipts stored whole seconds. A request may have
+            # started at the very end of the recorded second.
+            previous = [(t + 1) * _SECOND - 1 for t in previous]
+        if previous and previous[-1] > stamp:
+            raise LocalLimit(Failure.LIMITED)
+        attempts = [t for t in previous if stamp - t < _DAY]
+        earliest = until * _SECOND
+        if len(attempts) >= 2:
+            earliest = max(earliest, attempts[-2] + _SECOND)
         if len(attempts) >= _LIMIT:
-            until = max(until, attempts[0] + 86400)
-        if until > stamp or (attempts and attempts[-1] > stamp):
-            raise Unavailable(Failure.LIMITED, max(0, until - stamp))
+            earliest = max(earliest, attempts[0] + _DAY)
+        if earliest > stamp:
+            raise LocalLimit(Failure.LIMITED, (earliest - stamp) / _SECOND)
         attempts.append(stamp)
         _save(path, attempts)
         return attempts
     except Unavailable:
         raise
     except (OSError, KeyError, TypeError, ValueError, OverflowError):
-        raise Unavailable(Failure.BUSY) from None
+        raise LocalLimit(Failure.BUSY) from None
 
 
 def _next_month(now):
@@ -70,7 +82,7 @@ def _next_month(now):
         day=1, hour=0, minute=0, second=0, microsecond=0).timestamp())
 
 
-def _request(url, fetch, now):
+def _request(url, fetch, now, clock):
     path = state_path() / 'market' / 'agent-data-hub.json'
     with ExitStack() as stack:
         attempts = _reserve(path, now, stack)
@@ -84,7 +96,7 @@ def _request(url, fetch, now):
             remaining = headers.get('X-Free-Tier-Remaining', '1')
             if cost == '1' and remaining.isdecimal() and len(remaining) < 10 and int(remaining) > 0:
                 return
-            until = _next_month(now)
+            until = _next_month(max(now, clock().astimezone(timezone.utc)))
             try:
                 reset = datetime.fromisoformat(headers.get('X-Free-Tier-Reset', ''))
                 if reset.tzinfo == timezone.utc:
@@ -97,9 +109,10 @@ def _request(url, fetch, now):
             return fetch(url, hosts={HOST}, limit=1024**2, timeout=10,
                          redirects=False, inspect_headers=inspect)
         except Unavailable as exc:
-            if exc.reason == Failure.LIMITED or exc.retry_after:
+            if not isinstance(exc, LocalLimit) and (exc.reason == Failure.LIMITED or exc.retry_after):
                 delay = exc.retry_after or 3600
-                _save(path, attempts, max(until, ceil(now.timestamp() + delay)))
+                received = max(now, clock().astimezone(timezone.utc))
+                _save(path, attempts, max(until, ceil(received.timestamp() + delay)))
             raise
 
 
@@ -150,5 +163,5 @@ def estr_history(fetch, clock):
     """Fixed public request. No user-supplied values, symbols or dates."""
     now = clock().astimezone(timezone.utc)
     query = urlencode({'country': 'EA', 'from': ESTR_START, 'to': now.astimezone(FRANKFURT).date(), 'full': 1})
-    content = _request(f'https://{HOST}/api/v1/call/{_API}?{query}', fetch, now)
+    content = _request(f'https://{HOST}/api/v1/call/{_API}?{query}', fetch, now, clock)
     return parse_estr(content, clock())

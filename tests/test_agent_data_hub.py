@@ -171,9 +171,9 @@ def test_mirror_failure_is_charged_once_and_counts_across_restarts(monkeypatch):
     answer = rate_feeds.overnight('EUR', START, END)
     assert answer.value is None and answer.failures[-1].reason == Failure.TEMPORARY
     wire.assert_called_once()
-    for _ in range(39):
+    for offset in range(1, 40):
         with pytest.raises(TimeoutError):
-            hub.estr_history(wire, lambda: NOW)
+            hub.estr_history(wire, lambda: NOW + timedelta(seconds=offset))
     with pytest.raises(Unavailable, match=Failure.LIMITED):
         hub.estr_history(wire, lambda: NOW + timedelta(hours=23, minutes=59))
     with pytest.raises(Unavailable, match=Failure.LIMITED):
@@ -193,11 +193,53 @@ def test_quota_headers_survive_process_restart_and_contain_no_input(monkeypatch,
     monkeypatch.setattr(transport, '_open', opened)
     assert len(hub.estr_history(transport.get_bytes, lambda: NOW)) == 3
     receipt = state_path() / 'market' / 'agent-data-hub.json'
-    assert json.loads(receipt.read_bytes()) == {'attempts': [int(NOW.timestamp())],
+    assert json.loads(receipt.read_bytes()) == {'attempts_us': [int(NOW.timestamp()) * 1_000_000],
         'until': int(datetime(2019, 11, 2, tzinfo=timezone.utc).timestamp())}
     with pytest.raises(Unavailable, match=Failure.LIMITED):
         hub.estr_history(transport.get_bytes, lambda: NOW.replace(month=11, day=1))
     opened.assert_called_once()
+
+
+def _read_with_fresh_client(instant):
+    try:
+        hub.estr_history(Mock(return_value=content()), lambda: instant)
+    except Unavailable as exc:
+        return exc.reason
+    return 'sent'
+
+
+def test_rolling_second_is_shared_across_readers_and_processes():
+    from concurrent.futures import ProcessPoolExecutor
+    from multiprocessing import get_context
+
+    start = NOW.replace(microsecond=950000)
+    assert _read_with_fresh_client(start) == 'sent'
+    with ProcessPoolExecutor(max_workers=1, mp_context=get_context('spawn')) as process:
+        assert process.submit(_read_with_fresh_client, start + timedelta(milliseconds=100)).result() == 'sent'
+        assert _read_with_fresh_client(start + timedelta(microseconds=999999)) == Failure.LIMITED
+        assert process.submit(_read_with_fresh_client, start + timedelta(seconds=1)).result() == 'sent'
+
+
+def test_upgrade_preserves_earlier_whole_second_reservations():
+    path = state_path() / 'market' / 'agent-data-hub.json'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({'attempts': [int(NOW.timestamp())] * 2, 'until': 0}))
+    # The old file does not establish when within the second they were made.
+    assert _read_with_fresh_client(NOW + timedelta(milliseconds=1200)) == Failure.LIMITED
+    assert _read_with_fresh_client(NOW + timedelta(seconds=2)) == 'sent'
+
+
+def test_retry_delay_starts_at_receipt_not_at_dispatch():
+    at = [NOW]
+
+    def throttled(*args, **kwargs):
+        at[0] += timedelta(seconds=9)
+        raise Unavailable(Failure.LIMITED, 10)
+
+    with pytest.raises(Unavailable, match=Failure.LIMITED):
+        hub.estr_history(throttled, lambda: at[0])
+    assert _read_with_fresh_client(NOW + timedelta(seconds=18)) == Failure.LIMITED
+    assert _read_with_fresh_client(NOW + timedelta(seconds=19)) == 'sent'
 
 
 def test_explicit_cooldown_survives_restart():
