@@ -10,14 +10,17 @@ from portfolio_app.market import feeds as f, fixings, rate_feeds
 from portfolio_app.market.acquisition import Capability as C, Failure, Gateway, Unavailable
 from portfolio_app.studies import futures_reference
 from test_agent_data_hub import content as euro_archive
-from test_fixing_mirror_baskets import CODES
-from test_official_feeds import HEADER, ROW
+from test_fixing_mirror_baskets import CODES, bulletin as bank_basket
+from test_fixing_mirrors import HEADER as BANK_HEADER, PREAMBLE as BANK_PREAMBLE
+from test_official_feeds import HEADER, ROW, ofr
+from test_ofr import published_through
 from test_rate_feeds import CURVE, SONIA, xml_curve
 
 FX = C.FIXING, 'EUR'
 EURO = C.BENCHMARK, 'EUR'
 SNAPSHOT = C.BENCHMARK, 'snapshot'
 LONDON = C.BENCHMARK, 'GBP'
+NEW_YORK = C.BENCHMARK, 'USD'
 CURVE_US = C.CURVE, 'USD'
 
 # Pin the installed order explicitly. A synthetic experiment never authorizes
@@ -25,16 +28,18 @@ CURVE_US = C.CURVE, 'USD'
 INSTALLED = {
     FX: (f.ECB_XML,), EURO: (f.ECB_ESTR,), SNAPSHOT: (f.ECB_SNAPSHOT,),
     LONDON: (f.BOE_CSV,), CURVE_US: (f.TREASURY_CSV,),
+    NEW_YORK: (f.NY_FED,),
 }
 TRIAL = {
     FX: (f.ECB_XML, f.ECB_EXR, f.FRANKFURTER, f.FRANKFURTER_BASKET),
     EURO: (f.ECB_ESTR, f.ADH_EUR), SNAPSHOT: (f.ECB_ESTR, f.ECB_SNAPSHOT, f.ADH_EUR),
     LONDON: (f.BOE_CSV, f.BOE_XML), CURVE_US: (f.TREASURY_CSV, f.TREASURY_XML),
+    NEW_YORK: (f.NY_FED, f.OFR),
 }
 
 
-CASES = [(FX, 'USD'), (FX, 'CAD'), (EURO, ''), (SNAPSHOT, ''), (LONDON, ''), (CURVE_US, '')]
-CASE_NAMES = ['tax-single', 'tax-group', 'overnight', 'snapshot', 'sonia', 'par']
+CASES = [(FX, 'USD'), (FX, 'CAD'), (EURO, ''), (SNAPSHOT, ''), (LONDON, ''), (NEW_YORK, ''), (CURVE_US, '')]
+CASE_NAMES = ['tax-single', 'tax-group', 'overnight', 'snapshot', 'sonia', 'sofr', 'par']
 
 
 def reachable(order, currency):
@@ -57,6 +62,10 @@ def sample(key, currency):
         start = date(2024, 3, 1)
         return (datetime(2024, 3, 5, 12, tzinfo=timezone.utc),
                 lambda: rate_feeds.overnight('GBP', start, date(2024, 3, 3)), {start: Decimal('1.25')})
+    if key == NEW_YORK:
+        start, end = date(2024, 3, 1), date(2024, 3, 4)
+        return (datetime(2024, 3, 8, 21, tzinfo=timezone.utc),
+                lambda: rate_feeds.overnight('USD', start, end), {start: Decimal('2.5'), end: Decimal(2)})
     now = datetime(2019, 10, 4, 10, tzinfo=timezone.utc)
     if key == SNAPSHOT:
         return now, lambda: futures_reference._snapshot(now.date()), ('2019-10-03', .01125)
@@ -81,6 +90,20 @@ def bulletin(url, currency):
         assert '/EST/' in address.path
         return f.ECB_ESTR, ('KEY,TIME_PERIOD,OBS_VALUE\n' + ''.join(
             f'EST.B.EU000A2X2A25.WT,2019-10-0{i},{v}\n' for i, v in enumerate([-.25, 0, 1.125], 1))).encode()
+    if host == 'markets.newyorkfed.org':
+        return f.NY_FED, json.dumps({'refRates': [
+            dict(type='SOFR', effectiveDate='2024-03-01', percentRate=2.5),
+            dict(type='SOFR', effectiveDate='2024-03-04', percentRate=2)]}).encode()
+    if host == 'data.financialresearch.gov':
+        assert parse_qs(address.query)['end_date'] == ['2024-03-07']
+        return f.OFR, ofr(published_through(date(2024, 3, 7)))
+    if host == 'api.statistiken.bundesbank.de':
+        assert parse_qs(address.query)['format'] == ['bbk_csv']
+        if currency == 'USD':
+            return f.BUNDESBANK, (BANK_HEADER + BANK_PREAMBLE + '2024-03-01;2,5000;').encode()
+        header = bank_basket().split('2025-12-25')[0]
+        row = '2024-03-01;' + ';'.join('2,5000;' if code == currency else '.;' for code in CODES)
+        return f.BUNDESBANK_BASKET, (header + row).encode()
     if host == 'api.frankfurter.dev':
         route, codes = (f.FRANKFURTER, ('USD',)) if currency == 'USD' else (f.FRANKFURTER_BASKET, CODES)
         query = parse_qs(address.query)
@@ -125,16 +148,28 @@ def reading(monkeypatch, key, currency, policy, *, trial, missing=(), blocked=No
 @pytest.mark.parametrize('trial,policy', [(False, INSTALLED), (True, TRIAL)], ids=['installed', 'trial'])
 @pytest.mark.parametrize('key,currency', CASES, ids=CASE_NAMES)
 def test_publication_order_and_result_through_each_reachable_delivery(monkeypatch, tmp_path, trial, policy, key, currency):
-    order = reachable(policy[key], currency)
-    for failures in range(len(order) + 1):
+    check_order(monkeypatch, tmp_path, key, currency, policy[key], trial=trial)
+
+
+def check_order(monkeypatch, tmp_path, key, currency, policy, *, trial):
+    order = reachable(policy, currency)
+    limit = min(3, len(order))
+    for failures in range(limit + 1):
         monkeypatch.setenv('PORTFOLIO_STATE_DIR', str(tmp_path / str(failures)))
-        operation, expected, sent = reading(monkeypatch, key, currency, policy[key], trial=trial, missing=order[:failures])
+        operation, expected, sent = reading(monkeypatch, key, currency, policy, trial=trial, missing=order[:failures])
         result = operation()
-        assert sent == list(order[:failures + 1]) and len(sent) <= 3
+        assert sent == list(order[:min(failures + 1, limit)])
         assert not result.stale
-        assert [x.provider for x in result.failures] == [s.id for s in order[:failures]]
-        if failures == len(order):
+        rejected = [(s.id, Failure.MISSING, False) for s in order[:failures]]
+        if failures == limit:
+            rejected += [(s.id, Failure.BUDGET, True) for s in order[limit:]]
+        assert [(x.provider, x.reason, x.suppressed) for x in result.failures] == rejected
+        if failures == limit:
             assert result.value is result.source is None
+            if failures < len(order):
+                retry = operation()
+                assert sent == list(order) and retry.source.provider == order[failures].id
+                assert retry.require() == expected
             continue
         value = result.require()
         if key == CURVE_US:
@@ -145,6 +180,12 @@ def test_publication_order_and_result_through_each_reachable_delivery(monkeypatc
         assert result.source.origin == order[0].origin
         assert result.source.retrieved and result.source.started
         assert result.source.fallback == (Failure.MISSING if failures else None)
+
+
+@pytest.mark.parametrize('currency', ['USD', 'CAD'])
+def test_four_eligible_fx_routes_respect_the_cap_and_recover_during_cooldown(monkeypatch, tmp_path, currency):
+    routes = (f.ECB_XML, f.ECB_EXR, f.BUNDESBANK, f.BUNDESBANK_BASKET, f.FRANKFURTER, f.FRANKFURTER_BASKET)
+    check_order(monkeypatch, tmp_path, FX, currency, routes, trial=True)
 
 
 @pytest.mark.parametrize('reason', [Failure.DENIED, Failure.LIMITED])
