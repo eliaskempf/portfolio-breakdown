@@ -35,7 +35,15 @@ def xml_curve(*days, point='<BC_4MONTH>1.5</BC_4MONTH>'):
 
 @pytest.fixture
 def routes(monkeypatch):
-    registry = feeds.Feeds(Gateway(pause=lambda _: None))
+    # These sparse publications exercise single-reader behavior. Tests
+    # requiring an alternate specify its exact place in the order below.
+    registry = feeds.Feeds(Gateway(pause=lambda _: None), {
+        (Capability.BENCHMARK, 'snapshot'): feeds.Policy((feeds.ECB_SNAPSHOT,)),
+        (Capability.BENCHMARK, 'EUR'): feeds.Policy((feeds.ECB_ESTR,)),
+        (Capability.BENCHMARK, 'GBP'): feeds.Policy((feeds.BOE_CSV,)),
+        (Capability.BENCHMARK, 'USD'): feeds.Policy((feeds.NY_FED,)),
+        (Capability.CURVE, 'USD'): feeds.Policy((feeds.TREASURY_CSV,)),
+    })
     wire = Mock(side_effect=AssertionError('Unexpected public request'))
     monkeypatch.setattr(rate_feeds, 'public_feeds', lambda: registry)
     monkeypatch.setattr(rate_feeds, 'get_bytes', wire)

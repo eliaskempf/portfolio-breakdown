@@ -6,8 +6,8 @@ from unittest.mock import Mock
 import pytest
 
 from portfolio_app.derivatives import contract_margin as margins, derivative_market as exchange
-from portfolio_app.market.acquisition import Failure, Gateway, Unavailable
-from portfolio_app.market.feeds import Feeds
+from portfolio_app.market.acquisition import Capability, Failure, Gateway, Unavailable
+from portfolio_app.market.feeds import ECB_ESTR, ECB_SNAPSHOT, Feeds, Policy
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.studies import futures_market, futures_reference
 from test_derivative_market import synthetic_statistics
@@ -150,10 +150,9 @@ def test_whole_saved_reference_survives_conflicting_refresh(monkeypatch, tmp_pat
     from dataclasses import replace
     from datetime import datetime, timedelta, timezone
     from portfolio_app.market.target_calendar import FRANKFURT, estr_expected
-    from portfolio_app.market.feeds import ECB_ESTR, ECB_SNAPSHOT, Policy, Capability
 
     def registry():
-        return Feeds(Gateway(pause=lambda _: None))
+        return Feeds(Gateway(pause=lambda _: None), {(Capability.BENCHMARK, 'snapshot'): Policy((ECB_SNAPSHOT,))})
 
     feeds = registry()
     now = datetime.now(timezone.utc)
@@ -192,7 +191,7 @@ def test_whole_saved_reference_survives_conflicting_refresh(monkeypatch, tmp_pat
 
 def test_snapshot_rejects_regression_then_accepts_authoritative_correction(monkeypatch):
     clock = [0.]
-    feeds = Feeds(Gateway(clock=lambda: clock[0]))
+    feeds = Feeds(Gateway(clock=lambda: clock[0]), {(Capability.BENCHMARK, 'snapshot'): Policy((ECB_SNAPSHOT,))})
     ecb, _ = synthetic_reference_html()
     payloads = [ecb, ecb.replace('02-01', '01-01'), ecb.replace('1.25', '1.26')]
     wire = Mock(side_effect=[html.encode() for html in payloads])
@@ -210,7 +209,6 @@ def test_snapshot_rejects_regression_then_accepts_authoritative_correction(monke
 @pytest.mark.parametrize('bad', ['2.50', '1.2500000000000000001'])
 def test_rejected_snapshot_after_restart_cannot_block_recovery(monkeypatch, tmp_path, bad):
     from datetime import datetime, timezone
-    from portfolio_app.market.feeds import ECB_ESTR, ECB_SNAPSHOT, Policy, Capability
     from portfolio_app.market.target_calendar import FRANKFURT, estr_expected
 
     tick = [0.]
@@ -243,7 +241,6 @@ def test_rejected_snapshot_after_restart_cannot_block_recovery(monkeypatch, tmp_
 
 def test_saved_consumer_can_reject_page_and_select_matching_data_portal(monkeypatch, tmp_path):
     from datetime import datetime, timezone
-    from portfolio_app.market.feeds import ECB_ESTR, ECB_SNAPSHOT, Policy, Capability
     from portfolio_app.market.target_calendar import FRANKFURT, estr_expected
 
     now = datetime.now(timezone.utc)
@@ -275,7 +272,6 @@ def test_shared_snapshot_download_respects_each_saved_constraint(monkeypatch, re
     from threading import Event
 
     from portfolio_app.market import rate_feeds
-    from portfolio_app.market.feeds import ECB_SNAPSHOT, Policy, Capability
 
     joined = Event()
     started = Event()

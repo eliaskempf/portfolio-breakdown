@@ -8,7 +8,7 @@ from urllib.error import HTTPError
 import pytest
 
 from portfolio_app.market.acquisition import Capability, Failure, Gateway, Unavailable, fresh_request
-from portfolio_app.market.feeds import BUNDESBANK, ECB_EXR, ECB_XML, FRANKFURTER, Feeds, Policy
+from portfolio_app.market.feeds import BUNDESBANK, ECB_EXR, ECB_SNAPSHOT, ECB_XML, FRANKFURTER, Feeds, Policy
 from portfolio_app.market.fixings import FixingBatch, dated_fixings, parse_ecb
 from portfolio_app.taxes import firds
 from portfolio_app.taxes.tax_evidence import download_market, market_download_batch, request_market, read_market
@@ -23,6 +23,13 @@ XML = (b'<Envelope><Cube time="2025-01-02"><Cube currency="USD" rate="2"/>'
 
 def choose(*providers):
     return Feeds(Gateway(), {(Capability.FIXING, 'EUR'): Policy(providers)})
+
+
+@pytest.fixture
+def single_archive(monkeypatch):
+    """Keep the original seven-day carry behavior for the two-row XML fixture."""
+    registry = choose(ECB_XML)
+    monkeypatch.setattr('portfolio_app.market.fixings.public_feeds', lambda: registry)
 
 
 @pytest.mark.parametrize('rate', [2, 3])
@@ -52,7 +59,7 @@ def test_bad_publication_is_rejected(day):
         parse_ecb(b'<Cube time="2024-01-02">' + day + b'</Cube>')
 
 
-def test_archive_reused_for_other_currencies_without_sharing_local_selection(monkeypatch):
+def test_archive_reused_for_other_currencies_without_sharing_local_selection(monkeypatch, single_archive):
     reloads = []
     def fetch(req, **kw):
         reloads.append(req.full_url)
@@ -94,7 +101,7 @@ def test_partial_deliveries_are_never_mixed_and_pins_are_absolute(monkeypatch):
     assert set(outcome.require()) == {'2025-01-02', '2025-06-02'}
 
 
-def test_forced_tax_batch_reads_one_new_publication_only_when_needed(monkeypatch, tmp_path):
+def test_forced_tax_batch_reads_one_new_publication_only_when_needed(monkeypatch, tmp_path, single_archive):
     urls, tickers = [], []
     archive = XML.replace(b'</Cube></Envelope>', b'<Cube currency="GBP" rate="5"/></Cube></Envelope>')
     def fetch(req, **kw):
@@ -209,7 +216,7 @@ def test_current_fx_eligibility_does_not_change_archive_only_xml_selection(monke
         assert result.source.provider == ECB_XML.id and not result.source.coverage.complete
 
 
-def test_tax_calculation_retains_prices_and_actual_fixing_dates_and_units(monkeypatch):
+def test_tax_calculation_retains_prices_and_actual_fixing_dates_and_units(monkeypatch, single_archive):
     monkeypatch.setattr('portfolio_app.market.transport._open', lambda *a, **k: BytesIO(XML))
     bars = frame([('2025-01-03', 100, 2, 0), ('2025-12-31', 400, 0, 0)])
     def provider(symbol):
@@ -250,7 +257,9 @@ def test_firds_download_is_public_dated_and_retains_prior_evidence_when_denied(m
 def test_ecb_web_cooldown_shared_by_fixings_and_benchmark(monkeypatch, blocked, reverse):
     from portfolio_app.studies import futures_reference
 
-    feeds = Feeds(Gateway())
+    # Only the XML and HTML page use the ecb-www quota scope.
+    feeds = choose(ECB_XML)
+    feeds.policies[Capability.BENCHMARK, 'snapshot'] = Policy((ECB_SNAPSHOT,))
     sent = []
 
     def denied(url, **kw):
