@@ -1,7 +1,9 @@
 """Session-local search with grouped listings and explicit selection."""
 
 from portfolio_app.interface.shared.language import format_message, option_labels, tr
+from html import escape
 from pathlib import Path
+import re
 from time import monotonic
 
 import pandas as pd
@@ -15,14 +17,30 @@ from portfolio_app.market.instruments import InstrumentSearch, catalog_search, l
 from portfolio_app.interface.shared.search_widget import SEARCH_KEY, render_search_box
 
 
-def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Path, *, disabled: bool = False) -> None:
-    state = st.session_state.get(SEARCH_KEY, {})
-    query = normalized_query(str(state.get("query") or ""))
-    kind = st.radio(tr("Search for"), ["All", "Equities", "ETFs", "ETCs", "Crypto"], format_func=option_labels(), help=tr('Limit investment search results by product type.'), horizontal=True, key="position_edit_search_kind", label_visibility="collapsed")
+def selected_listing(listing, change_label, change, *, title=None):
+    """Show the exact selected quote listing and a consistent action to replace it."""
+    meta = ' · '.join(v for v in (listing.exchange, listing_currency(listing), listing.isin) if v)
+    with st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='center',
+                      border=True, key='selected_listing'):
+        st.html(
+            '<div class="listing-summary"><strong>' + escape(listing.ticker) + '</strong>'
+            + '<div>' + escape(title or listing.name) + ('<small>' + escape(meta) + '</small>' if meta else '')
+            + '</div></div>', width='content',
+        )
+        st.button(change_label, on_click=change)
+
+
+def option_symbol(query):
+    """Recognize the shape of a US contract code only to guide the user to the right picker."""
+    return re.fullmatch(r'[a-z0-9.-]{1,6} *[0-9]{6}[cp][0-9]{8}', query) is not None
+
+
+def cached_search(query: str, cache_dir: Path, *, disabled: bool = False):
+    """Share the position editor’s bounded listing cache across instrument types."""
     cache = st.session_state.setdefault("position_edit_search_cache", {})
     cache_key = (query, disabled)
     results, error = [], ""
-    if len(query) >= 2:
+    if len(query) >= 2 or (query.isascii() and query.isalpha()):
         entry = cache.get(cache_key)
         if entry is None or monotonic() - entry[0] > 300:
             try:
@@ -40,6 +58,17 @@ def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Pat
             cache[cache_key] = (monotonic(), results, error)
         else:
             _, results, error = entry
+    return results, error
+
+
+def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Path, *, filters, disabled: bool = False) -> None:
+    state = st.session_state.get(SEARCH_KEY, {})
+    query = normalized_query(str(state.get("query") or ""))
+    kind = filters.segmented_control(tr("Search for"), ["All", "Equities", "ETFs", "ETCs", "Crypto"],
+                                format_func=option_labels(), default="All", required=True, wrap=True,
+                                key="position_edit_search_kind",
+                                help=tr('Limit investment search results by product type.'))
+    results, error = cached_search(query, cache_dir, disabled=disabled)
     results = [item for item in results if kind == "All" or item.kind == {"Equities": "EQUITY", "ETFs": "ETF", "ETCs": "ETC", "Crypto": "CRYPTOCURRENCY"}.get(kind)]
     currency = reporting_currency()
     if kind == "Crypto":
@@ -48,20 +77,16 @@ def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Pat
     applied = st.session_state.get("position_edit_search_applied", "")
     groups = result_groups(results, query=query, selected_ticker=applied,
                            held_tickers=holdings['ticker'], currency=currency) if results else []
-    if len(query) < 2:
-        message = "Search by name, theme, ticker or ISIN."
-    elif error:
-        message = error
-    elif not groups:
-        message = "No matching investments. Try another name, ticker or ISIN."
-    else:
-        message = f"{len(groups)} matching investment" + ("s" if len(groups) != 1 else "")
+    message = error
+    if not groups and query and not error:
+        message = (tr('For a contract symbol, choose Option above and search for the underlying ticker.')
+                   if option_symbol(query) else tr('No matching investments. Try another name, ticker or ISIN.'))
     sections = render_sections(prefix, 'search_results', 'search_retry', 'search_status', 'search_selection')
     with sections['search_results']:
         selected = render_search_box(query, groups, message, applied)
     with sections['search_retry']:
         if error and st.button(tr("Retry search"), help=tr('Try the current query again after a provider failure.')):
-            cache.pop(cache_key, None)
+            st.session_state["position_edit_search_cache"].pop((query, disabled), None)
             st.rerun()
     if disabled:
         sections['search_status'].caption(tr("Searching the offline demo catalog."))
@@ -97,9 +122,7 @@ def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Pat
                 st.session_state[prefix + 'instrument_type'] = {'EQUITY': 'equity', 'ETF': 'etf', 'ETC': 'etc', 'CRYPTOCURRENCY': 'crypto'}.get(listing.kind, 'unknown')
                 st.session_state[prefix + 'exposure_kind'] = {'EQUITY': 'equity', 'ETC': 'non_equity', 'CRYPTOCURRENCY': 'non_equity'}.get(listing.kind, 'unknown')
                 st.session_state["position_edit_search_applied"] = listing.ticker
-                source = ' · '.join((listing.ticker, listing.exchange or 'Exchange unavailable', listing_currency(listing) or 'Currency unavailable'))
-                notice = f"Price source: {source}."
-                st.session_state["position_edit_search_notice"] = notice
+                st.session_state[prefix + "listing"] = listing
                 # Apply again when widgets mount after the full rerun. Their old
                 # browser values and detached draft may otherwise restore blanks.
                 st.session_state['position_edit_pending_fields'] = {
@@ -107,5 +130,3 @@ def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Pat
                     for field in ('name', 'ticker', 'isin', 'instrument_type', 'exposure_kind')}
                 st.session_state[prefix + "search_open"] = False
                 st.rerun()
-        if notice := st.session_state.get("position_edit_search_notice"):
-            st.success(notice)

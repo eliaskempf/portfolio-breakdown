@@ -120,6 +120,58 @@ def test_complete_bonds_keep_security_identities_net_liquidity_and_metadata():
         parse_holdings_json(json.dumps(doc).encode())
 
 
+def equity_listings(**changes):
+    doc = json.loads(holdings_json())
+    points = doc['componentsByNameMap']['holdings']['containersByNameMap']['all']['dataPointsByNameMap']
+    share, other = invented_isin(31), invented_isin(32)
+    values = dict(issueName=['Example A', 'Example A', 'Example B', 'Cash'],
+                  assetClass=['Equity'] * 3 + ['Cash'], ticker=['EX', 'EXL', 'EXB', 'CASH'],
+                  marketCurrencyCode=['ZAR', 'GBP', 'GBP', 'EUR'], isin=[share, share, other, ''],
+                  marketValue=[125., 75., 700., 100.], holdingPercent=[12.5, 7.5, 70., 10.],
+                  sectorName=['Materials'] * 3 + [''], maturityDate=[None] * 4)
+    points.update({key: point(value) for key, value in (values | changes).items()})
+    return json.dumps(doc).encode()
+
+
+def test_ishares_multiple_listings_survive_refresh_and_combine_with_direct_shares(tmp_path):
+    from portfolio_app.exposure.exposures import normalize_exposures
+
+    provider = Provider()
+    provider.facts = metadata(asset_class='Equity')
+    provider.holdings = equity_listings()
+    fund = install_snapshot(tmp_path / 'etfs', FUND, fetch=provider)
+    refreshed = refresh_snapshot(fund, fetch=provider)
+    loaded, = load_funds(tmp_path / 'etfs')
+    first, other, cash = loaded.constituents.to_dict('records')
+    assert first['constituent_id'] == refreshed.constituents.iloc[0].constituent_id == 'isin:' + invented_isin(31)
+    assert first['market_currency'] == first['source_ticker'] == ''
+    assert first['sector'] == 'Materials'
+    listings = json.loads(first['source_listings'])
+    assert {(r['source_ticker'], r['market_currency']): r['weight'] for r in listings} == {
+        ('EX', 'ZAR'): .125, ('EXL', 'GBP'): .075}
+    assert [first['weight'], other['weight'], cash['weight']] == pytest.approx([.2, .7, .1])
+    owned = pd.DataFrame([
+        dict(id='fund', position_id='p', name='Fund', ticker='', isin=FUND,
+             current_value_reporting=100., shares=1., instrument_type='etf'),
+        dict(id='share', position_id='q', name='Example A', ticker='EX', isin=first['isin'],
+             current_value_reporting=10., shares=1., instrument_type='equity')])
+    expanded = expand_etfs(normalize_exposures(owned), [loaded], owned)
+    assert expanded.value.sum() == pytest.approx(110)
+    assert expanded.loc[expanded.asset_id.eq('share'), 'value'].tolist() == pytest.approx([20., 10.])
+
+
+@pytest.mark.parametrize('changes', [
+    dict(ticker=['EX', 'EX', 'EXB', 'CASH'], marketCurrencyCode=['GBP'] * 4),
+    dict(isin=['ZZ0000000000'] * 2 + [invented_isin(32), '']),
+    dict(issueName=['Example A', '', 'Example B', 'Cash']),
+    dict(assetClass=['Equity', 'Fixed Income', 'Equity', 'Cash']),
+    dict(holdingPercent=[11., 9., 70., 10.]),
+])
+def test_ishares_does_not_hide_bad_rows_when_combining_listings(changes):
+    with pytest.raises(DataError):
+        parse_holdings_json(equity_listings(**changes))
+
+
 def test_install_reload_refresh_preserves_ids_and_metadata(tmp_path):
     provider = Provider()
     fund = install_snapshot(tmp_path / 'etfs', FUND, fetch=provider)

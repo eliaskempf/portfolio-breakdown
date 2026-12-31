@@ -1,6 +1,7 @@
-"""One complete offline option lifecycle in the actual app, using invented data."""
+"""Option lifecycle through the standard position editor with synthetic fixtures."""
 
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -9,7 +10,7 @@ from urllib.request import urlopen
 
 import pytest
 from browser_runtime import browser_session, start_server
-from portfolio_app.demo_data.demo import create_demo_data
+from test_actual_portfolio import invented
 from portfolio_app.ledger.account_journal import load_journal, replay
 
 playwright = pytest.importorskip('playwright.sync_api')
@@ -20,6 +21,18 @@ def exercise_options(page, root):
     def click(label):
         page.get_by_text(label, exact=True).first.click()
         settle(page)
+
+    def apply_template(label):
+        click('Templates')
+        panel = page.locator('.st-key-option_template_panel')
+        playwright.expect(panel.get_by_role('combobox')).to_have_count(0)
+        templates = panel.get_by_role('radiogroup').first
+        playwright.expect(templates.get_by_role('radio').first).to_have_text('Vertical spread')
+        choice = templates.get_by_role('radio', name=label, exact=True)
+        if not choice.is_checked():
+            choice.click()
+            settle(page)
+        click('Replace legs')
 
     def choose(label, index=0):
         page.get_by_role('combobox').nth(index).click()
@@ -37,21 +50,152 @@ def exercise_options(page, root):
         playwright.expect(page.locator('[data-testid=stException]')).to_have_count(0)
 
     click('Positions')
-    click('Options')
+    playwright.expect(page.get_by_role('button', name='Options', exact=True)).to_have_count(0)
+    click('More actions')
+    click('Option strategies')
+    click('Add option')
+    popup = page.get_by_role('dialog')
+    playwright.expect(popup.get_by_role('radio', name='Option', exact=True)).to_be_checked()
+    playwright.expect(popup.get_by_role('radio', name='Listed US contracts')).to_be_checked()
+    search = popup.get_by_role('searchbox', name='Underlying')
+    frame = popup.bounding_box()
+    playwright.expect(search).to_be_visible()
+    playwright.expect(popup.locator('.results article')).to_have_count(0)
+    playwright.expect(popup.get_by_role('combobox', name='Expiry', exact=True)).to_be_disabled()
+    playwright.expect(popup.get_by_role('combobox', name='Strike 1')).to_be_disabled()
+    def contract_columns():
+        controls = [popup.get_by_label(f'{label} 1', exact=True) for label in ('Side', 'Contracts', 'Call or put', 'Strike')]
+        return [(box['x'], box['width']) for box in (control.bounding_box() for control in controls)]
+
+    single_leg = contract_columns()
+    click('Add leg')
+    assert contract_columns() == single_leg
+    click('Remove leg 2')
+    assert contract_columns() == single_leg
+    apply_template('Vertical spread')
+    assert contract_columns() == single_leg
+    playwright.expect(popup.get_by_role('combobox', name='Side 2')).to_have_value('Sell')
+    search.fill('amzn')
+    playwright.expect(popup.locator('.results-heading')).to_have_text('Search results')
+    # Correcting an edit within one debounce interval must recover the results
+    # even when the final query is identical to the last server value.
+    search.evaluate('''input => {
+        for (const value of ['amznx', 'amzn']) {
+            input.value = value;
+            input.dispatchEvent(new Event('input', {bubbles:true}));
+        }
+    }''')
+    playwright.expect(search).to_be_visible()
+    playwright.expect(popup.locator('.results-heading')).to_be_visible()
+    playwright.expect(popup.get_by_role('button', name='Continue to trade details')).to_be_disabled()
+    popup.get_by_role('button', name='Select AMZN · Example issuer').click()
+    settle(page)
+    playwright.expect(popup.get_by_text('Structure', exact=True)).to_have_count(0)
+    grid = popup.locator('.st-key-option_expiry_grid_1')
+    playwright.expect(grid).to_be_visible()
+    assert popup.bounding_box() == frame
+    bounds = grid.bounding_box()
+    assert bounds['y'] + bounds['height'] <= frame['y'] + frame['height']
+    click('0DTE')
+    playwright.expect(grid.get_by_text('0 DTE', exact=False)).to_be_visible()
+    playwright.expect(grid.get_by_text('7 DTE', exact=False)).to_have_count(0)
+    grid.get_by_role('radio').click()
+    settle(page)
+    playwright.expect(popup.get_by_role('combobox', name='Strike 2')).to_be_enabled()
+    apply_template('Calendar / diagonal')
+    playwright.expect(popup.get_by_text('Change expiry 1', exact=True)).to_be_visible()
+    playwright.expect(popup.get_by_text('Expiry 2', exact=True).first).to_be_visible()
+    second = popup.locator('.st-key-option_expiry_grid_2')
+    playwright.expect(second.get_by_text('7 DTE', exact=False)).to_be_visible()
+    playwright.expect(second.get_by_text(' · 0 DTE', exact=False)).to_have_count(0)
+    second.get_by_text('400 DTE', exact=False).click()
+    settle(page)
+    playwright.expect(popup.get_by_role('combobox', name='Strike 2')).to_be_visible()
+    click('Change expiry 2')
+    playwright.expect(second).to_be_visible()
+    click('Change expiry 1')
+    playwright.expect(grid).to_be_visible()
+    playwright.expect(popup.get_by_role('combobox', name='Strike 2')).to_be_disabled()
+    click('Change underlying')
+    playwright.expect(search).to_be_visible()
+    playwright.expect(popup.get_by_role('combobox', name='Side 1')).to_have_value('Sell')
+    playwright.expect(popup.get_by_role('combobox', name='Strike 1')).to_be_disabled()
+    search.fill('x')
+    popup.get_by_role('button', name='Select X · Look up US contracts').click()
+    settle(page)
+    content('No matching standard contracts.')
+    click('Manual entry')
+    playwright.expect(popup.get_by_label('Listing ticker', exact=True)).to_have_value('X')
+    popup.get_by_role('button', name='Cancel', exact=True).click()
+    settle(page)
+    playwright.expect(popup).to_have_count(0)
     click('Simulate')
     content('Model estimate')
-    click('Add option')
-    fill('Account name', 'Example broker')
-    fill('Actual opening cash', 10000)
-    fill('Strategy name', 'Synthetic spread')
-    fill('Allocate existing cash for returns (optional)', 2000)
-    click('Vertical spread')
+    click('Back to positions')
+    click('Add position')
+    dialog = page.get_by_role('dialog')
+    before = dialog.bounding_box()
+    dialog.get_by_role('radio', name='Option', exact=True).click()
+    settle(page)
+    assert dialog.bounding_box() == before
+    playwright.expect(dialog.get_by_text('Structure', exact=True)).to_have_count(0)
+    click('Manual entry')
+    apply_template('Vertical spread')
     fill('Listing ticker', 'SYN')
-    for i, (strike, price) in enumerate([(400, 35), (450, 15)], 1):
+    for i, strike in enumerate([400, 450], 1):
         fill(f'Strike {i}', strike)
-        fill(f'Premium {i}', price)
+    click('Continue to trade details')
+    details = dialog.bounding_box()
+    playwright.expect(dialog.locator('[data-testid=stExpander]')).to_have_count(0)
+    playwright.expect(dialog.get_by_label('Fees', exact=True)).to_have_value('0.00')
+    playwright.expect(dialog.get_by_label('Taxes', exact=True)).to_have_value('0.00')
+    playwright.expect(dialog.get_by_label('Strategy name', exact=True)).to_have_value(
+        re.compile('SYN .*400 call / 450 call')
+    )
+    header = dialog.get_by_text('Trade details · USD').bounding_box()
+    mode = dialog.get_by_role('radio', name='Per leg').bounding_box()
+    assert abs(header['y'] - mode['y']) < 12
+    fill('Account name', 'Example broker')
+    fill('Actual opening cash (USD)', 10000)
+    fill('Strategy name', 'Synthetic spread')
+    fill('Capital for returns (USD)', 2000)
+    fill('Premium per unit 1 (USD)', 35)
+    fill('Premium per unit 2 (USD)', 15)
+    click('Net premium')
+    click('Credit')
+    fill('Total premium (USD)', 950)
+    fill('Fees', 1.5)
+    content('+$948.50')
+    click('Per leg')
+    playwright.expect(dialog.get_by_label('Premium per unit 1 (USD)', exact=True)).to_have_value('35.0000')
+    content('-$2,001.50')
+    click('Net premium')
+    playwright.expect(dialog.get_by_role('radio', name='Credit')).to_be_checked()
+    playwright.expect(dialog.get_by_label('Total premium (USD)', exact=True)).to_have_value('950.00')
+    click('Per leg')
+    fill('Fees', 0)
     click('Review transaction')
-    content('Net cash -2000.00')
+    summary = dialog.locator('.option-review')
+    playwright.expect(summary).to_contain_text('Synthetic spread')
+    playwright.expect(summary).to_contain_text('Example broker')
+    playwright.expect(summary.locator('.cash')).to_contain_text('-$2,000.00')
+    playwright.expect(summary.locator('.cash')).to_contain_text('$8,000.00')
+    playwright.expect(summary.locator('.details')).to_contain_text('$10,000.00')
+    playwright.expect(dialog.locator('[data-testid=stDataFrame]')).to_be_visible()
+    assert dialog.bounding_box()['height'] < details['height']
+    page.set_viewport_size({'width': 390, 'height': 520})
+    playwright.expect(summary).to_be_visible()
+    assert dialog.bounding_box()['height'] <= 520
+    assert summary.evaluate('e => e.scrollWidth <= e.clientWidth')
+    click('Edit trade')
+    page.set_viewport_size({'width': 1360, 'height': 930})
+    playwright.expect(dialog.get_by_label('Strategy name', exact=True)).to_have_value('Synthetic spread')
+    click('Edit contracts')
+    playwright.expect(dialog.get_by_role('combobox', name='Side 2')).to_have_value('Sell')
+    playwright.expect(dialog.get_by_label('Strike 2', exact=True)).to_have_value('450.0000')
+    click('Continue to trade details')
+    click('Review transaction')
+    content('-$2,000.00')
     click('Save transaction')
     content('3,000.00')
     assert page.locator('[data-testid=stPlotlyChart]').count()
@@ -75,7 +219,7 @@ def exercise_options(page, root):
     click('Positions')
     revision = load_journal(root)[1]
     click('Simulate')
-    click('Butterfly')
+    apply_template('Butterfly')
     content('Model estimate')
     content('Expiration payoff')
     assert revision == load_journal(root)[1]
@@ -84,7 +228,7 @@ def exercise_options(page, root):
     fill('Fill price', 55)
     fill('Fill price', 23, 1)
     click('Review transaction')
-    content('Net cash 3200.00')
+    content('+$3,200.00')
     click('Save transaction')
     content('Closed')
     choose('Performance')
@@ -92,8 +236,11 @@ def exercise_options(page, root):
     journal, _ = load_journal(root)
     assert replay(journal).cash[(journal.option_strategies[0].account_id, 'USD')] == 11200
     page.reload()
+    page.get_by_text('Positions', exact=True).first.wait_for()
+    settle(page)
     click('Positions')
-    click('Options')
+    click('More actions')
+    click('Option strategies')
     content('Realized 1,200.00')
     click('Exposure')
     content('Exposure view')
@@ -111,11 +258,25 @@ def exercise_options(page, root):
 
 def test_option_review_mark_close_reload(tmp_path):
     root = tmp_path / 'invented'
-    create_demo_data(root)
+    root.mkdir()
+    invented(root)
     script = tmp_path / 'preview.py'
     script.write_text(
         'from pathlib import Path\nfrom portfolio_app.interface.ui import render_app\n'
-        f'render_app(Path({str(root)!r}),demo=True,ignore_selection=True)\n'
+        'from portfolio_app.market.prices import PriceService, StaticProvider\n'
+        'from portfolio_app.market.instruments import Instrument, InstrumentSearch\n'
+        'from portfolio_app.market.option_market import NY, YahooOptions\n'
+        'from types import SimpleNamespace\n'
+        'import pandas as pd\n'
+        'InstrumentSearch.search = lambda self, q: [Instrument("AMZN", "Example issuer")] if q == "amzn" else []\n'
+        'from datetime import datetime, timedelta\n'
+        'today = datetime.now(NY).date()\n'
+        'dates = tuple((today + timedelta(days=n)).isoformat() for n in (0, 7, 45, 200, 400))\n'
+        'YahooOptions.expiries = lambda self, ticker: dates if ticker == "AMZN" else ()\n'
+        'frame = pd.DataFrame([dict(strike=100, currency="USD", contractSymbol="SYN", contractSize="REGULAR")])\n'
+        'YahooOptions.chain = lambda self, ticker, expiry: SimpleNamespace(calls=frame, puts=frame)\n'
+        f'root = Path({str(root)!r})\n'
+        'render_app(root, ignore_selection=True, price_service=PriceService(StaticProvider(root/"demo_prices.json")))\n'
     )
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))

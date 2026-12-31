@@ -88,7 +88,7 @@ def parse_holdings(content, *, expected_isin, asset_class):
             maturity = row.get('Maturity Date')
             maturity = datetime.strptime(maturity, '%d-%b-%Y').date().isoformat() if maturity and maturity != '-' else ''
             records.append(dict(constituent_id=identifier, isin=isin, ticker='', name=name,
-                weight=weight(row['Percent of Fund']) / 100, instrument_type=kind,
+                weight=weight(row['Percent of Fund']) / 100, instrument_type=kind, source_sedol=str(row['SEDOL']),
                 market_currency=row.get('Currency', row.get('Currency Local', '')),
                 country=row.get('Country of Issue', ''), source_country=row.get('Trade Country Name', ''),
                 sector=row.get('Sector Classification', ''), maturity=maturity))

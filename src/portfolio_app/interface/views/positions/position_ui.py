@@ -19,7 +19,7 @@ from portfolio_app.interface.shared.display_names import ambiguous_position_labe
 from portfolio_app.funds.etf import FundSnapshot, validate_fund_listings
 from portfolio_app.portfolio.physical_assets import is_unit_based_physical
 from portfolio_app.portfolio.holdings import DataError, metadata_dimensions
-from portfolio_app.interface.shared.instrument_ui import render_instrument_search
+from portfolio_app.interface.shared.instrument_ui import render_instrument_search, selected_listing
 from portfolio_app.interface.views.positions.position_list import list_context, render_position_list
 from portfolio_app.ledger.bank_accounts import bank_detail_position, bank_position_ids
 from portfolio_app.portfolio.strategic import category_labels
@@ -153,7 +153,6 @@ def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False,
                 if statement_request:
                     st.session_state['position_edit_fields_entry_mode'] = 'Existing holding'
                 st.session_state.update(position_edit_action='Add position', position_edit_dialog=True)
-            st.button(tr('Options'), on_click=_open_position_task, args=('Options',))
             st.button(tr('Import'), on_click=_open_position_task, args=('Import',),
                       help=tr('Transaction CSV, statement PDFs or holdings snapshot.'))
             with command_menu(tr('More actions'), key='positions_actions'):
@@ -162,6 +161,7 @@ def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False,
                         st.button(tr(task), on_click=_open_position_task, args=(task,), width='stretch')
                     st.divider()
                 st.button(tr('Accounts & futures'), on_click=_open_position_task, args=('Accounts & futures',), width='stretch')
+                st.button(tr('Option strategies'), on_click=_open_position_task, args=('Options',), width='stretch')
         if snapshot.holdings.empty and (valued is None or valued.empty):
             st.caption(tr('No positions'))
         else:
@@ -176,6 +176,18 @@ def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False,
     if not defer_dialog:
         render_position_dialog(path, snapshot, funds, demo=demo, allocation=allocation, valued=account_valued,
                                journal=journal, baseline=dialog_baseline)
+
+
+def open_option_entry():
+    # Keep the same draft and dismissal lifecycle as the other position types.
+    if _has_position_draft():
+        if st.session_state.get('position_draft', {}).get('position_edit_fields_entry_kind') != 'Option':
+            return
+        st.session_state.update(st.session_state.position_draft)
+    else:
+        _clear_editor()
+        st.session_state.position_edit_fields_entry_kind = 'Option'
+    st.session_state.update(position_edit_action='Add position', position_edit_dialog=True)
 
 
 def _remember_draft():
@@ -415,8 +427,10 @@ def _render_position_dialog(path, snapshot, funds, *, demo, journal, values):
             sources, snapshot, allocation, valued, journal_snapshot, input_error = values(read_only=action == 'Details' and not actual_future)
             if input_error:
                 st.warning(tr('The updated portfolio could not be read. Showing the last valid position.'))
+            # Reattach widget values when returning to a previous dialog step.
+            restore = st.session_state.pop('position_edit_restore_draft', False)
             for key, value in st.session_state.get('position_draft', {}).items():
-                if key not in st.session_state:
+                if restore or key not in st.session_state:
                     st.session_state[key] = value
             if action == 'Unsaved position draft':
                 st.write(tr('Editing another position would discard your unsaved draft.'))
@@ -509,6 +523,9 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
     editing = action == "Edit position"
     position_id = None
     purchase = False
+    if not editing and st.session_state.get('position_edit_option_contracts'):
+        from portfolio_app.interface.views.derivatives.option_entry_ui import option_entry
+        return option_entry(path.parent, snapshot, allocation, demo=demo)
     if editing:
         if holdings.empty:
             st.info(tr("Create your first position before editing."))
@@ -551,7 +568,13 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         if pending := st.session_state.pop("position_edit_pending_instrument", None):
             if pending in labels:
                 st.session_state["position_edit_instrument"] = pending
-        identity = chooser.selectbox(tr("Existing instrument"), ["", *labels], help=tr('Reuse a saved instrument identity when adding a position in another account or category.'), format_func=lambda value: labels[value] if value else "New instrument", key="position_edit_instrument") if labels else ""
+        identity = ''
+        if labels and st.session_state.get('position_edit_fields_entry_kind') != 'Option':
+            identity = chooser.selectbox(
+                tr("Existing instrument"), ["", *labels], key="position_edit_instrument",
+                help=tr('Reuse a saved instrument identity when adding a position in another account or category.'),
+                format_func=lambda value: labels[value] if value else "New instrument",
+            )
         row = holdings.loc[holdings["id"] == identity].iloc[0].to_dict() if identity else {}
         row = {column: row.get(column, "") for column in ("id", "name", "ticker", "isin", "instrument_type", "exposure_kind", "quantity_unit", "short_name", "price_source")}
     physical = is_unit_based_physical(row)
@@ -562,13 +585,17 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             from portfolio_app.interface.views.positions.bank_account_ui import render_bank_form
             render_bank_form(path.parent, snapshot, allocation, valued)
             return True
+        if entry == 'Option':
+            from portfolio_app.interface.views.derivatives.option_entry_ui import option_entry
+            return option_entry(path.parent, snapshot, allocation, demo=demo)
         if entry == 'Future':
             from portfolio_app.interface.views.derivatives.accounts_ui import render_future_entry
             render_future_entry(path.parent, snapshot, valued=valued, allocation=allocation)
             return True
         physical = entry == 'Physical asset'
     if not editing:
-        purchase = st.segmented_control(tr('Entry method'), ['New purchase', 'Existing holding'], format_func=option_labels(),
+        entry_controls = st.container(horizontal=True, gap='large')
+        purchase = entry_controls.segmented_control(tr('Entry method'), ['New purchase', 'Existing holding'], format_func=option_labels(),
             required=True, default='Existing holding' if st.session_state.get('onboarding_step') == 'position' else 'New purchase',
             key='position_edit_fields_entry_mode',
             help=tr('New purchase records a dated trade with a unit price and fees. Existing holding records the total units you held on a date. Its buy-in is optional.')) != 'Existing holding'
@@ -632,17 +659,22 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             search_open = st.session_state.setdefault(prefix + 'search_open', True)
             manual = st.session_state.get(prefix + 'manual_entry', False)
             if search_open and not manual:
-                render_instrument_search(prefix, holdings, path.parent / '.cache' / 'yahoo', disabled=demo)
+                render_instrument_search(prefix, holdings, path.parent / '.cache' / 'yahoo',
+                                         filters=entry_controls, disabled=demo)
                 if st.button(tr('No match? Enter investment details'),
                              help=tr('Use the name on your statement. You can enter a ticker yourself or leave it blank.')):
                     st.session_state[prefix + 'manual_entry'] = True
                     st.rerun()
             else:
-                if st.button(tr('Search investments') if manual else tr('Change investment'),
-                             help=tr('Choose a price listing. Your quantity, costs and category stay in the form.')):
+                def change_listing():
                     st.session_state[prefix + 'search_open'] = True
                     st.session_state[prefix + 'manual_entry'] = False
-                    st.rerun()
+
+                if not manual and (chosen := st.session_state.get(prefix + 'listing')):
+                    selected_listing(chosen, tr('Change investment'), change_listing, title=tr('Price source'))
+                else:
+                    st.button(tr('Search investments'), on_click=change_listing,
+                              help=tr('Choose a price listing. Your quantity, costs and category stay in the form.'))
     with sections['fields']:
         if st.session_state.get('onboarding_step') == 'position':
             st.caption(tr('2 of 2 · Add your first position'))

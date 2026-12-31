@@ -151,6 +151,13 @@ issuer catalogues and recheck the share-class identity. Vanguard holdings are
 collected across all pages before publication. Refresh reconstructs the adapter
 from the saved product page, so newly discovered funds remain refreshable.
 
+When a fund holds the same equity on multiple listings, the importer combines
+their weights under one ISIN before ranking holdings. It checks distinct SEDOLs
+for Vanguard and State Street, or distinct issuer ticker and currency pairs for
+iShares and Amundi. The saved holdings CSV retains individual weights and listing
+details in `source_listings`. Conflicting metadata or ambiguous duplicates block
+the update. Different ISINs remain separate securities.
+
 Published whole-fund weights are preserved. When full weights exceed 100% only
 because of small published rounding, a labeled view of up to ten top holdings
 keeps the rest in **Other**. Amundi compositions containing cash borrowing or

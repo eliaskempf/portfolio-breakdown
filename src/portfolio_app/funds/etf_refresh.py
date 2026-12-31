@@ -19,7 +19,7 @@ from portfolio_app.funds.etf_discovery import Discovery
 from portfolio_app.funds.providers.vaneck import refresh_snapshot as refresh_vaneck
 
 # Bump when provider fixes warrant an immediate retry of older failed attempts.
-ADAPTER_REVISION = 2
+ADAPTER_REVISION = 4
 FAILED_RETRY_INTERVAL = timedelta(minutes=5)
 FAILED_STATUSES = {'failed', 'unavailable'}
 

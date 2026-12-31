@@ -15216,14 +15216,104 @@ msgstr "Strategiedetails"
 msgid "Find expiries"
 msgstr "Verfallstage suchen"
 
+msgid "Choose an underlying first"
+msgstr "Zuerst einen Basiswert wählen"
+
+msgid "Choose an expiry first"
+msgstr "Zuerst einen Verfallstag wählen"
+
+msgid "Search results"
+msgstr "Suchergebnisse"
+
+msgid "For a contract symbol, choose Option above and search for the underlying ticker."
+msgstr "Für ein Optionssymbol wählen Sie oben Option und suchen nach dem Ticker des Basiswerts."
+
+msgid "No matching investments. Try another name, ticker or ISIN."
+msgstr "Keine passenden Anlagen. Versuchen Sie einen anderen Namen, Ticker oder eine andere ISIN."
+
+msgid "Find an investment"
+msgstr "Anlage suchen"
+
+msgid "Name, ticker or ISIN…"
+msgstr "Name, Ticker oder ISIN…"
+
+msgid "Searching…"
+msgstr "Suche läuft…"
+
+msgid "Other price sources"
+msgstr "Weitere Kursquellen"
+
+msgid "on"
+msgstr "an"
+
+msgid "No other listed expiry is available."
+msgstr "Kein weiterer gelisteter Verfallstag verfügbar."
+
+msgid "Change expiry"
+msgstr "Verfallstag ändern"
+
+msgid "Expiry year"
+msgstr "Verfallsjahr"
+
+msgid "Calendar / diagonal"
+msgstr "Kalender- / Diagonalspread"
+
+msgid "Select a different expiry for the second leg."
+msgstr "Wählen Sie für das zweite Bein einen anderen Verfallstag."
+
+msgid "Search by the underlying ticker, then select the expiry and strike."
+msgstr "Suchen Sie nach dem Ticker des Basiswerts und wählen Sie Verfallstag und Basispreis."
+
+msgid "Price source"
+msgstr "Kursquelle"
+
+msgid "Calendar days from today in New York. 0DTE means the contract expires today."
+msgstr "Kalendertage ab dem heutigen Datum in New York. 0DTE bedeutet, dass der Kontrakt heute verfällt."
+
 msgid "Listed expiry"
 msgstr "Gelisteter Verfall"
 
 msgid "Load strikes"
 msgstr "Basispreise laden"
 
-msgid "Single option"
-msgstr "Einzeloption"
+msgid "Add leg"
+msgstr "Bein hinzufügen"
+
+msgid "Remove leg {number}"
+msgstr "Bein {number} entfernen"
+
+msgid "Templates"
+msgstr "Vorlagen"
+
+msgid "Leg template"
+msgstr "Vorlage für Optionsbeine"
+
+msgid "Direction"
+msgstr "Richtung"
+
+msgid "Bull"
+msgstr "Bull"
+
+msgid "Bear"
+msgstr "Bear"
+
+msgid "Buy 1, sell 2"
+msgstr "1 kaufen, 2 verkaufen"
+
+msgid "Sell 1, buy 2"
+msgstr "1 verkaufen, 2 kaufen"
+
+msgid "Earlier expiry"
+msgstr "Früherer Verfall"
+
+msgid "Later expiry"
+msgstr "Späterer Verfall"
+
+msgid "Choose the first expiry"
+msgstr "Zuerst den ersten Verfallstag wählen"
+
+msgid "Replace legs"
+msgstr "Beine ersetzen"
 
 msgid "Vertical spread"
 msgstr "Vertikaler Spread"
@@ -15231,11 +15321,29 @@ msgstr "Vertikaler Spread"
 msgid "Butterfly"
 msgstr "Butterfly"
 
-msgid "Structure"
-msgstr "Struktur"
+msgid "Condor"
+msgstr "Condor"
 
-msgid "Number of legs"
-msgstr "Anzahl der Beine"
+msgid "Iron butterfly"
+msgstr "Iron Butterfly"
+
+msgid "Iron condor"
+msgstr "Iron Condor"
+
+msgid "Ratio spread"
+msgstr "Ratio-Spread"
+
+msgid "Straddle"
+msgstr "Straddle"
+
+msgid "Strangle"
+msgstr "Strangle"
+
+msgid "Two expiries. Use the same strike for a calendar or different strikes for a diagonal."
+msgstr "Zwei Verfallstage. Beim Kalender-Spread gilt derselbe Basispreis, beim Diagonalspread gelten unterschiedliche Basispreise."
+
+msgid "Strikes run from low to high. Matching letters share a strike."
+msgstr "Basispreise von niedrig nach hoch. Gleiche Buchstaben stehen für denselben Basispreis."
 
 msgid "Enter ticker"
 msgstr "Ticker eingeben"
@@ -15252,8 +15360,23 @@ msgstr "Bitte den genauen Bestand auswählen."
 msgid "Check the underlying identity."
 msgstr "Identität des Basiswerts prüfen."
 
-msgid "Choose listed US contracts"
-msgstr "US-Kontrakte auswählen"
+msgid "Listed US contracts"
+msgstr "Börsengehandelte US-Kontrakte"
+
+msgid "Contract entry"
+msgstr "Kontrakterfassung"
+
+msgid "Change underlying"
+msgstr "Basiswert ändern"
+
+msgid "Held underlying"
+msgstr "Basiswert im Bestand"
+
+msgid "Look up US contracts"
+msgstr "US-Kontrakte suchen"
+
+msgid "No matching listings."
+msgstr "Keine passenden Börsennotierungen."
 
 msgid "Expiration"
 msgstr "Verfallstag"
@@ -15647,3 +15770,105 @@ msgstr "Einzelne Ausführungspreise ergänzen"
 
 msgid "Individual prices and charges must reconcile to recorded cash."
 msgstr "Einzelpreise und Kosten müssen mit der erfassten Zahlung übereinstimmen."
+
+msgid "A call, put or combination of option contracts on one underlying."
+msgstr "Ein Call, ein Put oder mehrere Optionskontrakte auf denselben Basiswert."
+
+msgid "{symbol} · {count} legs"
+msgstr "{symbol} · {count} Beine"
+
+msgid "Credit"
+msgstr "Gutschrift"
+
+msgid "Continue to trade details"
+msgstr "Weiter zu den Handelsdetails"
+
+msgid "Choose an underlying, quantity and strike for each contract."
+msgstr "Wählen Sie einen Basiswert und geben Sie je Kontrakt Anzahl und Basispreis an."
+
+msgid "Each leg needs a different contract. Combine repeated quantities in one leg."
+msgstr "Jedes Bein benötigt einen anderen Kontrakt. Fassen Sie gleiche Kontrakte in einem Bein zusammen."
+
+msgid "Payment"
+msgstr "Zahlung"
+
+msgid "Premium entry"
+msgstr "Prämieneingabe"
+
+msgid "Per leg"
+msgstr "Je Bein"
+
+msgid "Optional"
+msgstr "Optional"
+
+msgid "Capital for returns"
+msgstr "Kapital für Renditeberechnung"
+
+msgid "Deferred cash date (optional)"
+msgstr "Späteres Zahlungsdatum (optional)"
+
+msgid "Leave blank to post cash on the trade date."
+msgstr "Leer lassen, um die Zahlung am Handelstag zu buchen."
+
+msgid "Posted cash before"
+msgstr "Gebuchter Saldo vorher"
+
+msgid "Posted cash after"
+msgstr "Gebuchter Saldo nachher"
+
+msgid "Position name"
+msgstr "Positionsname"
+
+msgid "Edit contracts"
+msgstr "Kontrakte bearbeiten"
+
+msgid "Enter the premium from your trade confirmation."
+msgstr "Geben Sie die Prämie aus Ihrer Abrechnung ein."
+
+msgid "units"
+msgstr "Einheiten"
+
+msgid "Total for all contracts before fees and taxes."
+msgstr "Gesamtbetrag für alle Kontrakte vor Gebühren und Steuern."
+
+msgid "Trade details"
+msgstr "Handelsdetails"
+
+msgid "Uses existing cash for performance tracking only."
+msgstr "Ordnet vorhandenes Guthaben nur für die Renditeberechnung zu."
+
+msgid "Enter the broker account name."
+msgstr "Geben Sie den Namen des Depots ein."
+
+msgid "Actual fill per unit, before fees and taxes."
+msgstr "Tatsächlicher Ausführungspreis je Einheit vor Gebühren und Steuern."
+
+msgid "Total premium"
+msgstr "Gesamtprämie"
+
+msgid "Premium per unit"
+msgstr "Prämie je Einheit"
+
+msgid "Edit trade"
+msgstr "Geschäft bearbeiten"
+
+msgid "Call or put"
+msgstr "Call oder Put"
+
+msgid "Side"
+msgstr "Richtung"
+
+msgid "Call"
+msgstr "Call"
+
+msgid "Put"
+msgstr "Put"
+
+msgid "Resume option"
+msgstr "Option weiter bearbeiten"
+
+msgid "Finish or discard the draft in Positions first."
+msgstr "Schließen Sie unter Positionen zuerst den Entwurf ab oder verwerfen Sie ihn."
+
+msgid "Retry lookup"
+msgstr "Suche wiederholen"

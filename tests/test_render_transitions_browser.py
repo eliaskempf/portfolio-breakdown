@@ -19,7 +19,7 @@ CASES = {
        for mode in ('unsectioned', 'unsectioned_fragment', 'unsectioned_dialog')},
     'checklist': ('[data-testid="stCaptionContainer"]', 'Select a position to review its history.'),
     'trade': ('button', 'Save sale'),
-    'search': ('[data-testid="stAlert"]', 'Invented selected listing'),
+    'search': ('.listing-summary', 'Invented selected listing'),
     'market': ('[data-testid="stAlert"]', 'Invented history status'),
     'etf': ('[data-testid="stCaptionContainer"]', 'Invented snapshot notice'),
 }
@@ -85,9 +85,10 @@ elif KIND == 'search':
     # The result widget is independent; exercise the production retry/status layout.
     search.render_search_box=lambda *a: None
     st.session_state[SEARCH_KEY]={'query':'invented'}
-    st.session_state['position_edit_search_notice']='Invented selected listing'
+    from portfolio_app.market.instruments import Instrument
     st.session_state['position_edit_search_cache']={}
-    search.render_instrument_search('synthetic_',snapshot.holdings,root/'.cache')
+    search.render_instrument_search('synthetic_',snapshot.holdings,root/'.cache',filters=st)
+    search.selected_listing(Instrument('SYN', 'Invented selected listing'), 'Change investment', lambda: None)
 elif KIND == 'market':
     from portfolio_app.market.history import HistoryResult
     from portfolio_app.interface.views.history.market_history_ui import render_market_history

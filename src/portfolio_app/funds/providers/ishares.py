@@ -15,6 +15,7 @@ import xml.etree.ElementTree as ET
 import pandas as pd
 
 from portfolio_app.funds.etf import validate_constituents
+from portfolio_app.funds.providers.provider_data import combine_listings, LISTING_NOTE
 from portfolio_app.portfolio.holdings import DataError
 
 NS = 'urn:schemas-microsoft-com:office:spreadsheet'
@@ -181,7 +182,10 @@ def _normalize_rows(parsed, as_of, tolerance, *, partial_bonds=False):
              'Cash, money-market holdings, collateral and FX form a net liquidity pool. Futures notional exposure is not allocated to companies. '
              'Reviewed nested equity funds remain unresolved fund exposure. Other source local tickers have no '
              'verified exchange; published ISINs are preserved. Issuer tickers are provider identifiers, not price listings.')
-    return as_of, validate_constituents(pd.DataFrame(records)), notes
+    securities = combine_listings(records)
+    if len(securities) < len(records):
+        notes += LISTING_NOTE
+    return as_of, validate_constituents(pd.DataFrame(securities)), notes
 
 
 def holdings_url(product_id: str, *, site='uk', locale='en_GB') -> str:
