@@ -63,6 +63,12 @@ the app stops using them for new calculations.
 
 ## Bank interest in studies
 
+The publisher sets the rate. A different service can deliver the same
+publication. For example, an €STR entry marked **Agent Data Hub** still
+uses the ECB rate. Check the effective date and retrieval time in the
+saved assumptions. A delayed or incomplete release can leave the last
+confirmed value in place.
+
 In [advanced futures studies](futures.md), open **Cash, collateral and currency**.
 A benchmark updates the bank yield for its currency on the dates returned.
 Manual bank rates and your broker credit and debit rates stay as entered.

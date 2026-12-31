@@ -166,6 +166,9 @@ clear an active stop. Matching positions in that pass can reuse the same
 verified delivery while it is fresh and retained. The next forced pass
 asks again. An older response or interrupted retry cannot overwrite a
 newer success or turn a failed refresh into a fresh cached value.
+When the operating system gives two starts the same timestamp, the gateway
+also checks their order in that process. This order never changes the
+publisher's timestamp or the stored time of retrieval.
 
 Check both the monotonic timer and retrieval time before reuse, including
 for narrower windows. A suspended device may pause the timer. If the
@@ -186,7 +189,18 @@ per five seconds. Local 401 responses pause for at least one minute to
 allow sign-in. Local 429 responses pause for at least ten minutes. The
 historical OFR candidate records each attempt in local state shared by
 processes, including failures. It waits at least 24 hours and requires
-a different New York calendar day.
+a different New York calendar day. A forced request can reuse the archive
+during that interval. The last row confirms that an earlier interval
+has closed. It never supplies a rate to that interval.
+
+The [Agent Data Hub adapter](../src/portfolio_app/market/agent_data_hub.py)
+uses no key and makes at most two attempts per second and 40 per rolling
+day. It records attempt times and the service pause in the installation's
+`market/agent-data-hub.json`, with a file lock across processes. The
+monthly allowance can be exhausted by other clients sharing the same IP.
+Check the credit cost and remaining allowance even on HTTP 429. Keep the
+longer of a service reset and the retry delay. A busy lock, unreadable
+state or a clock that moved backwards prevents another send.
 
 ## Reuse and saved evidence
 
@@ -274,6 +288,13 @@ source fields. Revaluation replaces the map, including for manual prices.
   The [ECB calendar](https://www.ecb.europa.eu/ecb/contacts/working-hours/html/index.en.html)
   distinguishes TARGET closures from local office holidays. Keep the prior
   record on delay. Never construct a rate from the publication calendar.
+  At 09:00 check for the revision window. When enrolled, Agent Data Hub
+  supplies one full ECB history for both exact windows and the latest
+  effective date. Require live status, the original ECB series and percent
+  unit, agreement with its verification points and every publication due.
+  Matching mirror observations preserve the authority of an earlier ECB
+  delivery to correct its own rate. A mirror cannot overrule an official
+  correction or conceal a disagreement among current deliveries.
 * [SONIA](https://www.bankofengland.co.uk/markets/sonia-benchmark/sonia-key-features-and-policies)
   first publishes at 09:00 London time on the next London business day.
   The free database is due by 10:00 on the following business day. When
@@ -282,6 +303,11 @@ source fields. Revaluation replaces the map, including for manual prices.
   holidays, and reject dates ahead of the first publication. A current
   window can refresh at the database deadline. Keep the original percent
   and effective day, with the delayed status visible to the reader.
+* A document that lacks required dates can still establish a conflicting
+  observation. Compare its reported values within the same request even
+  when the missing date is known only from a prior selection or saved file.
+  Never publish a failed document into the shared comparison cache.
+  Try an exact request when a wider cached response lacks coverage.
 * [ECB reference FX](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)
   normally updates near 16:00 Frankfurt time on TARGET days. To limit
   premature observations the app rejects a same-day fixing requested
@@ -318,6 +344,11 @@ source fields. Revaluation replaces the map, including for manual prices.
   can contain caches and prior revisions. Do not admit a source that
   requires deletion, excludes local persistence or restricts exported
   values until the complete storage and export lifecycle supports its terms.
+  [Duplication and deletion](user/storage.md#portfolios) recognize dated
+  settlement files and app-generated tax backups. User-supplied CSV files
+  remain outside deletion. A funding study keeps the digest and recorded
+  price evidence of the input it used, even while a later edit makes the
+  current result stale.
 
 ## Transport, credentials and privacy
 

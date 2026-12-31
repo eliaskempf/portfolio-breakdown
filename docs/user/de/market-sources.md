@@ -70,6 +70,13 @@ Kurse erhalten bleiben, die die App für neue Berechnungen nicht mehr verwendet.
 
 ## Bankzinsen in Studien
 
+Der Herausgeber legt den Zinssatz fest. Ein anderer Dienst kann dieselbe
+Veröffentlichung liefern. Bei einem €STR-Eintrag mit dem Hinweis
+**Agent Data Hub** stammt der Zinssatz weiterhin von der EZB. Prüfen
+Sie Bezugsdatum und Abrufzeit in den gespeicherten Annahmen. Bei einer
+verspäteten oder unvollständigen Veröffentlichung kann der zuletzt
+bestätigte Wert erhalten bleiben.
+
 Öffnen Sie in den [erweiterten Futures-Studien](futures.md) **Guthaben,
 Sicherheiten und Währung**. Der Abruf aktualisiert den Bankzins für die
 gewählte Währung an den gelieferten Stichtagen. Manuelle Bankzinsen und die
