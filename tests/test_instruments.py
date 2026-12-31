@@ -50,7 +50,7 @@ def test_details_require_exact_listing_reverse_isin_match(monkeypatch, tmp_path,
     monkeypatch.setattr("yfinance.Ticker", lambda symbol: ticker)
     monkeypatch.setattr("portfolio_app.market.instruments.lookup_isin_candidates", lambda query: ["US67066G1040"])
     provider = InstrumentSearch(tmp_path)
-    monkeypatch.setattr(provider, "search", lambda query: [Instrument(reverse_symbol, "NVIDIA")])
+    monkeypatch.setattr(provider.market, "search", lambda query, limit: [Instrument(reverse_symbol, "NVIDIA")])
     result = provider.details(Instrument("NVDA", "NVIDIA"))
     assert result.isin == expected
     assert result.currency == "USD"

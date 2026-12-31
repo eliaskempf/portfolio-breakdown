@@ -89,7 +89,7 @@ def test_conflicting_or_ambiguous_reverse_evidence_leaves_isin_unresolved(monkey
     search = InstrumentSearch(tmp_path, market=Market(adapters={}))
     monkeypatch.setattr(search.market, 'details', lambda ticker: ListingDetails('EUR'))
     monkeypatch.setattr(instruments, 'lookup_isin_candidates', lambda value: [ISIN, ALTERNATE])
-    monkeypatch.setattr(search, 'search', lambda query: [reverse])
+    monkeypatch.setattr(search.market, 'search', lambda query, limit: [reverse])
     assert search.details(ITEM).isin == ''
 
 
@@ -98,6 +98,33 @@ def test_conflicting_currency_cannot_attach_suggested_identifier(monkeypatch, tm
     monkeypatch.setattr(search.market, 'details', lambda ticker: ListingDetails('GBP', ISIN))
     listing = Instrument('SYN', 'Synthetic', currency='EUR')
     assert search.details(listing) == listing
+
+
+@pytest.mark.parametrize('reply', ['outage', 'unrelated', 'different currency', 'different ISIN', 'mixed', 'verified'])
+def test_reverse_confirmation_never_uses_a_local_hit_in_place_of_provider_evidence(monkeypatch, tmp_path, reply):
+    local = Instrument('SYN', 'Synthetic', currency='USD', isin=ISIN)
+    monkeypatch.setattr(instruments, 'CATALOG', (local,))
+    monkeypatch.setattr(instruments, 'lookup_isin_candidates', lambda query: [ISIN])
+    opposite = Instrument('SYN', 'Synthetic', currency='GBP', isin=ISIN)
+    unrelated = Instrument('SYN.DE', 'Synthetic alternative', currency='USD', isin=ISIN)
+
+    def search(query, limit):
+        assert query == ISIN and limit == 20
+        if reply == 'outage':
+            raise OSError('Synthetic outage')
+        return {
+            'unrelated': [unrelated],
+            'different currency': [opposite, unrelated],
+            'different ISIN': [Instrument('SYN', 'Synthetic', currency='USD', isin=ALTERNATE)],
+            'mixed': [local, opposite],
+            'verified': [local, unrelated],
+        }[reply]
+
+    market = SimpleNamespace(details=lambda _: ListingDetails('USD'), search=search)
+    directory = InstrumentSearch(tmp_path, market=market)
+    assert local in directory.search(ISIN)  # Still available for an explicit catalogue choice.
+    result = directory.details(ITEM)
+    assert result.currency == 'USD' and result.isin == (ISIN if reply == 'verified' else '')
 
 
 @pytest.mark.parametrize('kind,profile,compatible', [

@@ -275,13 +275,16 @@ class InstrumentSearch:
             try:
                 with using_market(self.market):
                     candidates = lookup_isin_candidates(query)
-                # Require a reverse lookup to this exact exchange-qualified symbol;
-                # never substitute an ordinary share for an ADR or another ETF.
+                # The browsing list also includes local catalogue entries, even
+                # on an outage. Only returned rows can confirm a directory hint.
                 confirmed = set()
                 for candidate in candidates[:3]:
-                    if any(item.ticker == listing.ticker and item.kind == listing.kind and item.isin in ('', candidate)
-                           and (not item.currency or not result.currency or quote_unit(item.currency) == quote_unit(result.currency))
-                           for item in self.search(candidate)):
+                    matches = [item for item in self.market.search(candidate, 20) if item.ticker == listing.ticker]
+                    if matches and all(
+                        item.kind == listing.kind and item.isin in ('', candidate)
+                        and (not item.currency or not result.currency or quote_unit(item.currency) == quote_unit(result.currency))
+                        for item in matches
+                    ):
                         confirmed.add(candidate)
                 if confirmed:
                     return replace(result, isin=confirmed.pop()) if len(confirmed) == 1 else result
