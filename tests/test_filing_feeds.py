@@ -659,3 +659,39 @@ def test_cached_early_xml_does_not_become_valid_after_consultation(monkeypatch):
         now[0] = datetime.fromisoformat('2025-01-03T13:10:01Z')
     with fresh_request():
         assert dated_fixings('USD', 2025, today, [str(today)], feeds=registry).require() == publication
+
+
+@pytest.mark.parametrize('received,accepted', [
+    ('2026-01-05', False), ('2026-01-06', True),
+])
+def test_early_positive_observation_on_partial_mirror_prevents_a_later_rollback(monkeypatch, received, accepted):
+    from datetime import datetime
+    from portfolio_app.market import fixings
+
+    # After the usual concertation, before the scheduled deadline on Jan 6.
+    now = datetime.fromisoformat('2026-01-06T15:10:00+01:00')
+    first = '2026-01-02'
+    last = '2026-01-06'
+    missing_start = {last: {'USD': Decimal(3)}}
+    later = {first: {'USD': Decimal(2)}, received: {'USD': Decimal(3)}}
+    policy = Feeds(Gateway(now=lambda: now), {(Capability.FIXING, 'EUR'): Policy((ECB_XML, ECB_EXR, BUNDESBANK))})
+    monkeypatch.setattr(fixings, '_bulk_xml', lambda: {})
+    monkeypatch.setattr(fixings, 'ecb_exr', lambda _: missing_start)
+    monkeypatch.setattr(fixings, 'bundesbank', lambda *_: later)
+    answer = dated_fixings('USD', 2026, now.date(), [first, last], feeds=policy)
+    if accepted:
+        assert answer.require() == later
+    else:
+        assert answer.value is None and answer.failures[-1].reason == Failure.INCOMPLETE
+
+
+def test_partial_mirror_does_not_veto_a_later_publication_in_the_same_window(monkeypatch):
+    from portfolio_app.market import fixings
+
+    start, prior, latest = '2025-01-02', '2025-12-29', '2025-12-30'
+    complete = {start: {'USD': Decimal(2)}, latest: {'USD': Decimal(3)}}
+    monkeypatch.setattr(fixings, '_bulk_xml', lambda: {})
+    monkeypatch.setattr(fixings, 'ecb_exr', lambda _: {prior: {'USD': Decimal(4)}})
+    monkeypatch.setattr(fixings, 'bundesbank', lambda *_: complete)
+    assert dated_fixings('USD', 2025, TODAY, [start, latest],
+                         feeds=choose(ECB_XML, ECB_EXR, BUNDESBANK)).require() == complete

@@ -159,16 +159,21 @@ def _selection(gateway, currency, first, last, days, saved, *, alternate, compar
     def check(source, known, current):
         if any(rate != current[stamp] for stamp, rate in known.items() if stamp in current):
             raise Unavailable(Failure.CONFLICT)
-        # A late mirror is evidence of its published prices, not that a
-        # missing day is a gap. Only the original can establish that.
-        if source != ECB_XML:
-            return
         through = max(known)
         for window in intervals:
             prior = next((stamp for stamp in window if stamp in known), None)
-            if prior and prior not in current:
+            if not prior:
+                continue
+            # Every delivery establishes a lower bound for the effective
+            # date, even before the deadline. Only XML can establish gaps.
+            if source != ECB_XML:
+                latest = next(stamp for stamp in window if stamp in current)
+                if latest < prior:
+                    raise Unavailable(Failure.INCOMPLETE)
+                continue
+            if prior not in current:
                 raise Unavailable(Failure.INCOMPLETE)
-            if prior and any(prior < stamp <= through and stamp in current for stamp in window):
+            if any(prior < stamp <= through and stamp in current for stamp in window):
                 raise Unavailable(Failure.CONFLICT)
 
     def checked(source, document, current, now):
