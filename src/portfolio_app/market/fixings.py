@@ -243,7 +243,8 @@ def _selection(gateway, currency, first, last, days, saved, *, alternate, compar
             compare(SavedFixings(replace(document.source, coverage=coverage), tuple(uses)))
         identities = {stamp: _identity(rate) for stamp, rate in current.items()}
         check_rates(gateway, Capability.FIXING, currency, identities, document.source, ECB_XML,
-                    first=first.isoformat(), last=last.isoformat(), sequence=document.sequence)
+                    first=first.isoformat(), last=last.isoformat(), sequence=document.sequence,
+                    confirms_gaps=source == ECB_XML)
         return {day: {currency: rate} for day, rate in current.items()}, coverage
 
     def select(source, document):

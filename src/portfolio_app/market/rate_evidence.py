@@ -35,7 +35,8 @@ def can_correct(prior: Provenance, current: Provenance, authority: Source) -> bo
 
 
 def check_rates(gateway: Gateway, series: Capability, key: Hashable, rates: Mapping[str, _Value],
-                source: Provenance, authority: Source, *, first: str, last: str, same_delivery=False, sequence=0):
+                source: Provenance, authority: Source, *, first: str, last: str, same_delivery=False, sequence=0,
+                confirms_gaps=True):
     """Check all overlapping effective dates, including cross-year lookbacks.
 
     Dates are ISO calendar days. Values within a series are always in the
@@ -43,6 +44,8 @@ def check_rates(gateway: Gateway, series: Capability, key: Hashable, rates: Mapp
     A narrow revision can retire a cached answer without erasing other dates.
     Preserve interior gaps, but do not assume two disjoint requests covered
     the dates between them or that trailing days have already been published.
+    A sparse mirror can establish individual values without establishing
+    the absence of earlier values. It must still respect all known gaps.
     """
     order = source.request_time, sequence
     confirmed = (source.provider,) if source.provider == authority.id and source.origin == authority.origin else ()
@@ -59,9 +62,10 @@ def check_rates(gateway: Gateway, series: Capability, key: Hashable, rates: Mapp
         merged = known.copy()
         dates = None
         for day, rate in rates.items():
-            since, latest, index_at, authorities = first, source, sequence, confirmed
+            since = first if confirms_gaps else day
+            latest, index_at, authorities = source, sequence, confirmed
             if old := known.get(day):
-                since = min(first, old.since)
+                since = min(since, old.since)
                 if old.value != rate:
                     require_correction(old)
                 else:
@@ -84,7 +88,7 @@ def check_rates(gateway: Gateway, series: Capability, key: Hashable, rates: Mapp
                     successor = known[dates[index]]
                     if successor.since <= day:
                         require_correction(successor)
-                        since = min(first, successor.since)
+                        since = min(since, successor.since)
             merged[day] = _Point(rate, latest, since, index_at, authorities)
         per_date = 3584 if series == Capability.CURVE else 512
         return merged, 512 + per_date * len(merged)

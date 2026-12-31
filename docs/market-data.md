@@ -338,6 +338,10 @@ source fields. Revaluation replaces the map, including for manual prices.
   complete term set. An alternate cannot move a known fixing or revise
   a published rate. A later authoritative correction can retire superseded
   answers. A new trailing publication may extend a matching series.
+  For ECB reference FX, the XML archive can establish publication gaps.
+  A secondary file can establish its supplied observations. Its omission
+  of an unused date leaves that date open for a later consistent file.
+  Every event still requires its due rate and its saved lookback checks.
 * The comparison cache survives ordinary response eviction. A restart
   or its own eviction removes that protection. Features compare with
   their saved evidence where available, including listing details, price
