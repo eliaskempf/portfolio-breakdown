@@ -178,10 +178,11 @@ def project(request: DailyRequest, previous: DailyRequest, bars: DailyBars):
     Keep the end anchor for actions and adjusted closes. A later split can
     affect every older value. Periods and session snapshots depend on wall time.
     """
+    if previous.instrument != request.instrument or previous.basis != request.basis:
+        return None
     if request.period and replace(request, required=previous.required) == previous:
         return bars  # Identical wire request. Revalidate every required field.
     if (not request.start or not previous.start or previous.start > request.start
-            or previous.instrument != request.instrument or previous.basis != request.basis
             or previous.currency != request.currency or previous.venue != request.venue
             or previous.include_session or request.include_session or request.pin != previous.pin):
         return None

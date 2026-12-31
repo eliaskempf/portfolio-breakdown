@@ -218,6 +218,36 @@ def test_foreign_provenance_cannot_be_relabelled_as_the_pinned_route():
     assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
 
 
+def test_unrelated_listings_do_not_rebuild_requests_when_checking_reuse(monkeypatch):
+    from portfolio_app.market import daily_validation
+
+    rebuilt = []
+    sent = []
+
+    def observe(value, **changes):
+        if isinstance(value, DailyRequest):
+            rebuilt.append(value.instrument)
+        return replace(value, **changes)
+
+    def fetch(request):
+        sent.append(request.instrument)
+        return bars(request)
+
+    monkeypatch.setattr(daily_validation, 'replace', observe)
+    market = readers(fetch)
+    symbols = [f'SYN{i}' for i in range(24)]
+    for symbol in symbols:
+        reading = market.daily_result(DailyRequest(symbol, Basis.ACTIONS, period='max', include_session=True))
+        assert reading.require().instrument == symbol and not reading.cached
+    assert sent == symbols and not rebuilt
+    # A compatible profile for the first symbol can still use the same
+    # observations, even after many unrelated entries were cached.
+    narrower = DailyRequest(symbols[0], Basis.ACTIONS, period='max', include_session=True, required=('Adj Close',))
+    result = market.daily_result(narrower)
+    assert result.cached and result.require().frame['Adj Close'].tolist() == [100., 110., 130.]
+    assert sent == symbols and set(rebuilt) <= {symbols[0]}
+
+
 def test_pre_close_request_is_never_certified_by_later_reuse(tmp_path, monkeypatch):
     from datetime import date
     from portfolio_app.exposure import contribution_market
