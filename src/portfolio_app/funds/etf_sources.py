@@ -133,6 +133,20 @@ def _preserve_csv(path, original):
         raise DataError('Could not preserve the previous ETF file.')
 
 
+def _check_installation(fund, manifest):
+    """Discovery and manual setup can choose different names for one fund."""
+    for path in manifest.parent.glob('*.yaml'):
+        if path == manifest:
+            raise DataError('ETF configuration changed. Please reload before updating.')
+        try:
+            raw = yaml.safe_load(path.read_bytes())
+            conflict = raw['isin'].upper() == fund.isin or raw['fund_id'] == fund.fund_id
+        except (OSError, KeyError, TypeError, AttributeError, ValueError, yaml.YAMLError) as exc:
+            raise DataError('Could not verify existing ETF identities. Please reload before updating.') from exc
+        if conflict:
+            raise DataError('ETF configuration changed. Please reload before updating.')
+
+
 def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, source: Source | None = None,
                      notes: str = '', basket: pd.DataFrame | None = None, prior: bytes | None = None,
                      today: date | None = None, retrieved_at: str = '', captured=None) -> FundSnapshot:
@@ -226,6 +240,8 @@ def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, so
     from portfolio_app.workspace.workspace_lock import workspace_lock
     with workspace_lock(manifest.parent.parent):
         manifest.parent.mkdir(parents=True, exist_ok=True)
+        if prior is None:
+            _check_installation(fund, manifest)
         versions, mounted_bytes = _verify_files(mounted, captured, payloads)
         staged = []
         try:

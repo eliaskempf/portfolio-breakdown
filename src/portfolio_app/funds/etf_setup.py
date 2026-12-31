@@ -81,11 +81,16 @@ def prepare_draft(directory, identifier, *, product_url='', content=None, as_of=
         fund = replace(fund, provider='manual', product_url='', source='Manual normalized CSV', asset_class=asset_class,
                        equity_fund=asset_class == 'equity', replication='physical', breakdown_basis='holdings',
                        proxy_source='', summaries={}, retrieved_at='')
-    return SnapshotDraft(fund, frame, stamp, notes, path.read_bytes() if path.exists() else None,
+    # A new target appearing during preview must never become an implicit
+    # replacement. The publication lock checks identity across all manifests.
+    return SnapshotDraft(fund, frame, stamp, notes, path.read_bytes() if existing else None,
                          source, basket, retrieved_at)
 
 
 def save_draft(directory, draft):
+    path = draft.fund.manifest_path
+    if path is None or path.resolve().parent != (Path(directory) / 'etfs').resolve():
+        raise DataError('ETF workspace changed. Please preview the breakdown again.')
     with snapshot_writer(directory):
         return publish_snapshot(draft.fund, draft.frame, draft.stamp, source=draft.source,
                                 notes=draft.notes, basket=draft.basket, prior=draft.prior, retrieved_at=draft.retrieved_at)

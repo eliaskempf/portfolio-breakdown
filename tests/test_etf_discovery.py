@@ -191,6 +191,28 @@ def test_manual_review_partial_weights_lock_and_stale_edit(tmp_path):
     assert composition_summary(fund, 'Issuer')['Fund allocation %'].sum() == pytest.approx(100)
 
 
+@pytest.mark.parametrize('collision', ['isin', 'id', 'workspace'])
+def test_new_source_cannot_duplicate_a_fund_installed_after_preview(tmp_path, collision):
+    from portfolio_app.funds.etf_sources import publish_snapshot
+
+    content = b'constituent_id,name,ticker,isin,weight\na,Invented holding,,,0.6\n'
+    row = {'isin': FUND, 'name': 'Invented fund'}
+    draft = prepare_draft(tmp_path, row, content=content, as_of=date(2026, 1, 2))
+    directory = tmp_path / 'etfs'
+    if collision != 'workspace':
+        other = replace(draft.fund, manifest_path=directory / 'other.yaml',
+                        fund_id='different' if collision == 'isin' else draft.fund.fund_id,
+                        isin=FUND if collision == 'isin' else invented_isin(135))
+        publish_snapshot(other, draft.frame, draft.stamp)
+    before = {p: p.read_bytes() for p in directory.glob('*')}
+    destination = tmp_path / 'another' if collision == 'workspace' else tmp_path
+    with pytest.raises(DataError, match='changed'):
+        save_draft(destination, draft)
+    assert {p: p.read_bytes() for p in directory.glob('*')} == before
+    assert len(load_funds(directory)) == int(collision != 'workspace')
+    assert not (tmp_path / 'another' / 'etfs').exists()
+
+
 def test_manual_snapshot_keeps_source_choice_for_registered_isin(tmp_path, monkeypatch):
     from portfolio_app.funds.etf_refresh import supported
     from portfolio_app.funds.etf_sources import SOURCES, source_for
