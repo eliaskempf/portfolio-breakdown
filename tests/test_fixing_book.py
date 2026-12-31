@@ -29,17 +29,81 @@ def request(reader, year=2026, currency='USD'):
     return fixings.dated_fixings(currency, year, TODAY, [DAY if year == 2026 else BEFORE], feeds=reader)
 
 
-def test_two_annual_release_keys_share_the_bounded_process_cache(monkeypatch):
+@pytest.mark.parametrize('years', [(2025, 2026), (2026, 2025)])
+@pytest.mark.parametrize('forced', [False, True])
+def test_one_post_release_delivery_serves_both_years(monkeypatch, years, forced):
     xml = Mock(return_value=broad())
     monkeypatch.setattr(fixings, '_bulk_xml', xml)
     gateway = Gateway(now=lambda: NOW, entries=64, max_bytes=64 * 1024**2)
     reader = Feeds(gateway, {(Capability.FIXING, 'EUR'): Policy((ECB_XML,))})
-    first, second, earlier, later = (request(reader, year) for year in (2025, 2026, 2025, 2026))
-    assert xml.call_count == 2 and earlier.cached and later.cached
-    assert first.sequence != second.sequence and (first.sequence, second.sequence) == (earlier.sequence, later.sequence)
+    with fresh_request(forced):
+        first, second, earlier, later = (request(reader, year) for year in (*years, 2025, 2026))
+    assert xml.call_count == 1 and not first.cached and second.cached and earlier.cached and later.cached
+    assert first.sequence == second.sequence == earlier.sequence == later.sequence
     assert later.require()[DAY]['USD'].as_tuple() == RATE.as_tuple()
     assert earlier.require()[BEFORE]['USD'].as_tuple() == Decimal('2.300').as_tuple()
-    assert 0 < gateway._size < 12 * 1024**2
+    assert 0 < gateway._size < 6 * 1024**2
+
+
+@pytest.mark.parametrize('forced', [False, True])
+def test_simultaneous_years_after_cutoff_only_load_one_archive(monkeypatch, forced):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    start = Barrier(2, timeout=5)
+    gateway = Gateway(now=lambda: NOW)
+    registry = Feeds(gateway, {(Capability.FIXING, 'EUR'): Policy((ECB_XML,))})
+    monkeypatch.setattr(fixings, 'public_feeds', lambda: registry)
+    reader = fixings.FixingBatch() if forced else registry
+    xml = Mock(return_value=broad())
+    monkeypatch.setattr(fixings, '_bulk_xml', xml)
+
+    def lookup(year):
+        with fresh_request(forced):
+            start.wait()
+            return request(reader, year)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        old, new = pool.map(lookup, [2025, 2026])
+    assert xml.call_count == 1 and old.sequence == new.sequence
+    assert old.require()[BEFORE]['USD'] == Decimal('2.3') and new.require()[DAY]['USD'] == RATE
+
+
+def test_post_release_archive_replaces_earlier_edition_for_subsequent_history(monkeypatch):
+    clock = [fixings.fixing_release(TODAY) - timedelta(minutes=1)]
+    xml = Mock(side_effect=[
+        {BEFORE: {'USD': Decimal(2)}},
+        {BEFORE: {'USD': Decimal(3)}, DAY: {'USD': RATE}},
+    ])
+    monkeypatch.setattr(fixings, '_bulk_xml', xml)
+    gateway = Gateway(now=lambda: clock[0])
+    reader = Feeds(gateway, {(Capability.FIXING, 'EUR'): Policy((ECB_XML,))})
+    assert request(reader, 2025).require()[BEFORE]['USD'] == 2
+    clock[0] += timedelta(minutes=10)
+    assert request(reader, 2025).cached and xml.call_count == 1
+    assert request(reader).require()[DAY]['USD'] == RATE
+    revised = request(reader, 2025)
+    assert revised.cached and revised.require()[BEFORE]['USD'] == 3
+    assert xml.call_count == 2
+
+
+@pytest.mark.parametrize('other', [{}, {BEFORE: {'GBP': Decimal(3)}}])
+def test_unrelated_new_window_keeps_still_warm_prior_year_usable(monkeypatch, other):
+    stamp = '2025-01-03'
+    clock = [fixings.fixing_release(TODAY) - timedelta(minutes=1)]
+    xml = Mock(side_effect=[
+        {stamp: {'USD': Decimal(2)}},
+        {DAY: {'USD': RATE}, **other},
+    ])
+    monkeypatch.setattr(fixings, '_bulk_xml', xml)
+    gateway = Gateway(now=lambda: clock[0])
+    reader = Feeds(gateway, {(Capability.FIXING, 'EUR'): Policy((ECB_XML,))})
+    first = fixings.dated_fixings('USD', 2025, TODAY, [stamp], feeds=reader)
+    clock[0] += timedelta(minutes=10)
+    assert request(reader).require()[DAY]['USD'] == RATE
+    old = fixings.dated_fixings('USD', 2025, TODAY, [stamp], feeds=reader)
+    assert old.cached and old.require()[stamp]['USD'] == 2
+    assert old.source.retrieved == first.source.retrieved and xml.call_count == 2
 
 
 def test_partial_bulk_and_complete_mirror_reuse_separate_evidence(monkeypatch):

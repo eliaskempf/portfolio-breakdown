@@ -16,7 +16,9 @@ from threading import Lock
 from xml.etree import ElementTree as ET
 
 from portfolio_app.market import datahub, nbb
-from portfolio_app.market.acquisition import Attempt, Capability, Coverage, Failure, Provenance, Result, Unavailable
+from portfolio_app.market.acquisition import (
+    Attempt, Capability, Coverage, Failure, Provenance, Request, Result, Unavailable, refresh_requested,
+)
 from portfolio_app.market.feeds import (
     BUNDESBANK, DATAHUB_ECB, ECB_EXR, ECB_XML, FRANKFURTER, NBB_STAT, Feeds, public_feeds,
 )
@@ -30,6 +32,7 @@ from portfolio_app.portfolio.holdings import DataError
 
 _XML = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml'
 _BASIS = 'ECB daily reference, foreign units per EUR'
+_TTL = 3600.
 # Date windows of verified equivalence to the XML delivery. No aliasing of
 # redenominated series, or use of extra EXR observations outside this set.
 _EXR_CODES = frozenset('AUD BGN BRL CAD CHF CNY CZK DKK GBP HKD HRK HUF IDR ILS INR ISK JPY KRW '
@@ -271,16 +274,36 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
         raise DataError('Invalid ECB fixing request.')
     registry = feeds or public_feeds()
     now = registry.gateway.now().astimezone(FRANKFURT)
-    # A missing event-day rate can be finalised while an earlier document
-    # is still within its regular one-hour lifetime. Other years and currencies
-    # can keep sharing the original file. Never put event dates on the wire.
-    after_release = year == today.year and today == now.date() and target_day(today) and now >= fixing_release(today)
-    edition = (today, 'after release') if after_release else today
-    publications = {ECB_XML: (edition, _bulk_xml)}
+    after_release = today == now.date() and target_day(today) and now >= fixing_release(today)
+    latest = (today, 'after release') if after_release else today
+    edition = latest if year == today.year else today
+
+    def bulk(source):
+        # A cold archive fetch has the same URL and edition for every year.
+        # Older years may reuse a still-warm earlier edition while waiting
+        # for today's update. Never put a new download under the earlier
+        # key on a cold start or let pre-release data serve today's lookup.
+        if not after_release or year == today.year or refresh_requested():
+            return latest
+
+        def relevant(book):
+            # A current-only file says nothing about a closed year. Once
+            # there are observations for this year and currency, the newer
+            # edition must pass the full selection and correction checks.
+            return any(book.rate((first + timedelta(days=i)).isoformat(), currency) is not None
+                       for i in range((last - first).days + 1))
+
+        def warm(key):
+            request = Request(Capability.FIXING, ('EUR', key), _BASIS)
+            return registry.gateway.has_fresh(request, source, _TTL, covers=relevant)
+
+        return today if warm(today) and not warm(latest) else latest
+
+    publications = {ECB_XML: (bulk(ECB_XML), _bulk_xml)}
     if (currency in _EXR_CODES and first >= _FIRST and last <= _END.get(currency, last)
             and (currency != 'ISK' or first >= date(2018, 2, 1))):
         fetch = partial(get_bytes, hosts={'data-api.ecb.europa.eu'}, limit=32 * 1024**2, timeout=20, redirects=False)
-        publications[ECB_EXR] = (edition, partial(ecb_exr, fetch))
+        publications[ECB_EXR] = (bulk(ECB_EXR), partial(ecb_exr, fetch))
         if currency in nbb.CODES and os.environ.get('PORTFOLIO_NBB_NONCOMMERCIAL') == '1':
             fetch = partial(get_bytes, hosts={nbb.HOST}, headers={'Accept': nbb.ACCEPT},
                             limit=4 * 1024**2, timeout=16, redirects=False)
@@ -288,7 +311,7 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
         if currency not in _END and os.environ.get('PORTFOLIO_DATAHUB_PERSONAL') == '1':
             fetch = partial(get_bytes, hosts={'datahub.io', 'r2.datahub.io'}, redirect_to=datahub.STORAGE,
                             limit=4 * 1024**2, timeout=16, inspect_headers=datahub.check_storage)
-            publications[DATAHUB_ECB] = (edition, partial(datahub.exchange_rates, fetch))
+            publications[DATAHUB_ECB] = (bulk(DATAHUB_ECB), partial(datahub.exchange_rates, fetch))
     if currency in {'USD', 'GBP', 'JPY', 'CHF'} and first >= _FIRST:
         for route, loader, host in ((BUNDESBANK, bundesbank, 'api.statistiken.bundesbank.de'),
                                     (FRANKFURTER, frankfurter, 'api.frankfurter.dev')):
@@ -302,4 +325,4 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
         Capability.FIXING, 'EUR', _BASIS,
         {route: (key, partial(compact, load)) for route, (key, load) in publications.items()}, pin=pin,
         select=_selection(registry.gateway, currency, first, last, days, saved, alternate=alternate, compare=compare),
-        validate=FixingBook.coverage, ttl=3600, lifetimes={NBB_STAT: 0.}, size=lambda book: book.size, timeout=50)
+        validate=FixingBook.coverage, ttl=_TTL, lifetimes={NBB_STAT: 0.}, size=lambda book: book.size, timeout=50)

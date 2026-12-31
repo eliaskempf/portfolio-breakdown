@@ -234,10 +234,17 @@ memory. Never answer a request from the comparison cache.
 Validated ECB fixing archives retain the published cells by day as exact
 decimal text. Only the requested currency and dates are decoded for a
 calculation. A second delivery keeps its own observation dates and values.
-The release boundary separates editions even in one tax refresh. A batch
-shares the original receipt time with the gateway. Reusing an archive
-cannot restart its one-hour lifetime. Elapsed time on either the wall
-clock or the monotonic timer can expire it, including across suspension.
+The release boundary separates editions even in one tax refresh. Current
+and earlier years share the same new bulk download. While the older file
+is still fresh an earlier year can use it without forcing a new download.
+The current year must use the new edition after the cutoff. A batch shares
+the original receipt time with the gateway. Reusing an archive cannot
+restart its one-hour lifetime. Elapsed time on either the wall clock or
+the monotonic timer can expire it, including across suspension.
+For NBB.Stat the process cache lifetime is zero. Related jobs within a
+single tax action can share the parsed results for up to one minute.
+The comparison ledger retains dates, provider and ordering information,
+and decimal equality fingerprints.
 
 The Yahoo adapter can share up to 64 scalar profiles for 60 seconds and
 16 option expiry maps for five minutes. Each map holds at most 1,024

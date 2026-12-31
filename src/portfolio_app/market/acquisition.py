@@ -549,6 +549,16 @@ class Gateway:
         with self._lock:
             return dict(self._counts)
 
+    def has_fresh(self, request: Request, source: Source, ttl: float, *, covers: Callable[[T], bool]) -> bool:
+        """A read-only hint for choosing an edition. Acquisition still revalidates."""
+        with self._lock:
+            key = request, source
+            entry = self._cache.get(key)
+            if (not entry or entry.failed or key in self._stops
+                    or entry.result.receipt.age(self.clock(), self.now()) >= ttl):
+                return False
+        return covers(entry.result.value)
+
     def _record(self, capability, provider, event):
         with self._lock:
             self._counts[capability, provider, event] += 1
