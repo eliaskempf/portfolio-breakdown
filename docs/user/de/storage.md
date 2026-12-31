@@ -61,6 +61,15 @@ Für einen Umzug beenden Sie die laufende App und sichern den gesamten bisherige
 
 ### Verlauf, Futures und Konten {#futures-and-account-records-development}
 
+Bestätigt ein Abruf unveränderte Kurse oder Wechselkurse, speichert die App
+den Zeitpunkt der Anfrage in `.cache/history-market-confirmations.json`.
+Diese Datei gilt nur für den passenden Stand von `history-observations.json`.
+So überschreibt eine verspätete Antwort keinen inzwischen bestätigten Kurs.
+Die nächste Bearbeitung übernimmt die Zeitpunkte in den Verlauf. Beim Löschen
+des Caches gehen Bestätigungen seit der letzten Bearbeitung verloren.
+Ältere Versionen können die Kursdaten lesen, beim Speichern aber die
+zusätzlichen Zeitangaben verwerfen. Bewahren Sie den Arbeitsbereich zusammen auf.
+
 Die Positionsübersicht in `holdings.csv` enthält den aktuellen Bestand. Je nach genutzter Funktion gehören weitere Dateien zum selben Arbeitsbereich. Das Kontojournal enthält unter anderem Kontrakte, Buchungen, Korrekturen und die Zuordnung von Guthaben. Historische Marktbeobachtungen und die gesondert archivierten Abrechnungskurse gehören ebenfalls zur Sicherung. Ein gerollter oder geschlossener Kontrakt kann weiterhin für die vergangene Wertentwicklung erforderlich sein.
 
 ### Kompatibilität historischer Buchungen {#transaction-history-compatibility}

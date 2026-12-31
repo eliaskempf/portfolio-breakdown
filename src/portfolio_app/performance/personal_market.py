@@ -11,7 +11,7 @@ from portfolio_app.market.observation_sources import observation_label
 from portfolio_app.market.sessions import first_open_day
 from portfolio_app.market.service import current_market, market_scope
 from portfolio_app.portfolio.holdings import DataError
-from portfolio_app.performance.history_observations import Observation, active_observations
+from portfolio_app.performance.history_observations import MarketObservation, Observation, active_observations
 
 
 def as_traded_prices(frame):
@@ -76,8 +76,9 @@ def fetch_security_prices(ticker, position_id, start, end, *, factory=None):
     currency, multiplier = quote_unit(bars.currency)
     calendar, zone = listing_calendar(bars)
     label = observation_label('price', bars.source.provider, bars.source.origin)
-    return tuple(Observation(uuid4().hex, 'price', position_id, stamp, amount*Decimal(str(multiplier)), currency,
-        source=label, listing=ticker, calendar=calendar, exchange_timezone=zone)
+    confirmed = bars.source.request_time
+    return tuple(MarketObservation(uuid4().hex, 'price', position_id, stamp, amount*Decimal(str(multiplier)), currency,
+        source=label, listing=ticker, calendar=calendar, exchange_timezone=zone, confirmed=confirmed)
         for stamp, amount in _completed_prices(bars, calendar, end))
 
 
@@ -89,14 +90,15 @@ def fetch_fx(source, target, start, end, *, factory=None):
     frame = bars.frame
     through = min(completed_fx_day(bars), date.fromisoformat(end))
     label = observation_label('fx', bars.source.provider, bars.source.origin)
+    confirmed = bars.source.request_time
     result = []
     for stamp, value in frame.Close.items():
         if stamp.date() > through:
             continue
         amount = Decimal(str(value))
         if amount.is_finite() and amount > 0:
-            result.append(Observation(uuid4().hex, 'fx', f'{source}/{target}', stamp.date().isoformat(),
-                amount, source, target=target, source=label))
+            result.append(MarketObservation(uuid4().hex, 'fx', f'{source}/{target}', stamp.date().isoformat(),
+                amount, source, target=target, source=label, confirmed=confirmed))
     return tuple(result)
 
 
@@ -107,13 +109,14 @@ class _DownloadMerge:
         self.by_id = None
         self.by_key = None
         self.price_days = None
+        self.reconfirmed = False
 
     @staticmethod
     def _price_day(row):
         return row.subject, row.date, row.side, row.boundary
 
     def add(self, observations):
-        additions, changes, price_days = {}, {}, {}
+        additions, changes, price_days, confirmations = {}, {}, {}, {}
         explicit_correction = False
         for observation in observations:
             if self.by_id is None:
@@ -130,7 +133,7 @@ class _DownloadMerge:
                 day = self._price_day(observation)
                 previous = price_days.get(day) or self.price_days.get(day)
             if previous:
-                if previous.source == 'manual' or previous.source.startswith('manual: '):
+                if previous.manual:
                     continue
                 if (previous.currency != observation.currency
                         or previous.listing and previous.listing != observation.listing
@@ -141,7 +144,16 @@ class _DownloadMerge:
                     raise DataError('Downloaded history conflicts with previously verified observations.')
                 if (previous.amount == observation.amount and previous.listing == observation.listing
                         and previous.calendar == observation.calendar and previous.exchange_timezone == observation.exchange_timezone):
+                    if (type(observation) is MarketObservation and type(previous) in (Observation, MarketObservation)
+                            and (type(previous) is Observation or observation.confirmed > previous.confirmed)):
+                        # Keep the original value, ID, publisher and correction chain.
+                        checked = MarketObservation(**(vars(previous) | {'confirmed': observation.confirmed}))
+                        confirmations[previous.id] = checked
+                        changes[key] = checked
                     continue
+                if isinstance(previous, MarketObservation) and (
+                        not isinstance(observation, MarketObservation) or observation.confirmed < previous.confirmed):
+                    raise DataError('Downloaded history conflicts with previously verified observations.')
                 if key in changes:
                     raise DataError('Conflicting observations inside one download.')
                 observation = replace(observation, replaces=previous.id)
@@ -155,15 +167,23 @@ class _DownloadMerge:
             if previous is None and observation.replaces:
                 # A supplied link can move an observation to a different key.
                 # Validate the entire chain before committing this source.
+                prior = (confirmations.get(observation.replaces) or additions.get(observation.replaces)
+                         or self.by_id.get(observation.replaces))
+                if prior and prior.manual:
+                    continue
+                if isinstance(prior, MarketObservation) and (
+                        not isinstance(observation, MarketObservation) or observation.confirmed < prior.confirmed
+                        or observation.source != prior.source):
+                    raise DataError('Downloaded history conflicts with previously verified observations.')
                 explicit_correction = True
             additions[observation.id] = observation
             changes[key] = observation
             if observation.kind == 'price':
                 price_days[self._price_day(observation)] = observation
-        if not additions:
+        if not additions and not confirmations:
             return
         if explicit_correction:
-            verified = replace(self.store, observations=(*self.by_id.values(), *additions.values()))
+            verified = replace(self.store, observations=tuple((self.by_id | additions | confirmations).values()))
             self.by_key = {o.key: o for o in active_observations(verified)}
             self.price_days = None
             self.store = verified
@@ -172,12 +192,15 @@ class _DownloadMerge:
             if self.price_days is not None:
                 self.price_days.update(price_days)
         self.by_id.update(additions)
+        if confirmations:
+            self.by_id.update(confirmations)
+            self.reconfirmed = True
 
     def active_rows(self):
         return self.by_key.values() if self.by_key is not None else active_observations(self.store)
 
     def result(self):
-        if self.by_id is None or len(self.by_id) == len(self.store.observations):
+        if self.by_id is None or not self.reconfirmed and len(self.by_id) == len(self.store.observations):
             return self.store
         return replace(self.store, observations=tuple(self.by_id.values()))
 

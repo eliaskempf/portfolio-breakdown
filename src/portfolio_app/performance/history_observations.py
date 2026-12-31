@@ -1,6 +1,7 @@
 """Versioned dated valuation evidence and coverage attestations, never cash posts."""
 from collections import OrderedDict
 from dataclasses import asdict, dataclass, fields, replace
+from datetime import datetime
 from decimal import Decimal
 from hashlib import sha256
 from functools import cached_property, lru_cache
@@ -16,6 +17,8 @@ from portfolio_app.derivatives.derivative_types import decimal, identifier
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.ledger.security_history import day, denomination
 from portfolio_app.workspace.storage import save_document
+from portfolio_app.workspace.workspace_lock import workspace_lock
+from portfolio_app.performance import history_confirmations as confirmations
 
 FILE = 'history-observations.json'
 
@@ -88,6 +91,22 @@ class Observation:
     @property
     def key(self):
         return self.kind, self.subject, self.date, self.currency, self.target, self.side, self.boundary
+
+    @property
+    def manual(self):
+        return self.source == 'manual' or self.source.startswith('manual: ')
+
+
+@dataclass(frozen=True, kw_only=True)
+class MarketObservation(Observation):
+    """Request time of the latest delivery confirming this close, independent of its date."""
+    confirmed: datetime
+
+    def __post_init__(self):
+        super().__post_init__()
+        if (self.kind not in ('price', 'fx') or self.side != 'close'
+                or not isinstance(self.confirmed, datetime) or self.confirmed.tzinfo is None):
+            raise DataError('Invalid historical market confirmation.')
 
 
 @dataclass(frozen=True)
@@ -225,13 +244,28 @@ def index_observations(store):
     return index if index is not None else store.index
 
 
-def from_dict(raw, *, previous=()):
+def _read_rows(rows, runs, updates, previous):
+    validate_day = lru_cache(maxsize=4096)(day)
+    initial = confirmations.times(runs, len(rows))
+    checked = confirmations.times(updates, len(rows))
+    for i, (row, old, new) in enumerate(zip(rows, initial, checked, strict=True)):
+        stamp = new if new and (not old or new > old) else old
+        if i < len(previous):
+            observation = _saved_observation(row, previous[i], validate_day, stamp)
+        elif stamp is not None:
+            observation = MarketObservation(**row, confirmed=stamp)
+        else:
+            observation = Observation(**row)
+        if stamp is not None and observation.manual:
+            raise DataError('A manual value cannot be confirmed by a market download.')
+        yield observation
+
+
+def from_dict(raw, *, previous=(), updates=()):
     rows = raw.get('observations', ())
-    if previous:
-        # The local calendar can move backwards between loading and saving.
-        validate_day = lru_cache(maxsize=4096)(day)
-        validated = tuple(_saved_observation(row, cached, validate_day) for row, cached in zip(rows, previous))
-        observations = validated + tuple(Observation(**row) for row in rows[len(validated):])
+    runs = raw.get('market_confirmations', ())
+    if previous or runs != () or updates != ():
+        observations = tuple(_read_rows(rows, runs, updates, previous))
     else:
         observations = tuple(Observation(**row) for row in rows)
     return ObservationStore(
@@ -244,7 +278,7 @@ _parsed_stores = OrderedDict()
 _parsed_stores_lock = Lock()
 
 
-def _decode_observations(content, *, previous=()):
+def _decode_observations(content, *, previous=(), updates=()):
     # JSON shares object keys, but each close otherwise owns new copies of its
     # subject, date, currency and provenance. Keep the pool local to this read.
     @lru_cache(maxsize=8192)
@@ -261,6 +295,8 @@ def _decode_observations(content, *, previous=()):
         return row
 
     raw = json.loads(content, object_hook=share_row_text)
+    if updates != ():
+        return from_dict(raw, previous=previous, updates=updates)
     return from_dict(raw, previous=previous) if previous else from_dict(raw)
 
 
@@ -287,6 +323,13 @@ def load_observations(directory):
     try:
         content = path.read_bytes()
         revision = sha256(content).hexdigest()
+        # A damaged optional cache must not hide otherwise valid saved valuations.
+        try:
+            key, updates = confirmations.read(directory, revision)
+            if updates:
+                return _store_for_revision(key, lambda: _decode_observations(content, updates=updates)), revision
+        except (OSError, ValueError, TypeError, KeyError, OverflowError):
+            pass
         return _store_for_revision(revision, lambda: _decode_observations(content)), revision
     except (ValueError, TypeError, KeyError, OSError) as exc:
         raise DataError(f'Invalid historical observations; file retained: {exc}') from exc
@@ -299,18 +342,24 @@ _text_types = frozenset({str})
 
 
 def _observation_record(row):
-    if type(row) is Observation:
+    if type(row) in (Observation, MarketObservation):
         values = _observation_values(row)
         if _scalar_field_types.issuperset(map(type, values)):
             return dict(zip(_observation_fields, values))
     # Preserve recursive dataclass conversion for legacy or extended records.
-    return asdict(row)
+    record = asdict(row)
+    if type(row) is MarketObservation:
+        record.pop('confirmed')
+    return record
 
 
 def _observation_records(store):
     if type(store) is ObservationStore and store.observations:
         document = asdict(replace(store, observations=()))
         document['observations'] = [_observation_record(row) for row in store.observations]
+        runs = confirmations.runs(store.observations)
+        if runs:
+            document['market_confirmations'] = runs
         return document
     return asdict(store)
 
@@ -328,14 +377,18 @@ def _observation_document(store):
         return output.getvalue()
 
 
-def _saved_observation(raw, cached, validate_day):
+def _saved_observation(raw, cached, validate_day, confirmed=None):
     # Compare against the actual JSON read back from the encoder. Only ordinary
     # immutable rows can be shared. Decimal bounds depend on the active context.
-    if type(cached) is Observation and type(raw) is dict and _text_types.issuperset(map(type, raw.values())):
-        if raw == (vars(cached) | {'amount': str(cached.amount)}):
+    expected = MarketObservation if confirmed is not None else Observation
+    if type(cached) is expected and type(raw) is dict and _text_types.issuperset(map(type, raw.values())):
+        values = vars(cached) | {'amount': str(cached.amount)}
+        if values.pop('confirmed', None) == confirmed and raw == values:
             validate_day(raw['date'])
             decimal(raw['amount'], 'Observation')
             return cached
+    if confirmed is not None:
+        return MarketObservation(**raw, confirmed=confirmed)
     return Observation(**raw)
 
 
@@ -349,14 +402,97 @@ def _validated_update(content, store, expected_revision):
     return _decode_observations(content)
 
 
-def save_observations(directory, store, expected_revision):
+def _write_history(directory, store, expected_revision, cache_key):
     content = _observation_document(store)
-    validated = _validated_update(content, store, expected_revision)
+    validated = _validated_update(content, store, cache_key)
     revision = sha256(content.encode('utf-8')).hexdigest()
     save_document(Path(directory) / FILE, content, expected_revision)
     # Publish only after the guarded write succeeds. Readers of a different
     # file version continue to use the revision of the bytes they actually read.
     _store_for_revision(revision, lambda: validated)
+
+
+def same_observation(old, new):
+    """Compare every persisted field, including the exact decimal scale."""
+    return (old is new or (type(old) in (Observation, MarketObservation)
+            and type(new) in (Observation, MarketObservation)
+            and _observation_values(old) == _observation_values(new)
+            and old.amount.as_tuple() == new.amount.as_tuple()))
+
+
+def _reconcile_checks(previous, store):
+    """Merge checks of identical rows. A new confirmation can race an earlier correction."""
+    unchanged = (len(previous.observations) == len(store.observations)
+                 and previous.reviews == store.reviews and previous.classifications == store.classifications)
+    advances = False
+    kept = {}
+    for i, (old, new) in enumerate(zip(previous.observations, store.observations)):
+        if old is new:
+            continue
+        if not same_observation(old, new):
+            unchanged = False
+            continue
+        if isinstance(old, MarketObservation) and (
+                not isinstance(new, MarketObservation) or old.confirmed > new.confirmed):
+            kept[i] = old
+        elif isinstance(new, MarketObservation) and (
+                not isinstance(old, MarketObservation) or old.confirmed < new.confirmed):
+            advances = True
+    if kept:
+        rows = list(store.observations)
+        for i, old in kept.items():
+            rows[i] = old
+        store = replace(store, observations=tuple(rows))
+    if unchanged and (kept or advances):
+        return store if advances else previous, True
+    if kept:
+        latest = {row.id: row.confirmed for row in kept.values()}
+        for row in store.observations[len(previous.observations):]:
+            if (row.replaces in latest and not row.manual
+                    and (not isinstance(row, MarketObservation) or row.confirmed < latest[row.replaces])):
+                raise DataError('Downloaded history conflicts with previously verified observations.')
+    return store, False
+
+
+def _comparison_base(path, expected_revision, store):
+    def saved(updates=()):
+        content = path.read_bytes()
+        if sha256(content).hexdigest() != expected_revision:
+            raise DataError('Data changed since this editor was opened. Reload before saving.')
+        return _decode_observations(content, updates=updates)
+
+    try:
+        key, updates = confirmations.read(path.parent, expected_revision)
+        with _parsed_stores_lock:
+            previous = _parsed_stores.get(key)
+        if previous is None and (updates or any(isinstance(row, MarketObservation) for row in store.observations)):
+            previous = saved(updates)
+        return previous, key
+    except (OSError, ValueError, TypeError, KeyError, OverflowError):
+        # A broken receipt cannot authorize a price change. Independent
+        # manual additions and classification edits remain available.
+        original = saved()
+        length = len(original.observations)
+        if (store.observations[:length] != original.observations
+                or any(not row.manual for row in store.observations[length:])):
+            raise DataError('Invalid market confirmation cache.') from None
+        return original, expected_revision
+
+
+def save_observations(directory, store, expected_revision):
+    if expected_revision is None:
+        return _write_history(directory, store, None, None)
+    path = Path(directory) / FILE
+    with workspace_lock(directory):
+        previous, key = _comparison_base(path, expected_revision, store)
+        if previous is not None and type(store) is ObservationStore:
+            store, only_checks = _reconcile_checks(previous, store)
+            if only_checks:
+                if store is not previous:
+                    checked_key = confirmations.publish(path, expected_revision, store.observations)
+                    _store_for_revision(checked_key, lambda: store)
+                return
+        return _write_history(directory, store, expected_revision, key)
 
 
 def add_observation(store, observation):

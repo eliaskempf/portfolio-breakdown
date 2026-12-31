@@ -74,10 +74,18 @@ The app keeps the following records alongside your holdings when you use the cor
 | `account-journal.json` | Optional securities records, reviewed history selections and dated capital allocations; accounts, exact contract definitions, position identities, dated transactions and corrections, cash/holding bindings, collateral reservations and entered margin requirements |
 | `settlement-archive.json` | Durable exact-contract daily settlement observations, retained source revisions and accepted prices |
 | `settlement-collection.json` | Last automatic collection attempts and dated source availability |
-| `history-observations.json` | Dated prices, FX, manual total/boundary valuations, correction history and scope coverage reviews |
+| `history-observations.json` | Dated prices, FX, manual total/boundary valuations, correction history, scope coverage reviews and optional market confirmation times |
 | `account-observations.json` | Dated valuation marks and manual FX observations; these do not post cash |
 | `generalized-study-settings.json` | Named hypothetical scenarios, cash reserves, policies and input assumptions |
 | `leverage-settings.json` | Existing leverage settings, legacy liabilities and documented fund exposure factors |
+
+An unchanged price or FX refresh records the latest confirming request in
+`.cache/history-market-confirmations.json`. This small file applies only to
+the exact saved observation file. It prevents a slower, older response from
+revising a more recent close. The next edit incorporates those times into
+the history. Clearing the cache loses checks made since the last edit.
+Older versions can read the original observation rows but may discard the
+extra confirmation times when saving. Keep the workspace together.
 
 Daily settlements are archived separately from the journal and included in
 workspace backups. Clearing `.cache` does not remove this archive; closing or

@@ -70,6 +70,7 @@ def _portfolio_paths(directory):
             if stem != path.stem and stem + path.suffix in _DOCUMENTS:
                 result.add(name)
         if name in {'.cache/prices.json', '.cache/monitoring-account-prices.json',
+                    '.cache/history-market-confirmations.json',
                     '.cache/history-views/summary.json', '.cache/history-views/chart.json',
                     '.cache/etf-refresh/status.json', '.cache/etf-refresh/preferences.json'} or _cache_file(path):
             result.add(name)

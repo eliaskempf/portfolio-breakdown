@@ -74,6 +74,8 @@ def seed_monitoring_prices(directory):
     # Keep distinct legacy and valuation documents alongside the active cache.
     (directory / 'monitoring-account-prices.json').write_text('{}\n')
     (directory / '.cache' / 'prices.json').write_text('{}')
+    (directory / '.cache' / 'history-market-confirmations.json').write_text(
+        '{"version": 1, "document": "different-revision", "market_confirmations": []}')
 
 
 def test_monitoring_prices_survive_workspace_copy_and_portable_restore(tmp_path):

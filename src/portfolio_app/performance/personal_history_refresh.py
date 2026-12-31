@@ -7,7 +7,9 @@ from pathlib import Path
 from threading import RLock
 
 from portfolio_app.performance.gain_accounting import scope_dates
-from portfolio_app.performance.history_observations import HistoryScope, active_observations, load_observations, save_observations
+from portfolio_app.performance.history_observations import (
+    HistoryScope, MarketObservation, active_observations, load_observations, same_observation, save_observations,
+)
 from portfolio_app.workspace.locking import write_lock
 from portfolio_app.market.market_data import Refreshable, coordinator
 from portfolio_app.performance.personal_market import merge_download
@@ -31,6 +33,22 @@ class _Completed:
     errors: tuple[str, ...]
     stamp: datetime
     until: datetime
+
+
+def _merge_after_edit(before, updated, latest):
+    """Rebase new rows and confirmations only if the workspace changed during acquisition."""
+    original = {o.id: o for o in before.observations}
+    incoming, confirmed = [], {}
+    for row in active_observations(updated):
+        if row.id not in original:
+            incoming.append(replace(row, replaces=''))
+        elif isinstance(row, MarketObservation) and row != original[row.id]:
+            confirmed[row.id] = row
+    # A manual edit or a concurrent correction can have retired the old ID.
+    if confirmed:
+        incoming.extend(confirmed[o.id] for o in active_observations(latest)
+                        if o.id in confirmed and same_observation(o, original[o.id]))
+    return merge_download(latest, incoming)
 
 
 class HistoryRefresher:
@@ -115,19 +133,19 @@ class HistoryRefresher:
                 before, _ = load_observations(directory)
                 updated, errors = (self.download or download_scope_observations)(
                     directory, journal, scope, before, start, end, target)
-                original_ids = {o.id for o in before.observations}
-                incoming = tuple(replace(o, replaces='') for o in active_observations(updated) if o.id not in original_ids)
                 with workspace_lock(directory):
                     from portfolio_app.ledger.account_journal import load_journal
                     _, current_revision = load_journal(directory)
                     if (read_snapshot(directory/'holdings.csv').revision != holdings_revision
                             or current_revision != journal_revision):
                         errors = ('Positions or journal changed during loading. Refresh history again.',)
-                    elif incoming:
-                        # Reload under the lock: manual edits and other scopes made
-                        # during the network request must survive the merge.
+                    elif updated is not before:
+                        # The normal download already checked the complete batch.
+                        # Only replay it when the base changed or a custom reader
+                        # supplied a store without passing through the merger.
                         latest, revision = load_observations(directory)
-                        merged = merge_download(latest, incoming)
+                        merged = (updated if latest is before and self.download is None
+                                  else _merge_after_edit(before, updated, latest))
                         if merged != latest:
                             save_observations(directory, merged, revision)
         except Exception:
