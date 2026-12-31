@@ -23,23 +23,45 @@ ITEM = Instrument('SYN', 'Synthetic')
 SUGGEST = f'new Array("Synthetic", "Stocks", "SYN|{ISIN}")'.encode()
 
 
-def test_identifier_hint_is_shared_only_for_the_same_rule_and_workspace(monkeypatch, tmp_path):
+@pytest.mark.parametrize('first', ['', 'OTHER', 'SYN'])
+def test_identifier_hints_share_a_query_and_filter_per_consumer(monkeypatch, tmp_path, first):
     requests = []
     def serve(request, **options):
         requests.append(request)
         assert options['hosts'] == {'markets.businessinsider.com'}
         assert options['timeout'] <= 10
-        return BytesIO(SUGGEST)
+        return BytesIO(SUGGEST + f'new Array("Other", "Funds", "SYN|{ALTERNATE}")'.encode())
 
     monkeypatch.setattr(transport, '_open', serve)
     for folder in ('first', 'second'):
         with market_scope(tmp_path / folder):
-            assert lookup_isin_candidates('SYN') == [ISIN]
+            expected = {'': [ISIN, ALTERNATE], 'OTHER': [], 'SYN': [ISIN]}
+            assert lookup_isin_candidates('SYN', exact_stock_symbol=first) == expected[first]
             lookup_isin_candidates('SYN').clear()
-            assert lookup_isin_candidates('SYN') == [ISIN]
+            assert lookup_isin_candidates('SYN') == [ISIN, ALTERNATE]
+            assert lookup_isin_candidates('SYN', exact_stock_symbol='syn') == [ISIN]
             assert lookup_isin_candidates('SYN', exact_stock_symbol='OTHER') == []
             assert lookup_isin_candidates(' ' * 2) == lookup_isin_candidates('X' * 161) == []
-    assert len(requests) == 4
+    assert len(requests) == 2
+
+
+@pytest.mark.parametrize('failure', ['empty', 'error'])
+def test_directory_cooldown_shared_by_projections_and_kept_local_to_the_query(monkeypatch, tmp_path, failure):
+    sent = []
+
+    def serve(url, **options):
+        sent.append(url)
+        if failure == 'error':
+            raise Unavailable(Failure.MISSING)
+        return b'no valid rows'
+
+    monkeypatch.setattr(instruments, 'get_bytes', serve)
+    with market_scope(tmp_path):
+        assert lookup_isin_candidates('SYN', exact_stock_symbol='SYN') == []
+        assert lookup_isin_candidates('SYN') == []
+        assert len(sent) == 1
+        assert lookup_isin_candidates('OTHER') == []
+        assert len(sent) == 2
 
 
 def test_directory_denial_blocks_related_requests_and_keeps_optional_details(monkeypatch, tmp_path):

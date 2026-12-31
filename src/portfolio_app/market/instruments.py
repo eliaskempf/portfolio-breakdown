@@ -173,11 +173,10 @@ def valid_isin(value: object) -> str:
     return isin if total % 10 == 0 else ""
 
 
-def parse_isin_candidates(payload: str, *, exact_stock_symbol: str = '') -> list[str]:
+def _suggestion_rows(payload: str):
     """Read the suggestion endpoint's quoted fields without executing JavaScript."""
     quoted = r'"(?:[^"\\]|\\.)*"'
     rows = re.findall(r"new Array\((" + quoted + r"(?:\s*,\s*" + quoted + r")*)\)", payload)
-    candidates = []
     for row in rows:
         try:
             fields = json.loads("[" + row + "]")
@@ -186,12 +185,22 @@ def parse_isin_candidates(payload: str, *, exact_stock_symbol: str = '') -> list
         if len(fields) < 3 or fields[1] not in {"Stocks", "ETFs", "Funds"}:
             continue
         tokens = fields[2].split("|")
-        if exact_stock_symbol and (fields[1] != 'Stocks' or tokens[0].strip().upper() != exact_stock_symbol.upper()):
-            continue
-        for token in tokens:
-            if (isin := valid_isin(token)) and isin not in candidates:
-                candidates.append(isin)
-    return candidates
+        isins = tuple(dict.fromkeys(isin for token in tokens if (isin := valid_isin(token))))
+        if isins:
+            yield fields[1], tokens[0].strip().upper(), isins
+
+
+def _candidates(rows, exact_stock_symbol):
+    wanted = exact_stock_symbol.upper()
+    return list(dict.fromkeys(
+        isin for kind, symbol, isins in rows
+        if not wanted or (kind == 'Stocks' and symbol == wanted)
+        for isin in isins
+    ))
+
+
+def parse_isin_candidates(payload: str, *, exact_stock_symbol: str = '') -> list[str]:
+    return _candidates(_suggestion_rows(payload), exact_stock_symbol)
 
 
 def lookup_isin_candidates(query: str, *, exact_stock_symbol: str = '') -> list[str]:
@@ -202,13 +211,16 @@ def lookup_isin_candidates(query: str, *, exact_stock_symbol: str = '') -> list[
     def suggestions():
         payload = get_bytes(url, hosts={'markets.businessinsider.com'}, headers={'User-Agent': 'Mozilla/5.0'},
                             limit=500_000, timeout=10)
-        return tuple(parse_isin_candidates(payload.decode('utf-8'), exact_stock_symbol=exact_stock_symbol)) or None
+        return tuple(_suggestion_rows(payload.decode('utf-8'))) or None
 
+    # Only the query goes on the wire. Exact-symbol selection is local to
+    # the caller, including when a broad result contains no matching stock.
     registry = Feeds(current_market().gateway)
-    result = registry.read(Capability.IDENTIFIERS, 'suggestions', (query, exact_stock_symbol),
+    result = registry.read(Capability.IDENTIFIERS, 'suggestions', query,
                            'Unconfirmed ISIN candidates', {INSIDER: suggestions},
-                           validate=lambda _: Coverage(), ttl=300, retry=False, size=lambda rows: len(rows)*128+256)
-    return list(result.value or ())
+                           validate=lambda _: Coverage(), ttl=300, retry=False,
+                           size=lambda rows: sum(256 + 4*len(symbol) + 96*len(ids) for _, symbol, ids in rows))
+    return _candidates(result.value or (), exact_stock_symbol)
 
 
 class InstrumentSearch:
