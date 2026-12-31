@@ -8,14 +8,17 @@ from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from functools import partial
+from hashlib import sha256
 from io import BytesIO
+import os
 import re
 from threading import Lock
 from xml.etree import ElementTree as ET
 
+from portfolio_app.market import nbb
 from portfolio_app.market.acquisition import Attempt, Capability, Coverage, Failure, Provenance, Result, Unavailable
 from portfolio_app.market.feeds import (
-    BUNDESBANK, ECB_EXR, ECB_XML, FRANKFURTER, Feeds, public_feeds,
+    BUNDESBANK, ECB_EXR, ECB_XML, FRANKFURTER, NBB_STAT, Feeds, public_feeds,
 )
 from portfolio_app.market.fixing_book import FixingBook, compact
 from portfolio_app.market.fixing_mirrors import bundesbank, frankfurter
@@ -36,7 +39,7 @@ _END = {'RUB': date(2022, 3, 1), 'HRK': date(2022, 12, 30), 'BGN': date(2025, 12
 
 
 class FixingBatch(Feeds):
-    """Keep one publication result per delivery during an explicit refresh.
+    """Keep one publication result per delivery during a single tax action.
 
     Every listing still runs Feeds.select with its own currency and event dates.
     Keep the original result, including retrieval time and any failure, only
@@ -54,7 +57,7 @@ class FixingBatch(Feeds):
             return False
         answer = pending.result()
         if answer.source is None:
-            return False  # Keep a failure shared for this explicit pass.
+            return False  # Keep a failure shared for this pass.
         return (answer.receipt is None or
                 answer.receipt.age(self.gateway.clock(), self.gateway.now()) >= ttl)
 
@@ -62,15 +65,18 @@ class FixingBatch(Feeds):
         if capability != Capability.FIXING or not pin:
             raise ValueError('Expected a pinned fixing publication.')
         identity = variant, key, basis, pin
+        # NBB.Stat requests no storage. Share parsed observations only while
+        # computing this action. The gateway still receives a zero lifetime.
+        lifetime = 60. if pin == NBB_STAT.id else ttl
         with self._lock:
             existing = self._documents.get(identity)
-            if existing is None or self._expired(existing, ttl):
+            if existing is None or self._expired(existing, lifetime):
                 existing = None
                 self._documents[identity] = pending = Future()
         if existing is not None:
             try:
                 answer = existing.result(timeout)
-                if self._expired(existing, ttl):
+                if self._expired(existing, lifetime):
                     return Result(failures=(Attempt(pin, Failure.BUDGET, True),))
                 return answer.reused()
             except TimeoutError:
@@ -128,6 +134,17 @@ def _bulk_xml():
 
 def can_correct_fixing(prior, current):
     return can_correct(prior, current, ECB_XML)
+
+
+def _identity(rate: Decimal) -> bytes:
+    """Keep only an equality check outside the originating calculation.
+
+    All rates are positive. Remove insignificant zeros without rounding to
+    the active Decimal context or expanding an exponent into a long string.
+    """
+    _, digits, exponent = rate.as_tuple()
+    significant = bytes(digits).rstrip(b'\x00')
+    return sha256(significant + b':' + str(exponent + len(digits)).encode('ascii')).digest()
 
 
 @dataclass(frozen=True)
@@ -215,7 +232,8 @@ def _selection(gateway, currency, first, last, days, saved, *, alternate, compar
                 stamp = next(day for day in window if day in current)
                 uses.append((window[0], stamp, current[stamp]))
             compare(SavedFixings(replace(document.source, coverage=coverage), tuple(uses)))
-        check_rates(gateway, Capability.FIXING, currency, current, document.source, ECB_XML,
+        identities = {stamp: _identity(rate) for stamp, rate in current.items()}
+        check_rates(gateway, Capability.FIXING, currency, identities, document.source, ECB_XML,
                     first=first.isoformat(), last=last.isoformat(), sequence=document.sequence)
         return {day: {currency: rate} for day, rate in current.items()}, coverage
 
@@ -263,6 +281,10 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
             and (currency != 'ISK' or first >= date(2018, 2, 1))):
         fetch = partial(get_bytes, hosts={'data-api.ecb.europa.eu'}, limit=32 * 1024**2, timeout=20, redirects=False)
         publications[ECB_EXR] = (edition, partial(ecb_exr, fetch))
+        if currency in nbb.CODES and os.environ.get('PORTFOLIO_NBB_NONCOMMERCIAL') == '1':
+            fetch = partial(get_bytes, hosts={nbb.HOST}, headers={'Accept': nbb.ACCEPT},
+                            limit=4 * 1024**2, timeout=16, redirects=False)
+            publications[NBB_STAT] = ((first, last, edition), partial(nbb.annual, first, last, fetch))
     if currency in {'USD', 'GBP', 'JPY', 'CHF'} and first >= _FIRST:
         for route, loader, host in ((BUNDESBANK, bundesbank, 'api.statistiken.bundesbank.de'),
                                     (FRANKFURTER, frankfurter, 'api.frankfurter.dev')):
@@ -276,4 +298,4 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
         Capability.FIXING, 'EUR', _BASIS,
         {route: (key, partial(compact, load)) for route, (key, load) in publications.items()}, pin=pin,
         select=_selection(registry.gateway, currency, first, last, days, saved, alternate=alternate, compare=compare),
-        validate=FixingBook.coverage, ttl=3600, size=lambda book: book.size, timeout=50)
+        validate=FixingBook.coverage, ttl=3600, lifetimes={NBB_STAT: 0.}, size=lambda book: book.size, timeout=50)

@@ -160,6 +160,23 @@ No screened service establishes the same side, session cutoff, units and dated c
 
 ### ECB reference rates and other central banks
 
+The [NBB.Stat](https://www.nbb.be/en/statistics/contact-and-more-information/nbbstat-data-explorer)
+candidate requires enrollment and explicit noncommercial confirmation with
+`PORTFOLIO_NBB_NONCOMMERCIAL=1`. Its [statistical reuse terms](https://www.nbb.be/en/disclaimer-and-legal-information/copyright-and-use-information)
+require credit to National Bank of Belgium (NBB.Stat) alongside ECB statistics.
+Check for dataset-specific conditions. A keyless `BE2,DF_EXR,1.0` query covers
+one year with the seven-day lookback for 29 active currencies from 2018
+(ISK from 2019). Preserve exact normal observations even when display
+precision differs. No redirects or retry. Local limits of six calls per
+minute and 60 per day are safeguards.
+
+Honor the NBB.Stat storage restriction. Related tax jobs can share parsed
+observations within one action for up to a minute. Discard the response
+and exclude this delivery from the reusable process cache. Keep only the
+selected dates, divisors and credits as calculation evidence. The bounded
+comparison ledger checks fingerprints of the exact decimals and cannot
+serve a rate to a later calculation.
+
 For tax evidence, the [ECB historical XML](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html) gives foreign currency units per EUR. The ECB normally sets references around 14:10 CET and publishes around 16:00 on working days except TARGET closures. Divide by the latest available rate on or up to seven calendar days before the event. Keep the actual date and select one coherent publication for the calculation. The 90-day file cannot cover a full tax year.
 
 | Delivery | Comparable history and limitations |

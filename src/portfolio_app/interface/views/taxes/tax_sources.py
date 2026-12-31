@@ -76,6 +76,8 @@ def _fixing_credit(fixing, display):
     delivery = fixing['provider']
     if delivery == 'bundesbank-ecb':
         credit = _label('Source: {source}', display).format(source='Deutsche Bundesbank')
+    elif delivery == 'nbb-stat':
+        credit = _label('Source: {source}', display).format(source='National Bank of Belgium (NBB.Stat)')
     else:
         credit = _FIXING_LABELS.get(delivery, delivery) if display else ''
     return _join(origin, credit, '' if display else delivery,

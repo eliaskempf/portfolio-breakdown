@@ -8,7 +8,7 @@ from portfolio_app.market.acquisition import (
     Capability, Failure, Gateway, Provenance, Request, Source, Unavailable, preserves_order,
 )
 
-_Value = Decimal | tuple[tuple[str, Decimal], ...]
+_Value = Decimal | tuple[tuple[str, Decimal], ...] | bytes
 
 
 @dataclass(frozen=True, slots=True)

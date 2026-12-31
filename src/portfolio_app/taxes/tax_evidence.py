@@ -347,8 +347,8 @@ def download_market(ticker, year, *, today=None, factory=None, fx_loader=None, f
 
 
 class _DownloadBatch:
-    def __init__(self, refresh):
-        self.feeds = FixingBatch() if refresh else None
+    def __init__(self):
+        self.feeds = FixingBatch()
         self.comparisons = WorkspaceFixings(_retained_fixings)
 
     def __call__(self, ticker, year, **kwargs):
@@ -356,8 +356,11 @@ class _DownloadBatch:
 
 
 def market_download_batch(*, refresh=True):
-    """Share private comparisons across jobs and one delivery per explicit refresh."""
-    return _DownloadBatch(refresh)
+    """Share comparisons and deliveries on first load and refresh.
+
+    The job owns forced acquisition. Keep the existing keyword for callers.
+    """
+    return _DownloadBatch()
 
 
 def _lost_coverage(previous, data, year):

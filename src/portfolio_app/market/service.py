@@ -201,6 +201,7 @@ def _new_admission():
     for host, count, window in (
             ('openfigi', 25, 60), ('gold-api', 6, 1), ('metalcharts', 30, 60), ('metalcharts', 1500, 86400),
             ('agent-data-hub', 2, 1), ('agent-data-hub', 40, 86400),
+            ('nbb-stat', 6, 60), ('nbb-stat', 60, 86400),
             ('ibkr-accounts', 1, 5), ('ibkr-local', 10, 1)):
         admission.limit(host, count, window)
     return admission

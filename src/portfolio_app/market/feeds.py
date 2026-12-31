@@ -20,6 +20,7 @@ ECB_XML = Source('ecb-xml', 'ECB', 'ecb-www')
 ECB_EXR = Source('ecb-exr', 'ECB', 'ecb-data')
 BUNDESBANK = Source('bundesbank-ecb', 'ECB')
 FRANKFURTER = Source('frankfurter-ecb', 'ECB')
+NBB_STAT = Source('nbb-stat', 'ECB')
 ECB_ESTR = Source('ecb-estr', 'ECB', 'ecb-data')
 ADH_EUR = Source('agent-data-hub-estr', 'ECB', 'agent-data-hub')
 ECB_SNAPSHOT = Source('ecb-estr-page', 'ECB', 'ecb-www')
@@ -69,7 +70,7 @@ class SharedDocument:
 
 _UNSUPPORTED = Policy(())
 POLICIES = {
-    (Capability.FIXING, 'EUR'): Policy((ECB_XML,), (ECB_EXR, BUNDESBANK, FRANKFURTER)),
+    (Capability.FIXING, 'EUR'): Policy((ECB_XML,), (ECB_EXR, BUNDESBANK, FRANKFURTER, NBB_STAT)),
     (Capability.BENCHMARK, 'EUR'): Policy((ECB_ESTR,), (ADH_EUR,)),
     (Capability.BENCHMARK, 'snapshot'): Policy((ECB_SNAPSHOT,), (ECB_ESTR, ADH_EUR)),
     (Capability.BENCHMARK, 'USD'): Policy((NY_FED,), (OFR,)),
@@ -104,7 +105,7 @@ class Feeds:
              validate: Callable[[T], Coverage], ttl, retry=True, pin='', **options) -> Result[T]:
         policy = self.policies.get((capability, variant), _UNSUPPORTED)
         intervals = {GOLD_API: 30., OFR: 86400.}
-        routes = [Route(source, loaders[source], retry and source not in {GOLD_API, OFR, ADH_EUR},
+        routes = [Route(source, loaders[source], retry and source not in {GOLD_API, OFR, ADH_EUR, NBB_STAT},
                         minimum_interval=intervals.get(source, 0.))
                   for source in policy.active if source in loaders]
         # Check enrollment for the requested variant first. Share only the
