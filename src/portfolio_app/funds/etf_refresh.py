@@ -24,6 +24,7 @@ from portfolio_app.funds.providers.vaneck import refresh_snapshot as refresh_van
 ADAPTER_REVISION = 2
 FAILED_RETRY_INTERVAL = timedelta(minutes=5)
 FAILED_STATUSES = {'failed', 'unavailable'}
+INTERRUPTED_STATUSES = {'refreshing', 'discovering'}
 
 
 def supported(fund):
@@ -84,7 +85,10 @@ def attempt_due(record, now):
         return True
     try:
         elapsed = now - datetime.fromisoformat(record['attempted_at'])
-        interval = FAILED_RETRY_INTERVAL if failed else timedelta(days=1)
+        # A daemon may have been interrupted after writing its start marker.
+        # The writer lock still prevents two overlapping downloads.
+        interrupted = record.get('status') in INTERRUPTED_STATUSES
+        interval = FAILED_RETRY_INTERVAL if failed or interrupted else timedelta(days=1)
         return elapsed < timedelta(0) or elapsed >= interval
     except (KeyError, ValueError, TypeError):
         return True
@@ -121,7 +125,7 @@ def due(fund, record, now, minimum_age_days=1):
     if (not isinstance(record, dict) or not isinstance(record.get('status', ''), str)
             or 'snapshot' in record and not current_record(fund, record)):
         record = {}
-    if record.get('status') in FAILED_STATUSES:
+    if record.get('status') in FAILED_STATUSES or record.get('status') in INTERRUPTED_STATUSES:
         return attempt_due(record, now)
     if (now.date() - fund.as_of).days < minimum_age_days:
         return False
@@ -224,8 +228,14 @@ class RefreshCoordinator:
                         options = {'fetch': discovery.fetch} if self.install is install_snapshot else {}
                         updated = record_aliases(existing, source) if existing else self.install(
                             directory / 'etfs', isin, source=source, today=self.now().date(), **options)
-                        record.update(status='checked', checked_at=self.now().isoformat(), as_of=updated.as_of.isoformat(),
-                                      isin=isin, snapshot=snapshot_key(updated))
+                        if existing is None:
+                            # A new installation checked the actual holdings.
+                            # Subsequent checks use the ISIN, even for an alias.
+                            record.update(status='checked', checked_at=self.now().isoformat(), as_of=updated.as_of.isoformat(),
+                                          isin=isin, snapshot=snapshot_key(updated))
+                            records[isin] = record.copy()
+                        else:
+                            record.update(status='linked', isin=isin)
                     except Exception as exc:
                         record.update(status='unavailable', error=str(exc))
                     write_json(cache / 'status.json', records)

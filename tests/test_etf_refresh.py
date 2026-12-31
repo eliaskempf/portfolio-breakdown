@@ -30,6 +30,33 @@ def join(service, path):
     assert not service.running(path)
 
 
+@pytest.mark.parametrize('status', ['refreshing', 'discovering'])
+def test_interrupted_attempt_uses_failure_retry_window(refresh_workspace, status):
+    from portfolio_app.funds.etf_refresh import write_json, ADAPTER_REVISION
+
+    path, holdings, funds = refresh_workspace
+    if status == 'discovering':
+        funds = []
+        holdings = pd.DataFrame([dict(isin='ZZ2222222222', shares=1, instrument_type='etf')])
+    start = datetime(2026, 1, 10, tzinfo=timezone.utc)
+    record = dict(status=status, attempted_at=start.isoformat(), adapter_revision=ADAPTER_REVISION)
+    write_json(path / '.cache/etf-refresh/status.json', {holdings['isin'][0]: record})
+    calls = []
+
+    def observe(item):
+        calls.append(item)
+        raise ValueError('Invented provider outage')
+
+    now = [start + timedelta(minutes=4, seconds=59)]
+    service = RefreshCoordinator(now=lambda: now[0], discover=observe, refresh=observe)
+    assert not service.schedule(path, holdings, funds)
+    now[0] += timedelta(seconds=1)
+    assert service.schedule(path, holdings, funds)
+    join(service, path)
+    assert len(calls) == 1
+    assert not service.schedule(path, holdings, funds)
+
+
 def test_refresh_is_nonblocking_single_writer_and_persists_throttle(refresh_workspace):
     path, holdings, funds = refresh_workspace
     started, release = Event(), Event()

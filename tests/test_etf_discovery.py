@@ -372,6 +372,25 @@ def test_old_and_future_drafts_and_local_classification_priority(tmp_path):
     assert maturity_band('2036-01-02', date(2026, 1, 2)) == '10+ years'
 
 
+@pytest.mark.parametrize(('field', 'value'), [('wkn', '000999'), ('ticker', 'SYNTH.X')])
+def test_installation_by_alias_confirms_the_installed_snapshot(tmp_path, field, value):
+    from portfolio_app.funds.etf_refresh import current_record
+
+    provider = Provider()
+    source = replace(Discovery(provider).resolve({'wkn': '000999'})[1], tickers=('SYNTH.X',))
+    holdings = pd.DataFrame([{'name': 'Invented', 'shares': 1, 'instrument_type': 'etf', field: value}])
+    now = datetime(2026, 1, 8, tzinfo=timezone.utc)
+    service = RefreshCoordinator(discover=lambda _: (FUND, source), now=lambda: now,
+        install=lambda directory, isin, **kw: install_snapshot(directory, isin, fetch=provider, **kw))
+    assert service.schedule(tmp_path, holdings, [])
+    service._workers[str(tmp_path.resolve())].join(3)
+    funds = load_funds(tmp_path / 'etfs')
+    records = read_json(tmp_path / '.cache/etf-refresh/status.json')
+    assert current_record(funds[0], records.get(FUND))['checked_at'] == now.isoformat()
+    assert records[f'{field}:{value}']['isin'] == FUND
+    assert not RefreshCoordinator(now=lambda: now).schedule(tmp_path, holdings, funds)
+
+
 def test_later_wkn_import_attaches_verified_alias_to_existing_snapshot(tmp_path):
     provider = Provider()
     fund = install_snapshot(tmp_path / 'etfs', FUND, fetch=provider)
@@ -389,6 +408,7 @@ def test_later_wkn_import_attaches_verified_alias_to_existing_snapshot(tmp_path)
     loaded = load_funds(tmp_path / 'etfs')
     assert matching_fund(holdings.iloc[0].to_dict(), loaded) is not None
     pd.testing.assert_frame_equal(funds[0].constituents, loaded[0].constituents)
+    assert FUND not in read_json(tmp_path / '.cache/etf-refresh/status.json')
 
 
 def test_cash_in_equity_fund_is_not_declared_equity():
