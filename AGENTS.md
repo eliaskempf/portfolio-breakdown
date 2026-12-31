@@ -64,6 +64,12 @@ Read and follow the [interface design principles](docs/user/development.md#inter
 before changing the UI. These are product requirements: prioritize results and
 concise labels, keep routine status compact, and reveal explanations on demand.
 
+Keep controls visible by default. Whenever you change a menu, form or screen,
+replace existing dropdowns, select boxes and expandable sections in the affected
+area unless there is a compelling usability reason to keep them. Apply the same
+[exception criteria](docs/user/workflow-design.md#dropdowns-and-expandable-sections)
+to new controls. Explain each exception in the change review.
+
 ---
 
 ## Environment

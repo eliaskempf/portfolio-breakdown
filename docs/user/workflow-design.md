@@ -9,7 +9,7 @@ Use this guide when adding a screen, moving an action, or presenting a familiar 
 | Where an action belongs | Start with the object the investor is looking at. Offer a contextual shortcut to its existing editor. Retain scope and selection across the handoff. | Open a holding from Overview. Can you tell which holding and account will be edited? Where does closing take you? |
 | Naming a destination | Use the investor's task or object. Use the same term in navigation, empty states, confirmations, tour and guide. Use **category** for the user's allocation grouping. | Can someone predict the destination for editing a category target from the labels alone? |
 | Selecting a view | Exactly one active choice for mutually exclusive views, including after a repeat click. Keep the choice next to the content it governs. Give a genuine optional filter an explicit clear state. | Select an import mode twice. The visible selection, uploader and save action must still agree. |
-| Finding secondary controls | Put routine actions alongside results. Keep methodology and infrequent configuration in contextual help or a secondary panel. Make a prerequisite actionable where it blocks a task. | On an empty workspace, follow the available action to its usable form. Check the same screen after the prerequisite exists. |
+| Finding secondary controls | Put routine actions alongside results. Put settings beside the figures they change and methodology in contextual help. Make a prerequisite actionable where it blocks a task. | On an empty workspace, follow the available action to its usable form. Check the same screen after the prerequisite exists. |
 | Entering, correcting and leaving | Identify the affected holding, account or statement in human terms. Preserve correct fields after validation fails. Offer a way back from a pending destructive action. Make any draft loss apparent before it occurs. | Correct a single row, back out of review, then resume. Can you identify what persisted and what still needs applying? |
 | Repeated use | Preserve applicable scope, filters and period when returning to a view. Revalidate choices when the portfolio changes. Keep inactive views inexpensive. | Return to a filtered list after a detail view. Switch workspace and check that a record from the old workspace cannot become a write target. |
 
@@ -31,19 +31,30 @@ Positions opens on its holdings list. Keep **Add position** and **Import** besid
 
 For every changed surface, check the first action a user encounters, the action beside the relevant object, and the final action after completing the inputs. Try an empty, selected and invalid state. At a narrow width, the same actions must remain reachable in the same meaningful order. These conventions draw on the [GOV.UK button guidance](https://design-system.service.gov.uk/components/button/) and the [WAI-ARIA modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
 
-## Reviewing expandable sections
+## Dropdowns and expandable sections
 
-Walk the task with every section closed. Before opening one, predict from its
-label what you will find there. A wrong first choice or a trip to the bottom
-of the page to find a routine action is worth investigating. Count the sections
-visible together in the running view. Setup, error recovery and other modes
-can share a source file while presenting different screens.
+Keep controls visible by default. Whenever you touch a menu, form or screen,
+review every dropdown, select box, expander and popover containing controls in
+the affected area. Replace them unless each one meets the same high bar as a
+new exception.
 
-Keep a missing-input action beside the affected result. Put a row’s supporting
-evidence on that row and a setting beside the figure it changes. A full report
-or an occasional maintenance task can have its own clearly named disclosure.
-For a proposed change, repeat the same task with keyboard navigation and a narrow
-window, including the case where the extra detail is actually needed.
+- Show a short set of choices together using labelled radio buttons or a
+  segmented control. For a large collection, offer search with visible results.
+- Show routine fields such as fees even when they default to zero. Show
+  dependent fields when they become applicable. Keep validation errors and
+  corrective actions beside the affected input.
+- Place actions beside the objects they affect. Avoid making someone open
+  one menu to discover another.
+
+For each exception, explain in the change review which task would become
+materially harder or more error-prone with the best visible alternative and
+why. Saving space alone, following an existing pattern or calling a field
+optional is insufficient. A searchable picker could qualify in a dense table
+if inline results would obscure the rows someone needs to compare.
+
+Check that the closed control makes its purpose and current selection clear.
+Walk the task with every section closed, then try the case that needs the
+hidden content. Repeat with a keyboard and a narrow window.
 
 ## Financial meaning on screen
 
@@ -63,8 +74,9 @@ Show response to an interaction promptly. Replace the old view before drawing in
 
 1. Write one task in the investor's words and specify its starting workspace and expected outcome. Attempt it through normal navigation before consulting the guide.
 2. Look for the same concept elsewhere. Check names, units, defaults, action placement, draft handling and the destination after save, cancel or back.
-3. Walk a populated case and the relevant exceptional case. Verify durable state as well as what the user sees. Exercise keyboard-only input on changed controls.
-4. Verify affected tabs in the restarted preview, including a return visit. Update the guide, contextual help and tour wherever the path changed. Extend this specification when a new reusable interaction convention is introduced.
+3. Check every new or retained dropdown and expandable section against the [exception criteria](#dropdowns-and-expandable-sections). Replace any that lack a compelling justification.
+4. Walk a populated case and the relevant exceptional case. Verify durable state as well as what the user sees. Exercise keyboard-only input on changed controls.
+5. Verify affected tabs in the restarted preview, including a return visit. Update the guide, contextual help and tour wherever the path changed. Extend this specification when a new reusable interaction convention is introduced.
 
 These checks adapt general principles of recognition, consistency, user control and error recovery, together with accessible interaction criteria. [Nielsen Norman Group usability heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/) · [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
 
