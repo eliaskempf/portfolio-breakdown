@@ -71,6 +71,16 @@ def test_catalog_is_complete_for_marked_literal_messages():
     assert catalog('de').gettext('Portfolio equity') == 'Netto Portfoliowert'
 
 
+@pytest.mark.parametrize('language', ['en', 'de', 'qps-ploc'])
+@pytest.mark.parametrize('drafts', [False, True])
+def test_absent_secondary_labels_do_not_display_translation_metadata(language, drafts):
+    messages = catalog(language, drafts=drafts)
+    assert messages.gettext('') == messages.pgettext('Status', '') == ''
+    if language == 'de':
+        assert messages.info()['language'] == 'de'
+        assert messages.gettext('Accumulating') == 'Thesaurierend'
+
+
 @pytest.mark.parametrize('bucket_id', ['', 'named-category'])
 def test_saved_bank_account_identical_in_all_display_modes(tmp_path, monkeypatch, bucket_id):
     from portfolio_app.portfolio.allocation import Allocation, Bucket, save_allocation
