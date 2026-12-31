@@ -295,6 +295,10 @@ source fields. Revaluation replaces the map, including for manual prices.
   Matching mirror observations preserve the authority of an earlier ECB
   delivery to correct its own rate. A mirror cannot overrule an official
   correction or conceal a disagreement among current deliveries.
+  New futures histories retain the publisher's exact percentage alongside
+  each annual fraction. Check older files at their original precision.
+  A mirror can extend the series only if it preserves overlapping values
+  and gaps inside the previous interval.
 * [SONIA](https://www.bankofengland.co.uk/markets/sonia-benchmark/sonia-key-features-and-policies)
   first publishes at 09:00 London time on the next London business day.
   The free database is due by 10:00 on the following business day. When

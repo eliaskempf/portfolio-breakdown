@@ -1,6 +1,7 @@
 """Private snapshots of observed EUR equity-proxy prices and historical €STR."""
 from dataclasses import asdict
 from datetime import date, datetime, timezone
+from decimal import Decimal, InvalidOperation
 import json
 
 import numpy as np
@@ -8,7 +9,7 @@ import pandas as pd
 
 from portfolio_app.market.acquisition import read_source
 from portfolio_app.market.feeds import ECB_ESTR
-from portfolio_app.market.rate_evidence import can_correct
+from portfolio_app.market.rate_feeds import can_correct_overnight
 from portfolio_app.studies.futures_market import PROXY_TICKER, check_proxy_refresh, proxy_source
 from portfolio_app.studies.study_market import BENCHMARKS, benchmark_history, parse_benchmark_history
 from portfolio_app.portfolio.holdings import DataError
@@ -28,6 +29,39 @@ def parse_estr_history(content):
     return _estr_values(parse_benchmark_history('EUR', content))
 
 
+def _validate_percentages(raw, rates):
+    if 'rate_percent' not in raw:
+        return  # Earlier version-one files retained only the annual fractions.
+    exact = raw['rate_percent']
+    if not isinstance(exact, dict) or len(exact) != len(rates):
+        raise ValueError('Missing or extra published ECB observations')
+    for stamp, value in rates.items():
+        text = exact[stamp.date().isoformat()]
+        if not isinstance(text, str) or not text or len(text) > 64:
+            raise ValueError('Invalid published ECB percentage')
+        percent = Decimal(text)
+        if not percent.is_finite() or float(percent) / 100 != value:
+            raise ValueError('Inconsistent published ECB percentage')
+
+
+def _check_rate_refresh(previous, incoming, prior_rates, rates):
+    prior = read_source(previous.get('rate_provenance'))
+    current = read_source(incoming.get('rate_provenance'))
+    old = previous.get('rate_percent', {})
+    new = incoming.get('rate_percent', {})
+    overlap = prior_rates.index.intersection(rates.index)
+    if (prior and not current) or (old and not new and not overlap.empty):
+        raise DataError('The historical ECB rate refresh conflicts with the saved source.')
+    # A missing date inside the known interval also carries information.
+    # A mirror may extend the series, but only the publisher can revise it.
+    interior = rates.loc[prior_rates.index[0]:prior_rates.index[-1]]
+    changed = (len(interior) != len(overlap)
+               or not rates.loc[overlap].equals(prior_rates.loc[overlap])
+               or any(Decimal(old[day]) != Decimal(new[day]) for day in old.keys() & new.keys()))
+    if changed and not can_correct_overnight('EUR', prior, current):
+        raise DataError('The historical ECB rate refresh conflicts with the saved source.')
+
+
 def unpack_history(raw):
     try:
         if raw['version'] != 1 or raw['ticker'] != PROXY_TICKER:
@@ -39,6 +73,7 @@ def unpack_history(raw):
                 raise ValueError('Invalid historical observations')
         if prices.le(0).any() or not rates.between(-.1, .2).all():
             raise ValueError('Invalid price or rate')
+        _validate_percentages(raw, rates)
         date.fromisoformat(raw['as_of'])
         datetime.fromisoformat(raw['fetched_at'])
         proxy_source(raw)
@@ -46,7 +81,7 @@ def unpack_history(raw):
             if source.origin != ECB_ESTR.origin or source.basis != 'overnight percent' or source.coverage.currency != 'EUR':
                 raise ValueError('Invalid historical ECB rate evidence')
         return prices, rates
-    except (ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError, InvalidOperation) as exc:
         raise DataError(f'Invalid futures history snapshot: {exc}') from exc
 
 
@@ -97,6 +132,8 @@ def refresh_history(directory, as_of, *, service=None, fetch=None):
         raw['price_provenance'] = asdict(observed.source)
     if history.provenance is not None:
         raw['rate_provenance'] = asdict(history.provenance)
+    if getattr(history, 'published', ()):
+        raw['rate_percent'] = dict(history.published)
     unpack_history(raw)
     if previous:
         old_prices, old_rates = unpack_history(previous)
@@ -104,11 +141,6 @@ def refresh_history(directory, as_of, *, service=None, fetch=None):
         if (not old_prices.loc[prices.index[0]:cutoff].index.isin(prices.index).all()
                 or not old_rates.loc[first:cutoff].index.isin(rates.index).all()):
             raise DataError('Updated observations do not cover the saved dates; previous snapshot retained.')
-        prior = read_source(previous.get('rate_provenance'))
-        if prior:
-            overlap = old_rates.index.intersection(rates.index)
-            if not history.provenance or (not rates.loc[overlap].equals(old_rates.loc[overlap])
-                    and not can_correct(prior, history.provenance, ECB_ESTR)):
-                raise DataError('The historical ECB rate refresh conflicts with the saved source.')
+        _check_rate_refresh(previous, raw, old_rates, rates)
     save_document(path, json.dumps(raw) + '\n', expected)
     return raw
