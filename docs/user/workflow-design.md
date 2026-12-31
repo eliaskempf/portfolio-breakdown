@@ -33,10 +33,14 @@ For every changed surface, check the first action a user encounters, the action 
 
 ## Dropdowns and expandable sections
 
-Keep controls visible by default. Whenever you touch a menu, form or screen,
-review every dropdown, select box, expander and popover containing controls in
-the affected area. Replace them unless each one meets the same high bar as a
-new exception.
+First decide what the investor needs for the routine task. Use progressive
+disclosure for advanced settings. Reveal a field when a related choice makes
+it relevant, or offer a clearly named action that opens a focused editor.
+
+For example, show the applied exchange rate with **Set custom rate** beside
+it. Show the input only when someone chooses that action. After the edit,
+show the rate as **Manual** and offer **Use automatic rate**. The investor
+can see the override and undo it without reopening the editor.
 
 - Show a short set of choices together using labelled radio buttons or a
   segmented control. For a large collection, offer search with visible results.
@@ -46,9 +50,12 @@ new exception.
 - Place actions beside the objects they affect. Avoid making someone open
   one menu to discover another.
 
-For each exception, explain in the change review which task would become
-materially harder or more error-prone with the best visible alternative and
-why. Saving space alone, following an existing pattern or calling a field
+When changing a menu, form or screen, replace existing dropdowns, select
+boxes, expanders and popovers containing controls in the affected area.
+For each one you keep or add, explain in the change review which task would
+be materially harder or more error-prone with a simpler alternative, including
+a contextual action or a dedicated editor, and why.
+Saving space alone, following an existing pattern or calling a field
 optional is insufficient. A searchable picker could qualify in a dense table
 if inline results would obscure the rows someone needs to compare.
 
@@ -74,7 +81,7 @@ Show response to an interaction promptly. Replace the old view before drawing in
 
 1. Write one task in the investor's words and specify its starting workspace and expected outcome. Attempt it through normal navigation before consulting the guide.
 2. Look for the same concept elsewhere. Check names, units, defaults, action placement, draft handling and the destination after save, cancel or back.
-3. Check every new or retained dropdown and expandable section against the [exception criteria](#dropdowns-and-expandable-sections). Replace any that lack a compelling justification.
+3. Can someone complete the routine task without opening advanced settings and still see any active overrides? Check every new or retained dropdown and expandable section against the [exception criteria](#dropdowns-and-expandable-sections). Replace any that lack a compelling justification.
 4. Walk a populated case and the relevant exceptional case. Verify durable state as well as what the user sees. Exercise keyboard-only input on changed controls.
 5. Verify affected tabs in the restarted preview, including a return visit. Update the guide, contextual help and tour wherever the path changed. Extend this specification when a new reusable interaction convention is introduced.
 

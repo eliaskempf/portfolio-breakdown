@@ -12,10 +12,12 @@ The main interface prioritizes quantitative results, exploration and actions.
 Labels, grouping and consistent controls should make the view understandable
 without introductory paragraphs or repeated explanations.
 
-- Keep choices, routine fields and actions visible. Treat
-  [dropdowns and expandable sections](workflow-design.md#dropdowns-and-expandable-sections)
+- Keep routine fields and actions visible. Use progressive disclosure for
+  advanced settings. Show dependent fields when they apply, or offer a named
+  action that opens a focused editor. Keep active overrides visible.
+- Treat [dropdowns and expandable sections](workflow-design.md#dropdowns-and-expandable-sections)
   as rare exceptions. Replace existing ones in the area you change unless a
-  visible alternative would make the task materially harder or more error-prone.
+  simpler interaction would make the task materially harder or more error-prone.
 - Keep visible prose minimal. Prefer concise labels and short, contextual status
   text. Use contextual help for definitions and the user guide for methodology,
   assumptions, provenance and extended explanations.
