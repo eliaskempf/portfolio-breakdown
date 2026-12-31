@@ -169,6 +169,29 @@ No screened service establishes the same side, session cutoff, units and dated c
 
 ### ECB reference rates and other central banks
 
+The two keyless mirror services each support two request formats.
+Qualify and enroll each format separately. Every request stays on the
+original HTTPS host and has a 15-second timeout.
+
+* **Single currency.** `bundesbank-ecb` and `frankfurter-ecb` cover USD,
+  GBP, CHF and JPY. A response is limited to 128 KiB.
+* **Fixed annual group.** `bundesbank-ecb-basket` and
+  `frankfurter-ecb-basket` request AUD, BRL, CAD, CNY, CZK, DKK, HKD,
+  HUF, IDR, ILS, INR, ISK, KRW, MXN, MYR, NOK, NZD, PHP, PLN, RON, SEK,
+  SGD, THB, TRY and ZAR together. A response is limited to 1 MiB.
+  Frankfurter covers tax years from 2018 except ISK, which starts in 2019.
+  Restrict the Bundesbank group to 2019 onward because of the flagged
+  resumption of the ISK series on 2018-02-01.
+
+Use the [Bundesbank SDMX OR operator](https://statistiken.bundesbank.de/statistiken-en/help-991452?article=bundesbank-sdmx-web-service-api-991448)
+to specify the series. Verify every value and flag column against the
+ordered header and each currency’s declared precision. For
+[Frankfurter](https://frankfurter.dev/) pin the ECB, EUR base and exact
+quote list. A closed first date can return the immediately preceding
+publication for each currency. Verify and exclude it from the window.
+Both services depend on the same ECB publication. Separate hosts can
+address a delivery failure but cannot resolve a missing official rate.
+
 The [NBB.Stat](https://www.nbb.be/en/statistics/contact-and-more-information/nbbstat-data-explorer)
 candidate requires enrollment and explicit noncommercial confirmation with
 `PORTFOLIO_NBB_NONCOMMERCIAL=1`. Its [statistical reuse terms](https://www.nbb.be/en/disclaimer-and-legal-information/copyright-and-use-information)

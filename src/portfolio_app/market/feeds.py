@@ -20,6 +20,10 @@ ECB_XML = Source('ecb-xml', 'ECB', 'ecb-www')
 ECB_EXR = Source('ecb-exr', 'ECB', 'ecb-data')
 BUNDESBANK = Source('bundesbank-ecb', 'ECB')
 FRANKFURTER = Source('frankfurter-ecb', 'ECB')
+# Evaluate the two bulk formats separately. Quotas, access denials and
+# recovery probes still apply to all requests to the same service.
+BUNDESBANK_BASKET = Source('bundesbank-ecb-basket', 'ECB', BUNDESBANK.scope)
+FRANKFURTER_BASKET = Source('frankfurter-ecb-basket', 'ECB', FRANKFURTER.scope)
 NBB_STAT = Source('nbb-stat', 'ECB')
 DATAHUB_ECB = Source('datahub-ecb', 'ECB', 'datahub-core')
 ECB_ESTR = Source('ecb-estr', 'ECB', 'ecb-data')
@@ -71,7 +75,8 @@ class SharedDocument:
 
 _UNSUPPORTED = Policy(())
 POLICIES = {
-    (Capability.FIXING, 'EUR'): Policy((ECB_XML,), (ECB_EXR, BUNDESBANK, FRANKFURTER, NBB_STAT, DATAHUB_ECB)),
+    (Capability.FIXING, 'EUR'): Policy((ECB_XML,), (ECB_EXR, BUNDESBANK, FRANKFURTER,
+                                                  BUNDESBANK_BASKET, FRANKFURTER_BASKET, NBB_STAT, DATAHUB_ECB)),
     (Capability.BENCHMARK, 'EUR'): Policy((ECB_ESTR,), (ADH_EUR,)),
     (Capability.BENCHMARK, 'snapshot'): Policy((ECB_SNAPSHOT,), (ECB_ESTR, ADH_EUR)),
     (Capability.BENCHMARK, 'USD'): Policy((NY_FED,), (OFR,)),

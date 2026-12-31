@@ -262,6 +262,16 @@ The current year must use the new edition after the cutoff. A batch shares
 the original receipt time with the gateway. Reusing an archive cannot
 restart its one-hour lifetime. Elapsed time on either the wall clock or
 the monotonic timer can expire it, including across suspension.
+
+An annual mirror has a different cache key from an all-years archive.
+For USD, GBP, CHF and JPY it includes the currency. Each fixed group of
+25 other currencies uses one file per provider and year, including the
+seven-day lookback. Key the request by the entire window and release
+edition. A missing rate for one currency can prevent that calculation
+without invalidating another currency in the same file. Each group has
+its own qualification and delivery ID. All formats from a given service
+share the same admission and cooldown limits.
+
 For NBB.Stat the process cache lifetime is zero. Related jobs within a
 single tax action can share the parsed results for up to one minute.
 The comparison ledger retains dates, provider and ordering information,

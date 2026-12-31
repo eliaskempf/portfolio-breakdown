@@ -15,12 +15,13 @@ import re
 from threading import Lock
 from xml.etree import ElementTree as ET
 
-from portfolio_app.market import datahub, nbb
+from portfolio_app.market import datahub, fixing_mirrors, nbb
 from portfolio_app.market.acquisition import (
     Attempt, Capability, Coverage, Failure, Provenance, Result, Unavailable, refresh_requested,
 )
 from portfolio_app.market.feeds import (
-    BUNDESBANK, DATAHUB_ECB, ECB_EXR, ECB_XML, FRANKFURTER, NBB_STAT, Feeds, public_feeds,
+    BUNDESBANK, BUNDESBANK_BASKET, DATAHUB_ECB, ECB_EXR, ECB_XML, FRANKFURTER, FRANKFURTER_BASKET,
+    NBB_STAT, Feeds, public_feeds,
 )
 from portfolio_app.market.fixing_book import FixingBook, compact
 from portfolio_app.market.fixing_mirrors import bundesbank, frankfurter
@@ -307,7 +308,17 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
             fetch = partial(get_bytes, hosts={'datahub.io', 'r2.datahub.io'}, redirect_to=datahub.STORAGE,
                             limit=4 * 1024**2, timeout=16, inspect_headers=datahub.check_storage)
             publications[DATAHUB_ECB] = (latest, partial(datahub.exchange_rates, fetch))
-    if currency in {'USD', 'GBP', 'JPY', 'CHF'} and first >= _FIRST:
+        if currency in fixing_mirrors.BASKET:
+            for route, loader, host, earliest in (
+                (BUNDESBANK_BASKET, fixing_mirrors.bundesbank_basket, 'api.statistiken.bundesbank.de',
+                 fixing_mirrors.BANK_START),
+                (FRANKFURTER_BASKET, fixing_mirrors.frankfurter_basket, 'api.frankfurter.dev',
+                 fixing_mirrors.MIRROR_START),
+            ):
+                if first >= earliest:
+                    fetch = partial(get_bytes, hosts={host}, limit=1024**2, timeout=15, redirects=False)
+                    publications[route] = ((first, last, edition), partial(loader, first, last, fetch))
+    if currency in fixing_mirrors.SINGLE and first >= _FIRST:
         for route, loader, host in ((BUNDESBANK, bundesbank, 'api.statistiken.bundesbank.de'),
                                     (FRANKFURTER, frankfurter, 'api.frankfurter.dev')):
             # The request is part of the proof of origin. A redirect could

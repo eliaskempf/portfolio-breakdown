@@ -7,7 +7,8 @@ from portfolio_app.portfolio.valuation import valuation_sources
 from portfolio_app.taxes.vorabpauschale import RULES, number
 
 _OLD_HISTORY = 'Yahoo unadjusted market history; ECB reference FX'
-_FIXING_LABELS = {'ecb-xml': 'ECB XML', 'ecb-exr': 'ECB EXR', 'frankfurter-ecb': 'Frankfurter'}
+_FIXING_LABELS = {'ecb-xml': 'ECB XML', 'ecb-exr': 'ECB EXR', 'frankfurter-ecb': 'Frankfurter',
+                  'frankfurter-ecb-basket': 'Frankfurter'}
 
 
 def merge_market(recorded, fetched):
@@ -74,7 +75,7 @@ def _fixing_credit(fixing, display):
     if not fixing:
         return origin
     delivery = fixing['provider']
-    if delivery == 'bundesbank-ecb':
+    if delivery in ('bundesbank-ecb', 'bundesbank-ecb-basket'):
         credit = _label('Source: {source}', display).format(source='Deutsche Bundesbank')
     elif delivery == 'nbb-stat':
         credit = _label('Source: {source}', display).format(source='National Bank of Belgium (NBB.Stat)')

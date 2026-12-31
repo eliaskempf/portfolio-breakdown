@@ -199,6 +199,8 @@ def test_tax_field_help_names_the_actual_fx_delivery_when_used():
     for provider, name in [('ecb-xml', 'ECB XML'), ('ecb-exr', 'ECB EXR'),
                            ('nbb-stat', 'National Bank of Belgium (NBB.Stat)'),
                            ('datahub-ecb', 'DataHub Core'),
+                           ('bundesbank-ecb-basket', 'Deutsche Bundesbank'),
+                           ('frankfurter-ecb-basket', 'Frankfurter'),
                            ('bundesbank-ecb', 'Deutsche Bundesbank'), ('frankfurter-ecb', 'Frankfurter')]:
         market['fixing_source'].update(provider=provider,
                                        fallback='temporarily unavailable' if provider != 'ecb-xml' else None)
@@ -213,6 +215,7 @@ def test_tax_field_help_names_the_actual_fx_delivery_when_used():
 @pytest.mark.parametrize('display', [True, False])
 @pytest.mark.parametrize('provider, credit', [
     ('bundesbank-ecb', 'Deutsche Bundesbank'),
+    ('bundesbank-ecb-basket', 'Deutsche Bundesbank'),
     ('nbb-stat', 'National Bank of Belgium (NBB.Stat)'),
     ('datahub-ecb', 'DataHub Core'),
 ])

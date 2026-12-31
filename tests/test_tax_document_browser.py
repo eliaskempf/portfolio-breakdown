@@ -1,6 +1,7 @@
 """Synthetic 2025 tax estimate with real FX document parsing, fallback and reuse."""
 import csv
 from decimal import Decimal
+import json
 import os
 import time
 
@@ -44,13 +45,17 @@ def _render():
     from portfolio_app.market import datahub, fixings, nbb
     from portfolio_app.market.acquisition import Capability, Source
     from portfolio_app.market.contracts import Basis, DailyBars
-    from portfolio_app.market.feeds import DATAHUB_ECB, ECB_EXR, ECB_XML, NBB_STAT, Policy, public_feeds
+    from portfolio_app.market.feeds import (
+        BUNDESBANK_BASKET, DATAHUB_ECB, ECB_EXR, ECB_XML, FRANKFURTER_BASKET, NBB_STAT, Policy, public_feeds,
+    )
     from portfolio_app.market.service import market_for
     from portfolio_app.portfolio.positions import read_snapshot
 
     directory = Path(__file__).parent / 'invented'
     backup = (directory / 'backup').read_text()
-    route = next(source for source in (ECB_EXR, NBB_STAT, DATAHUB_ECB) if source.id == backup)
+    routes = (ECB_EXR, NBB_STAT, DATAHUB_ECB, BUNDESBANK_BASKET, FRANKFURTER_BASKET)
+    route = next(source for source in routes if source.id == backup)
+    currency = 'CAD' if route in (BUNDESBANK_BASKET, FRANKFURTER_BASKET) else 'USD'
     if route == DATAHUB_ECB:
         os.environ['PORTFOLIO_DATAHUB_PERSONAL'] = '1'
     elif route == NBB_STAT:
@@ -66,14 +71,14 @@ def _render():
             assert request.instrument == 'SYN-A' and request.basis == Basis.ACTIONS
             prices = pd.DataFrame({'Close': [125., 130., 165.], 'Dividends': [0., .625, 0.], 'Stock Splits': 0.},
                                   index=pd.to_datetime(['2025-01-02', '2025-05-01', '2025-12-30'], utc=True))
-            return DailyBars(prices, 'USD', instrument=request.instrument, basis=request.basis)
+            return DailyBars(prices, currency, instrument=request.instrument, basis=request.basis)
 
     def get_bytes(url, *, hosts, redirects=True, **kwargs):
         if not redirects and hosts == {'www.ecb.europa.eu'} and url == (
                 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml'):
             record('xml')
             # Valid opening fixing alone cannot cover all three events.
-            return b'<Cube><Cube time="2025-01-02"><Cube currency="USD" rate="1.25"/></Cube></Cube>'
+            return f'<Cube><Cube time="2025-01-02"><Cube currency="{currency}" rate="1.25"/></Cube></Cube>'.encode()
         if not redirects and hosts == {'data-api.ecb.europa.eu'} and url == (
                 'https://data-api.ecb.europa.eu/service/data/EXR/D..EUR.SP00.A'
                 '?startPeriod=1999-01-01&format=csvdata&detail=dataonly'):
@@ -87,7 +92,9 @@ def _render():
                     b'EXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2025-05-02,2.00\n'
                     b'EXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2025-12-30,1.50\n')
         if (route == DATAHUB_ECB and url == datahub.URL and kwargs.get('redirect_to') == datahub.STORAGE
-                or route == NBB_STAT and not redirects and hosts == {nbb.HOST}):
+                or route == NBB_STAT and not redirects and hosts == {nbb.HOST}
+                or route == BUNDESBANK_BASKET and not redirects and hosts == {'api.statistiken.bundesbank.de'}
+                or route == FRANKFURTER_BASKET and not redirects and hosts == {'api.frankfurter.dev'}):
             record(backup)
             return b'invalid' if (directory / 'incomplete').exists() else (directory / 'publication').read_bytes()
         record('unexpected')
@@ -116,11 +123,21 @@ def _invented_publication(data, backup):
         observations = ''.join(OBS.replace('2025-01-02', day).replace('1.23450', rate) for day, rate in rates)
         usd = series('USD')
         (data / 'publication').write_text(sample().replace(usd, usd.replace(OBS, observations)))
+    elif backup == 'bundesbank-ecb-basket':
+        from test_fixing_mirror_baskets import bulletin, CODES
+        header = bulletin().split('2025-12-25')[0]
+        rows = [day + ';' + ';'.join(rate.replace('.', ',') + '00;' if code == 'CAD' else '.;'
+                                      for code in CODES) for day, rate in rates]
+        (data / 'publication').write_text(header + '\n'.join(rows))
+    elif backup == 'frankfurter-ecb-basket':
+        rows = [dict(date=day, base='EUR', quote='CAD', rate=float(rate)) for day, rate in rates]
+        (data / 'publication').write_text(json.dumps(rows))
 
 
 @pytest.mark.parametrize('backup, label', [
     ('ecb-exr', 'ECB EXR'), ('nbb-stat', 'National Bank of Belgium (NBB.Stat)'),
     ('datahub-ecb', 'DataHub Core'),
+    ('bundesbank-ecb-basket', 'Deutsche Bundesbank'), ('frankfurter-ecb-basket', 'Frankfurter'),
 ])
 def test_tax_fx_fallback_export_and_failed_refresh(tmp_path, backup, label):
     data = tmp_path / 'invented'
@@ -129,6 +146,8 @@ def test_tax_fx_fallback_export_and_failed_refresh(tmp_path, backup, label):
     inputs = (data / 'tax-inputs.json').read_bytes()
     journal = (data / 'account-journal.json').read_bytes()
     expected = ['SYN-A', 'xml', backup]
+    divisor = '1.2500' if backup == 'bundesbank-ecb-basket' else '1.25'
+    currency = 'CAD' if backup.endswith('-basket') else 'USD'
     original = None
     unexpected = []
     with browser_session() as runner:
@@ -154,7 +173,7 @@ def test_tax_fx_fallback_export_and_failed_refresh(tmp_path, backup, label):
                 saved = read_market(data, 2025, 'SYNTHETIC001', 'SYN-A')
                 source = saved['fixing_source']
                 assert (source['origin'], source['provider'], source['fallback']) == ('ECB', backup, 'incomplete observations')
-                assert saved['fixings']['2025-05-01'] == {'effective': '2025-04-30', 'units_per_eur': '1.25'}
+                assert saved['fixings']['2025-05-01'] == {'effective': '2025-04-30', 'units_per_eur': divisor}
                 if reopen:
                     assert saved == original
                     (data / 'incomplete').touch()
@@ -188,7 +207,7 @@ def test_tax_fx_fallback_export_and_failed_refresh(tmp_path, backup, label):
                 expect(tooltip).to_contain_text('Invented exchange')
                 expect(tooltip).to_contain_text(label)
                 expect(tooltip).to_contain_text('Source: ECB statistics.')
-                expect(tooltip).to_contain_text('Divided by 1.25 USD per EUR')
+                expect(tooltip).to_contain_text(f'Divided by {divisor} {currency} per EUR')
                 expect(tooltip).to_contain_text('Backup source')
                 expect(tooltip).to_contain_text(source['retrieved'])
                 dialog.get_by_role('button', name='Cancel').click()
@@ -204,7 +223,7 @@ def test_tax_fx_fallback_export_and_failed_refresh(tmp_path, backup, label):
                 assert Decimal(row['Tax before allowance']) == Decimal('23.46')
                 for column in ('Year-start price source', 'Year-end price source', 'Payout source'):
                     assert backup + ' · retrieved ' + source['retrieved'] in row[column]
-                    if backup != 'ecb-exr':
+                    if backup not in ('ecb-exr', 'frankfurter-ecb-basket'):
                         assert label in row[column]
                     if backup == 'datahub-ecb':
                         assert 'CC BY 4.0' in row[column] and 'Rufus Pollock' in row[column]
@@ -216,7 +235,7 @@ def test_tax_fx_fallback_export_and_failed_refresh(tmp_path, backup, label):
                     else:
                         assert 'refresh failed' not in row[column]
                 assert evidence in row['Payout source']
-                assert 'Divided by 1.25 USD per EUR' in row['Payout source']
+                assert f'Divided by {divisor} {currency} per EUR' in row['Payout source']
                 expect(page.get_by_test_id('stException')).to_have_count(0)
                 page.close()
         browser.close()
