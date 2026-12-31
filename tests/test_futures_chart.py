@@ -133,14 +133,19 @@ def test_unknown_contract_requires_explicit_reference_and_preserves_journal(tmp_
         pending=lambda *args:False))
     app,journal=start(tmp_path)
     assert not calls
-    assert by_label(app.selectbox,'Chart reference').value is None
-    by_label(app.selectbox,'Chart reference').set_value('EUNL.DE').run()
+    assert by_label(app.radio,'Chart reference').value == ''
+    by_label(app.text_input, 'Search · Chart reference').set_value('EUNL').run()
+    assert by_label(app.radio, 'Chart reference').value is None and not calls
+    by_label(app.radio,'Chart reference').set_value('EUNL.DE').run()
     assert calls==['EUNL.DE']
     assert len(app.get('plotly_chart')) >= 1
     assert any('Unverified comparison' in caption.value for caption in app.caption)
     by_label(app.get('button_group'),'Futures position view').set_value('Settlements').run()
     by_label(app.get('button_group'),'Futures position view').set_value('Chart').run()
-    assert by_label(app.selectbox,'Chart reference').value=='EUNL.DE'
+    assert by_label(app.radio,'Chart reference').value=='EUNL.DE'
+    by_label(app.text_input, 'Search · Chart reference').set_value('').run()
+    by_label(app.radio, 'Chart reference').set_value('').run()
+    assert not app.get('plotly_chart')
     assert load_journal(tmp_path)[0]==journal
     assert not app.exception
 
@@ -155,7 +160,7 @@ from portfolio_app.interface.views.derivatives.futures_chart_ui import render_fu
 render_futures_chart(Path({str(tmp_path)!r}), [make_contract(code,'2027-03-19') for code in ['FDAX','FTUK']], key='mixed_')
 ''').run()
     assert not app.exception
-    assert len(by_label(app.selectbox,'Contract market').options)==2
+    assert len(by_label(app.radio,'Contract market').options)==2
     assert not app.get('plotly_chart')
     assert any('unavailable' in item.value for item in app.warning)
     assert by_label(app.button,'Retry history')

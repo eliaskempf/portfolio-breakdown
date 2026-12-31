@@ -3,6 +3,8 @@ from portfolio_app.interface.shared.language import format_message, tr
 import streamlit as st
 
 from portfolio_app.derivatives.futures_chart_reference import REFERENCES, reference_for
+from portfolio_app.interface.shared.quote_sources import describe_legs
+from portfolio_app.interface.shared.visible_choices import choose
 from portfolio_app.interface.views.history.market_history_ui import render_market_history
 from portfolio_app.market.conversion import ConvertedSource
 
@@ -14,14 +16,13 @@ def _price_notes(result, ticker):
     notes = [format_message('Source: {source} · {ticker} · {currency}',
              source=source.origin, ticker=ticker, currency=result.currency) if source else ticker]
     if isinstance(source, ConvertedSource):
-        for leg in source.legs:
-            stamp = leg.source.retrieved if leg.source else leg.fetched_at
-            if stamp:
-                notes.append(format_message('{leg} · Retrieved {date}', leg=leg.label(), date=stamp))
+        notes.extend(describe_legs(source))
     elif stamp := source.retrieved if source else result.fetched_at:
         notes.append(format_message('History last retrieved: {fetched_at}', fetched_at=stamp))
+        if source and source.fallback:
+            notes.append(tr('Backup source'))
     if result.note and result.status in {'fresh', 'cached'}:
-        notes.append(result.note)
+        notes.extend(tr(line) for line in result.note.splitlines())
     return notes
 
 
@@ -39,21 +40,23 @@ def _render_futures_chart(directory, contracts, key):
     if selected not in unique:
         selected = choices[0]
     if len(choices) > 1:
-        selected = st.selectbox(tr('Contract market'), choices, index=choices.index(selected),
-            format_func=lambda item: f'{item[1]} · {item[2]} · {item[3]} return', key=key+'market')
+        markets = {item: f'{item[1]} · {item[2]} · {item[3]} return' for item in choices}
+        selected = choose(tr('Contract market'), markets, key+'market', required=False, initial=selected)
+        if selected is None:
+            return
         st.session_state[key+'selected_market'] = selected
 
     reference = reference_for(unique[selected])
     verified = reference is not None
     if not verified:
         saved_key = key+'selected_reference_'+':'.join(selected)
-        chosen = st.session_state.get(saved_key)
-        options = [None, *REFERENCES]
-        symbol = st.selectbox(tr('Chart reference'), options,
-            index=options.index(chosen) if chosen in options else 0,
-            format_func=lambda symbol: (tr('Choose a reference') if symbol is None else
-                f'{REFERENCES[symbol].name} · {REFERENCES[symbol].currency} · {REFERENCES[symbol].convention}'),
-            key=key+'reference_'+':'.join(selected))
+        options = {'': tr('Choose a reference')}
+        options.update({symbol: f'{item.name} · {symbol} · {item.currency} · {item.convention}'
+                        for symbol, item in REFERENCES.items()})
+        symbol = choose(tr('Chart reference'), options, key+'reference_'+':'.join(selected),
+                        required=False, initial=st.session_state.get(saved_key) or '')
+        if symbol is None:
+            return
         st.session_state[saved_key] = symbol
         reference = REFERENCES.get(symbol)
         if not reference:

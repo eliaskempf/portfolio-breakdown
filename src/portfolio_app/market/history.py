@@ -24,6 +24,15 @@ from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.listing_quality import quote_issue
 
 PERIODS = {"1M": "1mo", "6M": "6mo", "1Y": "1y", "5Y": "5y", "Max": "max"}
+REFRESH_FAILED = 'Refresh failed; showing cached market prices.'
+REFRESH_PENDING = 'Showing saved market prices while refreshing.'
+CACHE_ERROR = 'History cache could not be saved.'
+_MISSING_FX = 'Historical FX unavailable or loading. Native-currency history remains available.'
+
+
+def _notes(*messages):
+    """Keep distinct notices separable for translation, even on a legacy result."""
+    return '\n'.join(dict.fromkeys(line for message in messages for line in message.splitlines() if line))
 
 
 @dataclass(frozen=True)
@@ -105,6 +114,8 @@ class DemoHistoryProvider:
 
 def _validated_history(result):
     dates, prices = tuple(result.dates), tuple(result.prices)
+    if not isinstance(result.note, str):
+        raise ValueError('Invalid market history status.')
     if len(dates) != len(prices) or any(isinstance(v, bool) or not math.isfinite(v) or v <= 0 for v in prices):
         raise ValueError('Invalid market-price history')
     return replace(result, dates=dates, prices=prices)
@@ -267,7 +278,7 @@ class HistoryService:
         except (ValueError, TypeError, AttributeError, KeyError):
             cached = None
         if cached and cached.prices:
-            return replace(cached, status='stale', note='Showing saved market prices while refreshing.'), True
+            return replace(cached, status='stale', note=REFRESH_PENDING), True
         return HistoryResult(note='Loading market prices…'), True
 
     def get(self, ticker: str, period: str = "1Y", *, manual=False, refresh=False) -> HistoryResult:
@@ -292,7 +303,7 @@ class HistoryService:
             received = result.source.retrieved if result.source else stamp
             result = replace(result, fetched_at=received, attempted_at=stamp)
         except Exception:
-            note = ('Refresh failed; showing cached market prices.' if cached.prices else
+            note = (REFRESH_FAILED if cached.prices else
                     'Market-price history could not be loaded. Try again later.')
             result = replace(cached, status='stale' if cached.prices else 'unavailable',
                              attempted_at=self.now().isoformat(), note=note)
@@ -312,7 +323,7 @@ class HistoryService:
                     self._memory.pop((ticker, period), None)
                     return result
             except OSError:
-                result = replace(result, note="History loaded, but its cache could not be saved.")
+                result = replace(result, note=_notes(result.note, CACHE_ERROR))
         self._memory[ticker, period] = version, result
         return result
 
@@ -348,19 +359,31 @@ def convert_price_history(result, target, legs):
         return result
     prices = pd.Series(result.prices, index=_trading_dates(result.dates))
     inputs = [ConversionLeg.from_history(result)]
+    notes = [result.note]
+    if result.status == 'stale' and not result.note:
+        notes.append('Using saved market prices.')
     for currency, inverse in ((result.currency, False), (target, True)):
         if currency == 'EUR':
             continue
         fx = legs.get(currency)
+        if fx and CACHE_ERROR in fx.note.splitlines():
+            notes.append(CACHE_ERROR)
         if fx is None or not fx.prices or fx.currency != 'EUR':
-            return HistoryResult(currency=target, note='Historical FX unavailable or loading. Native-currency history remains available.')
+            return HistoryResult(currency=target, note=_notes(*notes, _MISSING_FX))
+        if fx.status == 'stale':
+            if REFRESH_FAILED in fx.note.splitlines():
+                notes.append('FX refresh failed. Using saved rates.')
+            elif REFRESH_PENDING in fx.note.splitlines():
+                notes.append('Showing saved FX rates while refreshing.')
+            else:
+                notes.append('Using saved historical FX rates.')
         rates = pd.Series(fx.prices, index=_trading_dates(fx.dates))
         rates = rates.reindex(prices.index)
         prices = prices / rates if inverse else prices * rates
         inputs.append(ConversionLeg.from_history(fx, FXPair(currency), inverse=inverse))
     prices = prices[prices.gt(0) & prices.lt(math.inf)]
     if prices.empty:
-        return HistoryResult(currency=target, note='Historical FX unavailable or loading. Native-currency history remains available.')
+        return HistoryResult(currency=target, note=_notes(*notes, _MISSING_FX))
     dates = prices.index.to_numpy(dtype='datetime64[s]').astype(str).tolist()
     omitted = len(prices) < len(result.prices)
     return replace(result, dates=tuple(dates), prices=tuple(prices), currency=target,
@@ -368,4 +391,4 @@ def convert_price_history(result, target, legs):
                    fetched_at=timestamp(leg.fetched_at for leg in inputs),
                    attempted_at=timestamp((leg.attempted_at for leg in inputs), latest=True),
                    source=converted_source(inputs, prices.index, target, omitted=omitted),
-                   note='Dates without historical FX are omitted.' if omitted else result.note)
+                   note=_notes(*notes, 'Dates without historical FX are omitted.' if omitted else ''))

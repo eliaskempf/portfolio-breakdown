@@ -120,7 +120,7 @@ st.caption('After the chart')
         app.get('button_group')[0].set_value(period).run()
         assert not app.exception and len(app.get('plotly_chart')) == 1
     for units in ('USD','EUR'):
-        app.selectbox[0].set_value(units).run()
+        app.segmented_control(key='synthetic_currency_code').set_value(units).run()
         assert not app.exception and len(app.get('plotly_chart')) == 1
         import json
         figure = json.loads(app.get('plotly_chart')[0].proto.spec)

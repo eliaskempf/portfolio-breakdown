@@ -7,7 +7,7 @@ from portfolio_app.interface.shared.language import tr
 from portfolio_app.interface.shared.listing_picker import literal_label
 
 
-def choose(label, choices, key, *, required=True):
+def choose(label, choices, key, *, required=True, initial=None):
     """Keep short choices visible and filter longer collections locally."""
     counts = Counter(choices.values())
     if any(n > 1 for n in counts.values()):
@@ -24,6 +24,8 @@ def choose(label, choices, key, *, required=True):
             return None
         if len(visible) > 6:
             panel = st.container(height=216)
-    selected = panel.radio(label, list(visible), index=0 if required else None, key=key,
+    keys = list(visible)
+    index = keys.index(initial) if initial in visible else (0 if required else None)
+    selected = panel.radio(label, keys, index=index, key=key,
                            format_func=lambda value: literal_label(visible.get(value, '')), horizontal=len(visible) <= 3)
     return selected if selected in visible else None

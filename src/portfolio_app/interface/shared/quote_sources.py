@@ -3,6 +3,34 @@ from portfolio_app.interface.shared.language import tr
 from portfolio_app.market.conversion import ConvertedSource
 
 
+def _observation_status(status, label):
+    if status == 'cached fallback':
+        return label('Refresh failed')
+    if status == 'stale':
+        return label('Stale observation')
+    if status == 'cached':
+        return label('Cached observation')
+    return ''
+
+
+def describe_legs(source, *, display=True):
+    """Keep the original delivery, retrieval and current status together on each leg."""
+    label = tr if display else str
+    for leg in source.legs:
+        parts = [leg.label()]
+        stamp = leg.source.retrieved if leg.source else leg.fetched_at
+        if leg.source is None:
+            parts.append(label('Source not recorded'))
+        elif leg.source.fallback:
+            parts.append(label('Backup source'))
+        if stamp:
+            parts.append(label('Retrieved') + ' ' + stamp)
+        if state := _observation_status(leg.status, label):
+            parts.append(state)
+        if len(parts) > 1:
+            yield ' · '.join(parts)
+
+
 def describe_source(source, *, display=True, status=''):
     label = tr if display else str
     parts = []
@@ -13,21 +41,11 @@ def describe_source(source, *, display=True, status=''):
         if source.fallback:
             parts.append(label('Backup source'))
         if isinstance(source, ConvertedSource):
-            for leg in source.legs:
-                stamp = leg.source.retrieved if leg.source else leg.fetched_at
-                if stamp:
-                    parts.append(leg.label())
-                    if leg.source and leg.source.fallback:
-                        parts.append(label('Backup source'))
-                    parts.append(label('Retrieved') + ' ' + stamp)
+            parts.extend(describe_legs(source, display=display))
         elif source.retrieved:
             parts.append(label('Retrieved') + ' ' + source.retrieved)
     else:
         parts.append(label('Source not recorded'))
-    if status == 'cached fallback':
-        parts.append(label('Refresh failed'))
-    elif status == 'stale':
-        parts.append(label('Stale observation'))
-    elif status == 'cached':
-        parts.append(label('Cached observation'))
+    if state := _observation_status(status, label):
+        parts.append(state)
     return ' · '.join(parts)

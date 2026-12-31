@@ -9670,6 +9670,42 @@ msgstr "Historisches Risiko wird neu berechnet …"
 msgid "Updating market prices…"
 msgstr "Marktkurse werden aktualisiert …"
 
+msgid "History cache could not be saved."
+msgstr "Die Kursdaten konnten nicht im Cache gespeichert werden."
+
+msgid "FX refresh failed. Using saved rates."
+msgstr "Aktualisierung fehlgeschlagen. Gespeicherte Wechselkurse werden verwendet."
+
+msgid "Showing saved FX rates while refreshing."
+msgstr "Während der Aktualisierung werden gespeicherte Wechselkurse angezeigt."
+
+msgid "Using saved historical FX rates."
+msgstr "Gespeicherte historische Wechselkurse werden verwendet."
+
+msgid "Using saved market prices."
+msgstr "Gespeicherte Kurse werden verwendet."
+
+msgid "Historical FX unavailable or loading. Native-currency history remains available."
+msgstr "Historische Wechselkurse sind noch nicht verfügbar. Die Kurse in Originalwährung bleiben abrufbar."
+
+msgid "Dates without historical FX are omitted."
+msgstr "Tage ohne historischen Wechselkurs sind ausgelassen."
+
+msgid "Market-price history could not be loaded. Try again later."
+msgstr "Der Kursverlauf konnte nicht geladen werden. Versuchen Sie es später erneut."
+
+msgid "Market-price history is unavailable for this instrument."
+msgstr "Für dieses Instrument ist kein Kursverlauf verfügbar."
+
+msgid "Loading market prices…"
+msgstr "Kurse werden geladen…"
+
+msgid "Showing saved market prices while refreshing."
+msgstr "Während der Aktualisierung werden gespeicherte Kurse angezeigt."
+
+msgid "Refresh failed; showing cached market prices."
+msgstr "Aktualisierung fehlgeschlagen. Gespeicherte Kurse werden angezeigt."
+
 msgid "Updating market-price history in the background…"
 msgstr "Kursverlauf wird im Hintergrund aktualisiert…"
 

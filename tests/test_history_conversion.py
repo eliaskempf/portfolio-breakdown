@@ -177,3 +177,73 @@ def test_chart_breakdown_exposes_each_delivery_clock_and_backup():
     assert 'USD/EUR (dollar · Synthetic rates) · Backup source' in evidence
     assert 'GBP/EUR (pound · Other rates) · Retrieved' in evidence
     assert displayed.fetched_at == FIRST
+
+
+@pytest.mark.parametrize('omitted', [False, True])
+def test_fx_cache_freshness_is_independent_of_missing_conversion_dates(omitted):
+    from portfolio_app.interface.shared.quote_sources import describe_source
+
+    raw = chart_inputs()
+    native = raw['TEST'] if omitted else replace(raw['TEST'], dates=DAYS[:3], prices=raw['TEST'].prices[:3])
+    fx = replace(raw['USD'], note='Refresh failed; showing cached market prices.')
+    converted = convert_price_history(native, 'EUR', {'USD': fx})
+    assert converted.status == 'stale'
+    assert 'FX refresh failed' in converted.note
+    assert ('omitted' in converted.note) == omitted
+    assert 'cached market prices' not in converted.note
+    assert 'Stale observation' in describe_source(converted.source, display=False)
+    stale = replace(native, status='stale', note='Refresh failed; showing cached market prices.')
+    both = convert_price_history(stale, 'EUR', {'USD': fx})
+    assert 'cached market prices' in both.note and 'FX refresh failed' in both.note
+    assert ('omitted' in both.note) == omitted
+    assert both.prices == converted.prices
+
+
+@pytest.mark.parametrize('prior,failed', [(False, True), (True, True), (False, False)])
+def test_history_write_failure_never_erases_the_fetch_outcome(tmp_path, monkeypatch, prior, failed):
+    from portfolio_app.market import history
+
+    def fetch(*args):
+        if failed:
+            raise OSError('synthetic offline')
+        return chart_inputs()['TEST']
+
+    service = HistoryService(SimpleNamespace(history=lambda *_: chart_inputs()['TEST']), tmp_path,
+                             now=lambda: datetime.fromisoformat(LAST))
+    if prior:
+        assert service.get('SYNTH').prices
+
+    def no_write(*args, **kwargs):
+        raise OSError('synthetic read-only')
+
+    monkeypatch.setattr(history, 'staged_text', no_write)
+    service.provider.history = fetch
+    result = service.get('SYNTH', refresh=True)
+    assert 'could not be saved' in result.note
+    if failed:
+        assert 'History loaded' not in result.note
+        assert ('cached market prices' if prior else 'could not be loaded') in result.note
+        assert result.status == ('stale' if prior else 'unavailable')
+        assert bool(result.prices) == prior
+    else:
+        assert result.prices and result.status == 'fresh'
+
+
+def test_fx_still_refreshing_is_not_a_reported_failure():
+    from portfolio_app.market.history import REFRESH_PENDING
+
+    raw = chart_inputs()
+    waiting = replace(raw['USD'], note=REFRESH_PENDING)
+    converted = convert_price_history(raw['TEST'], 'EUR', {'USD': waiting})
+    assert converted.status == 'stale' and 'saved FX rates while refreshing' in converted.note
+    assert 'failed' not in converted.note and 'omitted' in converted.note
+
+
+def test_saved_rates_without_retrieval_times_keep_their_own_status():
+    from portfolio_app.interface.shared.quote_sources import describe_source
+
+    raw = chart_inputs()
+    old = replace(raw['USD'], source=None, fetched_at='')
+    converted = convert_price_history(raw['TEST'], 'EUR', {'USD': old})
+    assert 'Using saved historical FX rates.' in converted.note
+    assert 'USD/EUR · Source not recorded · Stale observation' in describe_source(converted.source, display=False)

@@ -13,7 +13,7 @@ from portfolio_app.interface.shared.render_sections import render_sections
 from portfolio_app.interface.shared.charts import chart_config, style_figure, PALETTE
 from portfolio_app.interface.shared.currency_display import reporting_currency
 from portfolio_app.market.contracts import FXPair
-from portfolio_app.market.history import HistoryResult, HistoryService, DemoHistoryProvider, PERIODS
+from portfolio_app.market.history import CACHE_ERROR, HistoryResult, HistoryService, DemoHistoryProvider, PERIODS
 from portfolio_app.market.market_data import BackgroundHistory, history_for
 
 
@@ -81,8 +81,8 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
             native = selectable_currency(source)
             units = reporting_currency()
             if native:
-                units = st.selectbox(tr('Currency'), [units, native], key=key+'currency_code', width=110,
-                    help=tr('Chart currency. Conversion uses historical exchange rates.'))
+                units = st.segmented_control(tr('Currency'), [units, native], default=units, required=True,
+                    key=key+'currency_code', help=tr('Chart currency. Conversion uses historical exchange rates.'))
         reading = ready if ready is not None and ready.units == units else read(source, period, units)
         result = reading.display
         if render_details:
@@ -116,14 +116,18 @@ def render_market_history(ticker, data_dir, *, key, demo=False, manual=False,
                 last = display_date(date.fromisoformat(result.dates[-1][:10]))
                 label = (format_message('Saved {source} index through {date}', source=result.source.origin, date=last)
                          if result.source else format_message('Saved index through {date}', date=last))
+                if CACHE_ERROR in result.note.splitlines():
+                    label += ' · ' + tr(CACHE_ERROR)
                 if reading.pending:
                     details['market_note'].caption(label)
                 else:
                     details['market_note'].warning(tr('Refresh failed') + ' · ' + label)
-            elif result.note and (not compact or result.status not in {'fresh', 'cached'}):
-                failed = result.status == 'stale' or ((index_points or expected_currency) and result.status == 'unavailable' and not reading.pending)
+            elif (result.note and (not compact or CACHE_ERROR in result.note.splitlines())
+                  or result.status in {'stale', 'unavailable'}):
+                failed = not reading.pending and result.status in {'stale', 'unavailable'}
                 message = details['market_note'].warning if failed else details['market_note'].info
-                message(tr(result.note) if index_points or expected_currency else result.note)
+                text = ' · '.join(tr(line) for line in result.note.splitlines())
+                message(text or tr('Stale observation' if result.prices else 'Unavailable'))
             with details['market_refresh']:
                 if reading.pending:
                     st.caption(tr('Updating market-price history in the background…'))
