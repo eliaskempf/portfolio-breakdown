@@ -71,6 +71,8 @@ class DailyRequest:
             raise ValueError('Specify an instrument and either a period or a start date.')
         if isinstance(self.instrument, FXPair) != (self.basis in (Basis.FX, Basis.FX_ADJUSTED)):
             raise ValueError('Specify both currencies for a market FX request.')
+        if self.include_session and self.basis not in (Basis.CLOSE, Basis.ACTIONS):
+            raise ValueError('Monitoring session quotes require native closes or action histories.')
         if isinstance(self.instrument, FXPair):
             if self.instrument.base in SUBUNITS or self.instrument.target in SUBUNITS:
                 raise ValueError('Use major currency units for market FX.')

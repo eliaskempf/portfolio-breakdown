@@ -557,3 +557,16 @@ def test_native_equity_in_pence_remains_a_valid_listing():
 def test_contradictory_fx_dimensions_are_rejected_before_fetch(pair, currency):
     with pytest.raises(ValueError, match='FX'):
         DailyRequest(pair, Basis.FX, START, END, currency=currency)
+
+@pytest.mark.parametrize('basis', [Basis.FX, Basis.FX_ADJUSTED, Basis.ADJUSTED, Basis.PREMIUM, Basis.DIVIDENDS])
+def test_session_metadata_cannot_bypass_financial_capability(basis):
+    instrument = FXPair('USD') if basis in {Basis.FX, Basis.FX_ADJUSTED} else 'SYN'
+    with pytest.raises(ValueError, match='session'):
+        DailyRequest(instrument, basis, period='5d', include_session=True)
+
+
+@pytest.mark.parametrize('basis', [Basis.CLOSE, Basis.ACTIONS])
+def test_supported_monitoring_quotes_require_the_monitoring_route(basis):
+    market = readers(bars, priorities={Capability.QUOTE: (A,), Capability.ACTIONS: (A,), Capability.MONITOR: (B,)})
+    result = market.daily_result(DailyRequest('SYN', basis, period='5d', include_session=True))
+    assert result.require().source.provider == B.id
