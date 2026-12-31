@@ -1,5 +1,6 @@
 """Invented portfolios, with explicit live and deterministic offline data modes."""
 import csv
+from datetime import UTC, date, datetime, time
 import json
 from hashlib import sha256
 import math
@@ -12,6 +13,12 @@ from portfolio_app.portfolio.holdings import DataError
 
 
 STAMP = '2026-09-04T20:00:00+00:00'
+
+
+def synthetic_quote_time(end: date) -> str:
+    """Keep historical fixtures stable even when today's local date is ahead of UTC."""
+    return min(datetime.combine(end, time(12), UTC), datetime.now(UTC)).isoformat()
+
 
 # Invented starting values and buy-in ratios, shared by both demo modes.
 # Category weights: 65.37/21.94/8.54/4.15%; targets: 60/25/10/5%.
