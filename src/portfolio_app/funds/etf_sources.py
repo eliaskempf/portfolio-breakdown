@@ -42,6 +42,12 @@ class Source:
     load_content: Callable | None = None
 
 
+ECONOMIC_FUNDS = {
+    'LU0290358497': ('overnight:eur-estr-plus-8.5bp', 'EUR overnight rate · Solactive €STR +8.5 Daily Total Return Index'),
+    'LU1190417599': ('overnight:eur-estr', 'EUR overnight rate · ESTR Compounded Index'),
+}
+
+
 SOURCES = {
     'IE00B4K48X80': Source('ishares_core_msci_europe', 'iShares Core MSCI Europe UCITS ETF EUR (Acc)', (),
                           'iShares', ishares.holdings_url('251861'), ishares.parse_holdings_json),
@@ -329,14 +335,10 @@ def retrieve_snapshot(isin: str, source: Source, fetch=download):
     stamp, frame, notes = source.parse(content)
     basket = None
     if source.breakdown_basis == 'economic':
-        economic = {
-            'LU0290358497': ('overnight:eur-estr-plus-8.5bp', 'EUR overnight rate · Solactive €STR +8.5 Daily Total Return Index'),
-            'LU1190417599': ('overnight:eur-estr', 'EUR overnight rate · ESTR Compounded Index'),
-        }
-        if isin not in economic:
+        if isin not in ECONOMIC_FUNDS:
             raise DataError('No verified economic interpretation for this synthetic ETF')
         basket = frame if not frame.empty else None
-        identity, name = economic[isin]
+        identity, name = ECONOMIC_FUNDS[isin]
         frame = pd.DataFrame([dict(constituent_id=identity,
             name=name, ticker='', isin='', weight=1.,
             instrument_type='overnight_rate', exposure_kind='non_equity', market_currency='EUR')])

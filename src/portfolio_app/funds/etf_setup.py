@@ -9,7 +9,7 @@ import pandas as pd
 
 from portfolio_app.funds.etf import FundSnapshot, load_funds, validate_constituents
 from portfolio_app.funds.etf_discovery import Discovery
-from portfolio_app.funds.etf_sources import Source, download, publish_snapshot, retrieve_snapshot
+from portfolio_app.funds.etf_sources import ECONOMIC_FUNDS, Source, download, publish_snapshot, retrieve_snapshot
 from portfolio_app.funds.issuer_data import documents_for
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.market.instruments import valid_isin
@@ -40,6 +40,12 @@ class SnapshotDraft:
     retrieved_at: str = ''
 
 
+def physical_upload_allowed(isin, existing):
+    """A substitute basket cannot stand in for the economic allocation."""
+    return isin not in ECONOMIC_FUNDS and (existing is None or (
+        existing.breakdown_basis != 'economic' and existing.replication in ('', 'physical')))
+
+
 def prepare_draft(directory, identifier, *, product_url='', content=None, as_of=None, asset_class='equity', fetch=download):
     directory = Path(directory)
     source = None
@@ -68,6 +74,8 @@ def prepare_draft(directory, identifier, *, product_url='', content=None, as_of=
         stamp, notes, basket = as_of, 'Manually supplied physical holdings; weights are fractions of the entire fund.', None
         name, wkn = identifier['name'], identifier.get('wkn', '')
     existing = next((f for f in load_funds(directory / 'etfs') if f.isin == isin), None)
+    if content is not None and not physical_upload_allowed(isin, existing):
+        raise DataError('A physical holdings CSV cannot represent this fund. Use its official product page.')
     path = existing.manifest_path if existing else directory / 'etfs' / f'isin_{isin.lower()}.yaml'
     if not isinstance(stamp, date) or stamp > date.today() or (existing and stamp < existing.as_of):
         raise DataError('Snapshot dates must not be future-dated or older than the saved snapshot.')
