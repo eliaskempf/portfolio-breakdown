@@ -148,9 +148,13 @@ conflicts, missing observations and refusals do not trigger immediate retries.
 Public HTTP 401, 403, 407 and 451 stop that authorization scope for the process.
 A 429, server delay or three transient failures can pause the entire scope.
 After a temporary stop, one request tests recovery. Other requests still
-observe the stop. Ordinary per-request failures back off for one, five,
+observe the stop. A new refusal or delay stops that request too, including
+further sends during a redirect. Ordinary per-request failures back off for one, five,
 fifteen and then sixty minutes. Admission and budget failures mark the old
 answer stale and let the existing provider or capacity limit govern retries.
+This includes an explicit refresh blocked before its first send. Only the
+requested range loses its confirmation. An unrelated cached range remains
+eligible. A minimum interval can still serve a verified warm answer.
 At most 1,024 failed keys are retained per gateway.
 
 All app readers share four active delivery slots, at most two per scope.
@@ -230,6 +234,10 @@ comparison cache holds up to 64 public series or annual curves and 16 MiB
 by declared size. These are admission estimates. Temporary response buffers,
 data frames, provider internals and application state consume additional
 memory. Never answer a request from the comparison cache.
+
+When a reader extracts a smaller window, check the original entry again
+after projection and comparison. A replaced, rejected, evicted or expired
+parent cannot establish a current observation. Check both receipt clocks.
 
 Validated ECB fixing archives retain the published cells by day as exact
 decimal text. Only the requested currency and dates are decoded for a

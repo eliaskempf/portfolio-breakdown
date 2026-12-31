@@ -432,6 +432,17 @@ def test_a_wall_clock_jump_also_invalidates_wide_projections(seconds):
     assert current.require() == 2 and not current.cached
 
 
+@pytest.mark.parametrize('seconds', [-10, 601])
+def test_wall_clock_can_invalidate_an_in_progress_projection(seconds):
+    clock = Clock()
+    gateway = Gateway(now=clock.now, clock=lambda: 1.)
+    get(gateway, Route(ONE, lambda: 1))
+    narrow = Request(Capability.FIXING, ('EUR', 'GBP', 'year'), QUERY.basis)
+    current = get(gateway, Route(ONE, lambda: 2), request=narrow,
+                  project=lambda _, value: clock.advance(seconds) or value)
+    assert current.require() == 2 and not current.cached
+
+
 def test_clock_rewound_during_delivery_cannot_issue_inverted_provenance():
     clock = Clock()
     gateway = Gateway(now=clock.now, clock=lambda: 1.)

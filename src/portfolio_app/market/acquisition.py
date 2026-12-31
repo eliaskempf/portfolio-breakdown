@@ -426,10 +426,17 @@ class Admission:
             if stop and (stop.until > now or scope in self._probes):
                 return stop.reason
 
+    def _probe_stop(self, scope):
+        """Under the admission lock, identify the exact stop being tested."""
+        probe = self._probes.get(scope)
+        if probe and probe[0] == get_ident():
+            return probe[1]
+
     def charge(self, scope, now, reservation=None):
         with self._lock:
             if reason := self.blocked(scope, now):
-                if self._probes.get(scope) != get_ident():
+                stop = self._stops[scope]
+                if stop.until > now or self._probe_stop(scope) is not stop:
                     raise LocalLimit(reason)
             self._charge(scope, now, move=reservation)
 
@@ -465,8 +472,8 @@ class Admission:
             if reason := self.blocked(scope, now):
                 raise Unavailable(reason)
             reservation = self._charge(scope, now)
-            if scope in self._stops:
-                self._probes[scope] = get_ident()
+            if stop := self._stops.get(scope):
+                self._probes[scope] = get_ident(), stop
             self._active[scope] += 1
             return reservation
 
@@ -477,7 +484,7 @@ class Admission:
                 stamps = self._timestamps.get((scope, window), ())
                 if reservation in stamps:
                     stamps.remove(reservation)
-            if self._probes.get(scope) == get_ident():
+            if self._probe_stop(scope):
                 self._probes.pop(scope)
             self._active[scope] -= 1
             self._available.notify_all()
@@ -486,10 +493,11 @@ class Admission:
         with self._lock:
             self._active[scope] -= 1
             self._available.notify_all()
-            probe = self._probes.get(scope) == get_ident()
-            if probe:
+            original = self._probe_stop(scope)
+            if original:
                 self._probes.pop(scope)
             stop = self._stops.get(scope)
+            probe = original is not None and original is stop
             # Other work admitted before a hard failure cannot reopen the host.
             if not failure:
                 if probe and stop and stop.until <= now:
@@ -647,13 +655,24 @@ class Gateway:
             previous = self._stops.pop(key, None)
             count = previous.count + 1 if previous else 1
             delay = max(error.retry_after, _backoff(count))
-            if error.reason in {Failure.DENIED, Failure.LIMITED, Failure.BUSY, Failure.BUDGET}:
+            if isinstance(error, LocalLimit) or error.reason in {
+                    Failure.DENIED, Failure.LIMITED, Failure.BUSY, Failure.BUDGET}:
                 # Admission owns the provider stop. Mark a failed refresh so
                 # another caller cannot present the previous value as fresh.
                 delay = 0.
             self._stops[key] = _Stop(error.reason, self.clock() + delay, count)
             while len(self._stops) > 1024:
                 self._stops.popitem(last=False)
+
+    def _unconfirmed(self, key, identity, entry, reason):
+        """A suppressed refresh cannot confirm an exact or projected hit.
+
+        Preserve the original cooldown, other ranges and any concurrent
+        correction. Only the attempted range requires revalidation.
+        """
+        with self._lock:
+            if self._cache.get(key) is entry and key not in self._stops:
+                self._block(key, LocalLimit(reason), self.now(), identity)
 
     def acquire(self, request: Request, routes: Sequence[Route[T]], *,
                 validate: Callable[[T], Coverage], ttl: float, stale: float = 0,
@@ -815,21 +834,34 @@ class Gateway:
                     return retained
             if not project:
                 return retained
-            candidates = [(r.key, item.result) for (r, s), item in reversed(self._cache.items())
+            candidates = [(r, item) for (r, s), item in reversed(self._cache.items())
                           if s == source and r.capability == request.capability and r.basis == request.basis
                           and r.pin == request.pin and item.result.receipt.age(now, wall) < ttl
                           and not item.failed and (r, s) not in self._stops]
-        for other, result in candidates:
+        for other, item in candidates:
+            result = item.result
             try:
-                projected = project(other, result.value)
+                projected = project(other.key, result.value)
                 if projected is not None:
                     coverage = validate(projected)
                     if compare and self._check_prior(request, source, projected, compare):
                         continue
+                    # Projection and comparison can be slow. A concurrent
+                    # refresh may have corrected or invalidated the parent.
+                    parent = other, source
+                    with self._lock:
+                        if (self._cache.get(parent) is not item or item.failed or parent in self._stops
+                                or result.receipt.age(self.clock(), self.now()) >= ttl):
+                            continue
                     return replace(result, value=projected, cached=True,
                                    source=replace(result.source, coverage=coverage))
             except (TypeError, ValueError, KeyError):
                 continue  # The wider delivery need not cover a narrower contract.
+        if retained:
+            with self._lock:
+                if (self._cache.get(key) is not entry
+                        or retained.receipt.age(self.clock(), self.now()) >= ttl + stale):
+                    return None
         return retained
 
     def _reserve_interval(self, key):
@@ -884,6 +916,8 @@ class Gateway:
             if reason:
                 self._record(request.capability, source.id, 'suppressed')
                 failures.append(Attempt(source.id, reason, True))
+                if refresh and cached and not cached.stale:
+                    self._unconfirmed(key, identity, entry, reason)
                 continue
             # Give an eligible third source a chance within the same cap.
             retry = route.retry and not route.minimum_interval and attempts > len(routes) - position
@@ -1001,6 +1035,8 @@ class Gateway:
             if last_error:
                 # The next attempt might have been suppressed during jitter.
                 self._block(key, *last_error, identity)
+            elif refresh and cached and not cached.stale:
+                self._unconfirmed(key, identity, entry, failures[-1].reason)
         if previous:
             saved = self._cached(request, previous, ttl, stale, project, validate, compare)
             if saved:

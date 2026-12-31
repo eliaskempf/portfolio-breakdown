@@ -6,7 +6,7 @@ import pytest
 
 from portfolio_app.market.acquisition import (
     Admission, Capability, Coverage, Failure, Gateway, Request, Route, Source,
-    Unavailable, reject_response, wire_timeout,
+    LocalLimit, Unavailable, reject_response, wire_timeout,
 )
 
 
@@ -152,6 +152,47 @@ def test_recovery_probe_is_not_cleared_by_an_older_request():
     assert admission.blocked('feed', 66.) is None
 
 
+@pytest.mark.parametrize('reason', [Failure.DENIED, Failure.LIMITED, Failure.TEMPORARY])
+@pytest.mark.parametrize('sent', [False, True])
+def test_older_peer_can_stop_a_recovery_before_its_next_send(reason, sent):
+    admission = Admission()
+    admission.enter('feed', 0.)
+    admission.enter('feed', 1.)
+    admission.leave('feed', 2., Unavailable(Failure.LIMITED))
+    started, finish = Event(), Event()
+
+    def recover():
+        token = admission.enter('feed', 63.)
+        if sent:
+            admission.charge('feed', 63., token)
+        started.set()
+        assert finish.wait(5)
+        with pytest.raises(LocalLimit) as error:
+            admission.charge('feed', 65., None if sent else token)
+        assert error.value.reason == reason
+        if sent:
+            admission.leave('feed', 65., error.value)
+        else:
+            admission.cancel('feed', token)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        worker = pool.submit(recover)
+        try:
+            assert started.wait(5)
+            admission.leave('feed', 64., Unavailable(reason, 400.))
+        finally:
+            finish.set()
+        worker.result()
+    assert admission.blocked('feed', 463.) == reason
+    if reason == Failure.DENIED:
+        assert admission.blocked('feed', 100_000.) == reason
+    else:
+        token = admission.enter('feed', 465.)
+        admission.charge('feed', 465., token)
+        admission.leave('feed', 466., None)
+        assert admission.blocked('feed', 467.) is None
+
+
 def test_stale_allowance_can_expire_during_a_slow_failed_refresh(gateway):
     bars(gateway, BRIEF, lambda: (1,))
     gateway.clock.advance(6)
@@ -171,6 +212,64 @@ def test_fresh_projection_takes_precedence_over_a_stale_exact_entry(gateway):
     bars(gateway, BROAD, lambda: (2, 3))
     result = bars(gateway, BRIEF, unexpected, stale=5, project=lambda _, series: series[-1:])
     assert result.cached and result.require() == (3,)
+
+
+@pytest.mark.parametrize('outcome', ['failed', 'replaced', 'evicted'])
+def test_projection_rechecks_the_parent_after_a_concurrent_refresh(outcome):
+    clock = Clock()
+    gateway = Gateway(clock=clock, entries=1)
+    bars(gateway, BROAD, lambda: (1, 2))
+    projecting, finish = Event(), Event()
+
+    def project(_, values):
+        projecting.set()
+        assert finish.wait(5)
+        return values[-1:]
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        reader = pool.submit(bars, gateway, BRIEF, lambda: (4,), project=project)
+        try:
+            assert projecting.wait(5)
+            if outcome == 'failed':
+                result = bars(gateway, BROAD, lambda: reject_response(400), refresh=True)
+                assert result.value is None
+            elif outcome == 'replaced':
+                assert bars(gateway, BROAD, lambda: (3, 4), refresh=True).require() == (3, 4)
+            else:
+                bars(gateway, Request(Capability.DAILY, ('SECOND', '1Y')), lambda: (9,))
+        finally:
+            finish.set()
+        result = reader.result()
+    assert result.require() == (4,)
+
+
+@pytest.mark.parametrize('stage', ['project', 'validate', 'compare'])
+def test_projection_expires_during_callbacks(gateway, stage):
+    bars(gateway, BROAD, lambda: (1, 2))
+    gateway.clock.advance(4.99)
+
+    def pause(current):
+        if current == stage:
+            gateway.clock.advance(.02)
+
+    result = bars(gateway, BRIEF, lambda: (4,),
+                  project=lambda _, values: pause('project') or values[-1:],
+                  validate=lambda _: pause('validate') or Coverage(),
+                  compare=lambda *_: pause('compare') or False)
+    assert not result.cached and result.require() == (4,)
+
+
+def test_projection_cannot_extend_the_last_stale_fallback(gateway):
+    bars(gateway, BRIEF, lambda: (1,))
+    gateway.clock.advance(6)
+    bars(gateway, BROAD, lambda: (2, 3))
+
+    def insufficient(*_):
+        gateway.clock.advance(1.1)
+        return None
+
+    result = bars(gateway, BRIEF, lambda: reject_response(400), stale=3, project=insufficient)
+    assert result.value is None
 
 
 def test_force_refresh_cannot_join_a_cache_only_projection(gateway):
@@ -273,6 +372,47 @@ def test_refresh_hard_failure_does_not_make_saved_result_fresh_again(gateway, st
     assert again.stale and again.source == initial.source
     assert bars(gateway, BRIEF, unexpected).value is None
     assert bars(gateway, BROAD, unexpected).require() == unrelated.value
+
+
+@pytest.mark.parametrize('status', [403, 429, 503])
+@pytest.mark.parametrize('projection', [False, True])
+def test_suppressed_first_forced_attempt_withholds_only_the_requested_range(gateway, status, projection):
+    wider = bars(gateway, BROAD, lambda: (1, 2), ttl=600)
+    if not projection:
+        bars(gateway, BRIEF, lambda: (2,), ttl=600)
+    limit = Request(Capability.DAILY, ('SECOND', '1Y'))
+    bars(gateway, limit, lambda: reject_response(status, {'Retry-After': '60'}))
+    gateway.clock.advance(59)
+    kwargs = dict(project=lambda _, series: series[-1:], ttl=600)
+    assert bars(gateway, BRIEF, unexpected, **kwargs).require() == (2,)
+    forced = bars(gateway, BRIEF, unexpected, refresh=True, **kwargs)
+    assert forced.value is None and forced.failures[0].suppressed
+    assert bars(gateway, BRIEF, unexpected, **kwargs).value is None
+    saved = bars(gateway, BRIEF, unexpected, stale=15, **kwargs)
+    assert saved.value == (2,) and saved.stale
+    assert bars(gateway, BROAD, unexpected, ttl=600).source == wider.source
+    if status != 403:
+        gateway.clock.advance(2)
+        assert bars(gateway, BRIEF, lambda: (3,), **kwargs).require() == (3,)
+
+
+@pytest.mark.parametrize('reason', ['quota', 'budget', 'local'])
+def test_suppressed_refresh_without_a_wire_operation_does_not_restart_the_cooldown(gateway, reason):
+    if reason == 'quota':
+        gateway.admission.limit('feed', 1, 1)
+    original = bars(gateway, BRIEF, lambda: (1,))
+
+    def limited():
+        if reason == 'local':
+            raise LocalLimit(Failure.LIMITED)
+        unexpected()
+
+    result = bars(gateway, BRIEF, limited, refresh=True, wire_limit=0 if reason == 'budget' else 1)
+    assert result.value is None and result.failures[-1].suppressed
+    gateway.clock.advance(1.1)
+    answer = bars(gateway, BRIEF, lambda: (2,))
+    assert answer.require() == (2,) and not answer.cached
+    assert answer.sequence > original.sequence
 
 
 def test_nested_attempt_uses_stricter_child_budget_and_charges_parent(gateway):
