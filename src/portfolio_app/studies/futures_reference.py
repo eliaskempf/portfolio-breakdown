@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from portfolio_app.derivatives.contract_margin import IBKR_URL, TableRows, download_overnight, parse_overnight
 from portfolio_app.market.acquisition import Failure, Unavailable, read_source
-from portfolio_app.market.feeds import ADH_EUR, ECB_SNAPSHOT, public_feeds
+from portfolio_app.market.feeds import ECB_SNAPSHOT, public_feeds
 from portfolio_app.market.rate_evidence import can_supersede
 from portfolio_app.market.rate_feeds import as_annual_fraction, estr_publication
 from portfolio_app.market.transport import get_bytes
@@ -185,8 +185,8 @@ def estr_reference_for_start(directory, reference, start):
     """
     from portfolio_app.studies.futures_history_data import load_history, unpack_history
     if reference and reference['estr_reference_date'] <= start.isoformat():
-        if (reference.get('rate_provenance') or {}).get('provider') == ADH_EUR.id:
-            check_estr_pair(load_history(directory), reference)
+        # A newer official history can also supersede an official snapshot.
+        check_estr_pair(load_history(directory), reference)
         return reference
     history = load_history(directory)
     if history is None:

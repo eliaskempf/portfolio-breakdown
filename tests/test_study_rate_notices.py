@@ -8,11 +8,12 @@ from streamlit.testing.v1 import AppTest
 
 from portfolio_app.interface.views.studies.benchmark_notices import estr_inputs
 from portfolio_app.market.acquisition import Coverage, Provenance
+from portfolio_app.market.feeds import ECB_ESTR
 from portfolio_app.studies.futures_comparison import ComparisonSettings
 from portfolio_app.studies.futures_funding import FundingPolicy, FundingStudy
 from portfolio_app.studies.futures_funding_data import save_funding_settings
 from portfolio_app.studies.futures_history_data import HISTORY_FILE
-from portfolio_app.studies.futures_reference import estr_reference_for_start
+from portfolio_app.studies.futures_reference import REFERENCE_FILE, estr_reference_for_start
 from test_futures_history import synthetic_history_snapshot
 
 
@@ -139,3 +140,46 @@ else:
     assert len(app.dataframe) == 2
     for table in app.dataframe:
         assert 'ECB · snapshot' in table.value['ECB €STR'].iloc[0]
+
+
+def test_history_checks_corrected_input_only_where_it_affects_the_projection(tmp_path):
+    history = synthetic_history_snapshot()
+    history['rate_provenance'] = _rate_source(ECB_ESTR.id, '2003-10-01')
+    saved = tmp_path / HISTORY_FILE
+    content = json.dumps(history)
+    saved.write_text(content)
+
+    def newer(day):
+        source = _rate_source(ECB_ESTR.id, '2003-10-02')
+        source['basis'] = '€STR annual fraction'
+        snapshot = dict(estr_rate=.03, estr_percent='3', estr_reference_date=day,
+                        rate_provenance=source, fetched_at=source['retrieved'],
+                        long_initial=50, short_initial=50, long_maintenance=40, short_maintenance=40)
+        (tmp_path / REFERENCE_FILE).write_text(json.dumps(snapshot))
+
+    newer('2003-09-29')
+    app = AppTest.from_string(f"""
+from pathlib import Path
+import streamlit as st
+from portfolio_app.interface.views.studies.futures_history_ui import render_historical
+from portfolio_app.studies.futures import FuturePosition
+from portfolio_app.studies.futures_comparison import ComparisonSettings
+
+position = FuturePosition(quote_date='2003-09-30', contract_expiry='2003-12-19', reference_price=100.,
+                          entry_price=100., mark_price=100., margin_per_contract=1000., maintenance_per_contract=500.)
+settings = ComparisonSettings(benchmark_source='manual' if st.checkbox('Cash') else 'ecb',
+                              financing_source='manual' if st.checkbox('Carry') else 'ecb')
+render_historical(position, Path({str(tmp_path)!r}), 'synthetic', settings, st.container())
+""", default_timeout=15).run()
+    # Sep 29 is needed only for the financing anchor, after the last roll.
+    assert not app.exception and any('conflict' in e.value for e in app.error)
+    assert not app.dataframe
+    app.checkbox[1].check().run()
+    assert not app.exception and not app.error and app.dataframe
+    # A Friday correction also invalidates a prior-rate carry into the weekend.
+    newer('2003-09-12')
+    app.run()
+    assert not app.exception and any('conflict' in e.value for e in app.error)
+    app.checkbox[0].check().run()
+    assert not app.exception and not app.error and app.dataframe
+    assert saved.read_text() == content

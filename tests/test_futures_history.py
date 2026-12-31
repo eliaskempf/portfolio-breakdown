@@ -12,11 +12,11 @@ from portfolio_app.studies.futures_history_data import HISTORY_FILE, parse_estr_
 from portfolio_app.portfolio.holdings import DataError
 
 
-def synthetic_history_snapshot():
+def synthetic_history_snapshot(*, last_rate=0.):
     dates = pd.bdate_range('2000-01-03', '2003-09-30')
     return dict(version=1, ticker='EUNL.DE', as_of='2003-09-30', fetched_at='2003-10-01T10:00:00+00:00',
                 price_dates=dates.strftime('%Y-%m-%d').tolist(), prices=[100.]*len(dates),
-                rate_dates=dates.strftime('%Y-%m-%d').tolist(), rates=[0.]*len(dates))
+                rate_dates=dates.strftime('%Y-%m-%d').tolist(), rates=[0.]*(len(dates)-1)+[last_rate])
 
 
 def historical_position(**kwargs):

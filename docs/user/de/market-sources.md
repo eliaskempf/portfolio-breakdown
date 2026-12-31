@@ -189,7 +189,12 @@ Bei unterschiedlichen Quellen nennt die Zusammenfassung beide.
 
 Für den gesonderten Futures-Referenzzins verwendet die App einen einzelnen
 €STR-Wert aus den sieben vorangegangenen Kalendertagen. Prüfen Sie vor
-der Übernahme den Stichtag.
+der Übernahme den Stichtag. Eine spätere offizielle Korrektur im gespeicherten
+Verlauf kann den Einzelwert für diesen Tag ungültig machen. Ein korrigierter
+Einzelwert kann wiederum den historischen Zins für Guthaben oder Finanzierung
+ungültig machen. Aktualisieren Sie die betroffenen Daten in der Futures-Studie.
+Bis dahin behalten beide Dateien ihre eigenen Zinssätze. Manuelle Annahmen
+und Berechnungen für andere Stichtage bleiben verfügbar.
 
 Prüfen Sie bei [Eurex-Abrechnungspreisen](https://www.eurex.com/ex-en/data/statistics/market-statistics-online)
 Laufzeit und Geschäftstag. Die historische Rekonstruktion verwendet einen

@@ -283,7 +283,8 @@ def test_ecb_spread_is_shared_saved_and_available_without_implied_history(tmp_pa
     sandbox = fork_futures_workspace(create_sample_data(tmp_path/'source'), tmp_path/'sandbox')
     _, revision = load_sandbox(sandbox)
     save_sandbox(sandbox, historical_position(), revision)
-    (sandbox/HISTORY_FILE).write_text(json.dumps(synthetic_history_snapshot()))
+    # Match the 1.25% reference saved by launch on the settlement date.
+    (sandbox/HISTORY_FILE).write_text(json.dumps(synthetic_history_snapshot(last_rate=.0125)))
     app = launch(sandbox)
     open_analysis(app, 'Collateral & savings')
     assert not app.exception
@@ -318,7 +319,7 @@ def test_live_assumptions_follow_views_and_shock_saves_only_collateral_settings(
     sandbox = fork_futures_workspace(create_sample_data(tmp_path/'source'), tmp_path/'sandbox')
     _, revision = load_sandbox(sandbox)
     save_sandbox(sandbox, historical_position(), revision)
-    (sandbox/HISTORY_FILE).write_text(json.dumps(synthetic_history_snapshot()))
+    (sandbox/HISTORY_FILE).write_text(json.dumps(synthetic_history_snapshot(last_rate=.0125)))
     app = launch(sandbox)
     open_analysis(app, 'Collateral & savings')
     assert by_label(app.radio, 'Financing source').value == 'ecb'

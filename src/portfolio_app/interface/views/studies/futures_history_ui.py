@@ -10,9 +10,11 @@ from portfolio_app.interface.shared.money import euros
 from portfolio_app.interface.shared.charts import chart_config
 from portfolio_app.interface.views.studies.benchmark_notices import publisher_notice, source_detail
 
+from portfolio_app.studies.estr_evidence import disputed_history_day
 from portfolio_app.studies.futures_history import HistoricalSettings, historical_projection
 from portfolio_app.studies.futures_history_data import ESTR_SOURCE, load_history, refresh_history, unpack_history
 from portfolio_app.studies.futures_market import PROXY_URL
+from portfolio_app.studies.futures_reference import load_references
 from portfolio_app.studies.futures_workspace import load_historical, save_historical
 from portfolio_app.portfolio.holdings import DataError
 
@@ -29,7 +31,8 @@ def render_historical(position, directory, context, comparison, settings_area):
         return
     key = f'futures_input_{context}_history_{revision}_'
     quarters = st.number_input(tr('Quarterly contracts in sequence'), min_value=1, max_value=12, value=saved.quarters, key=key+'quarters')
-    with settings_area.expander(tr('Historical comparison settings')):
+    with settings_area.container():
+        st.subheader(tr('Historical comparison settings'))
         end = st.date_input(tr('Historical end date'), value=date.fromisoformat(saved.end_date or position.quote_date or date.today().isoformat()), key=key+'end')
         st.caption(tr('Starting cash, commissions, slippage, cash yield, financing source and margin treatment come from Shared futures assumptions.'))
         st.markdown(format_message('[EUR MSCI World ETF proxy]({proxy_url}) · [Historical ECB €STR]({estr_source})',
@@ -63,9 +66,11 @@ def render_historical(position, directory, context, comparison, settings_area):
         return
     try:
         prices, rates = unpack_history(history)
-        curve, legs, result = historical_projection(position, comparison, settings, prices, rates)
+        automatic = 'ecb' in (comparison.benchmark_source, comparison.financing_source)
+        disputed = disputed_history_day(history, load_references(directory)) if automatic else None
+        curve, legs, result = historical_projection(position, comparison, settings, prices, rates, disputed_day=disputed)
     except DataError as exc:
-        st.error(str(exc))
+        st.error(tr(str(exc)))
         return
     st.caption(format_message('{iloc:%d %b %Y} → {curve_date_iloc:%d %b %Y} · {quarters} completed quarterly legs · {abs} '
         'contracts at a time · {description}',
@@ -100,24 +105,27 @@ def render_historical(position, directory, context, comparison, settings_area):
     st.caption(format_message('Past margin checks use the selected current requirements: initial {margin}, maintenance '
         '{maintenance_margin}. This is one historical path, not a breach probability.',
         margin=euros(position.margin * comparison.margin_stress), maintenance_margin=euros(position.maintenance_margin * comparison.margin_stress)))
-    with st.expander(tr('Quarterly contract details')):
-        details = legs.rename(columns=dict(start='Model entry date', end='Model close / roll date', expiry='Model maturity',
-                                           entry_points='Reconstructed entry (points)', exit_points='Reconstructed exit (points)'))
-        if comparison.financing_source == 'ecb':
-            details['ECB €STR'] = estr
-        st.dataframe(details, hide_index=True, width='stretch')
-        st.caption(tr('Prices describe the scheduled legs even when the account model exits early.'))
-    with st.expander(tr('Reconstruction method')):
-        st.markdown(tr('The EUR MSCI World ETF return path is scaled to the saved FMWN settlement. A flat financing curve uses '
+    st.subheader(tr('Quarterly contract details'))
+    details = legs.rename(columns=dict(start='Model entry date', end='Model close / roll date', expiry='Model maturity',
+                                       entry_points='Reconstructed entry (points)', exit_points='Reconstructed exit (points)'))
+    if comparison.financing_source == 'ecb':
+        details['ECB €STR'] = estr
+    st.dataframe(details, hide_index=True, width='stretch')
+    st.caption(tr('Prices describe the scheduled legs even when the account model exits early.'))
+    method = (
+        tr('The EUR MSCI World ETF return path is scaled to the saved FMWN settlement. A flat financing curve uses '
                     'the selected shared source: earlier observed €STR plus the shared constant spread, or the explicit manual rate. '
                     'The spread is an assumption, not verified historical funding. This approximates quarterly futures prices; it does not '
-                    'recover historical forward curves, basis, spreads or actual fills. The settlement anchor uses information known today.'))
-        st.caption(format_message('Anchor: {reference_price:,.2f} points on {quote_date}; proxy anchor date {anchor_proxy_date}.',
-            reference_price=position.reference_price, quote_date=position.quote_date, anchor_proxy_date=result['anchor_proxy_date']))
-        st.markdown(tr('Rolls close the old maturity and open the next on the last available proxy trading day before the third Friday. '
+                    'recover historical forward curves, basis, spreads or actual fills. The settlement anchor uses information known today.'),
+        tr('Rolls close the old maturity and open the next on the last available proxy trading day before the third Friday. '
                     'A difference between old and new contract prices is not booked as profit. Costs apply per side, and each new leg '
-                    'must meet initial margin. A maintenance breach closes the position with no subsequent re-entry.'))
-        st.markdown(tr('The shared cash benchmark source selects observed €STR (with prior rates on non-publication days) or the shared manual rate. '
+                    'must meet initial margin. A maintenance breach closes the position with no subsequent re-entry.'),
+        tr('The shared cash benchmark source selects observed €STR (with prior rates on non-publication days) or the shared manual rate. '
                     'Both accrue on ACT/360. '
                     'The futures cash balance earns the separately assumed yield, including after exit. Taxes, debt interest, '
-                    'intraday breaches and historical broker margin changes are omitted. This is a reconstructed scenario, not an executable backtest.'))
+                    'intraday breaches and historical broker margin changes are omitted. This is a reconstructed scenario, not an executable backtest.'),
+    )
+    st.caption(tr('Reconstruction method') + ' · ' + format_message(
+        'Anchor: {reference_price:,.2f} points on {quote_date}; proxy anchor date {anchor_proxy_date}.',
+        reference_price=position.reference_price, quote_date=position.quote_date,
+        anchor_proxy_date=result['anchor_proxy_date']), help='\n\n'.join(method))

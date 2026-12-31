@@ -93,7 +93,28 @@ def check_estr_pair(history, snapshot, *, incoming_history=False):
                 and (exact is None or single is None or Decimal(exact) == Decimal(single))):
             return
     prior, incoming = (snapshot, history) if incoming_history else (history, snapshot)
+    before = read_source(prior.get('rate_provenance'))
     after = read_source(incoming.get('rate_provenance'))
-    if can_revise_estr(prior, day, after, history=incoming_history):
+    # Separate documents have no common sequence number to break a tie.
+    ordered = not before or (after and after.request_time > before.request_time)
+    if ordered and can_revise_estr(prior, day, after, history=incoming_history):
         return
     raise DataError('The ECB rate conflicts with another saved study. Refresh the official observations.')
+
+
+def disputed_history_day(history, snapshot):
+    """A later snapshot can invalidate one history rate or an older carry.
+
+    Only the calculation knows whether that date is actually used. Do not
+    overwrite a history with a rate taken from a different publication.
+    """
+    if not snapshot:
+        return None
+    day = snapshot['estr_reference_date']
+    if day > history['rate_dates'][-1]:
+        return day  # An earlier history must not carry through a known release.
+    try:
+        check_estr_pair(history, snapshot, incoming_history=True)
+    except DataError:
+        return day
+    return None

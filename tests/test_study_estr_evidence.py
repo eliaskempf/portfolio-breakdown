@@ -251,12 +251,37 @@ def test_history_published_during_margin_download_is_checked_before_saving(tmp_p
     assert history.load_history(tmp_path)['rates'][-1] == .02
 
 
-def test_authoritative_correction_does_not_rewrite_or_reuse_an_old_mirror_snapshot(tmp_path, monkeypatch):
-    snapshot(monkeypatch, '3')
+@pytest.mark.parametrize('route', [ADH_EUR, ECB_ESTR])
+def test_authoritative_correction_does_not_rewrite_or_reuse_an_old_snapshot(tmp_path, monkeypatch, route):
+    snapshot(monkeypatch, '3', (route,), official='3')
     earlier = references.refresh_references(tmp_path)
     original = (tmp_path / references.REFERENCE_FILE).read_bytes()
     save(tmp_path, monkeypatch, points(), ECB_ESTR)
     assert (tmp_path / references.REFERENCE_FILE).read_bytes() == original
+    assert references.load_references(tmp_path) == earlier
     with pytest.raises(DataError, match='conflict'):
-        references.estr_reference_for_start(tmp_path, earlier, DAYS[-1])
+        references.estr_reference_for_start(tmp_path, references.load_references(tmp_path), DAYS[-1])
     assert references.estr_reference_for_start(tmp_path, None, DAYS[-1])['estr_percent'] == '2.000'
+
+
+@pytest.mark.parametrize('when', [None, WHEN])
+def test_unordered_disagreements_never_authorize_both_versions(tmp_path, monkeypatch, when):
+    from dataclasses import asdict
+    from portfolio_app.studies.estr_evidence import disputed_history_day
+
+    raw = save(tmp_path, monkeypatch, points(), ECB_ESTR if when else None)
+    point = dict(estr_rate=.03, estr_reference_date=str(DAYS[-1]))
+    if when:
+        point['rate_provenance'] = asdict(source(ECB_ESTR, when))
+    with pytest.raises(DataError, match='conflict'):
+        references.estr_reference_for_start(tmp_path, point, DAYS[-1])
+    assert disputed_history_day(raw, point) == str(DAYS[-1])
+    assert disputed_history_day(raw, dict(point, estr_rate=.02)) is None
+
+
+def test_snapshot_cannot_be_ignored_by_a_carry_beyond_the_last_history_row():
+    from portfolio_app.studies.estr_evidence import disputed_history_day
+
+    raw = dict(rate_dates=['2026-01-02'])
+    assert disputed_history_day(raw, dict(estr_reference_date='2026-01-05')) == '2026-01-05'
+    assert disputed_history_day(raw, dict(estr_reference_date='2025-12-31')) is None

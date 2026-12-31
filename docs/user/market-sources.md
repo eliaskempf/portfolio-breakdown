@@ -170,7 +170,11 @@ names both sources when they differ.
 
 For the separate futures reference rate, the app uses one €STR observation
 from the preceding seven calendar days. Check the effective date before
-using the rate.
+using the rate. A later official correction in saved history can invalidate
+the snapshot for that day. A corrected snapshot can also invalidate an older
+rate used for historical cash or financing. Refresh the affected data in
+the futures study. Both files keep their own rates until you refresh them.
+Manual assumptions and calculations on unaffected dates remain available.
 
 Check the maturity and business date for [Eurex settlements](https://www.eurex.com/ex-en/data/statistics/market-statistics-online).
 A reconstructed futures path uses a proxy. [IBKR overnight margins](https://www.interactivebrokers.ie/en/trading/margin-futures-fops.php)
