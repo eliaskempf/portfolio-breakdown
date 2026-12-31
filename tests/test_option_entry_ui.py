@@ -187,9 +187,24 @@ def test_listed_picker_requires_current_search_selection(tmp_path, monkeypatch):
     assert rendered[-1][:2] == ('', [])
 
 
-def test_listing_lookup_is_scoped_to_symbol_and_expiry(tmp_path, monkeypatch):
+def listed_chain(ticker, expiry, strikes=(100,)):
+    """Synthetic standard contracts with a distinct identity for each date, right and strike."""
     from types import SimpleNamespace
     import pandas as pd
+
+    def side(right):
+        prefix = ticker + expiry[2:].replace('-', '') + right
+        return pd.DataFrame([
+            dict(strike=n, currency='USD', contractSymbol=f'{prefix}{n * 1000:08d}', contractSize='REGULAR')
+            for n in strikes
+        ])
+
+    return SimpleNamespace(
+        calls=side('C'), puts=side('P'), underlying={'symbol': ticker, 'currency': 'USD'}, expiry=expiry
+    )
+
+
+def test_listing_lookup_is_scoped_to_symbol_and_expiry(tmp_path, monkeypatch):
     from portfolio_app.market.option_market import YahooOptions
 
     calls = []
@@ -200,10 +215,7 @@ def test_listing_lookup_is_scoped_to_symbol_and_expiry(tmp_path, monkeypatch):
 
     def chain(self, ticker, expiry):
         calls.append((ticker, expiry))
-        frame = pd.DataFrame(
-            [dict(strike=100.0, currency='USD', contractSymbol='SYN', contractSize='REGULAR')]
-        )
-        return SimpleNamespace(calls=frame, puts=frame)
+        return listed_chain(ticker, expiry)
 
     monkeypatch.setattr(YahooOptions, 'expiries', dates)
     monkeypatch.setattr(YahooOptions, 'chain', chain)
@@ -277,8 +289,6 @@ def test_expiry_dates_use_calendar_days_and_exclude_expired_contracts():
 
 
 def test_calendar_preserves_both_listed_series_through_review_and_save(tmp_path, monkeypatch):
-    from types import SimpleNamespace
-    import pandas as pd
     from portfolio_app.market.option_market import YahooOptions
 
     dates = ('2033-06-17', '2033-12-16')
@@ -286,8 +296,7 @@ def test_calendar_preserves_both_listed_series_through_review_and_save(tmp_path,
 
     def chain(self, ticker, expiry):
         calls.append((ticker, expiry))
-        quotes = pd.DataFrame([dict(strike=100, currency='USD', contractSymbol='SYN'+expiry, contractSize='REGULAR')])
-        return SimpleNamespace(calls=quotes, puts=quotes)
+        return listed_chain(ticker, expiry)
 
     monkeypatch.setattr(YahooOptions, 'expiries', lambda self, ticker: dates)
     monkeypatch.setattr(YahooOptions, 'chain', chain)
@@ -314,13 +323,13 @@ def test_calendar_preserves_both_listed_series_through_review_and_save(tmp_path,
     click(app, 'Review transaction')
     click(app, 'Save transaction')
     journal, _ = load_journal(tmp_path)
-    assert {c.expiry: c.provider_symbol for c in journal.option_series} == {day: 'SYN'+day for day in dates}
+    assert {c.expiry: c.provider_symbol for c in journal.option_series} == {
+        '2033-06-17': 'SYN330617C00100000', '2033-12-16': 'SYN331216C00100000',
+    }
     assert replay(journal).cash[journal.option_strategies[0].account_id, 'USD'] == Decimal('700')
 
 
 def test_custom_legs_can_share_one_of_two_chains(tmp_path, monkeypatch):
-    from types import SimpleNamespace
-    import pandas as pd
     from portfolio_app.market.option_market import YahooOptions
 
     dates = ('2033-06-17', '2033-12-16')
@@ -328,11 +337,7 @@ def test_custom_legs_can_share_one_of_two_chains(tmp_path, monkeypatch):
 
     def chain(self, ticker, expiry):
         calls.append(expiry)
-        quotes = pd.DataFrame([
-            dict(strike=n, currency='USD', contractSymbol=f'SYN{expiry}-{n}', contractSize='REGULAR')
-            for n in (100, 110)
-        ])
-        return SimpleNamespace(calls=quotes, puts=quotes)
+        return listed_chain(ticker, expiry, (100, 110))
 
     monkeypatch.setattr(YahooOptions, 'expiries', lambda self, ticker: dates)
     monkeypatch.setattr(YahooOptions, 'chain', chain)

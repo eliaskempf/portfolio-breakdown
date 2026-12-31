@@ -193,7 +193,8 @@ def leg_editor(
                 series,
                 index=None,
                 format_func=lambda c: str(c.strike),
-                key=prefix + 'series' + listing + stamp + right,
+                # A chain belongs to the listing, but a selected series also owns the asset ID.
+                key=f'{prefix}series_{aid}_{listing}_{stamp}_{right}',
             )
         else:
             strike = b.number_input(

@@ -1,5 +1,6 @@
 """Option lifecycle through the standard position editor with synthetic fixtures."""
 
+import inspect
 import os
 import re
 import socket
@@ -11,6 +12,7 @@ from urllib.request import urlopen
 import pytest
 from browser_runtime import browser_session, start_server
 from test_actual_portfolio import invented
+from test_option_entry_ui import listed_chain
 from portfolio_app.ledger.account_journal import load_journal, replay
 
 playwright = pytest.importorskip('playwright.sync_api')
@@ -266,15 +268,13 @@ def test_option_review_mark_close_reload(tmp_path):
         'from portfolio_app.market.prices import PriceService, StaticProvider\n'
         'from portfolio_app.market.instruments import Instrument, InstrumentSearch\n'
         'from portfolio_app.market.option_market import NY, YahooOptions\n'
-        'from types import SimpleNamespace\n'
-        'import pandas as pd\n'
+        f'{inspect.getsource(listed_chain)}\n'
         'InstrumentSearch.search = lambda self, q: [Instrument("AMZN", "Example issuer")] if q == "amzn" else []\n'
         'from datetime import datetime, timedelta\n'
         'today = datetime.now(NY).date()\n'
         'dates = tuple((today + timedelta(days=n)).isoformat() for n in (0, 7, 45, 200, 400))\n'
         'YahooOptions.expiries = lambda self, ticker: dates if ticker == "AMZN" else ()\n'
-        'frame = pd.DataFrame([dict(strike=100, currency="USD", contractSymbol="SYN", contractSize="REGULAR")])\n'
-        'YahooOptions.chain = lambda self, ticker, expiry: SimpleNamespace(calls=frame, puts=frame)\n'
+        'YahooOptions.chain = lambda self, ticker, expiry: listed_chain(ticker, expiry)\n'
         f'root = Path({str(root)!r})\n'
         'render_app(root, ignore_selection=True, price_service=PriceService(StaticProvider(root/"demo_prices.json")))\n'
     )

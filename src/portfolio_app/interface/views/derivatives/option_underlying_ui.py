@@ -1,5 +1,6 @@
 """Resolve a listed or manually entered option underlying without buying shares."""
 
+from collections import Counter
 import re
 
 import streamlit as st
@@ -70,9 +71,53 @@ def _listed_underlying(eligible, key, directory):
     return ''
 
 
+def _pick_holding(rows, key):
+    """Select the asset and its listing together, even across draft reruns."""
+    labels = {(r.id, r.ticker): f'{r.name} · {r.ticker}' if r.ticker else r.name for r in rows.itertuples()}
+    counts = Counter(labels.values())
+    choices = {
+        pair: label if counts[label] == 1 else f'{label} · {pair[0]}'
+        for pair, label in labels.items()
+    }
+    if len(choices) > 6:
+        query = normalized_query(st.text_input(tr('Search'), key=key + '_filter'))
+        if query:
+            choices = {pair: label for pair, label in choices.items() if query in normalized_query(label)}
+        if not choices:
+            st.caption(tr('No matching rows.'))
+            return None
+
+    def label_for(pair):
+        return ''.join('\\' + ch if ch in '\\[]!<>' else ch for ch in choices[pair])
+
+    panel = st.container(height=216) if len(choices) > 6 else st
+    selection = panel.radio(
+        tr('Select the exact holding.'), list(choices), index=None, format_func=label_for, key=key
+    )
+    return selection if selection in choices else None
+
+
+def _manual_underlying(eligible, key, initial, compact):
+    left, right = st.columns(2) if compact and not eligible.empty else (st, st)
+    if not eligible.empty:
+        modes = {'ticker': tr('Enter ticker'), 'held': tr('Held')}
+        mode = left.radio(tr('Underlying'), list(modes), format_func=modes.get, horizontal=True, key=key + 'source')
+        if mode == 'held':
+            selection = _pick_holding(eligible, key + 'holding')
+            if not selection:
+                return '', ''
+            aid, listing = selection
+            if not listing:
+                listing = right.text_input(tr('Listing ticker'), key=key + 'manual_' + aid).strip().upper()
+                if listing and eligible.ticker.eq(listing).any():
+                    raise DataError(tr('Check the underlying identity.'))
+            return aid, listing
+    st.session_state.setdefault(key + 'ticker', initial)
+    return '', right.text_input(tr('Listing ticker'), key=key + 'ticker').strip().upper()
+
+
 def choose_underlying(holdings, key, directory, *, listed_available, simulation, compact, mode_box):
     eligible = holdings.loc[holdings.instrument_type.isin(['equity', 'etf'])]
-    existing = {r.id: f'{r.name} · {r.ticker}' for r in eligible.itertuples()}
     listed = False
     if listed_available:
         modes = {'listed': tr('Listed US contracts'), 'manual': tr('Manual entry')}
@@ -88,36 +133,20 @@ def choose_underlying(holdings, key, directory, *, listed_available, simulation,
     if listed:
         listing = _listed_underlying(eligible, key, directory)
     else:
-        left, right = st.columns([2, 1]) if existing and compact else (st, st)
         chosen = st.session_state.get(key + 'chosen')
         manual_key = key + ('manual_' + chosen.ticker + '_' if chosen else '')
-        if existing:
-            options = {'': tr('Enter ticker'), **existing}
-            aid = left.selectbox(
-                tr('Held underlying'), list(options), format_func=options.get, key=manual_key + 'underlying'
-            )
         initial = chosen.ticker if chosen else 'SYN' if simulation else ''
-        if aid:
-            initial = eligible.loc[eligible.id.eq(aid)].iloc[0].ticker
-        ticker_key = manual_key + 'ticker' + aid
-        st.session_state.setdefault(ticker_key, initial)
-        listing = right.text_input(tr('Listing ticker'), key=ticker_key).strip().upper()
+        aid, listing = _manual_underlying(eligible, manual_key, initial, compact)
 
     if listing and not aid:
         match = eligible.loc[eligible.ticker.eq(listing)]
         if match.id.nunique() > 1:
-            ids = list(match.id.unique())
-            aid = st.selectbox(
-                tr('Select the exact holding.'),
-                ids,
-                index=None,
-                format_func=lambda i: f'{existing[i]} · {i}',
-                key=key + 'match' + listing,
-            )
+            selected = _pick_holding(match, key + 'match_' + listing)
+            aid = selected[0] if selected else ''
         elif not match.empty:
             aid = match.id.iloc[0]
         else:
             aid = re.sub('[^a-z0-9]+', '-', listing.lower()).strip('-')
-            if aid in existing:
+            if not aid or holdings.id.eq(aid).any():
                 raise DataError(tr('Check the underlying identity.'))
     return aid, listing, listed
