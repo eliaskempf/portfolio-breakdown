@@ -12,7 +12,7 @@ from io import BytesIO, TextIOWrapper
 import re
 from urllib.parse import urlencode
 
-from portfolio_app.market.official_feeds import Fetch, _day, _decimal
+from portfolio_app.market.official_feeds import Fetch, _day, fixing_units
 from portfolio_app.market.provider_json import decode_json
 from portfolio_app.market.target_calendar import fixing_expected, fixing_release
 from portfolio_app.portfolio.holdings import DataError
@@ -57,8 +57,8 @@ def _fixings(start, end, rows, *, leading=False):
         dates = seen[currency]
         # Frankfurter can include the preceding publication for each
         # currency on a closed start date. Never shift it into the window.
-        if (leading and not dates and day < start and day == fixing_expected(start, fixing_release(start))
-                and _decimal(value) > 0):
+        if leading and not dates and day < start and day == fixing_expected(start, fixing_release(start)):
+            fixing_units(value)
             clipped.add(currency)
             dates.add(stamp)
             continue
@@ -67,10 +67,7 @@ def _fixings(start, end, rows, *, leading=False):
         dates.add(stamp)
         if value is None:
             continue
-        rate = _decimal(value)
-        if rate <= 0:
-            raise DataError('Invalid ECB fixing.')
-        rates.setdefault(stamp, {})[currency] = rate
+        rates.setdefault(stamp, {})[currency] = fixing_units(value)
     if not rates:
         raise DataError('No published ECB fixings in the requested period.')
     return rates
@@ -146,7 +143,7 @@ def _frankfurter(currencies, start, end, fetch):
                        'from': start, 'to': end})
     payload = fetch(f'https://api.frankfurter.dev/v2/rates?{query}')
     try:
-        doc = decode_json(payload, parse_float=Decimal)
+        doc = decode_json(payload, parse_float=fixing_units)
     except ValueError:
         raise DataError('Unreadable Frankfurter response.') from None
     if not isinstance(doc, list):

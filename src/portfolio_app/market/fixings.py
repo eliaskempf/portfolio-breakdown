@@ -25,7 +25,7 @@ from portfolio_app.market.feeds import (
 )
 from portfolio_app.market.fixing_book import FixingBook, compact
 from portfolio_app.market.fixing_mirrors import bundesbank, frankfurter
-from portfolio_app.market.official_feeds import _day, _decimal, ecb_exr
+from portfolio_app.market.official_feeds import _day, ecb_exr, fixing_units
 from portfolio_app.market.rate_evidence import can_correct, can_supersede, check_rates
 from portfolio_app.market.target_calendar import FRANKFURT, fixing_expected, fixing_latest, fixing_release, target_day
 from portfolio_app.market.transport import get_bytes
@@ -119,8 +119,8 @@ def _xml_days(payload):
                 if not re.fullmatch('[A-Z]{3}', raw) or raw == 'EUR':
                     raise DataError('Invalid or duplicate ECB reference rate.')
                 codes[raw] = code = raw
-            rate = _decimal(child.get('rate'))
-            if code in values or rate <= 0:
+            rate = fixing_units(child.get('rate'))
+            if code in values:
                 raise DataError('Invalid or duplicate ECB reference rate.')
             values[code] = rate
         if not values:

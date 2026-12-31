@@ -38,6 +38,21 @@ def _decimal(value) -> Decimal:
     return number
 
 
+def fixing_units(value) -> Decimal:
+    """Keep the original ECB divisor without expanding or rounding it.
+
+    The other bulk readers allow up to nine integral and nine fractional
+    places. Use the same order of magnitude while retaining extra digits
+    for comparison. Finite exponents alone do not ensure usable division.
+    """
+    if len(str(value)) > 64:
+        raise DataError('Invalid ECB reference rate.')
+    rate = _decimal(value)
+    if rate <= 0 or not -9 <= rate.adjusted() < 9:
+        raise DataError('Invalid ECB reference rate.')
+    return rate
+
+
 def _percent(value) -> Decimal:
     number = _decimal(value)
     # Same range as study_market.RateHistory, before conversion to fractions.
@@ -93,8 +108,8 @@ def ecb_exr(fetch: Fetch) -> dict[str, dict[str, Decimal]]:
                 if not row['OBS_VALUE'] and row.get('OBS_STATUS', '') in ('', 'H', 'M'):
                     missing.add((stamp, currency))
                     continue
-                value = _decimal(row['OBS_VALUE'])
-                if value <= 0 or row.get('OBS_STATUS', 'A') != 'A':
+                value = fixing_units(row['OBS_VALUE'])
+                if row.get('OBS_STATUS', 'A') != 'A':
                     raise DataError('Invalid ECB exchange rate or observation status.')
                 rates.setdefault(stamp, {})[currency] = value
     except (UnicodeError, csv.Error):

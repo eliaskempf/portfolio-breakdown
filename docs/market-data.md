@@ -253,7 +253,12 @@ a stale status without shortening the normal refresh interval. Monitoring
 applies the rule’s own age limit.
 
 Validated ECB fixing archives retain the published cells by day as exact
-decimal text. Only the requested currency and dates are decoded for a
+decimal text. The local safety check accepts divisors from `1e-9` inclusive
+to `1e9` exclusive with at most 64 characters in the decimal representation.
+Some file formats impose tighter limits. Preserve the published precision.
+Reject conversions that would erase a nonzero amount or exceed the
+arithmetic range. These checks do not establish economic plausibility.
+Only the requested currency and dates are decoded for a
 calculation. A second delivery keeps its own observation dates and values.
 The release boundary separates editions even in one tax refresh. Current
 and earlier years share the same new bulk download. While the older file

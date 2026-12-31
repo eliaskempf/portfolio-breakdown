@@ -12,7 +12,7 @@ from portfolio_app.market.contracts import Basis, DailyRequest
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.service import current_market, market_scope
 from portfolio_app.market.acquisition import Unavailable, preserves_order, read_source
-from portfolio_app.market.fixings import FixingBatch, SavedFixings, dated_fixings, parse_ecb as parse_ecb
+from portfolio_app.market.fixings import FixingBatch, SavedFixings, dated_fixings, fixing_units, parse_ecb as parse_ecb
 from portfolio_app.market.target_calendar import fixing_release, target_day
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import save_document, revision
@@ -115,12 +115,12 @@ def _validate_observations(data, year, ticker, as_of):
             raise DataError('Invalid tax reference source')
         published = {}
         for day, fixing in data['fixings'].items():
-            rate = number(fixing['units_per_eur'])
+            rate = fixing_units(number(fixing['units_per_eur']))
             if (not first <= _day(day) <= last
                     or not 0 <= (_day(day) - _day(fixing['effective'])).days <= 7
                     or source.coverage.last and not _day(fixing['effective']) <= _day(source.coverage.last) <= as_of
                     or source.coverage.first and _day(source.coverage.first) > _day(fixing['effective'])
-                    or rate <= 0 or published.setdefault(fixing['effective'], rate) != rate):
+                    or published.setdefault(fixing['effective'], rate) != rate):
                 raise DataError('Invalid tax reference fixing')
     dates = data['distribution_dates']
     if (not isinstance(dates, list) or not isinstance(data['splits'], list) or len(dates) != data['distribution_count']
@@ -199,11 +199,17 @@ def to_eur(amount, currency, day, rates, *, used=None):
     for delta in range(8):
         effective = (stamp-timedelta(days=delta)).isoformat()
         row = rates.get(effective, {})
-        rate = row.get(currency)
-        if rate is not None and rate > 0:
+        if (value := row.get(currency)) is not None:
+            rate = fixing_units(value)
+            try:
+                converted = amount / rate
+            except ArithmeticError:
+                raise DataError('Invalid tax reference conversion') from None
+            if not converted.is_finite() or amount and not converted:
+                raise DataError('Invalid tax reference conversion')
             if used is not None:
                 used[day] = {'effective': effective, 'units_per_eur': str(rate)}
-            return amount/rate
+            return converted
     raise DataError('Dated ECB reference rate missing')
 
 
