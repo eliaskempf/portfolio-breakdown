@@ -213,8 +213,12 @@ uses no key and makes at most two attempts per second and 40 per rolling
 day. It records attempt times and the service pause in the installation's
 `market/agent-data-hub.json`, with a file lock across processes. The
 monthly allowance can be exhausted by other clients sharing the same IP.
-Check the credit cost and remaining allowance even on HTTP 429. Keep the
-longer of a service reset and the retry delay. A busy lock, unreadable
+Check the credit cost and remaining allowance even on HTTP 429. Missing
+or ambiguous credit fields on an otherwise successful delivery pause new
+calls until the next month or a later advertised reset. A short throttle
+without monthly signals still observes its retry delay. When the monthly
+stop applies, keep the later of all valid resets and the retry delay.
+A busy lock, unreadable
 state or a clock that moved backwards prevents another send.
 
 ## Reuse and saved evidence

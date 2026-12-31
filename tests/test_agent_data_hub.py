@@ -356,3 +356,73 @@ def test_shared_monthly_stop_and_retry_after_survive_rejected_headers(monkeypatc
     state = state_path() / 'market' / 'agent-data-hub.json'
     assert json.loads(state.read_bytes())['until'] == stop
     opener.open.assert_called_once()
+
+def _assert_read_permitted(instant):
+    wire = Mock(side_effect=TimeoutError)
+    with pytest.raises(TimeoutError):
+        hub.estr_history(wire, lambda: instant)
+    wire.assert_called_once()
+
+
+@pytest.mark.parametrize('via_error', [True, False])
+@pytest.mark.parametrize('signals', [
+    [],
+    [('X-Free-Tier-Remaining', '23')],
+    [('X-Credit-Cost', '1'), ('X-Free-Tier-Remaining', '1992'), ('x-free-tier-remaining', '0')],
+    [('X-Credit-Cost', '1'), ('x-credit-cost', '2'), ('X-Free-Tier-Remaining', '1')],
+])
+def test_incomplete_or_conflicting_limits_retain_the_longest_reset(monkeypatch, via_error, signals):
+    from email.message import Message
+    from urllib.error import HTTPError
+
+    headers = Message()
+    for key, value in [*signals, ('Retry-After', '60'),
+                        ('x-free-tier-reset', '2019-11-01T00:00:00Z'),
+                        ('X-Free-Tier-Reset', '2019-11-03T02:00:00+02:00')]:
+        headers[key] = value
+    response = BytesIO(b'No credits')
+    response.status, response.headers = 429, headers
+    opened = Mock(return_value=response)
+    if via_error:
+        opened.side_effect = HTTPError('https://api.agentdatahub.de/', 429, '', headers, response)
+    monkeypatch.setattr(transport, '_open', opened)
+    with pytest.raises(Unavailable, match=Failure.LIMITED):
+        hub.estr_history(transport.get_bytes, lambda: NOW)
+    reset = datetime(2019, 11, 3, tzinfo=timezone.utc)
+    assert _read_with_fresh_client(reset - timedelta(microseconds=1)) == Failure.LIMITED
+    _assert_read_permitted(reset)
+    opened.assert_called_once()
+
+
+@pytest.mark.parametrize('headers', [{}, {'X-Credit-Cost': '1'}, {'X-Free-Tier-Remaining': '17'}])
+def test_missing_success_quota_proof_preserves_the_observation_and_pauses_new_calls(monkeypatch, headers):
+    response = BytesIO(content())
+    response.headers = headers
+    opened = Mock(return_value=response)
+    monkeypatch.setattr(transport, '_open', opened)
+    assert len(hub.estr_history(transport.get_bytes, lambda: NOW)) == 3
+    assert _read_with_fresh_client(NOW + timedelta(days=2)) == Failure.LIMITED
+    _assert_read_permitted(datetime(2019, 11, 1, tzinfo=timezone.utc))
+    opened.assert_called_once()
+
+
+@pytest.mark.parametrize('quota', [{}, {'x-Credit-Cost': '1', 'x-free-tier-remaining': '17',
+                                         'x-free-tier-reset': '2019-11-01T00:00:00Z'}])
+def test_short_throttle_without_monthly_exhaustion_can_recover(monkeypatch, quota):
+    response = BytesIO(b'Please wait')
+    response.headers = {'Retry-After': '60', **quota}
+    response.status = 429
+    opened = Mock(return_value=response)
+    monkeypatch.setattr(transport, '_open', opened)
+    with pytest.raises(Unavailable, match=Failure.LIMITED):
+        hub.estr_history(transport.get_bytes, lambda: NOW)
+    assert _read_with_fresh_client(NOW + timedelta(seconds=59)) == Failure.LIMITED
+    assert _read_with_fresh_client(NOW + timedelta(seconds=60)) == 'sent'
+    opened.assert_called_once()
+
+
+def test_combined_reset_and_duplicate_values_are_conservative():
+    headers = {'x-free-tier-remaining': '20, 0', 'X-Credit-Cost': '1',
+               'X-Free-Tier-Reset': 'invalid, 2019-11-03T00:00:00Z, 2019-11-01T00:00:00Z'}
+    assert hub._credit_stop(headers, NOW) == datetime(2019, 11, 3, tzinfo=timezone.utc).timestamp()
+    assert hub._credit_stop({**headers, 'x-free-tier-remaining': '33'}, NOW) == 0

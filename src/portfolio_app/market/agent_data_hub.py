@@ -6,7 +6,7 @@ import json
 from math import ceil
 from urllib.parse import urlencode
 
-from portfolio_app.market.acquisition import Failure, LocalLimit, Unavailable
+from portfolio_app.market.acquisition import Failure, LocalLimit, Unavailable, header_items
 from portfolio_app.market.official_feeds import _daily, _day
 from portfolio_app.market.provider_json import decode_json
 from portfolio_app.market.target_calendar import ESTR_START, FRANKFURT, check_estr, estr_edition
@@ -82,38 +82,61 @@ def _next_month(now):
         day=1, hour=0, minute=0, second=0, microsecond=0).timestamp())
 
 
+def _credit_stop(headers, received):
+    """Return no signal, verified capacity (zero), or the latest monthly stop."""
+    fields = {'x-credit-cost': [], 'x-free-tier-remaining': [], 'x-free-tier-reset': []}
+    for key, value in header_items(headers or {}):
+        if (name := key.lower()) in fields:
+            fields[name].append(value.strip() if isinstance(value, str) else '')
+    if not any(fields.values()):
+        return None
+    remaining = fields['x-free-tier-remaining']
+    if (fields['x-credit-cost'] == ['1'] and len(remaining) == 1
+            and remaining[0].isascii() and remaining[0].isdecimal()
+            and len(remaining[0]) < 10 and int(remaining[0]) > 0):
+        return 0
+    until = _next_month(received)
+    for raw in fields['x-free-tier-reset']:
+        for value in raw.split(','):
+            try:
+                reset = datetime.fromisoformat(value.strip())
+                if reset.tzinfo is not None:
+                    until = max(until, ceil(reset.timestamp()))
+            except (ValueError, OverflowError):
+                continue
+    return until
+
+
 def _request(url, fetch, now, clock):
     path = state_path() / 'market' / 'agent-data-hub.json'
     with ExitStack() as stack:
         attempts = _reserve(path, now, stack)
         until = 0
+        missing = False
 
         def inspect(headers):
-            nonlocal until
-            # One credit per verified call. Respect a shared-IP stop even
-            # when the local installation has ample quota remaining.
-            cost = headers.get('X-Credit-Cost', '1')
-            remaining = headers.get('X-Free-Tier-Remaining', '1')
-            if cost == '1' and remaining.isdecimal() and len(remaining) < 10 and int(remaining) > 0:
-                return
-            until = _next_month(max(now, clock().astimezone(timezone.utc)))
-            try:
-                reset = datetime.fromisoformat(headers.get('X-Free-Tier-Reset', ''))
-                if reset.tzinfo == timezone.utc:
-                    until = max(until, ceil(reset.timestamp()))
-            except (TypeError, ValueError, OverflowError):
-                pass
-            _save(path, attempts, until)
+            nonlocal until, missing
+            stop = _credit_stop(headers, max(now, clock().astimezone(timezone.utc)))
+            if stop is None:
+                missing = True
+            elif stop:
+                until = stop
+                _save(path, attempts, until)
 
         try:
-            return fetch(url, hosts={HOST}, limit=1024**2, timeout=10,
-                         redirects=False, inspect_headers=inspect)
+            content = fetch(url, hosts={HOST}, limit=1024**2, timeout=10,
+                            redirects=False, inspect_headers=inspect)
         except Unavailable as exc:
             if not isinstance(exc, LocalLimit) and (exc.reason == Failure.LIMITED or exc.retry_after):
                 delay = exc.retry_after or 3600
                 received = max(now, clock().astimezone(timezone.utc))
                 _save(path, attempts, max(until, ceil(received.timestamp() + delay)))
             raise
+        # A headerless throttle may be a per-second limit. A completed
+        # delivery without quota information cannot confirm another credit.
+        if missing:
+            _save(path, attempts, _next_month(max(now, clock().astimezone(timezone.utc))))
+        return content
 
 
 def _point(row):
