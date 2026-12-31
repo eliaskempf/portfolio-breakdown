@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
+from portfolio_app.analytics.analytics_cache import AnalyticsCache
 from portfolio_app.analytics.fundamentals import Fundamentals, FundamentalsService, Metric
 from portfolio_app.analytics.risk_data import AdjustedHistory, RiskHistoryService
 from portfolio_app.market.acquisition import Capability, Gateway, Provenance, Source
@@ -101,6 +102,65 @@ def test_analysis_cache_does_not_renew_a_reused_read_or_extend_cooldown(tmp_path
     clock[0] += timedelta(minutes=14)
     assert reader.get('SYN').status == 'stale'
     assert calls == [1, 1]
+
+
+@pytest.mark.parametrize('stale_reader', [True, False])
+@pytest.mark.parametrize('repair', [False, True])
+def test_rewound_clock_hides_a_quote_without_erasing_it_during_an_outage(tmp_path, stale_reader, repair):
+    wall = NOW
+    path = tmp_path / 'prices.json'
+
+    def outage(_):
+        raise OSError
+
+    def reader(fetch=outage):
+        return PriceService(SimpleNamespace(price=fetch), path, now=lambda: wall)
+
+    other = reader()
+    original = Quote(47., 'EUR', NOW)
+    assert reader(lambda _: original).price('SYN').quote == original
+    saved = path.read_bytes()
+    wall -= timedelta(minutes=10)
+    service = other if stale_reader else reader()
+    assert service.cached('price:SYN')[0].quote is None
+    assert service.price('SYN').quote is None
+    assert path.read_bytes() == saved
+    if repair:
+        expected = Quote(46., 'EUR', wall)
+        assert reader(lambda _: expected).price('SYN', refresh=True).quote == expected
+    else:
+        expected = original
+    wall = NOW
+    assert reader().price('SYN', refresh=True).quote == expected
+
+
+@pytest.mark.parametrize('on_disk', [True, False])
+@pytest.mark.parametrize('repair', [False, True])
+def test_rewound_clock_hides_analytics_without_losing_a_saved_revision(tmp_path, on_disk, repair):
+    wall = NOW
+    cache = AnalyticsCache(tmp_path if on_disk else None, now=lambda: wall)
+
+    def outage():
+        raise OSError
+
+    original = dict(quality='synthetic', value=42)
+    cache.get('example', lambda: original, preserve_updates=True)
+    if on_disk:
+        path, = tmp_path.glob('*.json')
+        saved = path.read_bytes()
+    wall -= timedelta(minutes=10)
+    assert cache.cached('example')[0].data is None
+    assert cache.get('example', outage, preserve_updates=True).data is None
+    if on_disk:
+        assert path.read_bytes() == saved
+        cache = AnalyticsCache(tmp_path, now=lambda: wall)
+    if repair:
+        expected = dict(quality='synthetic', value=41)
+        assert cache.get('example', lambda: expected, refresh=True, preserve_updates=True).data == expected
+    else:
+        expected = original
+    wall = NOW
+    assert cache.get('example', outage, refresh=True, preserve_updates=True).data == expected
 
 
 @pytest.mark.parametrize('wall_shift', [7200, -600])

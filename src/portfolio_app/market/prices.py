@@ -1,7 +1,7 @@
 """Injectable market data with a small persistent cache and stale fallback."""
 
 from functools import cache, cached_property
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 import json
 import math
@@ -51,6 +51,7 @@ class PriceResult:
     quote: Quote | None
     status: str
     error: str = ""
+    _withheld: bool = field(default=False, compare=False, repr=False)
 
 
 def _can_follow(old: Quote, new: Quote) -> bool:
@@ -77,7 +78,7 @@ def _keep_concurrent(current: PriceResult, incoming: PriceResult) -> bool:
     """Prefer the newest comparable observation, protecting successful refreshes."""
     old, new = current.quote, incoming.quote
     if old is None:
-        return False
+        return current._withheld and new is None
     if new is None or not _can_follow(old, new):
         return True
     if old.observed_at != new.observed_at:
@@ -312,7 +313,8 @@ class PriceService:
                 try:
                     self._validate_quote(key, quote)
                 except ValueError as exc:
-                    return PriceResult(None, 'missing', str(exc)), True
+                    # A clock rollback can temporarily hide the only good quote.
+                    return PriceResult(None, 'missing', str(exc), _withheld=True), True
                 cached = quote
             attempted_at = parse_time(entry["attempted_at"])
             error = str(entry.get("error", ""))
@@ -356,6 +358,8 @@ class PriceService:
                 latest, _ = self._cached_entry(key, current)
                 if _keep_concurrent(latest, result):
                     return latest
+            elif previous._withheld and result.quote is None:
+                return result
             self._entries[key] = entry
             self._snapshot_reader = None
             if self.cache_path is None:

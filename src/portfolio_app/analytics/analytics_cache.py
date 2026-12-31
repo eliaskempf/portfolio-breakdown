@@ -43,6 +43,7 @@ class CachedResult:
     fetched_at: str = ''
     note: str = ''
     _digest: bytes | None = field(default=None, compare=False, repr=False)
+    _withheld: bool = field(default=False, compare=False, repr=False)
 
 
 class ObservedCacheInput:
@@ -119,7 +120,7 @@ class AnalyticsCache:
             age = now - datetime.fromisoformat(entry['attempted_at'])
             data = entry.get('data')
             if data is not None and now < datetime.fromisoformat(entry['fetched_at']):
-                raise ValueError('Future cache timestamp')
+                return CachedResult(None, 'unavailable', _withheld=True), True
             cooldown = timedelta(minutes=15) if entry.get('error') else ttl
             due = not timedelta(0) <= age < cooldown
             if not due and data is not None and not entry.get('error'):
@@ -183,6 +184,9 @@ class AnalyticsCache:
             result = CachedResult(data, 'fresh', stamp)
         except Exception:
             # Provider failures must not break valuations or expose raw responses.
+            if previous._withheld:
+                # The clock may recover. Only a successful refresh can replace this evidence.
+                return replace(previous, note='Provider unavailable.')
             entry = dict(data=previous.data, fetched_at=previous.fetched_at,
                          attempted_at=stamp, error='Provider unavailable; cached data may be shown.')
             result = CachedResult(entry['data'], 'stale' if entry['data'] is not None else 'unavailable',
