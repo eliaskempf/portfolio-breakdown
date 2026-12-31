@@ -8,6 +8,7 @@ import re
 from typing import TYPE_CHECKING, Protocol
 
 from portfolio_app.market.acquisition import Provenance
+from portfolio_app.market.currencies import SUBUNITS
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -70,6 +71,11 @@ class DailyRequest:
             raise ValueError('Specify an instrument and either a period or a start date.')
         if isinstance(self.instrument, FXPair) != (self.basis in (Basis.FX, Basis.FX_ADJUSTED)):
             raise ValueError('Specify both currencies for a market FX request.')
+        if isinstance(self.instrument, FXPair):
+            if self.instrument.base in SUBUNITS or self.instrument.target in SUBUNITS:
+                raise ValueError('Use major currency units for market FX.')
+            if self.currency and self.currency != self.instrument.target:
+                raise ValueError('The quote currency must match the target of the FX pair.')
         if self.start:
             date.fromisoformat(self.start)
         if self.end:

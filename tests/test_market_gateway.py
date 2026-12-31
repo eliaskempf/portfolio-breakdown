@@ -515,3 +515,45 @@ def test_a_session_snapshot_cannot_disagree_on_previously_completed_closes():
     market.daily(DailyRequest('SYN', period='1y', pin='a'))
     result = market.daily_result(DailyRequest('SYN', period='5d', include_session=True, pin='b'))
     assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
+
+@pytest.mark.parametrize('currency,subunit', [('GBP', 'GBp'), ('GBP', 'GBX'), ('ZAR', 'ZAc'), ('ILS', 'ILA')])
+@pytest.mark.parametrize('basis', [Basis.FX, Basis.FX_ADJUSTED])
+def test_ordered_fx_rejects_subunits_before_cache_or_fallback(currency, subunit, basis):
+    sends = []
+    def fetch(request, code, close):
+        sends.append(code)
+        return bars(request, prices=(close,) * 3, currency=code)
+
+    market = readers(lambda r: fetch(r, subunit, 80.), lambda r: fetch(r, currency, .8))
+    request = DailyRequest(FXPair('USD', currency), basis, START, END)
+    result = market.daily_result(request)
+    assert result.source.provider == B.id and result.source.fallback == Failure.CONFLICT
+    assert result.require().frame.Close.tolist() == [.8] * 3
+    assert market.daily_result(request).cached
+    assert market.daily_result(replace(request, pin=A.id)).value is None
+    assert sends == [subunit, currency]
+
+
+def test_personal_fx_never_records_pence_as_pounds(monkeypatch):
+    from decimal import Decimal
+    from portfolio_app.performance import personal_market
+    market = readers(lambda r: bars(r, prices=(80.,) * 3, currency='GBp'),
+                     lambda r: bars(r, prices=(.8,) * 3, currency='GBP'))
+    monkeypatch.setattr(personal_market, 'current_market', lambda _: market)
+    ready = personal_market.fetch_fx('USD', 'GBP', START, '2025-01-06')
+    assert len(ready) == 3
+    assert all(r.amount == Decimal('.8') and r.target == 'GBP' for r in ready)
+
+
+def test_native_equity_in_pence_remains_a_valid_listing():
+    market = readers(lambda r: bars(r, currency='GBp'))
+    got = market.daily(DailyRequest('SYN', Basis.CLOSE, START, END, currency='GBP'))
+    assert got.currency == 'GBp' and got.source.provider == A.id
+    assert got.frame.Close.iloc[0] == 100.
+
+@pytest.mark.parametrize('pair,currency', [
+    (FXPair('GBP', 'USD'), 'EUR'), (FXPair('GBX', 'USD'), ''), (FXPair('EUR', 'ILA'), ''),
+])
+def test_contradictory_fx_dimensions_are_rejected_before_fetch(pair, currency):
+    with pytest.raises(ValueError, match='FX'):
+        DailyRequest(pair, Basis.FX, START, END, currency=currency)

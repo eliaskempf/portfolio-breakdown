@@ -40,8 +40,13 @@ def check_daily(request: DailyRequest, bars: DailyBars, now) -> Coverage:
         raise Unavailable(Failure.CONFLICT)
     if request.venue and not bars.venue:
         raise Unavailable(Failure.INCOMPLETE)
-    currency, _ = quote_unit(bars.currency)
-    expected = request.instrument.target if isinstance(request.instrument, FXPair) else request.currency
+    # Listed prices keep their native subunit for the valuation layer.
+    # Ordered FX closes are already rates per whole unit on both sides.
+    if isinstance(request.instrument, FXPair):
+        currency, expected = bars.currency, request.instrument.target
+    else:
+        currency, _ = quote_unit(bars.currency)
+        expected = request.currency
     if expected and currency != expected:
         raise Unavailable(Failure.CONFLICT)
     if not re.fullmatch('[A-Z]{3}', currency):
