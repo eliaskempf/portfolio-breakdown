@@ -8,10 +8,10 @@ from portfolio_app.market.acquisition import read_source
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
 from portfolio_app.market.history import check_history_replacement
 from portfolio_app.market.service import market_for, using_market
-from portfolio_app.market.sessions import first_open_day, trading_days
+from portfolio_app.market.sessions import first_open_day, fx_closed_day, trading_days
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, utc_now
 from portfolio_app.market.currencies import quote_unit
-from portfolio_app.performance.history_valuation import closed_interval, fx_closed_day, listing_calendar
+from portfolio_app.performance.history_valuation import closed_interval, listing_calendar
 from portfolio_app.performance.personal_market import as_traded_prices
 
 

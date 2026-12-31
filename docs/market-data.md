@@ -338,7 +338,12 @@ source fields. Revaluation replaces the map, including for manual prices.
   Failed attempts have a separate clock for retries.
   Calendar boundaries, errors, changed evidence and explicit refreshes
   can require earlier work. A completed purchase-day FX observation has
-  a much longer lifetime than an estimate. Eligibility for calculations
+  a much longer lifetime than an estimate. A missing weekday close within
+  the seven-day purchase lookup can still yield an earlier eligible rate.
+  After the purchase day ends, recheck on demand at most hourly on the
+  following day and daily through the first week, with one final check
+  on a later visit. Known closed days alone do not trigger this check.
+  Saved purchase conversions stay fixed. Eligibility for calculations
   always depends on the underlying observation date and session.
 * Stopping reuse does not delete a saved observation. Workspace backups
   can contain caches and prior revisions. Do not admit a source that

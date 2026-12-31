@@ -24,6 +24,26 @@ VENUES = {
 }
 
 
+# Public historical FX session facts, not equity/bank holiday rules. Late
+# reopenings at/after 17:00 New York begin the next daily closing session.
+# Sources: OANDA holiday-trading-hours and QuantConnect/Lean
+# Data/market-hours/market-hours-database.json, Forex-oanda-[*].
+# Keep dates explicit: an undocumented future holiday must not mask a gap.
+FX_DAILY_CLOSURES = frozenset({
+    '2016-01-01', '2016-12-25', '2017-01-01', '2018-12-25',
+    '2019-01-01', '2019-12-25', '2020-01-01', '2020-12-25',
+    '2021-01-01', '2022-12-25', '2022-12-26', '2023-01-01',
+    '2023-01-02', '2023-12-24', '2023-12-25', '2023-12-31',
+    '2024-01-01', '2024-12-25', '2025-01-01', '2025-12-25', '2026-01-01',
+})
+FX_HOLIDAY_CURRENCIES = frozenset({'EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CAD', 'AUD', 'NZD'})
+
+
+def fx_closed_day(day, source, target):
+    return day.weekday() >= 5 or (day.isoformat() in FX_DAILY_CLOSURES
+        and {source, target} <= FX_HOLIDAY_CURRENCIES)
+
+
 def listing_calendar(metadata):
     if isinstance(metadata, dict):
         venue, timezone = metadata.get('exchangeName'), metadata.get('exchangeTimezoneName')

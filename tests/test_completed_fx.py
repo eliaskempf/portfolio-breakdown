@@ -68,6 +68,70 @@ def test_prior_completed_rate_renews_after_midnight_without_changing_user_eviden
     assert calls == [False, True]
 
 
+@pytest.mark.parametrize('delay', [timedelta(hours=1), timedelta(days=35)])
+def test_missing_weekday_is_checked_again_after_restart_without_repricing_a_saved_cost(tmp_path, delay):
+    wall = NOW + timedelta(days=1)
+    calls = []
+
+    def fetch(currency, start, end):
+        calls.append(refresh_requested())
+        if len(calls) == 1:
+            return pd.Series([.85], index=pd.to_datetime(['2026-03-09']))
+        return pd.Series([.85, .89], index=pd.to_datetime(['2026-03-09', DAY]))
+
+    def reader():
+        service = HistoricalFX(SimpleNamespace(fetch=fetch), tmp_path)
+        service.cache.now = lambda: wall
+        return service
+
+    saved = freeze_historical([component(1, 100, 'USD', DAY)], 'EUR', reader())
+    assert saved[0]['conversions']['EUR']['observed_on'] == '2026-03-09'
+    assert reader().get('USD', 'EUR', DAY).rate == .85
+    wall += delay
+    assert reader().cached('USD', 'EUR', DAY)[1]
+    assert reader().get('USD', 'EUR', DAY).rate == .89
+    wall += timedelta(days=35)
+    assert not reader().cached('USD', 'EUR', DAY)[1]
+    assert freeze_historical(saved, 'EUR', reader()) == saved
+    assert calls == [False, True]
+
+
+@pytest.mark.parametrize('event,observation', [
+    ('2026-03-08', '2026-03-06'), ('2026-01-01', '2025-12-31'),
+])
+def test_a_known_fx_closure_does_not_schedule_a_missing_weekday_retry(tmp_path, event, observation):
+    wall = datetime.fromisoformat(event + 'T09:00:00+00:00') + timedelta(days=1)
+    lookup = HistoricalFX(SimpleNamespace(), tmp_path)
+    lookup.cache.now = lambda: wall
+    key = 'purchase-fx-v1:USD:EUR:' + event
+    lookup.cache.get(key, lambda: dict(rate=.87, observed_on=observation))
+    wall += timedelta(days=1)
+    result, due = lookup.cached('USD', 'EUR', event)
+    assert not due and result.rate == .87
+
+
+def test_a_delayed_weekday_has_bounded_retries_and_respects_the_failure_cooldown(tmp_path):
+    wall = NOW + timedelta(days=1)
+    lookup = HistoricalFX(SimpleNamespace(), tmp_path)
+    lookup.cache.now = lambda: wall
+    lookup.cache.get(KEY, lambda: dict(rate=.87, observed_on='2026-03-09'))
+    wall += timedelta(minutes=59)
+    assert not lookup.cached('USD', 'EUR', DAY)[1]
+    wall += timedelta(minutes=1)
+    assert lookup.cached('USD', 'EUR', DAY)[1]
+    failed = lookup.get('USD', 'EUR', DAY)
+    assert failed.note and failed.rate == .87
+    wall += timedelta(minutes=14)
+    assert not lookup.cached('USD', 'EUR', DAY)[1]
+    wall += timedelta(minutes=1)
+    assert lookup.cached('USD', 'EUR', DAY)[1]
+    wall += timedelta(days=8)
+    lookup.provider = SimpleNamespace(fetch=lambda *_: pd.Series([.87], index=pd.to_datetime(['2026-03-09'])))
+    assert lookup.get('USD', 'EUR', DAY).rate == .87
+    wall += timedelta(days=30)
+    assert not lookup.cached('USD', 'EUR', DAY)[1]
+
+
 def test_legacy_same_day_value_is_rejected_even_during_an_outage(tmp_path):
     lookup = HistoricalFX(SimpleNamespace(), tmp_path)
     lookup.cache.now = lambda: NOW

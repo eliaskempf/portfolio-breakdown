@@ -21,7 +21,7 @@ from portfolio_app.market.acquisition import Provenance, read_source
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.history import check_history_replacement
 from portfolio_app.market.sessions import (
-    confirmed_through, legacy_yahoo_calendar, listing_calendar, through_last_session, trading_days,
+    confirmed_through, fx_closed_day, legacy_yahoo_calendar, listing_calendar, through_last_session, trading_days,
 )
 from portfolio_app.workspace.workspace_lock import in_workspace_transaction
 
@@ -160,7 +160,6 @@ class AdjustedRiskReader:
             first, last = (stamp.date().isoformat() for stamp in (prices.index[0], prices.index[-1]))
             admitted = through_last_session(prices.index[-1].date(), through, calendar)
             if pair and prices.index[-1].date() < through:
-                from portfolio_app.performance.history_valuation import fx_closed_day
                 admitted = prices.index[-1].date()
                 while admitted < through and fx_closed_day(admitted + timedelta(days=1), pair.base, pair.target):
                     admitted += timedelta(days=1)

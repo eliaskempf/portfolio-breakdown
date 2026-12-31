@@ -9,7 +9,7 @@ import pandas as pd
 from portfolio_app.market.acquisition import Coverage, Provenance
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
 from portfolio_app.market.service import current_market, market_for_cache
-from portfolio_app.market.sessions import first_open_day
+from portfolio_app.market.sessions import first_open_day, fx_closed_day
 from portfolio_app.analytics.analytics_cache import AnalyticsCache
 from portfolio_app.market.prices import PriceResult, Quote
 
@@ -133,6 +133,17 @@ def _dated_rate(result, when, source, target):
 _HISTORY_TTL = timedelta(days=3650)
 
 
+def _late_close_due(rate, when, source, target, acquired, now):
+    """Revisit a missing weekday during its first week and once on a later visit."""
+    age = (acquired.date() - when).days
+    interval = timedelta(hours=1) if age <= 1 else timedelta(days=1)
+    if age > 7 or now - acquired < interval:
+        return False
+    observed = date.fromisoformat(rate.observed_on)
+    return any(not fx_closed_day(when - timedelta(days=i), source, target)
+               for i in range((when - observed).days))
+
+
 class HistoricalFX:
     def __init__(self, provider=None, directory=None):
         self.provider = provider or PurchaseRates(market_for_cache(directory))
@@ -210,6 +221,8 @@ class HistoricalFX:
                 acquired = datetime.fromisoformat(result.fetched_at).astimezone(timezone.utc)
                 if through < when < now.date() and not result.note:
                     due |= acquired.date() < now.date() or now - acquired >= timedelta(minutes=15)
+                elif not due and not result.note and through >= when:
+                    due = _late_close_due(rate, when, source, target, acquired, now)
                 if not due:
                     return rate, False
             except (ValueError, KeyError, TypeError, OverflowError):
