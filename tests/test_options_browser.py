@@ -1,6 +1,7 @@
 """Option lifecycle through the standard position editor with synthetic fixtures."""
 
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -144,21 +145,57 @@ def exercise_options(page, root):
     for i, strike in enumerate([400, 450], 1):
         fill(f'Strike {i}', strike)
     click('Continue to trade details')
+    details = dialog.bounding_box()
+    playwright.expect(dialog.locator('[data-testid=stExpander]')).to_have_count(0)
+    playwright.expect(dialog.get_by_label('Fees', exact=True)).to_have_value('0.00')
+    playwright.expect(dialog.get_by_label('Taxes', exact=True)).to_have_value('0.00')
+    playwright.expect(dialog.get_by_label('Strategy name', exact=True)).to_have_value(
+        re.compile('SYN .*400 call / 450 call')
+    )
+    header = dialog.get_by_text('Trade details · USD').bounding_box()
+    mode = dialog.get_by_role('radio', name='Per leg').bounding_box()
+    assert abs(header['y'] - mode['y']) < 12
     fill('Account name', 'Example broker')
     fill('Actual opening cash (USD)', 10000)
-    click('Name and return settings (optional)')
     fill('Strategy name', 'Synthetic spread')
-    fill('Allocate existing cash for returns (optional)', 2000)
+    fill('Capital for returns (USD)', 2000)
     fill('Premium per unit 1 (USD)', 35)
     fill('Premium per unit 2 (USD)', 15)
+    click('Net premium')
+    click('Credit')
+    fill('Total premium (USD)', 950)
+    fill('Fees', 1.5)
+    content('+$948.50')
+    click('Per leg')
+    playwright.expect(dialog.get_by_label('Premium per unit 1 (USD)', exact=True)).to_have_value('35.0000')
+    content('-$2,001.50')
+    click('Net premium')
+    playwright.expect(dialog.get_by_role('radio', name='Credit')).to_be_checked()
+    playwright.expect(dialog.get_by_label('Total premium (USD)', exact=True)).to_have_value('950.00')
+    click('Per leg')
+    fill('Fees', 0)
     click('Review transaction')
+    summary = dialog.locator('.option-review')
+    playwright.expect(summary).to_contain_text('Synthetic spread')
+    playwright.expect(summary).to_contain_text('Example broker')
+    playwright.expect(summary.locator('.cash')).to_contain_text('-$2,000.00')
+    playwright.expect(summary.locator('.cash')).to_contain_text('$8,000.00')
+    playwright.expect(summary.locator('.details')).to_contain_text('$10,000.00')
+    playwright.expect(dialog.locator('[data-testid=stDataFrame]')).to_be_visible()
+    assert dialog.bounding_box()['height'] < details['height']
+    page.set_viewport_size({'width': 390, 'height': 520})
+    playwright.expect(summary).to_be_visible()
+    assert dialog.bounding_box()['height'] <= 520
+    assert summary.evaluate('e => e.scrollWidth <= e.clientWidth')
     click('Edit trade')
+    page.set_viewport_size({'width': 1360, 'height': 930})
+    playwright.expect(dialog.get_by_label('Strategy name', exact=True)).to_have_value('Synthetic spread')
     click('Edit contracts')
     playwright.expect(dialog.get_by_role('combobox', name='Side 2')).to_have_value('Sell')
     playwright.expect(dialog.get_by_label('Strike 2', exact=True)).to_have_value('450.0000')
     click('Continue to trade details')
     click('Review transaction')
-    content('Net cash -2000.00')
+    content('-$2,000.00')
     click('Save transaction')
     content('3,000.00')
     assert page.locator('[data-testid=stPlotlyChart]').count()
@@ -191,7 +228,7 @@ def exercise_options(page, root):
     fill('Fill price', 55)
     fill('Fill price', 23, 1)
     click('Review transaction')
-    content('Net cash 3200.00')
+    content('+$3,200.00')
     click('Save transaction')
     content('Closed')
     choose('Performance')

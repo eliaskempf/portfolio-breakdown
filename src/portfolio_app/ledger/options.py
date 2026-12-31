@@ -262,10 +262,15 @@ class StrategyCash:
         )
 
 
+def fill_cash(fills, series, net_premium):
+    """Cash after charges, shared by a completed entry draft and the posted execution."""
+    if net_premium is not None:
+        return net_premium - sum(f.fee + f.tax for f in fills)
+    return -sum(f.cost(series[f.contract_id]) for f in fills)
+
+
 def execution_cash(event, series):
-    if event.net_premium is not None:
-        return event.net_premium - sum(f.fee + f.tax for f in event.fills)
-    return -sum(f.cost(series[f.contract_id]) for f in event.fills)
+    return fill_cash(event.fills, series, event.net_premium)
 
 
 class OptionReplay:

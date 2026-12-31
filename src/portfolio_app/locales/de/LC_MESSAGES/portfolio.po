@@ -15699,11 +15699,29 @@ msgstr "Jedes Bein benötigt einen anderen Kontrakt. Fassen Sie gleiche Kontrakt
 msgid "Payment"
 msgstr "Zahlung"
 
-msgid "Fees, taxes and settlement"
-msgstr "Gebühren, Steuern und Abwicklung"
+msgid "Premium entry"
+msgstr "Prämieneingabe"
 
-msgid "Name and return settings (optional)"
-msgstr "Name und Renditeeinstellungen (optional)"
+msgid "Per leg"
+msgstr "Je Bein"
+
+msgid "Optional"
+msgstr "Optional"
+
+msgid "Capital for returns"
+msgstr "Kapital für Renditeberechnung"
+
+msgid "Deferred cash date (optional)"
+msgstr "Späteres Zahlungsdatum (optional)"
+
+msgid "Leave blank to post cash on the trade date."
+msgstr "Leer lassen, um die Zahlung am Handelstag zu buchen."
+
+msgid "Posted cash before"
+msgstr "Gebuchter Saldo vorher"
+
+msgid "Posted cash after"
+msgstr "Gebuchter Saldo nachher"
 
 msgid "Position name"
 msgstr "Positionsname"

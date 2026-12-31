@@ -9,6 +9,7 @@ import streamlit as st
 from portfolio_app.interface.shared.language import option_labels, tr
 from portfolio_app.interface.views.derivatives.option_expiry_ui import days_remaining, expiry_title, listed_expiry
 from portfolio_app.interface.views.derivatives.option_legs_ui import leg_controls, remove_leg
+from portfolio_app.interface.views.derivatives.option_review_ui import review_summary
 from portfolio_app.interface.views.derivatives.option_underlying_ui import choose_underlying
 from portfolio_app.ledger.account_journal import (
     Event,
@@ -268,21 +269,14 @@ def _charges(key):
 
 
 def review(directory, snapshot, revision, before, journal, strategy, *, adding=False):
-    state = replay(journal)
-    key = strategy.account_id, strategy.currency
-    st.markdown(tr('**Review changes**'))
+    prior, state = replay(before), replay(journal)
     account = next(a for a in journal.accounts if a.id == strategy.account_id)
-    st.write(' · '.join((strategy.name, account.name, strategy.currency)))
     previous = next((s for s in before.option_strategies if s.id == strategy.id), None)
-    for change in strategy.funding:
-        if not previous or change not in previous.funding:
-            st.write(change.date, tr('Allocated capital'), str(change.amount))
     events = journal.events[len(before.events) :]
     contracts = {c.id: c for c in journal.option_series}
+    review_summary(strategy, account, previous, prior, state, events, contracts)
     for event in events:
         if isinstance(event, OptionEvent):
-            net_cash = execution_cash(event, contracts)
-            st.write(event.date, tr('Net cash'), str(net_cash), strategy.currency, event.value_date)
             st.dataframe(
                 [
                     {
@@ -328,19 +322,6 @@ def review(directory, snapshot, revision, before, journal, strategy, *, adding=F
                     '@',
                     str(c.strike),
                 )
-        elif event.kind == 'receive':
-            st.write(event.date, tr('Post cash'), str(replay(before).pending[event.reference].amount))
-        elif event.kind == 'cash_open':
-            st.write(event.date, tr('Actual opening cash'), str(event.amount))
-    prior = replay(before)
-    st.write(tr('Posted cash'), str(prior.cash.get(key, 0)), '→', str(state.cash.get(key, 0)))
-    if state.pending:
-        st.write(
-            tr('Pending cash'),
-            str(sum(p.amount for p in state.pending.values() if (p.account_id, p.currency) == key)),
-        )
-    if strategy.funding:
-        st.write(tr('Allocated capital'), str(sum(x.amount for x in strategy.funding)))
     actions = st.container(horizontal=True)
     if actions.button(tr('Save transaction'), type='primary'):
         with workspace_lock(directory):
@@ -620,10 +601,14 @@ def edit_trade(directory, journal, state, snapshot, allocation, strategy, result
     return trade_candidate(journal, strategy, rows, stamp, total, fee, tax, extra)
 
 
-def trade_candidate(journal, strategy, rows, stamp, total, fee, tax, extra, *, new=False, capital=None):
-    fills = allocate_charges(
+def trade_fills(rows, fee, tax):
+    return allocate_charges(
         [OptionFill(c.id, qty, price, effect) for c, qty, price, effect in rows], fee, tax
     )
+
+
+def trade_candidate(journal, strategy, rows, stamp, total, fee, tax, extra, *, new=False, capital=None):
+    fills = trade_fills(rows, fee, tax)
     event = OptionEvent(
         uid(),
         stamp,

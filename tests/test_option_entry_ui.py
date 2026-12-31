@@ -87,6 +87,54 @@ def test_shortcut_single_contract_and_cancel(tmp_path):
     assert not app.session_state.get('position_edit_dialog')
 
 
+def test_trade_details_follow_contract_edits_and_keep_custom_name(tmp_path):
+    app = entry(tmp_path)
+    by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
+    by_label(app.text_input, 'Listing ticker').set_value('SYN')
+    by_label(app.number_input, 'Strike 1').set_value(50.0)
+    click(app, 'Continue to trade details')
+    assert not any(w.label == 'Broker' for w in app.selectbox)
+    assert not any(w.label == 'Premium entry' for w in app.get('button_group'))
+    assert '50' in by_label(app.text_input, 'Position name').value
+    assert by_label(app.number_input, 'Fees').value == by_label(app.number_input, 'Taxes').value == 0
+    assert by_label(app.metric, 'Net cash').value == '—'
+    click(app, 'Edit contracts')
+    by_label(app.number_input, 'Strike 1').set_value(75.0)
+    click(app, 'Continue to trade details')
+    assert '75' in by_label(app.text_input, 'Position name').value
+    by_label(app.text_input, 'Position name').set_value('Custom entry')
+    click(app, 'Edit contracts')
+    by_label(app.number_input, 'Strike 1').set_value(80.0)
+    click(app, 'Continue to trade details')
+    assert by_label(app.text_input, 'Position name').value == 'Custom entry'
+
+
+def test_deferred_review_distinguishes_pending_cash_and_escapes_text(tmp_path):
+    from datetime import date, timedelta
+
+    app = entry(tmp_path)
+    by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
+    by_label(app.text_input, 'Listing ticker').set_value('SYN')
+    by_label(app.number_input, 'Strike 1').set_value(100.0)
+    click(app, 'Continue to trade details')
+    by_label(app.number_input, 'Premium per unit 1 (USD)').set_value(1.25)
+    by_label(app.text_input, 'Position name').set_value('Example <mark>contract</mark>')
+    by_label(app.text_input, 'Broker reference').set_value('A & B')
+    by_label(app.text_input, 'Account name').set_value('Synthetic broker')
+    by_label(app.number_input, 'Actual opening cash (USD)').set_value(1000.0)
+    by_label(app.number_input, 'Fees').set_value(2.0)
+    by_label(app.number_input, 'Taxes').set_value(0.5)
+    due = date.today() + timedelta(days=1)
+    by_label(app.date_input, 'Deferred cash date (optional)').set_value(due).run()
+    assert by_label(app.metric, 'Net cash').value == '-$127.50'
+    click(app, 'Review transaction')
+    summary = next(item.proto.body for item in app.get('html') if 'class="option-review"' in item.proto.body)
+    assert 'Example &lt;mark&gt;contract&lt;/mark&gt;' in summary and 'A &amp; B' in summary
+    assert 'Posted cash after</dt><dd>$1,000.00' in summary
+    assert 'Pending cash</dt><dd>-$127.50' in summary and due.isoformat() in summary
+    assert load_journal(tmp_path)[1] is None
+
+
 def test_combined_credit_with_fees_and_custom_name(tmp_path):
     app = entry(tmp_path, shortcut=True)
     by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
@@ -95,7 +143,7 @@ def test_combined_credit_with_fees_and_custom_name(tmp_path):
     by_label(app.number_input, 'Strike 1').set_value(110.0)
     by_label(app.number_input, 'Strike 2').set_value(100.0)
     click(app, 'Continue to trade details')
-    by_label(app.toggle, 'One net premium for all legs').set_value(True).run()
+    by_label(app.get('button_group'), 'Premium entry').set_value('net').run()
     by_label(app.get('button_group'), 'Payment').set_value('Credit').run()
     by_label(app.number_input, 'Total premium (USD)').set_value(450.0)
     by_label(app.text_input, 'Account name').set_value('Test broker')
