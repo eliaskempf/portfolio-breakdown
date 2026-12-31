@@ -8,6 +8,13 @@ Die Voreinstellung nutzt drei Jahre bereinigter Börsenkurse des iShares MSCI AC
 
 Volatilität beschreibt die Schwankungsbreite. Beta misst die Sensitivität gegenüber der gewählten Benchmark. Die Korrelationsmatrix zeigt den Gleichlauf von Renditen. Ein leeres Feld bedeutet, dass die Korrelation nicht definiert oder die Datenbasis unzureichend ist.
 
+**Positionen → Risiko** verwendet dasselbe Nettovermögen wie die ungefilterte
+Übersicht. Die Berechnung erfasst auch das Wechselkursrisiko von
+Kontoüberziehungen und offenen Forderungen in Fremdwährung. Bei gruppierten
+Futures sehen Sie die einzelnen Kontrakte und die zugeordneten Geldbestände
+in der Übersicht unter **Kennzahlen**. Die separate Simulation gehört nicht
+zur Positionsliste.
+
 ## Bewertung, Erträge und Kosten {#metrics}
 
 Prüfen Sie unter **Positionen** die Kennzahlen der Anlage. Achten Sie bei Durchschnittswerten auf die Abdeckung. Bei Fonds unterscheiden sich laufende Fondskosten von den Gebühren einer einzelnen Transaktion.

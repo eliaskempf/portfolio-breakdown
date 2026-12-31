@@ -60,6 +60,12 @@ constituents. Category risk still uses the selected benchmark, even for non-equi
 categories. [Actual-account leverage](futures.md) uses net equity as its denominator
 in EUR, USD and GBP. The separate legacy simulation remains EUR-only.
 
+**Positions → Risk** uses the same account equity as the unfiltered
+Overview. It includes foreign overdrafts and the FX risk on unsettled
+claims. For grouped futures, open Overview Analytics to see the individual
+contracts and their backing cash. The separate simulation stays outside
+the position list.
+
 Integrated account risk also shows a **covered-holdings estimate** when some
 histories are missing or too short. Covered positions retain their weights against
 whole-portfolio net equity, including signed futures notionals and debt; these

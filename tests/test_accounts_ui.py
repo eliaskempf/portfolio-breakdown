@@ -1,4 +1,7 @@
 """Normal-app futures entry with an explicitly invented portfolio."""
+from dataclasses import replace
+
+import pytest
 from streamlit.testing.v1 import AppTest
 from portfolio_app.ledger.account_journal import load_journal, save_journal
 from test_actual_portfolio import invented
@@ -29,6 +32,57 @@ def test_existing_actual_account_normal_tabs_and_views(tmp_path):
         by_label(app.get('button_group'),'Account workspace').set_value(view).run()
         assert not app.exception
     assert not (tmp_path/'futures-sandbox.json').exists()
+
+
+@pytest.mark.parametrize('has_future', [False, True])
+def test_positions_and_overview_use_same_equity_and_overdraft_history(tmp_path, monkeypatch, has_future):
+    from portfolio_app.analytics.analytics_service import load_risk
+    from portfolio_app.derivatives.derivative_market import manual_mark
+    from portfolio_app.interface.views.analytics import portfolio_analytics_ui, position_metrics_ui
+    from portfolio_app.ledger.account_journal import Event, append_events
+    from portfolio_app.ledger.account_observations import bind_mark, save_observations
+    from test_actual_risk import SyntheticService
+    from test_risk import TODAY, history, market
+
+    _, journal, contract = invented(tmp_path)
+    if not has_future:
+        journal = replace(journal, positions=(), contracts=(), events=journal.events[:1])
+    journal = append_events(journal, [Event('usd', '2026-01-02', 'cash_open',
+        account_id='a', currency='USD', amount=-100)])
+    save_journal(tmp_path, journal, None)
+    if has_future:
+        mark = bind_mark(journal, 'p', manual_mark(contract, '2026-01-05', 1010))
+        save_observations(tmp_path, {'p': mark}, {}, None)
+    prices = history(market())
+    estimates = []
+
+    def estimate(positions, directory, demo, benchmark, years, refresh, **kwargs):
+        response = load_risk(positions, directory, demo, 'BENCH', years, refresh,
+                             service=SyntheticService(prices, fx=prices), today=TODAY, **kwargs)
+        estimates.append(response)
+        return response
+
+    for module in (portfolio_analytics_ui, position_metrics_ui):
+        monkeypatch.setattr(module, 'view_risk', estimate)
+    app = launch_actual(tmp_path)
+    by_label(app.get('button_group'), 'Overview view').set_value('Analytics').run()
+    by_label(app.button, 'Calculate risk').click().run()
+    assert not app.exception
+    overview, overview_sources = estimates[-1]
+    estimates.clear()
+    activate(app, 'Positions')
+    by_label(app.get('button_group'), 'Position view').set_value('Risk').run()
+    assert not app.exception
+    positions, sources = estimates[-1]
+    equity = (20192 if has_future else 20000) - 90
+    assert overview.denominator == equity
+    assert positions.denominator == equity
+    assert positions.beta == overview.beta == pytest.approx(-90 / equity)
+    assert positions.holdings.loc['account-cash:a:USD', 'Weight'] == pytest.approx(-90 / equity)
+    for frame in (sources, overview_sources):
+        debt = frame.loc[frame.Role.eq('Debt')]
+        assert debt.Use.to_list() == ['Included']
+        assert debt.Instrument.to_list() == ['USD/EUR']
 
 
 def test_add_future_from_normal_position_dialog(tmp_path):

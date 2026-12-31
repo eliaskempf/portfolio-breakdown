@@ -166,7 +166,8 @@ def render_position_editor(path, snapshot, funds, *, demo=False, embedded=False,
             st.caption(tr('No positions'))
         else:
             with st.container(key='tour_position_list'):
-                render_position_list(path, snapshot, allocation, valued=valued, account_valued=account_valued, percent=percent, demo=demo, hide_empty=hide_empty)
+                render_position_list(path, snapshot, allocation, valued=valued, account_valued=account_valued,
+                                     exposure_result=exposure_result, percent=percent, demo=demo, hide_empty=hide_empty)
     if workflow == 'Positions':
         from portfolio_app.ledger.account_journal import load_journal
         from portfolio_app.interface.views.derivatives.accounts_ui import render_actual_positions

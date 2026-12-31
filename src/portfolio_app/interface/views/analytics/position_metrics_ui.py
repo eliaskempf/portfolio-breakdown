@@ -33,7 +33,7 @@ LABELS = {name: definition.label + (' (%)' if definition.unit == 'fraction' else
           'beta': 'Beta', 'volatility': 'Volatility (%)'}
 
 
-def position_metric_toolbar(holdings, data_dir, *, demo=False, account_valued=None):
+def position_metric_toolbar(holdings, data_dir, *, demo=False, account_valued=None, exposure_result=None):
     key = context_key(data_dir, demo) + '_positions'
     toolbar = st.container(horizontal=True, vertical_alignment='center')
     with toolbar:
@@ -88,7 +88,11 @@ def position_metric_toolbar(holdings, data_dir, *, demo=False, account_valued=No
             with st.spinner(tr('Calculating risk…')):
                 from portfolio_app.derivatives.investment_presentation import investment_risk_positions
                 risk_positions = investment_risk_positions(holdings, account_valued) if account_valued is not None else holdings
-                risk, status = view_risk(risk_positions, data_dir, demo, benchmark, years, refresh)
+                # Actual accounts include debt and signed contract exposure.
+                # The separate futures simulation is absent from this list.
+                integrated = exposure_result if risk_positions.attrs.get('actual_accounts') else None
+                risk, status = view_risk(risk_positions, data_dir, demo, benchmark, years, refresh,
+                                         portfolio_result=integrated)
             if holdings.attrs.get('investment_members'):
                 st.caption(tr('Grouped futures investment metrics are shown by their exact contract and cash components in Overview → Analytics.'))
             benchmark_label = benchmark_name(status.attrs.get('benchmark_symbol', benchmark))
