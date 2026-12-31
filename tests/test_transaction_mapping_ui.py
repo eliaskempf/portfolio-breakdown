@@ -107,7 +107,7 @@ def test_new_holding_name_survives_switch_in_same_update(tmp_path, monkeypatch):
                                         'invented-position,Invented holding,LTC-EUR,crypto,1\n')
     monkeypatch.setattr(transaction_mapping_ui, '_fetch', lambda *args: ([], ''))
     app = AppTest.from_function(mapping_app, args=(str(tmp_path), 'EUR')).run()
-    holding = next(widget for widget in app.selectbox if widget.label == 'Holding · LTC')
+    holding = next(widget for widget in app.radio if widget.label == 'Holding · LTC')
     original = holding.value
     assert original
     holding_key = holding.key
@@ -115,9 +115,9 @@ def test_new_holding_name_survives_switch_in_same_update(tmp_path, monkeypatch):
     name = next(widget for widget in app.text_input if widget.label == 'Name · LTC')
     name_key = name.key
     name.set_value('Invented separate holding')
-    app.selectbox(key=holding_key).set_value(original).run()
+    app.radio(key=holding_key).set_value(original).run()
     assert not any(widget.key == name_key for widget in app.text_input)
-    app.selectbox(key=holding_key).set_value('').run()
+    app.radio(key=holding_key).set_value('').run()
     assert not app.exception
     assert app.text_input(key=name_key).value == 'Invented separate holding'
 
@@ -228,7 +228,7 @@ def test_manual_listing_and_search_memo_belong_to_one_import(tmp_path, monkeypat
     app = AppTest.from_function(scoped_mapping_app, args=(str(tmp_path), ['XYZ'])).run()
     assert not app.exception
     chosen = Instrument('OTHER', 'Manual', kind='ETF', isin='SYNTHETIC001', currency='USD')
-    app.session_state['import_tx_chosen_listings']['XYZ']['OTHER'] = chosen
+    app.session_state['import_tx_chosen_listings'][listing_key(app, 'XYZ')]['OTHER'] = chosen
     set_listing(app, 'XYZ', 'OTHER')
     assert listing_value(app, 'XYZ') == 'OTHER' and queries == ['XYZ']
     manual = app.session_state.result
@@ -237,17 +237,17 @@ def test_manual_listing_and_search_memo_belong_to_one_import(tmp_path, monkeypat
     app.run()
     assert not app.exception
     assert listing_value(app, 'XYZ') == 'XYZ'
-    assert 'OTHER' not in app.session_state['import_tx_chosen_listings']['XYZ']
+    assert 'OTHER' not in app.session_state['import_tx_chosen_listings'][listing_key(app, 'XYZ')]
     assert queries == ['XYZ', 'XYZ']
     # Even the same symbol in a different draft cannot supply the source
     # details for an already reviewed selection.
-    app.session_state['import_tx_chosen_listings']['XYZ']['OTHER'] = Instrument('OTHER', 'Another listing')
+    app.session_state['import_tx_chosen_listings'][listing_key(app, 'XYZ')]['OTHER'] = Instrument('OTHER', 'Another listing')
     set_listing(app, 'XYZ', 'OTHER')
     del app.session_state[change]
     app.run()
     assert not app.exception and listing_value(app, 'XYZ') == 'OTHER'
     assert app.session_state.result == manual
-    assert app.session_state['import_tx_chosen_listings']['XYZ']['OTHER'] == chosen
+    assert app.session_state['import_tx_chosen_listings'][listing_key(app, 'XYZ')]['OTHER'] == chosen
     assert queries == ['XYZ'] * 3
     app.session_state.discard = True
     app.run()
@@ -299,3 +299,66 @@ def test_csv_asset_label_is_never_an_external_image(tmp_path):
     assert not app.exception
     assert any(r'\!\[Invented\]' in label.value for label in app.markdown)
     assert all(asset not in label.value for label in app.markdown)
+
+@pytest.mark.parametrize('extended', [False, True])
+def test_same_named_destinations_select_the_exact_position(tmp_path, monkeypatch, extended):
+    from portfolio_app.interface.views.ingestion import transaction_mapping_ui as ui
+
+    extra = ('third,third,Fund · Desk · XYZ,QRS,equity,1,\n'
+             'fourth,fourth,Choose a holding,DEF,equity,1,\n'
+             'last,last,New position,GHI,equity,1,\n') if extended else ''
+    (tmp_path/'holdings.csv').write_text(
+        'position_key,id,name,ticker,instrument_type,shares,account\n'
+        'first,first,Fund,XYZ,equity,1,Desk\n'
+        'second,second,Fund,ABC,equity,1,Desk\n' + extra)
+    monkeypatch.setattr(ui, '_fetch', lambda *_: pytest.fail('A local match needs no public lookup'))
+    app = AppTest.from_function(scoped_mapping_app, args=(str(tmp_path), ['Fund'])).run()
+    assert not app.exception and app.session_state.result == ({}, [])
+    choice = next(w for w in [*app.selectbox, *app.radio] if w.label == 'Holding · Fund')
+    assert len(choice.options) == len(set(choice.options))
+    assert 'Fund · Desk · ABC' in choice.options
+    if extended:
+        assert 'Choose a holding (System option)' in choice.options
+        assert 'New position (System option)' in choice.options
+    for target, ticker in [('first', 'XYZ'), ('second', 'ABC')]:
+        choice = next(w for w in [*app.selectbox, *app.radio] if w.label == 'Holding · Fund')
+        choice.set_value(target).run()
+        assert not app.exception and listing_value(app, 'Fund') == ticker
+        mapped, additions = app.session_state.result
+        assert list(mapped.values()) == [target] and not additions
+
+
+def test_new_destination_does_not_inherit_the_price_of_a_position_named_new(tmp_path, monkeypatch):
+    from portfolio_app.interface.views.ingestion import transaction_mapping_ui as ui
+
+    (tmp_path/'holdings.csv').write_text(
+        'position_key,id,name,ticker,instrument_type,shares,account\n'
+        'new,invented,Fund,XYZ,equity,1,Desk\n')
+    monkeypatch.setattr(ui, '_fetch', lambda *_: pytest.fail('A local match needs no public lookup'))
+    app = AppTest.from_function(scoped_mapping_app, args=(str(tmp_path), ['Fund'])).run()
+    assert not app.exception and listing_value(app, 'Fund') == 'XYZ'
+    choice = next(w for w in [*app.selectbox, *app.radio] if w.label == 'Holding · Fund')
+    choice.set_value('').run()
+    assert not app.exception
+    assert listing_value(app, 'Fund') == ''
+    assert app.session_state.result[1][0]['ticker'] == ''
+
+def test_removed_destination_requires_a_fresh_choice_without_changing_import(tmp_path, monkeypatch):
+    from portfolio_app.interface.views.ingestion import transaction_mapping_ui as ui
+
+    path = tmp_path/'holdings.csv'
+    head = 'position_key,id,name,ticker,instrument_type,shares,account\n'
+    replacement = 'second,second,Fund,ABC,equity,1,Desk\n'
+    path.write_text(head + 'first,first,Fund,XYZ,equity,1,Desk\n' + replacement)
+    monkeypatch.setattr(ui, '_fetch', lambda *_: pytest.fail('A local match needs no public lookup'))
+    app = AppTest.from_function(scoped_mapping_app, args=(str(tmp_path), ['Fund'])).run()
+    choice = next(w for w in app.radio if w.label == 'Holding · Fund')
+    choice.set_value('first').run()
+    assert listing_value(app, 'Fund') == 'XYZ'
+    path.write_text(head + replacement)
+    app.run()
+    assert not app.exception and app.session_state.result == ({}, [])
+    choice = next(w for w in app.radio if w.label == 'Holding · Fund')
+    assert choice.value is None
+    choice.set_value('second').run()
+    assert not app.exception and listing_value(app, 'Fund') == 'ABC'

@@ -80,15 +80,16 @@ Choosing a result updates the field and closes the popup. Escape or clicking
 outside keeps the previous selection. Suggestions, names and types
 remain editable; listing changes are saved together with applied transactions.
 The listing label identifies the quote pair; its quote currency is not added to
-the holding name. The **Holding** dropdown contains existing holdings and **New
-position**. Selecting **New position** splits that cell into the dropdown and an
-editable holding name beside it. The holding dropdown selects the destination;
-the price-listing popup selects the market-data source.
-Edited names survive listing changes and navigation. A listing choice stays
-with its instrument details for this import. If the details are lost, choose
+the holding name. **Holding** selects the destination. If names match, check
+the account and ticker. Short lists show the choices together. Search longer
+lists in the row. Select **New position** to enter a name beside the choice.
+If a chosen holding disappears during review, choose the destination again.
+
+The price-listing popup selects the market-data source. Edited names survive
+listing changes and navigation. A listing choice stays with its instrument
+details for this destination in this import. If the details are lost, choose
 the listing again or explicitly select **No price listing** when available.
-Automatically suggested types
-can be reviewed under **Asset types & categories**. Each new holding has a separate
+Review suggested types under **Asset types & categories**. Each new holding has a separate
 **Category** choice, initially **Unassigned**, using the portfolio's leaf categories.
 This also assigns fully sold holdings and their retained history. Type and price
 listing never choose a category automatically. Existing holdings keep their

@@ -34,8 +34,14 @@ Optional sind `fee`, `fee_currency`, `fee_asset`, `received_asset`, `received_qu
 
 Ohne die Spalte `fee` setzt der Import keine zusätzlichen Gebühren an. Ist die Spalte vorhanden, bedeutet ein leeres Feld „unbekannt“. Tragen Sie für eine bekannte Gebühr von null ausdrücklich `0` ein. Mit `estimated=yes` kennzeichnen Sie geschätzte Beträge. Für Transaktionen am selben Tag gilt zunächst die Reihenfolge der Zeilen. Mit `order` können Sie die tatsächliche Ausführungsreihenfolge angeben.
 
-Die gewählte Börsennotierung und ihre Wertpapierdaten bleiben diesem
-Import zugeordnet. Fehlen die Daten, wählen Sie die Notierung erneut aus
+Wählen Sie unter **Position** das Ziel für jede Anlage. Prüfen Sie bei
+gleichen Namen das Konto und das Börsenkürzel. Kurze Listen zeigen alle
+Möglichkeiten direkt, längere Listen lassen sich in der Zeile durchsuchen.
+Bei **Neue Position** tragen Sie den Namen daneben ein. Entfällt eine
+ausgewählte Position während der Prüfung, wählen Sie das Ziel erneut.
+
+Die gewählte Börsennotierung und ihre Wertpapierdaten bleiben der jeweiligen
+Position im Import zugeordnet. Fehlen die Daten, wählen Sie die Notierung erneut aus
 oder wählen Sie **Keine Börsennotierung**, sofern verfügbar.
 
 ### Doppelte Zeilen und Korrekturen

@@ -290,7 +290,7 @@ def test_name_edit_survives_listing_change_and_destination_switch(tmp_path):
     next(t for t in app.text_input if t.label == 'Name · ETH').set_value('Invented coin holding').run()
     set_listing(app, 'ETH', 'ETH-USD')
     assert next(t for t in app.text_input if t.label == 'Name · ETH').value == 'Invented coin holding'
-    holding = next(s for s in app.selectbox if s.label == 'Holding · ETH')
+    holding = next(s for s in app.radio if s.label == 'Holding · ETH')
     assert holding.options[0] == 'New position'
     assert not any(s.label.startswith('Destination ·') for s in app.selectbox)
     from portfolio_app.portfolio.positions import read_snapshot
@@ -298,7 +298,7 @@ def test_name_edit_survives_listing_change_and_destination_switch(tmp_path):
     holding.set_value(existing).run()
     assert not app.exception
     assert not any(t.label == 'Name · ETH' for t in app.text_input)
-    next(s for s in app.selectbox if s.label == 'Holding · ETH').set_value('').run()
+    next(s for s in app.radio if s.label == 'Holding · ETH').set_value('').run()
     assert not app.exception
     assert next(t for t in app.text_input if t.label == 'Name · ETH').value == 'Invented coin holding'
 
@@ -387,7 +387,7 @@ def test_reload_preserves_deferred_rows_and_resets_balance_acceptance(tmp_path):
     next(c for c in app.checkbox if c.label == 'Accept the displayed replacement balances').check().run()
     button(app, 'Edit selection').click().run()
     asset = draft['rows'][0].facts['asset_id']
-    next(s for s in app.selectbox if s.label == f'Holding · {asset}').set_value(
+    next(s for s in app.radio if s.label == f'Holding · {asset}').set_value(
         read_snapshot(holdings).holdings.position_id.iloc[0]).run()
     button(app, 'Review against portfolio').click().run()
     assert not app.exception
@@ -483,7 +483,7 @@ def test_invalid_reconstruction_can_return_to_import_without_writes(tmp_path):
     assert not any(b.label.startswith('Apply') for b in app.button)
     button(app, 'Edit selection').click().run()
     assert not app.exception
-    assert any(s.label == 'Holding · BTC' for s in app.selectbox)
+    assert any(s.label == 'Holding · BTC' for s in app.radio)
     assert not (tmp_path/'holdings.csv').exists()
     assert not load_journal(tmp_path)[0].transaction_imports
 

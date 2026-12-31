@@ -16193,3 +16193,6 @@ msgstr "Nicht zugeordnetes Konto"
 
 msgid "Choose the price listing again."
 msgstr "Wählen Sie die Börsennotierung erneut aus."
+
+msgid "New position"
+msgstr "Neue Position"

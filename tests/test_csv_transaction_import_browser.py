@@ -55,24 +55,17 @@ def test_closed_new_holding_category_survives_browser_review(import_page):
     page.reload(); settle(page)
     upload(page, b'reference,date,type,asset,quantity,amount,currency\n'
         b'b,2024-01-01,buy,AUR,2,20,EUR\ns,2024-01-02,sell,AUR,2,30,EUR\n')
-    page.get_by_text('Asset types & categories', exact=True).click(); settle(page)
-    category = page.get_by_role('combobox', name='Category · AUR', exact=True)
-    playwright.expect(category).to_have_value('Unassigned')
-    # Finish the expander layout before focusing the selectbox. Keyboard
-    # selection avoids closing its portalled menu through ancestor scrolling.
-    settle_layout(page)
-    category.evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
-    category.focus()
-    playwright.expect(category).to_be_focused()
-    category.press('ArrowDown')
-    playwright.expect(category).to_have_attribute('aria-expanded', 'true')
-    category.press('End')
-    category.press('Enter'); settle(page)
-    playwright.expect(category).to_have_value('Invented category')
+    group = page.get_by_role('radiogroup', name='Category · AUR', exact=True)
+    initial = group.get_by_role('radio', name='Unassigned', exact=True)
+    category = group.get_by_role('radio', name='Invented category', exact=True)
+    playwright.expect(initial).to_be_checked()
+    initial.focus()
+    playwright.expect(initial).to_be_focused()
+    initial.press('ArrowRight'); settle(page)
+    playwright.expect(category).to_be_checked()
     page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
     page.get_by_role('button', name='Edit selection', exact=True).click(); settle(page)
-    page.get_by_text('Asset types & categories', exact=True).click(); settle(page)
-    playwright.expect(category).to_have_value('Invented category')
+    playwright.expect(category).to_be_checked()
     page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
     page.get_by_role('button', name='Apply import', exact=True).click(); settle(page)
     saved = read_snapshot(path).holdings.iloc[0]
@@ -478,8 +471,8 @@ def test_listing_popup_search_selection_dismissal_and_navigation(import_page, wi
     page, path = import_page
     page.set_viewport_size({'width': width, 'height': 1000})
     upload(page, b'reference,date,type,asset,quantity,amount,currency\nb,2024-01-02,buy,BTC,1,100,EUR\n')
-    holding = page.get_by_role('combobox', name='Holding · BTC', exact=True)
-    playwright.expect(holding).to_have_value('New position')
+    holding = page.get_by_role('radiogroup', name='Holding · BTC', exact=True)
+    playwright.expect(holding.get_by_role('radio', name='New position', exact=True)).to_be_checked()
     assert not page.get_by_role('combobox', name='Destination ·', exact=False).count()
     listing = listing_field(page, 'BTC')
     playwright.expect(listing).to_contain_text('BTC-EUR · Bitcoin')
@@ -533,6 +526,7 @@ def test_listing_popup_search_selection_dismissal_and_navigation(import_page, wi
     page.get_by_role('button', name='Review against portfolio', exact=True).click(); settle(page)
     dialog = page.get_by_role('dialog', name='Review against portfolio')
     playwright.expect(dialog.get_by_role('combobox', name='Holding · BTC', exact=True)).to_have_count(0)
+    playwright.expect(dialog.get_by_role('radiogroup', name='Holding · BTC', exact=True)).to_have_count(0)
     apply = dialog.get_by_role('button', name='Apply import', exact=True)
     playwright.expect(apply).to_be_visible()
     page.screenshot(path=str(path.parent.parent / 'synthetic-shared-review.png'))
@@ -587,41 +581,35 @@ def test_existing_portfolio_opens_transaction_import_directly(import_page):
     page.locator('input[type=file]').set_input_files({'name':'invented-transactions.csv', 'mimeType':'text/csv',
         'buffer': b'reference,date,type,asset,quantity,amount,currency\nb,2024-01-02,buy,BTC,1,100,EUR\n'})
     settle(page)
-    playwright.expect(page.get_by_role('combobox', name='Holding · BTC', exact=True)).to_have_value('Bitcoin · Invented wallet')
-    holding = page.get_by_role('combobox', name='Holding · BTC', exact=True)
-    playwright.expect(holding).to_have_attribute('inputmode', 'none')
-    holding.focus(); holding.press('Backspace'); holding.press_sequentially('Not an editable name')
-    playwright.expect(holding).to_have_value('Bitcoin · Invented wallet')
-    holding.press('Escape')
+    holding = page.get_by_role('radiogroup', name='Holding · BTC', exact=True)
+    wallet = holding.get_by_role('radio', name='Bitcoin · Invented wallet', exact=True)
+    new = holding.get_by_role('radio', name='New position', exact=True)
+    playwright.expect(wallet).to_be_checked()
+    wallet.focus(); wallet.press('Backspace'); wallet.press_sequentially('Not an editable name')
+    playwright.expect(wallet).to_be_checked()
     assert not page.get_by_test_id('stException').count()
     assert path.read_bytes() == before
 
     full_width = holding.bounding_box()['width']
-    holding.click()
-    page.get_by_role('option', name='New position', exact=True).click(); settle(page)
+    wallet.press('ArrowLeft'); settle(page)
+    playwright.expect(new).to_be_checked()
     name = page.get_by_role('textbox', name='Name · BTC', exact=True)
     playwright.expect(name).to_be_visible()
     assert holding.bounding_box()['width'] < full_width
     assert name.bounding_box()['x'] > holding.bounding_box()['x']
     assert abs(holding.bounding_box()['y'] - name.bounding_box()['y']) < 5
     name.fill('Invented separate holding'); name.press('Tab'); settle(page)
-    holding.click()
-    page.get_by_role('option', name='Bitcoin · Invented wallet', exact=True).click(); settle(page)
+    new.press('ArrowRight'); settle(page)
+    playwright.expect(wallet).to_be_checked()
     playwright.expect(name).to_have_count(0)
     assert holding.bounding_box()['width'] == full_width
-    holding.click()
-    page.get_by_role('option', name='New position', exact=True).click(); settle(page)
+    wallet.press('ArrowLeft'); settle(page)
     playwright.expect(name).to_have_value('Invented separate holding')
-    holding.click()
-    page.get_by_role('option', name='Bitcoin · Invented wallet', exact=True).click(); settle(page)
+    new.press('ArrowRight'); settle(page)
     assert path.read_bytes() == before
 
     playwright.expect(page.get_by_role('radio', name='Holdings snapshot', exact=True)).to_have_count(0)
-    holding = page.get_by_role('combobox', name='Holding · BTC', exact=True)
-    playwright.expect(holding).to_have_attribute('inputmode', 'none')
-    holding.focus(); holding.press('Backspace'); holding.press_sequentially('Not an editable name')
-    playwright.expect(holding).to_have_value('Bitcoin · Invented wallet')
-    holding.press('Escape')
+    playwright.expect(wallet).to_be_checked()
     assert path.read_bytes() == before
     page.get_by_role('button', name='Discard', exact=True).click(); settle(page)
     page.get_by_role('radio', name='Holdings snapshot', exact=True).click(); settle(page)
@@ -660,6 +648,7 @@ def test_partial_fills_share_one_optional_group_and_apply_together(import_page):
     playwright.expect(dialog.get_by_text('Possible duplicate.', exact=False)).to_have_count(1)
     playwright.expect(dialog.get_by_role('combobox', name='Resolve match', exact=False)).to_have_count(0)
     playwright.expect(dialog.get_by_role('combobox', name='Holding · AUR', exact=True)).to_have_count(0)
+    playwright.expect(dialog.get_by_role('radiogroup', name='Holding · AUR', exact=True)).to_have_count(0)
     playwright.expect(apply).to_be_enabled()
     page.screenshot(path=str(path.parent.parent / 'synthetic-partial-fills-review.png'))
     assert not path.exists()
@@ -706,4 +695,40 @@ def test_two_cost_metrics_for_new_and_existing_holdings(import_page):
     apply.click(); settle(page)
     journal, _ = load_journal(path.parent)
     assert len(journal.transaction_imports) == 5
+    assert not page.get_by_test_id('stException').count()
+
+@pytest.mark.parametrize('extended,width', [(False, 390), (True, 1440), (True, 390)])
+def test_namesake_destinations_keep_the_requested_price_listing(import_page, extended, width):
+    page, path = import_page
+    path.parent.mkdir(exist_ok=True)
+    symbols = ['XYZ', 'ABC', 'DEF', 'GHI', 'JKL'] if extended else ['XYZ', 'ABC']
+    path.write_text('position_key,id,name,ticker,instrument_type,shares,account,quantity_unit,manual_price,manual_price_currency,manual_price_date\n'
+                    + ''.join(f'row-{ticker},stock-{ticker},Fund,{ticker},equity,1,Desk,units,10,EUR,2024-01-01\n'
+                              for ticker in symbols))
+    before = path.read_bytes()
+    open_existing_import(page)
+    page.set_viewport_size({'width': width, 'height': 1000})
+    page.locator('input[type=file]').set_input_files({'name':'invented.csv', 'mimeType':'text/csv',
+        'buffer':b'reference,date,type,asset,quantity,amount,currency\nb,2024-01-02,buy,Fund,1,10,EUR\n'})
+    settle(page)
+    playwright.expect(page.get_by_text('Multiple holdings match', exact=True)).to_be_visible()
+    if extended:
+        choice = page.get_by_role('combobox', name='Holding · Fund', exact=True)
+        for ticker in ['XYZ', 'ABC']:
+            choice.click()
+            choice.fill(ticker)
+            playwright.expect(page.get_by_role('option', name=f'Fund · Desk · {ticker}', exact=True)).to_be_visible()
+            choice.press('ArrowDown'); choice.press('Enter'); settle(page)
+            playwright.expect(choice).to_have_value(f'Fund · Desk · {ticker}')
+            playwright.expect(listing_field(page, 'Fund')).to_contain_text(ticker)
+    else:
+        choices = page.get_by_role('radiogroup', name='Holding · Fund', exact=True)
+        first = choices.get_by_role('radio', name='Fund · Desk · XYZ', exact=True)
+        first.focus(); first.press('Space'); settle(page)
+        playwright.expect(first).to_be_checked()
+        playwright.expect(listing_field(page, 'Fund')).to_contain_text('XYZ')
+        first.press('ArrowRight'); settle(page)
+        playwright.expect(choices.get_by_role('radio', name='Fund · Desk · ABC', exact=True)).to_be_checked()
+        playwright.expect(listing_field(page, 'Fund')).to_contain_text('ABC')
+    assert path.read_bytes() == before
     assert not page.get_by_test_id('stException').count()

@@ -63,7 +63,7 @@ def render_listing_picker(asset, listings, default, *, key, directory, currency,
             if listing:
                 if not demo:
                     listing = InstrumentSearch(directory/'.cache'/'yahoo').details(listing)
-                custom.setdefault(asset, {})[selected] = listing
+                custom.setdefault(key, {})[selected] = listing
             st.session_state[key] = controls[key] = selected
             st.session_state[popup_key] = False
 
