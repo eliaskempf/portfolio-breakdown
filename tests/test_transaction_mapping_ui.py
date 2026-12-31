@@ -129,12 +129,18 @@ def scoped_mapping_app(directory, assets):
     from portfolio_app.interface.views.ingestion.transaction_mapping_ui import render_mapping
     from portfolio_app.ledger.account_journal import Journal
     from portfolio_app.portfolio.positions import read_snapshot
+    from portfolio_app.interface.shared.import_state import clear_transaction_draft
+
+    if st.session_state.pop('discard', False):
+        clear_transaction_draft()
+        return
 
     root = Path(st.session_state.get('workspace', directory))
     rows = read_csv('reference,date,type,asset,quantity,amount,currency\n' + ''.join(
         f'invented-{i},2024-01-01,buy,{asset},1,10,EUR\n' for i, asset in enumerate(assets)))
-    render_mapping(root, read_snapshot(root/'holdings.csv'), Journal(), rows,
-                   st.session_state.get('token', 'first'), demo=st.session_state.get('demo', False))
+    mapping, additions, _ = render_mapping(root, read_snapshot(root/'holdings.csv'), Journal(), rows,
+                                          st.session_state.get('token', 'first'), demo=st.session_state.get('demo', False))
+    st.session_state.result = mapping, additions
 
 
 def test_unstructured_csv_assets_stay_local_even_in_a_crypto_portfolio(tmp_path, monkeypatch):
@@ -221,15 +227,47 @@ def test_manual_listing_and_search_memo_belong_to_one_import(tmp_path, monkeypat
     monkeypatch.setattr(ui, '_fetch', fetch)
     app = AppTest.from_function(scoped_mapping_app, args=(str(tmp_path), ['XYZ'])).run()
     assert not app.exception
-    app.session_state['import_tx_chosen_listings']['XYZ']['OTHER'] = Instrument('OTHER', 'Manual')
+    chosen = Instrument('OTHER', 'Manual', kind='ETF', isin='SYNTHETIC001', currency='USD')
+    app.session_state['import_tx_chosen_listings']['XYZ']['OTHER'] = chosen
     set_listing(app, 'XYZ', 'OTHER')
     assert listing_value(app, 'XYZ') == 'OTHER' and queries == ['XYZ']
+    manual = app.session_state.result
+    assert manual[1][0]['ticker'] == 'OTHER' and manual[1][0]['isin'] == chosen.isin
     app.session_state[change] = {'workspace': str(tmp_path/'other'), 'token': 'second', 'demo': True}[change]
     app.run()
     assert not app.exception
     assert listing_value(app, 'XYZ') == 'XYZ'
     assert 'OTHER' not in app.session_state['import_tx_chosen_listings']['XYZ']
     assert queries == ['XYZ', 'XYZ']
+    # Even the same symbol in a different draft cannot supply the source
+    # details for an already reviewed selection.
+    app.session_state['import_tx_chosen_listings']['XYZ']['OTHER'] = Instrument('OTHER', 'Another listing')
+    set_listing(app, 'XYZ', 'OTHER')
+    del app.session_state[change]
+    app.run()
+    assert not app.exception and listing_value(app, 'XYZ') == 'OTHER'
+    assert app.session_state.result == manual
+    assert app.session_state['import_tx_chosen_listings']['XYZ']['OTHER'] == chosen
+    assert queries == ['XYZ'] * 3
+    app.session_state.discard = True
+    app.run()
+    assert not app.exception and 'import_tx_chosen_listings' not in app.session_state
+    assert not any(key.startswith('import_tx_') for key in app.session_state['import_controls'])
+
+
+def test_missing_listing_identity_cannot_silently_create_an_unlisted_position(tmp_path, monkeypatch):
+    from portfolio_app.interface.views.ingestion import transaction_mapping_ui as ui
+
+    monkeypatch.setattr(ui, '_fetch', lambda *_: ([Instrument('XYZ', 'Invented')], ''))
+    app = AppTest.from_function(scoped_mapping_app, args=(str(tmp_path), ['XYZ'])).run()
+    set_listing(app, 'XYZ', 'UNKNOWN')
+    assert not app.exception
+    assert app.session_state.result == ({}, [])
+    assert any('Choose the price listing again' in warning.value for warning in app.warning)
+    set_listing(app, 'XYZ', '')
+    assert not app.exception and not app.warning
+    mapping, additions = app.session_state.result
+    assert mapping and len(additions) == 1 and not additions[0]['ticker']
 
 
 def test_listing_memo_bounds_size_and_age_without_renewing_errors(tmp_path, monkeypatch):

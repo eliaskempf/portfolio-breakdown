@@ -84,7 +84,10 @@ the holding name. The **Holding** dropdown contains existing holdings and **New
 position**. Selecting **New position** splits that cell into the dropdown and an
 editable holding name beside it. The holding dropdown selects the destination;
 the price-listing popup selects the market-data source.
-Edited names survive listing changes and navigation. Automatically suggested types
+Edited names survive listing changes and navigation. A listing choice stays
+with its instrument details for this import. If the details are lost, choose
+the listing again or explicitly select **No price listing** when available.
+Automatically suggested types
 can be reviewed under **Asset types & categories**. Each new holding has a separate
 **Category** choice, initially **Unassigned**, using the portfolio's leaf categories.
 This also assigns fully sold holdings and their retained history. Type and price

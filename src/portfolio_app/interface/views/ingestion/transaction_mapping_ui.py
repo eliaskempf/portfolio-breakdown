@@ -83,7 +83,10 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
     if st.session_state.get('import_tx_listing_scope') != scope:
         st.session_state['import_tx_listing_scope'] = scope
         st.session_state['import_tx_listing_cache'] = {}
-        st.session_state['import_tx_chosen_listings'] = {}
+        # A draft can be remounted after another file. Keep its explicit
+        # instrument details for exactly as long as its ticker controls.
+        drafts = st.session_state.setdefault('import_controls', {})
+        st.session_state['import_tx_chosen_listings'] = drafts.setdefault('import_tx_' + scope + '_listings', {})
     pairs = sorted({p for r in rows if not r.issues for p in r.pairs})
     assets = sorted({asset for _, asset in pairs})
     source = rows[0].facts['source_id']
@@ -165,6 +168,9 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
                                            directory=directory, currency=currency, demo=demo,
                                            searches=searches, allow_clear=not current)
         listing = by_ticker.get(ticker)
+        if ticker and not listing:
+            listing_col.warning(tr('Choose the price listing again.'))
+            continue
         if listing:
             custom.setdefault(asset, {})[ticker] = listing
         fields = instrument_fields(listing, asset)

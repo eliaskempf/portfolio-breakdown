@@ -16190,3 +16190,6 @@ msgstr "Das Datum unter Kontraktdaten gibt an, wann der Katalogeintrag geprüft 
 
 msgid "Unassigned account"
 msgstr "Nicht zugeordnetes Konto"
+
+msgid "Choose the price listing again."
+msgstr "Wählen Sie die Börsennotierung erneut aus."

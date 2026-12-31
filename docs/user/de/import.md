@@ -34,6 +34,10 @@ Optional sind `fee`, `fee_currency`, `fee_asset`, `received_asset`, `received_qu
 
 Ohne die Spalte `fee` setzt der Import keine zusätzlichen Gebühren an. Ist die Spalte vorhanden, bedeutet ein leeres Feld „unbekannt“. Tragen Sie für eine bekannte Gebühr von null ausdrücklich `0` ein. Mit `estimated=yes` kennzeichnen Sie geschätzte Beträge. Für Transaktionen am selben Tag gilt zunächst die Reihenfolge der Zeilen. Mit `order` können Sie die tatsächliche Ausführungsreihenfolge angeben.
 
+Die gewählte Börsennotierung und ihre Wertpapierdaten bleiben diesem
+Import zugeordnet. Fehlen die Daten, wählen Sie die Notierung erneut aus
+oder wählen Sie **Keine Börsennotierung**, sofern verfügbar.
+
 ### Doppelte Zeilen und Korrekturen
 
 Identische Zeilen mit derselben Referenz erscheinen in der Prüfung als Wiederholungen und werden nur einmal übernommen. Vergeben Sie für getrennte Ausführungen jeweils eigene Referenzen, auch bei gleichem Datum, Kurs und gleicher Stückzahl. Enthält eine Datei für dieselbe Referenz unterschiedliche Angaben oder sowohl Zeilen mit als auch ohne Ausführungsreihenfolge, müssen Sie die angezeigten Zeilen vor dem Import korrigieren.
