@@ -70,6 +70,107 @@ def test_shared_refresh_compares_retained_listings_in_either_order(
             assert record['fixing_source']['provider'] == route.id
 
 
+@pytest.mark.parametrize('reverse', [False, True])
+def test_matching_mirror_keeps_an_earlier_ecb_correction_after_restart(tmp_path, clock, monkeypatch, reverse):
+    def acquire(ticker, route, minute, value):
+        batch, _ = delivery(monkeypatch, route, minute, value)
+        return run(tmp_path, ticker, batch)
+
+    older = acquire('SYN-A', ECB_XML, 10, '2')
+    corrected = acquire('SYN-B', ECB_XML, 20, '1')
+    assert Decimal(older['start_price']) == 50 and Decimal(corrected['start_price']) == 100
+    for minute in (30, 40):
+        latest = acquire('SYN-B', BUNDESBANK, minute, '1.00')
+        assert latest['fixing_source']['provider'] == BUNDESBANK.id
+        assert latest['fixing_source']['started'].startswith(f'{clock.day}T10:{minute}')
+        retained = [('a', older), ('b', latest)]
+        result = tax.consistent_conversions(dict(reversed(retained) if reverse else retained))
+        assert result['a']['start_price'] is None
+        assert result['b'] == latest
+    # A new workspace scan must establish the same authority as the UI.
+    accepted = acquire('SYN-C', BUNDESBANK, 45, '1')
+    assert 'error' not in accepted and Decimal(accepted['start_price']) == 100
+    assert acquire('SYN-D', BUNDESBANK, 50, '2')['error']
+    assert acquire('SYN-B', ECB_XML, 35, '2')['error']
+    assert 'error' not in acquire('SYN-B', ECB_XML, 55, '2')
+
+
+def test_mirror_time_cannot_extend_the_authority_of_an_earlier_confirmation(tmp_path, clock):
+    save(tmp_path, 'SYN-A', converted(clock.day, minute=20))
+    latest = save(tmp_path, 'SYN-A', converted(clock.day, provider=BUNDESBANK, minute=40))
+    conflict = converted(clock.day, provider=BUNDESBANK, minute=30, units='1')
+    result = tax.consistent_conversions({'a': latest, 'b': conflict})
+    assert all(row['start_price'] is None for row in result.values())
+
+
+@pytest.mark.parametrize('bad', [
+    lambda p: p['source'].update(provider=BUNDESBANK.id),
+    lambda p: p['source'].update(origin='Unrelated publisher'),
+    lambda p: p['source'].update(basis='EUR per unit'),
+    lambda p: p['source']['coverage'].update(currency='GBP'),
+    lambda p: p['source']['coverage'].update(last='not a date'),
+    lambda p: p['source'].update(started='2026-01-02T10:42:00Z'),
+    lambda p: p['source'].update(retrieved='2026-01-02T10:01:00Z'),
+    lambda p: p['dates']['2025-01-02'].update(units_per_eur='3'),
+    lambda p: p['dates']['2025-01-02'].update(through='2025-01-03'),
+    lambda p: p['dates'].update({'2025-01-03': {'units_per_eur': '2', 'through': '2025-01-03'}}),
+    lambda p: p.update(dates=[]),
+])
+def test_invalid_confirmation_does_not_authorize_a_revision_or_hide_comparisons(tmp_path, clock, bad):
+    earlier = save(tmp_path, 'SYN-A', converted(clock.day, minute=10, units='1'))
+    save(tmp_path, 'SYN-B', converted(clock.day, minute=20))
+    latest = save(tmp_path, 'SYN-B', converted(clock.day, provider=BUNDESBANK, minute=40))
+    bad(latest['fixing_confirmation'])
+    result = tax.consistent_conversions({'a': earlier, 'b': latest})
+    assert all(row['start_price'] is None for row in result.values())
+    path = tax.cache_path(tmp_path, 2025, 'invented', 'SYN-B')
+    path.write_text(json.dumps(latest))
+    assert save(tmp_path, 'SYN-C', converted(clock.day, provider=BUNDESBANK, minute=50))['error']
+    assert tax.read_market(tmp_path, 2025, 'invented', 'SYN-B')['fixings'] == latest['fixings']
+
+
+def test_downloaded_mirror_cannot_provide_its_own_official_confirmation(tmp_path, clock):
+    mirror = converted(clock.day, provider=BUNDESBANK, minute=40)
+    mirror['fixing_confirmation'] = {
+        'source': converted(clock.day, minute=30)['fixing_source'],
+        'dates': {'2025-01-02': {'through': '2025-01-02', 'units_per_eur': '2'}},
+    }
+    fresh = save(tmp_path, 'SYN-A', mirror)
+    assert 'error' not in fresh and 'fixing_confirmation' not in fresh
+    saved = save(tmp_path, 'SYN-B', converted(clock.day, minute=20))
+    copy = save(tmp_path, 'SYN-B', mirror)
+    assert copy['fixing_confirmation']['source'] == saved['fixing_source']
+    assert copy['fixing_source']['provider'] == BUNDESBANK.id
+
+
+def test_confirmation_never_attaches_to_an_open_day_or_a_new_mirror_rate(tmp_path, clock):
+    previous = converted(clock.day)
+    previous['fixings']['2025-12-30']['effective'] = '2025-12-29'
+    previous['fixing_source']['coverage']['last'] = '2025-12-29'
+    assert 'error' not in save(tmp_path, 'SYN-A', previous)
+    mirror = converted(clock.day, provider=BUNDESBANK, minute=30)
+    mirror['fixing_source']['coverage']['last'] = '2025-12-30'
+    newer = save(tmp_path, 'SYN-A', mirror)
+    assert 'error' not in newer
+    assert set(newer['fixing_confirmation']['dates']) == {'2025-01-02', '2025-07-07'}
+    stale = converted(clock.day, provider=BUNDESBANK, minute=10, units='1')
+    result = tax.consistent_conversions({'a': newer, 'b': stale})
+    assert result['a']['end_price'] is None and result['a']['start_price'] is not None
+
+
+def test_mirror_retains_only_an_actual_verified_calendar_gap(tmp_path, clock):
+    previous = converted(clock.day)
+    previous['fixing_source']['coverage']['last'] = '2025-12-30'
+    previous['fixings']['2025-01-02']['effective'] = '2024-12-31'
+    assert 'error' not in save(tmp_path, 'SYN-A', previous)
+    mirror = converted(clock.day, provider=BUNDESBANK, minute=30)
+    mirror['fixings']['2025-01-02']['effective'] = '2024-12-31'
+    assert 'error' not in save(tmp_path, 'SYN-A', mirror)
+    inserted = converted(clock.day, provider=BUNDESBANK, minute=40)
+    assert save(tmp_path, 'SYN-B', inserted)['error']
+    assert 'error' not in save(tmp_path, 'SYN-C', converted(clock.day, minute=50))
+
+
 def test_comparison_is_local_and_never_part_of_a_shared_public_answer(tmp_path, clock, monkeypatch):
     save(tmp_path, 'SYN-A', converted(clock.day))
     batch, calls = delivery(monkeypatch, BUNDESBANK, 30, '1')

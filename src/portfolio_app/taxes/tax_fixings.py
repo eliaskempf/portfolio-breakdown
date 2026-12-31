@@ -1,15 +1,77 @@
 """Compare converted listings locally, without sharing any tax events with a public cache."""
 from collections import defaultdict
 from contextlib import contextmanager
-from dataclasses import dataclass, field
-from datetime import date, timedelta
+from dataclasses import asdict, dataclass, field
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from threading import Lock
 
-from portfolio_app.market.acquisition import Failure, Provenance, Unavailable
+from portfolio_app.market.acquisition import Failure, Provenance, Unavailable, read_source
 from portfolio_app.market.feeds import ECB_XML
 from portfolio_app.market.fixings import SavedFixings, can_correct_fixing
+from portfolio_app.taxes.vorabpauschale import number
 from portfolio_app.workspace.workspace_lock import workspace_lock
+
+
+def _per_date(saved):
+    """Only the effective date is shared. Different events may use that same rate."""
+    dates = {}
+    for event, stamp, rate in saved.uses:
+        if stamp not in dates or event > dates[stamp][1]:
+            dates[stamp] = rate, event
+    return dates
+
+
+def confirmed_fixings(record, saved: SavedFixings) -> SavedFixings | None:
+    """An earlier XML receipt resolves older conflicts, never newer ones.
+
+    The optional proof is separate from the actual delivery. Discard invalid
+    proofs without losing the underlying comparison against the delivered rate.
+    """
+    if not record or saved.source.provider == ECB_XML.id:
+        return None
+    try:
+        official = read_source(record['source'])
+        if (not official or official.provider != ECB_XML.id or official.origin != ECB_XML.origin
+                or official.origin != saved.source.origin or official.basis != saved.source.basis
+                or official.coverage.currency != saved.source.coverage.currency
+                or official.request_time > saved.source.request_time
+                or official.request_time > datetime.fromisoformat(official.retrieved)):
+            return None
+        for day in (official.coverage.first, official.coverage.last):
+            if day and date.fromisoformat(day).isoformat() != day:
+                return None
+        current = _per_date(saved)
+        uses = []
+        for stamp, item in record['dates'].items():
+            rate, last = current[stamp]
+            through = item['through']
+            if (rate != number(item['units_per_eur']) or date.fromisoformat(through).isoformat() != through
+                    or not stamp <= through <= last or stamp < official.coverage.first
+                    or through > (official.coverage.last or stamp)):
+                return None
+            uses.append((through, stamp, rate))
+        return SavedFixings(official, tuple(uses)) if uses else None
+    except (ValueError, KeyError, TypeError, AttributeError, ArithmeticError):
+        return None
+
+
+def retain_confirmation(previous: SavedFixings, proof, current: SavedFixings) -> dict | None:
+    """Retain the original request time only for facts that still agree."""
+    if current.source.provider == ECB_XML.id:
+        return None
+    official = previous if previous.source.provider == ECB_XML.id else confirmed_fixings(proof, previous)
+    if not official or official.source.basis != current.source.basis:
+        return None
+    matches = {}
+    prior = _per_date(official)
+    for stamp, (value, last) in _per_date(current).items():
+        if stamp in prior and prior[stamp][0] == value:
+            # Only days already covered by the official lookback are known
+            # gaps. A later event or a mirror may not widen that interval.
+            through = min(last, prior[stamp][1], official.source.coverage.last or stamp)
+            matches[stamp] = dict(units_per_eur=str(value), through=through)
+    return dict(source=asdict(official.source), dates=matches) if matches else None
 
 
 @dataclass

@@ -393,6 +393,11 @@ source fields. Revaluation replaces the map, including for manual prices.
   A secondary file can establish its supplied observations. Its omission
   of an unused date leaves that date open for a later consistent file.
   Every event still requires its due rate and its saved lookback checks.
+  When a mirror confirms the same effective date and rate, the tax record
+  identifies the latest delivery and separately retains the original XML
+  confirmation and its request time. This allows other listings to recognize
+  a correction after restart. The mirror cannot extend that authority to
+  new rates, longer gaps or more recent conflicts.
 * The comparison cache survives ordinary response eviction. A restart
   or its own eviction removes that protection. Features compare with
   their saved evidence where available, including listing details, price

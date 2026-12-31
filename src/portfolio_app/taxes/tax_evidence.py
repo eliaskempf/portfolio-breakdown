@@ -16,7 +16,7 @@ from portfolio_app.market.fixings import FixingBatch, SavedFixings, dated_fixing
 from portfolio_app.market.target_calendar import fixing_release, target_day
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import save_document, revision
-from portfolio_app.taxes.tax_fixings import ComparedFixings, WorkspaceFixings
+from portfolio_app.taxes.tax_fixings import ComparedFixings, WorkspaceFixings, confirmed_fixings, retain_confirmation
 from portfolio_app.taxes.vorabpauschale import FundInputs, number, ZERO
 
 FILE = 'tax-inputs.json'
@@ -288,7 +288,9 @@ def consistent_conversions(markets):
     if len(converted) < 2:
         return markets
     known = ComparedFixings()
-    for saved in converted.values():
+    for key, saved in converted.items():
+        if official := confirmed_fixings(markets[key].get('fixing_confirmation'), saved):
+            known.add(official)
         known.add(saved)
     result = markets.copy()
     for key, saved in converted.items():
@@ -326,7 +328,10 @@ def _retained_fixings(directory):
             if path != current and (current.exists() or path != cache_path(directory, year, instrument)):
                 continue
             _validate_observations(row, year, ticker, _day(row['fetched_on']))
-            yield _saved_fixings(row)
+            saved = _saved_fixings(row)
+            if official := confirmed_fixings(row.get('fixing_confirmation'), saved):
+                yield official
+            yield saved
         except (ValueError, KeyError, TypeError, ArithmeticError):
             continue
 
@@ -370,7 +375,7 @@ def market_download_batch(*, refresh=True):
     return _DownloadBatch()
 
 
-def _lost_coverage(previous, data, year):
+def _lost_coverage(previous, data, year, saved, selected):
     if not previous.get('fetched_on'):
         return False
     if previous.get('original_currency') and data.get('original_currency') != previous['original_currency']:
@@ -392,10 +397,10 @@ def _lost_coverage(previous, data, year):
     for event in old_rates.keys() & new_rates.keys():
         if new_rates[event]['effective'] < old_rates[event]['effective']:
             return True
-    if saved := _saved_fixings(previous):
-        used = {row['effective']: number(row['units_per_eur']) for row in new_rates.values()}
+    if saved:
+        used = {stamp: rate for _, stamp, rate in selected.uses}
         try:
-            saved.check(read_source(data['fixing_source']), used, full_file=False)
+            saved.check(selected.source, used, full_file=False)
         except Unavailable:
             return True
     # A late provisional bar can disappear from the completed year. Only
@@ -471,22 +476,30 @@ def request_market(directory, year, instrument, ticker, *, force=False, download
         release = _pending_release(previous, today)
         retry_at = release.isoformat() if release and _now() < release else None
         try:
+            prior = _saved_fixings(previous)
             with market_scope(directory):
                 # Only the built-in reader (plain or shared batch) needs the
                 # selection constraint. Injected readers keep their contract.
                 if download is download_market or batch or isinstance(download, partial) and download.func is download_market:
-                    data = download(ticker, year, saved=_saved_fixings(previous),
+                    data = download(ticker, year, saved=prior,
                                     compare=partial(checks.check, directory))
                 else:
                     data = download(ticker, year)
             _validate_observations(data, year, ticker, today)
             if data['fetched_on'] != today.isoformat() or data.get('error'):
                 raise DataError('Invalid tax market refresh')
-            if _lost_coverage(previous, data, year):
+            selected = _saved_fixings(data)
+            if _lost_coverage(previous, data, year, prior, selected):
                 raise DataError('Incomplete tax market refresh')
+            # A download supplies a quote, never authority over earlier
+            # workspace observations. Carry only the local, matching proof.
+            data = dict(data)
+            data.pop('fixing_confirmation', None)
+            if prior and (proof := retain_confirmation(prior, previous.get('fixing_confirmation'), selected)):
+                data['fixing_confirmation'] = proof
         except Exception:
-            data = None
-        with checks.publishing(directory, _saved_fixings(data) if data else None) as accepted:
+            data = selected = None
+        with checks.publishing(directory, selected) as accepted:
             if not accepted or data is None:
                 data = dict(previous, error='Market evidence unavailable. Retry or enter inputs.', failed_on=today.isoformat())
                 data.pop('retry_after_fixing', None)
