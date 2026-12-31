@@ -12,6 +12,8 @@ import pandas as pd
 
 from portfolio_app.portfolio.holdings import DataError, parse_holdings
 from portfolio_app.market.instruments import Instrument, valid_isin
+from portfolio_app.market.listing_quality import quote_issue
+from portfolio_app.portfolio.listing_identity import compatible_type
 from portfolio_app.portfolio.positions import read_snapshot
 from portfolio_app.workspace.storage import save_document
 
@@ -191,21 +193,27 @@ def link_listing(path: Path, asset_id: str, listing: Instrument, *, expected_rev
 def listing_content(content: str, asset_id: str, listing: Instrument, *, use_live_prices=False) -> str:
     """Validate and stage a listing without writing portfolio documents."""
     current = parse_holdings(content)
-    selected = current.loc[current.id.eq(asset_id)]
-    if selected.empty or not listing.ticker:
+    # Use the same normalized user ID for validation and update. The raw
+    # table preserves whitespace and custom columns in the saved document.
+    mask = current.id.eq(asset_id)
+    selected = current.loc[mask]
+    ticker = listing.ticker.strip().upper()
+    if selected.empty or not ticker:
         raise DataError('Select an existing instrument and a price listing.')
+    if issue := quote_issue(ticker):
+        raise DataError(issue)
     known_isin = selected.iloc[0]['isin']
-    if known_isin and listing.isin != known_isin:
+    isin = valid_isin(listing.isin)
+    if known_isin and isin != known_isin:
         raise DataError('The listing must have the same verified ISIN as the imported instrument.')
-    if listing.isin and not valid_isin(listing.isin):
+    if listing.isin and not isin:
         raise DataError('The listing ISIN is invalid.')
-    others = current.loc[current.id.ne(asset_id)]
-    if others.ticker.eq(listing.ticker).any():
+    if not compatible_type(selected, listing):
+        raise DataError('The listing conflicts with the saved instrument type. Check the type in Edit position.')
+    if current.loc[~mask, 'ticker'].eq(ticker).any():
         raise DataError('This listing belongs to another instrument already. Resolve the duplicate before linking.')
     raw = pd.read_csv(StringIO(content), dtype=str, keep_default_na=False)
-    mask = raw.id.eq(asset_id)
-    for column, value in {'ticker': listing.ticker, 'isin': listing.isin or known_isin,
-                          'instrument_type': {'EQUITY': 'equity', 'ETF': 'etf', 'ETC': 'etc', 'CRYPTOCURRENCY': 'crypto'}.get(listing.kind, 'unknown')}.items():
+    for column, value in {'ticker': ticker, 'isin': isin, 'instrument_type': listing.instrument_type}.items():
         if column not in raw:
             raw[column] = ''
         raw.loc[mask, column] = value

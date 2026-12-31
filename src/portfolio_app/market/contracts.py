@@ -1,6 +1,7 @@
 """Financial acquisition contracts. Dates refer to the instrument's local market."""
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from enum import StrEnum
@@ -145,6 +146,21 @@ class OptionChain:
 
 class DailyProvider(Protocol):
     def daily(self, request: DailyRequest) -> DailyBars: ...
+
+
+class SearchResults(list['Instrument']):
+    """Keep the list interface while retaining evidence excluded by an adapter.
+
+    An omitted listing can be supplied by a local directory. A contradicted
+    symbol cannot. Keep that distinction across gateway copies and cache hits.
+    """
+    def __init__(self, rows: Iterable[Instrument], *, conflicts: Iterable[str] = (), unscoped_conflict=False):
+        super().__init__(rows)
+        self.conflicts = frozenset(conflicts)
+        self.unscoped_conflict = unscoped_conflict
+
+    def copy(self):
+        return SearchResults(self, conflicts=self.conflicts, unscoped_conflict=self.unscoped_conflict)
 
 
 class DirectoryProvider(Protocol):

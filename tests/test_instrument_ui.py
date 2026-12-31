@@ -549,3 +549,44 @@ def test_listing_match_does_not_assign_a_purchase_to_the_first_account(monkeypat
     assert by_label(app.text_input, 'Quantity bought').value == '2.5'
     assert by_label(app.text_input, 'Unit price').value == '42'
     assert path.read_bytes() == original
+
+def test_a_positive_details_conflict_stops_saved_position_selection(monkeypatch, tmp_path):
+    from portfolio_app.market.acquisition import Failure, Unavailable
+
+    provider = stub_search(monkeypatch)
+    candidate = Instrument('SYNTH', 'Synthetic', 'Synthetic venue', isin='US0378331005')
+    monkeypatch.setattr(provider, 'search', lambda self, query: [candidate])
+    def conflicting(self, listing):
+        raise Unavailable(Failure.CONFLICT)
+    monkeypatch.setattr(provider, 'details', conflicting)
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,ticker,isin,instrument_type,shares\nfirst,Shared,SYNTH,US0378331005,equity,1\n')
+    original = path.read_bytes()
+    app = launch_editor(path)
+    by_label(app.text_input, 'Quantity held (total)').set_value('3').run()
+    search(app, 'SYNTH')
+    by_label(app.button, 'Select SYNTH').click().run()
+    assert not app.exception
+    assert any('conflict' in w.value.lower() for w in app.warning)
+    assert app.session_state['position_edit_instrument'] == ''
+    assert 'position_edit_search_applied' not in app.session_state
+    assert by_label(app.text_input, 'Quantity held (total)').value == '3'
+    assert path.read_bytes() == original
+
+
+def test_a_new_unverified_name_cannot_inherit_a_manual_price(monkeypatch, tmp_path):
+    provider = stub_search(monkeypatch)
+    monkeypatch.setattr(provider, 'search', lambda self, query: [Instrument('SAME', query.title(), 'Venue')])
+    app = launch_editor(tmp_path / 'holdings.csv')
+    search(app, 'alpha')
+    by_label(app.button, 'Select SAME').click().run()
+    by_label(app.number_input, 'Manual unit price (optional)').set_value(42.)
+    by_label(app.text_input, 'Manual price currency').set_value('GBP')
+    by_label(app.text_input, 'Manual price date (YYYY-MM-DD)').set_value('2026-01-02').run()
+    search(app, 'beta')
+    by_label(app.button, 'Select SAME').click().run()
+    assert not app.exception
+    assert by_label(app.text_input, 'Ticker').value == 'SAME'
+    assert by_label(app.number_input, 'Manual unit price (optional)').value is None
+    assert by_label(app.text_input, 'Manual price currency').value == ''
+    assert by_label(app.text_input, 'Manual price date (YYYY-MM-DD)').value == ''

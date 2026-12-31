@@ -16283,3 +16283,27 @@ msgstr "Wählen Sie für diesen Kauf einen vorhandenen Bestand oder fügen Sie e
 
 msgid "Unspecified account"
 msgstr "Konto nicht angegeben"
+
+msgid "Some listings have conflicting identifiers, currencies, exchanges or types and were excluded."
+msgstr "Bei einigen Treffern widersprechen sich Kennung, Währung, Börse oder Typ. Sie werden ausgeblendet."
+
+msgid "The listing details conflict. Check the identifier, currency and instrument type."
+msgstr "Die Angaben zur Notierung widersprechen sich. Prüfen Sie Kennung, Währung und Instrumentenart."
+
+msgid "Live search unavailable. Local matches are shown."
+msgstr "Die Live-Suche ist nicht verfügbar. Lokale Treffer werden angezeigt."
+
+msgid "No matching listings."
+msgstr "Keine passenden Notierungen."
+
+msgid "The listing conflicts with the saved instrument type. Check the type in Edit position."
+msgstr "Die Notierung passt nicht zur gespeicherten Instrumentenart. Prüfen Sie die Art unter „Position bearbeiten“."
+
+msgid "The listing must have the same verified ISIN as the imported instrument."
+msgstr "Die geprüfte ISIN der Notierung muss mit der des importierten Instruments übereinstimmen."
+
+msgid "not yet verified"
+msgstr "noch nicht geprüft"
+
+msgid "not supplied"
+msgstr "nicht angegeben"

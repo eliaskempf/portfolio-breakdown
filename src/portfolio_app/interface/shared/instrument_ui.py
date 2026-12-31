@@ -40,11 +40,13 @@ def _displayed_listings(groups: list[dict], results: list[Instrument]) -> dict[s
 
 def _apply_listing(prefix: str, listing: Instrument) -> None:
     """Keep pricing inputs separate by listing, including its quote scale."""
-    scope = (listing.ticker, listing.kind, listing.isin, listing.exchange, quote_unit(listing_currency(listing)))
+    # A ticker can be reassigned. Without an identifier, a changed issuer
+    # name is enough to require an independent manual price and alias.
+    scope = (listing.ticker, listing.kind, listing.isin, listing.exchange, quote_unit(listing_currency(listing)),
+             '' if valid_isin(listing.isin) else listing.name.strip().casefold())
     price_key = sha256(repr(scope).encode()).hexdigest()
     fields = dict(name=listing.name, ticker=listing.ticker, isin=listing.isin, listing_key=price_key,
-                  instrument_type={'EQUITY': 'equity', 'ETF': 'etf', 'ETC': 'etc',
-                                   'CRYPTOCURRENCY': 'crypto'}.get(listing.kind, 'unknown'),
+                  instrument_type=listing.instrument_type,
                   exposure_kind={'EQUITY': 'equity', 'ETC': 'non_equity',
                                  'CRYPTOCURRENCY': 'non_equity'}.get(listing.kind, 'unknown'))
     if price_key != st.session_state.get(prefix + 'listing_key'):
@@ -169,6 +171,9 @@ def render_instrument_search(prefix: str, holdings: pd.DataFrame, cache_dir: Pat
                 try:
                     with st.spinner(tr("Getting listing details…")):
                         listing = InstrumentSearch(cache_dir).details(listing)
+                except Unavailable:
+                    st.warning(tr('The listing details conflict. Check the identifier, currency and instrument type.'))
+                    return
                 except Exception:
                     pass
             requested_isin = valid_isin(query)

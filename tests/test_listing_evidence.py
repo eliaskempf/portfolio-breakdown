@@ -97,7 +97,10 @@ def test_conflicting_currency_cannot_attach_suggested_identifier(monkeypatch, tm
     search = InstrumentSearch(tmp_path, market=Market(adapters={}))
     monkeypatch.setattr(search.market, 'details', lambda ticker: ListingDetails('GBP', ISIN))
     listing = Instrument('SYN', 'Synthetic', currency='EUR')
-    assert search.details(listing) == listing
+    with pytest.raises(Unavailable) as rejected:
+        search.details(listing)
+    assert rejected.value.reason == Failure.CONFLICT
+    assert not listing.isin
 
 
 @pytest.mark.parametrize('reply', ['outage', 'unrelated', 'different currency', 'different ISIN', 'mixed', 'verified'])
@@ -122,7 +125,10 @@ def test_reverse_confirmation_never_uses_a_local_hit_in_place_of_provider_eviden
 
     market = SimpleNamespace(details=lambda _: ListingDetails('USD'), search=search)
     directory = InstrumentSearch(tmp_path, market=market)
-    assert local in directory.search(ISIN)  # Still available for an explicit catalogue choice.
+    # Explicit offline catalogue access remains available. A known conflict
+    # must be excluded before a picker can reuse the selected symbol.
+    assert local in instruments.catalog_search(ISIN)
+    assert (local in directory.search(ISIN)) == (reply in {'outage', 'unrelated', 'verified'})
     result = directory.details(ITEM)
     assert result.currency == 'USD' and result.isin == (ISIN if reply == 'verified' else '')
 
@@ -134,11 +140,15 @@ def test_reverse_confirmation_never_uses_a_local_hit_in_place_of_provider_eviden
 def test_listing_enrichment_requires_compatible_type(tmp_path, kind, profile, compatible):
     reader = SimpleNamespace(details=lambda _: ListingDetails('EUR', ISIN, profile))
     listing = Instrument('SYN', 'Synthetic', kind=kind)
-    result = InstrumentSearch(tmp_path, market=reader).details(listing)
+    directory = InstrumentSearch(tmp_path, market=reader)
     if compatible:
+        result = directory.details(listing)
         assert result.currency == 'EUR' and result.isin == ('' if kind == 'CRYPTOCURRENCY' else ISIN)
     else:
-        assert result == listing
+        with pytest.raises(Unavailable) as rejected:
+            directory.details(listing)
+        assert rejected.value.reason == Failure.CONFLICT
+        assert not listing.currency and not listing.isin
 
 
 def test_failed_identity_refresh_preserves_mapping_but_does_not_value_constituent(tmp_path, monkeypatch):
@@ -203,3 +213,69 @@ def test_relative_key_file_and_other_service_rejected_before_opening(monkeypatch
     monkeypatch.setattr(openfigi, '_personal_key', lambda: pytest.fail('unexpected credential read'))
     with pytest.raises(Unavailable, match='unsupported'):
         openfigi._post('https://api.openfigi.com/v3/unknown', [])
+
+@pytest.mark.parametrize('mixed', [False, True])
+@pytest.mark.parametrize('field,value', [
+    ('isin', ALTERNATE), ('exchange', 'GER'), ('currency', 'EUR'), ('quoteType', 'ETF'),
+])
+def test_search_conflicts_cannot_return_as_catalogue_fallback(tmp_path, monkeypatch, field, value, mixed):
+    calls = []
+    def reply(*args, **kwargs):
+        calls.append(args)
+        rows = [dict(symbol='NVDA', quoteType='EQUITY') | {field: value}]
+        if mixed:
+            rows.append(dict(symbol='ALT', quoteType='EQUITY', currency='USD'))
+        return SimpleNamespace(quotes=rows)
+
+    monkeypatch.setattr('yfinance.Search', reply)
+    directory = InstrumentSearch(tmp_path)
+    for _ in range(2):
+        matches = directory.search('NVDA')
+        assert [x.ticker for x in matches] == (['ALT'] if mixed else [])
+        assert 'conflict' in directory.last_error.lower()
+    assert len(calls) == 1
+    assert instruments.catalog_search('NVDA')[0].ticker == 'NVDA'
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_sparse_search_duplicate_cannot_hide_a_contrary_isin(tmp_path, monkeypatch, reverse):
+    sparse = dict(symbol='SYN', quoteType='EQUITY', longname='Synthetic')
+    complete = dict(sparse, isin=ALTERNATE, currency='USD', exchange='NMS', exchDisp='NASDAQ')
+    rows = [complete, sparse] if reverse else [sparse, complete]
+    monkeypatch.setattr('yfinance.Search', lambda *a, **k: SimpleNamespace(quotes=rows))
+    directory = InstrumentSearch(tmp_path)
+    assert 'SYN' not in {x.ticker for x in directory.search(ISIN)}
+    assert directory.search('SYN') == [Instrument('SYN', 'Synthetic', 'NASDAQ', 'EQUITY', ALTERNATE, 'USD')]
+
+
+@pytest.mark.parametrize('conflict', ['cached', 'direct', 'kind', 'unit'])
+def test_profile_disagreement_stops_selection(tmp_path, conflict):
+    listing = Instrument('SYN', 'Synthetic', isin=ISIN) if conflict != 'unit' else Instrument('SYN', 'Synthetic', currency='GBp')
+    def details(_):
+        if conflict == 'cached':
+            raise Unavailable(Failure.CONFLICT)
+        return {'direct': ListingDetails('EUR', ALTERNATE), 'kind': ListingDetails('EUR', ISIN, 'etf'),
+                'unit': ListingDetails('GBP', ISIN)}[conflict]
+
+    directory = InstrumentSearch(tmp_path, market=SimpleNamespace(details=details))
+    with pytest.raises(Unavailable) as rejected:
+        directory.details(listing)
+    assert rejected.value.reason == Failure.CONFLICT
+
+@pytest.mark.parametrize('bad,reason', [
+    ({'symbol': 'OTHER', 'currency': 'EUR'}, Failure.IDENTITY),
+    ({'symbol': 'SYN', 'quoteType': 'ETF'}, Failure.CONFLICT),
+    ({'symbol': 'SYN', 'currency': 'EUR', 'quoteType': 'OPTION'}, Failure.CONFLICT),
+])
+def test_identity_and_type_contradictions_are_distinct_from_missing_details(tmp_path, monkeypatch, bad, reason):
+    calls = []
+    def info():
+        calls.append(True)
+        return bad
+    monkeypatch.setattr('yfinance.Ticker', lambda symbol: SimpleNamespace(get_info=info))
+    directory = InstrumentSearch(tmp_path)
+    for _ in range(2):
+        with pytest.raises(Unavailable) as rejected:
+            directory.details(Instrument('SYN', 'Example', isin=ISIN))
+        assert rejected.value.reason == reason
+    assert len(calls) == 1

@@ -45,7 +45,10 @@ Accepted fields are saved locally with revision checking and private backups.
 Open **Positions → More actions → Connect live prices**, select the imported instrument, search
 for a listing, and review the proposed price source. The picker can preselect a
 matching ISIN or ticker. You can choose a different listing before confirming.
-Existing ISINs must match.
+The list shows identifiers alongside repeated names. When there is more
+than one saved instrument, choose one before searching. Existing ISINs
+and known instrument types must match in every account. If necessary,
+correct the classification in **Edit position** before connecting the listing.
 Missing results do not invalidate the saved position. WKN-only or ISIN-only
 holdings can remain unpriced until a suitable listing is available.
 
@@ -68,6 +71,9 @@ for holdings snapshots. Upload the transaction CSV, map its
 assets to existing holdings or new positions, then review the transactions and
 forward-reconstructed balances. New positions are created only when you apply.
 An optional price listing connects normal current and historical market data.
+If new details conflict with an import suggestion, choose a verified
+listing again or leave the price source empty for a new holding. Missing
+search results alone do not remove a previous selection.
 Existing holdings are matched by identifier, name, ISIN or ticker; crypto symbols
 also match ticker pairs such as `BTC-EUR`. Ambiguous matches require a choice.
 New assets receive exact listing suggestions, preferring the reporting currency.

@@ -7,8 +7,8 @@ import re
 import unicodedata
 from urllib.parse import urlencode
 
-from portfolio_app.market.acquisition import Capability, Coverage, Unavailable
-from portfolio_app.market.contracts import ListingDetails, verify_listing
+from portfolio_app.market.acquisition import Capability, Coverage, Failure, Unavailable
+from portfolio_app.market.contracts import ListingDetails, SearchResults, verify_listing
 from portfolio_app.market.feeds import INSIDER, Feeds
 from portfolio_app.market.service import current_market, market_for_cache, using_market
 from portfolio_app.market.transport import get_bytes
@@ -26,6 +26,11 @@ class Instrument:
     kind: str = "EQUITY"
     isin: str = ""
     currency: str = ""
+
+    @property
+    def instrument_type(self) -> str:
+        return {'EQUITY': 'equity', 'ETF': 'etf', 'ETC': 'etc',
+                'CRYPTOCURRENCY': 'crypto'}.get(self.kind, 'unknown')
 
     @property
     def label(self) -> str:
@@ -92,13 +97,51 @@ def catalog_search(query: str) -> list[Instrument]:
     return sorted(matches, key=lambda listing: listing.ticker.casefold() != query)
 
 
-def merge_search_results(query: str, local: list[Instrument], remote: list[Instrument]) -> list[Instrument]:
-    # Prefer complete catalog metadata when Yahoo abbreviates the same listing.
+def _identity(item: Instrument) -> ListingDetails:
+    return ListingDetails(item.currency, item.isin, item.instrument_type)
+
+
+def disputed_listing(picked: Instrument, results: list[Instrument], *, suggested: bool) -> bool:
+    """Keep a draft on omissions and outages, but stop on positive disagreement."""
+    if isinstance(results, SearchResults) and (picked.ticker in results.conflicts
+                                               or suggested and results.unscoped_conflict):
+        return True
+    for candidate in results:
+        if candidate.ticker != picked.ticker:
+            continue
+        if picked.exchange and candidate.exchange and picked.exchange.casefold() != candidate.exchange.casefold():
+            return True
+        try:
+            verify_listing(_identity(picked), _identity(candidate), replacing=False)
+        except Unavailable:
+            return True
+    return False
+
+
+def merge_search_results(query: str, local: list[Instrument], remote: list[Instrument]) -> SearchResults:
+    """Prefer complete catalogue fields only for compatible listings."""
+    excluded = set(remote.conflicts) if isinstance(remote, SearchResults) else set()
     by_ticker = {item.ticker: item for item in local}
     for item in remote:
-        by_ticker.setdefault(item.ticker, item)
+        if old := by_ticker.get(item.ticker):
+            try:
+                verify_listing(_identity(old), _identity(item), replacing=False)
+            except Unavailable:
+                excluded.add(item.ticker)
+                continue
+            item = replace(old, currency=old.currency or item.currency, isin=old.isin or item.isin,
+                           exchange=old.exchange or item.exchange)
+        by_ticker[item.ticker] = item
+    for symbol in excluded:
+        by_ticker.pop(symbol, None)
     exact = normalized_query(query).upper()
-    return sorted(by_ticker.values(), key=lambda item: item.ticker != exact)[:24]
+    rows = sorted(by_ticker.values(), key=lambda item: item.ticker != exact)
+    if isin := valid_isin(query):
+        # Filter on the listing's own evidence only after detecting conflicts.
+        excluded.update(item.ticker for item in rows if item.isin and item.isin != isin)
+        rows = [item for item in rows if item.ticker not in excluded]
+        rows.sort(key=lambda item: item.isin != isin)
+    return SearchResults(rows[:24], conflicts=excluded)
 
 
 def listing_currency(listing: Instrument) -> str:
@@ -223,6 +266,9 @@ def lookup_isin_candidates(query: str, *, exact_stock_symbol: str = '') -> list[
     return _candidates(result.value or (), exact_stock_symbol)
 
 
+SEARCH_CONFLICT = 'Some listings have conflicting identifiers, currencies, exchanges or types and were excluded.'
+
+
 class InstrumentSearch:
     def __init__(self, cache_dir: Path, *, market=None):
         self.market = market or market_for_cache(cache_dir)
@@ -237,32 +283,33 @@ class InstrumentSearch:
         try:
             results = self.market.search(query, 20)
         except Exception as error:
+            if isinstance(error, Unavailable) and error.reason in (Failure.CONFLICT, Failure.IDENTITY):
+                # With no usable live response we cannot identify the disputed
+                # subset. Explicit local-only browsing remains independent.
+                self.last_error = SEARCH_CONFLICT
+                return SearchResults([], unscoped_conflict=True)
             self.last_error = "Live search is temporarily unavailable. Showing matching listings from the local catalog."
             if local:
                 return local
             if isinstance(error, Unavailable):
                 raise ConnectionError(self.last_error) from None
             raise
-        # Search can return loosely related securities. Only an identifier from
-        # the listing's own metadata can place it in an ISIN group.
-        if isin := valid_isin(query):
-            results = [item for item in results if not item.isin or item.isin == isin]
-            results.sort(key=lambda item: item.isin != isin)
-        return merge_search_results(query, local, results)
+        results = merge_search_results(query, local, results)
+        if results.conflicts:
+            self.last_error = SEARCH_CONFLICT
+        return results
 
     def details(self, listing: Instrument) -> Instrument:
-        """Unavailable optional metadata must not prevent adding the listing."""
+        """Missing optional fields are acceptable. Contradictions stop selection."""
         if listing.isin and listing.currency:
             return listing
         try:
             details = self.market.details(listing.ticker)
-        except Exception:
+        except Exception as error:
+            if isinstance(error, Unavailable) and error.reason in (Failure.CONFLICT, Failure.IDENTITY):
+                raise
             details = ListingDetails()
-        kind = 'crypto' if listing.kind == 'CRYPTOCURRENCY' else listing.kind.lower()
-        try:
-            verify_listing(ListingDetails(listing.currency, listing.isin, kind), details, replacing=False)
-        except Unavailable:
-            return listing
+        verify_listing(_identity(listing), details, replacing=False)
         result = replace(listing, currency=listing.currency or details.currency)
         if listing.kind == "CRYPTOCURRENCY":
             return result

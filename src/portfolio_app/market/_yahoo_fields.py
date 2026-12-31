@@ -1,11 +1,12 @@
 """Normalize Yahoo search, profile and statistics fields without retaining SDK responses."""
 from __future__ import annotations
 
+from dataclasses import replace
 import re
 from typing import TYPE_CHECKING
 
 from portfolio_app.market.acquisition import Failure, Unavailable
-from portfolio_app.market.contracts import ListingDetails
+from portfolio_app.market.contracts import ListingDetails, SearchResults
 from portfolio_app.market.currencies import SUBUNITS, quote_unit
 from portfolio_app.market.listing_quality import quote_issue
 
@@ -32,7 +33,7 @@ def _catalog_conflict(listing: Instrument, isin: str, currency: str, venue: str,
                 or kind and kind != listing.kind and not category_exception)
 
 
-def normalize_results(quotes: list[dict]) -> list[Instrument]:
+def normalize_results(quotes: list[dict]) -> SearchResults:
     from portfolio_app.market.instruments import CATALOG_BY_TICKER, Instrument, valid_isin
 
     results, identities, ambiguous = {}, {}, set()
@@ -44,8 +45,6 @@ def normalize_results(quotes: list[dict]) -> list[Instrument]:
             continue
         kind = str(quote.get("quoteType") or "").upper()
         catalog = CATALOG_BY_TICKER.get(ticker)
-        if not catalog and kind not in {"EQUITY", "ETF", "CRYPTOCURRENCY"}:
-            continue
         # A symbol cannot identify two different securities in one search.
         # Compare actual venue codes independently of display names. An
         # intermediate sparse row must not erase a field seen earlier.
@@ -66,18 +65,32 @@ def normalize_results(quotes: list[dict]) -> list[Instrument]:
             ambiguous.add(ticker)
             results.pop(ticker, None)
             continue
+        # A row missing the product type can still supply an identifier,
+        # unit or venue. It cannot authorize displaying a symbol by itself.
+        if currency:
+            identity.setdefault('currency', currency)
+        if exchange := str(quote.get("exchDisp") or quote.get("exchange") or ""):
+            identity.setdefault('exchange', exchange)
+        if identity.get('kind') not in {"EQUITY", "ETF", "CRYPTOCURRENCY"}:
+            continue
         if ticker in results:
+            # Do not let a sparse first row hide a later identifier or unit
+            # from an ISIN constraint or the comparison with a saved holding.
+            previous = results[ticker]
+            results[ticker] = replace(previous, isin=previous.isin or isin,
+                                      currency=previous.currency or currency,
+                                      exchange=previous.exchange or exchange)
             continue
         results[ticker] = Instrument(
             ticker=ticker,
             name=str(quote.get("longname") or quote.get("shortname") or ticker).strip(),
-            exchange=str(quote.get("exchDisp") or quote.get("exchange") or ""),
-            kind=kind,
-            isin=isin, currency=currency,
+            exchange=identity.get('exchange', ''),
+            kind=identity['kind'],
+            isin=identity.get('isin', ''), currency=identity.get('currency', ''),
         )
     if ambiguous and not results:
         raise Unavailable(Failure.CONFLICT)
-    return list(results.values())
+    return SearchResults(results.values(), conflicts=ambiguous)
 
 
 _STAT_FIELDS = {
@@ -97,6 +110,10 @@ _STAT_FIELDS = {
 
 
 def _details(info, retrieved):
+    if info.get('quoteType') == 'UNKNOWN':
+        # A supplied but unsupported product type is different from an
+        # omitted type. Its currency and identifier cannot enrich a listing.
+        raise Unavailable(Failure.CONFLICT)
     kind = {'EQUITY': 'equity', 'ETF': 'etf', 'CRYPTOCURRENCY': 'crypto'}.get(info.get('quoteType'), '')
     return ListingDetails(info.get('currency', ''), info.get('isin', ''), kind, retrieved)
 

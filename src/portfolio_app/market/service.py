@@ -16,7 +16,7 @@ from weakref import WeakValueDictionary
 from portfolio_app.market.acquisition import (
     Admission, Attempt, Capability, Coverage, Failure, Gateway, Request, Result, Route, Source, Unavailable,
 )
-from portfolio_app.market.contracts import Basis, DailyBars, DailyRequest, ListingDetails, verify_listing
+from portfolio_app.market.contracts import Basis, DailyBars, DailyRequest, ListingDetails, SearchResults, verify_listing
 from portfolio_app.market.daily_validation import check_daily, consistent, project
 from portfolio_app.market.listing_quality import quote_issue
 from portfolio_app.market.yahoo import YahooAdapter
@@ -127,12 +127,18 @@ class Market:
         if not _valid_search(query, limit):
             return Result(failures=(Attempt(pin, Failure.INVALID),))
         def check(rows):
-            if len(rows) > limit or any(not item.ticker for item in rows):
-                raise Unavailable(Failure.INVALID)
-            return Coverage(complete=None)
+            rejected = rows.conflicts if isinstance(rows, SearchResults) else ()
+            if ((isinstance(rows, SearchResults) and rows.unscoped_conflict)
+                    or len({item.ticker for item in rows}) != len(rows)):
+                raise Unavailable(Failure.CONFLICT)
+            if (len(rows) + len(rejected) > limit
+                    or any(not item.ticker or item.ticker in rejected for item in rows)):
+                raise Unavailable(Failure.CONFLICT if rejected else Failure.INVALID)
+            return Coverage(complete=False if rejected else None)
         return self.gateway.acquire(Request(Capability.SEARCH, (query, limit), pin=pin),
             self._routes(Capability.SEARCH, 'search', query, limit), ttl=120,
-            validate=check, copy=list, size=lambda rows: len(repr(rows)) * 4 + 128)
+            validate=check, copy=lambda rows: rows.copy() if isinstance(rows, SearchResults) else list(rows),
+            size=lambda rows: 4 * (len(repr(rows)) + len(repr(getattr(rows, 'conflicts', ())))) + 256)
 
     def search(self, query: str, limit: int = 20) -> list[Instrument]:
         if not _valid_search(query, limit):
@@ -141,7 +147,8 @@ class Market:
 
     def details_result(self, ticker: str, *, pin='') -> Result[ListingDetails]:
         def check(details):
-            if not details.currency and not details.isin:
+            # A known product type alone can invalidate a proposed listing.
+            if not (details.currency or details.isin or details.kind):
                 raise Unavailable(Failure.MISSING)
             return Coverage(currency=details.currency)
         return self.gateway.acquire(Request(Capability.DETAILS, ticker, pin=pin, consistency_group='profile'),

@@ -143,8 +143,19 @@ currency and date again after changing the price source.
 The name and price ticker appear together in one row. You can edit the name;
 a searched ticker is read-only. Use **Change investment** for another listing.
 Saved holdings use **Connect live prices** to review listing changes.
-Optional ISIN metadata is retained under
-**Identifiers & classifications**; provider omissions do not prevent ticker-based pricing.
+Choose the saved instrument by ticker or ISIN if names repeat. The search
+above a long list filters locally without changing your selection. Check the
+exchange and price currency before confirming. Replacing a manual price
+requires a separate check. All accounts holding that instrument use the
+same listing.
+
+When live identifiers, instrument types or price units disagree, the app
+excludes that result or asks you to review the listing again. Your saved
+prices stay in place. If the service is unreachable, you can still search
+the local catalog.
+
+The app retains optional ISIN metadata under **Identifiers & classifications**.
+A missing identifier alone still permits ticker-based pricing.
 Names alone do not identify the same security.
 
 Select a row for details; use its pencil to edit. A rename applies to all account

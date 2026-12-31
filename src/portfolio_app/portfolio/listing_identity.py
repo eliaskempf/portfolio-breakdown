@@ -7,6 +7,13 @@ from portfolio_app.market.contracts import ListingDetails, verify_listing
 from portfolio_app.market.instruments import Instrument, valid_isin
 
 
+def compatible_type(rows: pd.DataFrame, listing: Instrument) -> bool:
+    """A price-source change cannot reclassify any account's instrument."""
+    kind = listing.instrument_type
+    return kind != 'unknown' and all(str(value).strip().lower() in ('', 'unknown', kind)
+                                     for value in rows.get('instrument_type', ()))
+
+
 def saved_instrument(holdings: pd.DataFrame, listing: Instrument, *, requested_isin: str = '') -> str | None:
     """Return None for a new ticker. Require an explicit choice on uncertainty.
 
@@ -31,10 +38,7 @@ def saved_instrument(holdings: pd.DataFrame, listing: Instrument, *, requested_i
             raise Unavailable(Failure.CONFLICT)
     # parse_holdings already verifies consistent tickers and ISINs per ID.
     # Product types, however, can differ between rows of an older file.
-    kind = 'crypto' if listing.kind == 'CRYPTOCURRENCY' else listing.kind.lower()
-    incoming = ListingDetails(isin=isin, kind=kind)
-    for row in rows.itertuples():
-        saved_kind = getattr(row, 'instrument_type', '').lower()
-        saved = ListingDetails(isin=row.isin, kind='' if saved_kind == 'unknown' else saved_kind)
-        verify_listing(saved, incoming)
+    if not compatible_type(rows, listing):
+        raise Unavailable(Failure.CONFLICT)
+    verify_listing(ListingDetails(isin=rows['isin'].iloc[0]), ListingDetails(isin=isin))
     return rows['id'].iloc[0]

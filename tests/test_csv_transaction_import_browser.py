@@ -732,3 +732,77 @@ def test_namesake_destinations_keep_the_requested_price_listing(import_page, ext
         playwright.expect(listing_field(page, 'Fund')).to_contain_text('ABC')
     assert path.read_bytes() == before
     assert not page.get_by_test_id('stException').count()
+
+def _disputed_listing_review():
+    from pathlib import Path
+    from dataclasses import replace
+    import streamlit as st
+    from portfolio_app.interface.shared import listing_picker
+    from portfolio_app.interface.shared.presentation import apply_style
+    from portfolio_app.interface.views.ingestion import transaction_mapping_ui as mapping_ui
+    from portfolio_app.ingestion.transaction_csv import read_csv
+    from portfolio_app.ledger.account_journal import Journal
+    from portfolio_app.localization import PresentationPreferences
+    from portfolio_app.market.acquisition import Failure, Unavailable
+    from portfolio_app.market.instruments import Instrument
+    from portfolio_app.portfolio.positions import read_snapshot
+
+    root = Path(__file__).parent
+    st.set_page_config(layout='wide')
+    st.session_state.app_presentation = PresentationPreferences(language=(root / 'language').read_text())
+    apply_style()
+
+    class SyntheticDirectory:
+        def __init__(self, _): self.last_error = ''
+        def search(self, _): return [Instrument('SYN', 'Synthetic', 'Venue', 'ETF', 'DE0005933931')]
+        def details(self, item):
+            if not (root / 'confirmed').exists():
+                raise Unavailable(Failure.CONFLICT)
+            return replace(item, currency='EUR')
+
+    listing_picker.InstrumentSearch = mapping_ui.InstrumentSearch = SyntheticDirectory
+    rows = read_csv('reference,date,type,asset,quantity,amount,currency\nabc,2024-01-02,buy,SYN,1,100,EUR\n')
+    mapping, additions, _ = mapping_ui.render_mapping(root, read_snapshot(root / 'holdings.csv'), Journal(),
+                                                      rows, 'synthetic-import')
+    selected = additions[0]['ticker'] if mapping and additions else 'blocked'
+    st.text('Mapping ' + (selected or 'cleared'))
+
+
+@pytest.mark.parametrize('language,width', [('en', 1366), ('de', 390)])
+def test_disputed_listing_callback_prevents_draft_application(tmp_path, language, width):
+    from browser_support import open_app
+    from portfolio_app.localization import catalog
+    from synthetic_view import synthetic_view
+
+    tr = catalog(language).gettext
+    (tmp_path / 'language').write_text(language)
+    with synthetic_view(tmp_path, _disputed_listing_review) as url, browser_session() as runner:
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'),
+            args=['--no-sandbox', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'])
+        page = browser.new_page(viewport={'width': width, 'height': 950})
+        page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(url + '/') else route.abort())
+        open_app(page, url)
+        listing = listing_field(page, 'SYN')
+        playwright.expect(page.get_by_text('Mapping SYN', exact=True)).to_be_visible()
+        listing.click()
+        query = page.get_by_role('searchbox', name=tr('Search listings'), exact=True)
+        playwright.expect(query).to_be_focused()
+        select = page.get_by_role('button', name=re.compile('^' + re.escape(tr('Select')) + ' SYN'))
+        query.press('ArrowDown')
+        playwright.expect(select).to_be_focused()
+        select.press('Enter')
+        playwright.expect(page.get_by_text('Mapping blocked', exact=True)).to_be_visible()
+        error = tr('The listing details conflict. Check the identifier, currency and instrument type.')
+        playwright.expect(page.get_by_text(error, exact=True)).to_be_visible()
+        query.press('Escape')
+        playwright.expect(query).not_to_be_visible()
+        playwright.expect(page.get_by_text('Mapping blocked', exact=True)).to_be_visible()
+        listing.click()
+        playwright.expect(select).to_be_visible()
+        (tmp_path / 'confirmed').touch()
+        select.click()
+        playwright.expect(query).not_to_be_visible()
+        playwright.expect(page.get_by_text('Mapping SYN', exact=True)).to_be_visible()
+        assert not page.locator('[data-testid=stException]').count()
+        assert not (tmp_path / 'holdings.csv').exists()
+        browser.close()

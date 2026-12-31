@@ -56,6 +56,17 @@ erneut. Zum Speichern wählen Sie einen Treffer oder behalten den bisherigen
 Ticker bei. Ein manueller Kurs gilt für die gewählte Notierung. Prüfen Sie
 nach einem Wechsel die Einheit, den Preis, die Währung und das Kursdatum.
 
+Wählen Sie unter **Kursquelle verknüpfen** bei gleichen Namen das gespeicherte
+Instrument anhand von Ticker oder ISIN. Die Suche über einer langen Liste
+filtert lokal und behält die Auswahl bei. Prüfen Sie Börsenplatz und
+Kurswährung. Das Ersetzen eines manuellen Kurses bestätigen Sie separat.
+Die Notierung gilt für alle Konten mit diesem Instrument.
+
+Bei widersprüchlichen Kennungen, Instrumentenarten oder Kurseinheiten
+blendet die App den Treffer aus oder fordert Sie zu einer erneuten Prüfung
+auf. Gespeicherte Kurse bleiben erhalten. Ist der Dienst nicht erreichbar,
+können Sie weiterhin im lokalen Katalog suchen.
+
 Wenn Sie den heutigen Bestand kennen, die Käufe aber noch nicht rekonstruieren möchten, erfassen Sie eine bestehende Position mit Stückzahl und Stichtag. Prüfen Sie die Börsennotierung, auch wenn der Name des Suchergebnisses bereits passt. Sie können einen eigenen Anzeigenamen, das Depot und die Zuordnung zur Kategorie festlegen. Fehlt eine passende Kursquelle, bleiben die erfassten Bestandsdaten nutzbar.
 
 Für Einstandskosten in einer anderen Währung benötigt die App das passende Kaufdatum, einen Umrechnungskurs oder den bereits umgerechneten Gesamtbetrag. Der Kurs ist in Einheiten der Berichtswährung je Einheit der Erwerbswährung angegeben. Liegen nur ein aktueller Kurs oder unvollständige Angaben vor, sehen Sie dies an der Kennzeichnung bzw. am fehlenden Ergebnis. Bei mehreren Kauftagen können Sie einzelne Käufe oder die Summe ihrer umgerechneten Kosten erfassen.

@@ -5,8 +5,7 @@ import streamlit as st
 
 from portfolio_app.interface.shared.display_names import instrument_name
 from portfolio_app.interface.shared.language import control_labels, tr
-from portfolio_app.interface.shared.source_text import literal_label
-from portfolio_app.interface.shared.visible_choices import distinct_labels
+from portfolio_app.interface.shared.visible_choices import choose, distinct_labels
 
 
 def saved_labels(holdings):
@@ -24,22 +23,8 @@ def saved_labels(holdings):
 
 def position_choice(label, labels, key, *, initial='', help=None, on_change=None):
     """A search narrows the other options. It must never choose a holding."""
-    default = initial if initial in labels else None
-    selected = st.session_state.get(key, default)
-    visible = labels
-    if len(labels) > 6:
-        query = st.text_input(f"{tr('Search')} · {label}", key='position_edit_filter_' + key).strip().casefold()
-        if query:
-            matches = {k for k, text in labels.items() if k and query in text.casefold()}
-            if not matches:
-                st.caption(tr('No matching rows.'))
-            visible = {k: v for k, v in labels.items() if k in matches or k in ('', selected)}
-    panel = st.container(height=200) if len(visible) > 6 else st
-    options = list(visible)
-    return panel.radio(label, options, key=key, horizontal=len(visible) <= 4,
-                       index=options.index(default) if default in visible else None,
-                       format_func=lambda value: literal_label(labels[value]),
-                       help=help, on_change=on_change)
+    return choose(label, labels, key, required=False, initial=initial, keep_current=True,
+                  help=help, on_change=on_change)
 
 
 def matching_destination(positions, draft):

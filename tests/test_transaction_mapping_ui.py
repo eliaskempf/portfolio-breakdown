@@ -362,3 +362,114 @@ def test_removed_destination_requires_a_fresh_choice_without_changing_import(tmp
     assert choice.value is None
     choice.set_value('second').run()
     assert not app.exception and listing_value(app, 'Fund') == 'ABC'
+
+
+@pytest.mark.parametrize('previous', ['NEW', 'OLD'])
+@pytest.mark.parametrize('lookup', ['new', 'US0378331005', 'automatic'])
+def test_conflicting_enrichment_blocks_only_the_disputed_import_listing(monkeypatch, tmp_path, previous, lookup):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from portfolio_app.interface.shared import listing_picker as picker
+    from portfolio_app.market.acquisition import Failure, Unavailable
+
+    query = '' if lookup == 'automatic' else lookup
+    state = {'import_tx_chosen_listings': {}, 'test_search': {'query': query}}
+    popup = nullcontext()
+    popup.open = True
+    messages = []
+    screen = SimpleNamespace(session_state=state, popover=lambda *a, **kw: popup,
+                             container=lambda **kw: nullcontext(), button=lambda *a, **kw: False)
+    monkeypatch.setattr(picker, 'st', screen)
+    def control(query, groups, message, *_args, on_selected_change, **kwargs):
+        messages.append(message)
+        if len(messages) == 1:
+            state['test_search']['selected'] = {'query': query, 'ticker': 'NEW'}
+            on_selected_change()
+    monkeypatch.setattr(picker, 'render_search_box', control)
+    def conflict(*_):
+        if lookup != 'new':
+            return Instrument('NEW', 'Synthetic', isin='DE0005933931')
+        raise Unavailable(Failure.CONFLICT)
+    monkeypatch.setattr(picker.InstrumentSearch, 'details', conflict)
+    found = [Instrument('NEW', 'Synthetic')]
+    for _ in range(2):
+        result = picker.render_listing_picker('Private CSV label', {}, previous, key='test', directory=tmp_path,
+                    currency='EUR', demo=False, searches=lambda terms, *_: {k: (found, '') for k in terms},
+                    allow_clear=True, automatic_query='US0378331005' if lookup == 'automatic' else '')
+        assert result == (None if previous == 'NEW' else 'OLD')
+    assert 'conflict' in messages[-1].lower()
+    assert state['import_controls']['test'] == previous and not state['import_tx_chosen_listings']
+
+
+@pytest.mark.parametrize('bad', [
+    {'isin': 'DE0005933931'}, {'currency': 'GBp'}, {'kind': 'ETF'}, {'exchange': 'Other'},
+    'rejected', 'otherwise valid', 'all conflict',
+])
+def test_refreshed_identity_dispute_blocks_an_automatic_mapping_until_reviewed(tmp_path, monkeypatch, bad):
+    from dataclasses import replace
+    import portfolio_app.interface.views.ingestion.transaction_mapping_ui as ui
+    from portfolio_app.market.acquisition import Failure, Unavailable
+    from portfolio_app.market.instruments import InstrumentSearch, normalize_results
+
+    first = Instrument('SYN', 'Synthetic', 'Venue', 'EQUITY', 'US0378331005', 'GBP')
+    answer = [first]
+    def search(*args):
+        if answer == 'all conflict':
+            raise Unavailable(Failure.CONFLICT)
+        return answer
+    directory = InstrumentSearch(tmp_path)
+    monkeypatch.setattr(directory.market, 'search', search)
+    monkeypatch.setattr(ui, 'InstrumentSearch', lambda *args: directory)
+    app = AppTest.from_function(scoped_mapping_app, args=(str(tmp_path), ['SYN'])).run()
+    assert not app.exception
+    assert listing_value(app, 'SYN') == 'SYN'
+    assert app.session_state.result[1][0]['isin'] == first.isin
+    if isinstance(bad, dict):
+        answer = [replace(first, **bad)]
+    elif bad == 'all conflict':
+        answer = bad
+    else:
+        answer = normalize_results([dict(symbol='SYN', quoteType='EQUITY', currency=x)
+                                    for x in ('GBP', 'GBp')] + [dict(symbol='ALT', quoteType='EQUITY')])
+        if bad == 'otherwise valid':
+            answer = [replace(first, currency='GBP', isin='')]
+    app.session_state['import_tx_listing_cache'].clear()
+    app.run()
+    assert not app.exception
+    if bad == 'otherwise valid':
+        assert app.session_state.result[1][0]['isin'] == first.isin
+        return
+    assert app.session_state.result == ({}, [])
+    assert any('Choose the price listing again' in warning.value for warning in app.warning)
+    # Expiry or a missing provider does not clear a previous conflict.
+    answer = []
+    app.session_state['import_tx_listing_cache'].clear()
+    app.run()
+    assert not app.exception and app.session_state.result == ({}, [])
+    set_listing(app, 'SYN', '')
+    assert not app.exception and app.session_state.result[1][0]['ticker'] == ''
+
+def test_a_failed_automatic_lookup_cannot_dispute_an_unrelated_explicit_listing(tmp_path, monkeypatch):
+    from portfolio_app.interface.views.ingestion import transaction_mapping_ui as ui
+    from portfolio_app.market.acquisition import Failure, Unavailable
+    from portfolio_app.market.instruments import InstrumentSearch
+
+    answered = True
+    def search(*args):
+        if answered:
+            return [Instrument('SYN', 'Synthetic')]
+        raise Unavailable(Failure.CONFLICT)
+    directory = InstrumentSearch(tmp_path)
+    monkeypatch.setattr(directory.market, 'search', search)
+    monkeypatch.setattr(ui, 'InstrumentSearch', lambda *args: directory)
+    app = AppTest.from_function(scoped_mapping_app, args=(str(tmp_path), ['SYN'])).run()
+    key = listing_key(app, 'SYN')
+    chosen = Instrument('OTHER', 'Manual', kind='ETF', isin='DE0005933931', currency='USD')
+    app.session_state['import_tx_chosen_listings'][key]['OTHER'] = chosen
+    set_listing(app, 'SYN', 'OTHER')
+    assert app.session_state.result[1][0]['ticker'] == 'OTHER'
+    answered = False
+    app.session_state['import_tx_listing_cache'].clear()
+    app.run()
+    assert not app.exception
+    assert app.session_state.result[1][0]['ticker'] == 'OTHER'

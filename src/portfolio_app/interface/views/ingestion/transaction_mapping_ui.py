@@ -6,7 +6,7 @@ from time import monotonic
 
 import streamlit as st
 
-from portfolio_app.market.instruments import Instrument, InstrumentSearch, catalog_search, valid_isin
+from portfolio_app.market.instruments import Instrument, InstrumentSearch, catalog_search, disputed_listing, valid_isin
 from portfolio_app.interface.shared.import_state import review_control
 from portfolio_app.interface.shared.language import control_labels, tr
 from portfolio_app.interface.shared.listing_picker import literal_label, render_listing_picker
@@ -191,9 +191,18 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
             continue
         existing = by_position.loc[selected] if selected else None
         ticker_key = key+'listing_'+('at_'+digest(selected)[:24] if selected else 'new')
-        available = [*initial.get(asset, ([], ''))[0], *extra.get(asset+'-'+currency, ([], ''))[0],
-                     *custom.get(ticker_key, {}).values()]
+        direct = initial.get(asset, ([], ''))[0]
+        alternate = extra.get(asset+'-'+currency, ([], ''))[0]
+        reviewed = custom.get(ticker_key, {})
+        available = [*direct, *alternate, *reviewed.values()]
         current = str(existing.ticker) if existing is not None else ''
+        prior_ticker = st.session_state.get(ticker_key, drafts.get(ticker_key))
+        if prior_ticker != current and (prior_listing := reviewed.get(prior_ticker)):
+            # A failed query can invalidate its own automatic suggestion.
+            # An independently selected ticker needs a specific contradiction.
+            suggested = drafts.get(ticker_key + '_suggested') == prior_ticker
+            if any(disputed_listing(prior_listing, batch, suggested=suggested) for batch in (direct, alternate)):
+                drafts[ticker_key + '_dispute'] = prior_ticker
         if current:
             available.append(Instrument(current, existing['name'], kind={'crypto':'CRYPTOCURRENCY','etf':'ETF','etc':'ETC'}.get(existing.get('instrument_type'),'EQUITY'), isin=existing['isin']))
         by_ticker = {x.ticker: x for x in available}
@@ -207,7 +216,7 @@ def render_mapping(directory, snapshot, journal, rows, token, *, currency='EUR',
                                            directory=directory, currency=currency, demo=demo,
                                            searches=searches, allow_clear=not current)
         listing = by_ticker.get(ticker)
-        if ticker and not listing:
+        if ticker is None or ticker and not listing:
             listing_col.warning(tr('Choose the price listing again.'))
             continue
         if listing:

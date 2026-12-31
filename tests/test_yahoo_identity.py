@@ -334,8 +334,8 @@ def test_contribution_analysis_cannot_confirm_a_known_symbol_from_contradictory_
         reader._listing('US67066G1040')
     assert rejected.value.reason == Failure.CONFLICT
     search = InstrumentSearch(tmp_path, market=reader.market)
-    assert search.search('NVDA')[0].ticker == 'NVDA'
-    assert 'local catalog' in search.last_error
+    assert search.search('NVDA') == []
+    assert 'conflict' in search.last_error
 
 
 def test_option_discovery_reuses_only_expiry_map_and_verified_terms():
@@ -433,3 +433,28 @@ def test_resume_cannot_renew_sdk_fields_or_expiry_discovery(monkeypatch, wall_sh
     contracts.chain('SYN', day)
     profile.fundamentals('SYN')
     assert len(roots) == len(metadata) == expected_calls
+
+@pytest.mark.parametrize('bad', [
+    {'isin': 'US0378331005'}, {'currency': 'EUR'}, {'exchange': 'GER'},
+    {'quoteType': 'MUTUALFUND'}, {'quoteType': 'OPTION', 'currency': 'USD'},
+])
+@pytest.mark.parametrize('reverse', [False, True])
+def test_unselectable_search_rows_cannot_hide_a_contradictory_identifier(bad, reverse):
+    rows = [dict(symbol='SYN', quoteType='EQUITY', currency='USD', isin='US67066G1040', exchange='NMS'),
+            dict(symbol='SYN', **bad)]
+    if reverse:
+        rows.reverse()
+    with pytest.raises(Unavailable) as rejected:
+        yahoo.normalize_results(rows)
+    assert rejected.value.reason == Failure.CONFLICT
+    assert yahoo.normalize_results([dict(symbol='SYN', **bad)]) == []
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_missing_product_type_can_contribute_fields_only_to_a_known_type(reverse):
+    rows = [dict(symbol='SYN', quoteType='ETF', shortname='Synthetic'),
+            dict(symbol='SYN', currency='EUR', isin='DE0005933931', exchange='GER', exchDisp='Xetra')]
+    if reverse:
+        rows.reverse()
+    result, = yahoo.normalize_results(rows)
+    assert (result.kind, result.currency, result.isin, result.exchange) == ('ETF', 'EUR', 'DE0005933931', 'Xetra')

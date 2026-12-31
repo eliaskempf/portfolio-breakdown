@@ -58,4 +58,14 @@ Nach dem Hochladen wählen Sie die einzelnen Buchungen aus. Zusammengehörige CS
 
 ## Kursquelle verknüpfen {#live-listings}
 
+Bei mehreren gespeicherten Instrumenten wählen Sie vor der Suche eines
+aus. Vergleichen Sie bei gleichen Namen die Kennungen. ISIN und vorhandene
+Instrumentenarten müssen für alle Konten übereinstimmen. Korrigieren Sie
+die Instrumentenart bei Bedarf unter **Position bearbeiten**.
+
+Widersprechen aktuelle Angaben einem Kursvorschlag im Transaktionsimport,
+wählen Sie die passende Notierung erneut aus. Bei einer neuen Position
+können Sie die Kursquelle auch leer lassen. Ein vorübergehender Ausfall
+der Suche löscht Ihre Auswahl nicht.
+
 Öffnen Sie unter **Positionen → Weitere Aktionen** die Verknüpfung mit einer Kursquelle. Vergleichen Sie ISIN, Börsenplatz und Kurswährung. Ein vorhandener manueller Kurs kann erhalten bleiben. Der Wechsel zur laufenden Kursversorgung muss ausdrücklich ausgewählt werden.

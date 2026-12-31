@@ -5,7 +5,7 @@ from hashlib import sha256
 import streamlit as st
 
 from portfolio_app.interface.shared.language import tr
-from portfolio_app.interface.shared.listing_picker import literal_label
+from portfolio_app.interface.shared.source_text import literal_label
 
 
 def distinct_labels(choices, *, show_key=False):
@@ -33,7 +33,7 @@ def distinct_labels(choices, *, show_key=False):
     return result
 
 
-def choose(label, choices, key, *, required=True, initial=None):
+def choose(label, choices, key, *, required=True, initial=None, keep_current=False, on_change=None, help=None):
     """Keep short choices visible and filter longer collections locally."""
     choices = distinct_labels(choices, show_key=True)
     visible = choices
@@ -41,16 +41,21 @@ def choose(label, choices, key, *, required=True, initial=None):
     if len(choices) > 6:
         query = st.text_input(f"{tr('Search')} · {label}", key=key + '_filter').strip().casefold()
         if query:
-            visible = {k: v for k, v in choices.items() if query in v.casefold()}
-        if not visible:
-            st.caption(tr('No matching rows.'))
-            return None
+            matches = {k for k, v in choices.items() if query in v.casefold() and (not keep_current or k != '')}
+            if not matches:
+                st.caption(tr('No matching rows.'))
+            selected = st.session_state.get(key, initial)
+            visible = {k: v for k, v in choices.items() if k in matches or keep_current and k in ('', selected)}
+            if not visible:
+                return None
         if len(visible) > 6:
             panel = st.container(height=216)
     keys = list(visible)
     index = keys.index(initial) if initial in visible else (0 if required else None)
-    selected = panel.radio(label, keys, index=index, key=key,
-                           format_func=lambda value: literal_label(visible.get(value, '')), horizontal=len(visible) <= 3)
+    selected = panel.radio(label, keys, index=index, key=key, on_change=on_change, help=help,
+                           format_func=lambda value: literal_label(visible.get(value, '')),
+                           width='stretch' if keep_current else 'content',
+                           horizontal=len(visible) <= (4 if keep_current else 3))
     return selected if selected in visible else None
 
 

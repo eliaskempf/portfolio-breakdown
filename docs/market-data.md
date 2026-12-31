@@ -321,6 +321,25 @@ Three interface caches sit above these readers.
   catalogue product for up to 15 minutes. A failed task is evicted and
   the session waits 30 seconds or until **Retry Eurex data**.
 
+Search results carry the symbols excluded because of contradictory
+identifiers, quote units, venues or product types. Compatible duplicate
+rows can supply missing fields regardless of their order. Preserve the
+exclusions through cache copies and local catalogue merging. A failed
+connection may fall back to the catalogue. Explicit contradictions block
+the affected live selection even when the conflict appears only during
+optional profile enrichment.
+
+An unidentifiable conflict on a refreshed transaction-import query stops
+its own automatic suggestion. A separate deliberate choice remains usable
+unless there is specific contradictory evidence. Keep a disputed draft
+out of the staged mappings until a fresh selection or an explicit removal.
+
+**Connect live prices** keeps its current search and review in the session,
+scoped to the workspace, file revision and access mode. Reviewing a price
+source never authorizes switching to a different listing or clearing a
+manual price in a different workspace. A change to the selected listing
+requires fresh confirmation.
+
 Retrying at the interface still respects the gateway's cooldowns and
 provider stops. These caches hold no holdings, executions or broker data.
 
