@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation
 import pandas as pd
 
 from portfolio_app.market.acquisition import read_source
+from portfolio_app.market.rate_evidence import can_supersede
 from portfolio_app.market.rate_feeds import can_correct_overnight
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.studies.study_market import BENCHMARKS
@@ -39,7 +40,9 @@ def _check_import(existing, evidence, observed, updates):
     for day, rate in updates.items():
         if day in rates:
             owner, _, raw = prior.get(day, (None, day, None))
-            if rate == rates[day] and (raw is None or day in published and Decimal(raw) == Decimal(published[day])):
+            if not can_supersede(owner, observed.provenance) or (raw is not None and day not in published):
+                conflict()
+            if rate == rates[day] and (raw is None or Decimal(raw) == Decimal(published[day])):
                 continue
         else:
             # Only a covered gap is a change. Do not compare unrelated

@@ -8,12 +8,14 @@ from zoneinfo import ZoneInfo
 
 from portfolio_app.derivatives.contract_margin import IBKR_URL, TableRows, download_overnight, parse_overnight
 from portfolio_app.market.acquisition import Failure, Unavailable, read_source
-from portfolio_app.market.feeds import ADH_EUR, ECB_ESTR, ECB_SNAPSHOT, public_feeds
-from portfolio_app.market.rate_evidence import can_correct
+from portfolio_app.market.feeds import ADH_EUR, ECB_SNAPSHOT, public_feeds
+from portfolio_app.market.rate_evidence import can_supersede
 from portfolio_app.market.rate_feeds import as_annual_fraction, estr_publication
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
-from portfolio_app.studies.estr_evidence import check_estr_pair
+from portfolio_app.studies.estr_evidence import (
+    can_revise_estr, check_estr_pair, retain_confirmations, validate_confirmations,
+)
 from portfolio_app.workspace.storage import revision, save_document
 from portfolio_app.workspace.workspace_lock import workspace_lock
 
@@ -88,21 +90,24 @@ def _check_rate(previous, incoming):
     before = previous['estr_reference_date']
     if incoming['estr_reference_date'] < before:
         raise DataError('The ECB reference date moved backwards.')
+    if incoming['estr_reference_date'] > before:
+        return
     old = read_source(previous.get('rate_provenance'))
     new = read_source(incoming.get('rate_provenance'))
+    if not can_supersede(old, new) or ('estr_percent' in previous and 'estr_percent' not in incoming):
+        raise DataError('Conflicting ECB rates for the same reference date.')
     changed = incoming['estr_rate'] != previous['estr_rate']
     if 'estr_percent' in previous:
         changed |= Decimal(incoming['estr_percent']) != Decimal(previous['estr_percent'])
-    if incoming['estr_reference_date'] == before and changed:
-        if new and new.provider == ADH_EUR.id:
-            raise DataError('Conflicting ECB rates for the same reference date.')
-        if old and old.provider == ADH_EUR.id and new and incoming['ecb_source'] == _origin(new):
-            if any(can_correct(old, new, authority) for authority in (ECB_SNAPSHOT, ECB_ESTR)):
-                return
-        if (incoming['ecb_source'] != previous.get('ecb_source') or old and
-                (not new or (old.provider, old.origin) != (new.provider, new.origin) or
-                 datetime.fromisoformat(new.started or new.retrieved) < datetime.fromisoformat(old.started or old.retrieved))):
-            raise DataError('Conflicting ECB rates for the same reference date.')
+    if not changed:
+        return
+    if not old and incoming['ecb_source'] == previous.get('ecb_source') and not new:
+        return
+    if (new and incoming['ecb_source'] == _origin(new)
+            and (old or incoming['ecb_source'] == previous.get('ecb_source'))
+            and can_revise_estr(previous, before, new)):
+        return
+    raise DataError('Conflicting ECB rates for the same reference date.')
 
 
 def _check_replacement(previous, incoming):
@@ -137,6 +142,8 @@ def refresh_references(directory, fetch=None):
         result['estr_percent'] = str(next(iter(raw.value.values())))
         result['rate_provenance'] = asdict(point.source)
     _check_replacement(previous, result)
+    if previous:
+        retain_confirmations(previous, result)
     # Do not hold the workspace lock during either provider request. A new
     # history may have appeared since the snapshot was selected.
     with workspace_lock(directory):
@@ -164,6 +171,7 @@ def load_references(directory):
         if raw.get('ibkr_observed') and datetime.fromisoformat(raw['ibkr_observed']).tzinfo is None:
             raise ValueError('Missing margin time zone.')
         read_source(raw.get('rate_provenance'))
+        validate_confirmations(raw)
         return raw
     except (OSError, ValueError, KeyError, TypeError, InvalidOperation) as exc:
         raise DataError(f'Invalid saved futures reference: {exc}') from exc

@@ -111,6 +111,19 @@ def test_only_newer_authority_can_correct_existing_values(monkeypatch):
         assert corrected[0]['broker_debit'] == .09 and len(corrected) == 4
 
 
+@pytest.mark.parametrize('delivery', ['csv', 'xml'])
+def test_older_identical_observations_cannot_move_a_saved_schedule_backwards(monkeypatch, delivery):
+    rows, evidence = saved(monkeypatch)
+    original = deepcopy((rows, evidence))
+    earlier = publication(monkeypatch, POINTS, delivery=delivery, hour=9)
+    with pytest.raises(DataError, match='saved'):
+        ui._bank_rate_rows(rows, earlier, POOL, evidence)
+    intervening = publication(monkeypatch, POINTS | {'2025-12-30': '3.06'}, delivery='csv', hour=10)
+    with pytest.raises(DataError, match='saved'):
+        ui._bank_rate_rows(rows, intervening, POOL, evidence)
+    assert (rows, evidence) == original
+
+
 def test_extension_disjoint_history_and_manual_changes_keep_their_own_sources(monkeypatch):
     rows, evidence = saved(monkeypatch)
     rows[1] = dict(rows[1], source='Manual', bank_credit=.44)

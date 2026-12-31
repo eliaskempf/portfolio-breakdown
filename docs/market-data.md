@@ -299,6 +299,12 @@ source fields. Revaluation replaces the map, including for manual prices.
   each annual fraction. Check older files at their original precision.
   A mirror can extend the series only if it preserves overlapping values
   and gaps inside the previous interval.
+  An older matching delivery cannot roll back the time used for later
+  corrections. Saved references and histories may also retain
+  `rate_confirmations`, the official delivery IDs and effective dates
+  they confirmed before a different service delivered the same values.
+  The current source remains visible. New dates added by a mirror gain
+  no official confirmation. A changed value needs its own confirmation.
   Compare the effective day in a saved margin reference with any overlapping
   futures history in the same workspace. Select deliveries before acquiring
   the workspace lock and recheck intervening changes before publication.

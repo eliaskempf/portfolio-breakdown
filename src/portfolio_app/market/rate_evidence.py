@@ -27,10 +27,15 @@ def _started(source):
     return datetime.fromisoformat(source.started or source.retrieved)
 
 
+def can_supersede(prior: Provenance | None, current: Provenance | None) -> bool:
+    """Even matching values must not roll back the time used for later corrections."""
+    return prior is None or (current is not None and prior.origin == current.origin
+                             and _started(current) >= _started(prior))
+
+
 def can_correct(prior: Provenance, current: Provenance, authority: Source) -> bool:
     """A later authoritative delivery can correct a rate, a mirror cannot."""
-    return (prior.origin == current.origin == authority.origin and current.provider == authority.id
-            and _started(current) >= _started(prior))
+    return current.origin == authority.origin and current.provider == authority.id and can_supersede(prior, current)
 
 
 def check_rates(gateway: Gateway, series: Capability, key: Hashable, rates: Mapping[str, _Value],

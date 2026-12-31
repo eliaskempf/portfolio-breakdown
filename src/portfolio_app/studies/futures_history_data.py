@@ -10,8 +10,9 @@ import pandas as pd
 
 from portfolio_app.market.acquisition import read_source
 from portfolio_app.market.feeds import ECB_ESTR
+from portfolio_app.market.rate_evidence import can_supersede
 from portfolio_app.market.rate_feeds import can_correct_overnight
-from portfolio_app.studies.estr_evidence import check_estr_pair
+from portfolio_app.studies.estr_evidence import check_estr_pair, retain_confirmations, validate_confirmations
 from portfolio_app.studies.futures_market import PROXY_TICKER, check_proxy_refresh, proxy_source
 from portfolio_app.studies.study_market import BENCHMARKS, benchmark_history, parse_benchmark_history
 from portfolio_app.portfolio.holdings import DataError
@@ -53,7 +54,7 @@ def _check_rate_refresh(previous, incoming, prior_rates, rates):
     old = previous.get('rate_percent', {})
     new = incoming.get('rate_percent', {})
     overlap = prior_rates.index.intersection(rates.index)
-    if (prior and not current) or (old and not new and not overlap.empty):
+    if (prior and not current) or (not overlap.empty and (old and not new or not can_supersede(prior, current))):
         raise DataError('The historical ECB rate refresh conflicts with the saved source.')
     # A missing date inside the known interval also carries information.
     # A mirror may extend the series, but only the publisher can revise it.
@@ -77,6 +78,7 @@ def unpack_history(raw):
         if prices.le(0).any() or not rates.between(-.1, .2).all():
             raise ValueError('Invalid price or rate')
         _validate_percentages(raw, rates)
+        validate_confirmations(raw)
         date.fromisoformat(raw['as_of'])
         datetime.fromisoformat(raw['fetched_at'])
         proxy_source(raw)
@@ -147,6 +149,7 @@ def refresh_history(directory, as_of, *, service=None, fetch=None):
                 or not old_rates.loc[first:cutoff].index.isin(rates.index).all()):
             raise DataError('Updated observations do not cover the saved dates; previous snapshot retained.')
         _check_rate_refresh(previous, raw, old_rates, rates)
+        retain_confirmations(previous, raw)
     content = json.dumps(raw) + '\n'
     with workspace_lock(directory):
         check_estr_pair(raw, load_references(directory), incoming_history=True)
