@@ -53,13 +53,29 @@ def test_fund_position_groups_preserve_identifier_priority_order_and_shared_list
         {'isin': 'ISIN-A', 'account': 'another synthetic account'},
     ]
     groups = group_fund_positions(funds, iter(rows))
-    assert groups == [[rows[0], rows[4], rows[6]], [rows[2], rows[4]]]
-    assert groups == [[row for row in rows if matching_fund(row, [item])] for item in funds]
+    assert groups == [[rows[0], rows[6]], [rows[2]]]
+    assert groups == [[row for row in rows if matching_fund(row, funds) is item] for item in funds]
     assert matching_fund(rows[4], funds) is None
 
 
-def test_closed_fund_panels_read_label_positions_once_and_skip_selected_values(fund, positions, monkeypatch):
-    from types import SimpleNamespace
+def test_filtering_funds_does_not_make_an_ambiguous_code_unique(fund):
+    from portfolio_app.funds.etf import selected_breakdowns
+
+    first = replace(fund, isin='ISIN-A', wkn='TEST99', tickers=('SHARED', 'A'))
+    second = replace(fund, isin='ISIN-B', wkn='TEST99', tickers=('SHARED', 'B'))
+    funds = [first, second]
+    rows = [{'wkn': 'TEST99'}, {'ticker': 'SHARED'}, {'ticker': 'A'}, {'isin': 'ISIN-A'}]
+    assert group_fund_positions(funds, rows) == [rows[2:], []]
+    selected = selected_breakdowns(funds, {'ISIN-A'})
+    assert len(selected) == 1
+    assert group_fund_positions(selected, rows) == [rows[2:]]
+    for row in rows:
+        match = matching_fund(row, selected)
+        assert (match is None) == (matching_fund(row, funds) is None)
+    assert first.wkn == 'TEST99' and first.tickers == ('SHARED', 'A')
+
+
+def test_unselected_funds_read_label_positions_once_and_skip_selected_values(fund, positions, monkeypatch):
     from portfolio_app.interface.views.funds import etf_ui
 
     second = replace(fund, fund_id='another', isin='SYNTHETIC', tickers=(), name='Example fund')
@@ -72,12 +88,12 @@ def test_closed_fund_panels_read_label_positions_once_and_skip_selected_values(f
         reads.append(id(frame))
         return original(frame, *args, **kwargs)
 
-    def closed(label, **kwargs):
-        labels.append(label)
-        return SimpleNamespace(open=False)
+    def closed(label, choices, key, *, required):
+        assert not required
+        labels.extend(choices.values())
 
     monkeypatch.setattr(pd.DataFrame, 'to_dict', records)
-    monkeypatch.setattr(etf_ui.st, 'expander', closed)
+    monkeypatch.setattr(etf_ui, 'choose', closed)
     etf_ui.render_fund_details([fund, second], selected, holdings=positions)
     assert labels == ['ETF breakdown: Smh', 'ETF breakdown: Example fund']
     assert reads == [id(positions)]

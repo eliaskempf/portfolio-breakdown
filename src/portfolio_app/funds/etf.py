@@ -1,7 +1,7 @@
 """ETF snapshots and value-preserving expansion into normalized exposures."""
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from hashlib import sha256
 from io import BytesIO
@@ -187,29 +187,50 @@ def matching_fund(position: dict, funds: list[FundSnapshot]) -> FundSnapshot | N
         return None
     if field == 'ticker':
         matches = [fund for fund in funds if value in fund.tickers]
+    elif field == 'wkn':
+        matches = [fund for fund in funds if fund.wkn.strip().upper() == value]
     else:
         matches = [fund for fund in funds if getattr(fund, field) == value]
     return matches[0] if len(matches) == 1 else None
 
 
-def group_fund_positions(funds: list[FundSnapshot], rows: Iterable[dict]) -> list[list[dict]]:
-    """Group positions in input order for each fund, as when checking its listings separately."""
+def _listing_index(funds):
     by_listing = {}
-    groups = []
-    for fund in funds:
-        group = []
-        groups.append(group)
-        listings = {('isin', fund.isin), ('wkn', fund.wkn)}
+    for index, fund in enumerate(funds):
+        listings = {('isin', fund.isin), ('wkn', fund.wkn.strip().upper())}
         listings.update(('ticker', ticker) for ticker in fund.tickers)
         for key in listings:
             if key[1]:
-                by_listing.setdefault(key, []).append(group)
+                by_listing[key] = index if key not in by_listing else None
+    return by_listing
+
+
+def group_fund_positions(funds: list[FundSnapshot], rows: Iterable[dict]) -> list[list[dict]]:
+    """Group only resolved positions, using the same precedence as matching_fund."""
+    by_listing = _listing_index(funds)
+    groups = [[] for _ in funds]
     if not by_listing:
         return groups
     for row in rows:
-        for group in by_listing.get(_position_listing(row), ()):
-            group.append(row)
+        index = by_listing.get(_position_listing(row))
+        if index is not None:
+            groups[index].append(row)
     return groups
+
+
+def selected_breakdowns(funds: list[FundSnapshot], active_isins: set[str]) -> list[FundSnapshot]:
+    """Keep ambiguous aliases unresolved when filtering analytical inputs."""
+    by_listing = _listing_index(funds)
+    selected = []
+    for index, fund in enumerate(funds):
+        if fund.isin not in active_isins:
+            continue
+        wkn = fund.wkn if by_listing.get(('wkn', fund.wkn.strip().upper())) == index else ''
+        tickers = tuple(t for t in fund.tickers if by_listing.get(('ticker', t)) == index)
+        if wkn != fund.wkn or tickers != fund.tickers:
+            fund = replace(fund, wkn=wkn, tickers=tickers)
+        selected.append(fund)
+    return selected
 
 
 def smh_group_candidates(holdings: pd.DataFrame, funds: list[FundSnapshot]) -> tuple[set[str], set[str], set[str]]:
@@ -224,7 +245,7 @@ def smh_group_candidates(holdings: pd.DataFrame, funds: list[FundSnapshot]) -> t
     fund_ids, stocks, defaults = set(), set(), set()
     constituents = fund.constituents.loc[fund.constituents["weight"] > 0].to_dict("records")
     for position in holdings.to_dict("records"):
-        if matching_fund(position, [fund]):
+        if matching_fund(position, funds) is fund:
             fund_ids.add(position["id"])
             continue
         isin, ticker = position.get("isin", ""), position.get("ticker", "")

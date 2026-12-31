@@ -538,12 +538,14 @@ def test_etf_breakdown_and_look_through(tmp_path, sample_data_dir):
     activate(app, 'Overview')
     assert by_label(app.metric, 'Current value').value == "€1,800.00"
     activate(app, 'Exposure')
-    assert any(item.label == 'ETF refresh & snapshots' for item in app.expander)
-    assert not any("ETF breakdown" in item.label for item in app.expander)
-    app.session_state['exposure_refresh_open'] = True
+    assert not any(item.label == 'Fund breakdowns' for item in app.radio)
+    by_label(app.button, 'ETF sources').click().run()
+    assert not app.exception
+    by_label(app.segmented_control, 'ETF sources').set_value('Saved breakdowns').run()
+    assert any(item.label == 'Fund breakdowns' for item in app.radio)
+    assert not any(item.label == 'Breakdown view' for item in app.segmented_control)
+    app.session_state['etf_setup_open'] = None
     app.run()
-    assert any("ETF breakdown" in item.label for item in app.expander)
-    assert not any(item.label == 'Breakdown view' for item in app.segmented_control)  # Contents stay on demand.
     by_label(app.toggle, "Break down ETFs").set_value(True).run()
     assert not app.exception
     effective = list_frame(app, 'Exposure assets')

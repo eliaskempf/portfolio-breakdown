@@ -213,6 +213,34 @@ def test_new_source_cannot_duplicate_a_fund_installed_after_preview(tmp_path, co
     assert not (tmp_path / 'another' / 'etfs').exists()
 
 
+def test_csv_rejects_wkn_already_used_by_another_share_class(tmp_path):
+    row = {'isin': FUND, 'wkn': 'TEST99', 'name': 'Invented fund'}
+    content = b'constituent_id,name,ticker,isin,weight\na,Invented holding,,,0.6\n'
+    other = dict(row, isin=invented_isin(707), wkn='test99')
+    params = dict(content=content, as_of=date(2026, 1, 2))
+    stale = prepare_draft(tmp_path, other, **params)
+    save_draft(tmp_path, prepare_draft(tmp_path, row, **params))
+    before = {p: p.read_bytes() for p in (tmp_path / 'etfs').iterdir()}
+    with pytest.raises(DataError, match='WKN'):
+        prepare_draft(tmp_path, other, **params)
+    with pytest.raises(DataError, match='WKN'):
+        save_draft(tmp_path, stale)
+    assert {p: p.read_bytes() for p in (tmp_path / 'etfs').iterdir()} == before
+    assert matching_fund({'wkn': 'TEST99'}, load_funds(tmp_path / 'etfs')).isin == FUND
+
+
+def test_csv_respects_unique_listing_when_manual_isin_is_supplied(tmp_path):
+    provider = Provider()
+    source = replace(Discovery(provider).resolve({'wkn': '000999'})[1], tickers=('SYNTH.X',))
+    install_snapshot(tmp_path / 'etfs', FUND, source=source, fetch=provider)
+    params = dict(content=b'constituent_id,name,ticker,isin,weight\na,Invented holding,,,0.6\n',
+                  as_of=date(2026, 1, 2))
+    for row in ({'ticker': 'SYNTH.X'}, {'wkn': '000999'}, {'isin': FUND}):
+        with pytest.raises(DataError, match='ISIN'):
+            prepare_draft(tmp_path, dict(row, name='Invented'), manual_isin=invented_isin(707), **params)
+        assert prepare_draft(tmp_path, dict(row, name='Invented'), manual_isin=FUND, **params).fund.isin == FUND
+
+
 def test_manual_snapshot_keeps_source_choice_for_registered_isin(tmp_path, monkeypatch):
     from portfolio_app.funds.etf_refresh import supported
     from portfolio_app.funds.etf_sources import SOURCES, source_for

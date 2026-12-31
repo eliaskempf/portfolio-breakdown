@@ -4,10 +4,11 @@ from dataclasses import dataclass
 from datetime import date
 from io import StringIO
 from pathlib import Path
+import re
 
 import pandas as pd
 
-from portfolio_app.funds.etf import FundSnapshot, load_funds, validate_constituents
+from portfolio_app.funds.etf import FundSnapshot, load_funds, matching_fund, validate_constituents
 from portfolio_app.funds.etf_discovery import Discovery
 from portfolio_app.funds.etf_sources import ECONOMIC_FUNDS, Source, download, publish_snapshot, retrieve_snapshot
 from portfolio_app.funds.issuer_data import documents_for
@@ -46,7 +47,8 @@ def physical_upload_allowed(isin, existing):
         existing.breakdown_basis != 'economic' and existing.replication in ('', 'physical')))
 
 
-def prepare_draft(directory, identifier, *, product_url='', content=None, as_of=None, asset_class='equity', fetch=download):
+def prepare_draft(directory, identifier, *, product_url='', content=None, manual_isin=None, as_of=None,
+                  asset_class='equity', fetch=download):
     directory = Path(directory)
     source = None
     retrieved_at = ''
@@ -59,7 +61,7 @@ def prepare_draft(directory, identifier, *, product_url='', content=None, as_of=
         retrieved_at = fetch.retrieved_at
         name, wkn = source.name, source.wkn
     else:
-        isin = valid_isin(identifier.get('isin'))
+        isin = valid_isin(identifier.get('isin') if manual_isin is None else manual_isin)
         if not isin:
             raise DataError('Supply the exact fund ISIN for this manual snapshot.')
         try:
@@ -72,8 +74,20 @@ def prepare_draft(directory, identifier, *, product_url='', content=None, as_of=
         if asset_class != 'equity' and ('instrument_type' not in frame or frame.instrument_type.eq('').any()):
             raise DataError('Bond and money-market CSVs require instrument_type for every row (bond, money_market, cash or unknown).')
         stamp, notes, basket = as_of, 'Manually supplied physical holdings; weights are fractions of the entire fund.', None
-        name, wkn = identifier['name'], identifier.get('wkn', '')
-    existing = next((f for f in load_funds(directory / 'etfs') if f.isin == isin), None)
+        name = identifier['name']
+        wkn = str(identifier.get('wkn') or '').strip().upper()
+        if not re.fullmatch('[A-Z0-9]{6}', wkn):
+            wkn = ''
+    funds = load_funds(directory / 'etfs')
+    existing = next((f for f in funds if f.isin == isin), None)
+    resolved = matching_fund(identifier, funds)
+    declared = str(identifier.get('isin') or '').strip().upper()
+    if (declared and declared != isin) or (resolved and resolved.isin != isin):
+        raise DataError('The snapshot ISIN must match this position.')
+    if wkn and any(f.wkn.strip().upper() == wkn and f.isin != isin for f in funds):
+        raise DataError('The WKN belongs to another fund. Review the position identifiers.')
+    if wkn and existing and existing.wkn and existing.wkn.strip().upper() != wkn:
+        raise DataError('The WKN conflicts with the saved fund. Review the position identifiers.')
     if content is not None and not physical_upload_allowed(isin, existing):
         raise DataError('A physical holdings CSV cannot represent this fund. Use its official product page.')
     path = existing.manifest_path if existing else directory / 'etfs' / f'isin_{isin.lower()}.yaml'

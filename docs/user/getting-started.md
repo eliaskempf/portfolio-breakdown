@@ -72,8 +72,8 @@ and [risk](analytics.md#risk) for calculation details.
    curated theme labels. Then choose **Geography** to explore regions and
    countries. Unknown geography stays explicit; overnight-rate exposure appears
    separately as **Money market**.
-4. Use **Data & settings → ETF refresh & snapshots** to check source dates and
-   coverage. **Individual ETFs** controls which available funds expand.
+4. Open **ETF sources**. Check dates under **Refresh** and coverage under
+   **Saved breakdowns**. **Individual ETFs** controls which funds expand.
 
 Offline World and Emerging Markets snapshots contain invented company weights
 and small Other remainders of 1–1.5%. Live coverage depends on issuer downloads.

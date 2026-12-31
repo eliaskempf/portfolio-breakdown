@@ -139,18 +139,23 @@ def _preserve_csv(path, original):
         raise DataError('Could not preserve the previous ETF file.')
 
 
-def _check_installation(fund, manifest):
+def _check_installation(fund, manifest, *, installing):
     """Discovery and manual setup can choose different names for one fund."""
     for path in manifest.parent.glob('*.yaml'):
         if path == manifest:
-            raise DataError('ETF configuration changed. Please reload before updating.')
+            if installing:
+                raise DataError('ETF configuration changed. Please reload before updating.')
+            continue
         try:
             raw = yaml.safe_load(path.read_bytes())
             conflict = raw['isin'].upper() == fund.isin or raw['fund_id'] == fund.fund_id
+            wkn = raw.get('wkn', '').strip().upper()
         except (OSError, KeyError, TypeError, AttributeError, ValueError, yaml.YAMLError) as exc:
             raise DataError('Could not verify existing ETF identities. Please reload before updating.') from exc
         if conflict:
             raise DataError('ETF configuration changed. Please reload before updating.')
+        if wkn and wkn == fund.wkn.strip().upper():
+            raise DataError('The WKN belongs to another fund. Review the position identifiers.')
 
 
 def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, source: Source | None = None,
@@ -187,6 +192,7 @@ def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, so
                           summaries=source.summaries, wkn=source.wkn or fund.wkn,
                           tickers=tuple(dict.fromkeys((*fund.tickers, *source.tickers))))
     previous_publication = _publication(raw)
+    new_wkn = updated.wkn and updated.wkn != raw.get('wkn')
     payloads = []
     if prior and stamp > date.fromisoformat(str(raw['as_of'])):
         # Keep the effective (possibly corrected) revision for each past holdings date.
@@ -246,8 +252,8 @@ def publish_snapshot(fund: FundSnapshot, frame: pd.DataFrame, stamp: date, *, so
     from portfolio_app.workspace.workspace_lock import workspace_lock
     with workspace_lock(manifest.parent.parent):
         manifest.parent.mkdir(parents=True, exist_ok=True)
-        if prior is None:
-            _check_installation(fund, manifest)
+        if prior is None or new_wkn:
+            _check_installation(updated, manifest, installing=prior is None)
         versions, mounted_bytes = _verify_files(mounted, captured, payloads)
         staged = []
         try:

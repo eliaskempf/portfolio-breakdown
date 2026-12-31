@@ -4495,6 +4495,13 @@ msgstr ""
 msgid "Individual ETFs"
 msgstr "Einzelne ETFs"
 
+msgid "Fund breakdowns are off. These choices apply when you turn them on."
+msgstr "Die Aufschlüsselung ist deaktiviert. Ihre Auswahl gilt, sobald Sie diese Funktion aktivieren."
+
+#, python-brace-format
+msgid "No breakdown available: {names}. These remain whole fund positions."
+msgstr "Keine Aufschlüsselung verfügbar für {names}. Diese Fonds werden als ganze Positionen angezeigt."
+
 #, python-brace-format
 msgid ""
 "Infeasible opening reserve. Candidate requires {opening_cash}; baseline requires "
@@ -15883,3 +15890,78 @@ msgstr "Bei der letzten Prüfung fehlten einige Optionsschlusskurse."
 
 msgid "Incomplete model inputs"
 msgstr "Unvollständige Modelleingaben"
+
+msgid "ETF sources"
+msgstr "ETF-Quellen"
+
+msgid "Check, refresh or replace ETF holdings."
+msgstr "ETF-Bestände prüfen, aktualisieren oder ersetzen."
+
+msgid "Configure the exposure calculation and display."
+msgstr "Berechnung und Anzeige des Exposures einstellen."
+
+msgid "Close ETF sources"
+msgstr "ETF-Quellen schließen"
+
+msgid "Saved breakdowns"
+msgstr "Gespeicherte Aufteilungen"
+
+msgid "No saved fund breakdowns."
+msgstr "Keine Fondsaufteilungen gespeichert."
+
+msgid "No eligible fund positions."
+msgstr "Keine geeigneten Fondspositionen."
+
+msgid "Fund breakdowns"
+msgstr "Fondsaufteilungen"
+
+msgid "Substitute basket"
+msgstr "Ersatzkorb"
+
+msgid "Awaiting discovery"
+msgstr "Quellensuche ausstehend"
+
+msgid "Searching for a source"
+msgstr "Quellensuche läuft"
+
+msgid "Source link unavailable"
+msgstr "Quellenlink nicht verfügbar"
+
+msgid "A physical holdings CSV cannot represent this fund. Use its official product page."
+msgstr "Eine CSV-Datei mit physischen Beständen kann diesen Fonds nicht abbilden. Verwenden Sie die offizielle Produktseite."
+
+msgid "Breakdown unavailable"
+msgstr "Aufteilung nicht verfügbar"
+
+msgid "Equity"
+msgstr "Aktien"
+
+msgid "Fixed income"
+msgstr "Anleihen"
+
+msgid "Money market"
+msgstr "Geldmarkt"
+
+msgid "Economic allocation · Substitute assets do not enter portfolio exposure."
+msgstr "Wirtschaftliche Aufteilung · Der Ersatzkorb zählt nicht zum Portfolioexposure."
+
+msgid "See Substitute basket for the securities held."
+msgstr "Die gehaltenen Wertpapiere finden Sie unter Ersatzkorb."
+
+msgid "Issuer"
+msgstr "Emittent"
+
+msgid "Country"
+msgstr "Land"
+
+msgid "Denomination currency"
+msgstr "Nennwährung"
+
+msgid "Maturity"
+msgstr "Fälligkeit"
+
+msgid "Credit quality"
+msgstr "Bonität"
+
+msgid "{count} ETF breakdown(s) unavailable · See Exposure → ETF sources to retry"
+msgstr "ETF breakdown · {count} nicht verfügbar · Unter Exposure → ETF-Quellen erneut versuchen"

@@ -16,9 +16,9 @@ from portfolio_app.interface.shared.charts import chart_config
 from portfolio_app.exposure.aggregation import aggregate, aggregate_dimension, dimension_measure, taxonomy_measure
 from portfolio_app.interface.shared.charts import bar_chart, hierarchy_chart, hierarchy_table, pie_chart, sort_allocation_nodes
 from portfolio_app.interface.shared.display_names import display_name, instrument_name, named_holdings
-from portfolio_app.funds.etf import matching_fund
-from portfolio_app.interface.views.funds.etf_refresh_ui import render_refresh_controls
-from portfolio_app.interface.views.funds.etf_selection import render_etf_choices, render_etf_toggle
+from portfolio_app.funds.etf import selected_breakdowns
+from portfolio_app.interface.views.funds.etf_refresh_ui import render_source_editor
+from portfolio_app.interface.views.funds.etf_selection import active_funds, render_etf_toggle
 from portfolio_app.interface.views.exposure.exposure_assets_ui import render_assets
 from portfolio_app.exposure.exposure_tables import complete_exposures
 from portfolio_app.portfolio.strategic import category_labels
@@ -94,7 +94,8 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
     view = st.session_state['exposure_view']
 
     with st.container(key='exposure_toolbar'):
-        scope_col, search_col, breakdown_col, filter_col, settings_col = st.columns([2, 2, 1.4, 1, 1.4], vertical_alignment='bottom')
+        scope_col, search_col, breakdown_col, sources_col, filter_col, settings_col = st.columns(
+            [2, 2, 1.4, 1.25, 1, 1.4], vertical_alignment='bottom')
         with scope_col:
             actions = {'': tr('Entire portfolio')}
             sources = category_paths if allocation else {name: name for name in sorted(set(holdings.portfolio) - {''})}
@@ -113,11 +114,13 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                              'Geography': 'Region, country, asset or ticker…'}.get(view, 'Search…')))
         with breakdown_col, st.container(key='tour_etf_breakdown'):
             lookthrough = render_etf_toggle(data_dir, futures=unified and holdings.instrument_type.eq('future').any())
+        source_holdings, source_funds = holdings, funds
+        expanded_funds = active_funds(holdings, funds, data_dir, enabled=lookthrough)
         with filter_col:
             filters = st.popover(tr('Filters'), help=tr('Choose which positions contribute and which assets to display.'), width='stretch')
         with settings_col:
-            settings_panel = (st.expander(tr('Data & settings'), expanded=True) if st.session_state.get('exposure_notification_sources') else
-                st.popover(tr('Data & settings'), help=tr('Configure fund breakdowns, refresh sources and exposure-specific settings.'), width='stretch'))
+            settings_panel = st.popover(tr('Data & settings'),
+                                        help=tr('Configure the exposure calculation and display.'), width='stretch')
     # Place results before the settings content in the page's document order.
     summary_area = st.container(key='exposure_summary')
     results_area = st.container(key='exposure_results')
@@ -144,16 +147,9 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
             field = 'exposure_reporting' if basis == 'Equity only' else 'market_exposure_reporting'
         show_tickers = st.checkbox(tr('Show tickers'), help=tr('Display quote tickers alongside investment names.'), value=False, key='display_tickers')
         show_chart = st.checkbox(tr('Show largest exposures chart'), help=tr('Show a chart of the largest exposures in the current selection.'), key='exposure_show_chart')
-        expanded_funds = render_etf_choices(holdings, funds, data_dir, enabled=lookthrough)
         if unified and 'index_proxy_product' in holdings:
             from portfolio_app.interface.views.exposure.index_proxies_ui import render_index_proxies
             render_index_proxies(data_dir, holdings, funds, leverage_context)
-        if st.session_state.pop('exposure_notification_sources', False):
-            st.session_state['exposure_refresh_open'] = True
-        refresh_panel = st.expander(tr('ETF refresh & snapshots'), key='exposure_refresh_open', on_change='rerun')
-        if refresh_panel.open:
-            with refresh_panel:
-                render_refresh_controls(data_dir, holdings, funds, demo=demo)
         display_group = smh_group_control(holdings, funds)
         try:
             settings = load_settings(data_dir / 'company-merges.yaml')
@@ -179,7 +175,7 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                     lambda: plan.apply(listings, funds, classifications))
                 holdings = holdings.assign(analysis_asset_id=direct.analysis_asset_id, analysis_asset_name=direct.analysis_asset_name)
                 active_isins = {fund.isin for fund in expanded_funds}
-                expanded_funds = [fund for fund in funds if fund.isin in active_isins]
+                expanded_funds = selected_breakdowns(funds, active_isins)
         except DataError as exc:
             st.error(str(exc))
             return
@@ -307,14 +303,9 @@ def render_analysis(data_dir, holdings, classifications, funds, *, demo, price_s
                              percent=performance_percent, key='exposure_value', on_toggle_gain=on_toggle_gain,
                              freshness=summarize_freshness(selected), freshness_rows=selected)
             second.metric(tr('Portfolio share'), percentage(100 * selected_total / total) if not missing and not all_missing and total else '—', help=tr('Current value of this selection divided by total portfolio value.'))
-    if lookthrough and refresh_panel.open:
-        with refresh_panel:
-            intact = sum(row.get('shares', 0) > 0 and row.get('instrument_type') == 'etf'
-                         and matching_fund(row, expanded_funds) is None for row in selected.to_dict('records'))
-            if intact:
-                st.caption(format_message('{intact} ETF(s) remain whole instruments · Breakdown unavailable or disabled in Individual '
-                    'ETFs',
-                    intact=intact))
+    with sources_col:
+        render_source_editor(data_dir, source_holdings, source_funds, demo=demo, selected=selected,
+                             lookthrough=lookthrough)
     if missing:
         results_area.warning(format_message('{missing} source position(s) missing prices. Their exposure is unavailable; full portfolio '
             'percentages are blank.',
