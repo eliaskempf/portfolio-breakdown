@@ -200,3 +200,49 @@ def test_independent_detached_writer_cannot_undo_a_same_day_quote(tmp_path, now)
     save()
     assert pending.price('SYN').quote == prior
     assert PriceService(None, path, now=lambda: now).price('SYN').quote == prior
+
+
+@pytest.mark.parametrize('kind', ['fx', 'price'])
+@pytest.mark.parametrize('mirror', [False, True])
+@pytest.mark.parametrize('legacy', [False, True])
+def test_late_agreement_cannot_authorize_an_intervening_correction(tmp_path, now, kind, mirror, legacy):
+    path = tmp_path / 'prices.json'
+    symbol = 'USD' if kind == 'fx' else 'SYN'
+    basis = Basis.FX if kind == 'fx' else Basis.CLOSE
+    observed = now - timedelta(days=1)
+
+    def publish(price, age, *, provider='first', legacy=False, on=observed):
+        started = (now - timedelta(minutes=age)).isoformat()
+        source = Provenance(provider, 'Synthetic feed', basis, started if legacy else now.isoformat(),
+                            started='' if legacy else started)
+        quote = Quote(price, 'EUR', on, source)
+        reader = PriceService(SimpleNamespace(**{kind: lambda _: quote}), path, now=lambda: now)
+        return getattr(reader, kind)(symbol, refresh=True)
+
+    original = publish(2., 10, legacy=legacy)
+    late = publish(2., 30, provider='mirror' if mirror else 'first')
+    assert late.status == 'cached fallback' and late.quote == original.quote
+    assert publish(1., 20).quote == original.quote
+    revised = publish(1., 5)
+    assert revised.status == 'fresh' and revised.quote.price == 1.
+    # A genuinely later session is a new observation, even if it was requested first.
+    later = publish(3., 25, on=now)
+    assert later.status == 'fresh' and later.quote.price == 3.
+
+
+@pytest.mark.parametrize('kind', ['fx', 'price'])
+def test_newer_identical_confirmation_advances_the_daily_correction_cutoff(tmp_path, now, kind):
+    path = tmp_path / 'prices.json'
+    symbol = 'USD' if kind == 'fx' else 'SYN'
+
+    def publish(price, age):
+        source = Provenance('feed', 'Synthetic feed', Basis.FX if kind == 'fx' else Basis.CLOSE, now.isoformat(),
+                            started=(now - timedelta(minutes=age)).isoformat())
+        quote = Quote(price, 'EUR', now - timedelta(days=1), source)
+        reader = PriceService(SimpleNamespace(**{kind: lambda _: quote}), path, now=lambda: now)
+        return getattr(reader, kind)(symbol, refresh=True)
+
+    first = publish(2., 30)
+    second = publish(2., 10)
+    assert second.status == 'fresh' and second.quote.source != first.quote.source
+    assert publish(1., 20).quote == second.quote

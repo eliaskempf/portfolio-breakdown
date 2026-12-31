@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import math
 from pathlib import Path
-from portfolio_app.market.acquisition import Provenance, fresh_request, read_source
+from portfolio_app.market.acquisition import Provenance, fresh_request, preserves_order, read_source
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
 from portfolio_app.market.service import current_market
 from portfolio_app.workspace.atomic_file import staged_text
@@ -66,12 +66,12 @@ def _can_follow(old: Quote, new: Quote) -> bool:
     if (a.venue and a.venue != b.venue or a.zone and a.zone != b.zone
             or a.currency and quote_unit(a.currency) != quote_unit(b.currency)):
         return False
-    # A developing bar from the original delivery can change without
-    # advancing its session label. A different feed cannot revise it.
-    if old.observed_at == new.observed_at and old.price != new.price:
-        return ((before.provider, before.origin) == (after.provider, after.origin)
-                and parse_time(before.started or before.retrieved) <= parse_time(after.started or after.retrieved))
-    return True
+    if old.observed_at != new.observed_at:
+        return True
+    # Even a matching late response must preserve the latest confirmation.
+    # Only the original feed can revise a developing bar in the same session.
+    return preserves_order(before, after) and (
+        old.price == new.price or (before.provider, before.origin) == (after.provider, after.origin))
 
 
 def _keep_concurrent(current: PriceResult, incoming: PriceResult) -> bool:
@@ -87,8 +87,7 @@ def _keep_concurrent(current: PriceResult, incoming: PriceResult) -> bool:
         return bool(incoming.error)
     if old.source and new.source:
         # A developing bar can change while retaining the same date label.
-        return parse_time(old.source.started or old.source.retrieved) >= parse_time(
-            new.source.started or new.source.retrieved)
+        return old.source.request_time >= new.source.request_time
     return True
 
 
