@@ -188,6 +188,11 @@ reach a provider limit.
 The process applies local ceilings of six Gold API sends per second and
 one per metal every 30 seconds. The candidate OpenFIGI reader uses at most
 25 requests per minute, MetalCharts 30 per minute and 1,500 per day.
+NBB.Stat and DataHub Core each have a separate allowance of six sends
+per minute and 60 per day. Each candidate allows one attempt with a
+16-second timeout and a 4 MiB limit. Both hops of the reviewed DataHub
+redirect count. [Filing source eligibility](market-providers.md#ecb-reference-rates-and-other-central-banks)
+also requires the user's local confirmation for that particular service.
 The local IBKR gateway allows ten per second and the accounts list one
 per five seconds. Local 401 responses pause for at least one minute to
 allow sign-in. Local 429 responses pause for at least ten minutes. The
@@ -220,8 +225,11 @@ of the financial evidence, independent of the current delivery order.
 | Search, listing details, fundamentals | 2 minutes, 1 hour, 10 minutes respectively |
 | OpenFIGI verification, if enabled | 1 hour |
 | Options chain, Eurex delayed indication | 30 seconds |
-| ECB filing FX file, public IBKR margin table | 1 hour |
-| Overnight history, Treasury annual curve | 15 minutes. A requested €STR snapshot refreshes explicitly. |
+| ECB filing FX file except NBB.Stat, public IBKR margin table | 1 hour |
+| Overnight history except OFR, Treasury annual curve | 15 minutes |
+| OFR historical SOFR archive | 24 hours across eligible completed intervals, subject to a later confirming row |
+| Current €STR snapshot | No point cache. A refresh can join an active download, including a matching Agent Data Hub archive request. |
+| NBB.Stat | No reusable gateway entry. Up to one minute within the same tax action. |
 | ESMA FIRDS publication | 24 hours |
 | Eurex dated statistics | 60 seconds |
 | Eurex product discovery, raw issuer documents | In-flight sharing only at the gateway. A single issuer lookup can share a verified download internally. |
@@ -259,6 +267,14 @@ single tax action can share the parsed results for up to one minute.
 The comparison ledger retains dates, provider and ordering information,
 and decimal equality fingerprints.
 
+Ordinary filing requests use the gateway even inside a batch. Forced
+requests in the same batch share the timed outcome, including failures.
+Each listing still checks its own dates and prior evidence. A caller joining
+completed or in-flight work keeps its remaining attempts for new requests.
+For identifier suggestions, the search query alone determines the remote
+response. A broad search and an exact-symbol match share that response
+and apply their own filters locally.
+
 The Yahoo adapter can share up to 64 scalar profiles for 60 seconds and
 16 option expiry maps for five minutes. Each map holds at most 1,024
 dated identifiers and the listing terms needed to check the next chain.
@@ -281,6 +297,22 @@ per-position metadata. DataFrame and Series copies can use the original
 provenance without fetching again. JSON and Arrow table metadata receive
 a generic marker. Only the requested view or export selects visible
 source fields. Revaluation replaces the map, including for manual prices.
+
+### When a view requests more data
+
+* Positions fetches metrics for Valuation and Income and uses the portfolio's
+  account inputs for Risk. Holdings and History skip the metrics request.
+  Instrument details can request one listing. Source details reuse the
+  result already on screen. Chart retries target failed price or FX legs.
+* Importing a study proxy requests adjusted prices and exact-date FX legs
+  for the active currencies. Share common legs within the import. Keep
+  the last comparison's sources separate from later edits to the draft.
+* The ETF source editor fetches the selected official page during preview.
+  Saving that preview checks its identity and basket revision without
+  repeating the download. An interrupted automatic update can retry after
+  five minutes. Its status applies only to the matching snapshot.
+
+### Protecting earlier observations
 
 * Exact request identity includes the semantic key, basis and delivery.
   Listed daily inputs also include a date boundary. Captured metadata
