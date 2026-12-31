@@ -299,8 +299,11 @@ CSV, including when a January coverage check alone relied on that route.
 The mirror can survive a delivery outage, but a missed upstream update
 leaves the snapshot behind. It carries the same nominal percentages.
 Map `4WK` and `6WK` to Treasury's one-month and 1.5-month columns without
-changing the model's day counts. It omits the empty October 2010
-publication, so exclude the entire 2010 window from this route.
+changing the model's day counts. Only the rolling `rates/2y.json`
+delivery is considered for the current and previous New York calendar
+years. Its qualification cannot establish the reliability of the separate
+`rates.json` archive. The archive omits an empty October 2010 publication.
+Use official files for that year and keep the full archive out of routing.
 
 [Treasury](https://home.treasury.gov/policy-issues/financing-the-government/interest-rate-statistics/treasury-yield-curve-methodology)
 normally publishes by 18:00 in New York. Require all due trading days

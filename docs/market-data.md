@@ -506,9 +506,10 @@ source fields. Revaluation replaces the map, including for manual prices.
   From 18:00 it requires all dates due that day. These local cutoffs
   allow for early closes and delays. The app checks the original request
   time for premature rows and the current time for missing publications.
-  The independent Treasury mirror uses one two-year file for the current
-  and previous year and one full archive for older years. Select an
-  entire annual curve from one file. Recheck dates even on warm reads.
+  The YieldWatch candidate uses one rolling two-year file for the current
+  and previous New York calendar years. Older years require an official
+  delivery. Select an entire annual curve from one file. Recheck dates
+  even on warm reads.
   A late official file can still expose a conflict on overlapping terms.
   It cannot supply any missing cells in a different delivery. The mirror
   omits the empty October 2010 publication, so only official files can

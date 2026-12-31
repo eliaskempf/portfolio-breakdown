@@ -377,10 +377,11 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
     if scheduled:
         publications[TREASURY_XML] = (key, lambda: treasury_xml(year, lambda url: get_bytes(
             url, hosts={_TREASURY}, limit=2 * 1024**2, timeout=8, redirects=False), allow_missing=True))
-    # This mirror has no row for the all-blank Treasury publication on
-    # October 11, 2010. The model must never step back through that date.
-    if scheduled and year != 2010 and year <= today.year:
-        path = 'rates/2y.json' if year >= today.year - 1 else 'rates.json'
+    # Only the rolling two-year delivery is eligible for qualification.
+    # The full archive is a different contract. Neither can account for
+    # the all-blank Treasury publication on October 11, 2010.
+    if year != 2010 and today.year - 1 <= year <= today.year <= THROUGH:
+        path = 'rates/2y.json'
 
         def snapshot():
             blob = get_bytes('https://yieldwatch.io/api/' + path, hosts={'yieldwatch.io'},

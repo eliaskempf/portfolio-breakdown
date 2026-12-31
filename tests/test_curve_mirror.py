@@ -171,10 +171,42 @@ def test_separate_projections_share_one_snapshot_and_roll_at_new_york_deadline(m
     assert wire.call_count == 2
 
 
-def test_snapshot_cannot_skip_a_published_empty_day(monkeypatch):
-    _, wire = setup(monkeypatch, feeds.YIELDWATCH)
-    assert rate_feeds.treasury(2010).failures[-1].reason == Failure.UNSUPPORTED
+@pytest.mark.parametrize('utc,year', [
+    ('2011-06-01T22:00:00Z', 2010),  # The mirror omitted a published empty row.
+    ('2026-01-05T23:00:00Z', 2024),  # A separate, unqualified full archive.
+    ('2027-01-01T05:00:00Z', 2025),  # The older year just left the New York window.
+    ('2027-01-01T04:59:59Z', 2027),  # Still the previous year in New York.
+    ('2028-01-01T05:00:00Z', 2027),  # Next publication year not checked.
+])
+def test_snapshot_ineligible_outside_the_verified_annual_window(monkeypatch, utc, year):
+    clock, wire = setup(monkeypatch, feeds.YIELDWATCH)
+    clock[0] = datetime.fromisoformat(utc)
+    assert rate_feeds.treasury(year).failures[-1].reason == Failure.UNSUPPORTED
     wire.assert_not_called()
+
+
+def test_year_rollover_rechecks_the_year_even_with_a_warm_two_year_file(monkeypatch):
+    clock, wire = setup(monkeypatch, feeds.YIELDWATCH)
+    clock[0] = datetime.fromisoformat('2027-01-01T04:59:59Z')
+    earlier = sorted(publication_dates(2025))
+    later = sorted(publication_dates(2026))
+    wire.return_value = blob(*earlier, *later)
+    wire.side_effect = None
+    assert sorted(rate_feeds.treasury(2025).require()) == earlier
+    clock[0] = datetime.fromisoformat('2027-01-01T05:00:00Z')
+    assert rate_feeds.treasury(2025).failures[-1].reason == Failure.UNSUPPORTED
+    assert sorted(rate_feeds.treasury(2026).require()) == later
+    wire.assert_called_once()
+
+
+def test_year_rollover_limits_only_the_mirror_even_when_the_official_host_refuses(monkeypatch):
+    clock, wire = setup(monkeypatch, feeds.TREASURY_CSV, feeds.TREASURY_XML, feeds.YIELDWATCH)
+    clock[0] = datetime.fromisoformat('2027-01-01T05:00:00Z')
+    wire.side_effect = Unavailable(Failure.DENIED)
+    result = rate_feeds.treasury(2025)
+    assert not result.value and [f.provider for f in result.failures] == ['treasury-csv', 'treasury-xml']
+    wire.assert_called_once()
+    assert wire.call_args.kwargs['hosts'] == {'home.treasury.gov'}
 
 
 @pytest.mark.parametrize('changed', [True, False])
