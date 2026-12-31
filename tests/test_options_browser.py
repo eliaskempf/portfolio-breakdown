@@ -154,7 +154,7 @@ def exercise_options(page, root):
     playwright.expect(dialog.get_by_label('Strategy name', exact=True)).to_have_value(
         re.compile('SYN .*400 call / 450 call')
     )
-    header = dialog.get_by_text('Trade details · USD').bounding_box()
+    header = dialog.get_by_text('Premium per unit · USD').bounding_box()
     mode = dialog.get_by_role('radio', name='Per leg').bounding_box()
     assert abs(header['y'] - mode['y']) < 12
     fill('Account name', 'Example broker')
@@ -166,6 +166,11 @@ def exercise_options(page, root):
     fee = dialog.get_by_label('Fees', exact=True).bounding_box()
     premium = dialog.get_by_label('Premium per unit 1 (USD)', exact=True).bounding_box()
     assert fee['width'] < premium['width'] * 0.7
+    contract = dialog.locator('.option-fill').first.bounding_box()
+    assert contract['y'] + contract['height'] <= premium['y']
+    assert premium['width'] > details['width'] * 0.8
+    assert abs(details['x'] * 2 + details['width'] - page.viewport_size['width']) <= 2
+    playwright.expect(dialog.get_by_text('Set settlement date or trade ID')).to_have_count(0)
     page.set_viewport_size({'width': 390, 'height': 844})
     settle(page)
     fee, tax = [dialog.get_by_label(label, exact=True).bounding_box() for label in ('Fees', 'Taxes')]
@@ -177,6 +182,7 @@ def exercise_options(page, root):
     fill('Premium per unit 1 (USD)', 35)
     fill('Premium per unit 2 (USD)', 15)
     click('Net premium')
+    assert dialog.bounding_box()['width'] == details['width']
     click('Credit')
     fill('Total premium (USD)', 950)
     fill('Fees', 1.5)

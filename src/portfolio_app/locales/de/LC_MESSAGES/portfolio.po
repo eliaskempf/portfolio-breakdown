@@ -15528,14 +15528,11 @@ msgstr "Zuordnung prüfen"
 msgid "Confirm posting"
 msgstr "Buchung bestätigen"
 
-msgid "Set settlement date or trade ID"
-msgstr "Valuta oder Handels-ID angeben"
+msgid "Assign category"
+msgstr "Kategorie zuweisen"
 
 msgid "Broker trade ID"
 msgstr "Handels-ID des Brokers"
-
-msgid "The order or execution number on your trade confirmation."
-msgstr "Die Auftrags- oder Ausführungsnummer auf Ihrer Abrechnung."
 
 msgid "Settlement date and reference"
 msgstr "Valuta und Referenz"
@@ -15815,9 +15812,6 @@ msgstr "Kapital für Renditeberechnung"
 
 msgid "Deferred cash date (optional)"
 msgstr "Späteres Zahlungsdatum (optional)"
-
-msgid "Leave blank to post cash on the trade date."
-msgstr "Leer lassen, um die Zahlung am Handelstag zu buchen."
 
 msgid "Posted cash before"
 msgstr "Gebuchter Saldo vorher"

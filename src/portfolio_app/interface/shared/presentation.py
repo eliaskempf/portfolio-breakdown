@@ -30,6 +30,7 @@ CSS = """
 [role="dialog"]:has([class*="st-key-position_dialog_"][class*="_Add-position"]) > div:last-child {
   min-height:0;overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain;
 }
+[role="dialog"]:has(.st-key-option_premiums) {width:100%;max-width:min(50rem,calc(100vw - 32px));margin-inline:auto;}
 .option-fill {display:flex;align-items:baseline;gap:4px 18px;flex-wrap:wrap;overflow-wrap:anywhere;}
 .option-fill strong {font-weight:550;}
 .option-fill span {opacity:.72;font-size:.875rem;}
@@ -40,9 +41,6 @@ CSS = """
   }
   .st-key-option_cost_inputs [data-testid="stColumn"] {min-width:0!important;width:100%!important;}
   .st-key-option_cost_inputs [data-testid="stColumn"]:first-child {grid-column:1/-1;}
-}
-:is(.st-key-position_edit_fields_option_broker, .st-key-position_edit_fields_option_category) [role="radiogroup"] {
-  max-height:9rem;overflow-y:auto;overflow-wrap:anywhere;padding:2px;
 }
 .st-key-option_premiums [data-testid="stMetric"] {border:none;padding:0;}
 .st-key-option_premiums [data-testid="stMetricValue"] {font-size:1.3rem;line-height:40px;}

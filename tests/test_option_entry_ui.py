@@ -110,9 +110,7 @@ def test_trade_details_follow_contract_edits_and_keep_custom_name(tmp_path):
     assert by_label(app.text_input, 'Position name').value == 'Custom entry'
 
 
-def test_deferred_review_distinguishes_pending_cash_and_escapes_text(tmp_path):
-    from datetime import date, timedelta
-
+def test_new_trade_posts_cash_without_settlement_or_reference_fields(tmp_path):
     app = entry(tmp_path)
     by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
     by_label(app.text_input, 'Listing ticker').set_value('SYN')
@@ -122,26 +120,57 @@ def test_deferred_review_distinguishes_pending_cash_and_escapes_text(tmp_path):
     by_label(app.text_input, 'Position name').set_value('Example <mark>contract</mark>')
     assert not any(w.label in ('Broker trade ID', 'Deferred cash date') for w in [*app.text_input, *app.date_input])
     assert not any('Capital for returns' in w.label for w in app.number_input)
-    click(app, 'Set settlement date or trade ID')
-    assert by_label(app.number_input, 'Premium per unit 1 (USD)').value == 1.25
-    by_label(app.text_input, 'Broker trade ID').set_value('A & B')
+    assert not any('settlement' in w.label.lower() for w in app.button)
     by_label(app.text_input, 'Account name').set_value('Synthetic broker')
     by_label(app.number_input, 'Actual opening cash (USD)').set_value(1000.0)
     by_label(app.number_input, 'Fees').set_value(2.0)
     by_label(app.number_input, 'Taxes').set_value(0.5)
-    due = date.today() + timedelta(days=1)
-    by_label(app.date_input, 'Deferred cash date').set_value(due).run()
+    app.run()
     assert by_label(app.metric, 'Net cash').value == '-$127.50'
     click(app, 'Review transaction')
     summary = next(item.proto.body for item in app.get('html') if 'class="option-review"' in item.proto.body)
-    assert 'Example &lt;mark&gt;contract&lt;/mark&gt;' in summary and 'A &amp; B' in summary
-    assert 'Posted cash after</dt><dd>$1,000.00' in summary
-    assert 'Pending cash</dt><dd>-$127.50' in summary and due.isoformat() in summary
+    assert 'Example &lt;mark&gt;contract&lt;/mark&gt;' in summary
+    assert 'Posted cash after</dt><dd>$872.50' in summary
+    assert 'Pending cash' not in summary
     click(app, 'Edit trade')
-    assert by_label(app.date_input, 'Deferred cash date').value == due
-    assert by_label(app.text_input, 'Broker trade ID').value == 'A & B'
     assert by_label(app.number_input, 'Taxes').value == 0.5
     assert load_journal(tmp_path)[1] is None
+
+
+def test_trade_assignments_use_compact_actions_and_survive_review(tmp_path):
+    from portfolio_app.ledger.account_journal import save_journal
+
+    _, journal, _ = invented(tmp_path)
+    save_journal(tmp_path, journal, None)
+    (tmp_path / 'allocation.yaml').write_text(
+        'version: 2\nbuckets:\n' + ''.join(f'  - {{id: b{i}, name: Group {i}}}\n' for i in range(10))
+    )
+    app = entry(tmp_path)
+    by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
+    by_label(app.text_input, 'Listing ticker').set_value('SYN')
+    by_label(app.number_input, 'Strike 1').set_value(100.0)
+    click(app, 'Continue to trade details')
+    assert not any(w.label in ('Category', 'Broker') for w in [*app.radio, *app.selectbox])
+    assert not any(w.label == 'Group 7' for w in app.button)
+    by_label(app.number_input, 'Premium per unit 1 (USD)').set_value(1.25)
+    click(app, 'Broker · Invented account')
+    click(app, 'New broker account')
+    by_label(app.text_input, 'Account name').set_value('Another broker')
+    by_label(app.number_input, 'Actual opening cash (USD)').set_value(1000.0)
+    click(app, 'Assign category')
+    by_label(app.text_input, 'Search').set_value('group 7').run()
+    assert not any(w.label == 'Group 4' for w in app.button)
+    click(app, 'Group 7')
+    click(app, 'Review transaction')
+    click(app, 'Edit trade')
+    assert by_label(app.button, 'Category · Group 7')
+    assert by_label(app.button, 'Broker · New broker account')
+    click(app, 'Review transaction')
+    click(app, 'Save transaction')
+    journal, _ = load_journal(tmp_path)
+    (strategy,) = journal.option_strategies
+    assert strategy.bucket_id == 'b7'
+    assert replay(journal).cash[strategy.account_id, 'USD'] == Decimal('875')
 
 
 def test_combined_credit_with_fees_and_custom_name(tmp_path):

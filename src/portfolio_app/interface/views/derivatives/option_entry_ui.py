@@ -105,7 +105,7 @@ def _restore_premium_inputs(contracts):
 def _fills(contracts):
     currency = contracts[0][0].currency
     with st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='center'):
-        st.markdown(f'**{tr("Trade details")} · {currency}**', width='content')
+        heading = st.empty()
         net = False
         if len(contracts) > 1:
             modes = {'legs': tr('Per leg'), 'net': tr('Net premium')}
@@ -115,39 +115,39 @@ def _fills(contracts):
                 label_visibility='collapsed', key=FIELDS + 'premium_mode',
                 on_change=_restore_premium_inputs, args=(contracts,),
             ) == 'net'
+        label = tr('Net premium') if net else tr('Premium per unit')
+        heading.markdown(f'**{label} · {currency}**', width='content')
     rows = []
     for i, (contract, quantity) in enumerate(contracts, 1):
         side = tr('Buy') if quantity > 0 else tr('Sell')
         kind = tr('Call') if contract.right == 'call' else tr('Put')
         label = f'{side} {abs(quantity)} × {contract.listing} {contract.strike.normalize():f} {kind}'
         terms = f'{display_date(date.fromisoformat(contract.expiry))} · {contract.multiplier} {tr("units")}'
-        leg, premium = (st, None) if net else st.columns([2, 1], vertical_alignment='center')
-        leg.html(
+        st.html(
             f'<div class="option-fill"><strong>{escape(label)}</strong><span>{escape(terms)}</span></div>'
         )
         price = None
-        if premium is not None:
-            price = premium.number_input(
+        if not net:
+            price = st.number_input(
                 f'{tr("Premium per unit")} {i} ({currency})',
                 min_value=0.0,
                 value=None,
                 format='%.4f',
                 key=FIELDS + 'price_' + contract.id,
-                help=tr('Actual fill per unit, before fees and taxes.'),
+                label_visibility='collapsed',
             )
         rows.append((contract, quantity, price, 'open'))
     total = None
     if net:
-        direction, amount = st.columns([2, 1])
         st.session_state.setdefault(FIELDS + 'payment', 'Debit')
-        side = direction.segmented_control(
+        side = st.segmented_control(
             tr('Payment'),
             ['Debit', 'Credit'],
             format_func=option_labels(),
             required=True,
             key=FIELDS + 'payment',
         )
-        value = amount.number_input(
+        value = st.number_input(
             f'{tr("Total premium")} ({currency})',
             value=None,
             min_value=0.0,
@@ -159,7 +159,7 @@ def _fills(contracts):
     return rows, net, total
 
 
-def _trade_name(contracts, column):
+def _trade_name(contracts):
     # Recalculate a generated name on contract edits, preserving a custom name.
     default = _default_name(contracts)
     field, previous = FIELDS + 'title', FIELDS + 'generated_title'
@@ -168,7 +168,7 @@ def _trade_name(contracts, column):
         st.session_state[field] = default
     st.session_state[previous] = default
     label = tr('Strategy name') if len(contracts) > 1 else tr('Position name')
-    return column.text_input(label, placeholder=default, key=field).strip() or default
+    return st.text_input(label, placeholder=default, key=field).strip() or default
 
 
 def _costs(rows, net, total, currency):
@@ -190,30 +190,63 @@ def _costs(rows, net, total, currency):
     return day, fee, tax
 
 
-def _settlement(day):
-    if not st.session_state.get(FIELDS + 'settlement'):
-        st.button(
-            tr('Set settlement date or trade ID'), type='tertiary', icon=':material/add:',
-            on_click=st.session_state.update, args=({FIELDS + 'settlement': True},),
-        )
-        return None, ''
-    dates, ids = st.columns(2)
-    due = dates.date_input(
-        tr('Deferred cash date'), None, min_value=day, key=FIELDS + 'due',
-        help=tr('Leave blank to post cash on the trade date.'),
-    )
-    reference = ids.text_input(
-        tr('Broker trade ID'), placeholder=tr('Optional'), key=FIELDS + 'ref',
-        help=tr('The order or execution number on your trade confirmation.'),
-    )
-    return due, reference.strip()
+def _choice_label(name):
+    return ''.join('\\' + ch if ch in '\\[]!<>*_`' else ch for ch in name)
 
 
-def _choice(label, choices, suffix):
-    def literal(key):
-        return ''.join('\\' + ch if ch in '\\[]!<>' else ch for ch in choices[key])
-
-    return st.radio(label, list(choices), format_func=literal, horizontal=True, key=FIELDS + suffix)
+def _assignment(brokers, allocation):
+    # Keep the draft and prices in place while changing an assignment.
+    broker_key, category_key = FIELDS + 'broker', FIELDS + 'category'
+    picker = 'position_edit_option_picker'
+    account = st.session_state.get(broker_key, next(iter(brokers), ''))
+    categories = category_labels(allocation) if allocation else {}
+    category = st.session_state.get(category_key, '')
+    if account not in brokers:
+        account = ''
+    if category not in categories:
+        category = ''
+    active = st.session_state.get(picker)
+    if active == broker_key and brokers:
+        choices = {**brokers, '': tr('New broker account')}
+        label = tr('Broker')
+    elif active == category_key and categories:
+        choices = {'': tr('Unassigned'), **categories}
+        label = tr('Category')
+    else:
+        if brokers or categories:
+            with st.container(horizontal=True):
+                if brokers:
+                    name = brokers.get(account, tr('New broker account'))
+                    st.button(
+                        f'{tr("Broker")} · {_choice_label(name)}', icon=':material/account_balance:',
+                        type='tertiary', on_click=st.session_state.update, args=({picker: broker_key},),
+                    )
+                if categories:
+                    label = (
+                        f'{tr("Category")} · {_choice_label(categories[category])}'
+                        if category else tr('Assign category')
+                    )
+                    st.button(
+                        label, icon=':material/label:', type='tertiary',
+                        on_click=st.session_state.update, args=({picker: category_key},),
+                    )
+        return account, category
+    query = ''
+    if len(choices) > 6:
+        query = st.text_input(tr('Search'), key=picker + '_search_' + active).strip().casefold()
+    with st.container(
+        horizontal=True, vertical_alignment='center',
+        height=175 if len(choices) > 6 else 'content', border=False,
+    ):
+        st.markdown(f'**{label}**', width='content')
+        for identity, name in choices.items():
+            if query in name.casefold():
+                st.button(
+                    _choice_label(name), key=f'{picker}_{active}_{identity}',
+                    on_click=st.session_state.update, args=({active: identity, picker: None},),
+                )
+        st.button(tr('Back'), type='tertiary', on_click=st.session_state.update, args=({picker: None},))
+    return account, category
 
 
 def _trade_details(journal, contracts, allocation):
@@ -222,13 +255,8 @@ def _trade_details(journal, contracts, allocation):
         rows, net, total = _fills(contracts)
         day, fee, tax = _costs(rows, net, total, currency)
     brokers = {a.id: a.name for a in journal.accounts if a.kind == 'broker'}
-    title_box, account_box = st.columns([2, 1]) if brokers else (st, None)
-    title = _trade_name(contracts, title_box)
-    account = ''
-    if brokers:
-        brokers[''] = tr('New broker account')
-        with account_box:
-            account = _choice(tr('Broker'), brokers, 'broker')
+    title = _trade_name(contracts)
+    account, category = _assignment(brokers, allocation)
     cash = next(
         (
             e
@@ -254,17 +282,6 @@ def _trade_details(journal, contracts, allocation):
             key=FIELDS + 'opening_' + account + currency,
             help=tr('Use cash already held at this broker. Avoid duplicating an existing balance.'),
         )
-    category = ''
-    if allocation and not st.session_state.get(FIELDS + 'settlement'):
-        categories, settlement = st.columns([2, 1], vertical_alignment='bottom')
-    else:
-        categories = settlement = st.container()
-    if allocation:
-        choices = {'': tr('Unassigned'), **category_labels(allocation)}
-        with categories:
-            category = _choice(tr('Category'), choices, 'category')
-    with settlement:
-        due, reference = _settlement(day)
     with st.container(horizontal=True):
         submit = st.button(tr('Review transaction'), type='primary')
         if st.button(tr('Edit contracts')):
@@ -297,10 +314,7 @@ def _trade_details(journal, contracts, allocation):
     elif cash.date > day.isoformat():
         raise DataError(tr('Confirm the opening cash before trading.'))
     strategy = OptionStrategy(uid(), title, account, currency, category)
-    extra = dict(value_date=due.isoformat() if due else '', reference=reference)
-    return trade_candidate(
-        journal, strategy, rows, day.isoformat(), total, fee, tax, extra, new=True
-    )
+    return trade_candidate(journal, strategy, rows, day.isoformat(), total, fee, tax, {}, new=True)
 
 
 def option_entry(directory, snapshot, allocation, *, demo):
