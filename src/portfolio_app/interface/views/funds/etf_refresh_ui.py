@@ -10,7 +10,10 @@ from portfolio_app.interface.shared.input_cache import cached_input, file_stamp,
 
 from portfolio_app.interface.shared.display_names import compact_fund_name, instrument_name
 from portfolio_app.funds.etf import snapshot_age_days, group_fund_positions
-from portfolio_app.funds.etf_refresh import coordinator, preferences, save_preferences, read_json, supported, discovery_candidates
+from portfolio_app.funds.etf_refresh import (
+    coordinator, current_record, discovery_candidates, preferences, read_json,
+    resolved_discovery, save_preferences, snapshot_key, supported,
+)
 from portfolio_app.derivatives.index_proxies import proxy_isins
 
 
@@ -36,22 +39,32 @@ def refresh_revision(data_dir):
         stamp = (str(path), None)
 
     def issues():
-        return tuple(sorted((key, record['status'], record.get('error', ''))
+        return tuple(sorted((key, record['status'], record.get('error', ''), record.get('snapshot', ''))
                             for key, record in read_json(path).items() if isinstance(record, dict)
-                            and record.get('status') in {'failed', 'unavailable'}))
+                            and record.get('status') in ('failed', 'unavailable')
+                            and isinstance(record.get('error', ''), str)
+                            and isinstance(record.get('snapshot', ''), str)))
     failures = cached_input('etf_refresh_failures', stamp, issues, immutable=True)
     return RefreshRevision(stamp, failures, coordinator.error(data_dir))
 
 
-def refresh_notices(data_dir, funds, *, demo=False, revision=None):
+def refresh_notices(data_dir, funds, *, demo=False, revision=None, holdings=None):
     """Messages and stable issue identities, shared with the unread indicator."""
     if demo:
         return [], ()
     revision = revision or refresh_revision(data_dir)
     old = [(f.isin, str(f.as_of)) for f in funds if snapshot_age_days(f) > 7]
-    fund_ids = {f.isin for f in funds}
-    failed = [(key, error) for key, status, error in revision.failures if status == 'failed' and key in fund_ids]
-    unavailable = [(key, error) for key, status, error in revision.failures if status == 'unavailable']
+    saved = {f.isin: f for f in funds}
+    failed = [(key, error, snapshot) for key, status, error, snapshot in revision.failures
+              if status == 'failed' and key in saved and supported(saved[key]) and snapshot == snapshot_key(saved[key])]
+    unavailable = [(key, error) for key, status, error, _ in revision.failures
+                   if status == 'unavailable' and not resolved_discovery(key, funds)]
+    if unavailable and holdings is not None:
+        # A position may have been assigned an ISIN after a failed alias
+        # lookup, or removed entirely. Skip all unrelated valuation columns.
+        columns = [k for k in ('shares', 'instrument_type', 'isin', 'wkn', 'ticker') if k in holdings]
+        candidates = discovery_candidates(holdings[columns], funds, proxy_isins=proxy_isins(holdings))
+        unavailable = [(key, error) for key, error in unavailable if key in candidates]
     error = revision.error
     parts = ([f'{len(old)} outdated ETF snapshot(s)'] if old else []) + (
         [f'{len(failed)} refresh(es) failed; saved data retained'] if failed else [])
@@ -156,12 +169,14 @@ def render_refresh_controls(data_dir, holdings, funds, *, demo=False):
         records = read_json(Path(data_dir) / '.cache' / 'etf-refresh' / 'status.json') if not demo else {}
         for key, row in candidates.items():
             record = records.get(key, {})
+            if not isinstance(record, dict) or record.get('snapshot'):
+                record = {}
             st.markdown(f"**{instrument_name(row) or key}**")
             st.caption(f"{key} · {record.get('status', 'Awaiting discovery')}")
             if record.get('error'):
                 st.info(record['error'])
         for fund, positions in zip(funds, groups, strict=True):
-            record = records.get(fund.isin, {})
+            record = current_record(fund, records.get(fund.isin, {}))
             label = instrument_name(positions[0]) if positions else compact_fund_name(fund.name)
             st.markdown(f'**{label}**')
             st.caption(format_message('Provider holdings date: {as_of} · {snapshot_age_days} day(s) old',

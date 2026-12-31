@@ -77,7 +77,8 @@ def notification_bell(slot, directory, funds, valued, status, *, etf_revision=No
             panel = st.popover(tr('Notifications'), icon=':material/notifications:',
                 help=tr('Notifications'), key='workspace_notifications', on_change='rerun',
                 width='stretch', disabled=disabled)
-            refresh_messages, refresh_issues = refresh_notices(directory, funds, demo=demo, revision=revision)
+            refresh_messages, refresh_issues = refresh_notices(directory, funds, demo=demo, revision=revision,
+                                                               holdings=valued)
             from portfolio_app.interface.views.derivatives.settlement_archive_ui import settlement_notices
             settlement_messages, settlement_issues = settlement_notices(directory, journal, open_contracts=open_contracts)
             current = notification_fingerprints(valued, status,

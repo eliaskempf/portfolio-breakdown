@@ -96,7 +96,7 @@ def test_etf_completion_redraws_only_affected_views(tmp_path, monkeypatch, outco
     callbacks[0]()
     assert bool(renders) == rerenders
     if outcome == 'unavailable':
-        assert indicators[-1].failures == (('invented', 'unavailable', ''),)
+        assert indicators[-1].failures == (('invented', 'unavailable', '', ''),)
     elif outcome == 'worker error':
         assert indicators[-1].error == 'Invented failure'
 
