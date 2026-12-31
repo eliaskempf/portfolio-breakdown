@@ -72,7 +72,7 @@ class FixingBatch(Feeds):
                 answer = existing.result(timeout)
                 if self._expired(existing, ttl):
                     return Result(failures=(Attempt(pin, Failure.BUDGET, True),))
-                return replace(answer, cached=True)
+                return answer.reused()
             except TimeoutError:
                 return Result(failures=(Attempt(pin, Failure.BUDGET, True),))
         try:

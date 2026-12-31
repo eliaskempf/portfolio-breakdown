@@ -100,3 +100,66 @@ def test_batch_joining_a_warm_document_cannot_restart_its_lifetime(monkeypatch):
     ticks[0] += 1
     later = request(batch)
     assert not later.cached and later.sequence > warm.sequence and xml.call_count == 2
+
+@pytest.mark.parametrize('forced', [False, True])
+def test_shared_outage_keeps_the_fourth_route_conditional_on_suppression(monkeypatch, forced):
+    from portfolio_app.market.acquisition import Unavailable
+    from portfolio_app.market.feeds import BUNDESBANK, FRANKFURTER
+    calls = []
+
+    def fail(route, currency=''):
+        calls.append((route.id, currency))
+        raise Unavailable(Failure.MISSING)
+
+    def alternative(currency, *_):
+        calls.append((FRANKFURTER.id, currency))
+        return {DAY: {currency: RATE}}
+
+    monkeypatch.setattr(fixings, '_bulk_xml', lambda: fail(ECB_XML))
+    monkeypatch.setattr(fixings, 'ecb_exr', lambda *_: fail(ECB_EXR))
+    monkeypatch.setattr(fixings, 'bundesbank', lambda currency, *_: fail(BUNDESBANK, currency))
+    monkeypatch.setattr(fixings, 'frankfurter', alternative)
+    gateway = Gateway(now=lambda: NOW)
+    registry = Feeds(gateway, {(Capability.FIXING, 'EUR'): Policy((ECB_XML, ECB_EXR, BUNDESBANK, FRANKFURTER))})
+    monkeypatch.setattr(fixings, 'public_feeds', lambda: registry)
+    reader = fixings.FixingBatch() if forced else registry
+    with fresh_request(forced):
+        first = request(reader)
+        assert first.value is None
+        assert first.failures[-1].reason == Failure.BUDGET
+        assert [f.suppressed for f in first.failures] == [False, False, False, True]
+        assert calls == [(ECB_XML.id, ''), (ECB_EXR.id, ''), (BUNDESBANK.id, 'USD')]
+        second = request(reader, currency='GBP')
+        assert second.value == {DAY: {'GBP': RATE}}
+        assert second.source.provider == FRANKFURTER.id and second.source.fallback == Failure.MISSING
+        assert [f.suppressed for f in second.failures] == [True, True, False]
+        assert [f.suppressed for f in first.failures] == [False, False, False, True]
+        assert calls[3:] == [(BUNDESBANK.id, 'GBP'), (FRANKFURTER.id, 'GBP')]
+        third = request(reader, currency='GBP')
+        assert third.cached and third.require() == second.require()
+        assert len(calls) == 5
+
+
+def test_reused_primary_after_retry_does_not_spend_the_listing_budget(monkeypatch):
+    from portfolio_app.market.acquisition import Unavailable
+    from portfolio_app.market.feeds import BUNDESBANK, FRANKFURTER
+    xml = Mock(side_effect=[Unavailable(Failure.TEMPORARY), {DAY: {'USD': RATE}}])
+    monkeypatch.setattr(fixings, '_bulk_xml', xml)
+    unavailable = Mock(side_effect=Unavailable(Failure.MISSING))
+    monkeypatch.setattr(fixings, 'ecb_exr', unavailable)
+    monkeypatch.setattr(fixings, 'bundesbank', unavailable)
+    mirror = Mock(return_value={DAY: {'GBP': RATE}})
+    monkeypatch.setattr(fixings, 'frankfurter', mirror)
+    gateway = Gateway(now=lambda: NOW, pause=lambda _: None)
+    policy = Policy((ECB_XML, ECB_EXR, BUNDESBANK, FRANKFURTER))
+    registry = Feeds(gateway, {(Capability.FIXING, 'EUR'): policy})
+    monkeypatch.setattr(fixings, 'public_feeds', lambda: registry)
+    reader = fixings.FixingBatch()
+    with fresh_request():
+        first = fixings.dated_fixings('USD', 2026, TODAY, [DAY], feeds=reader, pin=ECB_XML.id)
+        assert first.require()[DAY]['USD'] == RATE and xml.call_count == 2
+        second = request(reader, currency='GBP')
+    assert second.value == {DAY: {'GBP': RATE}}
+    assert [f.suppressed for f in second.failures] == [True, True, False, False]
+    assert unavailable.call_count == 2 and mirror.call_count == 1
+    assert not first.failures[0].suppressed

@@ -493,3 +493,39 @@ def test_separate_forced_passes_can_reuse_the_same_coalesced_delivery(monkeypatc
         other = pool.submit(refresh)
         assert first.result() == other.result() == (1, 1, True)
     assert calls == [1]
+
+@pytest.mark.parametrize('success', [False, True])
+def test_coalesced_publication_does_not_repeat_the_owners_attempts(monkeypatch, success):
+    gateway = Gateway(pause=lambda _: None)
+    started, joined = Event(), Event()
+    record = gateway._record
+    calls = []
+
+    def track(capability, provider, event):
+        if event == 'coalesced':
+            joined.set()
+        record(capability, provider, event)
+
+    def load():
+        calls.append(1)
+        if len(calls) == 1:
+            started.set()
+            assert joined.wait(4)
+            raise Unavailable(Failure.TEMPORARY)
+        if not success:
+            raise Unavailable(Failure.MISSING)
+        return 2
+
+    monkeypatch.setattr(gateway, '_record', track)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        owner = pool.submit(get, gateway, Route(ONE, load))
+        assert started.wait(4)
+        follower = get(gateway, Route(ONE, load))
+        first = owner.result(timeout=5)
+    assert len(calls) == 2
+    assert follower.value == first.value
+    assert follower.source == first.source and follower.receipt == first.receipt
+    assert follower.failures and all(f.suppressed for f in follower.failures)
+    assert not any(f.suppressed for f in first.failures)
+    assert [(f.provider, f.reason) for f in follower.failures] == [(f.provider, f.reason) for f in first.failures]
+    assert not success or follower.cached

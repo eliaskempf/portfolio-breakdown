@@ -234,6 +234,11 @@ class Result(Generic[T]):
             raise _Dependency(self.failures[-1].reason if self.failures else Failure.MISSING)
         return self.value
 
+    def reused(self) -> Result[T]:
+        """A waiter receives the same evidence, without spending the owner's attempts."""
+        return replace(self, cached=True,
+                       failures=tuple(replace(failure, suppressed=True) for failure in self.failures))
+
 
 def retry_after(value, now):
     if not value:
@@ -691,7 +696,9 @@ class Gateway:
                         break
         if copy and result.value is not None:
             result = replace(result, value=copy(result.value))
-        return result
+        # A forced group must register the original delivery above. Only
+        # change accounting on the copy returned to the joining reader.
+        return result.reused() if running else result
 
     def _check_prior(self, request, source, value, compare, order=None):
         """Check compatible ranges, including evidence past its reuse TTL."""
