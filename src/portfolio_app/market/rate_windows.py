@@ -3,7 +3,7 @@ from dataclasses import replace
 from datetime import date, datetime
 
 from portfolio_app.market.acquisition import Capability, Failure, Request, Unavailable
-from portfolio_app.market.feeds import ADH_EUR, BOE_XML, OFR
+from portfolio_app.market.feeds import ADH_EUR, BOE_XML, OFR, SharedDocument
 from portfolio_app.market.official_feeds import SOFR_START
 from portfolio_app.market.sonia_calendar import check_sonia, sonia_bounds
 from portfolio_app.market.target_calendar import ESTR_START, check_estr, estr_edition
@@ -36,6 +36,12 @@ def _edition(currency, now):
     return sofr_due(now)
 
 
+def estr_document(edition, coverage, ttl, *, refresh=False):
+    """The EA endpoint returns the same complete archive for every horizon."""
+    key = ESTR_START, edition[0], edition, 'document'
+    return SharedDocument('EUR', key, coverage, lambda rows: 256 * len(rows), ttl, refresh)
+
+
 def scheduled_rates(feeds, currency, start, end, loaders, *, calendar, commit, coverage, ttl):
     """Coalesce on the actual publication, then check each reader's interval.
 
@@ -54,7 +60,7 @@ def scheduled_rates(feeds, currency, start, end, loaders, *, calendar, commit, c
     for source, load in loaders.items():
         doc_key = key
         if source == ADH_EUR:
-            doc_key = ESTR_START, edition[0], edition, 'document'
+            doc_key = estr_document(edition, coverage, ttl)
         if source == OFR:
             if end >= edition[0]:
                 continue  # No later publication could yet confirm closure.
@@ -84,18 +90,19 @@ def scheduled_rates(feeds, currency, start, end, loaders, *, calendar, commit, c
             raise Unavailable(Failure.INCOMPLETE)
         if any(day in chosen and chosen[day] != value for day, value in partial.items()):
             raise Unavailable(Failure.CONFLICT)
+        superseded = None
         try:
             current = gateway.now()
-            calendar(chosen, start, end, current)
-            if currency == 'GBP' and max(chosen) > sonia_bounds(document.source.as_of(current))[1]:
-                raise Unavailable(Failure.CONFLICT)
             if currency in {'EUR', 'USD'} and source != OFR:
-                # The effective date alone cannot distinguish a request
-                # that straddled a publisher's possible correction.
                 due, revised = _edition(currency, current)
                 sent = _edition(currency, datetime.fromisoformat(document.source.started))
                 if revised and due in chosen and sent != (due, revised):
-                    raise Unavailable(Failure.INCOMPLETE)
+                    superseded = due
+            calendar(chosen, start, end, current)
+            if currency == 'GBP' and max(chosen) > sonia_bounds(document.source.as_of(current))[1]:
+                raise Unavailable(Failure.CONFLICT)
+            if superseded:
+                raise Unavailable(Failure.INCOMPLETE)
             covered = coverage(chosen)
             selected = replace(document, value=chosen, source=replace(document.source, coverage=covered))
             commit(request, source, selected)
@@ -103,7 +110,9 @@ def scheduled_rates(feeds, currency, start, end, loaders, *, calendar, commit, c
             # Already observed early releases can reveal gaps that the
             # publication calendar alone cannot yet require.
             if exc.reason == Failure.INCOMPLETE:
-                partial.update(chosen)
+                # Only the day crossing the revision boundary may have
+                # changed. Earlier dates and accepted evidence still apply.
+                partial.update((day, value) for day, value in chosen.items() if day != superseded)
             raise
         return chosen, covered
 

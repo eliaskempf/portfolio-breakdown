@@ -89,6 +89,58 @@ def test_missing_interior_day_lag_or_duplicate_field_never_supplies_a_partial_ra
         hub.parse_estr(content().replace(b'"status":', b'"status":"ok","status":'), NOW)
 
 
+@pytest.mark.parametrize('history_first', [False, True])
+def test_snapshot_and_history_share_the_live_archive_but_project_independently(monkeypatch, history_first):
+    reg, wire, _ = registry(monkeypatch, feeds.ADH_EUR)
+    reg.policies[Capability.BENCHMARK, 'snapshot'] = feeds.Policy((feeds.ADH_EUR,))
+    started, joined, release = Event(), Event(), Event()
+    record = reg.gateway._record
+
+    def observe(capability, provider, event):
+        record(capability, provider, event)
+        if event == 'coalesced':
+            joined.set()
+
+    def fetch(*args, **kwargs):
+        started.set()
+        assert release.wait(5)
+        return content()
+
+    def history():
+        return rate_feeds.overnight('EUR', START, END)
+
+    def snapshot():
+        return rate_feeds.estr_publication(reg, NOW.date(), pytest.fail)
+
+    monkeypatch.setattr(reg.gateway, '_record', observe)
+    wire.side_effect = fetch
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(history if history_first else snapshot)
+        assert started.wait(5)
+        try:
+            second = pool.submit(snapshot if history_first else history)
+            assert joined.wait(2)
+        finally:
+            release.set()
+        full, latest = (first.result(), second.result()) if history_first else (second.result(), first.result())
+    assert len(full.require()) == 3 and latest.require() == {END: Decimal('1.125')}
+    assert full.source.coverage.first == str(START) and latest.source.coverage.first == str(END)
+    assert full.source.started == latest.source.started and full.sequence == latest.sequence
+    assert history().cached
+    wire.assert_called_once()
+    # The explicit snapshot still requires a new read after delivery completes.
+    assert not snapshot().cached and wire.call_count == 2
+
+
+def test_shared_archive_does_not_grant_an_unenrolled_variant(monkeypatch):
+    reg, wire, _ = registry(monkeypatch, feeds.ADH_EUR, variant='snapshot')
+    wire.side_effect = [content()]
+    assert rate_feeds.estr_publication(reg, NOW.date(), pytest.fail).require() == {END: Decimal('1.125')}
+    denied = rate_feeds.overnight('EUR', START, END)
+    assert denied.value is None and denied.failures[-1].reason == Failure.UNSUPPORTED
+    wire.assert_called_once()
+
+
 def test_whole_public_document_projects_narrow_dates_and_credits_the_delivery(monkeypatch):
     reg, wire, _ = registry(monkeypatch, feeds.ECB_ESTR, feeds.ADH_EUR)
     wire.side_effect = [b'', content(), b'']

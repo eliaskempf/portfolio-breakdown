@@ -6,7 +6,7 @@ No key, flag or availability failure overrides the compatibility list.
 """
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Hashable, Mapping
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import TypeVar
@@ -56,6 +56,17 @@ class Policy:
     candidates: tuple[Source, ...] = ()
 
 
+@dataclass(frozen=True)
+class SharedDocument:
+    """The same complete public file can back more than one selection."""
+    variant: str
+    key: Hashable
+    validate: Callable
+    size: Callable
+    ttl: float
+    refresh: bool = False
+
+
 _UNSUPPORTED = Policy(())
 POLICIES = {
     (Capability.FIXING, 'EUR'): Policy((ECB_XML,), (ECB_EXR, BUNDESBANK, FRANKFURTER)),
@@ -96,6 +107,14 @@ class Feeds:
         routes = [Route(source, loaders[source], retry and source not in {GOLD_API, OFR, ADH_EUR},
                         minimum_interval=intervals.get(source, 0.))
                   for source in policy.active if source in loaders]
+        # Check enrollment for the requested variant first. Share only the
+        # raw, validated delivery, never its caller-specific projection.
+        if isinstance(key, SharedDocument):
+            if not pin or len(loaders) != 1:
+                raise ValueError('A shared publication requires one pinned delivery.')
+            validate, ttl = key.validate, key.ttl
+            options.update(size=key.size, project=None, refresh=key.refresh)
+            variant, key = key.variant, key.key
         request = Request(capability, (variant, key), basis, pin)
         return self.gateway.acquire(request, routes, validate=validate, ttl=ttl, **options)
 

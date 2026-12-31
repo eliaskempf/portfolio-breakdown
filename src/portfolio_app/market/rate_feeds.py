@@ -21,7 +21,7 @@ from portfolio_app.market.official_feeds import (_MONTHS, _TENORS, _boe_date, _c
                                                  treasury_terms, treasury_xml)
 from portfolio_app.market.ofr import historical_sofr
 from portfolio_app.market.rate_evidence import can_correct, check_rates
-from portfolio_app.market.rate_windows import calendar_for, scheduled_rates
+from portfolio_app.market.rate_windows import calendar_for, estr_document, scheduled_rates
 from portfolio_app.market.target_calendar import FRANKFURT, estr_edition, estr_expected, target_day
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.market.us_publications import NEW_YORK, THROUGH, check_curve_dates, curve_cutoff, curve_latest
@@ -250,11 +250,19 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=
         key = (start, end, estr_expected(today, started), edition)
         request = Request(Capability.BENCHMARK, ('snapshot', key), 'overnight percent')
         official = set()
+        publications = {source: (key, load) for source, load in loaders.items()}
+        if ADH_EUR in loaders and edition:
+            archive = estr_document(edition, lambda rows: _coverage(currency, rows), _TTL, refresh=True)
+            publications[ADH_EUR] = archive, loaders[ADH_EUR]
 
         def select(source, document):
             # A waiting reader may resume on the other side of 08:00,
             # even if the owner received the page before publication.
             day = due(document.value)
+            if source == ADH_EUR:
+                latest = {day: document.value[day]}
+                document = replace(document, value=latest,
+                                   source=replace(document.source, coverage=validate(latest)))
             if edition:
                 sent = estr_edition(datetime.fromisoformat(document.source.started))
                 if sent != estr_edition(feeds.gateway.now()) and sent[0] == day:
@@ -270,8 +278,7 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=
             commit(request, source, document)
             return dict(document.value), document.source.coverage
 
-        return feeds.select(Capability.BENCHMARK, 'snapshot', request.basis,
-                            {source: (key, load) for source, load in loaders.items()},
+        return feeds.select(Capability.BENCHMARK, 'snapshot', request.basis, publications,
                             validate=validate, select=select, ttl=0, size=None, timeout=24.)
     if calendar:
         return scheduled_rates(feeds, currency, start, end, loaders, calendar=calendar, commit=commit,
@@ -292,14 +299,9 @@ def estr_publication(feeds, today: date, page, *, accept=None):
         day = max(rows)
         return {day: rows[day]}
 
-    def mirror():
-        rows = estr_history(get_bytes, feeds.gateway.now)
-        day = max(rows)
-        return {day: rows[day]}
-
     loaders = {ECB_SNAPSHOT: page, ECB_ESTR: data}
     if today == publisher_day:
-        loaders[ADH_EUR] = mirror
+        loaders[ADH_EUR] = lambda: estr_history(get_bytes, feeds.gateway.now)
     return _read_rates(feeds, 'EUR', start, end, loaders, snapshot=True, accept=accept)
 
 

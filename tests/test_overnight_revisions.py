@@ -22,6 +22,27 @@ def ecb(rows):
         f'EST.B.EU000A2X2A25.WT,{day},{value}\n' for day, value in rows.items())).encode()
 
 
+@pytest.mark.parametrize('earlier_match', [False, True])
+def test_mirror_after_revision_only_ignores_the_disqualified_rate(monkeypatch, earlier_match):
+    _, wire, at = registry(monkeypatch, feeds.ECB_ESTR, feeds.ADH_EUR)
+    at[0] = NOW.replace(hour=6, minute=59, second=59)
+
+    def get(url, **kwargs):
+        if wire.call_count == 1:
+            at[0] += timedelta(seconds=1)
+            return ecb({START: -.25 if earlier_match else -.5, MIDDLE: 0, END: 1.15})
+        return content()
+
+    wire.side_effect = get
+    result = rate_feeds.overnight('EUR', START, END)
+    assert result.failures[0].reason == Failure.INCOMPLETE
+    if earlier_match:
+        assert result.require()[END] == Decimal('1.125') and result.source.provider == feeds.ADH_EUR.id
+    else:
+        assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
+    assert wire.call_count == 2
+
+
 def test_incomplete_response_cannot_withdraw_an_accepted_narrower_date(monkeypatch):
     _, wire, at = registry(monkeypatch, feeds.ECB_ESTR, feeds.ADH_EUR)
     wire.side_effect = [ecb({MIDDLE: 1}), ecb({START: 2, END: 2}), Unavailable(Failure.DENIED)]
