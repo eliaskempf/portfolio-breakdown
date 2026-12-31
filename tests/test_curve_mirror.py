@@ -210,6 +210,30 @@ def test_annual_file_losing_an_early_publication_still_constrains_mirror(monkeyp
     assert second.failures[0].reason == Failure.INCOMPLETE
 
 
+def test_rejected_official_curve_cannot_be_hidden_by_a_matching_old_mirror(monkeypatch):
+    from portfolio_app.market.official_feeds import _TENORS
+
+    _, wire = setup(monkeypatch, feeds.TREASURY_CSV, feeds.TREASURY_XML, feeds.YIELDWATCH)
+    elapsed = [0.]
+    rate_feeds.public_feeds().gateway.clock = lambda: elapsed[0]
+    header, data = CSV.decode().splitlines()
+    row = dict(zip(header.split(','), data.split(','), strict=True))
+    row['3 Mo'] = '8'
+    fields = ''.join(f'<{tag}>{row[term]}</{tag}>' for tag, term in _TENORS.items())
+    xml = (f'<feed><entry><content><properties><NEW_DATE>{FIRST}</NEW_DATE>{fields}'
+           '</properties></content></entry></feed>').encode()
+    wire.side_effect = [CSV, b'', xml, blob(FIRST)]
+    assert rate_feeds.treasury(2026).require()[FIRST]['3 Mo'] == '3'
+    with fresh_request():
+        conflict = rate_feeds.treasury(2026)
+    assert conflict.value is None and conflict.failures[-1].reason == Failure.CONFLICT
+    assert [attempt.reason for attempt in conflict.failures[-2:]] == [Failure.CONFLICT] * 2
+    elapsed[0] += 3601  # The invalid CSV's cooldown must expire before recovery.
+    wire.side_effect = [CSV]
+    with fresh_request():
+        assert rate_feeds.treasury(2026).require()[FIRST]['3 Mo'] == '3'
+
+
 @pytest.mark.parametrize('when, reason', [('2026-01-05T13:00:00Z', Failure.CONFLICT),
                                            ('2026-01-05T23:00:00Z', Failure.INCOMPLETE)])
 def test_first_annual_csv_alone_checks_publication_schedule(monkeypatch, when, reason):

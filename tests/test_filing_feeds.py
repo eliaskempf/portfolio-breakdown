@@ -405,10 +405,15 @@ def test_tax_selection_after_restart_checks_saved_dates_before_using_a_mirror(mo
     monkeypatch.setattr(fixings, 'ecb_exr', lambda _: wires.append('second') or changed)
     monkeypatch.setattr(fixings, 'bundesbank', lambda *_: wires.append('third') or first)
     outcome = update(ECB_XML, ECB_EXR, BUNDESBANK)
-    assert 'error' not in outcome
     assert Decimal(outcome['start_price']) == 50 and outcome['fixings'] == previous['fixings']
-    assert outcome['fixing_source']['provider'] == (ECB_EXR if bad == 'agree' else BUNDESBANK).id
     assert wires == ['primary', 'second'] + ([] if bad == 'agree' else ['third'])
+    if bad == 'changed':
+        # A conflicting official value on a valid date is material, even
+        # when only its last decimal differs and the mirror repeats the old one.
+        assert outcome['error'] and outcome['fixing_source'] == previous['fixing_source']
+    else:
+        assert 'error' not in outcome
+        assert outcome['fixing_source']['provider'] == (ECB_EXR if bad == 'agree' else BUNDESBANK).id
 
 
 @pytest.mark.parametrize('through,provider,accepted', [
@@ -587,6 +592,37 @@ def test_partial_authority_limits_backup_after_lost_coverage(monkeypatch, restar
     # The unaccepted partial is local to this selection, never global evidence.
     recovered = dated_fixings('USD', 2025, today, days, feeds=registry, pin=ECB_EXR.id)
     assert recovered.require() == complete
+
+
+@pytest.mark.parametrize('restart', [True, False])
+def test_official_fixing_disagreement_cannot_be_hidden_by_a_matching_old_mirror(monkeypatch, restart):
+    from portfolio_app.market import fixings
+
+    stamp = '2025-01-02'
+    original = {stamp: {'USD': Decimal(2)}}
+    revised = {stamp: {'USD': Decimal(4)}}
+    registry = choose(ECB_XML, ECB_EXR, BUNDESBANK)
+    saved = None
+
+    def lookup():
+        return dated_fixings('USD', 2025, TODAY, [stamp], feeds=registry, saved=saved)
+
+    monkeypatch.setattr(fixings, '_bulk_xml', lambda: original)
+    first = lookup()
+    assert first.require() == original
+    if restart:
+        saved = fixings.SavedFixings(first.source, ((stamp, stamp, Decimal(2)),))
+        registry = choose(ECB_XML, ECB_EXR, BUNDESBANK)
+    monkeypatch.setattr(fixings, '_bulk_xml', lambda: {})
+    monkeypatch.setattr(fixings, 'ecb_exr', lambda _: revised)
+    monkeypatch.setattr(fixings, 'bundesbank', lambda *_: original)
+    with fresh_request():
+        result = lookup()
+    assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
+    # A later consistent release can still serve the same request.
+    monkeypatch.setattr(fixings, 'ecb_exr', lambda _: original)
+    with fresh_request():
+        assert lookup().require() == original
 
 
 @pytest.mark.parametrize('route', [ECB_XML, ECB_EXR])

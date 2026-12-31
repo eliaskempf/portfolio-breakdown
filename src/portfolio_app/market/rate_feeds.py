@@ -376,7 +376,7 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
 
         publications[YIELDWATCH] = ((path, curve_cutoff(now)), snapshot)
 
-    partial = {}
+    observations = []
 
     def select(source, document):
         # Only accepted public facts constrain future deliveries. Recheck
@@ -385,23 +385,27 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
         if not rows:
             raise Unavailable(Failure.INCOMPLETE)
         points = {day.isoformat(): treasury_terms(row) for day, row in rows.items()}
-        if any(day in points and points[day] != terms for day, terms in partial.items()):
-            raise Unavailable(Failure.CONFLICT)
         current = feeds.gateway.now()
         if max(rows) > curve_latest(document.source.as_of(current)):
             raise Unavailable(Failure.CONFLICT)
+        dated = False
         try:
             if scheduled:
                 check_curve_dates(rows.keys(), year, current)
+            dated = True
+            if any(day in points and points[day] != terms
+                   for earlier in observations for day, terms in earlier.items()):
+                raise Unavailable(Failure.CONFLICT)
             coverage = _curve_coverage(rows)
             origin = replace(document.source, coverage=coverage)
             check_rates(feeds.gateway, Capability.CURVE, ('USD', year), points, origin, TREASURY_CSV,
                         first=f'{year}-01-01', last=f'{year}-12-31', sequence=document.sequence)
         except Unavailable as exc:
-            # Compare valid rows even if the missing publication is known
-            # only to the ledger. Never use another file to fill its gaps.
-            if exc.reason == Failure.INCOMPLETE and source != YIELDWATCH:
-                partial.update(points)
+            # Both formats constrain later mirrors, even when a prior
+            # selection rejects a revision. Exclude impossible dates.
+            if source != YIELDWATCH and (exc.reason == Failure.INCOMPLETE
+                                         or dated and exc.reason == Failure.CONFLICT):
+                observations.append(points)
             raise
         return rows, coverage
 

@@ -718,6 +718,60 @@ def sonia_xml(*days):
     return (f'<root><series SCODE="IUDSOIA" FREQ_CODE="D" OBS_CONF="N">{points}</series></root>').encode()
 
 
+@pytest.mark.parametrize('in_flight', [False, True])
+def test_sonia_requires_a_new_delivery_after_first_publication(routes, in_flight):
+    from datetime import datetime
+
+    registry, wire = routes
+    before = datetime.fromisoformat('2025-12-31T08:59:59Z')
+    after = datetime.fromisoformat('2025-12-31T09:00:01Z')
+    registry.gateway.now = lambda: before
+    registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))
+    args = 'GBP', date(2025, 12, 29), date(2025, 12, 31)
+    csv = b'DATE,IUDSOIA\n29 Dec 2025,1.25\n30 Dec 2025,2\n'
+    xml = sonia_xml('2025-12-29', '2025-12-30')
+
+    def deliver(*args, **kwargs):
+        if in_flight:
+            registry.gateway.now = lambda: after
+        return csv if wire.call_count == 1 else xml
+
+    wire.side_effect = deliver
+    result = rate_feeds.overnight(*args)
+    if in_flight:
+        # XML started after the first publication. The older CSV did not.
+        assert result.source.provider == feeds.BOE_XML.id
+        assert result.require()[date(2025, 12, 30)] == Decimal('1.25')
+    else:
+        assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
+        registry.gateway.now = lambda: after
+        wire.side_effect = [csv.replace(b',2\n', b',1.25\n')]
+        result = rate_feeds.overnight(*args)
+        assert not result.cached and wire.call_count == 3
+        assert result.require()[date(2025, 12, 30)] == Decimal('1.25')
+
+
+@pytest.mark.parametrize('rate', ['1.25', '1.50'])
+def test_early_sonia_publication_missing_from_a_later_csv_still_constrains_xml(routes, rate):
+    from datetime import datetime
+    from portfolio_app.market.acquisition import fresh_request
+
+    registry, wire = routes
+    registry.gateway.now = lambda: datetime.fromisoformat('2026-01-01T12:00:00Z')
+    registry.policies[Capability.BENCHMARK, 'GBP'] = feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))
+    wire.side_effect = [b'DATE,IUDSOIA\n29 Dec 2025,1.25\n30 Dec 2025,1.25\n',
+                        f'DATE,IUDSOIA\n29 Dec 2025,{rate}\n'.encode(), sonia_xml('2025-12-29', '2025-12-30')]
+    args = 'GBP', date(2025, 12, 29), date(2026, 1, 1)
+    original = rate_feeds.overnight(*args).require()
+    with fresh_request():
+        result = rate_feeds.overnight(*args)
+    assert result.failures[0].reason == Failure.INCOMPLETE
+    if rate == '1.25':
+        assert result.require() == original and result.source.provider == feeds.BOE_XML.id
+    else:
+        assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
+
+
 @pytest.mark.parametrize('days,reason', [
     (['2025-12-24', '2025-12-26', '2025-12-29'], Failure.CONFLICT),
     (['2025-12-24', '2025-12-29', '2026-01-01'], Failure.CONFLICT),

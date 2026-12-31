@@ -206,9 +206,9 @@ def _selection(gateway, currency, first, last, days, saved, *, alternate):
         try:
             return checked(source, document, current, now)
         except Unavailable as exc:
-            # Saved inputs, the public ledger and scheduled dates can each
-            # reveal an omission. Compare supplied rows in every such case.
-            if current and exc.reason == Failure.INCOMPLETE:
+            # Only well-dated rows reach this point. A later mirror cannot
+            # hide an official revision by repeating the saved, older value.
+            if current and exc.reason in (Failure.INCOMPLETE, Failure.CONFLICT):
                 partials.append((source, current))
             raise
 

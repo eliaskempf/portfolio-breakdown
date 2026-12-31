@@ -28,7 +28,9 @@ def calendar_for(feeds, currency, start, end):
 
 def _edition(currency, now):
     if currency == 'GBP':
-        return sonia_bounds(now)[0]
+        # A new observation becomes possible at 09:00. The free database
+        # deadline at 10:00 is a separate change to the required coverage.
+        return sonia_bounds(now)
     if currency == 'EUR':
         return estr_edition(now)
     return sofr_due(now)
@@ -85,6 +87,8 @@ def scheduled_rates(feeds, currency, start, end, loaders, *, calendar, commit, c
         try:
             current = gateway.now()
             calendar(chosen, start, end, current)
+            if currency == 'GBP' and max(chosen) > sonia_bounds(document.source.as_of(current))[1]:
+                raise Unavailable(Failure.CONFLICT)
             if currency in {'EUR', 'USD'} and source != OFR:
                 # The effective date alone cannot distinguish a request
                 # that straddled a publisher's possible correction.
@@ -92,13 +96,15 @@ def scheduled_rates(feeds, currency, start, end, loaders, *, calendar, commit, c
                 sent = _edition(currency, datetime.fromisoformat(document.source.started))
                 if revised and due in chosen and sent != (due, revised):
                     raise Unavailable(Failure.INCOMPLETE)
+            covered = coverage(chosen)
+            selected = replace(document, value=chosen, source=replace(document.source, coverage=covered))
+            commit(request, source, selected)
         except Unavailable as exc:
+            # Already observed early releases can reveal gaps that the
+            # publication calendar alone cannot yet require.
             if exc.reason == Failure.INCOMPLETE:
                 partial.update(chosen)
             raise
-        covered = coverage(chosen)
-        selected = replace(document, value=chosen, source=replace(document.source, coverage=covered))
-        commit(request, source, selected)
         return chosen, covered
 
     return feeds.select(Capability.BENCHMARK, currency, basis, documents, validate=coverage, select=select,
