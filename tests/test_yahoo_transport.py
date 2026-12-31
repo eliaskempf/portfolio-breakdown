@@ -133,6 +133,25 @@ def test_curl_rejects_sub_millisecond_timeout_before_it_can_round_to_zero(wire):
     assert not wire.calls
 
 
+def test_duplicate_redirect_location_is_rejected_by_both_backends(wire):
+    from urllib3._collections import HTTPHeaderDict
+
+    headers = HTTPHeaderDict([('Location', OTHER), ('Location', OTHER + '/different')])
+    wire.replies = [(302, headers, b''), (200, {}, b'ok')]
+    with pytest.raises(Unavailable) as error:
+        wire.session.get(URL, timeout=3.)
+    assert error.value.reason == Failure.INVALID
+    assert wire.calls == [(URL, 3.)]
+
+
+def test_delayed_redirect_observes_provider_backoff_before_following(wire):
+    wire.replies = [(302, {'Location': OTHER, 'Retry-After': '120'}, b''), (200, {}, b'ok')]
+    with pytest.raises(Unavailable) as error:
+        wire.session.get(URL, timeout=3.)
+    assert error.value.retry_after == 120
+    assert wire.calls == [(URL, 3.)]
+
+
 def test_redirect_cannot_exceed_wire_limit(wire):
     wire.replies = [(302, {'Location': '/next'}, b'')] * 6
     result = fetch(wire, limit=1)

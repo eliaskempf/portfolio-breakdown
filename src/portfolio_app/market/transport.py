@@ -23,6 +23,21 @@ def _check_url(url, hosts):
         raise Unavailable(Failure.UNSUPPORTED)
 
 
+def redirect_location(code, headers):
+    """Check individual fields before a client can join duplicate locations."""
+    items = headers.multi_items() if hasattr(headers, 'multi_items') else headers.items()
+    targets = []
+    for key, value in items:
+        if key.lower() == 'retry-after':
+            reject_response(code, headers)
+        if key.lower() == 'location':
+            targets.append(value)
+    if (len(targets) != 1 or not targets[0]
+            or any(ord(char) <= 32 or ord(char) == 127 for char in targets[0])):
+        raise Unavailable(Failure.INVALID)
+    return targets[0]
+
+
 class _Redirects(HTTPRedirectHandler):
     max_redirections = 4
     max_repeats = 2
@@ -36,9 +51,7 @@ class _Redirects(HTTPRedirectHandler):
         # urllib otherwise drains an unbounded redirect response. Close our
         # one-shot connection before following an explicitly approved URL.
         fp.close()
-        location = headers.get('Location')
-        if not location or any(ord(char) < 32 for char in location):
-            raise Unavailable(Failure.INVALID)
+        location = redirect_location(code, headers)
         url = urljoin(req.full_url, location)
         count = self.visited.get(url, 0)
         if count >= self.max_repeats or sum(self.visited.values()) >= self.max_redirections:

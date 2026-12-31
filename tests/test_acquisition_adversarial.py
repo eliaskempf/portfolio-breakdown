@@ -53,18 +53,23 @@ def test_last_wire_timeout_leaves_cooldown_without_a_futile_retry(gateway):
     assert gateway.clock() == 0
 
 
-def test_lowercase_retry_after_blocks_other_workspaces_using_the_same_host(gateway):
-    def limited():
-        reject_response(429, {'retry-after': '300'})
+@pytest.mark.parametrize('status, reason', [(429, Failure.LIMITED), (302, Failure.INVALID)])
+def test_lowercase_retry_after_blocks_other_workspaces_using_the_same_host(gateway, status, reason):
+    from portfolio_app.market.transport import redirect_location
 
-    assert bars(gateway, BRIEF, limited).failures[0].reason == Failure.LIMITED
+    def limited():
+        if status == 302:
+            redirect_location(status, {'Location': '/next', 'retry-after': '300'})
+        reject_response(status, {'retry-after': '300'})
+
+    assert bars(gateway, BRIEF, limited).failures[0].reason == reason
     gateway.clock.advance(299)
     other = Gateway(admission=gateway.admission, clock=gateway.clock)
     result = other.acquire(BROAD, [Route(Source('other', 'issuer', 'feed'), unexpected),
                                    Route(ALTERNATE, lambda: (5, 6))],
                            validate=lambda _: Coverage(), ttl=0)
     assert result.require() == (5, 6)
-    assert result.failures[0].suppressed and result.source.fallback == Failure.LIMITED
+    assert result.failures[0].suppressed and result.source.fallback == reason
 
 
 @pytest.mark.parametrize('wire_limit', [3, 5])

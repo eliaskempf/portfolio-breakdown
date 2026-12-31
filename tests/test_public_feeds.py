@@ -1,5 +1,6 @@
 """Only invented transport responses. Candidate routes are explicitly enrolled per test."""
 from datetime import datetime, timedelta, timezone
+from email.message import Message
 from http.client import HTTPResponse
 from io import BufferedReader, BytesIO, RawIOBase
 import json
@@ -188,6 +189,24 @@ def test_redirect_does_not_drain_an_unbounded_response():
     assert redirects.http_error_302(req, response, 302, 'moved', {'Location': '/current'}) == (
         'https://invented.invalid/current', 3)
     assert response.closed
+
+
+@pytest.mark.parametrize('name, value, delay', [
+    ('location', '/other', 0), ('Location', '/current', 0), ('Retry-After', '90', 90),
+])
+def test_ambiguous_or_delayed_redirect_stops_before_next_send(name, value, delay):
+    headers = Message()
+    headers['Location'] = '/current'
+    headers[name] = value
+    response = BytesIO()
+    request = Request(URL)
+    request.timeout = 3
+    redirects = transport._Redirects({HOST})
+    redirects.parent = SimpleNamespace(open=lambda *a, **k: pytest.fail('Unexpected redirect'))
+    with pytest.raises(Unavailable) as error:
+        redirects.http_error_302(request, response, 302, 'moved', headers)
+    assert response.closed and not redirects.visited
+    assert error.value.reason == Failure.INVALID and error.value.retry_after == delay
 
 
 def test_quota_disallows_redirect_even_to_same_host(monkeypatch):

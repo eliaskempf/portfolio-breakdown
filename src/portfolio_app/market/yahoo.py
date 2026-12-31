@@ -29,7 +29,7 @@ from portfolio_app.market.acquisition import (
 from portfolio_app.market.contracts import Basis, DailyBars, DailyRequest, FXPair, ListingDetails, OptionChain
 from portfolio_app.market.listing_quality import quote_issue
 from portfolio_app.market.provider_json import decode_json
-from portfolio_app.market.transport import read_bounded
+from portfolio_app.market.transport import read_bounded, redirect_location
 
 if TYPE_CHECKING:
     from portfolio_app.analytics.fundamentals import Fundamentals
@@ -197,7 +197,10 @@ def _instrument_session(session):
                 raise
             if response.status_code not in _REDIRECTS:
                 return response
-            if not follow or not (location := response.headers.get('Location')):
+            # Requests has already joined duplicate fields in response.headers.
+            raw = getattr(response, 'raw', None)
+            location = redirect_location(response.status_code, getattr(raw, 'headers', None) or response.headers)
+            if not follow:
                 raise Unavailable(Failure.INVALID)
             url = urljoin(url, location)
             kwargs = {}  # Never forward a crumb, query parameters or headers.
