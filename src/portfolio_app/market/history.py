@@ -323,7 +323,14 @@ class HistoryService:
                         self._memory[ticker, period] = version, result
                         return result
                     path.parent.mkdir(parents=True, exist_ok=True)
-                    with staged_text(path, lambda handle: json.dump({**vars(result), 'source': asdict(result.source) if result.source else None}, handle)) as temporary:
+                    # The original reader passes every key to HistoryResult.
+                    # Keep its schema when there is no provenance to record.
+                    record = vars(result).copy()
+                    if result.source is None:
+                        del record['source']
+                    else:
+                        record['source'] = asdict(result.source)
+                    with staged_text(path, lambda handle: json.dump(record, handle)) as temporary:
                         temporary.replace(path)
                     self._memory.pop((ticker, period), None)
                     return result

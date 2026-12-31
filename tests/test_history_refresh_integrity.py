@@ -1,5 +1,6 @@
 """Synthetic coverage checks across restarts of both durable history readers."""
 from datetime import datetime, timedelta, timezone
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -35,6 +36,25 @@ class Feed:
         # Reopen the cache every time. No in-memory gateway can protect this refresh.
         service = RiskHistoryService if isinstance(period, int) else HistoryService
         return service(self, directory, now=lambda: self.now).get('TEST', period, refresh=refresh)
+
+
+@pytest.mark.parametrize('status', ['fresh', 'stale', 'unavailable'])
+def test_unattributed_chart_keeps_the_original_saved_fields(tmp_path, status):
+    feed = Feed()
+    feed.publisher = None
+    if status == 'stale':
+        feed.read(tmp_path, '1Y')
+        feed.now += timedelta(hours=2)
+    if status != 'fresh':
+        feed.rows.clear()
+    result = feed.read(tmp_path, '1Y')
+    assert result.status == status
+    # Older chart readers pass this entire dictionary to the result constructor.
+    raw = json.loads(next(tmp_path.glob('*.json')).read_bytes())
+    assert set(raw) == {'dates', 'prices', 'currency', 'status', 'fetched_at', 'note', 'attempted_at'}
+    reopened = feed.read(tmp_path, '1Y')
+    assert reopened.source is None and reopened.status == ('cached' if status == 'fresh' else status)
+    assert tuple(reopened.prices) == tuple(result.prices)
 
 
 @pytest.mark.parametrize('period', ['Max', 3])

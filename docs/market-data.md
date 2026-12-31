@@ -475,6 +475,11 @@ source fields. Revaluation replaces the map, including for manual prices.
   mirror eligibility beyond 2027.
 * Valuation normally rechecks prices after 15 minutes. Price history
   normally uses an hour, monitoring five minutes and analytics a day.
+  Chart files without provider evidence keep the original fields. Files
+  with evidence include the source in the same atomic write. Older apps
+  that accept only the original fields cannot read those enriched files
+  and may attempt a download. Use a separate restored workspace to test
+  a downgrade.
   Reading an existing delivery does not reset its age. A converted chart
   uses the oldest input time. Profile fields can predate a fund supplement.
   Failed attempts have a separate clock for retries.
