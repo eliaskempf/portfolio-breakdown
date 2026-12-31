@@ -189,6 +189,8 @@ rate used for historical cash or financing. Refresh the affected data in
 the futures study. Both files keep their own rates until you refresh them.
 Manual assumptions and calculations on unaffected dates remain available.
 
+In [Contract history](futures.md), the Eurex catalogue date covers the
+product specification. The price can come from a different source.
 Check the maturity and business date for [Eurex settlements](https://www.eurex.com/ex-en/data/statistics/market-statistics-online).
 A reconstructed futures path uses a proxy. [IBKR overnight margins](https://www.interactivebrokers.ie/en/trading/margin-futures-fops.php)
 are indicative per-contract requirements. Your account totals can differ.

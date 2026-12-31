@@ -267,6 +267,17 @@ def _known_product(contract):
     return product
 
 
+def recorded_product(contract: ContractSpec) -> ProductDefinition | None:
+    """Attribute saved terms only when their original source and review date match."""
+    try:
+        product = _known_product(contract)
+    except DataError:
+        return None
+    if contract.source == product.source and contract.as_of == product.as_of:
+        return product
+    return None
+
+
 def _settlement_price(row, tick):
     price = Decimal(str(row['dSettle']))
     if not price.is_finite() or price <= 0:

@@ -87,6 +87,15 @@ Die Einstellungen unter [Rebalancing → Ziele → Finanzierung](rebalance.md#pl
 
 Die Suche unterstützt ausgewählte Eurex-Indexfutures, darunter MSCI World und STOXX Europe 600 (FXXP). Chartreferenzen und Handelszeiten sind nur für einen Teil der Produkte verfügbar.
 
+Im **Kontraktverlauf** zeigt die Tabelle **Kontraktbuchhaltung und Kursquellen**
+auch geschlossene Kontrakte. Unter **Kontraktdaten** steht das Prüfdatum
+des Eurex-Katalogeintrags, wenn Quelle, Datum und Konditionen mit den
+gespeicherten Angaben übereinstimmen. Manuelle und ungeprüfte Angaben
+bleiben davon getrennt. Das **Kursdatum** ist der Geschäftstag des
+verwendeten Kurses. **Kurszeit** und **Abgerufen oder erfasst** können
+voneinander abweichen. Fehlt der Nachweis, bleibt das Zeitfeld leer.
+Die CSV-Datei der Tabelle enthält diese Angaben ebenfalls.
+
 Die gespeicherten täglichen Abrechnungskurse gehören zur konkreten Kontraktfälligkeit. In den Verlaufsdetails können Sie Beobachtungen vergleichen und fehlende Abrechnungstage abrufen. Eine spätere Fälligkeit oder der Kurs eines fortlaufenden Referenzkontrakts ersetzt keinen fehlenden Abrechnungskurs. Ein Geldsaldo darf nicht aus einer bloßen Kursschätzung rekonstruiert werden. Bei einer Korrektur bleiben frühere Beobachtungen nachvollziehbar.
 
 Unter **Futures → Sicherheiten → Kontraktmargin** sehen Sie für offene Positionen die geschätzte Initial und Maintenance Margin je Kontrakt und für die gehaltene Stückzahl. Die Schätzung verwendet die Overnight-Margin von IBKR für die jeweilige Richtung. Der Abruf der öffentlichen Tabelle übermittelt keine Bestände. Der Zeitstempel gibt den Abrufzeitpunkt an. Ein Strich kennzeichnet fehlende Werte. Der Planer übernimmt die Initial Margin auf Wunsch in den Entwurf. Veraltete Werte lassen sich nicht übernehmen.

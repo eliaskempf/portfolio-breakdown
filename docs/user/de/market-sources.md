@@ -212,6 +212,8 @@ ungültig machen. Aktualisieren Sie die betroffenen Daten in der Futures-Studie.
 Bis dahin behalten beide Dateien ihre eigenen Zinssätze. Manuelle Annahmen
 und Berechnungen für andere Stichtage bleiben verfügbar.
 
+Im [Kontraktverlauf](futures.md) bezieht sich das Datum aus dem Eurex-Katalog
+auf die Kontraktdaten. Der Kurs kann aus einer anderen Quelle stammen.
 Prüfen Sie bei [Eurex-Abrechnungspreisen](https://www.eurex.com/ex-en/data/statistics/market-statistics-online)
 Laufzeit und Geschäftstag. Die historische Rekonstruktion verwendet einen
 Ersatzwert. Die [Übernacht-Margins von IBKR](https://www.interactivebrokers.ie/en/trading/margin-futures-fops.php)

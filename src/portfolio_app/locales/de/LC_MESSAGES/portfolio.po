@@ -16136,3 +16136,54 @@ msgstr "Gespeicherte Fondsgebühr"
 
 msgid "Missing {pair} exchange rate"
 msgstr "Wechselkurs {pair} fehlt"
+
+msgid "Contract terms"
+msgstr "Kontraktdaten"
+
+msgid "Manual specification"
+msgstr "Manuelle Kontraktdaten"
+
+msgid "Other or unknown"
+msgstr "Sonstige oder unbekannt"
+
+msgid "Open"
+msgstr "Offen"
+
+msgid "Recorded price"
+msgstr "Erfasster Kurs"
+
+msgid "Delayed price"
+msgstr "Verzögerter Kurs"
+
+msgid "Indicative price"
+msgstr "Indikativer Kurs"
+
+msgid "Daily settlement"
+msgstr "Tägliche Abrechnung"
+
+msgid "Final settlement"
+msgstr "Schlussabrechnung"
+
+msgid "Provisional settlement"
+msgstr "Vorläufige Abrechnung"
+
+msgid "Settled trading P&L"
+msgstr "Abgerechnete Handels-GuV"
+
+msgid "Entered taxes"
+msgstr "Erfasste Steuern"
+
+msgid "Valuation price"
+msgstr "Bewertungskurs"
+
+msgid "Quote time"
+msgstr "Kurszeit"
+
+msgid "Retrieved or entered"
+msgstr "Abgerufen oder erfasst"
+
+msgid "Price type"
+msgstr "Kursart"
+
+msgid "The date under Contract terms is the catalogue review date. The maturity and price have their own dates."
+msgstr "Das Datum unter Kontraktdaten gibt an, wann der Katalogeintrag geprüft wurde. Fälligkeit und Kursdatum stehen separat."

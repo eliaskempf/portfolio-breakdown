@@ -77,7 +77,15 @@ appears there for a managed product and controls planning quantities, margin
 and fees. For products in a shared strategy, edit funding on the strategy
 itself. **Trade** contains **Record transaction** and **Roll contracts**.
 **Back to position** returns to the selected view.
-Closed expiries remain in contract history. The holdings list keeps
+Closed expiries remain in **Contract history**. The **Contract accounting
+and price sources** table includes **Contract terms** in its CSV.
+The Eurex date indicates when the catalogue entry was checked. The
+app checks the saved source, date and contract terms before showing it.
+Manual and unverified specifications stay separate. **Price date** is the
+business date of the selected price. **Quote time** and **Retrieved or entered**
+can differ. A blank time means that the app lacks that evidence.
+
+The holdings list keeps
 its capital-value columns; futures exposure is available in the popup and the
 Overview **Market exposure** view. Switching between market exposure and capital
 allocation changes the chart and category summary; the positions list always

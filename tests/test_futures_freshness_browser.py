@@ -345,3 +345,52 @@ def test_exposure_keyboard_shows_account_fx_and_unchanged_dates_on_narrow_screen
     assert 'Synthetic private note' not in delivered.to_csv()
     assert '2026-01-03' == cash.fx_observed_at
     assert 'Invented delayed quote' in delivered['Price source'].values
+
+
+@pytest.mark.parametrize('language,width', [('en', 1320), ('de', 390)])
+@pytest.mark.parametrize('with_mark', [True, False])
+def test_contract_history_separates_terms_and_price_in_the_native_export(request, language, width, with_mark):
+    import csv
+    from browser_support import select_tab
+    from portfolio_app.localization import catalog, save_choice
+
+    save_choice('language', language)
+    tr = catalog(language).gettext
+    page, root, journal, contract = request.getfixturevalue('futures_page')
+    if not with_mark:
+        (root / 'futures-quotes.json').rename(root / 'saved-synthetic-quotes.json')
+        page.reruns.click_full_rerun(page, page.get_by_role('button', name=tr('Refresh prices')))
+    page.set_viewport_size(dict(width=width, height=920))
+    page.evaluate('delete window.showSaveFilePicker')
+    select_tab(page, tr('Positions'))
+    row = page.locator('tr[data-position-id="investment:synthetic"]')
+    row.locator('td').first.click()
+    settle(page)
+    dialog = page.get_by_role('dialog')
+    view = dialog.get_by_role('radio', name=tr('Contract history'), exact=True)
+    view.focus()
+    page.keyboard.press('Space')
+    settle(page)
+    heading = dialog.get_by_text(tr('Contract accounting and price sources'), exact=True)
+    playwright.expect(heading).to_be_visible()
+    playwright.expect(dialog.get_by_test_id('stExpander')).to_have_count(0)
+    playwright.expect(dialog.get_by_test_id('stException')).to_have_count(0)
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    grid = dialog.get_by_test_id('stDataFrame').last
+    grid.scroll_into_view_if_needed()
+    download = grid.get_by_role('button', name=tr('Download as CSV'), exact=True)
+    download.focus()
+    with page.expect_download() as downloading:
+        page.keyboard.press('Enter')
+    with downloading.value.path().open(encoding='utf-8-sig') as file:
+        record, = csv.DictReader(file)
+    assert f'Eurex · {contract.as_of}' in record.values()
+    assert contract.expiry in record.values()
+    if with_mark:
+        assert 'Invented delayed quote' in record.values() and tr('Delayed price') in record.values()
+        assert (NOW - timedelta(days=2)).isoformat() in record.values()
+        assert NOW.isoformat() in record.values()
+    else:
+        assert tr('Recorded price') in record.values()
+        assert 'Invented delayed quote' not in record.values() and NOW.isoformat() not in record.values()
+    assert ledger.load_journal(root)[0] == journal
