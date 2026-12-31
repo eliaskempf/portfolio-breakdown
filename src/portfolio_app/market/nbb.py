@@ -35,6 +35,8 @@ class _BoundedTree(ET.TreeBuilder):
         self.remaining -= 1
         if self.depth > 12 or self.remaining < 0:
             raise DataError('Unexpected NBB.Stat document size.')
+        if tag != _G+'ObsValue' and attrib.get(_NIL, 'false') != 'false':
+            raise DataError('Invalid nil field in NBB.Stat publication.')
         return super().start(tag, attrib)
 
     def end(self, tag):
@@ -57,6 +59,9 @@ def _dataset(doc):
         raise DataError('Expected a single NBB.Stat data set.')
     header, data = doc
     structure = _one(header, _M+'Structure')
+    actions = header.findall(_M+'DataSetAction')
+    if actions and (len(actions) != 1 or len(actions[0]) or actions[0].text != 'Replace'):
+        raise DataError('Expected a complete NBB.Stat publication.')
     if (_one(header, _M+'Test').text != 'false'
             or _one(header, _M+'Sender').get('id') != 'disseminate_-_DotStat_v8'
             or structure.get('dimensionAtObservation') != 'TIME_PERIOD'

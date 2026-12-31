@@ -92,6 +92,26 @@ def test_reported_gap_stays_missing(absent):
     assert 'AUD' not in nbb.parse(raw.encode(), FIRST, DAY)[str(DAY)]
 
 
+@pytest.mark.parametrize('actions', [('Append',), ('Delete',), ('Replace', 'Replace'), ('Replace', 'Delete')])
+def test_withdrawals_partial_and_duplicate_header_actions_cannot_publish(actions):
+    flags = ''.join(f'<m:DataSetAction>{value}</m:DataSetAction>' for value in actions)
+    with pytest.raises(DataError):
+        nbb.parse(sample().replace('</m:Header>', flags + '</m:Header>').encode(), FIRST, DAY)
+
+
+def test_unambiguous_replacement_is_supported():
+    raw = sample().replace('</m:Header>', '<m:DataSetAction>Replace</m:DataSetAction></m:Header>')
+    assert nbb.parse(raw.encode(), FIRST, DAY)[str(DAY)]['USD'] == Decimal('1.23450')
+
+
+@pytest.mark.parametrize('tag', ['m:GenericData', 'm:Header', 'm:Test', 'm:DataSet', 'g:Series', 'g:SeriesKey',
+                                 'g:Attributes', 'g:ObsDimension', 'g:Obs', 'g:Value'])
+def test_nil_containers_cannot_publish_observations(tag):
+    raw = sample().replace('<'+tag, '<'+tag+' xsi:nil="true"', 1)
+    with pytest.raises(DataError):
+        nbb.parse(raw.encode(), FIRST, DAY)
+
+
 def registry(monkeypatch, *routes, now=lambda: NOW):
     reg = Feeds(Gateway(now=now, clock=lambda: (now() - NOW).total_seconds()),
                 {SERIES: Policy(routes or (NBB_STAT,))})
@@ -171,6 +191,21 @@ def test_failed_nbb_delivery_is_shared_but_never_retried_inside_the_action(monke
     assert first.value is other.value is None
     assert first.failures[-1].reason == Failure.TEMPORARY and other.failures[-1].suppressed
     assert get.call_count == 1
+
+
+def test_finished_batch_releases_its_publication_and_keeps_selected_values(monkeypatch):
+    import gc
+    import weakref
+
+    reg, get = registry(monkeypatch)
+    batch = market_download_batch()
+    answer = read(batch.feeds)
+    pending = weakref.ref(next(iter(batch.feeds._documents.values())))
+    del batch
+    gc.collect()
+    assert pending() is None and not reg.gateway._cache
+    assert answer.require() == {str(DAY): {'USD': Decimal('1.23450')}}
+    assert read(market_download_batch().feeds).require() and get.call_count == 2
 
 
 def test_comparison_matches_exact_value_without_retaining_a_reusable_rate(monkeypatch):

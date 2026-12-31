@@ -170,12 +170,14 @@ one year with the seven-day lookback for 29 active currencies from 2018
 precision differs. No redirects or retry. Local limits of six calls per
 minute and 60 per day are safeguards.
 
-Honor the NBB.Stat storage restriction. Related tax jobs can share parsed
-observations within one action for up to a minute. Discard the response
-and exclude this delivery from the reusable process cache. Keep only the
-selected dates, divisors and credits as calculation evidence. The bounded
-comparison ledger checks fingerprints of the exact decimals and cannot
-serve a rate to a later calculation.
+Honor the NBB.Stat storage restriction. Concurrent readers can join a
+download already in progress. Discard the response and exclude this
+delivery from the reusable process cache. A tax action owns its parsed
+observations until its jobs release the batch. The one-minute limit
+controls reuse within that action, with expiry checked on each read.
+Keep only the selected dates, divisors and credits as calculation evidence.
+The bounded comparison ledger checks fingerprints of the exact decimals
+and cannot serve a rate to a later calculation.
 
 The [DataHub Core compilation](https://datahub.io/core/euro-exchange-rates)
 of daily ECB rates by Rufus Pollock carries [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
