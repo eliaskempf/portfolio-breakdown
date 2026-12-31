@@ -8,7 +8,7 @@ import streamlit as st
 
 from portfolio_app.market.acquisition import Failure, Unavailable
 from portfolio_app.market.instruments import InstrumentSearch, normalized_query, result_groups, valid_isin
-from portfolio_app.interface.shared.search_widget import render_search_box
+from portfolio_app.interface.shared.search_widget import listing_receipt, render_search_box
 from portfolio_app.ingestion.transaction_matching import exact_listings, instrument_fields, listing_currency, listing_label
 
 
@@ -59,15 +59,25 @@ def render_listing_picker(asset, listings, default, *, key, directory, currency,
         ordered = sorted(candidates.values(), key=lambda x: (listing_currency(x) != currency, x.ticker))
         groups = result_groups([replace(x, currency=listing_currency(x), name=instrument_fields(x, asset)['name']) for x in ordered])
 
+        generation = st.session_state.setdefault(search_key + '_generation', uuid4().hex)
+        for group in groups:
+            for row in group['listings']:
+                row['receipt'] = listing_receipt(generation, candidates[row['ticker']])
         custom = st.session_state['import_tx_chosen_listings']
 
         def choose():
             choice = st.session_state.get(search_key, {}).get('selected') or {}
-            if normalized_query(choice.get('query', '')) != query:
+            if (not st.session_state.get(popup_key)
+                    or st.session_state.get(search_key + '_generation') != generation
+                    or normalized_query(choice.get('query', '')) != query):
                 return
             selected = choice.get('ticker')
             listing = candidates.get(selected)
             if listing is None and not (selected == '' and allow_clear):
+                return
+            # A delayed click may belong to a prior opening or to a different
+            # security that previously shared the same ticker and query.
+            if choice.get('receipt') != (listing_receipt(generation, listing) if listing else generation):
                 return
             if listing:
                 if not demo:

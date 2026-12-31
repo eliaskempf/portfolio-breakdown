@@ -333,6 +333,9 @@ An unidentifiable conflict on a refreshed transaction-import query stops
 its own automatic suggestion. A separate deliberate choice remains usable
 unless there is specific contradictory evidence. Keep a disputed draft
 out of the staged mappings until a fresh selection or an explicit removal.
+Check the full listing shown when the user selected it. A click from an
+earlier opening of the picker cannot select or clear a listing, even if
+the query and ticker still match.
 
 **Connect live prices** keeps its current search and review in the session,
 scoped to the workspace, file revision and access mode. Reviewing a price

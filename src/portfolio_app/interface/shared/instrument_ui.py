@@ -16,7 +16,7 @@ from portfolio_app.market.acquisition import Unavailable
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.instruments import Instrument, InstrumentSearch, catalog_search, listing_currency, normalized_query, result_groups, valid_isin
 from portfolio_app.portfolio.listing_identity import saved_instrument
-from portfolio_app.interface.shared.search_widget import SEARCH_KEY, render_search_box
+from portfolio_app.interface.shared.search_widget import SEARCH_KEY, listing_receipt, render_search_box
 
 
 def _displayed_listings(groups: list[dict], results: list[Instrument]) -> dict[str, Instrument]:
@@ -29,7 +29,7 @@ def _displayed_listings(groups: list[dict], results: list[Instrument]) -> dict[s
     for group in groups:
         for row in group['listings']:
             listing = by_ticker[row['ticker']]
-            receipt = sha256(repr((generation, listing)).encode()).hexdigest()
+            receipt = listing_receipt(generation, listing)
             row['receipt'] = receipt
             row['action'] = format_message('Select {ticker} on {exchange} · {currency}',
                 ticker=listing.ticker, exchange=listing.exchange or tr('Exchange unavailable'),

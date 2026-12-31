@@ -373,7 +373,7 @@ def test_conflicting_enrichment_blocks_only_the_disputed_import_listing(monkeypa
     from portfolio_app.market.acquisition import Failure, Unavailable
 
     query = '' if lookup == 'automatic' else lookup
-    state = {'import_tx_chosen_listings': {}, 'test_search': {'query': query}}
+    state = {'import_tx_chosen_listings': {}, 'test_picker': True, 'test_search': {'query': query}}
     popup = nullcontext()
     popup.open = True
     messages = []
@@ -383,7 +383,8 @@ def test_conflicting_enrichment_blocks_only_the_disputed_import_listing(monkeypa
     def control(query, groups, message, *_args, on_selected_change, **kwargs):
         messages.append(message)
         if len(messages) == 1:
-            state['test_search']['selected'] = {'query': query, 'ticker': 'NEW'}
+            state['test_search']['selected'] = {'query': query, 'ticker': 'NEW',
+                                                'receipt': groups[0]['listings'][0]['receipt']}
             on_selected_change()
     monkeypatch.setattr(picker, 'render_search_box', control)
     def conflict(*_):
@@ -399,6 +400,54 @@ def test_conflicting_enrichment_blocks_only_the_disputed_import_listing(monkeypa
         assert result == (None if previous == 'NEW' else 'OLD')
     assert 'conflict' in messages[-1].lower()
     assert state['import_controls']['test'] == previous and not state['import_tx_chosen_listings']
+
+
+@pytest.mark.parametrize('change', ['identifier', 'unit', 'name', 'reopen', 'late', 'closed', 'old-clear', 'unchanged', 'clear'])
+def test_import_picker_accepts_only_the_rendered_choice_from_this_opening(tmp_path, monkeypatch, change):
+    from contextlib import nullcontext
+    from dataclasses import replace
+    from types import SimpleNamespace
+    from portfolio_app.interface.shared import listing_picker as picker
+
+    popup = nullcontext()
+    popup.open = True
+    state = {'import_tx_chosen_listings': {}, 'test_picker': True,
+             'test_search_generation': 'first', 'test_search': {'query': 'new'}}
+    screen = SimpleNamespace(session_state=state, popover=lambda *a, **kw: popup,
+                             container=lambda **kw: nullcontext(), button=lambda *a, **kw: False)
+    monkeypatch.setattr(picker, 'st', screen)
+    details = []
+    def enrich(_, item):
+        details.append(item)
+        return item
+    monkeypatch.setattr(picker.InstrumentSearch, 'details', enrich)
+    rendered = []
+    def control(query, groups, message, *_args, on_selected_change, **kwargs):
+        row = groups[0]['listings'][0]
+        rendered.append((row.get('receipt'), on_selected_change))
+    monkeypatch.setattr(picker, 'render_search_box', control)
+    first = Instrument('NEW', 'Synthetic', 'Venue', 'ETF', 'DE0005933931', 'GBP')
+    def render(item):
+        picker.render_listing_picker('Private CSV label', {}, 'OLD', key='test', directory=tmp_path,
+            currency='EUR', demo=False, searches=lambda terms, *_: {k: ([item], '') for k in terms},
+            allow_clear=True, automatic_query='')
+    render(first)
+    if change in ('reopen', 'old-clear'):
+        state['test_search_generation'] = 'another opening'
+    edits = {'identifier': dict(isin='US0378331005'), 'unit': dict(currency='GBp'), 'name': dict(name='Other')}
+    render(replace(first, **edits.get(change, {})))
+    if change == 'closed':
+        state['test_picker'] = False
+    if change == 'late':
+        state['test_search_generation'] = 'renewed after rendering'
+    clear = change.endswith('clear')
+    state['test_search']['selected'] = dict(query='new', ticker='' if clear else 'NEW',
+                                            receipt='first' if clear else rendered[0][0])
+    rendered[-1][1]()
+    assert state['import_controls']['test'] == {'unchanged': 'NEW', 'clear': ''}.get(change, 'OLD')
+    assert details == ([first] if change == 'unchanged' else [])
+    if not details:
+        assert not state['import_tx_chosen_listings']
 
 
 @pytest.mark.parametrize('bad', [

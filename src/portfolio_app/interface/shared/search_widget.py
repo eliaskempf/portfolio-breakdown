@@ -1,7 +1,9 @@
 """Debounced, keyboard-accessible listing search; provider text is never HTML."""
 
-import streamlit as st
+from hashlib import sha256
 from uuid import uuid4
+
+import streamlit as st
 
 from portfolio_app.interface.shared.language import tr
 
@@ -64,18 +66,18 @@ export default function(component) {
  if(normalize(input.value)!==normalize(data.query||''))return;
  status.textContent=data.message;results.replaceChildren();
  if(data.compact){
-  const add=(ticker,title,meta)=>{
+  const add=(ticker,title,meta,receipt)=>{
    const button=element('button','','compact-listing');button.type='button';
    button.setAttribute('aria-label',ticker?labels.select+' '+[title,meta].filter(Boolean).join(' · '):title);
    button.setAttribute('aria-pressed',String(data.selected===ticker));
    button.appendChild(element('strong',title));if(meta)button.appendChild(element('small',meta));
-   button.onclick=()=>{if(normalize(input.value)===normalize(data.query))setTriggerValue('selected',{ticker,query:data.query});};
+   button.onclick=()=>{if(normalize(input.value)===normalize(data.query))setTriggerValue('selected',{ticker,query:data.query,receipt});};
    results.appendChild(button);
   };
   for(const group of data.groups)for(const listing of group.listings){
-   add(listing.ticker,listing.ticker+' · '+group.name,[listing.currency,listing.exchange,group.isin].filter(Boolean).join(' · '));
+   add(listing.ticker,listing.ticker+' · '+group.name,[listing.currency,listing.exchange,group.isin].filter(Boolean).join(' · '),listing.receipt);
   }
-  if(data.allowClear)add('',labels.clear,'');
+  if(data.allowClear)add('',labels.clear,'',data.context);
   results.onkeydown=event=>{
    const buttons=Array.from(results.querySelectorAll('button')),index=buttons.indexOf(root.activeElement);
    if(event.key==='ArrowDown'){event.preventDefault();buttons[Math.min(index+1,buttons.length-1)]?.focus();}
@@ -130,6 +132,11 @@ export default function(component) {
  };
 }
 """
+
+def listing_receipt(generation: str, listing) -> str:
+    """Distinguish entries even when a ticker or a query is reused."""
+    return sha256(repr((generation, listing)).encode()).hexdigest()
+
 
 def render_search_box(query: str, groups: list[dict], message: str, selected: str = "", *, key: str = SEARCH_KEY,
                       compact: bool = False, allow_clear: bool = False, on_selected_change=None) -> dict | None:
