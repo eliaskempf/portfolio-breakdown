@@ -8,7 +8,7 @@ import streamlit as st
 
 from portfolio_app.interface.shared.currency_display import reporting_currency, money
 from portfolio_app.interface.shared.display_names import instrument_name
-from portfolio_app.interface.shared.quote_sources import describe_source
+from portfolio_app.interface.shared.quote_sources import describe_source, display_valuation_note
 from portfolio_app.portfolio.valuation import valuation_sources
 from portfolio_app.market.history import HistoryService, DemoHistoryProvider
 from portfolio_app.market.market_data import history_for
@@ -232,7 +232,7 @@ def _render_position_view(view, row, data_dir, journal, has_history, *, demo, al
     if row.get('performance_note'):
         st.caption(row.performance_note)
     if row.get('valuation_note'):
-        st.caption(row.valuation_note)
+        st.caption(display_valuation_note(row.valuation_note))
 
 
 def _render_history_view(row, data_dir, journal, has_history, *, demo, allocation, input_revisions, view_guard, headline_repairs=None):

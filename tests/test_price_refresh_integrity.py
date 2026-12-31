@@ -12,6 +12,90 @@ from portfolio_app.market.contracts import Basis
 from portfolio_app.market.prices import PriceService, Quote
 
 
+@pytest.mark.parametrize('kind, symbol', [('price', 'SYNTH'), ('fx', 'USD')])
+def test_observation_can_age_while_receipt_stays_warm(tmp_path, now, kind, symbol):
+    observed = now - timedelta(days=7)
+    clock = [now]
+    calls = []
+
+    def fetch(key):
+        calls.append(key)
+        return Quote(1., 'EUR', observed)
+
+    path = tmp_path / 'prices.json'
+    service = PriceService(SimpleNamespace(**{kind: fetch}), path, now=lambda: clock[0])
+    assert getattr(service, kind)(symbol).status == 'fresh'
+    key = f'{kind}:{symbol}'
+    reader = service.cached_reader()
+    clock[0] += timedelta(seconds=1)
+    for read in (reader, service.cached, PriceService(None, path, now=lambda: clock[0]).cached):
+        result, due = read(key)
+        assert not due and result.status == 'stale'
+        assert not result.error and result.quote.observed_at == observed
+    assert getattr(service, kind)(symbol).status == 'stale'
+    assert calls == [symbol]
+    observed = clock[0]
+    assert getattr(service, kind)(symbol, refresh=True).status == 'fresh'
+    assert calls == [symbol, symbol]
+
+
+def test_old_final_nonblank_closes_are_visible_even_after_a_successful_download(tmp_path, now):
+    import pandas as pd
+    from portfolio_app.application import prepare_application
+    from portfolio_app.market.acquisition import Coverage
+    from portfolio_app.market.contracts import DailyBars
+    from portfolio_app.market.prices import ListingPrices
+    from portfolio_app.portfolio.holdings import parse_holdings
+
+    calls = []
+    old = now - timedelta(days=31)
+
+    def daily(request):
+        calls.append(request.basis)
+        assert request.period == '5d'
+        price, currency = (100., 'USD') if request.basis == Basis.CLOSE else (.8, 'EUR')
+        source = Provenance('feed', 'Publisher', request.basis, now.isoformat(),
+                            Coverage(old.date().isoformat(), currency))
+        frame = pd.DataFrame({'Close': [price, float('nan')]}, index=[old, now])
+        return DailyBars(frame, currency, source=source)
+
+    holdings = parse_holdings(
+        'id,name,ticker,shares,manual_price,manual_price_currency,manual_price_date,quantity_unit\n'
+        'one,Invented share,SYNTH,1,,,,shares\n'
+        'two,Invented manual,,1,100,USD,2026-01-02,shares\n')
+    inputs = SimpleNamespace(snapshot=SimpleNamespace(holdings=holdings), allocation=None)
+    path = tmp_path / 'prices.json'
+    provider = ListingPrices(market=SimpleNamespace(daily=daily))
+    for prices in (provider, None):
+        result = prepare_application(inputs, PriceService(prices, path, now=lambda: now))
+        assert result.valued.current_value_reporting.tolist() == [80., 80.]
+        assert result.valued.price_status.tolist() == ['stale', 'manual']
+        assert result.valued.fx_status.tolist() == ['stale', 'stale']
+        assert result.status.stale_quotes == 2
+        notes = result.status.problems.valuation_note
+        assert notes.str.contains('stale price').tolist() == [True, False]
+        assert notes.str.contains('stale exchange rate').all()
+        assert not notes.str.contains('failed').any()
+    assert calls == [Basis.CLOSE, Basis.FX]
+
+
+def test_cross_rate_names_the_old_leg_without_changing_the_amount(now):
+    from portfolio_app.market.fx import current_rate
+    from portfolio_app.market.acquisition import Coverage
+
+    def fx(code):
+        observed = now - timedelta(days=30 if code == 'GBP' else 1)
+        source = Provenance('feed', 'Publisher', Basis.FX, now.isoformat(),
+                            Coverage(observed.date().isoformat(), 'EUR'))
+        return Quote({'USD': .8, 'GBP': 1.25}[code], 'EUR', observed, source)
+
+    prices = PriceService(SimpleNamespace(fx=fx), now=lambda: now)
+    result = current_rate(prices, 'USD', 'GBP')
+    assert result.quote.price == pytest.approx(.64)
+    assert result.status == 'stale' and not result.error
+    assert [leg.status for leg in result.quote.source.legs] == ['fresh', 'stale']
+
+
 @pytest.mark.parametrize('bad', ['wrong currency', 'wrong source', 'future', 'invalid date', 'bool', 'empty', 'nonfinite'])
 def test_invalid_legacy_fx_does_not_block_earlier_valid_observation(tmp_path, now, bad):
     path = tmp_path / 'prices.json'

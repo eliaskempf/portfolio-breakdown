@@ -209,6 +209,10 @@ def render_notifications(directory, valued, status, doc, refresh_messages, settl
         _card(Notice('exposure_'+str(i), 'Exposure data needs attention', issue, 'warning', Destination('exposure'), 'Review exposure sources'), on_navigate)
     if status.missing_costs or status.missing_prices or status.stale_quotes:
         st.markdown(tr('**Prices & performance**'))
-        st.dataframe(status.problems, hide_index=True, width='stretch')
+        problems = status.problems
+        if status.stale_quotes and 'valuation_note' in problems:
+            from portfolio_app.interface.shared.quote_sources import display_valuation_note
+            problems = problems.assign(valuation_note=problems.valuation_note.map(display_valuation_note))
+        st.dataframe(problems, hide_index=True, width='stretch')
         st.button(tr('Complete buy-ins') if status.missing_costs else tr('Review pricing'),
             on_click=on_navigate, args=(Destination('costs' if status.missing_costs else 'pricing'),))

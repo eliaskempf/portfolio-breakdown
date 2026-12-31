@@ -3,7 +3,7 @@ import pandas as pd
 import streamlit as st
 
 from portfolio_app.interface.shared.language import tr
-from portfolio_app.interface.shared.quote_sources import describe_rate, describe_source
+from portfolio_app.interface.shared.quote_sources import describe_rate, describe_source, display_valuation_note
 from portfolio_app.portfolio.valuation import valuation_sources
 
 
@@ -57,6 +57,8 @@ def price_columns(table, valued):
         rates.append(describe_rate(evidence, row.fx_status) if pd.notna(row.fx_to_reporting) else '')
     if account.any():
         table.loc[account & table.instrument_type.isin(('cash', 'liability')), 'price_status'] = tr('Recorded transactions')
+    if 'valuation_note' in table:
+        table['valuation_note'] = table.valuation_note.map(display_valuation_note)
     return ['price_status', extra('Price source', prices), 'price_observed_at', 'price_age_hours',
             'fx_status', extra('Exchange rate source', rates), 'fx_observed_at', 'fx_age_hours',
             'valuation_note']

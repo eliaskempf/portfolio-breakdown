@@ -3,6 +3,19 @@ from portfolio_app.interface.shared.language import tr
 from portfolio_app.market.conversion import ConvertedSource
 
 
+def display_valuation_note(note):
+    """Translate just the app's trailing age warnings, preserving the original evidence."""
+    if not isinstance(note, str) or 'Using a stale' not in note:
+        return note
+    rate = ''
+    if note.endswith('Using a stale exchange rate.'):
+        note = note.removesuffix('Using a stale exchange rate.').removesuffix(' ')
+        rate = tr('Using a stale exchange rate.')
+    if note.endswith('Using a stale price.'):
+        note = note.removesuffix('Using a stale price.') + tr('Using a stale price.')
+    return ' '.join(filter(None, (note, rate)))
+
+
 def _observation_status(status, label):
     if status == 'cached fallback':
         return label('Refresh failed')
@@ -13,11 +26,14 @@ def _observation_status(status, label):
     return ''
 
 
-def describe_legs(source, *, display=True):
+def _calculation(legs, label):
     """Keep the original delivery, retrieval and current status together on each leg."""
-    label = tr if display else str
-    for leg in source.legs:
+    expression = ['1'] if legs[0].inverse else []
+    for leg in legs:
+        if expression:
+            expression.append('÷' if leg.inverse else '×')
         if leg.status == 'identity':
+            expression.append('1')
             continue
         parts = [leg.label()]
         stamp = leg.source.retrieved if leg.source else leg.fetched_at
@@ -29,22 +45,25 @@ def describe_legs(source, *, display=True):
             parts.append(label('Retrieved') + ' ' + stamp)
         if state := _observation_status(leg.status, label):
             parts.append(state)
-        if len(parts) > 1:
-            yield ' · '.join(parts)
+        expression.append(' · '.join(parts))
+    return ' '.join(expression)
 
 
 def describe_source(source, *, display=True, status=''):
     label = tr if display else str
     parts = []
-    if source:
+    if isinstance(source, ConvertedSource) and source.legs:
+        parts.append(_calculation(source.legs, label))
+        if any(leg.status == status or (status == 'stale' and leg.status == 'cached fallback')
+               for leg in source.legs):
+            status = ''
+    elif source:
         parts.append(source.origin)
         if source.provider not in ('local', 'calculated') and source.provider != source.origin:
             parts.append(source.provider)
         if source.fallback:
             parts.append(label('Backup source'))
-        if isinstance(source, ConvertedSource):
-            parts.extend(describe_legs(source, display=display))
-        elif source.retrieved:
+        if source.retrieved:
             parts.append(label('Retrieved') + ' ' + source.retrieved)
     else:
         parts.append(label('Source not recorded'))

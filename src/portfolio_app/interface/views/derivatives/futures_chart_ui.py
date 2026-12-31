@@ -3,7 +3,7 @@ from portfolio_app.interface.shared.language import format_message, tr
 import streamlit as st
 
 from portfolio_app.derivatives.futures_chart_reference import REFERENCES, reference_for
-from portfolio_app.interface.shared.quote_sources import describe_legs
+from portfolio_app.interface.shared.quote_sources import describe_source
 from portfolio_app.interface.shared.visible_choices import choose
 from portfolio_app.interface.views.history.market_history_ui import render_market_history
 from portfolio_app.market.conversion import ConvertedSource
@@ -13,11 +13,12 @@ def _price_notes(result, ticker):
     if not result.prices:
         return [ticker]
     source = result.source
+    converted = isinstance(source, ConvertedSource)
     notes = [format_message('Source: {source} · {ticker} · {currency}',
-             source=source.origin, ticker=ticker, currency=result.currency) if source else ticker]
-    if isinstance(source, ConvertedSource):
-        notes.extend(describe_legs(source))
-    elif stamp := source.retrieved if source else result.fetched_at:
+             source=describe_source(source) if converted else source.origin,
+             ticker=ticker, currency=result.currency) if source else ticker]
+    stamp = source.retrieved if source else result.fetched_at
+    if not converted and stamp:
         notes.append(format_message('History last retrieved: {fetched_at}', fetched_at=stamp))
         if source and source.fallback:
             notes.append(tr('Backup source'))

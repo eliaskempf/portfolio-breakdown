@@ -46,7 +46,14 @@ erreichten Abruflimit kann die App Anfragen in mehreren Ansichten pausieren.
 Nach einer Zugriffsverweigerung bei einer öffentlichen Quelle stoppt sie
 automatische Abrufe über diesen Zugang für die verbleibende Laufzeit des
 Prozesses. Beim lokalen Broker können Sie sich erneut anmelden. Ein gespeicherter Kurs
-bleibt mit seinem ursprünglichen Datum erkennbar. Die Positionsdetails und
+bleibt mit seinem ursprünglichen Datum erkennbar.
+Bei der Portfoliobewertung kennzeichnet die App Marktpreise und Wechselkurse,
+die älter als sieben Tage sind, auch nach erfolgreichem Abruf als veraltet.
+Der Wert bleibt in der Berechnung. Bei Kreuzkursen genügt dafür ein veralteter
+Teilkurs. Manuelle Preise behalten ihr eigenes Datum. Für die Überwachung
+gilt die Altersgrenze der jeweiligen Regel.
+
+Die Positionsdetails und
 die Kursdetails der Ausgangspositionen unter den Ergebnissen der
 Exposure-Ansicht zeigen die Kursquellen und die Umrechnung von Kontosalden.
 Bei manuellen Kursen sehen Sie die ursprünglichen Währungspaare und ihre

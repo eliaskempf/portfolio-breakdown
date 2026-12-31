@@ -16115,3 +16115,9 @@ msgstr "Kurs- und Währungsdaten"
 
 msgid "Selected observations, rates unchanged."
 msgstr "Ausgewählte Beobachtungen, unveränderte Kurse."
+
+msgid "Using a stale price."
+msgstr "Der verwendete Kurs ist veraltet."
+
+msgid "Using a stale exchange rate."
+msgstr "Der verwendete Wechselkurs ist veraltet."

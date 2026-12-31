@@ -184,11 +184,13 @@ class PriceService:
         *,
         now: Callable[[], datetime] = utc_now,
         ttl: timedelta = timedelta(minutes=15),
+        observation_limit: timedelta | None = timedelta(days=7),
     ):
         self.provider = provider
         self.cache_path = cache_path
         self.now = now
         self.ttl = ttl
+        self.observation_limit = observation_limit
         self.cache_warning = ""
         self._lock = RLock()
         self._snapshot_reader = None
@@ -294,6 +296,11 @@ class PriceService:
         if quote.observed_at > self.now() + timedelta(minutes=1):
             raise ValueError('Quote is dated in the future.')
 
+    def _aged(self, quote, now):
+        # A current download can still end on an old session. Warn without
+        # shortening the refresh interval or replacing the observed amount.
+        return self.observation_limit is not None and now - quote.observed_at > self.observation_limit
+
     def _cached_entry(self, key, entry):
         if key.startswith('price:') and (issue := quote_issue(key.removeprefix('price:'))):
             return PriceResult(None, 'missing', issue), False
@@ -323,7 +330,12 @@ class PriceService:
         due = not (attempted_at and timedelta(0) <= now - attempted_at < self.ttl)
         if not due and not error and cached and cached.source:
             due = not timedelta(0) <= now - parse_time(cached.source.retrieved) < self.ttl
-        status = 'cached fallback' if cached and error else 'stale' if cached and due else 'cached' if cached else 'missing'
+        if not cached:
+            status = 'missing'
+        elif error:
+            status = 'cached fallback'
+        else:
+            status = 'stale' if due or self._aged(cached, now) else 'cached'
         return PriceResult(cached, status, error), bool(due)
 
     def _get(self, key: str, fetch: Callable[[], Quote], refresh: bool, defer_save: bool) -> PriceResult:
@@ -341,8 +353,9 @@ class PriceService:
                 raise ValueError('The quote is older than or conflicts with the saved observation.')
             record = asdict(quote)
             record["observed_at"] = quote.observed_at.isoformat()
-            entry = {"quote": record, "attempted_at": self.now().isoformat(), "error": ""}
-            result = PriceResult(quote, "fresh")
+            now = self.now()
+            entry = {"quote": record, "attempted_at": now.isoformat(), "error": ""}
+            result = PriceResult(quote, 'stale' if self._aged(quote, now) else 'fresh')
         except Exception as exc:
             # Market providers raise several exception types. Failure is isolated per instrument.
             error = str(exc) or type(exc).__name__

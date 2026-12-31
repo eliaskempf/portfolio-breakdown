@@ -239,6 +239,11 @@ When a reader extracts a smaller window, check the original entry again
 after projection and comparison. A replaced, rejected, evicted or expired
 parent cannot establish a current observation. Check both receipt clocks.
 
+For valuation, distinguish the age of the last nonempty price from the age
+of its receipt. A market price or FX input more than seven days old carries
+a stale status without shortening the normal refresh interval. Monitoring
+applies the rule’s own age limit.
+
 Validated ECB fixing archives retain the published cells by day as exact
 decimal text. Only the requested currency and dates are decoded for a
 calculation. A second delivery keeps its own observation dates and values.

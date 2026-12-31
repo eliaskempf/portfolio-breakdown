@@ -92,6 +92,8 @@ def test_inverse_and_cross_cash_keep_pair_identity_and_raw_sources():
     assert inverse.source.coverage.currency == 'USD'
     leg, = inverse.source.legs
     assert leg.inverse and leg.pair == FXPair('USD') and leg.source == direct.source
+    from portfolio_app.interface.shared.quote_sources import describe_source
+    assert describe_source(inverse.source, display=False).startswith('1 ÷ USD/EUR (dollar · Synthetic rates)')
     cross = service.cash('USD', 'GBP', memo=memo)
     assert cross.prices.tolist() == pytest.approx([.8, .7/1.2])
     assert [leg.pair for leg in cross.source.legs] == [FXPair('USD'), FXPair('GBP')]
@@ -177,6 +179,20 @@ def test_chart_breakdown_exposes_each_delivery_clock_and_backup():
     assert 'USD/EUR (dollar · Synthetic rates) · Backup source' in evidence
     assert 'GBP/EUR (pound · Other rates) · Retrieved' in evidence
     assert displayed.fetched_at == FIRST
+
+
+def test_futures_history_notes_present_each_quote_with_its_own_status_once():
+    from portfolio_app.interface.views.derivatives.futures_chart_ui import _price_notes
+
+    raw = chart_inputs()
+    displayed = convert_price_history(raw['TEST'], 'GBP', raw)
+    text = ' '.join(_price_notes(displayed, 'TEST'))
+    assert text.count('USD/EUR') == text.count('GBP/EUR') == text.count('Invented exchange') == 1
+    stock, rates = text.split(' × ')
+    base, target = rates.split(' ÷ ')
+    assert 'Invented exchange' in stock and LAST in stock
+    assert 'USD/EUR' in base and FIRST in base and 'Stale observation' in base
+    assert 'GBP/EUR' in target and LAST in target and 'Cached observation' in target
 
 
 @pytest.mark.parametrize('omitted', [False, True])

@@ -89,6 +89,8 @@ def value_holdings(holdings: pd.DataFrame, prices: PriceService, *, refresh: boo
                 mark['fx_to_reporting'] = fx.quote.price
                 mark['fx_observed_at'] = fx.quote.observed_at.isoformat()
                 mark['fx_age_hours'] = max(0, (prices.now() - fx.quote.observed_at).total_seconds() / 3600)
+                if fx.status == 'stale':
+                    mark['valuation_note'] += ' Using a stale exchange rate.'
                 value = position['shares'] * float(manual) * fx.quote.price
                 if math.isfinite(value):
                     mark['current_value_reporting'] = value
@@ -144,6 +146,10 @@ def value_holdings(holdings: pd.DataFrame, prices: PriceService, *, refresh: boo
             if fx.error:
                 notes.append(f"FX refresh failed: {fx.error}")
         mark["valuation_note"] = "; ".join(notes)
+        if price.status == 'stale':
+            mark['valuation_note'] = (mark['valuation_note'] + ' Using a stale price.').lstrip()
+        if fx.status == 'stale' and not fx.error:
+            mark['valuation_note'] = (mark['valuation_note'] + ' Using a stale exchange rate.').lstrip()
     for column in numeric_columns:
         result[column] = pd.Series([mark.get(column, math.nan) for mark in marks], index=result.index, dtype=float)
     for column in text_columns:

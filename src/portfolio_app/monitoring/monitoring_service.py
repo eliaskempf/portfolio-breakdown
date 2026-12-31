@@ -251,8 +251,9 @@ class MonitoringService:
                 return Quote(price, series.currency, observed, source=series.source)
         provider = (StaticProvider(self.directory/'demo_prices.json') if self.demo
                     else SpotMetalProvider(AccountQuotes(market=market_for(self.directory))))
+        # Each rule checks its own permitted age against the observation.
         prices = QuoteSnapshot(PriceService(provider, self.directory/'.cache'/'monitoring-account-prices.json',
-                                         now=self.now, ttl=timedelta(minutes=5)))
+                                         now=self.now, ttl=timedelta(minutes=5), observation_limit=None))
         @cache
         def value_positions(identities):
             selected = holdings.loc[holdings.position_id.isin(identities)]

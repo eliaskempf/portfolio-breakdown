@@ -63,6 +63,23 @@ def test_partial_or_absent_fx_evidence_keeps_stale_and_unknown():
     assert current_rate(prices, 'USD', 'GBP').quote.source is None
 
 
+def test_source_description_pairs_each_input_once_with_its_own_receipt():
+    from portfolio_app.interface.shared.quote_sources import describe_source
+
+    entries = {'USD': PriceResult(Quote(.9, 'EUR', NOW, USD), 'fresh'),
+               'GBP': PriceResult(Quote(1.2, 'EUR', NOW, GBP), 'stale'),
+               'EUR': PriceResult(Quote(1., 'EUR', NOW), 'identity')}
+    prices = SimpleNamespace(now=lambda: NOW, fx=lambda currency, **kwargs: entries[currency])
+    direct = current_rate(prices, 'USD', 'GBP')
+    detail = describe_source(direct.quote.source, display=False, status=direct.status)
+    assert detail == (f'USD/EUR (first · Invented bank) · Retrieved {USD.retrieved} ÷ '
+                      f'GBP/EUR (second · Synthetic rates) · Retrieved {GBP.retrieved} · Stale observation')
+    assert direct.quote.source.origin == LABEL
+    inverse = current_rate(prices, 'EUR', 'GBP')
+    assert describe_source(inverse.quote.source, display=False, status=inverse.status) == (
+        f'1 ÷ GBP/EUR (second · Synthetic rates) · Retrieved {GBP.retrieved} · Stale observation')
+
+
 def test_current_estimate_preserves_explicit_approval_and_ordered_sources():
     quotes = {'USD': Quote(.8, 'EUR', NOW, USD), 'GBP': Quote(1.25, 'EUR', NOW, GBP)}
     prices = PriceService(SimpleNamespace(fx=quotes.__getitem__), now=lambda: NOW)

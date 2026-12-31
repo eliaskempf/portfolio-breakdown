@@ -42,6 +42,11 @@ within provider limits. A rate limit or temporary failure can pause requests
 across views. Refusal by a public source stops automatic use of that route
 for the rest of the process. You can sign back in to a local broker session.
 A saved price may still be visible with its original date.
+For portfolio valuation, a market price or exchange rate more than seven
+days old appears as stale even after a successful download. The amount
+still uses that observation. A cross rate inherits the warning from either
+input. Manual prices keep their own dates. Monitoring uses each rule’s
+age limit.
 Open a position’s details or choose **Source positions & price details**
 and **Show price details** below the Exposure results. Account balances
 show the conversion used for valuation. Manual rates retain their original
