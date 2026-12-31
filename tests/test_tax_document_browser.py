@@ -117,21 +117,25 @@ def _invented_publication(data, backup):
     if backup == 'datahub-ecb':
         from test_datahub import FIRST, HEADER
         rows = [f'{day},{rate}' + ',' * 40 for day, rate in rates]
-        (data / 'publication').write_text('\n'.join([HEADER, FIRST, *rows]))
+        publication = '\n'.join([HEADER, FIRST, *rows])
     elif backup == 'nbb-stat':
         from test_nbb import OBS, sample, series
         observations = ''.join(OBS.replace('2025-01-02', day).replace('1.23450', rate) for day, rate in rates)
         usd = series('USD')
-        (data / 'publication').write_text(sample().replace(usd, usd.replace(OBS, observations)))
+        publication = sample().replace(usd, usd.replace(OBS, observations))
     elif backup == 'bundesbank-ecb-basket':
         from test_fixing_mirror_baskets import bulletin, CODES
         header = bulletin().split('2025-12-25')[0]
         rows = [day + ';' + ';'.join(rate.replace('.', ',') + '00;' if code == 'CAD' else '.;'
                                       for code in CODES) for day, rate in rates]
-        (data / 'publication').write_text(header + '\n'.join(rows))
+        publication = header + '\n'.join(rows)
     elif backup == 'frankfurter-ecb-basket':
         rows = [dict(date=day, base='EUR', quote='CAD', rate=float(rate)) for day, rate in rates]
-        (data / 'publication').write_text(json.dumps(rows))
+        publication = json.dumps(rows)
+    else:
+        assert backup == 'ecb-exr'  # The EXR response is built in get_bytes.
+        return
+    (data / 'publication').write_text(publication, encoding='utf-8')
 
 
 @pytest.mark.parametrize('backup, label', [
@@ -156,8 +160,8 @@ def test_tax_fx_fallback_export_and_failed_refresh(tmp_path, backup, label):
         # A fresh server and context must reopen the saved observation without a second acquisition.
         for reopen in (False, True):
             with synthetic_view(tmp_path, _render) as url:
-                # The default region follows the browser. Confirm both decimal
-                # separators without changing saved evidence or exported numbers.
+                # The current region follows the browser's number format.
+                # On Windows this can differ from the requested page language.
                 page = browser.new_page(viewport={'width': 1440, 'height': 950},
                                         locale='de-DE' if reopen else 'en-US')
 
@@ -170,8 +174,10 @@ def test_tax_fx_fallback_export_and_failed_refresh(tmp_path, backup, label):
                 open_app(page, url)
                 table = page.get_by_role('table', name='Fund tax estimates')
                 # EUR 100 opening, 110 closing, and 0.50 payout for 100 shares.
-                expect(table).to_contain_text('€127,10' if reopen else '€127.10', timeout=15000)
-                expect(table).to_contain_text('€23,46' if reopen else '€23.46')
+                separator = page.evaluate("""() => new Intl.NumberFormat().formatToParts(1.1)
+                    .find(part => part.type === 'decimal').value""")
+                expect(table).to_contain_text(f'€127{separator}10', timeout=15000)
+                expect(table).to_contain_text(f'€23{separator}46')
                 assert (data / 'operations').read_text().splitlines() == expected
                 saved = read_market(data, 2025, 'SYNTHETIC001', 'SYN-A')
                 source = saved['fixing_source']
