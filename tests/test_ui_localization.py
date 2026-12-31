@@ -243,7 +243,7 @@ def test_fund_estimate_csv_is_identical_in_all_display_modes(tmp_path, monkeypat
             save_choice('language', language)
             save_choice('region', region)
             app = launch(tmp_path / f'invented-{language}-{region}')
-            app.selectbox(key='tax_year').set_value(2025).run()
+            app.radio(key='tax_year').set_value(2025).run()
             assert not app.exception
             grid = next(item for item in app.dataframe if 'Component' in item.value)
             assert grid.value.iloc[0].tolist() == ['Capital gains tax', '€77.48']

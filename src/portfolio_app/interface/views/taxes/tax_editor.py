@@ -78,9 +78,11 @@ def _choice(key, title, labels, saved, detected, placeholder, status, reset, hel
     explicit = draft is not None
     options = list(labels)
     initial = draft if explicit else detected
-    selected = st.selectbox(tr(title), options, index=options.index(initial) if initial is not None else None,
-                            placeholder=tr(placeholder), format_func=labels.get, key=key,
-                            on_change=_remember, args=(key,), help=help_text)
+    selected = st.radio(tr(title), options, index=options.index(initial) if initial is not None else None,
+                        horizontal=True, format_func=labels.get, key=key,
+                        on_change=_remember, args=(key,), help=help_text)
+    if selected is None:
+        status = ' · '.join(filter(None, (tr(placeholder), status)))
     _status(key, explicit, detected, reset, status)
     return selected, explicit
 
@@ -192,7 +194,7 @@ def _prices(item, manual, market, prefix, forecast):
                 current_source(item, market, display=True) if latest else observation_source(market, field, display=True))
     prices['price_basis'] = BASES[0]
     if all(prices[field] for field in ('start_price', 'end_price')):
-        prices['price_basis'] = st.selectbox(tr('Price basis'), BASES, format_func=option_labels(),
+        prices['price_basis'] = st.radio(tr('Price basis'), BASES, format_func=option_labels(), horizontal=True,
             index=BASES.index(manual.get('price_basis', BASES[0])), key=prefix+'basis')
     return prices
 

@@ -4,6 +4,10 @@
 
 Für abgeschlossene Jahre zählt der Bestand am 31. Dezember. Die Vorschau für das laufende Jahr schreibt den aktuellen Bestand und letzten verfügbaren Kurs bis zum Jahresende fort. Erwartete weitere Ausschüttungen können Sie ergänzen. Prüfen Sie Kursstichtag und Prognosegrundlage.
 
+Bei längeren Listen können Sie nach Namen suchen. **Treffer auswählen**
+und **Treffer abwählen** ändern nur die angezeigten Einträge. Bereits
+ausgewählte Positionen außerhalb der Treffer zählen weiterhin mit.
+
 ## Welche Angaben werden benötigt?
 
 Für die zeitanteilige Berücksichtigung benötigt die App Erwerbsmonate und verbleibende Stückzahlen. Verkäufe werden innerhalb des Depots und der Anteilklasse nach FIFO zugeordnet. Ein Übertrag zwischen eigenen Depots behält den ursprünglichen Erwerbszeitpunkt.

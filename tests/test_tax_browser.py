@@ -99,7 +99,20 @@ with (patch.object(tax_ui, 'request_market', return_value=False),
     render_app(directory, demo=True, ignore_selection=True)
 """
     else:
-        setup += 'render_app(directory, demo=True, ignore_selection=True)\n'
+        # Exercise the fixture's forecast and completed year even after the
+        # calendar rolls over. This process uses only synthetic inputs.
+        setup += """
+from datetime import date
+from portfolio_app.interface.views.taxes import tax_ui
+
+class FixtureDate(date):
+    @classmethod
+    def today(cls):
+        return date(2026, 12, 31)
+
+tax_ui.date = FixtureDate
+render_app(directory, demo=True, ignore_selection=True)
+"""
     app.write_text(setup)
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
@@ -123,8 +136,8 @@ with (patch.object(tax_ui, 'request_market', return_value=False),
 
 
 def choose_input(page, dialog, field, choice):
-    dialog.get_by_role('combobox', name=field, exact=True).click()
-    page.get_by_role('option', name=choice, exact=True).click()
+    group = dialog.get_by_role('radiogroup', name=field, exact=True)
+    group.get_by_text(choice, exact=True).click()
     settle(page)
 
 
@@ -235,9 +248,9 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             # Direct Streamlit launch deliberately omits theme flags. The app
             # must enforce its own accent before any result controls appear.
             assert page.get_by_role('tab', name='Taxes', exact=True).evaluate('(el) => getComputedStyle(el).color') == 'rgb(84, 112, 198)'
-            assert not page.get_by_role('spinbutton', name='Available allowance · 2026 (€)', exact=True).is_visible()
-            page.get_by_role('combobox', name='Calculation year', exact=True).click()
-            page.get_by_role('option', name='2025', exact=True).click(); settle(page)
+            playwright.expect(page.get_by_role('spinbutton', name='Available allowance · 2027 (€)', exact=True)).to_be_visible()
+            page.get_by_role('radio', name='2025', exact=True).press('Space')
+            settle(page)
             playwright.expect(page.get_by_text('€442.75', exact=True)).to_be_visible()
             table = page.get_by_role('table', name='Fund tax estimates')
             alpha_a = table.get_by_role('button', name='Review inputs for Invented Alpha · Invented broker A', exact=True)
@@ -257,19 +270,15 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             playwright.expect(dialog).to_have_count(0)
             playwright.expect(alpha_b).to_be_focused()
             # Removing a broker updates the total and resets an entered allowance.
-            page.get_by_role('button', name='Tax settings', exact=True).click()
             allowance = page.get_by_role('spinbutton', name='Available allowance · 2026 (€)', exact=True)
             allowance.fill('100'); allowance.press('Enter'); settle(page)
             playwright.expect(page.get_by_text('€55.36', exact=True)).to_be_visible()
-            page.get_by_role('button', name='Tax settings', exact=True).click()
-            page.get_by_role('button', name='Filter', exact=True).click()
-            account = page.get_by_test_id('stMultiSelect').filter(has=page.get_by_text('Broker / account', exact=True))
-            account.get_by_role('button', name='Remove Invented broker B').click(); settle(page)
+            account = page.get_by_role('button', name='Invented broker B', exact=True)
+            account.focus()
+            account.press('Space')
+            settle(page)
             playwright.expect(page.get_by_text('€354.20', exact=True)).to_be_visible()
-            page.get_by_role('button', name='Filter', exact=True).click()
-            page.get_by_role('button', name='Tax settings', exact=True).click()
             playwright.expect(allowance).to_have_value('0.00')
-            page.get_by_role('button', name='Tax settings', exact=True).click()
             playwright.expect(alpha_b).to_have_count(0)
             playwright.expect(page.get_by_text('Calculation and sources', exact=True)).to_be_visible()
             with page.expect_download() as downloading:
@@ -309,9 +318,9 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             assert saved['start_price'] == '101' and saved['source'] == 'Invented tax fixture'
             playwright.expect(page.get_by_text('€355.97', exact=True)).to_be_visible()
             playwright.expect(alpha_a).to_be_focused()
-            page.get_by_role('combobox', name='Calculation year', exact=True).click()
-            page.get_by_role('combobox', name='Calculation year', exact=True).press('ArrowUp')
-            page.get_by_role('combobox', name='Calculation year', exact=True).press('Enter'); settle(page)
+            page.get_by_role('radio', name='2025', exact=True).press('ArrowUp')
+            settle(page)
+            playwright.expect(page.get_by_role('radio', name='2026', exact=True)).to_be_checked()
             playwright.expect(page.get_by_text('€82.71', exact=True)).to_be_visible()
             playwright.expect(page.get_by_text('2 of 3 fund holdings selected', exact=False)).to_be_visible()
             select_tab(page, 'Overview')
@@ -340,6 +349,16 @@ def test_tax_year_broker_selection_review_and_navigation(tmp_path):
             page.keyboard.press('Escape')
             playwright.expect(dialog).to_have_count(0)
             playwright.expect(alpha_b).to_be_focused()
+            for name in ('Invented broker A', 'Invented broker B'):
+                control = page.get_by_role('button', name=name, exact=True)
+                control.press('Space')
+                settle(page)
+            playwright.expect(table).to_have_count(0)
+            playwright.expect(page.get_by_text('Select an account and a fund to see estimates.')).to_be_visible()
+            control.press('Space')
+            settle(page)
+            playwright.expect(alpha_b).to_be_visible()
+            playwright.expect(alpha_a).to_have_count(0)
             assert (data/'account-journal.json').read_bytes() == before
             browser.close()
 
@@ -360,9 +379,7 @@ def test_tax_component_grid_download_preserves_english_csv_across_display_modes(
                 page.add_init_script('delete window.showSaveFilePicker')
                 open_app(page, url)
                 select_tab(page, translate('Taxes'))
-                year = page.get_by_role('combobox', name=translate('Calculation year'), exact=True)
-                year.click()
-                page.get_by_role('option', name='2025', exact=True).click()
+                page.get_by_role('radio', name='2025', exact=True).press('Space')
                 settle(page)
                 playwright.expect(page.get_by_text(translate('Calculation and sources'), exact=True)).to_be_visible()
                 grid = page.get_by_test_id('stDataFrame')
@@ -440,13 +457,16 @@ def test_resolve_unknown_payouts_and_exemption_in_one_review(tmp_path, language,
         playwright.expect(table.get_by_text(tr('Teilfreistellung · 0% assumed'), exact=True).first).to_be_visible()
         row.click()
         dialog = page.get_by_role('dialog')
-        playwright.expect(dialog.get_by_test_id('stRadio')).to_have_count(0)
+        playwright.expect(dialog.get_by_role('combobox')).to_have_count(0)
+        for label in ('Price basis', 'Distribution policy', 'Teilfreistellung'):
+            playwright.expect(dialog.get_by_role('radiogroup', name=tr(label), exact=True)).to_be_visible()
         playwright.expect(dialog.get_by_test_id('stExpander')).to_have_count(0)
         choose_input(page, dialog, tr('Teilfreistellung'), tr('Equity fund · 30%'))
         # Reset restores the unconfirmed default without recording an explicit zero.
         dialog.get_by_role('button', name=tr('Reset rate'), exact=True).click()
         settle(page)
-        playwright.expect(dialog.get_by_role('combobox', name=tr('Teilfreistellung'))).to_have_value('')
+        playwright.expect(dialog.get_by_role('radio', name=tr('Equity fund · 30%'))).not_to_be_checked()
+        playwright.expect(dialog).to_contain_text(tr('None · 0% assumed'))
         choose_input(page, dialog, tr('Teilfreistellung'), tr('Equity fund · 30%'))
         choose_input(page, dialog, tr('Distribution policy'), tr('Manual total'))
         payouts = dialog.get_by_role('textbox', name=tr('Gross payouts so far per share (€)'), exact=True)
@@ -456,7 +476,7 @@ def test_resolve_unknown_payouts_and_exemption_in_one_review(tmp_path, language,
         assert load_inputs(data)[0] == raw
         choose_input(page, dialog, tr('Distribution policy'), tr('Accumulating'))
         playwright.expect(payouts).to_have_count(0)
-        playwright.expect(dialog.get_by_role('combobox', name=tr('Teilfreistellung'))).to_have_value(tr('Equity fund · 30%'))
+        playwright.expect(dialog.get_by_role('radio', name=tr('Equity fund · 30%'))).to_be_checked()
         playwright.expect(dialog.get_by_test_id('stMetric')).to_have_count(3)
         dialog.get_by_role('button', name=tr('Save tax inputs')).click()
         playwright.expect(dialog).to_have_count(0)
@@ -476,8 +496,7 @@ def test_automatic_history_refresh_reuses_one_snapshot_without_changing_saved_in
         page = browser.new_page(viewport={'width': 1440, 'height': 1050})
         page.goto(url)
         page.get_by_role('tab', name='Taxes', exact=True).click()
-        page.get_by_role('combobox', name='Calculation year', exact=True).click()
-        page.get_by_role('option', name='2025', exact=True).click()
+        page.get_by_role('radio', name='2025', exact=True).press('Space')
         table = page.get_by_role('table', name='Fund tax estimates')
         playwright.expect(table.get_by_text('Accumulating', exact=True)).to_have_count(2, timeout=15000)
         playwright.expect(page.get_by_text('€442.75', exact=True)).to_be_visible()
@@ -488,7 +507,7 @@ def test_automatic_history_refresh_reuses_one_snapshot_without_changing_saved_in
         table.get_by_role('button', name='Review inputs for Invented Alpha · Invented broker A').click()
         dialog = page.get_by_role('dialog')
         playwright.expect(dialog).to_contain_text('Automatically detected')
-        playwright.expect(dialog.get_by_role('combobox', name='Distribution policy')).to_have_value('Accumulating')
+        playwright.expect(dialog.get_by_role('radio', name='Accumulating', exact=True)).to_be_checked()
         choose_input(page, dialog, 'Distribution policy', 'Distributing')
         dialog.get_by_role('button', name='Reset policy').click()
         playwright.expect(dialog).to_contain_text('Automatically detected')

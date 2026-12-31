@@ -803,10 +803,8 @@ msgstr "Käufe nur für die ausgewählten Positionen vorschlagen. Die übrigen Z
 msgid "Allow skipping positions"
 msgstr "Positionen dürfen übersprungen werden"
 
-msgid "Allowance reset to €0 for this selection. Adjust it in Tax settings."
-msgstr ""
-"Für diese Auswahl wurde der Freibetrag auf 0 € zurückgesetzt. Sie können ihn in den "
-"Steuereinstellungen anpassen."
+msgid "Allowance reset to €0 for this selection."
+msgstr "Für diese Auswahl wurde der Freibetrag auf 0 € zurückgesetzt."
 
 msgid "Allowance used"
 msgstr "Verbrauchter Freibetrag"
@@ -5553,8 +5551,8 @@ msgstr ""
 "Keine infrage kommenden Positionen. Prüfen Sie Ziele, Kaufprioritäten und die Einstellungen "
 "für leere Positionen."
 
-msgid "No funds selected · adjust Filter"
-msgstr "Keine Fonds ausgewählt · Filter anpassen"
+msgid "Select an account and a fund to see estimates."
+msgstr "Wählen Sie ein Konto und einen Fonds aus, um die Schätzung zu sehen."
 
 msgid "No group members match the current position filters."
 msgstr "Keine Gruppenmitglieder passen zu den aktuellen Positionsfiltern."
@@ -7859,6 +7857,12 @@ msgstr "Wählen Sie eine Position aus, um ihren Verlauf zu prüfen."
 
 msgid "Select a row to inspect or exclude that statement."
 msgstr "Wählen Sie eine Zeile aus, um die zugehörige Abrechnung zu prüfen oder auszuschließen."
+
+msgid "Select matches"
+msgstr "Treffer auswählen"
+
+msgid "Clear matches"
+msgstr "Treffer abwählen"
 
 msgid "Select all"
 msgstr "Alle auswählen"
@@ -14077,8 +14081,8 @@ msgstr "Ertragsverwendung aus anderem Jahr angenommen"
 msgid "Zero payouts assumed"
 msgstr "Keine Ausschüttungen angenommen"
 
-msgid "Select a fund with a linked ticker or ISIN in Filter to refresh tax data."
-msgstr "Wählen Sie unter Filter einen Fonds mit zugeordnetem Ticker oder ISIN, um die Steuerdaten zu aktualisieren."
+msgid "Select a fund with a linked ticker or ISIN to refresh tax data."
+msgstr "Wählen Sie einen Fonds mit zugeordnetem Ticker oder ISIN, um die Steuerdaten zu aktualisieren."
 
 msgid "Refresh prices, payouts and fund policies."
 msgstr "Kurse, Ausschüttungen und Ertragsverwendung aktualisieren."

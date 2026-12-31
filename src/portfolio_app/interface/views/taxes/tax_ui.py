@@ -19,6 +19,7 @@ from portfolio_app.taxes.tax_service import candidates, result_for, combined, ob
 from portfolio_app.taxes.vorabpauschale import RULES, CHURCH_RATES, GUIDANCE, LAW, number, estimate_tax, cents
 
 from portfolio_app.interface.views.taxes.tax_editor import close_edit, edit_inputs, legacy_zero
+from portfolio_app.interface.views.taxes.tax_scope import select_scope
 from portfolio_app.interface.views.taxes.tax_sources import basiszins_source, export_sources, merge_market, quote_evidence
 
 
@@ -190,27 +191,6 @@ def _fund_csv(rows, columns, prepared, forecast, include_sources):
     return pd.DataFrame(records).to_csv(index=False)
 
 
-def _scope_multiselect(label, options, key):
-    """Keep the chosen scope even while some holdings are temporarily ineligible."""
-    intent_key = 'tax_filter_intent_' + key
-    intent = st.session_state.get(intent_key)
-    visible = list(options) if intent is None else [value for value in intent if value in options]
-    # A remounted multiselect initializes its browser chips from default.
-    widget_key = key + '_' + sha256(repr(options).encode()).hexdigest()[:16]
-
-    def remember():
-        chosen = st.session_state[widget_key]
-        if chosen and len(chosen) == len(options):
-            st.session_state.pop(intent_key, None)
-        else:
-            st.session_state[intent_key] = {value: options[value] for value in chosen}
-
-    selected = st.multiselect(tr(label), list(options), default=visible, format_func=options.get,
-                              key=widget_key, on_change=remember)
-    unavailable = [name for value, name in (intent or {}).items() if value not in options]
-    return selected, unavailable
-
-
 def _market_evidence(directory, year, items):
     signatures = {}
 
@@ -234,11 +214,15 @@ def _market_evidence(directory, year, items):
 def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=False):
     try:
         raw, revision = cached_input('tax_inputs', file_stamp(directory/FILE), lambda: load_inputs(directory))
+        with st.container(horizontal=True, vertical_alignment='center'):
+            st.subheader(tr('Vorabpauschale'))
+            include_other = st.checkbox(tr('Include unclassified funds'), key='tax_include_other')
+            refresh_slot = st.container(width='content')
+        summary_slot = st.container()
         with st.container(key='tax_toolbar'):
-            title, year_slot, filter_slot, settings_slot, refresh_slot = st.columns([3, 1, 1.1, 1.3, 1], vertical_alignment='bottom')
-        title.subheader(tr('Vorabpauschale'))
+            year_slot, allowance_slot, church_slot = st.columns([2.4, 1.15, 1])
         years = [y for y in reversed(RULES) if y <= date.today().year]
-        year = year_slot.selectbox(tr('Calculation year'), years, key='tax_year', label_visibility='collapsed')
+        year = year_slot.radio(tr('Calculation year'), years, key='tax_year', horizontal=True)
         forecast = year == date.today().year
         boundary = min(f'{year}-12-31', date.today().isoformat())
         fingerprint = sha256(repr((journal, holdings.to_dict('records'))).encode()).hexdigest()
@@ -266,17 +250,18 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
         names = position_names(holdings, account='separate')
         labels = {item.key: next((names[pid] for pid in item.holding.positions if pid in names),
                                  compact_fund_name(item.name)) for item in all_items}
-        with filter_slot.popover(tr('Filter'), width='stretch'):
-            include_other = st.checkbox(tr('Include unclassified funds'), key='tax_include_other')
-            items = [c for c in all_items if include_other or c.is_fund or raw['funds'].get(evidence_key(year, c.instrument), {}).get('is_fund')]
-            eligible_count = len(items)
-            accounts = sorted({c.account for c in items})
-            workspace = sha256(str(directory.resolve()).encode()).hexdigest()[:16]
-            chosen_accounts, unavailable_accounts = _scope_multiselect('Broker / account',
+        items = [c for c in all_items if include_other or c.is_fund
+                 or raw['funds'].get(evidence_key(year, c.instrument), {}).get('is_fund')]
+        eligible_count = len(items)
+        accounts = sorted({c.account for c in items})
+        workspace = sha256(str(directory.resolve()).encode()).hexdigest()[:16]
+        account_slot, fund_slot = st.columns([1, 1.65])
+        with account_slot:
+            chosen_accounts, unavailable_accounts = select_scope('Broker / account',
                 {account: account for account in accounts}, 'tax_accounts_'+workspace)
-            items = [c for c in items if c.account in chosen_accounts]
-            options = {c.key: c for c in items}
-            selected, unavailable_funds = _scope_multiselect('ETFs',
+        options = {c.key: c for c in items if c.account in chosen_accounts}
+        with fund_slot:
+            selected, unavailable_funds = select_scope('ETFs',
                 {key: f'{labels[key]} · {item.account}' for key, item in options.items()}, 'tax_funds_'+workspace)
         items = [options[k] for k in selected]
         selection = (str(directory), year, tuple(selected))
@@ -285,11 +270,12 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
             st.session_state['tax_allowance_reset'] = bool(st.session_state.get('tax_allowance'))
             st.session_state['tax_allowance_scope'] = selection
             st.session_state['tax_allowance'] = 0.
-        with settings_slot.popover(tr('Tax settings'), width='stretch'):
-            allowance = st.number_input(format_message('Available allowance · {year} (€)', year=year + 1), min_value=0., step=100., key='tax_allowance',
-                help=tr('Remaining allowance for the selected funds in the receipt year. Applied once; changing the scope resets it.'))
-            church = st.radio(tr('Church tax'), list(CHURCH_RATES), horizontal=True, index=CHURCH_RATES.index(Decimal(raw['settings'].get('church_rate', '0'))),
-                format_func=lambda r: f'{r:.0%}', key='tax_church')
+        allowance = allowance_slot.number_input(format_message('Available allowance · {year} (€)', year=year + 1),
+            min_value=0., step=100., key='tax_allowance',
+            help=tr('Remaining allowance for the selected funds in the receipt year. Applied once; changing the scope resets it.'))
+        church = church_slot.radio(tr('Church tax'), list(CHURCH_RATES), horizontal=True,
+            index=CHURCH_RATES.index(Decimal(raw['settings'].get('church_rate', '0'))),
+            format_func=lambda r: f'{r:.0%}', key='tax_church')
         if church != Decimal(raw['settings'].get('church_rate', '0')):
             update = deepcopy(raw)
             update['settings']['church_rate'] = str(church)
@@ -302,14 +288,14 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
                            and manual_by_id[i.instrument].get('distribution_mode', 'Automatic') == 'Automatic'
                            and (i.holding.lots or i.holding.issues or evidence_key(year, i.key) in raw.get('ownership', {}))}
         can_refresh = bool(market_items or automatic_isins)
-        refresh_help = ('Select a fund with a linked ticker or ISIN in Filter to refresh tax data.'
+        refresh_help = ('Select a fund with a linked ticker or ISIN to refresh tax data.'
                         if not can_refresh else 'Demo prices and payouts are fixed.' if demo else 'Refresh prices, payouts and fund policies.')
         retry = refresh_slot.button(tr('Refresh'), icon=':material/refresh:',
             disabled=demo or not can_refresh, key='tax_refresh', help=tr(refresh_help))
         if allowance:
             st.session_state.pop('tax_allowance_reset', None)
         elif st.session_state.get('tax_allowance_reset'):
-            st.caption(tr('Allowance reset to €0 for this selection. Adjust it in Tax settings.'))
+            st.caption(tr('Allowance reset to €0 for this selection.'))
         unavailable = unavailable_accounts + unavailable_funds
         if unavailable:
             summary = ', '.join(unavailable[:2])
@@ -319,7 +305,7 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
         if not items:
             if st.session_state.get('tax_edit_target'):
                 close_edit()
-            st.caption(tr('No funds selected · adjust Filter'))
+            summary_slot.caption(tr('Select an account and a fund to see estimates.'))
             return
         from portfolio_app.analytics.fundamentals import load_fee_overrides
         store, observation_revision = observation_snapshot(directory)
@@ -365,7 +351,7 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
                     jobs.add(key)
             prepared.append((item, manual, market, inputs, result, lots))
         gross, tax, count, total = combined([p[4] for p in prepared], Decimal(str(allowance)), church)
-        a, b, c = st.columns(3)
+        a, b, c = summary_slot.columns(3)
         a.metric(tr('Estimated tax') if count == total else tr('Partial tax subtotal'), money(tax.total) if count else '—',
             help=tr('Capital gains tax, solidarity surcharge and selected church tax, after the available allowance. No loss offsets.'))
         b.metric(tr('Vorabpauschale'), money(gross) if count else '—', help=tr('Fund amount before Teilfreistellung.'))
@@ -377,7 +363,7 @@ def render_taxes(directory, holdings, journal, funds=(), valued=None, *, demo=Fa
         bases = {inputs.basis for _, _, _, inputs, _, _ in prepared}
         basis = next(iter(bases)) if len(bases) == 1 else 'Mixed price bases'
         scope = format_message(' · {selected} of {total} fund holdings selected', selected=len(items), total=eligible_count) if len(items) < eligible_count else ''
-        st.caption(format_message('{mode} · {basis}{scope} · {count}/{total} calculated · receipt {day}',
+        summary_slot.caption(f'{year} · ' + format_message('{mode} · {basis}{scope} · {count}/{total} calculated · receipt {day}',
             mode=tr('Forecast' if forecast else 'Historical estimate'), basis=tr(basis), scope=scope,
             count=count, total=total, day=display_date(date.fromisoformat(RULES[year].receipt_date))))
         fund_rows, display_rows = _fund_rows(prepared, labels, forecast, church)

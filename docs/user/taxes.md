@@ -3,8 +3,8 @@
 **Taxes → Vorabpauschale** estimates the annual fund amount and its German
 private-investor tax charge. Select a calculation year, broker/accounts and ETFs.
 The result includes capital gains tax, solidarity surcharge and optional church
-tax. Results come first; **Filter** selects accounts and funds, **Tax settings**
-contains the allowance and church tax. Choose **Review inputs** on a fund/account
+tax. Set the allowance and church tax beside the calculation year.
+Choose **Review inputs** on a fund/account
 row to see its evidence or correct its inputs. On a narrow screen, select the
 underlined fund name. The estimate does not book transactions or claim to reproduce a
 bank's tax statement.
@@ -102,7 +102,7 @@ requires another review before saved lots can be used. Historical selection
 includes zero-share and retained closed positions. Unlinked histories need their
 fund status reviewed and may lack a usable name or price listing.
 
-**Filter → Include unclassified funds** exposes positions whose
+**Include unclassified funds** shows positions whose
 investment-fund status is not known. Confirm **Investment fund** in their review
 before including their amounts. An ETF name or an investment taxonomy does not
 establish tax classification.
@@ -139,7 +139,9 @@ sources in CSV** to include the origin of each input. The same choice adds the
 *Basiszins* credit and series link to the component table download. Keep the
 credit with any copy you forward.
 
-Narrowing the filter shows the number of eligible holdings selected. The account
+For longer lists, search by name. **Select matches** and **Clear matches**
+affect only the search results. The estimate still includes selected holdings
+outside the search results. The account
 and fund selections carry across calculation years. A selected holding outside
 the available scope is omitted and is included again when it becomes eligible.
 

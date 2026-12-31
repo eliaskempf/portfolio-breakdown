@@ -89,6 +89,13 @@ h3 {font-size:1rem!important;font-weight:600!important;}
 .st-key-exposure_theme_results {container-type:inline-size;}
 .st-key-exposure_toolbar [data-testid="stColumn"] {min-width:0;}
 .st-key-tax_toolbar [data-testid="stColumn"] {min-width:0;}
+/* A fund may be held in several accounts. Keep the distinguishing suffix visible. */
+:is([class*="st-key-tax_funds_"],[class*="st-key-tax_accounts_"]) button[data-variant="pills"] {
+  height:auto;
+}
+:is([class*="st-key-tax_funds_"],[class*="st-key-tax_accounts_"]) button[data-variant="pills"] p {
+  white-space:normal;overflow-wrap:anywhere;line-height:1.35;
+}
 @media(max-width:700px) {
   /* Native help is portaled outside its field or dialog. Bound its text to the viewport. */
   [data-testid="stTooltipContent"] {max-inline-size:calc(100vw - 1rem);}
