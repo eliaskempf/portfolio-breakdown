@@ -50,7 +50,12 @@ def capability(request: DailyRequest) -> Capability:
 
 
 def _frame_bytes(frame):
-    return int(frame.memory_usage(index=True, deep=True).sum()) if frame is not None else 0
+    if frame is None:
+        return 0
+    # Charge the index once and include object contents without allocating
+    # a pandas Series of column totals for every quote.
+    columns = sum(series.memory_usage(index=False, deep=True) for _, series in frame.items())
+    return int(frame.index.memory_usage(deep=True) + columns)
 
 
 def _valid_search(query, limit):

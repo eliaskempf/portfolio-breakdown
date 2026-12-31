@@ -218,6 +218,27 @@ def test_foreign_provenance_cannot_be_relabelled_as_the_pinned_route():
     assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
 
 
+def test_cache_sizing_keeps_deep_frame_charges_without_building_column_totals(monkeypatch):
+    from portfolio_app.market.service import _frame_bytes
+
+    daily = bars(ALL).frame
+    contracts = pd.DataFrame({
+        'name': pd.array(['Invented', 'Test', None], dtype='string'),
+        'venue': pd.Categorical(['One', 'Two', 'One']),
+        'volume': pd.array([None, 42, 0], dtype='Int64'),
+        'price': [1., 2., 3.],
+    }, index=pd.Index(['first', 'second', 'third'], dtype=object))
+    frames = (daily, contracts, contracts.iloc[:0], pd.DataFrame(), pd.concat([daily, daily], axis=1))
+    expected = [int(frame.memory_usage(index=True, deep=True).sum()) for frame in frames]
+
+    def reject_summary(*args, **kwargs):
+        pytest.fail('A single total should not allocate a Series of column totals')
+
+    monkeypatch.setattr(pd.DataFrame, 'memory_usage', reject_summary)
+    assert _frame_bytes(None) == 0
+    assert [_frame_bytes(frame) for frame in frames] == expected
+
+
 def test_unrelated_listings_do_not_rebuild_requests_when_checking_reuse(monkeypatch):
     from portfolio_app.market import daily_validation
 
