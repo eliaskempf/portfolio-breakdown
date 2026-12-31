@@ -7,6 +7,7 @@ from math import isfinite
 from portfolio_app.market.acquisition import read_source
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
 from portfolio_app.market.history import check_history_replacement
+from portfolio_app.market.listing_quality import quote_issue
 from portfolio_app.market.service import market_for, using_market
 from portfolio_app.market.sessions import first_open_day, fx_closed_day, trading_days
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, utc_now
@@ -211,7 +212,7 @@ class ContributionMarket:
         if not valid_isin(isin):
             raise ValueError('Invalid security identifier.')
         matches = self.market.search(isin, 3)
-        equities = [item for item in matches if item.kind == 'EQUITY']
+        equities = [item for item in matches if item.kind == 'EQUITY' and not quote_issue(item.ticker)]
         for listing in equities:
             if listing.isin == isin:
                 return {'ticker': listing.ticker, 'isin': isin, 'verification': 'listing metadata'}
@@ -250,8 +251,14 @@ class ContributionMarket:
                     evidence = result.data or {}
                     symbol = evidence.get('ticker', '') if (
                         result.status in {'fresh', 'cached'} and evidence.get('isin', isin) == isin) else ''
-                    if not symbol:
+                    if not isinstance(symbol, str) or not symbol.strip():
+                        symbol = ''
                         self.notes.add('A security listing could not be verified. Its contribution is unavailable.')
+            # A saved ISIN mapping can predate an exclusion. Never revive
+            # an excluded listing from its warm prices or split records.
+            if symbol and (issue := quote_issue(symbol)):
+                self.notes.add(issue)
+                symbol = ''
             if start == self.start:
                 range_key = self.range_key
                 fetch = lambda: self._fetch(symbol)

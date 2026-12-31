@@ -228,8 +228,8 @@ class MonitoringMarket:
         self.cache = AnalyticsCache(directory / '.cache' / 'monitoring', now=now)
 
     def get(self, spec, *, refresh=False):
-        if spec.symbol.startswith('MSCI:'):
-            return MarketSeries(note=RETIRED_INDEX)
+        if issue := quote_issue(spec.symbol):
+            return MarketSeries(note=issue)
         key = series_cache_key(spec)
         with self.lock:
             # Every waiting and running call keeps a strong local reference.

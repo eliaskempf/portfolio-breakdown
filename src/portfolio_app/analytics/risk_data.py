@@ -27,7 +27,8 @@ from portfolio_app.workspace.workspace_lock import in_workspace_transaction
 
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, ObservedCacheInput, utc_now
 from portfolio_app.analytics.risk_sources import HistoryInput, inputs_for
-from portfolio_app.market.index_sources import RETIRED_INDEX, select_history
+from portfolio_app.market.index_sources import select_history
+from portfolio_app.market.listing_quality import quote_issue
 from portfolio_app.analytics.risk import DEFAULT_BENCHMARK, MIN_OBSERVATIONS, daily_prices, eur_prices as eur_prices, weekly_returns
 
 
@@ -304,8 +305,8 @@ class RiskHistoryService:
         keys = {ticker: f'adjusted-daily-v1:{ticker}:{years}' for ticker in tickers}
         if years not in (1, 3, 5, 10) or any(not ticker for ticker in keys):
             raise ValueError('A listing ticker and 1, 3, 5 or 10 years are required')
-        blocked = {ticker: AdjustedHistory(pd.Series(dtype=float), '', 'unavailable', note=RETIRED_INDEX)
-                   for ticker in keys if ticker.upper().startswith('MSCI:')}
+        blocked = {ticker: AdjustedHistory(pd.Series(dtype=float), '', 'unavailable', note=issue)
+                   for ticker in keys if (issue := quote_issue(ticker))}
         results, missing = {}, []
 
         def acquire(ticker, *, force=False, before_fetch=None):
