@@ -105,6 +105,23 @@ def test_unverified_spot_never_certifies_greeks_or_invalidates_premium(tmp_path,
     assert 'Yahoo' not in mark.source
 
 
+@pytest.mark.parametrize('adapter', [True, False])
+def test_missing_underlying_unit_cannot_borrow_the_option_currency(tmp_path, adapter):
+    from portfolio_app.market.yahoo import YahooAdapter
+
+    raw = chain(SYMBOL)
+    del raw.underlying['currency']
+    if adapter:
+        reader = YahooAdapter(lambda _: SimpleNamespace(option_chain=lambda _: raw))
+        provider = OptionReader(Market(gateway=Gateway(now=lambda: NOW), adapters={'yahoo': reader}))
+        assert 'regularMarketPrice' not in provider.chain('SYN', CALL.expiry).underlying
+    else:
+        provider = SimpleNamespace(chain=lambda *_: raw)
+    assert not refresh_quotes(tmp_path, positions(CALL), provider, NOW, enrich=lambda *_: pytest.fail('Model called'))
+    mark = read_quotes(tmp_path)[0][CALL.id]
+    assert mark.premium == 18 and mark.spot is mark.iv is mark.delta is None
+
+
 def test_saved_mismatch_preserves_manual_evidence_and_never_fetches_bad_symbols(tmp_path):
     bad = replace(CALL, provider_symbol='SYN251219P00400000')
     journal = record_options(account(), (ENTRY, EXIT), series=(bad, OTHER), strategies=(SPREAD,))
@@ -160,11 +177,19 @@ def test_opaque_symbol_cannot_pin_multiple_contracts(tmp_path):
         csv_closes('contract,date,close,currency\nSYN-A,2025-01-03,21,USD', ambiguous)
 
 
-@pytest.mark.parametrize('change', [dict(multiplier=10), dict(revision='adjusted')])
-def test_nonstandard_terms_require_manual_history(change):
+@pytest.mark.parametrize('change', [dict(multiplier=10), dict(revision='adjusted'),
+                                    dict(exercise='european'), dict(settlement='cash')])
+def test_nonstandard_terms_require_manual_history(tmp_path, change):
     reader = OptionReader(SimpleNamespace(daily=lambda *_: pytest.fail('Nonstandard series fetched')))
+    contract = replace(CALL, **change)
     with pytest.raises(DataError):
-        reader.history(replace(CALL, **change), '2025-01-03', '2025-01-04')
+        reader.history(contract, '2025-01-03', '2025-01-04')
+    with pytest.raises(DataError):
+        select_quote(contract, quote(contract), 430, NOW)
+    provider = SimpleNamespace(chain=lambda *_: pytest.fail('Nonstandard series fetched'))
+    assert refresh_quotes(tmp_path, positions(contract), provider, NOW)
+    assert not read_quotes(tmp_path)[0]
+    assert save_closes(tmp_path, [(contract, '2025-01-03', 17)], manual=True) == 1
 
 
 def test_option_editor_shares_only_the_active_workspace_and_clears_failed_selection(tmp_path, monkeypatch):

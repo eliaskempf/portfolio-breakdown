@@ -48,7 +48,7 @@ class Provider:
     def chain(self, symbol, expiry):
         self.calls.append((symbol, expiry))
         return SimpleNamespace(
-            underlying={'regularMarketPrice': 430, 'regularMarketTime': NOW.timestamp()},
+            underlying={'regularMarketPrice': 430, 'regularMarketTime': NOW.timestamp(), 'currency': 'USD'},
             calls=pd.DataFrame([quote(c) for c in SERIES]),
             puts=None,
         )

@@ -35,7 +35,9 @@ def matches_symbol(symbol, listing, expiry, right, strike):
 
 
 def matches_contract(contract):
+    """Automatic delivery covers the terms represented by chain discovery."""
     return (contract.revision == 'standard' and contract.multiplier == 100
+            and contract.exercise == 'american' and contract.settlement == 'physical'
             and matches_symbol(contract.provider_symbol, contract.listing, contract.expiry, contract.right, contract.strike))
 
 

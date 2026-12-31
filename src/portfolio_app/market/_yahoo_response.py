@@ -293,11 +293,10 @@ def _underlying(row, ticker):
     fields = {}
     if 'symbol' in row:
         fields['symbol'] = row['symbol']
-    if 'currency' in row:
-        unit = row['currency']
-        if not isinstance(unit, str) or not re.fullmatch('[a-zA-Z]{3}', unit):
-            return fields  # Never infer the premium unit for a malformed spot.
-        fields['currency'] = unit
+    unit = row.get('currency')
+    if not isinstance(unit, str) or not re.fullmatch('[a-zA-Z]{3}', unit):
+        return fields  # A premium currency cannot identify an underlying quote.
+    fields['currency'] = unit
     for name in ('regularMarketPrice', 'regularMarketTime'):
         if _positive_number(row.get(name)):
             fields[name] = row[name]

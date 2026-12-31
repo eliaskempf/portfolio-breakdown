@@ -401,7 +401,8 @@ def refresh_quotes(directory, state, provider, now, enrich=None):
                     if c is None or c.right != right:
                         continue
                     try:
-                        same_unit = underlying.get('currency', c.currency) == c.currency
+                        unit = underlying.get('currency')
+                        same_unit = isinstance(unit, str) and unit == c.currency
                         q = select_quote(c, row, underlying.get('regularMarketPrice'), now,
                                          spot_time=spot_time if same_unit else None, provenance=chain.source)
                         old = quotes.get(c.id)
