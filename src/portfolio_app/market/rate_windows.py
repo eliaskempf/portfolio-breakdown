@@ -1,13 +1,32 @@
 """Market-day coverage for a single delivery of an overnight rate history."""
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from portfolio_app.market.acquisition import Capability, Failure, Request, Unavailable
 from portfolio_app.market.feeds import ADH_EUR, BOE_XML, OFR, SharedDocument
 from portfolio_app.market.official_feeds import SOFR_START
-from portfolio_app.market.sonia_calendar import check_sonia, sonia_bounds
-from portfolio_app.market.target_calendar import ESTR_START, check_estr, estr_edition
-from portfolio_app.market.us_publications import NEW_YORK, THROUGH, check_sofr, sofr_due
+from portfolio_app.market.sonia_calendar import check_sonia, sonia_bounds, sonia_opening
+from portfolio_app.market.target_calendar import ESTR_START, check_estr, estr_edition, target_day
+from portfolio_app.market.us_publications import NEW_YORK, THROUGH, check_sofr, publication_dates, sofr_due
+
+
+def opening_rate_day(currency: str, opening: date) -> date:
+    """Include the effective rate for an opening holiday, never a later rate.
+
+    This only determines the request window. A calendar cannot supply a
+    missing observation or extend a benchmark before its inception.
+    """
+    if currency == 'GBP':
+        return sonia_opening(opening)
+    if opening < min(ESTR_START, SOFR_START) or (currency == 'USD' and opening.year > THROUGH):
+        return opening
+    for offset in range(8):
+        day = opening - timedelta(days=offset)
+        if currency == 'EUR' and day >= ESTR_START and target_day(day):
+            return day
+        if currency == 'USD' and SOFR_START <= day and day in publication_dates(day.year, repo=True):
+            return day
+    return opening
 
 
 def calendar_for(feeds, currency, start, end):

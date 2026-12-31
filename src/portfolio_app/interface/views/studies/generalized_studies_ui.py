@@ -27,7 +27,7 @@ from portfolio_app.interface.views.studies.study_validation import (
 )
 from portfolio_app.studies.proxy_inputs import fetch_proxy_rows, used_proxy_inputs
 from portfolio_app.studies.bank_rates import (
-    bank_evidence as _bank_evidence, bank_rate_rows as _bank_rate_rows,
+    bank_evidence as _bank_evidence, bank_rate_rows as _bank_rate_rows, benchmark_start,
     retain_bank_evidence as _retain_bank_evidence,
 )
 from portfolio_app.portfolio.holdings import DataError
@@ -83,7 +83,7 @@ def _study_draft(saved):
             for k, v in saved.items() if k != 'other_inputs'}}
 
 
-def _benchmark_period(config):
+def _benchmark_period(config, currency):
     mode = config['mode']
     if mode in MONTE_CARLO:
         start, end = date.fromisoformat(config['start']), date.fromisoformat(config['end'])
@@ -102,7 +102,7 @@ def _benchmark_period(config):
         else:
             start, end = min(dates), max(dates)
     last = min(end, date.today())
-    return min(start, last-timedelta(days=30)), last
+    return benchmark_start(currency, start, last), last
 
 
 def _proxy_help(evidence):
@@ -493,7 +493,7 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
         if importing_rates:
             try:
                 from portfolio_app.studies.study_market import benchmark_history
-                first, last = _benchmark_period(config)
+                first, last = _benchmark_period(config, benchmark_currency)
                 observed = benchmark_history(benchmark_currency, first.isoformat(), last.isoformat())
                 current = next((r for r in pools if r['currency'] == benchmark_currency), None)
                 rows = _bank_rate_rows(draft.get('rate_schedule', ()), observed, current, draft.get('bank_evidence', ()))

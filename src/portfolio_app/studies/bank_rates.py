@@ -1,6 +1,7 @@
 """Dated study bank yields and their saved publisher evidence."""
 from bisect import bisect_left
 from dataclasses import asdict
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
 import pandas as pd
@@ -8,8 +9,17 @@ import pandas as pd
 from portfolio_app.market.acquisition import read_source
 from portfolio_app.market.rate_evidence import can_supersede
 from portfolio_app.market.rate_feeds import can_correct_overnight
+from portfolio_app.market.rate_windows import opening_rate_day
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.studies.study_market import BENCHMARKS
+
+
+def benchmark_start(currency: str, opening: date, last: date) -> date:
+    """Retain the recent month and the rate applicable to the first accrual."""
+    recent = last - timedelta(days=30)
+    if (opening - recent).days >= 7:
+        return recent
+    return min(recent, opening_rate_day(currency, opening))
 
 
 def _check_import(existing, evidence, observed, updates):

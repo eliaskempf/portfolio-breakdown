@@ -80,6 +80,9 @@ confirmed value in place.
 In [advanced futures studies](futures.md), choose the benchmark currency
 under **Cash, collateral and currency**.
 A benchmark updates the bank yield for its currency on the dates returned.
+When a study starts on a weekend or holiday, the request includes the
+preceding scheduled rate date within seven days. The entry keeps its
+original effective date. A missing rate is never inferred from a later one.
 Manual bank rates and your broker credit and debit rates stay as entered.
 If a download conflicts with saved observations, the schedule stays intact.
 Delete a manual override to let the next import fill that date.

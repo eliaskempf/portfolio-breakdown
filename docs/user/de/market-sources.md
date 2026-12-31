@@ -89,7 +89,11 @@ bestätigte Wert erhalten bleiben.
 
 Wählen Sie in den [erweiterten Futures-Studien](futures.md) unter **Guthaben,
 Sicherheiten und Währung** die Währung des Referenzzinses. Der Abruf aktualisiert den Bankzins für die
-gewählte Währung an den gelieferten Stichtagen. Manuelle Bankzinsen und die
+gewählte Währung an den gelieferten Stichtagen. Beginnt die Studie am
+Wochenende oder an einem Feiertag, umfasst der Abruf auch den letzten
+planmäßigen Stichtag in den sieben Tagen davor. Der Zinssatz behält sein
+ursprüngliches Datum. Ein späterer Zinssatz füllt keine frühere Lücke.
+Manuelle Bankzinsen und die
 Soll- und Habenzinsen beim Broker bleiben unverändert. Bei Widersprüchen
 zu gespeicherten Beobachtungen bleibt die bisherige Tabelle erhalten.
 Entfernen Sie die manuelle Vorgabe, um den Stichtag erneut zu importieren.

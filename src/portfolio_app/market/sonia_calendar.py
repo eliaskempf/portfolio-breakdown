@@ -17,6 +17,14 @@ def _working_days(day):
     return session_dates('XLON', day - timedelta(days=14), day)
 
 
+def sonia_opening(day: date) -> date:
+    """Most recent London observation date within the allowed lookback."""
+    if day < _INCEPTION:
+        return day
+    first = max(_INCEPTION, day - timedelta(days=7))
+    return max((d for d in _working_days(day) if d >= first), default=day)
+
+
 def sonia_bounds(now: datetime) -> tuple[date, date]:
     """Last observation due in the free database and last possibly published."""
     local = now.astimezone(_LONDON)

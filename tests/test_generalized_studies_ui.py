@@ -386,9 +386,47 @@ def test_bank_benchmark_import_preserves_other_rates_and_uses_study_dates():
         _bank_rate_rows(rows, rates, {**pool, 'broker_credit': None})
     history = config('Historical settlements')
     history['end'] = 'inactive date'
-    assert _benchmark_period(history)[1].isoformat() == '2026-01-03'
+    assert _benchmark_period(history, 'EUR')[1].isoformat() == '2026-01-03'
     history.update(mode='Funding policy cohorts', start='2026-01-20')
-    assert _benchmark_period(history)[1].isoformat() == '2026-01-22'
+    assert _benchmark_period(history, 'GBP')[1].isoformat() == '2026-01-22'
+
+
+@pytest.mark.parametrize('currency,annual', [('EUR', .036), ('USD', .036), ('GBP', .0365)])
+@pytest.mark.parametrize('end', ['2026-01-29', '2026-02-02'])
+@pytest.mark.parametrize('pinned', [False, True])
+def test_study_opening_interest_on_a_holiday_is_independent_of_horizon(currency, annual, end, pinned):
+    from portfolio_app.studies.generalized_studies import replay, benchmark_outcomes
+
+    data = config()
+    data.update(currency=currency, end=end)
+    pool = next(p for p in data['pools'] if p['currency'] == currency)
+    pool.update(bank=10000., broker=1000.)
+    first, last = _benchmark_period(data, currency)
+    observed = pd.Series([annual, 0.], index=pd.to_datetime(['2025-12-31', '2026-01-02'])).loc[str(first):str(last)]
+    previous = [dict(date='2025-12-31', currency=currency, source='Manual', bank_credit=2*annual,
+                     broker_credit=0., broker_debit=0.)] if pinned else []
+    data['rate_schedule'] = _bank_rate_rows(previous, SimpleNamespace(
+        currency=currency, source='Invented bank', values=observed), pool)
+    contract = ScenarioContract('SYNTHETIC', currency, 10., data['expiry'])
+    scenario, paths, _ = prepare_study(data, contract, 'EUR')
+    opening = next(paths)[:2]
+    interest = 2 if pinned else 1
+    assert replay(scenario, opening).attribution['bank_interest'] == pytest.approx(interest)
+    assert benchmark_outcomes(scenario, opening, 10000.)[0] == pytest.approx(10000.+interest)
+    assert [r['date'] for r in data['rate_schedule']] == ['2025-12-31', '2026-01-02']
+    if pinned:
+        assert data['rate_schedule'][0] == previous[0]
+
+
+@pytest.mark.parametrize('currency,opening,first', [
+    ('EUR', '2026-05-01', '2026-04-30'), ('GBP', '2026-05-01', '2026-05-01'),
+    ('EUR', '2026-05-04', '2026-05-04'), ('GBP', '2026-05-04', '2026-05-01'),
+    ('USD', '2026-04-03', '2026-04-02'), ('USD', '2026-04-06', '2026-04-06'),
+    ('GBP', '2025-12-28', '2025-12-24'), ('USD', '2018-04-02', '2018-04-02'),
+])
+def test_study_opening_day_uses_the_benchmark_currency_calendar(currency, opening, first):
+    data = dict(config(), start=opening, end='2026-06-05')
+    assert _benchmark_period(data, currency)[0].isoformat() == first
 
 
 def test_validation_lists_missing_and_conflicting_inputs_together():
