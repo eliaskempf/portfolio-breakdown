@@ -17,6 +17,7 @@ from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
 
 IBKR_URL = 'https://www.interactivebrokers.ie/en/trading/margin-futures-fops.php?ex=eu&hm=eu&pm=0&rgt=0&rsk=1&rst=040404040404040104'
+_PUBLIC_TTL = 3600
 
 
 class TableRows(HTMLParser):
@@ -133,7 +134,7 @@ def _public_table(refresh):
     result = public_feeds().read(
         Capability.MARGIN, 'IBKR', 'EUREX', 'overnight per contract by direction',
         {IBKR_TABLE: _read_table}, validate=lambda book: Coverage(observed=book.observed.isoformat()),
-        ttl=3600, timeout=8, refresh=refresh, copy=_copy_book, size=lambda book: 256 + 640 * len(book.rates))
+        ttl=_PUBLIC_TTL, timeout=8, refresh=refresh, copy=_copy_book, size=lambda book: 256 + 640 * len(book.rates))
     if result.value is None or result.stale:
         raise DataError('Could not verify the IBKR overnight margin table.')
     return result.value
@@ -154,6 +155,9 @@ class PublicMargins:
         """Publish the same dated snapshot to studies and to the nonblocking views."""
         try:
             book = self._fetch() if self._fetch else _public_table(refresh)
+            age = (datetime.now(timezone.utc) - book.observed).total_seconds()
+            if not 0 <= age < _PUBLIC_TTL:
+                raise DataError('The public margin table is outside its freshness window.')
         except Exception:
             with self._lock:
                 self._failed = True
@@ -169,19 +173,23 @@ class PublicMargins:
             self._last = _copy_book(book)
             self._failed = False
             # A hit in the shared feed must not restart the one-hour lifetime.
-            age = 0 if self._fetch else (datetime.now(timezone.utc) - book.observed).total_seconds()
-            self._retry = self._clock() + max(0, 3600 - max(0, age))
+            self._retry = self._clock() + _PUBLIC_TTL - age
         return book
 
     def read(self, *, refresh=False):
         with self._lock:
             now = self._clock()
+            # A suspended laptop can advance only the wall clock. Do not
+            # display an estimate from the future or defeat a failed retry.
+            age = (datetime.now(timezone.utc) - self._last.observed).total_seconds() if self._last else 0
+            expired = not 0 <= age < _PUBLIC_TTL
             if self._task is not None and self._task.done():
                 self._task = None
-            if self._task is None and (refresh or now >= self._retry):
+            if self._task is None and (refresh or now >= self._retry or expired and not self._failed):
                 # A partial table may still be in the gateway's one-hour cache.
-                self._task = self._pool.submit(self.download, refresh=refresh or self._failed)
-            return _copy_book(self._last) if self._last else None, self._task is not None, self._failed
+                self._task = self._pool.submit(self.download, refresh=refresh or self._failed or expired)
+            visible = _copy_book(self._last) if self._last and age >= 0 else None
+            return visible, self._task is not None, self._failed or expired
 
 
 public_margins = PublicMargins()

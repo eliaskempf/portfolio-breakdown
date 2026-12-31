@@ -76,6 +76,63 @@ def test_single_public_fetch_retry_and_stale_result():
         cache._pool.shutdown()
 
 
+@pytest.mark.parametrize('wall_shift', [3600, 7200, -600])
+def test_public_margins_recheck_wall_time_even_when_monotonic_time_stops(monkeypatch, wall_shift):
+    from portfolio_app.derivatives import contract_margin
+
+    wall = STAMP
+    clock = 0.
+    calls = []
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return wall.astimezone(tz)
+
+    def fetch():
+        calls.append(wall)
+        if len(calls) == 2:
+            raise OSError
+        return parse_overnight(synthetic_reference_html()[1], observed=wall)
+
+    monkeypatch.setattr(contract_margin, 'datetime', Clock)
+    cache = PublicMargins(fetch, lambda: clock)
+    try:
+        original = cache.download()
+        wall += timedelta(seconds=wall_shift)
+        eligible = original if wall_shift > 0 else None
+        assert cache.read() == (eligible, True, True)
+        with pytest.raises(OSError):
+            cache._task.result(timeout=3)
+        clock += 299
+        assert cache.read() == (eligible, False, True)
+        if wall_shift < 0:
+            wall = STAMP
+            assert cache.read() == (original, False, True)
+        clock += 1
+        assert cache.read() == (original, True, True)
+        cache._task.result(timeout=3)
+        replacement, pending, stale = cache.read()
+        assert replacement.observed == wall and not pending and not stale
+        assert len(calls) == 3
+    finally:
+        cache._pool.shutdown()
+
+
+def test_future_dated_margin_book_cannot_overwrite_a_valid_estimate():
+    original = parse_overnight(synthetic_reference_html()[1])
+    later = replace(original, observed=original.observed + timedelta(hours=1))
+    incoming = iter([original, later])
+    cache = PublicMargins(lambda: next(incoming))
+    try:
+        cache.download()
+        with pytest.raises(DataError):
+            cache.download(refresh=True)
+        assert cache.read() == (original, False, True)
+    finally:
+        cache._pool.shutdown()
+
+
 def test_live_contract_estimates_only_need_the_public_table(monkeypatch):
     from streamlit.testing.v1 import AppTest
     from portfolio_app.derivatives.contract_margin import public_margins
