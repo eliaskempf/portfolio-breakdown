@@ -30,6 +30,21 @@ def unavailable(*args, **kwargs):
     raise OSError('Synthetic outage')
 
 
+@pytest.mark.parametrize('unit,accepted', [('GBX', True), ('GBp', True), ('GBP', False)])
+def test_risk_pence_update_after_restart_keeps_raw_units_and_price_scale(tmp_path, unit, accepted):
+    def read(currency, values, refresh=False):
+        response = AdjustedHistory(pd.Series(values, index=pd.to_datetime(DAYS)), currency,
+                                   source=source(Basis.ADJUSTED, currency))
+        reader = RiskHistoryService(SimpleNamespace(fetch=lambda *_: response), tmp_path, now=lambda: NOW)
+        return reader.get('SYN', refresh=refresh)
+
+    assert tuple(read('GBp', OLD).prices) == OLD
+    latest = read(unit, NEW, refresh=True)
+    assert tuple(latest.prices) == (NEW if accepted else OLD)
+    assert latest.currency == latest.source.coverage.currency == (unit if accepted else 'GBp')
+    assert latest.status == ('fresh' if accepted else 'stale')
+
+
 @pytest.mark.parametrize('ticker,valid,wrong,currency,monitoring', [
     ('SYN', Basis.CLOSE, Basis.ADJUSTED, 'EUR', False),
     ('SYN', Basis.CLOSE, Basis.ACTIONS, 'EUR', False),

@@ -95,6 +95,17 @@ def test_optional_quote_uses_a_single_matching_response(changes):
     assert bars.frame.equals(table())
 
 
+@pytest.mark.parametrize('unit,price', [('GBp', 241.), ('GBX', 241.), ('GBP', None), ('USD', None)])
+def test_same_listing_pence_across_chart_and_optional_quote(unit, price):
+    info = dict(symbol='SYN', currency=unit, exchange='LSE', regularMarketPrice=241., regularMarketTime=42)
+    metadata = dict(symbol='SYN', currency='GBp', exchangeName='LSE')
+    ticker = SimpleNamespace(history=lambda **_: table(), get_info=lambda: info, history_metadata=metadata)
+    bars = YahooAdapter(lambda _: ticker).daily(DailyRequest(
+        'SYN', Basis.ACTIONS, period='max', include_session=True))
+    assert bars.currency == 'GBp' and bars.price == price
+    assert bars.price_time == (42 if price else None)
+
+
 def test_adapter_fails_closed_on_conflicting_identity():
     ticker = SimpleNamespace(get_info=lambda: {'symbol': 'ANOTHER', 'currency': 'USD'},
                              option_chain=lambda _: SimpleNamespace(underlying={'symbol': 'ANOTHER'}))

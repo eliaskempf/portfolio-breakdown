@@ -70,6 +70,23 @@ def test_matching_receipt_advances_both_tax_clocks_before_an_older_correction(tm
     assert third.pop('failed_on') == clock.day and third.pop('error') and third == latest
 
 
+@pytest.mark.parametrize('unit,accepted', [('GBX', True), ('GBP', False)])
+def test_pence_alias_does_not_change_the_filed_listing_or_its_scale(tmp_path, clock, unit, accepted):
+    args = (tmp_path, 2025, 'invented', 'SYN')
+
+    def london(currency, minute):
+        data = priced(clock.day, minute, minute)
+        data['original_currency'] = 'GBP'
+        data['fixing_source']['coverage']['currency'] = 'GBP'
+        data['price_source']['coverage'].update(currency=currency, venue='LSE', zone='Europe/London')
+        return data
+
+    assert 'error' not in submit(args, london('GBp', 10))
+    after = submit(args, london(unit, 20))
+    assert ('error' not in after) == accepted
+    assert after['price_source']['coverage']['currency'] == (unit if accepted else 'GBp')
+
+
 @pytest.mark.parametrize('field,value', [('venue', 'LSE'), ('zone', ''), ('currency', 'EUR')])
 def test_price_refresh_retains_the_original_listing_identity(tmp_path, clock, field, value):
     args = (tmp_path, 2025, 'invented', 'SYN')

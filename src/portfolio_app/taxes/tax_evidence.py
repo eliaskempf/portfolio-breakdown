@@ -387,7 +387,7 @@ def _lost_coverage(previous, data, year, saved, selected):
     if prior and (not preserves_order(prior, current) or prior.basis != current.basis
                   or prior.coverage.venue and prior.coverage.venue != current.coverage.venue
                   or prior.coverage.zone and prior.coverage.zone != current.coverage.zone
-                  or prior.coverage.currency and prior.coverage.currency != current.coverage.currency):
+                  or prior.coverage.currency and quote_unit(prior.coverage.currency) != quote_unit(current.coverage.currency)):
         return True
     old_rates, new_rates = previous.get('fixings', {}), data.get('fixings', {})
     if old_rates and not new_rates:

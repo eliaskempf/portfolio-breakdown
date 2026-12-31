@@ -351,6 +351,23 @@ def test_fallback_cannot_disagree_via_a_wider_cached_projection(bad):
     assert response.value is None and response.failures[-1].reason in (Failure.CONFLICT, Failure.INCOMPLETE)
 
 
+@pytest.mark.parametrize('before,after,ok', [
+    ('GBp', 'GBX', True), ('GBX', 'GBp', True), ('GBp', 'GBP', False), ('GBP', 'GBX', False),
+])
+def test_listing_pence_refresh_checks_scale_and_keeps_the_delivered_label(before, after, ok):
+    unit = before
+    reader = readers(lambda request: bars(request, currency=unit))
+    pinned = replace(ALL, pin=A.id)
+    assert reader.daily(pinned).currency == before
+    unit = after
+    with fresh_request():
+        result = reader.daily_result(pinned)
+    if ok:
+        assert result.require().currency == after and result.source.coverage.currency == after
+    else:
+        assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
+
+
 def test_same_publisher_correction_invalidates_older_overlapping_views():
     price = [110.]
     requests = []

@@ -287,7 +287,8 @@ class RiskHistoryService:
             prices, old_source = _decoded_history(ticker, previous, saved.fetched_at)
         except (ValueError, TypeError, KeyError, AttributeError):
             return  # A malformed legacy cache cannot block its own repair.
-        if previous['currency'] != incoming['currency']:
+        if (previous['currency'] != incoming['currency'] and
+                (FXPair.from_key(ticker) or quote_unit(previous['currency']) != quote_unit(incoming['currency']))):
             raise ValueError('The quote currency changed.')
         new_source = read_source(incoming.get('source'))
         if 'source' not in previous and (calendar := legacy_yahoo_calendar(new_source)):

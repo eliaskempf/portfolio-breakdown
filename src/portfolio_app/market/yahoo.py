@@ -27,6 +27,7 @@ from portfolio_app.market.acquisition import (
     Failure, Unavailable, refresh_group, reject_response, remaining_timeout, response_headers, wire_timeout,
 )
 from portfolio_app.market.contracts import Basis, DailyBars, DailyRequest, FXPair, ListingDetails, OptionChain
+from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.listing_quality import quote_issue
 from portfolio_app.market.provider_json import decode_json
 from portfolio_app.market.transport import read_bounded, redirect_location
@@ -330,7 +331,8 @@ class YahooAdapter:
             price, stamp = None, None
             try:
                 info = ticker.get_info() or {}
-                if (str(info.get('symbol', '')).upper() == symbol.upper() and info.get('currency') == currency
+                if (str(info.get('symbol', '')).upper() == symbol.upper()
+                        and currency and quote_unit(info.get('currency', '')) == quote_unit(currency)
                         and not (venue and info.get('exchange') and info['exchange'] != venue)):
                     price, stamp = info.get('regularMarketPrice'), info.get('regularMarketTime')
             except Exception:

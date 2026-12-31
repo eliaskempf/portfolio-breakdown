@@ -8,6 +8,7 @@ from yfinance.scrapers.history import PriceHistory
 
 from portfolio_app.market.acquisition import Failure
 from portfolio_app.market.contracts import Basis, DailyRequest
+from portfolio_app.market.prices import ListingPrices, PriceService
 from portfolio_app.market.service import Market
 from portfolio_app.market.yahoo import YahooAdapter
 
@@ -40,9 +41,40 @@ def reader(chart):
             self.history_metadata = chart['meta']
 
         def history(self, **kwargs):
-            return PriceHistory(self._data, 'SYN', 'UTC', session=object()).history(**kwargs)
+            zone = self.history_metadata.get('exchangeTimezoneName', 'UTC')
+            return PriceHistory(self._data, 'SYN', zone, session=object()).history(**kwargs)
 
     return Market(adapters={'yahoo': YahooAdapter(Ticker)})
+
+
+@pytest.mark.parametrize('restart', [False, True])
+@pytest.mark.parametrize('label,accepted', [('GBX', True), ('GBP', False)])
+def test_pence_alias_has_the_same_result_warm_and_after_restart(chart, tmp_path, restart, label, accepted):
+    now = pd.Timestamp('2026-09-08T18:00:00Z').to_pydatetime()
+    chart['meta'].update(exchangeTimezoneName='Europe/London', currency='GBp', exchangeName='LSE')
+    chart['timestamp'] = [int(pd.Timestamp(day + 'T08:00:00', tz='Europe/London').timestamp())
+                          for day in ('2026-09-07', '2026-09-08')]
+    chart['events'] = {}
+
+    def service():
+        market = reader(chart)
+        market.gateway.now = lambda: now
+        return PriceService(ListingPrices(market=market), tmp_path/'prices.json', now=lambda: now)
+
+    prices = service()
+    chart['indicators']['quote'][0]['close'] = [230., 240.]
+    previous = prices.price('SYN')
+    assert previous.quote.price == pytest.approx(2.40) and previous.quote.currency == 'GBP'
+    now += pd.Timedelta(minutes=16)
+    chart['meta']['currency'] = label
+    chart['indicators']['quote'][0]['close'] = [230., 246.]
+    current = (service() if restart else prices).price('SYN')
+    if accepted:
+        assert current.status == 'fresh'
+        assert current.quote.price == pytest.approx(2.46) and current.quote.currency == 'GBP'
+        assert current.quote.source.coverage.currency == label
+    else:
+        assert current.status == 'cached fallback' and current.quote == previous.quote
 
 
 def request(basis, *required):

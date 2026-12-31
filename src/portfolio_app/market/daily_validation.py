@@ -112,7 +112,11 @@ def consistent(request, provider, bars, previous_key, previous, requested):
     if (request.start and old.end and request.start >= old.end
             or request.end and old.start and request.end <= old.start):
         return False
-    if (bars.currency != prior.currency or prior.venue and prior.venue != bars.venue
+    # Listings can report the same pence as GBp or GBX. An ordered FX leg
+    # must always report its exact target currency, with no scaling.
+    changed = (bars.currency != prior.currency if isinstance(request.instrument, FXPair)
+               else quote_unit(bars.currency) != quote_unit(prior.currency))
+    if (changed or prior.venue and prior.venue != bars.venue
             or _named_zone(prior) and prior.zone != bars.zone
             or request.end == old.end and bars.frame.index[-1].date() < prior.frame.index[-1].date()):
         raise Unavailable(Failure.CONFLICT)
