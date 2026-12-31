@@ -20,6 +20,8 @@ METALS = {metal.price_source: metal for metal in (
     SpotMetal('Gold', 'XAU'), SpotMetal('Silver', 'XAG'),
     SpotMetal('Platinum', 'XPT'), SpotMetal('Palladium', 'XPD'),
 )}
+METALS_BY_KEY = {metal.quote_key: metal for metal in METALS.values()}
+METAL_BASIS = 'USD per troy ounce'
 # Exact international troy ounce: https://www.royalmint.com/faqs/bullion/what-is-a-troy-ounce/
 GRAMS_PER_TROY_OUNCE = 31.1034768
 WEIGHT_UNITS = {'troy oz': 1., 'grams': 1. / GRAMS_PER_TROY_OUNCE,

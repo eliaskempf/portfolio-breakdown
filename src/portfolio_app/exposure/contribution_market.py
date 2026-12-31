@@ -6,6 +6,7 @@ from math import isfinite
 
 from portfolio_app.market.acquisition import read_source
 from portfolio_app.market.contracts import Basis, DailyRequest, FXPair
+from portfolio_app.market.conversion import check_history_unit
 from portfolio_app.market.history import check_history_replacement
 from portfolio_app.market.listing_quality import quote_issue
 from portfolio_app.market.service import market_for, using_market
@@ -119,10 +120,29 @@ def _demo_series(ticker, start, end):
     return dict(currency='EUR', calendar='XNYS', prices=prices, splits={})
 
 
-def _check_replacement(previous, incoming, since):
+def _series_source(symbol, data):
+    source = read_source(data.get('source'))
+    check_history_unit(symbol, data['currency'], source, listing_basis=Basis.ACTIONS, normalized=True)
+    return source
+
+
+def _usable_series(symbol, data):
+    if data is not None:
+        try:
+            _series_source(symbol, data)
+        except (ValueError, KeyError, TypeError, AttributeError):
+            return None
+    return data
+
+
+def _check_replacement(previous, incoming, since, symbol):
     """Keep the converted close, total-return close and share units together."""
     saved = previous.data
-    before, after = read_source(saved.get('source')), read_source(incoming.get('source'))
+    try:
+        before = _series_source(symbol, saved)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return  # Unrelated evidence cannot veto a repair.
+    after = read_source(incoming.get('source'))
     if (any(saved.get(key) and saved[key] != incoming.get(key) for key in ('currency', 'zone', 'calendar'))
             or saved.get('through', '') > incoming.get('through', '')
             or before and (not after or before.basis != after.basis)):
@@ -259,27 +279,29 @@ class ContributionMarket:
             if symbol and (issue := quote_issue(symbol)):
                 self.notes.add(issue)
                 symbol = ''
-            if start == self.start:
-                range_key = self.range_key
-                fetch = lambda: self._fetch(symbol)
-            else:
-                range_key = str(start) + ':'
-                fetch = lambda: self._fetch(symbol, start=start)
+
+            def fetch():
+                data = self._fetch(symbol) if start == self.start else self._fetch(symbol, start=start)
+                _series_source(symbol, data)
+                return data
+
             data = None
             if symbol:
+                range_key = self.range_key if start == self.start else str(start) + ':'
                 key = 'prices-units-v5:' + range_key + symbol
                 result, due = self.cache.cached(key)
-                data = result.data
+                data = _usable_series(symbol, result.data)
+                repair = data is None and result.data is not None and result.status == 'cached'
                 now = utc_now()
                 cutoff = self._cutoff(data, ticker, now)
                 newly_completed = (cutoff is not None and result.status == 'cached' and data['through'] < str(cutoff)
                                    and _could_trade(ticker, data['calendar'], date.fromisoformat(data['through']), cutoff))
-                if due or newly_completed:
-                    result = self.cache.get(key, fetch, refresh=newly_completed, preserve_updates=True,
-                                            validate_update=lambda old, new: _check_replacement(old, new, start))
-                    data = result.data
+                if due or newly_completed or repair:
+                    result = self.cache.get(key, fetch, refresh=newly_completed or repair, preserve_updates=True,
+                                            validate_update=lambda old, new: _check_replacement(old, new, start, symbol))
+                    data = _usable_series(symbol, result.data)
                     cutoff = self._cutoff(data, ticker, utc_now())
-                if result.status == 'stale':
+                if result.status == 'stale' and data:
                     self.notes.add('The refresh failed. Contribution estimates use saved market observations.')
                 self.cutoffs[ticker] = cutoff
             self.download_starts[ticker] = start

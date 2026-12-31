@@ -13,8 +13,9 @@ from portfolio_app.workspace.atomic_file import staged_text
 from threading import RLock
 from typing import Callable, Protocol
 
-from portfolio_app.market.currencies import quote_unit
+from portfolio_app.market.currencies import SUBUNITS, quote_unit
 from portfolio_app.market.listing_quality import quote_issue
+from portfolio_app.portfolio.physical_assets import METAL_BASIS, METALS_BY_KEY
 
 UTC = timezone.utc
 
@@ -185,12 +186,14 @@ class PriceService:
         now: Callable[[], datetime] = utc_now,
         ttl: timedelta = timedelta(minutes=15),
         observation_limit: timedelta | None = timedelta(days=7),
+        price_basis: Basis = Basis.CLOSE,
     ):
         self.provider = provider
         self.cache_path = cache_path
         self.now = now
         self.ttl = ttl
         self.observation_limit = observation_limit
+        self.price_basis = price_basis
         self.cache_warning = ""
         self._lock = RLock()
         self._snapshot_reader = None
@@ -287,6 +290,15 @@ class PriceService:
             return self._snapshot_reader
 
     def _validate_quote(self, key, quote):
+        basis = self.price_basis
+        if key.startswith('fx:'):
+            basis = Basis.FX
+        elif key.removeprefix('price:') in METALS_BY_KEY:
+            basis = METAL_BASIS
+            if quote.currency != 'USD':
+                raise ValueError('Metal spot quotes must be in USD.')
+        if quote.source and quote.source.basis != basis:
+            raise ValueError('The quote has an incompatible price basis.')
         if key.startswith('fx:') and (quote.currency != 'EUR' or
                 quote.source and quote.source.coverage.currency not in ('', 'EUR')):
             raise ValueError('FX quote must be in EUR.')
@@ -302,6 +314,8 @@ class PriceService:
         return self.observation_limit is not None and now - quote.observed_at > self.observation_limit
 
     def _cached_entry(self, key, entry):
+        if key.startswith('fx:') and key[3:] in SUBUNITS:
+            return PriceResult(None, 'missing', 'Use major currency units for market FX.'), False
         if key.startswith('price:') and (issue := quote_issue(key.removeprefix('price:'))):
             return PriceResult(None, 'missing', issue), False
         if entry is None:
@@ -395,6 +409,8 @@ class PriceService:
         return self._get(f"price:{ticker}", lambda: self.provider.price(ticker), refresh, defer_save)
 
     def fx(self, currency: str, *, refresh: bool = False, defer_save: bool = False) -> PriceResult:
+        if currency in SUBUNITS:
+            return PriceResult(None, 'missing', 'Use major currency units for market FX.')
         if currency == "EUR":
             return PriceResult(Quote(1.0, "EUR", self.now()), "identity")
         return self._get(f"fx:{currency}", lambda: self.provider.fx(currency), refresh, defer_save)

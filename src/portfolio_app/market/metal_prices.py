@@ -7,12 +7,11 @@ from portfolio_app.market.feeds import GOLD_API, METALCHARTS, public_feeds
 from portfolio_app.market.metal_alternatives import MAX_LIVE_AGE, metalcharts_quote
 from portfolio_app.market.provider_json import decode_json
 from portfolio_app.market.transport import get_bytes
-from portfolio_app.portfolio.physical_assets import METALS
+from portfolio_app.portfolio.physical_assets import METAL_BASIS, METALS_BY_KEY
 from portfolio_app.market.prices import Quote, parse_time
 
 # Public precious-metal spot in USD per troy ounce, with the provider's observation time.
 # Contract: https://gold-api.com/docs and https://gold-api.com/llms.txt
-METALS_BY_KEY = {metal.quote_key: metal for metal in METALS.values()}
 
 
 def parse_spot_quote(payload, symbol):
@@ -62,7 +61,7 @@ def fetch_spot_quote(symbol, *, feeds=None, now=None):
         loaders[METALCHARTS] = lambda: metalcharts_quote(
             symbol, fetch=lambda url: download(url, 'api.metalcharts.org'), now=now())
     result = feeds.read(
-        Capability.METAL, symbol, symbol, 'USD per troy ounce', loaders,
+        Capability.METAL, symbol, symbol, METAL_BASIS, loaders,
         validate=check, ttl=60, size=lambda quote: 512, compare=compare)
     return replace(result.require(), source=result.source)
 

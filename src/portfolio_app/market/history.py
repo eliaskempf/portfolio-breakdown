@@ -207,6 +207,9 @@ class HistoryService:
             return pending[1]
         if path is None or isinstance(version, int):
             return None
+        return self._read_saved(key, path, version)
+
+    def _read_saved(self, key, path, version):
         with self._saved_lock:
             saved = self._saved.get(key)
             if saved is not None and saved[0] == version:
@@ -225,7 +228,7 @@ class HistoryService:
                 raw['fetched_at'] = raw['source'].retrieved
             result = _validated_history(HistoryResult(**raw))
             if result.prices:
-                check_history_unit(key[0], result.currency, result.source, normalized=True)
+                check_history_unit(key[0], result.currency, result.source, listing_basis=Basis.CLOSE, normalized=True)
             if opened != version:
                 # On Windows the path and handle can report different ctimes.
                 # A replacement before open can also make the first stat stale.
@@ -257,27 +260,21 @@ class HistoryService:
         path = self._path(ticker, period)
         version = _history_version(path) if path else None
         try:
-            reading = self._cached_value((ticker, period), path, version)
-        except OSError:
+            reading = self._cached_value(self._read_history((ticker, period), path, version))
+        except (OSError, ValueError, TypeError, AttributeError, KeyError):
             reading = HistoryResult(note='Loading market prices…'), True
         return reading, path, version
 
-    def _cached_value(self, key, path, version):
-        cached = None
-        try:
-            cached = self._read_history(key, path, version)
-            if cached:
-                if cached.attempted_at and cached.status in {'stale', 'unavailable'}:
-                    age = self.now() - datetime.fromisoformat(cached.attempted_at)
-                    if timedelta(0) <= age < timedelta(seconds=60):
-                        return cached, False
-                if cached.prices and cached.status != 'stale':
-                    age = self.now() - datetime.fromisoformat(cached.fetched_at)
-                    if timedelta(0) <= age < timedelta(hours=1):
-                        return replace(cached, status='cached'), False
-        except (ValueError, TypeError, AttributeError, KeyError):
-            cached = None
+    def _cached_value(self, cached):
+        if cached and cached.attempted_at and cached.status in {'stale', 'unavailable'}:
+            age = self.now() - datetime.fromisoformat(cached.attempted_at)
+            if timedelta(0) <= age < timedelta(seconds=60):
+                return cached, False
         if cached and cached.prices:
+            if cached.status != 'stale':
+                age = self.now() - datetime.fromisoformat(cached.fetched_at)
+                if timedelta(0) <= age < timedelta(hours=1):
+                    return replace(cached, status='cached'), False
             return replace(cached, status='stale', note=REFRESH_PENDING), True
         return HistoryResult(note='Loading market prices…'), True
 
@@ -285,18 +282,21 @@ class HistoryService:
         (cached, due), path, version = self._lookup(ticker, period, manual)
         if not ticker or manual or quote_issue(ticker) or (not due and not refresh):
             return cached
+        protect_file = False
         if not cached.prices and isinstance(version, tuple):
             # A transient sharing violation can hide a longer saved series.
             # Retry before the download so a partial response cannot displace it.
             try:
-                cached, _ = self._cached_value((ticker, period), path, version)
+                cached, _ = self._cached_value(self._read_saved((ticker, period), path, version))
+            except (ValueError, TypeError, AttributeError, KeyError):
+                protect_file = True
             except OSError:
                 return cached
         try:
             with fresh_request(refresh):
                 result = _validated_history(self.provider.history(ticker, PERIODS[period]))
             if result.prices:
-                check_history_unit(ticker, result.currency, result.source, normalized=True)
+                check_history_unit(ticker, result.currency, result.source, listing_basis=Basis.CLOSE, normalized=True)
             if cached.prices:
                 _check_refresh(cached, result, period, self.now())
             stamp = self.now().isoformat()
@@ -317,6 +317,11 @@ class HistoryService:
                         # attempt with no prices can still accept a successful fetch.
                         if latest.prices or not latest.attempted_at or result.status != 'fresh' or not result.prices:
                             return latest
+                    if protect_file and not result.prices:
+                        # A failed repair cannot replace an unreadable observation.
+                        # Keep the cooldown tied to this exact revision.
+                        self._memory[ticker, period] = version, result
+                        return result
                     path.parent.mkdir(parents=True, exist_ok=True)
                     with staged_text(path, lambda handle: json.dump({**vars(result), 'source': asdict(result.source) if result.source else None}, handle)) as temporary:
                         temporary.replace(path)

@@ -38,6 +38,10 @@ class FXPair:
         if not all(isinstance(c, str) and re.fullmatch('[A-Z]{3}', c) for c in (self.base, self.target)):
             raise ValueError('Expected ordered three-letter currency codes.')
 
+    def check_units(self):
+        if self.base in SUBUNITS or self.target in SUBUNITS:
+            raise ValueError('Use major currency units for market FX.')
+
     @property
     def key(self) -> str:
         """Historical cache identifier. Each adapter maps the pair to its own symbol."""
@@ -74,8 +78,7 @@ class DailyRequest:
         if self.include_session and self.basis not in (Basis.CLOSE, Basis.ACTIONS):
             raise ValueError('Monitoring session quotes require native closes or action histories.')
         if isinstance(self.instrument, FXPair):
-            if self.instrument.base in SUBUNITS or self.instrument.target in SUBUNITS:
-                raise ValueError('Use major currency units for market FX.')
+            self.instrument.check_units()
             if self.currency and self.currency != self.instrument.target:
                 raise ValueError('The quote currency must match the target of the FX pair.')
         if self.start:

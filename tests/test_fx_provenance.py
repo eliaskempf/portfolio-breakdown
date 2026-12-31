@@ -232,17 +232,18 @@ import pandas as pd
 import streamlit as st
 from portfolio_app.interface.views.positions.position_detail import _render_position_view
 from portfolio_app.market.acquisition import Provenance, Failure
+from portfolio_app.market.contracts import Basis
 from portfolio_app.market.prices import PriceService, Quote
 from portfolio_app.portfolio.portfolio import prepare_portfolio
 
 now = datetime(2026, 9, 4, tzinfo=timezone.utc)
 def price(symbol):
     st.session_state.requests.append(symbol)
-    q = Provenance('alternate', 'Synthetic exchange', 'close', now.isoformat(), fallback=Failure.MISSING)
+    q = Provenance('alternate', 'Synthetic exchange', Basis.CLOSE, now.isoformat(), fallback=Failure.MISSING)
     return Quote(100., 'USD', now, q)
 def fx(unit):
     st.session_state.requests.append(unit)
-    return Quote(.80, 'EUR', now, Provenance('rates', 'Invented bank', 'market FX', now.isoformat()))
+    return Quote(.80, 'EUR', now, Provenance('rates', 'Invented bank', Basis.FX, now.isoformat()))
 service = PriceService(SimpleNamespace(price=price, fx=fx), now=lambda: now)
 held = pd.DataFrame([dict(position_id='example', id='example', name='Example', shares=1., ticker='SYN',
                           acquisition_price=10., acquisition_currency='EUR', instrument_type='equity')])

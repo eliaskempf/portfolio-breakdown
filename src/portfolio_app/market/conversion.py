@@ -3,17 +3,23 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from portfolio_app.market.acquisition import Coverage, Provenance
-from portfolio_app.market.contracts import FXPair
+from portfolio_app.market.contracts import Basis, FXPair
 from portfolio_app.market.currencies import quote_unit
 
 
-def check_history_unit(ticker, currency, source, *, normalized=False):
+def check_history_unit(ticker, currency, source, *, listing_basis: Basis, normalized=False):
     """Raw risk prices retain quote subunits. Chart caches already use major units."""
     pair = FXPair.from_key(ticker)
-    if pair and currency != pair.target:
-        raise ValueError('Historical FX currency mismatch')
+    expected = listing_basis
+    if pair:
+        pair.check_units()
+        if currency != pair.target:
+            raise ValueError('Historical FX currency mismatch')
+        expected = Basis.FX_ADJUSTED if listing_basis == Basis.ADJUSTED else Basis.FX
+    if source and source.basis != expected:
+        raise ValueError('History and source price bases disagree')
     if source and (unit := source.coverage.currency):
-        if normalized:
+        if normalized and not pair:
             unit, _ = quote_unit(unit)
         if currency != unit:
             raise ValueError('History and source currencies disagree')

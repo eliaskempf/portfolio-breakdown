@@ -213,11 +213,11 @@ class MonitoringService:
         from portfolio_app.ledger.security_history import cash_postings, effective_holdings, replay_securities
         from portfolio_app.portfolio.positions import read_snapshot
         from portfolio_app.portfolio.portfolio_settings import load_settings
-        from portfolio_app.portfolio.physical_assets import pricing_key
+        from portfolio_app.portfolio.physical_assets import METAL_BASIS, METALS_BY_KEY, pricing_key
         from portfolio_app.portfolio.valuation import valuation_sources, value_holdings
         from portfolio_app.market.contracts import Basis
         from portfolio_app.market.service import market_for
-        from portfolio_app.market.metal_prices import SpotMetalProvider, METALS_BY_KEY
+        from portfolio_app.market.metal_prices import SpotMetalProvider
         from portfolio_app.market.prices import PriceService, StaticProvider, ListingPrices, Quote, QuoteSnapshot
         from portfolio_app.market.fx import rate_with_sources
         from portfolio_app.workspace.workspace_lock import workspace_lock
@@ -253,7 +253,8 @@ class MonitoringService:
                     else SpotMetalProvider(AccountQuotes(market=market_for(self.directory))))
         # Each rule checks its own permitted age against the observation.
         prices = QuoteSnapshot(PriceService(provider, self.directory/'.cache'/'monitoring-account-prices.json',
-                                         now=self.now, ttl=timedelta(minutes=5), observation_limit=None))
+                                         now=self.now, ttl=timedelta(minutes=5), observation_limit=None,
+                                         price_basis=Basis.ACTIONS))
         @cache
         def value_positions(identities):
             selected = holdings.loc[holdings.position_id.isin(identities)]
@@ -270,7 +271,7 @@ class MonitoringService:
                     source = valuation_sources(valued, row.position_id).price
                     if source:
                         if ticker in METALS_BY_KEY:
-                            if source.basis != 'USD per troy ounce' or row.quote_currency != 'USD':
+                            if source.basis != METAL_BASIS or row.quote_currency != 'USD':
                                 raise ValueError('Backing quote does not match the metal unit.')
                         elif source.basis != Basis.ACTIONS or not SeriesSpec(ticker, source='').accepts(source):
                             raise ValueError('Backing quote does not match the selected source.')

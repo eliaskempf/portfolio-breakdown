@@ -126,7 +126,7 @@ def _week_due(raw, fetched, now):
 
 def _decoded_history(ticker, raw, fetched_at=''):
     source = read_source(raw.get('source'))
-    check_history_unit(ticker, raw['currency'], source)
+    check_history_unit(ticker, raw['currency'], source, listing_basis=Basis.ADJUSTED)
     series = pd.Series(raw['prices'], index=pd.to_datetime(raw['dates']), dtype=float)
     if series.empty or series.index.hasnans or (~np.isfinite(series) | series.le(0)).any():
         raise ValueError('Invalid history cache')
@@ -270,7 +270,7 @@ class RiskHistoryService:
 
     def _fetch(self, ticker, years):
         result = self.provider.fetch(ticker, years)
-        check_history_unit(ticker, result.currency, result.source)
+        check_history_unit(ticker, result.currency, result.source, listing_basis=Basis.ADJUSTED)
         values = result.prices
         if pd.api.types.is_bool_dtype(values.dtype) or (
                 values.dtype == object and any(isinstance(v, (bool, np.bool_)) for v in values)):
