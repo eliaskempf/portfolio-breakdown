@@ -177,12 +177,36 @@ def test_select_limits_total_attempts_and_never_charges_missing_coverage_to_othe
     assert len(set(requests)) == 3
 
 
-@pytest.mark.parametrize('code,year', [('ARS', 2025), ('RUB', 2023), ('HRK', 2023),
-                                       ('BGN', 2026), ('ISK', 2018), ('USD', 2017)])
+@pytest.mark.parametrize('code,year', [('ARS', 2025), ('RUB', 2021), ('HRK', 2021), ('BGN', 2025),
+                                       ('RUB', 2023), ('HRK', 2023), ('BGN', 2026), ('ISK', 2018), ('USD', 2017)])
 def test_exr_does_not_extend_unqualified_histories(monkeypatch, code, year):
     monkeypatch.setattr('portfolio_app.market.transport._open', lambda *a, **k: pytest.fail('Unqualified'))
     result = dated_fixings(code, year, TODAY, [], feeds=choose(ECB_EXR))
     assert result.failures[0].reason == Failure.UNSUPPORTED
+
+
+@pytest.mark.parametrize('code,year,day', [('RUB', 2021, 5), ('HRK', 2021, 5), ('BGN', 2025, 7), ('CZK', 2025, 7)])
+def test_current_fx_eligibility_does_not_change_archive_only_xml_selection(monkeypatch, code, year, day):
+    from portfolio_app.market import fixings
+
+    required = date(year, 1, day).isoformat()
+    xml = {date(year, 1, day-1).isoformat(): {code: Decimal('2')}}
+    other = {**xml, required: {code: Decimal('3')}}
+    calls = []
+
+    def alternate(_):
+        calls.append(code)
+        return other
+
+    monkeypatch.setattr(fixings, '_bulk_xml', lambda: xml)
+    monkeypatch.setattr(fixings, 'ecb_exr', alternate)
+    result = dated_fixings(code, year, TODAY, [required], feeds=choose(ECB_XML, ECB_EXR))
+    if code == 'CZK':
+        assert calls == [code] and result.require() == other
+        assert result.source.provider == ECB_EXR.id and result.source.fallback == Failure.INCOMPLETE
+    else:
+        assert calls == [] and result.require() == xml
+        assert result.source.provider == ECB_XML.id and not result.source.coverage.complete
 
 
 def test_tax_calculation_retains_prices_and_actual_fixing_dates_and_units(monkeypatch):

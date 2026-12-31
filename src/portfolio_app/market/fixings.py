@@ -33,12 +33,11 @@ from portfolio_app.portfolio.holdings import DataError
 _XML = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml'
 _BASIS = 'ECB daily reference, foreign units per EUR'
 _TTL = 3600.
-# Date windows of verified equivalence to the XML delivery. No aliasing of
-# redenominated series, or use of extra EXR observations outside this set.
-_EXR_CODES = frozenset('AUD BGN BRL CAD CHF CNY CZK DKK GBP HKD HRK HUF IDR ILS INR ISK JPY KRW '
-                       'MXN MYR NOK NZD PHP PLN RON RUB SEK SGD THB TRY USD ZAR'.split())
+# Restrict alternate deliveries to current series with comparable publication
+# dates. Historical overlap for RUB, HRK and BGN does not qualify live releases.
+_EXR_CODES = frozenset('AUD BRL CAD CHF CNY CZK DKK GBP HKD HUF IDR ILS INR ISK JPY KRW '
+                       'MXN MYR NOK NZD PHP PLN RON SEK SGD THB TRY USD ZAR'.split())
 _FIRST = date(2017, 12, 25)
-_END = {'RUB': date(2022, 3, 1), 'HRK': date(2022, 12, 30), 'BGN': date(2025, 12, 31)}
 
 
 class FixingBatch(Feeds):
@@ -296,7 +295,7 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
         earlier = {source: (today, relevant) for source in (ECB_XML, ECB_EXR, DATAHUB_ECB)}
 
     publications = {ECB_XML: (latest, _bulk_xml)}
-    if (currency in _EXR_CODES and first >= _FIRST and last <= _END.get(currency, last)
+    if (currency in _EXR_CODES and first >= _FIRST
             and (currency != 'ISK' or first >= date(2018, 2, 1))):
         fetch = partial(get_bytes, hosts={'data-api.ecb.europa.eu'}, limit=32 * 1024**2, timeout=20, redirects=False)
         publications[ECB_EXR] = (latest, partial(ecb_exr, fetch))
@@ -304,7 +303,7 @@ def dated_fixings(currency: str, year: int, today: date, required, *, feeds=None
             fetch = partial(get_bytes, hosts={nbb.HOST}, headers={'Accept': nbb.ACCEPT},
                             limit=4 * 1024**2, timeout=16, redirects=False)
             publications[NBB_STAT] = ((first, last, edition), partial(nbb.annual, first, last, fetch))
-        if currency not in _END and os.environ.get('PORTFOLIO_DATAHUB_PERSONAL') == '1':
+        if os.environ.get('PORTFOLIO_DATAHUB_PERSONAL') == '1':
             fetch = partial(get_bytes, hosts={'datahub.io', 'r2.datahub.io'}, redirect_to=datahub.STORAGE,
                             limit=4 * 1024**2, timeout=16, inspect_headers=datahub.check_storage)
             publications[DATAHUB_ECB] = (latest, partial(datahub.exchange_rates, fetch))

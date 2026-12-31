@@ -51,7 +51,7 @@ def test_pinned_public_basket_keeps_unrounded_observations_and_exponents():
     fetch.assert_called_once_with('https://nsidisseminate-stat.nbb.be/rest/data/BE2,DF_EXR,1.0/D.'
                                   + '+'.join(nbb.CODES) + '?startPeriod=2024-12-25&endPeriod=2025-01-02')
     assert set(rows) == {'2025-01-02'}
-    assert set(rows[str(DAY)]) == fixings._EXR_CODES - fixings._END.keys()
+    assert set(rows[str(DAY)]) == fixings._EXR_CODES
     assert str(rows[str(DAY)]['USD']) == '1.23450'
     assert str(rows[str(DAY)]['GBP']) == '1.23459'
     with pytest.raises(DataError):
