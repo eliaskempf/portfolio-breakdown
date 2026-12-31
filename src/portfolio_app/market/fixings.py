@@ -19,7 +19,7 @@ from portfolio_app.market.feeds import (
 )
 from portfolio_app.market.fixing_mirrors import bundesbank, frankfurter
 from portfolio_app.market.official_feeds import _day, _decimal, ecb_exr
-from portfolio_app.market.rate_evidence import can_correct, check_rates
+from portfolio_app.market.rate_evidence import can_correct, can_supersede, check_rates
 from portfolio_app.market.target_calendar import FRANKFURT, fixing_expected, fixing_latest, fixing_release, target_day
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
@@ -123,6 +123,8 @@ class SavedFixings:
     uses: tuple[tuple[str, str, Decimal], ...]  # Event, actual fixing date, units per EUR.
 
     def check(self, source, rates, *, full_file):
+        if not can_supersede(self.source, source):
+            raise Unavailable(Failure.CONFLICT)
         through = max(self.source.coverage.last, max(stamp for _, stamp, _ in self.uses))
         if full_file and (not rates or max(rates) < through):
             raise Unavailable(Failure.INCOMPLETE)

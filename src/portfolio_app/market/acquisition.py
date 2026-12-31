@@ -155,9 +155,19 @@ class Provenance:
     fallback: Failure | None = None
     started: str = ''
 
+    @property
+    def request_time(self) -> datetime:
+        """Earlier saved observations record only the receipt time."""
+        return datetime.fromisoformat(self.started or self.retrieved)
+
     def as_of(self, now: datetime) -> datetime:
         """A response can cross a session boundary while it is in flight."""
-        return min(now, datetime.fromisoformat(self.started or self.retrieved))
+        return min(now, self.request_time)
+
+
+def preserves_order(previous: Provenance | None, incoming: Provenance | None) -> bool:
+    """A later completion cannot put an earlier request ahead of a saved observation."""
+    return previous is None or incoming is not None and incoming.request_time >= previous.request_time
 
 
 def read_source(record) -> Provenance | None:
@@ -202,7 +212,7 @@ class Result(Generic[T]):
         source = self.source
         if source is None:
             raise ValueError('Missing acquisition time.')
-        return datetime.fromisoformat(source.started or source.retrieved), self.sequence
+        return source.request_time, self.sequence
 
     def require(self) -> T:
         if self.value is None or self.stale:

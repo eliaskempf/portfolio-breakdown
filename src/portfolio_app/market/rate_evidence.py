@@ -2,10 +2,11 @@
 from bisect import bisect_left
 from collections.abc import Hashable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
 from decimal import Decimal
 
-from portfolio_app.market.acquisition import Capability, Failure, Gateway, Provenance, Request, Source, Unavailable
+from portfolio_app.market.acquisition import (
+    Capability, Failure, Gateway, Provenance, Request, Source, Unavailable, preserves_order,
+)
 
 _Value = Decimal | tuple[tuple[str, Decimal], ...]
 
@@ -20,17 +21,12 @@ class _Point:
 
     @property
     def order(self):
-        return _started(self.source), self.sequence
-
-
-def _started(source):
-    return datetime.fromisoformat(source.started or source.retrieved)
+        return self.source.request_time, self.sequence
 
 
 def can_supersede(prior: Provenance | None, current: Provenance | None) -> bool:
     """Even matching values must not roll back the time used for later corrections."""
-    return prior is None or (current is not None and prior.origin == current.origin
-                             and _started(current) >= _started(prior))
+    return preserves_order(prior, current) and (prior is None or prior.origin == current.origin)
 
 
 def can_correct(prior: Provenance, current: Provenance, authority: Source) -> bool:
@@ -48,7 +44,7 @@ def check_rates(gateway: Gateway, series: Capability, key: Hashable, rates: Mapp
     Preserve interior gaps, but do not assume two disjoint requests covered
     the dates between them or that trailing days have already been published.
     """
-    order = _started(source), sequence
+    order = source.request_time, sequence
     confirmed = (source.provider,) if source.provider == authority.id and source.origin == authority.origin else ()
 
     def require_correction(prior):

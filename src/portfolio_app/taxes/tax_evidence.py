@@ -10,7 +10,7 @@ from pathlib import Path
 from portfolio_app.market.contracts import Basis, DailyRequest
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.service import current_market, market_scope
-from portfolio_app.market.acquisition import Unavailable, read_source
+from portfolio_app.market.acquisition import Unavailable, preserves_order, read_source
 from portfolio_app.market.fixings import FixingBatch, SavedFixings, dated_fixings, parse_ecb as parse_ecb
 from portfolio_app.market.target_calendar import fixing_release, target_day
 from portfolio_app.portfolio.holdings import DataError
@@ -102,8 +102,10 @@ def _validate_observations(data, year, ticker, as_of):
             raise DataError('Invalid tax market price')
     if data['distributions'] is not None:
         number(data['distributions'])
-    for key in ('price_source', 'fixing_source'):
-        read_source(data.get(key))
+    if price := read_source(data.get('price_source')):
+        unit = price.coverage.currency
+        if unit and quote_unit(unit)[0] != data.get('original_currency'):
+            raise DataError('Invalid tax market currency')
     if 'fixing_source' in data:
         source = read_source(data['fixing_source'])
         if (not source or source.origin != 'ECB' or source.coverage.currency != data['original_currency']
@@ -301,6 +303,15 @@ def _lost_coverage(previous, data, year):
     if not previous.get('fetched_on'):
         return False
     if previous.get('original_currency') and data.get('original_currency') != previous['original_currency']:
+        return True
+    # A new conversion is independent of the listing history it converts.
+    # Both deliveries have to maintain their own chronology and identity.
+    prior = read_source(previous.get('price_source'))
+    current = read_source(data.get('price_source'))
+    if prior and (not preserves_order(prior, current) or prior.basis != current.basis
+                  or prior.coverage.venue and prior.coverage.venue != current.coverage.venue
+                  or prior.coverage.zone and prior.coverage.zone != current.coverage.zone
+                  or prior.coverage.currency and prior.coverage.currency != current.coverage.currency):
         return True
     old_rates, new_rates = previous.get('fixings', {}), data.get('fixings', {})
     if old_rates and not new_rates:
