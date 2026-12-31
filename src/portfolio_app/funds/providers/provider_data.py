@@ -1,8 +1,8 @@
 """Small validation helpers shared by official ETF adapters."""
 from hashlib import sha256
 from html.parser import HTMLParser
-import math
 import json
+import math
 
 import pandas as pd
 

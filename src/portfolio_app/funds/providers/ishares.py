@@ -15,8 +15,8 @@ import xml.etree.ElementTree as ET
 import pandas as pd
 
 from portfolio_app.funds.etf import validate_constituents
-from portfolio_app.funds.providers.provider_data import combine_listings, LISTING_NOTE
 from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.funds.providers.provider_data import LISTING_NOTE, combine_listings
 
 NS = 'urn:schemas-microsoft-com:office:spreadsheet'
 CASH_CLASSES = {'Money Market', 'Cash', 'Cash Collateral and Margins', 'FX'}
