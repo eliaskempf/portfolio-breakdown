@@ -59,8 +59,8 @@ def test_snapshot_then_new_trade_is_one_save_without_history_review(tmp_path):
     assert not load_journal(tmp_path)[0].securities
     identity = read_snapshot(tmp_path/'holdings.csv').holdings.iloc[0].id
     by_label(app.button, 'Add position').click().run()
-    by_label(app.selectbox, 'Existing instrument').set_value(identity).run()
-    assert by_label(app.selectbox, 'Purchase destination').value
+    by_label(app.radio, 'Existing instrument').set_value(identity).run()
+    assert by_label(app.radio, 'Purchase destination').value
     assert not any(r.label == 'Trade purpose' for r in app.radio)
     assert by_label(app.button, 'Save purchase').proto.type == 'primary'
     by_label(app.text_input, 'Quantity bought').set_value('2')

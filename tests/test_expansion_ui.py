@@ -88,7 +88,7 @@ def test_companies_only_and_manual_position_entry(tmp_path, sample_data_dir):
     by_label(app.button, 'No match? Enter investment details').click().run()
     by_label(app.text_input, 'Instrument name').set_value('Invented physical holding')
     by_label(app.text_input, 'Quantity held (total)').set_value(str(2.5)).run()
-    by_label(app.selectbox, 'Instrument type').set_value('physical')
+    by_label(app.radio, 'Instrument type').set_value('physical')
     by_label(app.text_input, 'Quantity unit').set_value('grams')
     by_label(app.number_input, 'Manual unit price (optional)').set_value(12.)
     by_label(app.text_input, 'Manual price currency').set_value('EUR')

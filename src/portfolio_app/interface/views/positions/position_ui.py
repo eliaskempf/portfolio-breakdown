@@ -19,7 +19,10 @@ from portfolio_app.interface.shared.display_names import ambiguous_position_labe
 from portfolio_app.funds.etf import FundSnapshot, validate_fund_listings
 from portfolio_app.portfolio.physical_assets import is_unit_based_physical
 from portfolio_app.portfolio.holdings import DataError, metadata_dimensions
-from portfolio_app.interface.shared.instrument_ui import render_instrument_search
+from portfolio_app.interface.shared.instrument_ui import begin_manual_entry, render_instrument_search, reuse_disputed_listing
+from portfolio_app.interface.shared.visible_choices import distinct_labels
+from portfolio_app.interface.views.positions.position_choices import (
+    classification_choices, position_choice, purchase_destination, saved_labels)
 from portfolio_app.interface.views.positions.position_list import list_context, render_position_list
 from portfolio_app.ledger.bank_accounts import bank_detail_position, bank_position_ids
 from portfolio_app.portfolio.strategic import category_labels
@@ -546,12 +549,21 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         if row.get('balance_replaced_at') and row.get('purchase_history'):
             st.caption(tr('The current quantity was replaced from a balance snapshot. Retained purchase batches are not a complete ledger.'))
     else:
-        labels = {row.id: f"{instrument_name(row)} ({row.ticker or row.id.upper()})" for row in holdings.itertuples()}
-        chooser = st.container(horizontal=True, gap='medium', key='position_identity_chooser') if labels else st
-        if pending := st.session_state.pop("position_edit_pending_instrument", None):
-            if pending in labels:
-                st.session_state["position_edit_instrument"] = pending
-        identity = chooser.selectbox(tr("Existing instrument"), ["", *labels], help=tr('Reuse a saved instrument identity when adding a position in another account or category.'), format_func=lambda value: labels[value] if value else "New instrument", key="position_edit_instrument") if labels else ""
+        chooser, identity = st, ''
+        if not holdings.empty:
+            labels = saved_labels(holdings)
+            chooser = st.container(horizontal=True, gap='medium', key='position_identity_chooser')
+            if pending := st.session_state.pop("position_edit_pending_instrument", None):
+                if pending in labels:
+                    st.session_state["position_edit_instrument"] = pending
+
+            def reuse_instrument():
+                reuse_disputed_listing(holdings, path.parent)
+
+            with chooser.container(key='position_existing_choices', gap='small'):
+                identity = position_choice(tr('Existing instrument'), labels, 'position_edit_instrument',
+                    help=tr('Reuse a saved instrument identity when adding a position in another account or category.'),
+                    on_change=reuse_instrument)
         row = holdings.loc[holdings["id"] == identity].iloc[0].to_dict() if identity else {}
         row = {column: row.get(column, "") for column in ("id", "name", "ticker", "isin", "instrument_type", "exposure_kind", "quantity_unit", "short_name", "price_source")}
     physical = is_unit_based_physical(row)
@@ -575,12 +587,13 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
     if purchase and identity:
         destinations = holdings.loc[holdings.id.eq(identity)]
         bucket_names = category_labels(allocation) if allocation else {}
-        destination_labels = {r.position_id: ' · '.join(filter(None, (r.account or 'Unspecified account',
-                    r.portfolio, bucket_names.get(r.get('bucket_id', ''), ''))))
-                  for _, r in destinations.iterrows()}
-        destination = st.selectbox(tr('Purchase destination'), [*destination_labels, ''],
-            format_func=lambda value: destination_labels.get(value, 'New account / holding'),
-            key='position_edit_fields_destination_'+identity)
+        destination = purchase_destination(destinations, bucket_names, identity)
+        if destination is None:
+            st.caption(tr('Choose an existing holding for this purchase or add a new account.'))
+            if st.button(tr('Cancel')):
+                _clear_editor()
+                st.rerun()
+            return True
         if destination:
             from portfolio_app.ledger.account_journal import load_journal
             from portfolio_app.interface.views.positions.trade_entry_ui import render_trade
@@ -627,16 +640,25 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         for field, value in st.session_state.pop('position_edit_pending_fields', {}).items():
             st.session_state[prefix + field] = value
     sections = render_sections('position_entry_', 'search', 'fields', 'actions')
+    replacing = False
     with sections['search']:
         if not editing and not identity and not physical:
             search_open = st.session_state.setdefault(prefix + 'search_open', True)
             manual = st.session_state.get(prefix + 'manual_entry', False)
             if search_open and not manual:
+                # Retain ordinary validation for an empty initial form. A
+                # replacement search must never submit the old investment.
+                replacing = any(st.session_state.get(prefix + field)
+                                for field in ('listing_key', 'ticker', 'name'))
                 render_instrument_search(prefix, holdings, path.parent / '.cache' / 'yahoo', disabled=demo)
+                if st.session_state.get(prefix + 'listing_key') and st.button(
+                        format_message('Keep {ticker}', ticker=st.session_state[prefix + 'ticker'])):
+                    st.session_state.pop('position_edit_disputed_listing', None)
+                    st.session_state[prefix + 'search_open'] = False
+                    st.rerun()
                 if st.button(tr('No match? Enter investment details'),
                              help=tr('Use the name on your statement. You can enter a ticker yourself or leave it blank.')):
-                    st.session_state[prefix + 'manual_entry'] = True
-                    st.rerun()
+                    begin_manual_entry(prefix)
             else:
                 if st.button(tr('Search investments') if manual else tr('Change investment'),
                              help=tr('Choose a price listing. Your quantity, costs and category stay in the form.')):
@@ -677,9 +699,10 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
         with category_column:
             if allocation:
                 bucket_ids = ['', *sorted(allocation.descendants())]
-                bucket_names = control_labels({'': tr('Unassigned')}, category_labels(allocation))
-                bucket = st.selectbox(tr('Category'), bucket_ids, index=bucket_ids.index(row.get('bucket_id', '')),
-                    key=prefix + 'bucket', format_func=bucket_names.__getitem__,
+                names = distinct_labels(category_labels(allocation), show_key=True)
+                bucket_names = control_labels({'': tr('Unassigned')}, names)
+                bucket = position_choice(tr('Category'), {key: bucket_names[key] for key in bucket_ids},
+                    prefix + 'bucket', initial=row.get('bucket_id', ''),
                     help=tr('Category owning this holding. The position target beside it is a share of this category.'))
             else:
                 st.caption(tr('Add categories in Rebalance → Targets.'))
@@ -700,12 +723,17 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             from datetime import date
             snapshot_date = st.date_input(tr('Holding as of'), value=date.today(), max_value=date.today(), key=prefix+'snapshot_date',
                 help=tr('Date of this total holding; it is not a purchase date.'))
-        if not physical:
-            show_price = optional_number(row.get('manual_price')) is not None or bool(manual_entry and name and not ticker)
-            with st.expander(tr('Manual pricing'), expanded=show_price):
-                quantity_unit = st.text_input(tr('Quantity unit'), help=tr('Required for a manual unit price, e.g. shares or units.'), value=row.get('quantity_unit', ''), key=prefix + 'quantity_unit')
-                manual_price, manual_currency, manual_date = manual_price_fields(prefix, row)
-        with st.expander(tr('Identifiers & classifications')):
+        if not physical and identity_ready:
+            listing_key = st.session_state.get(prefix + 'listing_key')
+            price_prefix = prefix + 'quote_' + listing_key + '_' if listing_key else prefix
+            with st.container(border=True):
+                st.markdown(f"**{tr('Manual pricing')}**")
+                quantity_unit = st.text_input(tr('Quantity unit'), help=tr('Required for a manual unit price, e.g. shares or units.'), value=row.get('quantity_unit', ''), key=price_prefix + 'quantity_unit')
+                manual_price, manual_currency, manual_date = manual_price_fields(price_prefix, row)
+        elif not physical:
+            quantity_unit = ''
+        with st.container(border=True):
+            st.markdown(f"**{tr('Identifiers & classifications')}**")
             if not physical:
                 isin = st.text_input(tr('ISIN (optional)'), value=row.get('isin', ''),
                     disabled=bool(identity) or not manual_entry, key=prefix + 'isin',
@@ -715,13 +743,7 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
             if physical:
                 instrument_type, exposure_kind = 'physical', 'non_equity'
             else:
-                kinds = ['unknown', 'equity', 'etf', 'etc', 'crypto', 'physical', 'cash', 'other']
-                instrument_type = st.selectbox(tr('Instrument type'), kinds, help=tr('Legal or product type of the holding, separate from the assets it contains.'), index=kinds.index(row.get('instrument_type')) if row.get('instrument_type') in kinds else 0, key=prefix + 'instrument_type')
-                exposure_kinds = ['unknown', 'equity', 'non_equity']
-                exposure_kind = st.selectbox(tr('Underlying exposure'), exposure_kinds, help=tr('Leave mixed or uncertain composition unknown.'),
-                                             index=exposure_kinds.index(row.get('exposure_kind')) if row.get('exposure_kind') in exposure_kinds else 0,
-                                             format_func=lambda value: {'unknown': 'Unknown / mixed', 'equity': 'Equity', 'non_equity': 'Non-equity'}[value],
-                                             key=prefix + 'exposure_kind')
+                instrument_type, exposure_kind = classification_choices(prefix, row)
             extras = {}
             for column in metadata_dimensions(holdings):
                 if column not in {'portfolio', 'account', 'bucket_id', 'instrument_type', 'exposure_kind'}:
@@ -760,7 +782,8 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                 st.warning(conversion_error)
     with sections['actions']:
         save, cancel = st.columns(2)
-        submitted = save.button(tr('Save purchase') if purchase else tr('Save position'), type='primary', width='stretch')
+        submitted = save.button(tr('Save purchase') if purchase else tr('Save position'),
+                                disabled=replacing, type='primary', width='stretch')
         in_setup = st.session_state.get('onboarding_step') == 'position'
         if cancel.button(tr('Finish later') if in_setup else tr('Cancel'),
                          help=tr('Keep this draft for this session.') if in_setup else tr('Discard this draft without saving.'), width='stretch'):
@@ -771,7 +794,7 @@ def render_position_form(path, snapshot, funds, *, demo=False, allocation=None, 
                 _clear_editor()
             st.session_state['onboarding_step'] = 'done'
             st.rerun()
-    if submitted:
+    if submitted and not replacing:
         values = {
             "id": identity, "name": name, "short_name": short_name, "ticker": ticker, "isin": isin,
             "shares": str(shares), "portfolio": portfolio, "account": account,

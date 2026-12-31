@@ -59,6 +59,10 @@ and its **Purchase destination**. Choose **New account / holding** only when it
 belongs in a different account or portfolio. Enter the broker in **Account / broker**
 above the trade fields. Existing categories and targets are preserved when adding a
 trade to an existing position.
+When an investment is held in several accounts, the app uses the account,
+portfolio and category you already entered to look for one destination.
+If several still match, choose one before saving. An unmatched new account
+stays in the draft.
 
 In a position's **Transactions** view, choose **Add buy** or **Add sell**.
 The **Transaction** dropdown lets you change the type. Switching between Buy
@@ -123,6 +127,19 @@ and enter a manual unit price, currency, date and quantity unit under **Manual p
 **Change investment** reopens
 search while retaining your quantity, cost and allocation draft. Select an existing
 instrument when recording it in another account so its identity is reused.
+If several saved instruments use the same ticker, automatic reuse requires
+a unique matching ISIN and compatible product type. The app checks every
+account row for that instrument. If it cannot confirm the match, compare
+the identifiers under **Existing instrument** or choose a different listing.
+The search above a long list of saved instruments filters locally. Typing
+there keeps the current selection and draft quantity.
+
+When a result changes while you are reading it, review the updated exchange,
+currency and identifier before selecting it again. During a replacement
+search, choose a listing or keep the current ticker to enable saving.
+Manual pricing applies to the selected listing. Review the unit, price,
+currency and date again after changing the price source.
+
 The name and price ticker appear together in one row. You can edit the name;
 a searched ticker is read-only. Use **Change investment** for another listing.
 Saved holdings use **Connect live prices** to review listing changes.

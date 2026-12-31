@@ -16196,3 +16196,90 @@ msgstr "Wählen Sie die Börsennotierung erneut aus."
 
 msgid "New position"
 msgstr "Neue Position"
+
+msgid "Cannot confirm a unique saved match for {ticker}. Check the ISIN and instrument type. Choose the correct entry under Existing instrument or search for another listing."
+msgstr "Für {ticker} ist keine eindeutige Zuordnung möglich. Prüfen Sie ISIN und Instrumentenart. Wählen Sie unter „Bestehendes Instrument“ den richtigen Eintrag oder suchen Sie einen anderen Börsenplatz."
+
+msgid "New instrument"
+msgstr "Neues Instrument"
+
+msgid "New account / holding"
+msgstr "Neues Konto / neue Position"
+
+msgid "Other price sources"
+msgstr "Weitere Kursquellen"
+
+msgid "Unknown / mixed"
+msgstr "Unbekannt / gemischt"
+
+msgid "Non-equity"
+msgstr "Keine Aktien"
+
+msgid "ETC"
+msgstr "ETC"
+
+msgid "Find an investment"
+msgstr "Anlage suchen"
+
+msgid "Name, ticker or ISIN…"
+msgstr "Name, Ticker oder ISIN…"
+
+msgid "Company, ETF, ticker or ISIN…"
+msgstr "Unternehmen, ETF, Ticker oder ISIN…"
+
+msgid "Search results"
+msgstr "Suchergebnisse"
+
+msgid "Type at least 2 characters to search."
+msgstr "Geben Sie mindestens zwei Zeichen ein."
+
+msgid "Searching…"
+msgstr "Suche läuft…"
+
+msgid "Select {ticker} on {exchange} · {currency}"
+msgstr "{ticker} auswählen · {exchange} · {currency}"
+
+msgid "Currency unavailable"
+msgstr "Währung unbekannt"
+
+msgid "Exchange unavailable"
+msgstr "Börsenplatz unbekannt"
+
+msgid "Price source:"
+msgstr "Kursquelle:"
+
+msgid "Use this investment"
+msgstr "Diese Anlage verwenden"
+
+msgid "Search by name, theme, ticker or ISIN."
+msgstr "Suchen Sie nach Name, Thema, Ticker oder ISIN."
+
+msgid "No matching investments. Try another name, ticker or ISIN."
+msgstr "Keine passende Anlage gefunden. Versuchen Sie einen anderen Namen, Ticker oder eine andere ISIN."
+
+msgid "1 matching investment"
+msgstr "1 passende Anlage"
+
+msgid "{count} matching investments"
+msgstr "{count} passende Anlagen"
+
+msgid "Live search is temporarily unavailable. Showing matching listings from the local catalog."
+msgstr "Die Online-Suche ist vorübergehend nicht verfügbar. Treffer aus dem lokalen Katalog werden angezeigt."
+
+msgid "Live search is unavailable. Showing matches from the local catalog."
+msgstr "Die Online-Suche ist nicht verfügbar. Treffer aus dem lokalen Katalog werden angezeigt."
+
+msgid "The listing changed. Check the current results and choose again."
+msgstr "Die Börsennotierung hat sich geändert. Prüfen Sie die aktuellen Treffer und wählen Sie erneut."
+
+msgid "Price source: {source}."
+msgstr "Kursquelle: {source}."
+
+msgid "Keep {ticker}"
+msgstr "{ticker} beibehalten"
+
+msgid "Choose an existing holding for this purchase or add a new account."
+msgstr "Wählen Sie für diesen Kauf einen vorhandenen Bestand oder fügen Sie ein neues Konto hinzu."
+
+msgid "Unspecified account"
+msgstr "Konto nicht angegeben"

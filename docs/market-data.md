@@ -310,10 +310,11 @@ success or 15 seconds on failure.
 
 Three interface caches sit above these readers.
 
-* Position search retains up to 40 sets of matches and errors per session
-  for five minutes. Its key combines the normalized query and whether live
-  lookup is disabled. Product type and reporting currency filter or sort
-  those results locally. **Retry search** removes just that entry.
+* Position search retains up to 40 normalized queries per session for two
+  minutes on success or 15 seconds on failure. Switching workspace or live
+  access mode clears the search and results before any new lookup. Product
+  type and reporting currency filter or sort results locally. **Retry search**
+  removes just the current entry.
 * Maturity selection caches the public list or the failure by product in
   Streamlit for 15 minutes. A manual maturity remains a separate choice.
 * Planning shares a pool of four workers. It retains one lookup per

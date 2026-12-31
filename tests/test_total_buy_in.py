@@ -44,7 +44,7 @@ def test_add_fractional_position_with_total_cost_and_reopen(tmp_path):
     app = launch_editor(path, manual=True)
     total_mode(app)
     by_label(app.text_input, 'Instrument name').set_value('Invented token')
-    by_label(app.selectbox, 'Instrument type').set_value('crypto')
+    by_label(app.radio, 'Instrument type').set_value('crypto')
     by_label(app.text_input, 'Quantity held (total)').set_value(str(.03125)).run()
     by_label(app.text_input, 'Total buy-in (optional)').set_value(str(123.45)).run()
     by_label(app.selectbox, 'Buy-in currency').set_value('EUR')

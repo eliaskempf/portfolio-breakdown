@@ -40,6 +40,22 @@ In den Positionsdetails können Sie weitere Käufe und Verkäufe buchen. Bei ein
 
 ## Vorhandenen Bestand erfassen {#edit}
 
+Verwenden mehrere gespeicherte Instrumente denselben Ticker, prüft die App
+die ISIN und die Instrumentenart für alle zugehörigen Konten. Bei unklarer
+Zuordnung wählen Sie unter **Bestehendes Instrument** den passenden Eintrag
+oder suchen Sie einen anderen Börsenplatz. Das Suchfeld über einer langen
+Liste gespeicherter Instrumente filtert nur lokal. Die Auswahl und die
+eingegebene Stückzahl bleiben erhalten.
+
+Bei mehreren passenden Konten werden Ihre Angaben zu Konto, Portfolio und
+Kategorie berücksichtigt. Bleiben mehrere Ziele möglich, wählen Sie das
+passende Konto für den Kauf. Ein neu eingegebenes Konto bleibt im Entwurf.
+
+Ändert sich ein Suchtreffer, prüfen Sie Börsenplatz, Währung und Kennung
+erneut. Zum Speichern wählen Sie einen Treffer oder behalten den bisherigen
+Ticker bei. Ein manueller Kurs gilt für die gewählte Notierung. Prüfen Sie
+nach einem Wechsel die Einheit, den Preis, die Währung und das Kursdatum.
+
 Wenn Sie den heutigen Bestand kennen, die Käufe aber noch nicht rekonstruieren möchten, erfassen Sie eine bestehende Position mit Stückzahl und Stichtag. Prüfen Sie die Börsennotierung, auch wenn der Name des Suchergebnisses bereits passt. Sie können einen eigenen Anzeigenamen, das Depot und die Zuordnung zur Kategorie festlegen. Fehlt eine passende Kursquelle, bleiben die erfassten Bestandsdaten nutzbar.
 
 Für Einstandskosten in einer anderen Währung benötigt die App das passende Kaufdatum, einen Umrechnungskurs oder den bereits umgerechneten Gesamtbetrag. Der Kurs ist in Einheiten der Berichtswährung je Einheit der Erwerbswährung angegeben. Liegen nur ein aktueller Kurs oder unvollständige Angaben vor, sehen Sie dies an der Kennzeichnung bzw. am fehlenden Ergebnis. Bei mehreren Kauftagen können Sie einzelne Käufe oder die Summe ihrer umgerechneten Kosten erfassen.
