@@ -20,7 +20,9 @@ from portfolio_app.market.service import current_market, market_for
 from portfolio_app.market.acquisition import Provenance, read_source
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.history import check_history_replacement
-from portfolio_app.market.sessions import confirmed_through, listing_calendar, through_last_session, trading_days
+from portfolio_app.market.sessions import (
+    confirmed_through, legacy_yahoo_calendar, listing_calendar, through_last_session, trading_days,
+)
 from portfolio_app.workspace.workspace_lock import in_workspace_transaction
 
 from portfolio_app.analytics.analytics_cache import AnalyticsCache, ObservedCacheInput, utc_now
@@ -280,10 +282,13 @@ class RiskHistoryService:
             return  # A malformed legacy cache cannot block its own repair.
         if previous['currency'] != incoming['currency']:
             raise ValueError('The quote currency changed.')
+        new_source = read_source(incoming.get('source'))
+        if 'source' not in previous and (calendar := legacy_yahoo_calendar(new_source)):
+            prices = prices.loc[trading_days(prices.index, calendar)]
         check_history_replacement(prices.items(),
                                   zip(incoming['dates'], incoming['prices']),
                                   since=_request_start(self._today(), years),
-                                  old_source=old_source, new_source=read_source(incoming.get('source')))
+                                  old_source=old_source, new_source=new_source)
 
     def get(self, ticker, years=3, *, refresh=False):
         return self.get_many([ticker], years, refresh=refresh)[ticker]

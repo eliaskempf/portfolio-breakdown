@@ -33,6 +33,14 @@ def listing_calendar(metadata):
     return (calendar, zone) if zone and timezone == zone else ('', '')
 
 
+def legacy_yahoo_calendar(source, *, zone=None):
+    """Source-less Yahoo caches predate holiday filtering. Require a verified replacement."""
+    if not source or (source.provider, source.origin) != ('yahoo', 'Yahoo Finance'):
+        return ''
+    calendar, verified_zone = listing_calendar(source.coverage)
+    return calendar if zone is None or zone == verified_zone else ''
+
+
 @lru_cache(maxsize=64)
 def exchange_calendar(name, year):
     import exchange_calendars as calendars

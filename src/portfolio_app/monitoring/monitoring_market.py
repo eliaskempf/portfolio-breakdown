@@ -12,7 +12,9 @@ import pandas as pd
 from portfolio_app.market.acquisition import Provenance, read_source
 from portfolio_app.market.contracts import Basis, DailyRequest, DailyBars
 from portfolio_app.market.service import market_for, current_market
-from portfolio_app.market.sessions import confirmed_through, listing_calendar, through_last_session, trading_days
+from portfolio_app.market.sessions import (
+    confirmed_through, legacy_yahoo_calendar, listing_calendar, through_last_session, trading_days,
+)
 from portfolio_app.analytics.analytics_cache import AnalyticsCache
 from portfolio_app.market.currencies import quote_unit
 from portfolio_app.market.index_sources import index_etf, RETIRED_INDEX
@@ -196,7 +198,7 @@ def _read_series(spec, data):
     return MarketSeries(**raw)
 
 
-def _check_update(previous, incoming):
+def _check_update(previous, incoming, *, legacy=False):
     """Keep every known completed session of a Max request through restarts."""
     if previous.currency != incoming.currency or previous.timezone != incoming.timezone:
         raise ValueError('Monitoring currency or time zone changed.')
@@ -207,7 +209,10 @@ def _check_update(previous, incoming):
         raise ValueError('Monitoring quote time regressed.')
     switched = (previous.source.provider, previous.source.origin) != (incoming.source.provider, incoming.source.origin)
     completed = {day: price for day, price, closed in zip(incoming.dates, incoming.closes, incoming.complete) if closed}
-    for day, price, closed in zip(previous.dates, previous.closes, previous.complete):
+    closed_days = previous.complete
+    if legacy and not switched and (calendar := legacy_yahoo_calendar(incoming.source, zone=previous.timezone)):
+        closed_days = trading_days(pd.DatetimeIndex(previous.dates), calendar) & previous.complete
+    for day, price, closed in zip(previous.dates, previous.closes, closed_days):
         if closed and (day not in completed or switched and price != completed[day]):
             raise ValueError('Missing or conflicting completed monitoring session.')
 
@@ -263,7 +268,7 @@ class MonitoringMarket:
                 verify(saved)
             except (TypeError, ValueError, KeyError, OverflowError):
                 return  # Allow repair of malformed or incompatible prior evidence.
-            _check_update(saved, _read_series(spec, incoming))
+            _check_update(saved, _read_series(spec, incoming), legacy='source' not in previous.data)
 
         def fetch():
             series = self.provider.fetch(spec, now=self.now())

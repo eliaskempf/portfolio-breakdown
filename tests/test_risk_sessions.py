@@ -11,7 +11,10 @@ from portfolio_app.analytics.risk_data import AdjustedRiskReader, RiskHistorySer
 from portfolio_app.market.acquisition import Coverage, Provenance, read_source
 from portfolio_app.market.contracts import Basis, DailyBars
 from portfolio_app.market.history import check_history_replacement
-from portfolio_app.monitoring.monitoring_market import monitoring_series
+from portfolio_app.monitoring.monitoring import SeriesSpec
+from portfolio_app.monitoring.monitoring_market import (
+    MonitoringMarket, MonitoringProvider, monitoring_series, series_cache_key,
+)
 
 
 NY = 'America/New_York'
@@ -205,3 +208,54 @@ def test_legacy_cache_without_venue_keeps_bytes_but_withholds_possible_partial_w
     assert result.prices.tolist() == [100., 110., 130.]
     assert result.source is None and path.read_bytes() == before
     assert weekly_returns(result.prices, today=TODAY).last_valid_index() == pd.Timestamp('2025-11-21')
+
+
+@pytest.mark.parametrize('consumer', ['risk', 'monitoring'])
+@pytest.mark.parametrize('case', ['holiday', 'lost_close', 'unknown_venue', 'wrong_zone'])
+def test_legacy_calendar_repair_preserves_actual_sessions_and_uncertain_days(tmp_path, consumer, case):
+    now = datetime.fromisoformat('2026-01-07T17:00:00+00:00')
+    days = ['2025-12-30', '2025-12-31', '2026-01-01', '2026-01-02', '2026-01-05']
+    prices = [100., 101., 101., 102., 103.]
+    zone = 'UTC' if case == 'wrong_zone' else NY
+    venue = '' if case == 'unknown_venue' else 'NYQ'
+
+    class Daily:
+        def daily(self, request):
+            frame = pd.DataFrame({'Close': prices + [104.]}, index=pd.to_datetime([*days, '2026-01-06']))
+            if case == 'lost_close':
+                frame = frame.drop('2026-01-02')
+            if case in ('unknown_venue', 'wrong_zone'):
+                frame = frame.drop('2026-01-01')
+            coverage = Coverage('2026-01-06', 'EUR', days[0], '2026-01-06', zone=zone, venue=venue)
+            source = Provenance('yahoo', 'Yahoo Finance', request.basis, now.isoformat(), coverage)
+            return DailyBars(frame, 'EUR', venue, zone, source=source)
+
+    if consumer == 'risk':
+        def reader():
+            return RiskHistoryService(AdjustedRiskReader(Daily()), tmp_path, now=lambda: now)
+
+        reader().cache.get('adjusted-daily-v1:TEST:3', lambda: dict(prices=prices, dates=days, currency='EUR'))
+
+        def read(refresh):
+            result = reader().get('TEST', refresh=refresh)
+            return result.status == 'stale', result.prices.tolist()
+    else:
+        spec = SeriesSpec('TEST', currency='EUR')
+
+        def reader():
+            return MonitoringMarket(tmp_path, provider=MonitoringProvider(Daily()), now=lambda: now)
+
+        reader().cache.get(series_cache_key(spec), lambda: dict(
+            dates=days, closes=prices, complete=[True]*5, currency='EUR', timezone=zone,
+            fetched_at=now.isoformat(), quality='valid',
+        ))
+
+        def read(refresh):
+            result = reader().get(spec, refresh=refresh)
+            return result.quality == 'stale', list(result.closes)
+
+    for refresh in (True, False, True):
+        if case == 'holiday':
+            assert read(refresh) == (False, [100., 101., 102., 103., 104.])
+        else:
+            assert read(refresh) == (True, prices)
