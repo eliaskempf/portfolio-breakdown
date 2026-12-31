@@ -1,13 +1,13 @@
 """An incomplete delivery or mirror never displaces a confirmed correction."""
 from dataclasses import asdict, replace
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import Mock
 
 import pytest
 
 from portfolio_app.market import feeds, rate_feeds
-from portfolio_app.market.acquisition import Capability, Failure, Unavailable, fresh_request
+from portfolio_app.market.acquisition import Capability, Failure, Gateway, Unavailable, fresh_request
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.studies import futures_reference
 from portfolio_app.studies.study_market import BENCHMARKS
@@ -20,6 +20,86 @@ MIDDLE = START + timedelta(days=1)
 def ecb(rows):
     return ('KEY,TIME_PERIOD,OBS_VALUE\n' + ''.join(
         f'EST.B.EU000A2X2A25.WT,{day},{value}\n' for day, value in rows.items())).encode()
+
+
+@pytest.mark.parametrize('currency,instant', [('EUR', '2026-01-05T06:59:59Z'), ('USD', '2026-01-05T12:59:59Z')])
+@pytest.mark.parametrize('delivered_after_release', [False, True])
+def test_overnight_response_must_wait_for_first_publication_before_delivery(
+        monkeypatch, currency, instant, delivered_after_release):
+    day = date(2026, 1, 2)
+    now = datetime.fromisoformat(instant)
+    routes = (feeds.ECB_ESTR, feeds.ADH_EUR) if currency == 'EUR' else (feeds.NY_FED, feeds.OFR)
+    reg = feeds.Feeds(Gateway(now=lambda: now), {(Capability.BENCHMARK, currency): feeds.Policy(routes)})
+    original = reg.read
+
+    def request(url, **kwargs):
+        nonlocal now
+        if delivered_after_release:
+            now += timedelta(seconds=2)
+        if currency == 'EUR':
+            return ecb({day: 2})
+        return b'{"refRates":[{"type":"SOFR","effectiveDate":"2026-01-02","percentRate":2}]}'
+
+    def delayed(*args, **kwargs):
+        nonlocal now
+        document = original(*args, **kwargs)
+        if not delivered_after_release:
+            now += timedelta(seconds=2)
+        return document
+
+    monkeypatch.setattr(reg, 'read', delayed)
+    monkeypatch.setattr(rate_feeds, 'public_feeds', lambda: reg)
+    monkeypatch.setattr(rate_feeds, 'get_bytes', request)
+    monkeypatch.setattr(rate_feeds, 'estr_history', lambda *_: {day: Decimal('3')})
+    result = rate_feeds.overnight(currency, day, now.date())
+    if delivered_after_release:
+        assert result.require() == {day: Decimal('2')} and result.source.provider == routes[0].id
+    elif currency == 'EUR':
+        assert result.require() == {day: Decimal('3')} and result.source.provider == routes[1].id
+        assert result.source.fallback == Failure.CONFLICT
+    else:
+        assert result.value is None and result.failures[0].reason == Failure.CONFLICT
+
+
+@pytest.mark.parametrize('include_early', [False, True])
+def test_overnight_alternative_cannot_omit_a_published_but_calendar_optional_rate(monkeypatch, include_early):
+    from test_rate_feeds import sonia_xml
+
+    now = datetime.fromisoformat('2026-01-01T12:00:00Z')
+    reg = feeds.Feeds(Gateway(now=lambda: now), {
+        (Capability.BENCHMARK, 'GBP'): feeds.Policy((feeds.BOE_CSV, feeds.BOE_XML))})
+    days = ['2025-12-29', '2025-12-30']
+    first, last = map(date.fromisoformat, days)
+    wire = Mock(side_effect=[b'DATE,IUDSOIA\n30 Dec 2025,1.25\n', sonia_xml(*days[:1+include_early])])
+    monkeypatch.setattr(rate_feeds, 'public_feeds', lambda: reg)
+    monkeypatch.setattr(rate_feeds, 'get_bytes', wire)
+    result = rate_feeds.overnight('GBP', first, now.date())
+    assert result.failures[0].reason == Failure.INCOMPLETE and wire.call_count == 2
+    if include_early:
+        assert max(result.require()) == last
+    else:
+        assert result.value is None and result.failures[-1].reason == Failure.INCOMPLETE
+
+
+def test_snapshot_cannot_use_an_archive_received_before_the_release(monkeypatch):
+    now = datetime.fromisoformat('2026-01-05T06:59:59Z')
+    day = date(2026, 1, 2)
+    reg = feeds.Feeds(Gateway(now=lambda: now), {
+        (Capability.BENCHMARK, 'snapshot'): feeds.Policy((feeds.ADH_EUR,))})
+    original = reg.read
+
+    def delayed(*args, **kwargs):
+        nonlocal now
+        document = original(*args, **kwargs)
+        now += timedelta(seconds=2)
+        return document
+
+    monkeypatch.setattr(reg, 'read', delayed)
+    monkeypatch.setattr(rate_feeds, 'estr_history', lambda *_: {day: Decimal('3')})
+    result = rate_feeds.estr_publication(reg, now.date(), pytest.fail)
+    assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
+    result = rate_feeds.estr_publication(reg, now.date(), pytest.fail)
+    assert result.require() == {day: Decimal('3')} and result.source.retrieved.endswith('07:00:01+00:00')
 
 
 @pytest.mark.parametrize('earlier_match', [False, True])

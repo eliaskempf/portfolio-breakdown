@@ -194,6 +194,48 @@ def test_incomplete_official_file_still_protects_overlapping_terms(monkeypatch, 
     assert wire.call_count == 3
 
 
+@pytest.mark.parametrize('include_early', [False, True])
+def test_curve_alternative_cannot_drop_an_early_publication_from_a_partial_official_file(monkeypatch, include_early):
+    _, wire = setup(monkeypatch, feeds.TREASURY_CSV, feeds.TREASURY_XML, feeds.YIELDWATCH)
+    incomplete = CSV.replace(b'01/02/', b'01/05/')
+    wire.side_effect = [incomplete, b'', blob(FIRST, SECOND) if include_early else blob(FIRST)]
+    result = rate_feeds.treasury(2026)
+    assert result.failures[0].reason == Failure.INCOMPLETE and wire.call_count == 3
+    if include_early:
+        assert set(result.require()) == {FIRST, SECOND}
+    else:
+        assert result.value is None and result.failures[-1].reason == Failure.INCOMPLETE
+
+
+@pytest.mark.parametrize('delivery', [feeds.TREASURY_CSV, feeds.TREASURY_XML])
+@pytest.mark.parametrize('missing', ['2 Mo', '10 Yr'])
+@pytest.mark.parametrize('changed', [True, False])
+def test_missing_maturity_cannot_hide_a_conflict_in_another_term(monkeypatch, delivery, missing, changed):
+    from portfolio_app.market.official_feeds import _TENORS
+
+    _, wire = setup(monkeypatch, delivery, feeds.YIELDWATCH)
+    header, data = CSV.decode().splitlines()
+    row = dict(zip(header.split(','), data.split(','), strict=True))
+    row[missing] = ''
+    if changed:
+        row['3 Mo'] = '8'
+    if delivery == feeds.TREASURY_CSV:
+        partial = (header + '\n' + ','.join(row.values()) + '\n').encode()
+    else:
+        fields = ''.join(f'<{tag}>{row[term]}</{tag}>' for tag, term in _TENORS.items() if row[term])
+        partial = (f'<feed><entry><content><properties><NEW_DATE>{FIRST}</NEW_DATE>{fields}'
+                   '</properties></content></entry></feed>').encode()
+    wire.side_effect = [partial, blob(FIRST)]
+    result = rate_feeds.treasury(2026)
+    assert wire.call_count == 2 and result.failures[0].reason == Failure.INVALID
+    if changed:
+        assert result.value is None and result.failures[-1].reason == Failure.CONFLICT
+    else:
+        assert result.require()[FIRST]['3 Mo'] == '3'
+        assert result.source.provider == feeds.YIELDWATCH.id
+        assert result.require()[FIRST][missing] == missing.split()[0]
+
+
 @pytest.mark.parametrize('changed', [True, False])
 def test_annual_file_losing_an_early_publication_still_constrains_mirror(monkeypatch, changed):
     _, wire = setup(monkeypatch, feeds.TREASURY_CSV, feeds.YIELDWATCH)

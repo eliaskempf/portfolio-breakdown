@@ -148,24 +148,27 @@ def treasury_terms(row):
                  if row.get(term) not in (None, '', 'N/A'))
 
 
-def check_nominal_curve(curve):
+def check_nominal_curve(curve, *, allow_missing=False):
     """Keep actual gaps in the Treasury's historical CSV and XML publications.
 
     On three dates there is no 3-month yield. The existing model interpolates
     available terms. The all-blank dated row must stay blank so the model
     cannot silently step back to a different publication on that day.
+    Missing terms are allowed only in raw documents for comparison with
+    another source. Unexpected maturities invalidate the whole document.
     """
     if not curve or curve.keys() == {_BLANK_DATE}:
         raise DataError('No published Treasury observations.')
-    if next(iter(curve)).year == _BLANK_DATE.year and _BLANK_DATE not in curve:
+    if not allow_missing and next(iter(curve)).year == _BLANK_DATE.year and _BLANK_DATE not in curve:
         raise DataError('Missing Treasury publication date.')
     for day, point in curve.items():
         present = {term for term in _TENORS.values() if point.get(term) not in (None, '', 'N/A')}
-        if present != _published_terms(day):
+        expected = _published_terms(day)
+        if present - expected or (present != expected and not allow_missing):
             raise DataError('Unexpected maturities for this Treasury publication date.')
 
 
-def treasury_xml(year: int, fetch: Fetch) -> dict[date, dict[str, str]]:
+def treasury_xml(year: int, fetch: Fetch, *, allow_missing=False) -> dict[date, dict[str, str]]:
     """US nominal par yields with the same tenor names and percent units as CSV."""
     today = date.today()
     if type(year) is not int or not 1990 <= year <= today.year:
@@ -198,7 +201,7 @@ def treasury_xml(year: int, fetch: Fetch) -> dict[date, dict[str, str]]:
             if value is not None:
                 row[term] = str(_percent(value))
         curve[day] = row
-    check_nominal_curve(curve)
+    check_nominal_curve(curve, allow_missing=allow_missing)
     return curve
 
 

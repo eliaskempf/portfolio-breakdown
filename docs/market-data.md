@@ -319,7 +319,11 @@ source fields. Revaluation replaces the map, including for manual prices.
   window can refresh at the database deadline. Keep the original percent
   and effective day, with the delayed status visible to the reader.
 * A document that lacks required dates can still establish a conflicting
-  observation. Compare its reported values within the same request even
+  observation. Preserve every qualifying effective date seen in that
+  request, including observations published ahead of their deadline.
+  A valid Treasury date with a missing maturity still constrains the
+  reported yields. Only a complete alternative can supply a calculation.
+  Compare the reported values within the same request even
   when the missing date is known only from a prior selection or saved file.
   Never publish a failed document into the shared comparison cache.
   Try an exact request when a wider cached response lacks coverage.

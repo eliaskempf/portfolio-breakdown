@@ -90,10 +90,19 @@ def scheduled_rates(feeds, currency, start, end, loaders, *, calendar, commit, c
             raise Unavailable(Failure.INCOMPLETE)
         if any(day in chosen and chosen[day] != value for day, value in partial.items()):
             raise Unavailable(Failure.CONFLICT)
+        if not partial.keys() <= chosen.keys():
+            # The London database can publish a day before its deadline.
+            # Once seen, that observation cannot disappear on fallback.
+            raise Unavailable(Failure.INCOMPLETE)
         superseded = None
         try:
             current = gateway.now()
             if currency in {'EUR', 'USD'} and source != OFR:
+                # Selection, including a coalesced reader, can cross the
+                # first publication after the response has arrived.
+                received = datetime.fromisoformat(document.source.retrieved)
+                if max(chosen) > _edition(currency, received)[0]:
+                    raise Unavailable(Failure.CONFLICT)
                 due, revised = _edition(currency, current)
                 sent = _edition(currency, datetime.fromisoformat(document.source.started))
                 if revised and due in chosen and sent != (due, revised):

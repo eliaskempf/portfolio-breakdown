@@ -264,6 +264,8 @@ def _read_rates(feeds, currency, start, end, loaders, *, snapshot=False, accept=
                 document = replace(document, value=latest,
                                    source=replace(document.source, coverage=validate(latest)))
             if edition:
+                if day > estr_edition(datetime.fromisoformat(document.source.retrieved))[0]:
+                    raise Unavailable(Failure.CONFLICT)
                 sent = estr_edition(datetime.fromisoformat(document.source.started))
                 if sent != estr_edition(feeds.gateway.now()) and sent[0] == day:
                     raise Unavailable(Failure.INCOMPLETE)
@@ -318,7 +320,7 @@ def as_annual_fraction(result):
                    source=replace(result.source, basis='€STR annual fraction'))
 
 
-def _treasury_csv(year):
+def _treasury_csv(year, *, allow_missing=False):
     url = (f'https://{_TREASURY}/resource-center/data-chart-center/interest-rates/'
            f'daily-treasury-rates.csv/{year}/all?type=daily_treasury_yield_curve'
            f'&field_tdr_date_value={year}&page&_format=csv')
@@ -342,14 +344,15 @@ def _treasury_csv(year):
                     _percent(row[term])
                 points[term] = row[term]
         curve[day] = points
-    check_nominal_curve(curve)
+    check_nominal_curve(curve, allow_missing=allow_missing)
     return curve
 
 
 def _curve_coverage(rows):
     incomplete = any(row.get(key) in (None, '', 'N/A') for row in rows.values() for key in ('3 Mo', '10 Yr'))
-    observed = max(day for day, point in rows.items() if point.get('10 Yr') not in (None, '', 'N/A'))
-    return replace(_coverage('USD', rows), observed=observed.isoformat(), complete=False if incomplete else None)
+    observed = max((day for day, point in rows.items() if point.get('10 Yr') not in (None, '', 'N/A')), default=None)
+    return replace(_coverage('USD', rows), observed=observed.isoformat() if observed else '',
+                   complete=False if incomplete else None)
 
 
 def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
@@ -362,10 +365,10 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
     scheduled = year <= THROUGH
     edition = min(curve_cutoff(now), date(year, 12, 31)) if scheduled else None
     key = year, edition
-    publications = {TREASURY_CSV: (key, lambda: _treasury_csv(year))}
+    publications = {TREASURY_CSV: (key, lambda: _treasury_csv(year, allow_missing=True))}
     if scheduled:
         publications[TREASURY_XML] = (key, lambda: treasury_xml(year, lambda url: get_bytes(
-            url, hosts={_TREASURY}, limit=2 * 1024**2, timeout=8, redirects=False)))
+            url, hosts={_TREASURY}, limit=2 * 1024**2, timeout=8, redirects=False), allow_missing=True))
     # This mirror has no row for the all-blank Treasury publication on
     # October 11, 2010. The model must never step back through that date.
     if scheduled and year != 2010 and year <= today.year:
@@ -395,9 +398,17 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
             if scheduled:
                 check_curve_dates(rows.keys(), year, current)
             dated = True
-            if any(day in points and points[day] != terms
+            try:
+                check_nominal_curve(rows)
+            except DataError:
+                # Dates and reported values have passed their own checks.
+                # Missing terms still preclude using this document to price.
+                raise Unavailable(Failure.INVALID) from None
+            if any(day in points and not set(terms).issubset(points[day])
                    for earlier in observations for day, terms in earlier.items()):
                 raise Unavailable(Failure.CONFLICT)
+            if any(not earlier.keys() <= points.keys() for earlier in observations):
+                raise Unavailable(Failure.INCOMPLETE)
             coverage = _curve_coverage(rows)
             origin = replace(document.source, coverage=coverage)
             check_rates(feeds.gateway, Capability.CURVE, ('USD', year), points, origin, TREASURY_CSV,
@@ -405,8 +416,8 @@ def treasury(year: int) -> Result[dict[date, dict[str, str]]]:
         except Unavailable as exc:
             # Both formats constrain later mirrors, even when a prior
             # selection rejects a revision. Exclude impossible dates.
-            if source != YIELDWATCH and (exc.reason == Failure.INCOMPLETE
-                                         or dated and exc.reason == Failure.CONFLICT):
+            if source in (TREASURY_CSV, TREASURY_XML) and (
+                    exc.reason == Failure.INCOMPLETE or dated and exc.reason in (Failure.INVALID, Failure.CONFLICT)):
                 observations.append(points)
             raise
         return rows, coverage
