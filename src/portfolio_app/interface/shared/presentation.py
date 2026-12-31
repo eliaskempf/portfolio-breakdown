@@ -18,19 +18,25 @@ CSS = """
 <style>
 [data-stale="true"][data-portfolio-superseded] {display:none!important;}
 [class*="st-key-position_dialog_dismissal_"] {display:none;}
-/* Contract selection keeps a steady frame. Shorter trade and review steps fit their contents. */
-.stDialog:has([class*="st-key-position_dialog_"][class*="_Add-position"]) {padding:0;}
-.stDialog > div:has([class*="st-key-position_dialog_"][class*="_Add-position"]) {margin:24px auto;}
-[role="dialog"]:has([class*="st-key-position_dialog_"][class*="_Add-position"]) {
-  display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;height:min(56rem,calc(100dvh - 48px));
-}
-[role="dialog"]:has([class*="st-key-position_dialog_"][class*="_Add-position"]):has(.option-review, .st-key-option_premiums) {
+/* Keep the title and close target still. Only the bottom edge follows content.
+   Bound the body, not the entire page, when a draft outgrows the viewport. */
+.stDialog {padding:0;}
+.stDialog > div {margin:24px auto;}
+.stDialog [role="dialog"] {
+  display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;
   height:auto;max-height:calc(100dvh - 48px);
 }
-[role="dialog"]:has([class*="st-key-position_dialog_"][class*="_Add-position"]) > div:last-child {
-  min-height:0;overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain;
+.stDialog [role="dialog"] > div:last-child {
+  flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain;
 }
-[role="dialog"]:has(.st-key-option_premiums) {width:100%;max-width:min(50rem,calc(100vw - 32px));margin-inline:auto;}
+/* Keep related inputs on one baseline when a translated label wraps. */
+.st-key-position_entry_fields [data-testid="stColumn"] {align-self:flex-end;}
+@media (max-height:800px) {
+  [class*="st-key-position_dialog_"][class*="_Add-position"],
+  .st-key-position_entry_fields, .st-key-position_entry_fields [data-testid="stVerticalBlock"] {
+    row-gap:8px;
+  }
+}
 .option-fill {display:flex;align-items:baseline;gap:4px 18px;flex-wrap:wrap;overflow-wrap:anywhere;}
 .option-fill strong {font-weight:550;}
 .option-fill span {opacity:.72;font-size:.875rem;}

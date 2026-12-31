@@ -12,7 +12,7 @@ def add_manually(page, *, purchase=False):
     dialog = page.get_by_role('dialog')
     if not purchase:
         page.streamlit_reruns.click(page, dialog.get_by_text('Existing holding', exact=True))
-    dialog.get_by_role('button', name='No match? Enter investment details', exact=True).click()
+    dialog.get_by_role('button', name='Manual entry', exact=True).click()
     # The amount fields already exist in search mode. Wait for the manual
     # form's completed rerender before opening a dropdown that it would dismiss.
     playwright.expect(dialog.get_by_role('button', name='Search investments', exact=True)).to_be_visible()
@@ -31,6 +31,10 @@ def test_position_types_fit_and_future_is_selectable(ux_page):
     select_tab(page, 'Positions')
     page.get_by_role('button', name=re.compile(r'^(?:add )?Add position$')).click()
     dialog = page.get_by_role('dialog')
+    playwright.expect(dialog.get_by_text('No match? Enter investment details')).to_have_count(0)
+    playwright.expect(dialog.get_by_text('Quantity bought: enter a value greater than zero.')).to_have_count(0)
+    playwright.expect(dialog.get_by_role('button', name='Manual entry', exact=True)).to_be_visible()
+    playwright.expect(dialog.get_by_role('button', name='Save purchase', exact=True)).to_be_disabled()
     instrument = dialog.get_by_role('combobox', name='Existing instrument')
     future = dialog.get_by_role('radio', name='Future', exact=True)
     playwright.expect(instrument).to_be_visible()
@@ -86,6 +90,36 @@ def test_position_types_fit_and_future_is_selectable(ux_page):
     future.click()
     playwright.expect(dialog.get_by_role('combobox', name='Futures product')).to_be_visible()
     playwright.expect(page.get_by_test_id('stException')).to_have_count(0)
+
+
+def test_position_forms_keep_the_same_anchor_and_use_available_height(ux_page):
+    page, _ = ux_page
+    page.set_viewport_size({'width': 1366, 'height': 900})
+    select_tab(page, 'Positions')
+    page.get_by_role('button', name=re.compile(r'Add position$')).click()
+    dialog = page.get_by_role('dialog')
+    group = dialog.get_by_role('radiogroup', name='Position type')
+    playwright.expect(group).to_be_visible()
+    settle_layout(page)
+    frame, tabs = dialog.bounding_box(), group.bounding_box()
+    heights = []
+    for label in ('Listed investment', 'Cash account', 'Physical asset', 'Future', 'Option', 'Listed investment'):
+        option = group.get_by_role('radio', name=label, exact=True)
+        if not option.is_checked():
+            page.streamlit_reruns.click(page, option)
+        settle_layout(page)
+        rect = dialog.bounding_box()
+        assert all(rect[key] == frame[key] for key in ('x', 'y', 'width'))
+        assert group.bounding_box() == tabs
+        assert rect['y'] == 24 and rect['height'] <= 852
+        assert dialog.evaluate('e => e.lastElementChild.scrollHeight <= e.lastElementChild.clientHeight + 1')
+        heights.append(rect['height'])
+    assert heights[1] < heights[0] == heights[-1]
+    page.set_viewport_size({'width': 390, 'height': 600})
+    settle_layout(page)
+    assert dialog.bounding_box()['height'] == pytest.approx(552, abs=1)
+    assert dialog.evaluate('e => e.lastElementChild.scrollHeight > e.lastElementChild.clientHeight')
+    playwright.expect(dialog.get_by_role('button', name='Cancel', exact=True)).to_be_enabled()
 
 
 def test_position_type_help_opens_with_a_touch_tap(ux_page):
@@ -297,7 +331,7 @@ def test_search_selection_and_settings_help(ux_page):
     page.get_by_role('button', name='Resume unsaved edit', exact=True).click()
     playwright.expect(name).to_have_value('Invented display name')
     playwright.expect(ticker).to_have_value('SMH.L')
-    dialog.get_by_text('Identifiers & classifications', exact=True).click()
+    playwright.expect(dialog.locator('[data-testid=stExpander]')).to_have_count(0)
     isin = dialog.get_by_role('textbox', name='ISIN (optional)', exact=True)
     playwright.expect(isin).to_have_value('IE00BMC38736')
     playwright.expect(isin).to_be_disabled()

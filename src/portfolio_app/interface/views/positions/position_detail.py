@@ -17,18 +17,7 @@ from portfolio_app.interface.shared.number_format import return_metric
 def position_header(title):
     # Keep the native accessible dialog name; put visible actions alongside the
     # same asset heading, rather than in a separate, widely spaced metadata row.
-    st.html('''<style>\n    [role="dialog"]:has(.st-key-position_detail_header) > h2[slot="title"] {display:none;}\n    [role="dialog"] .st-key-position_detail_header {padding-right:40px;}\n    /* Keep the top edge fixed as the content changes height.
-       Only the body scrolls when the window reaches the viewport limit. */
-    .stDialog:has(.st-key-position_detail_header) {padding:0;}
-    .stDialog > div:has(.st-key-position_detail_header) {margin:24px auto;}
-    [role="dialog"]:has(.st-key-position_detail_header) {
-        max-height:calc(100dvh - 48px);
-        display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;
-    }
-    [role="dialog"]:has(.st-key-position_detail_header) > div:last-child {
-        flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain;
-    }
-    .st-key-position_summary [data-testid="stMetric"] {min-height:104px;}
+    st.html('''<style>\n    [role="dialog"]:has(.st-key-position_detail_header) > h2[slot="title"] {display:none;}\n    [role="dialog"] .st-key-position_detail_header {padding-right:40px;}\n    .st-key-position_summary [data-testid="stMetric"] {min-height:104px;}
     </style>''')
     with st.container(horizontal=True, horizontal_alignment='distribute', vertical_alignment='center', key='position_detail_header'):
         st.subheader(title, width='content')

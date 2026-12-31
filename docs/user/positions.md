@@ -117,17 +117,19 @@ exact ticker you searched for, a price source you already chose in the draft,
 a single listing already used in your holdings, then a quote in your reporting
 currency. **Other price sources** lets you pick a
 different listing.
-If your statement’s investment is missing from the results, choose **No match? Enter investment details**.
-Enter its name and, if known, its price ticker. You can save the holding without a ticker
-and enter a manual unit price, currency, date and quantity unit under **Manual pricing**.
-**Change investment** reopens
-search while retaining your quantity, cost and allocation draft. Select an existing
-instrument when recording it in another account so its identity is reused.
-The name and price ticker appear together in one row. You can edit the name;
-a searched ticker is read-only. Use **Change investment** for another listing.
+Choose **Manual entry** to enter a name and an optional ticker yourself.
+If there is no quote, choose **Manual pricing** under **Valuation method**.
+Enter the quantity unit, unit price, currency and date. Choose **Automatic**
+to use market quotes again.
+
+Selecting a listing replaces search with the instrument name, ticker and ISIN.
+You can edit the name. **Change investment** reopens search while retaining
+quantity, cost and allocation. A manual price belongs to the selected listing.
+A replacement listing starts with automatic pricing. The ticker and ISIN from
+search are read-only. The provider may omit the ISIN without affecting prices.
 Saved holdings use **Connect live prices** to review listing changes.
-Optional ISIN metadata is retained under
-**Identifiers & classifications**; provider omissions do not prevent ticker-based pricing.
+Select an existing instrument when recording it in another account so its
+identity is reused.
 Names alone do not identify the same security.
 
 Select a row for details; use its pencil to edit. A rename applies to all account
@@ -135,9 +137,10 @@ rows for that instrument. Quantities can be fractional and nonnegative. Keep
 account/portfolio distinctions when the same instrument is held more than once.
 Enter quantity explicitly; zero keeps a planned position. Decimal points or
 commas are accepted without thousands separators. Average and total buy-in are
-visible together, followed by category and its target side by side. **Account / broker**
-appears beside the instrument identity. **Manual pricing** groups the quantity unit, price, currency and date.
-Physical assets using manual valuation keep their current price visible.
+visible together. **Account / broker**, category and target share a row.
+Check the instrument type and underlying exposure alongside the valuation method.
+The short display name and portfolio label are optional. Physical assets using
+manual valuation keep their current price visible.
 
 **Holding as of** dates the current total. You can add earlier transactions
 through **Save and review** without dating the current total. Earlier returns

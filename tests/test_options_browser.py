@@ -95,9 +95,10 @@ def exercise_options(page, root):
     playwright.expect(popup.get_by_text('Structure', exact=True)).to_have_count(0)
     grid = popup.locator('.st-key-option_expiry_grid_1')
     playwright.expect(grid).to_be_visible()
-    assert popup.bounding_box() == frame
+    expanded = popup.bounding_box()
+    assert all(expanded[axis] == frame[axis] for axis in ('x', 'y', 'width'))
     bounds = grid.bounding_box()
-    assert bounds['y'] + bounds['height'] <= frame['y'] + frame['height']
+    assert bounds['y'] + bounds['height'] <= expanded['y'] + expanded['height']
     click('0DTE')
     playwright.expect(grid.get_by_text('0 DTE', exact=False)).to_be_visible()
     playwright.expect(grid.get_by_text('7 DTE', exact=False)).to_have_count(0)
@@ -139,7 +140,8 @@ def exercise_options(page, root):
     before = dialog.bounding_box()
     dialog.get_by_role('radio', name='Option', exact=True).click()
     settle(page)
-    assert dialog.bounding_box() == before
+    after = dialog.bounding_box()
+    assert all(after[axis] == before[axis] for axis in ('x', 'y', 'width'))
     playwright.expect(dialog.get_by_text('Structure', exact=True)).to_have_count(0)
     click('Manual entry')
     apply_template('Vertical spread')
@@ -167,8 +169,9 @@ def exercise_options(page, root):
     premium = dialog.get_by_label('Premium per unit 1 (USD)', exact=True).bounding_box()
     assert fee['width'] < premium['width'] * 0.7
     contract = dialog.locator('.option-fill').first.bounding_box()
-    assert contract['y'] + contract['height'] <= premium['y']
-    assert premium['width'] > details['width'] * 0.8
+    assert premium['y'] <= contract['y'] + contract['height'] / 2 <= premium['y'] + premium['height']
+    assert contract['x'] + contract['width'] <= premium['x']
+    assert details['width'] == before['width']
     assert abs(details['x'] * 2 + details['width'] - page.viewport_size['width']) <= 2
     playwright.expect(dialog.get_by_text('Set settlement date or trade ID')).to_have_count(0)
     page.set_viewport_size({'width': 390, 'height': 844})

@@ -5356,9 +5356,6 @@ msgstr "Überwachungsansicht"
 msgid "More actions"
 msgstr "Weitere Aktionen"
 
-msgid "Identifiers & classifications"
-msgstr "Kennungen und Klassifizierungen"
-
 msgid "More details"
 msgstr "Weitere Details"
 
@@ -5587,9 +5584,6 @@ msgstr "In dieser Kategorie stehen keine Anlagen zum Kauf zur Verfügung."
 
 msgid "No local metadata"
 msgstr "Keine lokalen Metadaten"
-
-msgid "No match? Enter investment details"
-msgstr "Kein Treffer? Anlage selbst erfassen"
 
 msgid "No matching geography or asset."
 msgstr "Keine passende Region oder Anlage gefunden."

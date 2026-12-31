@@ -130,12 +130,13 @@ def _fills(contracts):
         kind = tr('Call') if contract.right == 'call' else tr('Put')
         label = f'{side} {abs(quantity)} × {contract.listing} {contract.strike.normalize():f} {kind}'
         terms = f'{display_date(date.fromisoformat(contract.expiry))} · {contract.multiplier} {tr("units")}'
-        st.html(
+        leg, premium = (st, None) if net else st.columns([2, 1], vertical_alignment='center')
+        leg.html(
             f'<div class="option-fill"><strong>{escape(label)}</strong><span>{escape(terms)}</span></div>'
         )
         price = None
-        if not net:
-            price = st.number_input(
+        if premium is not None:
+            price = premium.number_input(
                 f'{tr("Premium per unit")} {i} ({currency})',
                 min_value=0.0,
                 value=None,
@@ -147,14 +148,15 @@ def _fills(contracts):
     total = None
     if net:
         st.session_state.setdefault(FIELDS + 'payment', 'Debit')
-        side = st.segmented_control(
+        direction, amount = st.columns([2, 1])
+        side = direction.segmented_control(
             tr('Payment'),
             ['Debit', 'Credit'],
             format_func=option_labels(),
             required=True,
             key=FIELDS + 'payment',
         )
-        value = st.number_input(
+        value = amount.number_input(
             f'{tr("Total premium")} ({currency})',
             value=None,
             min_value=0.0,
@@ -217,15 +219,17 @@ def _trade_details(journal, contracts, allocation):
         rows, net, total = _fills(contracts)
         day, fee, tax = _costs(rows, net, total, currency)
     brokers = _broker_labels(journal.accounts)
-    title = _trade_name(contracts)
+    fields = st.columns([2] + [1] * (bool(allocation) + bool(brokers)), vertical_alignment='bottom')
+    with fields[0]:
+        title = _trade_name(contracts)
     category = ''
     if allocation:
         choices = control_labels({'': tr('Unassigned')}, category_labels(allocation))
-        category = st.selectbox(tr('Category'), list(choices), format_func=choices.get, key=FIELDS + 'category')
+        category = fields[1].selectbox(tr('Category'), list(choices), format_func=choices.get, key=FIELDS + 'category')
     account = ''
     if brokers:
         labels = control_labels({'': tr('New broker account')}, brokers)
-        account = st.selectbox(tr('Broker'), [*brokers, ''], format_func=labels.get, key=FIELDS + 'broker')
+        account = fields[-1].selectbox(tr('Broker'), [*brokers, ''], format_func=labels.get, key=FIELDS + 'broker')
     cash = next(
         (
             e

@@ -1,4 +1,5 @@
 from streamlit.testing.v1 import AppTest
+import pandas as pd
 import pytest
 
 from portfolio_app.portfolio.holdings import load_holdings
@@ -17,7 +18,7 @@ def launch_editor(path, action='Add position', *, manual=False):
     ).run()
     position_action(app, action)
     if manual and action == 'Add position':
-        by_label(app.button, 'No match? Enter investment details').click().run()
+        by_label(app.button, 'Manual entry').click().run()
     return app
 
 
@@ -93,6 +94,45 @@ def test_search_fill_and_save_preserves_buy_in_currency_and_quantities(monkeypat
     assert stored["shares"] == 2.5
 
 
+def test_changed_listing_cannot_post_the_old_price_or_save_while_searching(monkeypatch, tmp_path):
+    stub_search(monkeypatch)
+    app = launch_editor(tmp_path / 'holdings.csv')
+    assert by_label(app.button, 'Save position').disabled
+    search(app, 'Nvidia')
+    by_label(app.button, 'Select NVDA').click().run()
+    assert not app.expander
+    assert by_label(app.selectbox, 'Valuation method').value == 'Automatic'
+    by_label(app.selectbox, 'Valuation method').set_value('Manual pricing').run()
+    by_label(app.number_input, 'Manual unit price (optional)').set_value(71.0)
+    by_label(app.text_input, 'Quantity unit').set_value('shares')
+    by_label(app.text_input, 'Quantity held (total)').set_value('3').run()
+    by_label(app.button, 'Change investment').click().run()
+    assert by_label(app.button, 'Save position').disabled
+    assert not any(w.label == 'Ticker' for w in app.text_input)
+    by_label(app.button, 'Select NVD.DE').click().run()
+    assert by_label(app.text_input, 'Ticker').value == 'NVD.DE'
+    assert by_label(app.text_input, 'Quantity held (total)').value == '3'
+    assert by_label(app.selectbox, 'Valuation method').value == 'Automatic'
+    by_label(app.selectbox, 'Valuation method').set_value('Manual pricing').run()
+    assert by_label(app.number_input, 'Manual unit price (optional)').value is None
+
+
+def test_manual_valuation_is_visible_when_editing_and_can_be_removed(tmp_path):
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,ticker,shares,quantity_unit,manual_price,manual_price_currency,manual_price_date\n'
+                    'sample,Sample,SYN,2,shares,12,EUR,2026-01-01\n')
+    app = launch_editor(path, 'Edit position')
+    assert by_label(app.selectbox, 'Valuation method').value == 'Manual pricing'
+    assert by_label(app.number_input, 'Manual unit price (optional)').value == 12
+    by_label(app.selectbox, 'Valuation method').set_value('Automatic').run()
+    assert not any(w.label == 'Manual unit price (optional)' for w in app.number_input)
+    by_label(app.button, 'Save position').click().run()
+    assert not app.error and not app.exception
+    row = load_holdings(path).iloc[0]
+    assert row.quantity_unit == 'shares' and row.manual_price_currency == '' and row.manual_price_date == ''
+    assert pd.isna(row.manual_price)
+
+
 def test_selection_without_isin_clears_previous_identifier(monkeypatch, tmp_path):
     stub_search(monkeypatch)
     app = launch_editor(tmp_path / "holdings.csv")
@@ -153,8 +193,8 @@ def test_empty_or_failed_search_clears_old_results_and_keeps_manual_form(monkeyp
         search(app, "Nvidia")
         search(app, query)
         assert not any(item.label.startswith("Select ") for item in app.button)
-        assert "leave it blank" in by_label(app.button, "No match? Enter investment details").help
-    by_label(app.button, "No match? Enter investment details").click().run()
+        assert "leave it blank" in by_label(app.button, "Manual entry").help
+    by_label(app.button, "Manual entry").click().run()
     ticker = by_label(app.text_input, "Ticker")
     assert ticker.value == "" and not ticker.disabled and "quantity unit" in ticker.help
     by_label(app.text_input, "Instrument name").set_value("Manual example")
@@ -246,7 +286,7 @@ def test_crypto_pair_currency_guides_lookup_and_selection_notice(monkeypatch, tm
     assert [button.label for button in app.button if button.label.startswith('Select ')] == [
         'Select SYNTH-USD', 'Select SYNTH-EUR']
     by_label(app.button, 'Select SYNTH-USD').click().run()
-    assert any('Synthetic venue · USD' in item.proto.body for item in app.get('html'))
+    assert any('Synthetic venue · USD' in item.value for item in app.text)
 
 
 def test_selected_quote_with_a_different_isin_preserves_the_draft(monkeypatch, tmp_path):

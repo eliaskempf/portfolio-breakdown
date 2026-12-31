@@ -31,7 +31,7 @@ def test_new_position_defaults_to_purchase_and_saves_trade(tmp_path):
     app = editor(tmp_path)
     assert by_label(app.get('button_group'), 'Entry method').value == 'New purchase'
     assert by_label(app.date_input, 'Trade date').value == date.today()
-    by_label(app.button, 'No match? Enter investment details').click().run()
+    by_label(app.button, 'Manual entry').click().run()
     by_label(app.text_input, 'Instrument name').set_value('Invented simple purchase')
     by_label(app.text_input, 'Quantity bought').set_value('2.5')
     by_label(app.text_input, 'Unit price').set_value('100')
@@ -49,7 +49,7 @@ def test_new_position_defaults_to_purchase_and_saves_trade(tmp_path):
 def test_snapshot_then_new_trade_is_one_save_without_history_review(tmp_path):
     app = editor(tmp_path)
     by_label(app.get('button_group'), 'Entry method').set_value('Existing holding').run()
-    by_label(app.button, 'No match? Enter investment details').click().run()
+    by_label(app.button, 'Manual entry').click().run()
     by_label(app.text_input, 'Instrument name').set_value('Invented starting holding')
     by_label(app.text_input, 'Quantity held (total)').set_value('10')
     by_label(app.text_input, 'Average buy-in per unit (optional)').set_value('90')
@@ -72,6 +72,25 @@ def test_snapshot_then_new_trade_is_one_save_without_history_review(tmp_path):
     holdings = effective_holdings(read_snapshot(tmp_path/'holdings.csv').holdings, journal.securities)
     assert len(holdings) == 1 and holdings.iloc[0].shares == 12
     assert holdings.iloc[0].acquisition_price == 1101/12
+
+
+@pytest.mark.parametrize("opening", [False, True])
+def test_cancel_existing_purchase_discards_draft(tmp_path, opening):
+    path = tmp_path / 'holdings.csv'
+    path.write_text('id,name,ticker,shares\nsyn,Synthetic,SYN,2\n')
+    app = editor(tmp_path)
+    by_label(app.selectbox, 'Existing instrument').set_value('syn').run()
+    by_label(app.text_input, 'Quantity bought').set_value('4').run()
+    if opening:
+        by_label(app.button, 'Record as new purchase').click().run()
+        by_label(app.button, 'Set opening balance').click().run()
+        assert by_label(app.button, 'Back to trade')
+    by_label(app.button, 'Cancel').click().run()
+    by_label(app.button, 'Add position').click().run()
+    by_label(app.selectbox, 'Existing instrument').set_value('syn').run()
+    assert not app.exception
+    assert by_label(app.text_input, 'Quantity bought').value == ''
+    assert not load_journal(tmp_path)[0].securities
 
 
 def test_existing_transactions_have_direct_buy_sell_and_review(tmp_path):

@@ -76,11 +76,12 @@ visible and leaves detailed category and position lists to their existing views.
 
 ### View changes and progressive disclosure
 
-Related views must share card widths, minimum heights and alignment. Keep their
-navigation and outer container stable. Position detail dialogs keep a viewport-bounded
-height across views and loading states; long content scrolls inside the window.
-Test the outer bounds throughout transitions, not just card dimensions. Replace
-the outgoing content before doing expensive work for the next view. Do not
+Related views share card widths, minimum heights and alignment. Follow the
+[form layout convention](workflow-design.md#form-layout) for dialogs. Keep
+the top edge, width and navigation stable within a task. Let the bottom edge
+follow the content up to the viewport limit. Scroll only the body beyond that
+limit. Test the outer bounds throughout transitions, including loading states.
+Replace the outgoing content before doing expensive work for the next view. Do not
 calculate a complete history merely to
 choose an already-selected tab, or repeat calculations during the same render.
 Reuse chart results only while journal facts, observation revisions, scope, currency,

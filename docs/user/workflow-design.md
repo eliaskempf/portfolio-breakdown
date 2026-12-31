@@ -37,6 +37,33 @@ Positions opens on its holdings list. Keep **Add position** and **Import** besid
 
 For every changed surface, check the first action a user encounters, the action beside the relevant object, and the final action after completing the inputs. Try an empty, selected and invalid state. At a narrow width, the same actions must remain reachable in the same meaningful order. These conventions draw on the [GOV.UK button guidance](https://design-system.service.gov.uk/components/button/) and the [WAI-ARIA modal dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/).
 
+## Form layout
+
+Choose a width for the task and keep it through selection, editing and review.
+Anchor the title, close button and shared navigation at the top. A short form
+ends just below its actions. As content changes, let the bottom edge move.
+The shared dialog style leaves 24 px above and below the window. Only the body
+scrolls once it needs more height. Avoid per-step width limits, vertically
+recentering a short step or reserving empty space for the longest step.
+
+In **Add position**, keep **Position type** first while choosing an asset.
+Put the entry method before the instrument or contract. Follow with amounts
+and dates, account and allocation, then the primary action and a way back.
+A purchase into an existing holding shows the destination before trade inputs.
+Use its saved account and allocation. Keep other trade fields in the same order.
+
+Use one reading order across the width of the form. Share a row for fields
+read together, such as a contract and its premium or a name and its identifiers.
+Align inputs when labels wrap. On a phone, let those fields stack in order.
+A search result takes the place of the search input. Preserve amounts and
+dates when changing the selection. Keep the primary action unavailable while
+the selection is unresolved.
+
+Check a short and a long case at laptop and phone sizes. Switch types, select
+a search result, review and return. Verify that shared controls stay in place,
+the draft survives, the last action is reachable and the page behind the
+dialog stays still.
+
 ## Dropdowns and expandable sections
 
 Choose the control by what happens when the investor opens it.

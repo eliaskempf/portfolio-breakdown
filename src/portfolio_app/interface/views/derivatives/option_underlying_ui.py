@@ -117,7 +117,9 @@ def _manual_underlying(eligible, key, initial, compact):
 
 
 def choose_underlying(holdings, key, directory, *, listed_available, simulation, compact, mode_box):
-    eligible = holdings.loc[holdings.instrument_type.isin(['equity', 'etf'])]
+    # Legacy holdings may omit the classification. Only match known stocks and ETFs.
+    eligible = (holdings.loc[holdings.instrument_type.isin(['equity', 'etf'])]
+                if 'instrument_type' in holdings else holdings.iloc[:0])
     listed = False
     if listed_available:
         modes = {'listed': tr('Listed US contracts'), 'manual': tr('Manual entry')}

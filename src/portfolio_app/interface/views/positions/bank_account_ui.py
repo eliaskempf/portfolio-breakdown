@@ -42,9 +42,10 @@ def render_bank_form(directory, snapshot, config, valued, *, account=None):
     prefix = 'position_edit_fields_bank_' + (account.id if account else 'new') + '_'
     expected = st.session_state.setdefault(prefix+'expected', (
         snapshot.revision, stamp, revision(directory/'allocation.yaml')))
-    name = st.text_input(tr('Account name'), value=account.name if account else '', key=prefix+'name')
+    name_box, kind_box, currency_box = st.columns(3)
+    name = name_box.text_input(tr('Account name'), value=account.name if account else '', key=prefix+'name')
     kinds = ['Checking', 'Savings', 'Term deposit']
-    kind = st.selectbox(tr('Account type'), kinds, format_func=option_labels(), index=kinds.index(account.cash_type) if account else 0,
+    kind = kind_box.selectbox(tr('Account type'), kinds, format_func=option_labels(), index=kinds.index(account.cash_type) if account else 0,
                         key=prefix+'type')
     maturity = None
     if kind == 'Term deposit':
@@ -55,16 +56,19 @@ def render_bank_form(directory, snapshot, config, valued, *, account=None):
         config, _ = migration_preview(snapshot.holdings)
         if config.buckets:
             st.caption(tr('Selecting a category saves the existing sleeve groups as categories. Member targets can be set in Rebalance.'))
-    category, create = _category(config, account.bucket_id if account else None, prefix)
+    date_box, balance_box, category_box = st.columns(3)
+    with category_box:
+        category, create = _category(config, account.bucket_id if account else None, prefix)
     source, opening = '', None
     event = bank_opening(journal, account) if account else None
     if account:
         unit = account.denomination
+        currency_box.text_input(tr('Account currency'), value=unit, disabled=True, key=prefix+'currency')
     else:
         from portfolio_app.interface.shared.currency_display import reporting_currency
-        unit = st.selectbox(tr('Account currency'), CURRENCIES, index=CURRENCIES.index(reporting_currency()),
+        unit = currency_box.selectbox(tr('Account currency'), CURRENCIES, index=CURRENCIES.index(reporting_currency()),
                             key=prefix+'currency')
-    day = st.date_input(tr('Opening balance date'), value=date.fromisoformat(event.date) if event else date.today(),
+    day = date_box.date_input(tr('Opening balance date'), value=date.fromisoformat(event.date) if event else date.today(),
                         min_value=date.min, max_value=date.today(), key=prefix+'day',
                         help=tr('Portfolio performance includes this cash balance from this date.'))
     if not account:
@@ -81,12 +85,12 @@ def render_bank_form(directory, snapshot, config, valued, *, account=None):
                 if source:
                     row = rows.set_index('position_id').loc[source]
                     opening = Decimal(str(row.shares)) * Decimal(str(row.current_price))
-                    st.metric(tr('Opening balance'), format_money(opening, unit))
+                    balance_box.metric(tr('Opening balance'), format_money(opening, unit))
     adopted = account and any(link.account_id == account.id for link in journal.cash_links)
     if adopted and event:
-        st.metric(tr('Opening balance'), format_money(event.amount, unit), help=tr('Taken from the adopted cash holding.'))
+        balance_box.metric(tr('Opening balance'), format_money(event.amount, unit), help=tr('Taken from the adopted cash holding.'))
     elif not source:
-        opening = st.number_input(format_message('Opening balance ({unit})', unit=unit), value=float(event.amount) if event else None,
+        opening = balance_box.number_input(format_message('Opening balance ({unit})', unit=unit), value=float(event.amount) if event else None,
                                   step=0.01, key=prefix+'opening',
                                   help=tr('Existing cash on this date. Opening balances do not generate income.'))
     with st.container(horizontal=True):

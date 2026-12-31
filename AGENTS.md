@@ -68,6 +68,10 @@ Keep routine controls visible. Reveal advanced settings only when relevant
 or through a clearly named action beside the affected value. Keep the effect
 of active overrides visible.
 
+Follow the [form layout convention](docs/user/workflow-design.md#form-layout).
+Keep the dialog width, top edge and shared controls stable across steps.
+Fit height to content and scroll the body only at the viewport limit.
+
 Use dropdown selectors for choosing values and flat command menus for actions
 when they make the task easier. Keep the current value visible. A normal
 selector or command menu needs no special justification.

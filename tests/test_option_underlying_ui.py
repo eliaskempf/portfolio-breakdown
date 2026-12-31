@@ -32,6 +32,16 @@ def _editor(*holdings):
     return app
 
 
+def test_unclassified_holdings_do_not_prevent_manual_option_entry():
+    app = AppTest.from_function(_render, default_timeout=10)
+    app.session_state.holdings = pd.DataFrame([dict(id='other', name='Untyped', ticker='SYN')])
+    app.run()
+    assert not app.exception
+    by_label(app.get('button_group'), 'Contract entry').set_value('manual').run()
+    assert not app.exception
+    assert app.session_state.contracts == [('syn', 'SYN')]
+
+
 def test_manual_holding_owns_its_ticker_and_switching_back_resolves_the_typed_symbol():
     app = _editor(('one', 'First', 'SYN'), ('two', 'Second', 'ABC'))
     assert app.session_state.contracts == [('one', 'SYN')]
