@@ -15,9 +15,12 @@ without introductory paragraphs or repeated explanations.
 - Keep routine fields and actions visible. Use progressive disclosure for
   advanced settings. Show dependent fields when they apply, or offer a named
   action that opens a focused editor. Keep active overrides visible.
-- Treat [dropdowns and expandable sections](workflow-design.md#dropdowns-and-expandable-sections)
-  as rare exceptions. Replace existing ones in the area you change unless a
-  simpler interaction would make the task materially harder or more error-prone.
+- Use dropdown selectors for values such as broker and category, and flat
+  command menus for actions such as those in **App menu**. Prefer these when
+  listing every choice would clutter the form.
+- Replace controls that [hide whole sections or open an unexpected view](workflow-design.md#dropdowns-and-expandable-sections)
+  in the area you change. Keep or add one only with a compelling usability
+  reason. Ordinary selectors and command menus need no exception.
 - Keep visible prose minimal. Prefer concise labels and short, contextual status
   text. Use contextual help for definitions and the user guide for methodology,
   assumptions, provenance and extended explanations.

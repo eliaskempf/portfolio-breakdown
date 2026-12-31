@@ -15528,9 +15528,6 @@ msgstr "Zuordnung prüfen"
 msgid "Confirm posting"
 msgstr "Buchung bestätigen"
 
-msgid "Assign category"
-msgstr "Kategorie zuweisen"
-
 msgid "Broker trade ID"
 msgstr "Handels-ID des Brokers"
 

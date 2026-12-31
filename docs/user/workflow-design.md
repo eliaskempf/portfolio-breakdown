@@ -39,35 +39,35 @@ For every changed surface, check the first action a user encounters, the action 
 
 ## Dropdowns and expandable sections
 
-First decide what the investor needs for the routine task. Use progressive
-disclosure for advanced settings. Reveal a field when a related choice makes
-it relevant, or offer a clearly named action that opens a focused editor.
+Choose the control by what happens when the investor opens it.
 
-For example, show the applied exchange rate with **Set custom rate** beside
-it. Show the input only when someone chooses that action. After the edit,
-show the rate as **Manual** and offer **Use automatic rate**. The investor
-can see the override and undo it without reopening the editor.
+- **Choose a value.** A dropdown selector works well for a broker, category
+  or expiry. Show the label and current selection when closed. Offer search
+  for long lists. Use a segmented control when comparing a few choices at a
+  glance helps, such as **Per leg** and **Net premium**.
+- **Choose a command.** Use a flat [command menu](#menus-and-button-placement)
+  such as **App menu**. Opening it shows the available commands. Choosing a
+  named command such as **Settings** can then take the investor to its editor.
+- **Enter details.** Keep routine fields such as fees visible even when they
+  default to zero. Show dependent fields when they apply. For example, choosing
+  **New broker account** reveals the account fields in the current form.
+  For a separate task, give the action an explicit name such as **Edit contracts**.
 
-- Show a short set of choices together using labelled radio buttons or a
-  segmented control. For a large collection, offer search with visible results.
-- Show routine fields such as fees even when they default to zero. Show
-  dependent fields when they become applicable. Keep validation errors and
-  corrective actions beside the affected input.
-- Place actions beside the objects they affect. Avoid making someone open
-  one menu to discover another.
+A selector or command menu needs no exception. Avoid dropdowns that unfold
+into an entire form section, contain another menu of settings, or open a
+separate view as soon as someone tries to see the choices. Apply this rule
+to expanders and popovers with the same behavior. Replace these patterns
+when working on the affected area. For any you retain or add, explain in
+the change review why a simpler interaction would make the task materially
+harder or more error-prone. Saving space alone is insufficient.
 
-When changing a menu, form or screen, replace existing dropdowns, select
-boxes, expanders and popovers containing controls in the affected area.
-For each one you keep or add, explain in the change review which task would
-be materially harder or more error-prone with a simpler alternative, including
-a contextual action or a dedicated editor, and why.
-Saving space alone, following an existing pattern or calling a field
-optional is insufficient. A searchable picker could qualify in a dense table
-if inline results would obscure the rows someone needs to compare.
+Advanced settings can stay out of the routine path. For example, show the
+applied exchange rate with **Set custom rate** beside it. Show the input
+only after that action. Then show **Manual** and **Use automatic rate** so
+the investor can see and undo the override.
 
-Check that the closed control makes its purpose and current selection clear.
-Walk the task with every section closed, then try the case that needs the
-hidden content. Repeat with a keyboard and a narrow window.
+Verify the current selection, keyboard navigation and narrow-screen layout.
+Closing a list with Escape should preserve the draft and its parent dialog.
 
 ## Financial meaning on screen
 
@@ -87,7 +87,7 @@ Show response to an interaction promptly. Replace the old view before drawing in
 
 1. Write one task in the investor's words and specify its starting workspace and expected outcome. Attempt it through normal navigation before consulting the guide.
 2. Look for the same concept elsewhere. Check names, units, defaults, action placement, draft handling and the destination after save, cancel or back.
-3. Can someone complete the routine task without opening advanced settings and still see any active overrides? Check every new or retained dropdown and expandable section against the [exception criteria](#dropdowns-and-expandable-sections). Replace any that lack a compelling justification.
+3. Can someone complete the routine task without opening advanced settings and still see any active overrides? Check that selectors show values and command menus list actions. Apply the [exception criteria](#dropdowns-and-expandable-sections) to controls that unfold into whole sections or open an unexpected view.
 4. Walk a populated case and the relevant exceptional case. Verify durable state as well as what the user sees. Exercise keyboard-only input on changed controls.
 5. Verify affected tabs in the restarted preview, including a return visit. Update the guide, contextual help and tour wherever the path changed. Extend this specification when a new reusable interaction convention is introduced.
 

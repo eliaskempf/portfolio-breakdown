@@ -1,12 +1,19 @@
 """Contract selection, execution details and review in the shared position dialog."""
 
+from collections import Counter
 from datetime import date, timedelta
 from html import escape
 
 import streamlit as st
 
 from portfolio_app.derivatives.derivative_types import CURRENCIES, money
-from portfolio_app.interface.shared.language import display_date, format_message, option_labels, tr
+from portfolio_app.interface.shared.language import (
+    control_labels,
+    display_date,
+    format_message,
+    option_labels,
+    tr,
+)
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.views.derivatives.option_trade_ui import (
     leg_editor,
@@ -190,63 +197,18 @@ def _costs(rows, net, total, currency):
     return day, fee, tax
 
 
-def _choice_label(name):
-    return ''.join('\\' + ch if ch in '\\[]!<>*_`' else ch for ch in name)
-
-
-def _assignment(brokers, allocation):
-    # Keep the draft and prices in place while changing an assignment.
-    broker_key, category_key = FIELDS + 'broker', FIELDS + 'category'
-    picker = 'position_edit_option_picker'
-    account = st.session_state.get(broker_key, next(iter(brokers), ''))
-    categories = category_labels(allocation) if allocation else {}
-    category = st.session_state.get(category_key, '')
-    if account not in brokers:
-        account = ''
-    if category not in categories:
-        category = ''
-    active = st.session_state.get(picker)
-    if active == broker_key and brokers:
-        choices = {**brokers, '': tr('New broker account')}
-        label = tr('Broker')
-    elif active == category_key and categories:
-        choices = {'': tr('Unassigned'), **categories}
-        label = tr('Category')
-    else:
-        if brokers or categories:
-            with st.container(horizontal=True):
-                if brokers:
-                    name = brokers.get(account, tr('New broker account'))
-                    st.button(
-                        f'{tr("Broker")} · {_choice_label(name)}', icon=':material/account_balance:',
-                        type='tertiary', on_click=st.session_state.update, args=({picker: broker_key},),
-                    )
-                if categories:
-                    label = (
-                        f'{tr("Category")} · {_choice_label(categories[category])}'
-                        if category else tr('Assign category')
-                    )
-                    st.button(
-                        label, icon=':material/label:', type='tertiary',
-                        on_click=st.session_state.update, args=({picker: category_key},),
-                    )
-        return account, category
-    query = ''
-    if len(choices) > 6:
-        query = st.text_input(tr('Search'), key=picker + '_search_' + active).strip().casefold()
-    with st.container(
-        horizontal=True, vertical_alignment='center',
-        height=175 if len(choices) > 6 else 'content', border=False,
-    ):
-        st.markdown(f'**{label}**', width='content')
-        for identity, name in choices.items():
-            if query in name.casefold():
-                st.button(
-                    _choice_label(name), key=f'{picker}_{active}_{identity}',
-                    on_click=st.session_state.update, args=({active: identity, picker: None},),
-                )
-        st.button(tr('Back'), type='tertiary', on_click=st.session_state.update, args=({picker: None},))
-    return account, category
+def _broker_labels(accounts):
+    # Streamlit maps the displayed text back to an ID. Account names can repeat.
+    names = {a.id: a.name for a in accounts if a.kind == 'broker'}
+    counts = Counter(names.values())
+    used = set(counts)
+    for number, (identity, name) in enumerate(names.items(), 1):
+        if counts[name] > 1:
+            while f'{name} ({number})' in used:
+                number += 1
+            names[identity] = f'{name} ({number})'
+            used.add(names[identity])
+    return names
 
 
 def _trade_details(journal, contracts, allocation):
@@ -254,9 +216,16 @@ def _trade_details(journal, contracts, allocation):
     with st.container(key='option_premiums'):
         rows, net, total = _fills(contracts)
         day, fee, tax = _costs(rows, net, total, currency)
-    brokers = {a.id: a.name for a in journal.accounts if a.kind == 'broker'}
+    brokers = _broker_labels(journal.accounts)
     title = _trade_name(contracts)
-    account, category = _assignment(brokers, allocation)
+    category = ''
+    if allocation:
+        choices = control_labels({'': tr('Unassigned')}, category_labels(allocation))
+        category = st.selectbox(tr('Category'), list(choices), format_func=choices.get, key=FIELDS + 'category')
+    account = ''
+    if brokers:
+        labels = control_labels({'': tr('New broker account')}, brokers)
+        account = st.selectbox(tr('Broker'), [*brokers, ''], format_func=labels.get, key=FIELDS + 'broker')
     cash = next(
         (
             e

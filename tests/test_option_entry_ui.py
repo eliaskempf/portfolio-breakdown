@@ -137,10 +137,12 @@ def test_new_trade_posts_cash_without_settlement_or_reference_fields(tmp_path):
     assert load_journal(tmp_path)[1] is None
 
 
-def test_trade_assignments_use_compact_actions_and_survive_review(tmp_path):
-    from portfolio_app.ledger.account_journal import save_journal
+def test_trade_selectors_preserve_broker_and_category_through_review(tmp_path):
+    from portfolio_app.ledger.account_journal import Account, add_account, save_journal
 
     _, journal, _ = invented(tmp_path)
+    journal = add_account(journal, Account('second', 'Invented account'))
+    journal = add_account(journal, Account('reserved', 'New broker account'))
     save_journal(tmp_path, journal, None)
     (tmp_path / 'allocation.yaml').write_text(
         'version: 2\nbuckets:\n' + ''.join(f'  - {{id: b{i}, name: Group {i}}}\n' for i in range(10))
@@ -150,26 +152,25 @@ def test_trade_assignments_use_compact_actions_and_survive_review(tmp_path):
     by_label(app.text_input, 'Listing ticker').set_value('SYN')
     by_label(app.number_input, 'Strike 1').set_value(100.0)
     click(app, 'Continue to trade details')
-    assert not any(w.label in ('Category', 'Broker') for w in [*app.radio, *app.selectbox])
-    assert not any(w.label == 'Group 7' for w in app.button)
+    assert not any(w.label in ('Category', 'Broker') for w in app.radio)
+    broker = by_label(app.selectbox, 'Broker')
+    assert broker.value == 'a'
+    assert len(set(broker.options)) == len(broker.options) == 4
+    assert by_label(app.selectbox, 'Category').value == ''
     by_label(app.number_input, 'Premium per unit 1 (USD)').set_value(1.25)
-    click(app, 'Broker · Invented account')
-    click(app, 'New broker account')
-    by_label(app.text_input, 'Account name').set_value('Another broker')
+    by_label(app.selectbox, 'Category').set_value('b7')
+    broker.set_value('second').run()
+    assert not any(w.label == 'Account name' for w in app.text_input)
     by_label(app.number_input, 'Actual opening cash (USD)').set_value(1000.0)
-    click(app, 'Assign category')
-    by_label(app.text_input, 'Search').set_value('group 7').run()
-    assert not any(w.label == 'Group 4' for w in app.button)
-    click(app, 'Group 7')
     click(app, 'Review transaction')
     click(app, 'Edit trade')
-    assert by_label(app.button, 'Category · Group 7')
-    assert by_label(app.button, 'Broker · New broker account')
+    assert by_label(app.selectbox, 'Category').value == 'b7'
+    assert by_label(app.selectbox, 'Broker').value == 'second'
     click(app, 'Review transaction')
     click(app, 'Save transaction')
     journal, _ = load_journal(tmp_path)
     (strategy,) = journal.option_strategies
-    assert strategy.bucket_id == 'b7'
+    assert strategy.bucket_id == 'b7' and strategy.account_id == 'second'
     assert replay(journal).cash[strategy.account_id, 'USD'] == Decimal('875')
 
 

@@ -68,11 +68,15 @@ Keep routine controls visible. Reveal advanced settings only when relevant
 or through a clearly named action beside the affected value. Keep the effect
 of active overrides visible.
 
-Whenever you change a menu, form or screen,
-replace existing dropdowns, select boxes and expandable sections in the affected
-area unless there is a compelling usability reason to keep them. Apply the same
+Use dropdown selectors for choosing values and flat command menus for actions
+when they make the task easier. Keep the current value visible. A normal
+selector or command menu needs no special justification.
+
+Avoid controls that expand into whole form sections or open a separate view
+when someone expects a list of choices. Replace these in the area you change
+unless there is a compelling usability reason to keep them. Apply the same
 [exception criteria](docs/user/workflow-design.md#dropdowns-and-expandable-sections)
-to new controls. Explain each exception in the change review.
+to new uses and explain each exception in the change review.
 
 Use the shared `command_menu` for all command menus, including dialog headers.
 Follow the [menu convention](docs/user/workflow-design.md#menus-and-button-placement)
