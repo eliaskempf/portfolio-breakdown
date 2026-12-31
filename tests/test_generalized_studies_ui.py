@@ -177,6 +177,44 @@ def test_imported_proxy_keeps_native_currency_and_provenance_until_edit(tmp_path
     assert saved['history'][0]['price'] == 111.
 
 
+def test_reloading_equal_rates_keeps_the_existing_run_and_exports_with_their_own_source(tmp_path, monkeypatch):
+    from portfolio_app.market.acquisition import Provenance
+    from portfolio_app.studies import study_market
+
+    def rates(delivery, day):
+        return study_market.RateHistory(
+            'EUR', 'ESTR', pd.Series([.02], index=pd.to_datetime(['2026-01-02'])),
+            study_market.BENCHMARKS['EUR'][2], 'ACT/360',
+            provenance=Provenance(delivery, 'ECB', 'overnight percent', day + 'T09:00:00+00:00'))
+
+    deliveries = iter([rates('first-delivery', '2026-01-06'), rates('new-delivery', '2026-01-07')])
+    monkeypatch.setattr(study_market, 'benchmark_history', lambda *_: next(deliveries))
+    save_study_settings(tmp_path, 'manual:EUR', config(), None)
+    script = ('from pathlib import Path\n'
+              'from portfolio_app.interface.views.studies.generalized_studies_ui import render_generalized_studies\n'
+              f'render_generalized_studies(Path({str(tmp_path)!r}))')
+    app = AppTest.from_string(script).run()
+
+    def click(label):
+        next(b for b in app.button if b.label == label).click().run(timeout=20)
+        assert not app.exception and not app.error
+
+    def check_run(provider):
+        exports = [df.value for df in app.dataframe if 'Bank rate inputs' in df.value]
+        assert len(exports) == 4
+        assert all(provider in df['Bank rate inputs'].iloc[0] for df in exports)
+
+    click('Load free bank benchmark rates')
+    click('Run study')
+    check_run('first-delivery')
+    click('Load free bank benchmark rates')
+    schedule, = (df.value for df in app.dataframe if 'bank_rate_details' in df.value)
+    assert any('new-delivery' in value for value in schedule.bank_rate_details)
+    check_run('first-delivery')
+    click('Run study')
+    check_run('new-delivery')
+
+
 def test_bank_provenance_follows_bank_rates_only(tmp_path, monkeypatch):
     from portfolio_app.market.acquisition import Provenance
     from portfolio_app.studies import study_market

@@ -1,4 +1,5 @@
 """Normal-workspace studies; settings writes never touch the actual journal."""
+from copy import deepcopy
 from portfolio_app.interface.shared.language import format_message, option_labels, preferences, tr
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.views.studies.benchmark_notices import bank_cells, bank_details, source_detail
@@ -540,17 +541,19 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
             scenario, path_source, policy_map = prepare_study(config, contract, reporting_currency)
             with st.spinner(tr('Running identical paths for every policy…')):
                 result = compare_policies(scenario, path_source, policy_map)
-            st.session_state[prefix+'result'] = (digest, result)
+            # A later import can change delivery or retrieval time without
+            # changing the calculation. Keep exports tied to the run.
+            st.session_state[prefix+'result'] = (digest, result, deepcopy(draft.get('bank_evidence', ())))
         except (DataError, ValueError, TypeError, KeyError, OverflowError) as exc:
             controls_area.error(tr(str(exc)))
     with results_area:
         cached = st.session_state.get(prefix+'result')
         if cached:
-            if cached[0] != digest:
+            if cached[0] != digest or len(cached) != 3:
                 st.info(tr('Inputs changed. Run the study to refresh the results.'))
                 return
             from portfolio_app.interface.views.studies.study_results_ui import comparison
-            comparison(cached[1], prefix, reporting_currency, draft.get('bank_evidence', ()))
+            comparison(cached[1], prefix, reporting_currency, cached[2])
 
 
 def prepare_study(config, contract, reporting_currency):

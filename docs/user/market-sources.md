@@ -94,8 +94,10 @@ Use the help beside a benchmark for delivery details. The read-only **Bank rate
 details** column travels with downloaded observations in the grid CSV.
 Changing the bank rate, currency or date removes its downloaded attribution.
 Changing only a broker rate keeps the bank evidence. **Bank rate inputs** in
-the results identifies the imported schedule. A particular path may use only
-some dates. The sample path CSV carries the notice once, on its first row.
+the results identifies the imported schedule. If another provider later
+returns the same rates, existing results and their exports keep the original
+source until you run the study again. A particular path may use only some dates.
+The sample path CSV carries the notice once, on its first row.
 
 ## Publisher notices
 

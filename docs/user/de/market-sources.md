@@ -106,8 +106,10 @@ auch die CSV-Datei der Tabelle die schreibgeschützte Spalte **Details zum
 Bankzins**. Wenn Sie Bankzins, Datum oder Währung ändern, entfällt die
 Zuordnung zur abgerufenen Quelle. Eine Änderung der Brokerzinsen lässt die
 Zuordnung bestehen. **Bankzinsvorgaben** in den Ergebnissen nennt die
-importierten Zinsreihen. Ein einzelner Verlauf kann nur einen Teil davon
-verwenden. In der CSV-Datei zum Beispielverlauf steht der Hinweis einmal
+importierten Zinsreihen. Liefert ein anderer Anbieter später dieselben
+Zinsen, behalten die Ergebnisse und ihre Exporte bis zur nächsten Berechnung
+die ursprüngliche Quelle. Ein einzelner Verlauf kann nur einen Teil der
+Stichtage verwenden. In der CSV-Datei zum Beispielverlauf steht der Hinweis einmal
 in der ersten Zeile.
 
 ## Hinweise der Herausgeber
