@@ -16,6 +16,13 @@ Die Vorschau aktualisiert sich nach einer Auswahl, mit der Eingabetaste oder bei
 
 **Erwerbsdaten ergänzen** erscheint bei fehlenden Angaben oder gespeicherten Korrekturen. Der Erwerbsmonat bestimmt, für welchen Teil des Jahres die Anteile zählen. Die Ergänzungen gelten nur für das angezeigte Konto und Jahr und ändern keine Transaktionen. Nach Änderungen des Verlaufs prüfen Sie die gespeicherten Erwerbsdaten erneut.
 
+Die App teilt jeden Kurs und jede Ausschüttung in Fremdwährung durch den
+EZB-Referenzkurs in Fremdwährungseinheiten je Euro. An Tagen ohne
+Veröffentlichung gilt der letzte frühere Kurs, höchstens sieben Tage
+alt. Feldhilfe und CSV mit Quellenangaben nennen das Datum des Vorgangs,
+den verwendeten Kurs, seinen Stichtag und den Datenanbieter. Bei älteren
+Einträgen können diese Angaben fehlen. Quelle: EZB-Statistik.
+
 ## Annahmen und Steuerparameter
 
 **Ertragsverwendung.** Die Automatik übernimmt positive Bruttoausschüttungen oder setzt bei einer als thesaurierend erkannten Anteilklasse null an. Ein leerer Abruf allein belegt keine Ausschüttung von null. Bei unbekannter Ertragsverwendung fragt die App nach der Ausschüttungsart. Bei einem ausschüttenden Fonds benötigt sie den Betrag. Prüfen Sie widersprüchliche Angaben oder Zahlungen bei einer thesaurierenden Anteilklasse.

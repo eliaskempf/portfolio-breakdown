@@ -15684,6 +15684,13 @@ msgstr "Von {currency} in EUR umgerechnet"
 msgid "ECB reference date {day}"
 msgstr "EZB-Referenzdatum {day}"
 
+msgid "Source: ECB statistics."
+msgstr "Quelle: EZB-Statistik."
+
+#, python-brace-format
+msgid "Divided by {rate} {currency} per EUR"
+msgstr "Geteilt durch {rate} {currency} je EUR"
+
 msgid "Reference date unavailable"
 msgstr "Referenzdatum nicht verfügbar"
 

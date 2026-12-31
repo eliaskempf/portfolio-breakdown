@@ -206,3 +206,24 @@ def test_tax_field_help_names_the_actual_fx_delivery_when_used():
         original = dict(market, original_currency='EUR')
         assert name not in observation_source(original, 'start_price', display=True)
         assert provider in observation_source(market, 'start_price')
+
+
+@pytest.mark.parametrize('display', [True, False])
+def test_conversion_credit_and_unrounded_divisor_follow_the_selected_event(display):
+    market = merge_market({}, history())
+    market['fixing_source'].update(provider='bundesbank-ecb', fallback='temporarily unavailable')
+    market['fixings']['2025-01-03']['units_per_eur'] = '1.2040'
+    market['fixings']['2025-04-04']['units_per_eur'] = '1.1789'
+    market['fixings']['2025-06-02']['units_per_eur'] = '1.1500'
+    price = observation_source(market, 'start_price', display=display)
+    assert 'Source: ECB statistics.' in price and 'Source: Deutsche Bundesbank' in price
+    assert 'Backup source' in price and 'Divided by 1.2040 USD per EUR' in price
+    assert '1.1789' not in price and '1.1500' not in price
+    payouts = observation_source(market, 'distributions', display=display)
+    assert '1.1789 USD per EUR' in payouts and '1.1500 USD per EUR' in payouts and '1.2040' not in payouts
+    euros = observation_source(dict(market, original_currency='EUR'), 'start_price', display=display)
+    assert '1.2040' not in euros and 'ECB' not in euros and 'Bundesbank' not in euros
+    assert sources(market, start_price='101')['Year-start price source'] == 'Manually set'
+    market['fixing_source'].update(provider='ecb-exr', fallback=None)
+    direct = observation_source(market, 'start_price', display=display)
+    assert 'Source: ECB statistics.' in direct and 'Bundesbank' not in direct and 'Backup source' not in direct

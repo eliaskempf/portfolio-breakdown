@@ -43,8 +43,12 @@ also select their basis. A reset beside a manual entry restores the available
 data. Changing one field leaves other detected values automatic. You can save
 edits without supplying a source. Previously saved notes remain visible.
 
-Foreign-currency market observations are converted using dated ECB reference rates, with the last
-published rate on or before non-publication days (at most seven days old).
+The app divides each foreign-currency price or payout by the ECB reference
+rate in foreign units per euro. If the event falls on a non-publication day
+it uses the latest earlier rate, up to seven days old. Field help and the
+optional CSV sources show the event date, the rate and its effective date,
+and which service delivered it when available. Older saved prices may lack
+these details. Source: ECB statistics.
 
 Distributions mean the fund's whole-year gross distributions per share, including
 payments before you acquired shares. They are not just your personal net cash

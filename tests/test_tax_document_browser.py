@@ -191,6 +191,8 @@ def test_tax_fx_fallback_export_and_failed_refresh(tmp_path):
                 tooltip = page.get_by_role('tooltip')
                 expect(tooltip).to_contain_text('Invented exchange')
                 expect(tooltip).to_contain_text('ECB EXR')
+                expect(tooltip).to_contain_text('Source: ECB statistics.')
+                expect(tooltip).to_contain_text('Divided by 1.25 USD per EUR')
                 expect(tooltip).to_contain_text('Backup source')
                 expect(tooltip).to_contain_text(source['retrieved'])
                 dialog.get_by_role('button', name='Cancel').click()
@@ -206,6 +208,7 @@ def test_tax_fx_fallback_export_and_failed_refresh(tmp_path):
                 assert Decimal(row['Tax before allowance']) == Decimal('23.46')
                 for column in ('Year-start price source', 'Year-end price source', 'Payout source'):
                     assert 'ecb-exr · retrieved ' + source['retrieved'] in row[column]
+                    assert 'Source: ECB statistics.' in row[column] and 'Backup source' in row[column]
                     assert 'Invented exchange' in row[column]
                     assert 'ecb-xml' not in row[column]
                     if reopen:
@@ -213,6 +216,7 @@ def test_tax_fx_fallback_export_and_failed_refresh(tmp_path):
                     else:
                         assert 'refresh failed' not in row[column]
                 assert evidence in row['Payout source']
+                assert 'Divided by 1.25 USD per EUR' in row['Payout source']
                 expect(page.get_by_test_id('stException')).to_have_count(0)
                 page.close()
         browser.close()

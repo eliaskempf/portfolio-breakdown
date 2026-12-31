@@ -7,8 +7,7 @@ from portfolio_app.portfolio.valuation import valuation_sources
 from portfolio_app.taxes.vorabpauschale import RULES, number
 
 _OLD_HISTORY = 'Yahoo unadjusted market history; ECB reference FX'
-_FIXING_LABELS = {'ecb-xml': 'ECB XML', 'ecb-exr': 'ECB EXR',
-                  'bundesbank-ecb': 'Deutsche Bundesbank', 'frankfurter-ecb': 'Frankfurter'}
+_FIXING_LABELS = {'ecb-xml': 'ECB XML', 'ecb-exr': 'ECB EXR', 'frankfurter-ecb': 'Frankfurter'}
 
 
 def merge_market(recorded, fetched):
@@ -69,6 +68,21 @@ def quote_evidence(quote, valued):
     return evidence
 
 
+def _fixing_credit(fixing, display):
+    """Keep the original ECB series and the delivery service distinct."""
+    origin = _label('Source: ECB statistics.', display)
+    if not fixing:
+        return origin
+    delivery = fixing['provider']
+    if delivery == 'bundesbank-ecb':
+        credit = _label('Source: {source}', display).format(source='Deutsche Bundesbank')
+    else:
+        credit = _FIXING_LABELS.get(delivery, delivery) if display else ''
+    return _join(origin, credit, '' if display else delivery,
+                 (_label('Retrieved', display) if display else 'retrieved') + ' ' + fixing['retrieved'],
+                 _label('Backup source', display) if fixing.get('fallback') else '')
+
+
 def observation_source(market, field, *, display=False):
     """Use only the FX dates for this amount. Older records can lack exact fixings."""
     if market.get(field) is None:
@@ -95,30 +109,28 @@ def observation_source(market, field, *, display=False):
     label = _join(label, market.get('ticker'))
     currency = market.get('original_currency')
     converted = bool(days and currency and currency != 'EUR')
+    fixing = market.get('fixing_source') if converted else None
     if converted:
         label = _join(label, _label('Converted from {currency} to EUR', display).format(currency=currency))
     events = []
     for day in days:
         stamp = _date(day, display)
         if converted:
-            reference = market['fixings'].get(day) if market.get('fixing_source') else None
+            reference = market['fixings'].get(day) if fixing else None
             if reference:
                 effective = _date(reference['effective'], display)
                 stamp = _join(stamp, _label('ECB reference date {day}', display).format(day=effective))
+                if (rate := reference.get('units_per_eur')) is not None:
+                    stamp = _join(stamp, _label('Divided by {rate} {currency} per EUR', display).format(
+                        rate=rate, currency=currency))
             else:
-                stamp = _join(stamp, 'ECB' if legacy == _OLD_HISTORY or market.get('fixing_source') else '',
+                stamp = _join(stamp, 'ECB' if legacy == _OLD_HISTORY or fixing else '',
                               _label('Reference date unavailable', display))
         events.append(stamp)
-    if not display:
-        if source:
-            label = _join(label, source['provider'], 'retrieved ' + source['retrieved'])
-        if converted and (fixing := market.get('fixing_source')):
-            label = _join(label, fixing['provider'], 'retrieved ' + fixing['retrieved'])
-    elif converted and (fixing := market.get('fixing_source')):
-        delivery = fixing['provider']
-        label = _join(label, _FIXING_LABELS.get(delivery, delivery),
-                      tr('Backup source') if fixing.get('fallback') else '',
-                      tr('Retrieved') + ' ' + fixing['retrieved'])
+    if not display and source:
+        label = _join(label, source['provider'], 'retrieved ' + source['retrieved'])
+    if fixing or converted and legacy == _OLD_HISTORY:
+        label = _join(label, _fixing_credit(fixing, display))
     result = _join(label, ', '.join(events))
     if not display and market.get('error') and (failed := _date(market.get('failed_on'), False)):
         # Source-inclusive exports travel separately from the review dialog.

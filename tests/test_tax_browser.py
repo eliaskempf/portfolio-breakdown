@@ -166,6 +166,8 @@ def test_tax_field_sources_follow_the_selected_values_and_csv(tmp_path, language
                 return {row['Fund']: row for row in csv.DictReader(exported)}
         review('Alpha')
         verify_help(tr('Year-start price'), conversion('2025-01-03', '2025-01-02'))
+        verify_help(tr('Year-start price'), tr('Source: ECB statistics.'))
+        verify_help(tr('Year-start price'), tr('Divided by {rate} {currency} per EUR').format(rate='1.2', currency='USD'))
         verify_help(tr('Year-end price'), tr('Recorded EUR close') + ' · ' + day('2025-12-29'))
         dialog.get_by_role('button', name=tr('Cancel')).click()
         playwright.expect(dialog).to_have_count(0)
@@ -195,6 +197,8 @@ def test_tax_field_sources_follow_the_selected_values_and_csv(tmp_path, language
         alpha = records['Invented Alpha ETF']
         assert alpha['Basiszins source'] == 'Source: Deutsche Bundesbank · ' + RULES[2025].source
         assert '2025-01-03 · ECB reference date 2025-01-02' in alpha['Year-start price source']
+        assert 'Source: ECB statistics.' in alpha['Year-start price source']
+        assert 'Divided by 1.2 USD per EUR' in alpha['Year-start price source']
         assert alpha['Year-end price source'] == 'Recorded EUR close · 2025-12-29'
         assert records['Invented Beta ETF']['Payout source'] == 'Manually set'
         assert load_inputs(data)[0]['funds']['2025:SYNTHETIC002']['distributions'] == '1.50'
