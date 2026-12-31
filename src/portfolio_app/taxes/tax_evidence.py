@@ -131,7 +131,7 @@ def _validate_observations(data, year, ticker, as_of):
             raise DataError('Incomplete tax fixing evidence')
 
 
-def _snapshot(directory, year, instrument, ticker, today):
+def _snapshot(directory, year, instrument, ticker, today, *, keep_future=False):
     if not ticker:
         return {}
     path = cache_path(directory, year, instrument, ticker)
@@ -147,12 +147,16 @@ def _snapshot(directory, year, instrument, ticker, today):
             if 'failed_on' not in raw:
                 # Legacy failures overwrote fetched_on. The success date is unknown.
                 raw['failed_on'] = raw.pop('fetched_on')
-            if _day(raw['failed_on']) > today:
-                return {}
+            later_failure = _day(raw['failed_on']) > today
             if 'fetched_on' not in raw:
-                return {k: raw[k] for k in ('year', 'instrument', 'ticker', 'failed_on', 'error')}
+                return {} if later_failure else {k: raw[k] for k in ('year', 'instrument', 'ticker', 'failed_on', 'error')}
+            if later_failure:
+                # Ignore an impossible retry deadline independently of the
+                # verified observations it did not replace.
+                raw.pop('failed_on')
+                raw.pop('error')
         fetched = _day(raw['fetched_on'])
-        if fetched > today:
+        if fetched > today and not keep_future:
             return {}
         _validate_observations(raw, year, ticker, fetched)
         return raw
@@ -351,14 +355,20 @@ def request_market(directory, year, instrument, ticker, *, force=False, download
     def attempted(data, today, refresh):
         # A nearby holiday close supports an estimate. These bars have no
         # proof of session completeness, so allow a fresh check each day.
-        if (refresh or data.get('year') != year or data.get('instrument') != instrument
+        if (data.get('year') != year or data.get('instrument') != instrument
                 or data.get('ticker') != ticker):
+            return False
+        if (data.get('fetched_on') or '') > today.isoformat():
+            return True  # Leave a later validated file intact through a clock rollback.
+        if refresh:
             return False
         if data.get('failed_on') == today.isoformat():
             return True
         return data.get('fetched_on') == today.isoformat() and not _pending_fixing(data, today)
 
-    if attempted(cached if cached is not None else read_market(directory, year, instrument, ticker), date.today(), force):
+    today = date.today()
+    initial = cached or _snapshot(directory, year, instrument, ticker, today, keep_future=True)
+    if attempted(initial, today, force):
         return False
 
     def work(refresh):
@@ -366,7 +376,7 @@ def request_market(directory, year, instrument, ticker, *, force=False, download
         expected = revision(path)
         # Another request can finish after rendering and before this job runs.
         today = date.today()
-        previous = _snapshot(directory, year, instrument, ticker, today)
+        previous = _snapshot(directory, year, instrument, ticker, today, keep_future=True)
         if attempted(previous, today, refresh):
             return False
         try:
