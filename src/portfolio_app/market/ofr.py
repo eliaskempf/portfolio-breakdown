@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from portfolio_app.market.acquisition import Failure, Unavailable
+from portfolio_app.market.acquisition import Failure, LocalLimit, Unavailable
 from portfolio_app.market.official_feeds import Fetch, SOFR_START, sofr_ofr
 from portfolio_app.market.us_publications import check_sofr, sofr_due
 from portfolio_app.settings import state_path
@@ -34,13 +34,13 @@ def _reserve(now: datetime) -> None:
                 zone = ZoneInfo('America/New_York')
                 if (now - previous < timedelta(days=1)
                         or now.astimezone(zone).date() <= previous.astimezone(zone).date()):
-                    raise Unavailable(Failure.LIMITED)
+                    raise LocalLimit(Failure.LIMITED)
             with staged_text(path, lambda handle: handle.write(now.isoformat()), sync=True) as staged:
                 staged.replace(path)
     except Unavailable:
         raise
     except (OSError, ValueError, OverflowError):
-        raise Unavailable(Failure.BUSY) from None
+        raise LocalLimit(Failure.BUSY) from None
 
 
 def historical_sofr(start: date, end: date, fetch: Fetch, *, now=None) -> dict[date, Decimal]:

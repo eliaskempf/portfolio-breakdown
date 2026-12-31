@@ -41,6 +41,35 @@ def get(gateway, *routes, request=QUERY, ttl=600, **options):
     return gateway.acquire(request, routes, validate=validate, ttl=ttl, size=lambda _: 8, **options)
 
 
+@pytest.mark.parametrize('before_send,reason', [
+    ('busy', Failure.BUSY), ('exhausted', Failure.BUDGET), ('queued', Failure.BUDGET),
+])
+def test_interval_starts_only_after_admission(monkeypatch, before_send, reason):
+    clock = Clock()
+    pool = Admission(capacity=0 if before_send == 'busy' else 1)
+    pool.limit(ONE.scope, 1, 86400)
+    gateway = clock.gateway(admission=pool)
+    calls = []
+    route = Route(ONE, lambda: calls.append(1) or 3, minimum_interval=86400)
+    enter = pool.enter
+
+    def queued(*args):
+        admitted = enter(*args)
+        clock.advance(1)
+        return admitted
+
+    if before_send == 'queued':
+        monkeypatch.setattr(pool, 'enter', queued)
+    blocked = get(gateway, route, timeout=.1, wire_limit=0 if before_send == 'exhausted' else 1)
+    assert blocked.value is None and blocked.failures[-1].reason == reason
+    assert blocked.failures[-1].suppressed and not calls
+    pool.capacity = 1
+    monkeypatch.setattr(pool, 'enter', enter)
+    assert get(gateway, route).require() == 3
+    assert get(gateway, route, refresh=True).cached
+    assert calls == [1]
+
+
 def test_validate_before_cache_fallback_is_whole_and_pinned_means_pinned():
     calls = []
     clock = Clock()

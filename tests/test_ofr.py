@@ -130,6 +130,22 @@ def admitted(monkeypatch):
     return registry, wire
 
 
+def test_a_denied_local_reservation_does_not_restart_the_full_archive_interval(admitted):
+    registry, wire = admitted
+    registry.policies[Capability.BENCHMARK, 'USD'] = feeds.Policy((feeds.OFR,))
+    wall = [NOW]
+    registry.gateway.now = lambda: wall[0]
+    registry.gateway.clock = lambda: wall[0].timestamp()
+    ofr._reserve(NOW - timedelta(hours=23, minutes=59, seconds=59))
+    limited = rate_feeds.overnight('USD', FIRST, END)
+    assert limited.value is None and limited.failures[-1].reason == Failure.LIMITED
+    wire.assert_not_called()
+    wall[0] += timedelta(seconds=1)
+    wire.side_effect = [publication(POINTS)]
+    assert rate_feeds.overnight('USD', FIRST, END).require()[FIRST] == Decimal('2.5')
+    wire.assert_called_once()
+
+
 def test_one_identified_history_is_projected_without_leaking_other_dates(admitted):
     _, wire = admitted
     wire.side_effect = [b'{}', publication(POINTS), b'{}']

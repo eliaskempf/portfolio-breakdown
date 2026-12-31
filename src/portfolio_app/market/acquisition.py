@@ -84,8 +84,8 @@ class _Dependency(Unavailable):
     """The failed route has already charged its own publisher's cooldown."""
 
 
-class _LocalLimit(Unavailable):
-    """The rolling quota tracks its own reset. Do not start a second cooldown."""
+class LocalLimit(Unavailable):
+    """Local admission or a stored quota stopped a send. No provider failure."""
 
 
 @dataclass(frozen=True)
@@ -384,7 +384,7 @@ class Admission:
         with self._lock:
             if reason := self.blocked(scope, now):
                 if self._probes.get(scope) != get_ident():
-                    raise _LocalLimit(reason)
+                    raise LocalLimit(reason)
             self._charge(scope, now, move=reservation)
 
     def _charge(self, scope, now, *, move=None):
@@ -395,7 +395,7 @@ class Admission:
             while stamps and now - stamps[0][0] >= window:
                 stamps.popleft()
             if len(stamps) >= count and (move is None or move not in stamps):
-                raise _LocalLimit(Failure.LIMITED, window - (now - stamps[0][0]))
+                raise LocalLimit(Failure.LIMITED, window - (now - stamps[0][0]))
         new = now, object()
         for window in self._limits.get(scope, ()):
             stamps = self._timestamps[scope, window]
@@ -450,7 +450,7 @@ class Admission:
                     self._stops.pop(scope)
                 self._failures[scope] = 0
                 return
-            if isinstance(failure, _LocalLimit):
+            if isinstance(failure, LocalLimit):
                 return
             reason = failure.reason
             if reason == Failure.DENIED:
@@ -762,6 +762,17 @@ class Gateway:
                 continue  # The wider delivery need not cover a narrower contract.
         return retained
 
+    def _reserve_interval(self, key):
+        """Under the cache lock, after host admission and before starting the loader."""
+        now = self.clock()
+        self._next_request = {k: t for k, t in self._next_request.items() if t > now}
+        if key in self._next_request or len(self._next_request) >= 1024:
+            return False
+        # A concurrent reader cannot send again while the first call is in flight,
+        # even if it runs for longer than the interval or evicts the original result.
+        self._next_request[key] = math.inf
+        return True
+
     def _resolve(self, request, routes, validate, ttl, stale, refresh, attempts, budget, size, project, identity,
                  copy, compare, publish):
         failures = []
@@ -798,15 +809,8 @@ class Gateway:
             reason = self.admission.blocked(source.scope, now)
             if not reason and stop and stop.until > now:
                 reason = stop.reason
-            if not reason and route.minimum_interval:
-                # The underlying value can be evicted during a large bulk
-                # download. Keep the reservation independent of the cache.
-                with self._lock:
-                    self._next_request = {k: t for k, t in self._next_request.items() if t > now}
-                    if key in self._next_request or len(self._next_request) >= 1024:
-                        reason = Failure.LIMITED
-                    else:
-                        self._next_request[key] = now + route.minimum_interval
+            if not reason and wait:
+                reason = Failure.LIMITED
             if reason:
                 self._record(request.capability, source.id, 'suppressed')
                 failures.append(Attempt(source.id, reason, True))
@@ -835,6 +839,10 @@ class Gateway:
                         self.admission.cancel(source.scope, reservation)
                         reason = Failure.CONFLICT if source in flight.superseded else Failure.BUDGET
                         failures.append(Attempt(source.id, reason, True))
+                        break
+                    if route.minimum_interval and not self._reserve_interval(key):
+                        self.admission.cancel(source.scope, reservation)
+                        failures.append(Attempt(source.id, Failure.LIMITED, True))
                         break
                     self._loading.add(identity)
                 self._record(request.capability, source.id, 'attempt')
@@ -889,13 +897,25 @@ class Gateway:
                 except Exception as exc:
                     error = _rejection.get() or classify(exc, self.now())
                 finally:
+                    unused = isinstance(error, LocalLimit) and reservation is not None
                     if route.minimum_interval:
                         with self._lock:
-                            self._next_request[key] = self.clock() + route.minimum_interval
+                            if unused:
+                                self._next_request.pop(key, None)
+                            else:
+                                self._next_request[key] = self.clock() + route.minimum_interval
                     _wire_charge.reset(meter)
                     _budget.reset(limit)
                     _rejection.reset(rejection)
-                    self.admission.leave(source.scope, self.clock(), error)
+                    if unused:
+                        self.admission.cancel(source.scope, reservation)
+                    else:
+                        self.admission.leave(source.scope, self.clock(), error)
+                if unused:
+                    attempts += 1
+                    self._record(request.capability, source.id, 'suppressed')
+                    failures.append(Attempt(source.id, error.reason, True))
+                    break
                 if not error:
                     self._record(request.capability, source.id, 'success')
                     return result
