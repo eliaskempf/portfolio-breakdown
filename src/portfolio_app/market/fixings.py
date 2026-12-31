@@ -67,6 +67,12 @@ class FixingBatch(Feeds):
     def read(self, capability, variant, key, basis, loaders, *, pin='', timeout=24., ttl, **options):
         if capability != Capability.FIXING or not pin:
             raise ValueError('Expected a pinned fixing publication.')
+        # Ordinary jobs already share the gateway. An inherited warm hit
+        # must never satisfy a queued sibling upgraded to a live refresh.
+        # NBB has no process cache, so every owner there is already live.
+        if pin != NBB_STAT.id and not refresh_requested():
+            return super().read(capability, variant, key, basis, loaders, pin=pin,
+                                timeout=timeout, ttl=ttl, **options)
         identity = variant, key, basis, pin
         # NBB.Stat requests no storage. Share parsed observations only while
         # computing this action. The gateway still receives a zero lifetime.

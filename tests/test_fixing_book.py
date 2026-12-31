@@ -227,3 +227,51 @@ def test_reused_primary_after_retry_does_not_spend_the_listing_budget(monkeypatc
     assert [f.suppressed for f in second.failures] == [True, True, False, False]
     assert unavailable.call_count == 2 and mirror.call_count == 1
     assert not first.failures[0].suppressed
+
+def test_upgraded_queued_job_refreshes_an_inherited_batch_hit_once(monkeypatch, tmp_path):
+    from threading import Event
+
+    from portfolio_app.market.market_data import Refreshable, RequestCoordinator
+    from portfolio_app.taxes.tax_evidence import market_download_batch
+
+    clock = [NOW]
+    xml = Mock(side_effect=[
+        {DAY: {'USD': Decimal(2), 'GBP': Decimal(2)}},
+        {DAY: {'USD': Decimal(3), 'GBP': Decimal(3)}},
+    ])
+    monkeypatch.setattr(fixings, '_bulk_xml', xml)
+    gateway = Gateway(now=lambda: clock[0])
+    registry = Feeds(gateway, {(Capability.FIXING, 'EUR'): Policy((ECB_XML,))})
+    monkeypatch.setattr(fixings, 'public_feeds', lambda: registry)
+    first = request(registry)
+    clock[0] += timedelta(minutes=25)
+    reader = market_download_batch(refresh=False).feeds
+    jobs = RequestCoordinator(workers=1)
+    warm, release = Event(), Event()
+    reads = []
+
+    def original(forced):
+        reads.append((forced, request(reader)))
+        warm.set()
+        assert release.wait(5)
+
+    def follow(forced):
+        reads.append((forced, request(reader, currency='GBP')))
+
+    try:
+        assert jobs.request(tmp_path, 'first', Refreshable(original))
+        assert warm.wait(5)
+        for key in ('second', 'third'):
+            assert jobs.request(tmp_path, key, Refreshable(follow))
+            assert not jobs.request(tmp_path, key, Refreshable(follow, True))
+    finally:
+        release.set()
+        jobs.close()
+    assert [flag for flag, _ in reads] == [False, True, True]
+    ordinary, refreshed, shared = (delivery for _, delivery in reads)
+    assert ordinary.cached and ordinary.sequence == first.sequence
+    assert refreshed.require()[DAY]['GBP'] == shared.require()[DAY]['GBP'] == 3
+    assert not refreshed.cached and shared.cached
+    assert refreshed.sequence == shared.sequence > first.sequence
+    assert xml.call_count == 2
+    assert request(reader).require()[DAY]['USD'] == 3

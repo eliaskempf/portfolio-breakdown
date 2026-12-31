@@ -8,7 +8,7 @@ from unittest.mock import Mock
 import pytest
 
 from portfolio_app.market import fixings, nbb
-from portfolio_app.market.acquisition import Capability, Failure, Gateway, Unavailable
+from portfolio_app.market.acquisition import Capability, Failure, Gateway, Unavailable, fresh_request
 from portfolio_app.market.feeds import ECB_XML, NBB_STAT, POLICIES, Feeds, Policy
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.taxes.tax_evidence import market_download_batch
@@ -127,6 +127,9 @@ def test_share_only_with_this_action_including_first_load(monkeypatch, refresh):
     assert other.require()[str(DAY)]['GBP'] == Decimal('1.23459')
     assert other.cached and other.source.coverage.currency == 'GBP'
     assert other.source.retrieved == first.source.retrieved
+    with fresh_request():
+        joined = read(batch, 'CHF')
+        assert joined.cached and joined.source.retrieved == first.source.retrieved
     assert get.call_count == 1
     assert get.call_args.kwargs == dict(hosts={nbb.HOST}, headers={'Accept': nbb.ACCEPT},
                                         limit=4 * 1024**2, timeout=16, redirects=False)
