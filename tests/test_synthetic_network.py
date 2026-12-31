@@ -1,9 +1,29 @@
 """An intercepted provider error must fail the test, even on a worker."""
 from pathlib import Path
+import os
 import subprocess
 import sys
 
 import pytest
+
+
+def test_synthetic_source_and_server_skip_automatic_release_checks(tmp_path, monkeypatch):
+    from portfolio_app.runtime import updates
+
+    # An installed package and a source archive both lack a Git directory.
+    monkeypatch.setattr(updates, 'source_checkout', lambda: False)
+    assert not updates.updates_for().automatic
+    assert updates.UpdateService(tmp_path, 'source', fetch=pytest.fail).automatic
+    guard = Path(__file__).with_name('browser_guard').resolve()
+    environment = dict(os.environ, PORTFOLIO_TEST_NETWORK_MARKER=str(tmp_path / 'marker'),
+                       PYTHONPATH=os.pathsep.join([str(guard), os.environ.get('PYTHONPATH', '')]))
+    subprocess.run([sys.executable, '-c', '''
+from portfolio_app.runtime import updates
+updates.source_checkout = lambda: False
+assert not updates.updates_for().automatic
+assert updates.UpdateService('unused', 'source', fetch=lambda: None).automatic
+'''], env=environment, cwd=tmp_path, check=True, timeout=15)
+    assert not (tmp_path / 'marker').exists()
 
 
 @pytest.mark.parametrize('phase', ['worker', 'after_teardown'])

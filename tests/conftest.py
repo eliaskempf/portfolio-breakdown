@@ -15,10 +15,11 @@ _NETWORK_FAILURE = 'Synthetic test attempted external network access.'
 
 
 def pytest_configure(config):
-    from browser_guard.synthetic_network import guard_native, guard_sockets
+    from browser_guard.synthetic_network import guard_native, guard_release_checks, guard_sockets
     attempted = config.stash[_OUTBOUND] = Event()
     config.add_cleanup(guard_sockets(attempted.set))
     config.add_cleanup(guard_native(attempted.set))
+    config.add_cleanup(guard_release_checks())
 
 
 @pytest.fixture

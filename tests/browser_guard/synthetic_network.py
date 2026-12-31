@@ -3,6 +3,25 @@ from ipaddress import ip_address
 import sys
 
 
+def guard_release_checks():
+    """Keep automatic updates off in extracted test installations too.
+
+    Only the app's default factory is affected. Explicit UpdateService
+    instances still exercise the updater against their own fixtures.
+    """
+    from portfolio_app.runtime import updates
+    original = updates._service
+
+    def local_service(directory, target, automatic):
+        return original(directory, target, False)
+
+    def restore():
+        updates._service = original
+
+    updates._service = local_service
+    return restore
+
+
 def guard_sockets(attempt):
     """Emit a failure even if a background service handles the exception."""
     def guard(event, args):
