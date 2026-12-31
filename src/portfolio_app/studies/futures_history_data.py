@@ -2,6 +2,7 @@
 from dataclasses import asdict
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
+from hashlib import sha256
 import json
 
 import numpy as np
@@ -10,10 +11,12 @@ import pandas as pd
 from portfolio_app.market.acquisition import read_source
 from portfolio_app.market.feeds import ECB_ESTR
 from portfolio_app.market.rate_feeds import can_correct_overnight
+from portfolio_app.studies.estr_evidence import check_estr_pair
 from portfolio_app.studies.futures_market import PROXY_TICKER, check_proxy_refresh, proxy_source
 from portfolio_app.studies.study_market import BENCHMARKS, benchmark_history, parse_benchmark_history
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.workspace.storage import revision, save_document
+from portfolio_app.workspace.workspace_lock import workspace_lock
 
 HISTORY_FILE = 'futures-history.json'
 ESTR_SOURCE = BENCHMARKS['EUR'][2]
@@ -85,14 +88,15 @@ def unpack_history(raw):
         raise DataError(f'Invalid futures history snapshot: {exc}') from exc
 
 
-def load_history(directory):
+def load_history(directory, *, with_revision=False):
     path = directory / HISTORY_FILE
     if not path.exists():
-        return None
+        return (None, None) if with_revision else None
     try:
-        raw = json.loads(path.read_text())
+        content = path.read_bytes()
+        raw = json.loads(content)
         unpack_history(raw)
-        return raw
+        return (raw, sha256(content).hexdigest()) if with_revision else raw
     except (OSError, ValueError) as exc:
         raise DataError(f'Could not load futures history: {exc}') from exc
 
@@ -100,6 +104,7 @@ def load_history(directory):
 def refresh_history(directory, as_of, *, service=None, fetch=None):
     from portfolio_app.market.service import market_for_cache
     from portfolio_app.analytics.risk_data import RiskHistoryService, AdjustedRiskReader
+    from portfolio_app.studies.futures_reference import load_references
     cutoff = pd.Timestamp(as_of)
     if cutoff.date() > date.today():
         raise DataError('Historical observations cannot end in the future.')
@@ -142,5 +147,8 @@ def refresh_history(directory, as_of, *, service=None, fetch=None):
                 or not old_rates.loc[first:cutoff].index.isin(rates.index).all()):
             raise DataError('Updated observations do not cover the saved dates; previous snapshot retained.')
         _check_rate_refresh(previous, raw, old_rates, rates)
-    save_document(path, json.dumps(raw) + '\n', expected)
+    content = json.dumps(raw) + '\n'
+    with workspace_lock(directory):
+        check_estr_pair(raw, load_references(directory), incoming_history=True)
+        save_document(path, content, expected)
     return raw

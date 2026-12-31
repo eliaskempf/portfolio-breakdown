@@ -299,6 +299,11 @@ source fields. Revaluation replaces the map, including for manual prices.
   each annual fraction. Check older files at their original precision.
   A mirror can extend the series only if it preserves overlapping values
   and gaps inside the previous interval.
+  Compare the effective day in a saved margin reference with any overlapping
+  futures history in the same workspace. Select deliveries before acquiring
+  the workspace lock and recheck intervening changes before publication.
+  An authoritative revision can supersede an earlier mirror. The older
+  snapshot stays intact and cannot supply a conflicting starting rate.
 * [SONIA](https://www.bankofengland.co.uk/markets/sonia-benchmark/sonia-key-features-and-policies)
   first publishes at 09:00 London time on the next London business day.
   The free database is due by 10:00 on the following business day. When

@@ -13,7 +13,9 @@ from portfolio_app.market.rate_evidence import can_correct
 from portfolio_app.market.rate_feeds import as_annual_fraction, estr_publication
 from portfolio_app.market.transport import get_bytes
 from portfolio_app.portfolio.holdings import DataError
+from portfolio_app.studies.estr_evidence import check_estr_pair
 from portfolio_app.workspace.storage import revision, save_document
+from portfolio_app.workspace.workspace_lock import workspace_lock
 
 ECB_URL = 'https://www.ecb.europa.eu/stats/financial_markets_and_interest_rates/euro_short-term_rate/html/index.en.html'
 REFERENCE_FILE = 'futures-reference.json'
@@ -59,17 +61,19 @@ def _origin(source):
     return ECB_URL if source.provider == ECB_SNAPSHOT.id else BENCHMARKS['EUR'][2]
 
 
-def _publication(today, previous=None):
+def _publication(today, previous=None, history=None):
     def page():
         raw = get_bytes(ECB_URL, hosts={'www.ecb.europa.eu'}, limit=2*1024**2, timeout=15, redirects=False)
         return _parse_estr(raw.decode('utf-8'))
 
     def accept(day, rate, source):
-        if previous:
+        if previous or history:
+            candidate = dict(estr_reference_date=day.isoformat(), estr_rate=float(rate) / 100,
+                             estr_percent=str(rate), ecb_source=_origin(source), rate_provenance=asdict(source))
             try:
-                _check_rate(previous, dict(estr_reference_date=day.isoformat(), estr_rate=float(rate) / 100,
-                                           estr_percent=str(rate), ecb_source=_origin(source),
-                                           rate_provenance=asdict(source)))
+                if previous:
+                    _check_rate(previous, candidate)
+                check_estr_pair(history, candidate)
             except DataError:
                 raise Unavailable(Failure.CONFLICT) from None
 
@@ -115,13 +119,17 @@ def _check_replacement(previous, incoming):
 
 
 def refresh_references(directory, fetch=None):
+    from portfolio_app.studies.futures_history_data import HISTORY_FILE, load_history
+
     path = directory / REFERENCE_FILE
     expected = revision(path)
     previous = load_references(directory)
+    history, checked_revision = load_history(directory, with_revision=True)
     if fetch is not None:
         result = parse_references(fetch(ECB_URL), fetch(IBKR_URL))
+        check_estr_pair(history, result)
     else:
-        raw = _publication(datetime.now(ZoneInfo('Europe/Berlin')).date(), previous)
+        raw = _publication(datetime.now(ZoneInfo('Europe/Berlin')).date(), previous, history)
         point = as_annual_fraction(raw)
         if point.value is None:
             raise DataError('Could not verify the current ECB rate.')
@@ -129,7 +137,12 @@ def refresh_references(directory, fetch=None):
         result['estr_percent'] = str(next(iter(raw.value.values())))
         result['rate_provenance'] = asdict(point.source)
     _check_replacement(previous, result)
-    save_document(path, json.dumps(result, indent=2) + '\n', expected)
+    # Do not hold the workspace lock during either provider request. A new
+    # history may have appeared since the snapshot was selected.
+    with workspace_lock(directory):
+        if revision(directory / HISTORY_FILE) != checked_revision:
+            check_estr_pair(load_history(directory), result)
+        save_document(path, json.dumps(result, indent=2) + '\n', expected)
     return result
 
 
@@ -162,9 +175,11 @@ def estr_reference_for_start(directory, reference, start):
     Both forward cash and carry must resolve to the same starting observation.
     This reads existing history only; it never downloads or rewrites data.
     """
-    if reference and reference['estr_reference_date'] <= start.isoformat():
-        return reference
     from portfolio_app.studies.futures_history_data import load_history, unpack_history
+    if reference and reference['estr_reference_date'] <= start.isoformat():
+        if (reference.get('rate_provenance') or {}).get('provider') == ADH_EUR.id:
+            check_estr_pair(load_history(directory), reference)
+        return reference
     history = load_history(directory)
     if history is None:
         return None
@@ -173,6 +188,8 @@ def estr_reference_for_start(directory, reference, start):
     if known.empty or (start-known.index[-1].date()).days > 7:
         return None
     point = dict(estr_rate=float(known.iloc[-1]), estr_reference_date=known.index[-1].date().isoformat())
+    if 'rate_percent' in history:
+        point['estr_percent'] = history['rate_percent'][point['estr_reference_date']]
     if history.get('rate_provenance'):
         point['rate_provenance'] = history['rate_provenance']
     return point
