@@ -18,7 +18,7 @@ from browser_support import choose_appearance
 from test_grid_browser import page as page, playwright
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def grid_url(tmp_path_factory):
     directory = tmp_path_factory.mktemp("synthetic-dashboard")
     app = directory / "app.py"

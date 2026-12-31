@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from threading import Event
 
 import pytest
 
@@ -7,6 +8,17 @@ from portfolio_app.portfolio.holdings import load_holdings
 from portfolio_app.market.prices import PriceService, StaticProvider
 from portfolio_app.exposure.taxonomy import load_classifications
 from portfolio_app.portfolio.valuation import value_holdings
+
+
+_OUTBOUND = pytest.StashKey[Event]()
+_NETWORK_FAILURE = 'Synthetic test attempted external network access.'
+
+
+def pytest_configure(config):
+    from browser_guard.synthetic_network import guard_native, guard_sockets
+    attempted = config.stash[_OUTBOUND] = Event()
+    config.add_cleanup(guard_sockets(attempted.set))
+    config.add_cleanup(guard_native(attempted.set))
 
 
 @pytest.fixture
@@ -52,6 +64,13 @@ def isolated_application_paths(tmp_path, monkeypatch):
 
 
 def pytest_sessionfinish(session, exitstatus):
+    # A worker can finish after the final test's teardown.
+    if session.config.stash[_OUTBOUND].is_set():
+        reporter = session.config.pluginmanager.get_plugin('terminalreporter')
+        if reporter:
+            reporter.write_line(_NETWORK_FAILURE)
+        if not session.exitstatus:
+            session.exitstatus = 1
     # Browser CI must not turn missing Playwright or missing browsers into green skips.
     import os
     if os.environ.get('PORTFOLIO_REQUIRE_BROWSER') == '1':
@@ -160,6 +179,12 @@ def browser_diagnostics(request):
 def pytest_runtest_makereport(item, call):
     outcome = yield
     report = outcome.get_result()
+    attempted = item.config.stash.get(_OUTBOUND, None)
+    if report.when == 'teardown' and attempted is not None and attempted.is_set():
+        attempted.clear()
+        if not report.failed:
+            report.outcome = 'failed'
+            report.longrepr = _NETWORK_FAILURE
     owner = getattr(item, 'browser_evidence', None)
     if owner is None:
         return
@@ -173,3 +198,10 @@ def pytest_runtest_makereport(item, call):
         # Preserve the original assertion/setup/teardown failure.
         import warnings
         warnings.warn(f'Could not retain synthetic browser evidence: {exc}')
+    finally:
+        # Optional evidence capture must never mask a network attempt.
+        if (report.when == 'teardown' and not report.failed
+                and (owner.network_failure or owner.network_marker.exists())):
+            from browser_runtime import NETWORK_FAILURE
+            report.outcome = 'failed'
+            report.longrepr = NETWORK_FAILURE
