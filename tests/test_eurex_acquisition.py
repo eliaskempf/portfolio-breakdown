@@ -3,13 +3,14 @@ from dataclasses import replace
 from datetime import date
 from io import BytesIO
 import json
+from unittest.mock import MagicMock
 
 import pytest
 
 from portfolio_app.derivatives import derivative_market as exchange, eurex_quotes as delayed
 from portfolio_app.derivatives.planning_contracts import planning_listing
 from portfolio_app.market import feeds, transport
-from portfolio_app.market.acquisition import Capability, Gateway
+from portfolio_app.market.acquisition import Capability, Coverage, Failure, Gateway
 from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.studies import futures_market, futures_reference as references
 from test_derivative_market import synthetic_statistics
@@ -142,6 +143,76 @@ def test_public_delayed_session_closes_once_and_never_retains_token(monkeypatch,
     assert events == ['open', None, 1, *([2, 3] if status == 200 else []), 'close']
     assert token not in repr(registry.gateway._cache)
     assert token not in repr(registry.gateway._stops)
+
+
+@pytest.mark.parametrize('status, expected', [(429, Failure.LIMITED), (403, Failure.DENIED)])
+@pytest.mark.parametrize('stage', ['start', 'start error', 'session error', 'request error', 'data', 'other job'])
+def test_public_quote_backoff_applies_to_the_next_contract(monkeypatch, deliveries, stage, status, expected):
+    registry = deliveries[2]
+    reply = {'status_code': {'value': status}}
+    if 'error' in stage:
+        reply['Message'] = 'Foundation::ErrorResponse'
+    if stage in ('request error', 'data'):
+        reply['header'] = {'id_job': 1}
+    elif stage == 'other job':
+        reply['header'] = {'id_job': 2}
+        reply['status_code']['value'] = str(status)
+    auth = {'Message': 'Foundation::AuthenticationByTokenResponse'}
+    if stage == 'start':
+        reply.update(auth)
+    responses = [reply] if stage.startswith('start') else [auth, reply]
+    socket = MagicMock()
+    connection = socket.return_value.__enter__.return_value
+    connection.recv.side_effect = [json.dumps(row) for row in responses]
+    monkeypatch.setattr(delayed, '_SingleOrigin', socket)
+
+    def read():
+        with delayed.WebsiteSession('synthetic') as client:
+            return client.get('customer/prices/get')
+
+    for index, key in enumerate(('first', 'second')):
+        result = registry.read(Capability.DELAYED, 'EUREX', (key,), 'delayed monthly contract',
+                               {feeds.EUREX_WIDGET: read}, validate=lambda _: Coverage(),
+                               ttl=30, retry=False)
+        failure, = result.failures
+        assert result.value is None and failure.reason == expected and failure.suppressed == bool(index)
+    socket.assert_called_once()
+    socket.return_value.__exit__.assert_called_once()
+    assert connection.send.call_count == len(responses)
+
+
+def test_quote_session_uses_only_the_matching_reply(monkeypatch):
+    socket = MagicMock()
+    connection = socket.return_value.__enter__.return_value
+    connection.recv.side_effect = [
+        json.dumps(dict(Message='Foundation::AuthenticationByTokenResponse', status_code={'value': 200})),
+        json.dumps(dict(Message='Foundation::ErrorResponse', header={'id_job': 2}, status_code={'value': 404})),
+        json.dumps(dict(header={'id_job': True}, status_code={'value': 200})),
+        json.dumps(dict(header={'id_job': 0}, status_code={'value': 200})),
+        json.dumps(dict(header={'id_job': 1}, status_code={'value': 200},
+                        body={'value': json.dumps({'data': 'synthetic result'})})),
+    ]
+    monkeypatch.setattr(delayed, '_SingleOrigin', socket)
+    with delayed.WebsiteSession('synthetic') as client:
+        assert client.get('customer/prices/get') == 'synthetic result'
+
+
+@pytest.mark.parametrize('reply', [
+    dict(Message='Foundation::ErrorResponse', header={'id_job': 0}),
+    dict(Message='Foundation::ErrorResponse', header={'id_job': 1}, status_code={'value': 200}),
+    dict(header={'id_job': 1}),
+    dict(header={'id_job': 1}, status_code=None),
+    dict(header={'id_job': 1}, status_code={'value': []}),
+])
+def test_ambiguous_quote_response_does_not_authorize_another_read(monkeypatch, reply):
+    socket = MagicMock()
+    connection = socket.return_value.__enter__.return_value
+    connection.recv.side_effect = [
+        json.dumps(dict(Message='Foundation::AuthenticationByTokenResponse')), json.dumps(reply)]
+    monkeypatch.setattr(delayed, '_SingleOrigin', socket)
+    with pytest.raises(DataError), delayed.WebsiteSession('synthetic') as client:
+        client.get('customer/prices/get')
+    socket.return_value.__exit__.assert_called_once()
 
 
 def test_current_estr_requires_prior_recent_date_and_preserves_delivery(deliveries, monkeypatch):

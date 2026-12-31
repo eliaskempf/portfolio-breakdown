@@ -15,7 +15,9 @@ from websockets.sync.client import reconnect
 from websockets.exceptions import WebSocketException
 
 from portfolio_app.derivatives.derivative_market import _known_product, _rows, download, statistics, statistics_request
-from portfolio_app.market.acquisition import Capability, Coverage, Unavailable, reject_response, wire_timeout
+from portfolio_app.market.acquisition import (
+    Capability, Coverage, Failure, Unavailable, reject_response, status_failure, wire_timeout,
+)
 from portfolio_app.market.feeds import EUREX_WIDGET, public_feeds
 from portfolio_app.market.provider_json import decode_json
 from portfolio_app.derivatives.derivative_types import PriceObservation, decimal
@@ -29,6 +31,23 @@ class _SingleOrigin(reconnect):
     """Used once as a context manager. No redirects, retries or token logging."""
     def process_redirect(self, exc):
         return exc
+
+
+def _check_status(reply, *, unrelated=False):
+    """Keep refusals and rate limits effective across the entire session."""
+    if 'status_code' not in reply:
+        return False
+    field = reply['status_code']
+    if not isinstance(field, dict) or type(field.get('value')) not in (int, str):
+        raise DataError('Invalid public quote response status.')
+    status = field['value']
+    if type(status) is int and status == 200:
+        return True
+    if isinstance(status, str) and re.fullmatch('[0-9]{3}', status):
+        status = int(status)
+    if not unrelated or status_failure(status, None, utc_now()).reason in {Failure.DENIED, Failure.LIMITED}:
+        reject_response(status)
+    return False
 
 
 class WebsiteSession:
@@ -56,6 +75,7 @@ class WebsiteSession:
                 cache_authentication_encrypted_secret={'encrypted_secret': []})))
             self.token = ''
             reply = decode_json(self.connection.recv(timeout=remaining))
+            _check_status(reply)
             if reply.get('Message') != 'Foundation::AuthenticationByTokenResponse':
                 raise DataError('Public quote session is unavailable.')
             return self
@@ -85,13 +105,18 @@ class WebsiteSession:
             if remaining <= 0:
                 break
             raw = decode_json(self.connection.recv(timeout=remaining))
+            header = raw.get('header')
+            job = header.get('id_job') if isinstance(header, dict) else None
+            unrelated = type(job) is int and job > 0 and job != self.job
+            ok = _check_status(raw, unrelated=unrelated)
+            if unrelated:
+                continue
             if raw.get('Message') == 'Foundation::ErrorResponse':
                 raise DataError('Public quote request failed; saved prices are retained.')
-            if raw.get('header', {}).get('id_job') != self.job:
+            if type(job) is not int or job != self.job:
                 continue
-            status = raw.get('status_code', {}).get('value')
-            if status != 200:
-                reject_response(status)
+            if not ok:
+                raise DataError('Missing public quote response status.')
             result = decode_json(raw['body']['value'])
             return result['data']
         raise DataError('Public quote response timed out.')
