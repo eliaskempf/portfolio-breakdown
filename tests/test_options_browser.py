@@ -13,7 +13,48 @@ from portfolio_app.demo_data.demo import create_demo_data
 from portfolio_app.ledger.account_journal import load_journal, replay
 
 playwright = pytest.importorskip('playwright.sync_api')
-from browser_support import settle
+from browser_support import open_app, settle
+from synthetic_view import synthetic_view
+
+
+def _named_brokers():
+    from datetime import date
+    import streamlit as st
+    from portfolio_app.interface.views.derivatives.option_trade_ui import _account
+    from portfolio_app.ledger.account_journal import Account, Event, Journal
+
+    labels = {'a': 'Desk', 'b': 'Desk', 'c': 'Desk · a', 'd': 'Desk · a · 1',
+              'e': 'New broker account', 'f': 'Separate'}
+    journal = Journal(accounts=tuple(Account(k, v) for k, v in labels.items()), events=tuple(
+        Event('fund-' + k, '2025-01-02', 'cash_open', account_id=k, currency='USD', amount=100)
+        for k in labels))
+    result = _account(journal, date(2025, 1, 3), None, 'test')
+    if result and st.button('Check broker'):
+        st.caption('Selected ' + result[2]('Example')[1].account_id)
+
+
+def test_searchable_broker_labels_resolve_to_the_selected_strategy_account(tmp_path):
+    with synthetic_view(tmp_path, _named_brokers) as url, browser_session() as runner:
+        browser = runner.chromium.launch(executable_path=os.environ.get('PORTFOLIO_TEST_CHROMIUM'), args=['--no-sandbox'])
+        page = browser.new_page(viewport={'width': 390, 'height': 850})
+        open_app(page, url)
+        for label, identity in [('Desk · a', 'c'), ('Desk · a · 2', 'a'), ('New broker account · e', 'e')]:
+            control = page.get_by_text(label, exact=True)
+            control.click()
+            settle(page)
+            page.get_by_role('button', name='Check broker').press('Enter')
+            playwright.expect(page.get_by_text('Selected ' + identity, exact=True)).to_be_visible()
+        search = page.get_by_role('textbox', name='Search · Broker')
+        search.fill('No such account')
+        search.press('Enter')
+        playwright.expect(page.get_by_text('No matching rows.', exact=True)).to_be_visible()
+        playwright.expect(page.get_by_role('button', name='Check broker')).to_have_count(0)
+        search.fill('Desk · a · 2')
+        search.press('Enter')
+        page.get_by_role('button', name='Check broker').press('Enter')
+        playwright.expect(page.get_by_text('Selected a', exact=True)).to_be_visible()
+        assert not page.get_by_test_id('stException').count()
+        browser.close()
 
 
 def exercise_options(page, root):

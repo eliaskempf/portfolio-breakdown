@@ -8,12 +8,34 @@ from portfolio_app.interface.shared.language import tr
 from portfolio_app.interface.shared.listing_picker import literal_label
 
 
+def distinct_labels(choices, *, show_key=False):
+    """Reserve literal labels before disambiguating any formatted widget value."""
+    counts = Counter(choices.values())
+    if len(counts) == len(choices):
+        return choices
+    used = set(counts)
+    numbers = Counter()
+    result = {}
+    for key, label in choices.items():
+        if counts[label] == 1:
+            result[key] = label
+            continue
+        prefix = label
+        if show_key:
+            detail = key[0] if isinstance(key, tuple) else key
+            prefix = f"{label} · {detail if detail != '' else tr('System option')}"
+        candidate = prefix
+        while candidate in used:
+            numbers[prefix] += 1
+            candidate = f'{prefix} · {numbers[prefix]}'
+        used.add(candidate)
+        result[key] = candidate
+    return result
+
+
 def choose(label, choices, key, *, required=True, initial=None):
     """Keep short choices visible and filter longer collections locally."""
-    counts = Counter(choices.values())
-    if any(n > 1 for n in counts.values()):
-        choices = {k: v if counts[v] == 1 else f'{v} · {k[0] if isinstance(k, tuple) else k}'
-                   for k, v in choices.items()}
+    choices = distinct_labels(choices, show_key=True)
     visible = choices
     panel = st
     if len(choices) > 6:
@@ -34,6 +56,7 @@ def choose(label, choices, key, *, required=True, initial=None):
 
 def select_scope(label, options, key):
     """None follows all eligible holdings. An explicit empty selection stays empty."""
+    options = distinct_labels(options)
     intent_key = key + '_intent'
     intent = st.session_state.get(intent_key)
     selected = options if intent is None else intent
