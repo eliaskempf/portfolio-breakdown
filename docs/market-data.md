@@ -276,6 +276,10 @@ source fields. Revaluation replaces the map, including for manual prices.
   eligible row and the seven-day lookback includes December. In that case
   the December yield remains the rate input. The separate `mark_year`
   field preserves which January publication established the missing dates.
+  Compare the latest eligible curve date across all automatic marks, even
+  for an observation that arrived before the scheduled deadline. Check
+  acquisition order for both annual publications. A new confirmation can
+  advance that evidence with unchanged yields. A cache hit reuses it.
   An alternative delivery cannot fill those gaps after restart. When
   a newer premium lacks model inputs, the separate `prior_rates` map
   retains the last accepted automatic rate per contract for comparison.

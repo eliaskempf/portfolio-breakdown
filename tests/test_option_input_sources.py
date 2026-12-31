@@ -130,6 +130,9 @@ def test_repeat_download_writes_only_when_evidence_changes(monkeypatch, tmp_path
     previous, first = refresh(tmp_path, provider)
     provider.offset = timedelta(minutes=10)
     with monkeypatch.context() as context:
+        # A cache hit reuses the actual observation and request time.
+        # A later Treasury confirmation is evidence for subsequent revisions.
+        context.setattr(rate_feeds, 'treasury', Provider().curve)
         context.setattr(options, 'write_quotes', lambda *_: pytest.fail('Redundant write'))
         assert refresh(tmp_path, provider) == (previous, first)
     setattr(provider, field, value)

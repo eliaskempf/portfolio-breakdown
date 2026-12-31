@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 from portfolio_app.market.acquisition import Provenance, Result
 from portfolio_app.market.contracts import Basis, DailyRequest
 from portfolio_app.market.official_feeds import treasury_terms
-from portfolio_app.market.option_curves import CurveInput, RateCheck, check_curve_input
+from portfolio_app.market.option_curves import CurveEvidence, CurveInput, RateCheck, check_curve_input
 from portfolio_app.market.option_symbols import matches_contract, verified_chain
 from portfolio_app.market.provider_json import decode_json
 from portfolio_app.market.service import current_market, market_for
@@ -213,8 +213,9 @@ def _same_mark(old, new):
     def evidence(quote):
         return [line.rsplit(' · Retrieved ', 1)[0] for line in str(quote.assumptions).splitlines()]
 
-    return ((new.curve.same_as(old.curve) if new.curve else not old.curve)
-            and replace(new, retrieved=old.retrieved, assumptions=old.assumptions, curve=old.curve) == old
+    # A new Treasury confirmation advances the time against which a later
+    # revision is checked. A repeated cache hit retains the original source.
+    return (replace(new, retrieved=old.retrieved, assumptions=old.assumptions) == old
             and evidence(new) == evidence(old))
 
 
@@ -368,12 +369,9 @@ def _lost_inputs(old, quote):
 
 def refresh_quotes(directory, state, provider, now, enrich=None):
     quotes, revision = read_quotes(directory)
-    retained, gaps = {}, {}
+    retained = CurveEvidence()
     for mark in quotes.values():
-        if (last := RateCheck.last(mark)) and last.curve:
-            retained.setdefault(last.curve.day, set()).add(last.curve)
-            for point, source in last.curve.checked_gaps(last.date):
-                gaps.setdefault(point, set()).add(source)
+        retained.remember(mark)
     errors, groups = [], {}
     symbols = _symbols(leg.contract for leg in state.options.values())
     for leg in state.options.values():
@@ -416,9 +414,7 @@ def refresh_quotes(directory, state, provider, now, enrich=None):
                     if enrich and q.spot is not None:
                         try:
                             enriched = enrich(c, q)
-                            prior = retained.get(enriched.curve.day, ()) if enriched.curve else ()
-                            excluded = gaps.get(enriched.curve.day, ()) if enriched.curve else ()
-                            check_curve_input(last, enriched, prior, excluded)
+                            check_curve_input(last, enriched, retained)
                             quotes[c.id] = enriched
                         except Exception as exc:
                             errors.append(f'{c.label}: {exc}')
@@ -428,6 +424,7 @@ def refresh_quotes(directory, state, provider, now, enrich=None):
                         quotes[c.id] = replace(quotes[c.id], prior_rate=last)
                     if old and (_same_mark(old, quotes[c.id]) or _lost_inputs(old, quotes[c.id])):
                         quotes[c.id] = old
+                    retained.remember(quotes[c.id])
         except Exception as exc:
             errors.append(f'{symbol} {expiry}: {exc}')
     if before != quotes:
