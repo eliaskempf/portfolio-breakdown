@@ -8,7 +8,7 @@ from urllib.error import HTTPError
 import pytest
 
 from portfolio_app.market.acquisition import Capability, Failure, Gateway, Unavailable, fresh_request
-from portfolio_app.market.feeds import BUNDESBANK, ECB_EXR, ECB_SNAPSHOT, ECB_XML, FRANKFURTER, Feeds, Policy
+from portfolio_app.market.feeds import BUNDESBANK, ECB_ESTR, ECB_EXR, ECB_SNAPSHOT, ECB_XML, FRANKFURTER, Feeds, Policy
 from portfolio_app.market.fixings import FixingBatch, dated_fixings, parse_ecb
 from portfolio_app.taxes import firds
 from portfolio_app.taxes.tax_evidence import download_market, market_download_batch, request_market, read_market
@@ -252,14 +252,16 @@ def test_firds_download_is_public_dated_and_retains_prior_evidence_when_denied(m
     assert urls == [firds.archive_url(DAY)] * 2
 
 
+@pytest.mark.parametrize('fixing,benchmark', [(ECB_XML, ECB_SNAPSHOT), (ECB_EXR, ECB_ESTR)])
 @pytest.mark.parametrize('reverse', [False, True])
 @pytest.mark.parametrize('blocked', [Failure.LIMITED, Failure.DENIED])
-def test_ecb_web_cooldown_shared_by_fixings_and_benchmark(monkeypatch, blocked, reverse):
+def test_ecb_host_cooldown_shared_by_fixings_and_benchmark(monkeypatch, blocked, reverse, fixing, benchmark):
+    from portfolio_app.market import rate_feeds
     from portfolio_app.studies import futures_reference
 
-    # Only the XML and HTML page use the ecb-www quota scope.
-    feeds = choose(ECB_XML)
-    feeds.policies[Capability.BENCHMARK, 'snapshot'] = Policy((ECB_SNAPSHOT,))
+    feeds = choose(fixing)
+    feeds.policies[Capability.BENCHMARK, 'snapshot'] = Policy((benchmark,))
+    feeds.policies[Capability.BENCHMARK, 'EUR'] = Policy((benchmark,))
     sent = []
 
     def denied(url, **kw):
@@ -268,14 +270,51 @@ def test_ecb_web_cooldown_shared_by_fixings_and_benchmark(monkeypatch, blocked, 
 
     monkeypatch.setattr(futures_reference, 'public_feeds', lambda: feeds)
     monkeypatch.setattr(futures_reference, 'get_bytes', denied)
+    monkeypatch.setattr(rate_feeds, 'public_feeds', lambda: feeds)
+    monkeypatch.setattr(rate_feeds, 'get_bytes', denied)
     monkeypatch.setattr('portfolio_app.market.fixings.get_bytes', denied)
     first = lambda: dated_fixings('USD', 2025, TODAY, ['2025-01-02'], feeds=feeds)
-    second = lambda: futures_reference._snapshot(TODAY)
+    second = lambda: (futures_reference._snapshot(TODAY) if benchmark == ECB_SNAPSHOT
+                      else rate_feeds.overnight('EUR', date(2025, 1, 2), date(2025, 1, 3)))
     if reverse:
         first, second = second, first
     assert first().failures[0].reason == blocked
     failure = second().failures[0]
     assert failure.reason == blocked and failure.suppressed and len(sent) == 1
+
+
+@pytest.mark.parametrize('blocked', [Failure.LIMITED, Failure.DENIED])
+@pytest.mark.parametrize('mirror', [BUNDESBANK, FRANKFURTER])
+def test_stopped_ecb_hosts_allow_only_the_enrolled_eligible_mirror(monkeypatch, blocked, mirror):
+    from portfolio_app.studies import futures_reference
+    from test_fixing_mirrors import HEADER, PREAMBLE
+
+    feeds = choose(ECB_XML, ECB_EXR, mirror)
+    feeds.policies[Capability.BENCHMARK, 'snapshot'] = Policy((ECB_SNAPSHOT, ECB_ESTR))
+    sent = []
+
+    def fetch(req, **kw):
+        sent.append(req.host)
+        if req.host in {'www.ecb.europa.eu', 'data-api.ecb.europa.eu'}:
+            status = 403 if blocked == Failure.DENIED else 429
+            raise HTTPError(req.full_url, status, '', {}, BytesIO())
+        if mirror == BUNDESBANK:
+            assert req.host == 'api.statistiken.bundesbank.de'
+            return BytesIO((HEADER + PREAMBLE + '2025-01-02;1,2345;\n').encode())
+        assert req.host == 'api.frankfurter.dev' and 'providers=ecb' in req.full_url
+        return BytesIO(b'[{"date":"2025-01-02","base":"EUR","quote":"USD","rate":1.2345}]')
+
+    monkeypatch.setattr(futures_reference, 'public_feeds', lambda: feeds)
+    monkeypatch.setattr('portfolio_app.market.transport._open', fetch)
+    assert [f.reason for f in futures_reference._snapshot(TODAY).failures] == [blocked, blocked]
+    assert sent == ['www.ecb.europa.eu', 'data-api.ecb.europa.eu']
+    with fresh_request():
+        assert dated_fixings('RUB', 2025, TODAY, ['2025-01-02'], feeds=feeds).value is None
+        quote = dated_fixings('USD', 2025, TODAY, ['2025-01-02'], feeds=feeds)
+    assert quote.source.provider == mirror.id
+    assert [f.suppressed for f in quote.failures] == [True, True]
+    assert quote.require()['2025-01-02']['USD'] == Decimal('1.2345')
+    assert len(sent) == 3
 
 
 def test_mirror_provider_parameter_cannot_be_removed_by_redirect(monkeypatch):
