@@ -7,7 +7,6 @@ from browser_support import select_tab, settle
 import test_futures_freshness_browser as preview
 from test_futures_freshness_browser import futures_page  # noqa: F401
 from test_generalized_studies_ui import config, load_study_settings, save_study_settings
-from test_interface_workflows_browser import select
 
 
 @pytest.fixture
@@ -29,7 +28,8 @@ risk_data.RiskHistoryService = lambda *_: Service()
 study_market.benchmark_history = lambda *_: study_market.RateHistory(
     'EUR', 'SYNTH', pd.Series([.02, .03], index=dates[:2]), 'Invented rates', 'ACT/360')
 '''
-    monkeypatch.setattr(preview, 'preview_script', lambda root: imports + base(root))
+    monkeypatch.setattr(preview, 'preview_script',
+                        lambda root, before_render='': imports + base(root, before_render))
     # Start the preview only after installing the synthetic providers.
     return request.getfixturevalue('futures_page')
 
@@ -43,7 +43,8 @@ def test_price_import_replaces_old_browser_fields_and_survives_save(synthetic_im
     settle(page)
     page.get_by_role('radio', name='Advanced studies', exact=True).click()
     settle(page)
-    select(page, 'Strategy or investment', 'Manual contract')
+    page.get_by_role('radio', name='Manual contract', exact=True).press('Space')
+    settle(page)
     source = page.get_by_role('textbox', name='Historical proxy source', exact=True)
     playwright.expect(source).to_have_value(saved['history_source'])
     page.get_by_role('button', name='Load free proxy and dated FX').click()
@@ -87,7 +88,8 @@ def test_downloaded_rate_evidence_in_native_csv(request, language, width, legacy
     for option in ('Studies', 'Advanced studies'):
         page.get_by_role('radio', name=tr(option), exact=True).click()
         settle(page)
-    select(page, tr('Strategy or investment'), tr('Manual contract'))
+    page.get_by_role('radio', name=tr('Manual contract'), exact=True).press('Space')
+    settle(page)
     playwright.expect(page.get_by_text(tr('Cash, collateral and currency'), exact=True)).to_be_visible()
     panel = page.locator('[class*="_benchmark_rates"]')
     panel.get_by_role('radio', name='EUR', exact=True).focus()
@@ -117,4 +119,50 @@ def test_downloaded_rate_evidence_in_native_csv(request, language, width, legacy
         assert 'Synthetic delay' in details and '2026-01-06' in details
     assert 'https://www.bankofengland.co.uk/legal' in details
     assert ('eingetragenen Marken' if language == 'de' else 'registered trade marks') in details
+    assert not page.get_by_test_id('stException').count()
+
+
+@pytest.mark.parametrize('language,width', [('en', 1440), ('de', 390)])
+def test_proxy_comparison_exports_selected_price_and_fx_only(request, language, width):
+    import csv
+    from portfolio_app.localization import catalog, save_choice
+
+    save_choice('language', language)
+    tr = catalog(language).gettext
+    page, root, *_ = request.getfixturevalue('synthetic_imports')
+    page.set_viewport_size(dict(width=width, height=900))
+    page.evaluate('delete window.showSaveFilePicker')
+
+    def source(name):
+        return dict(origin='Synthetic origin', provider=name, retrieved='2026-01-04T20:00:00+00:00')
+
+    evidence = dict(currency='EUR', reporting='EUR', ticker='SYNTH', price=source('Price data'),
+                    fx={'USD': source('Dollar rate'), 'GBP': source('Unused pound')})
+    saved = dict(config('Historical proxy reconstruction'), other_inputs=dict(proxy_evidence=evidence),
+                 history_source='SYNTH · Synthetic origin')
+    saved['pools'][1]['broker'] = 1.
+    save_study_settings(root, 'manual:EUR', saved, None)
+    select_tab(page, tr('Futures'))
+    for option in ('Studies', 'Advanced studies', 'Manual contract'):
+        page.get_by_role('radio', name=tr(option), exact=True).press('Space')
+        settle(page)
+    playwright.expect(page.get_by_text(tr('Dated FX for this scenario · {pairs}').format(pairs='USD/EUR'),
+                                        exact=True)).to_be_visible()
+    run = page.get_by_role('button', name=tr('Run study'), exact=True)
+    run.press('Enter')
+    settle(page)
+    column = tr('Price and FX inputs')
+    playwright.expect(page.get_by_text(column + ' · SYNTH', exact=True)).to_be_visible()
+    panel = page.locator('[class*="_results"]')
+    grid = panel.get_by_test_id('stDataFrame').first
+    grid.scroll_into_view_if_needed()
+    download = grid.get_by_role('button', name=tr('Download as CSV'), exact=True)
+    with page.expect_download() as downloading:
+        download.press('Enter')
+    with downloading.value.path().open(encoding='utf-8-sig') as file:
+        record, = csv.DictReader(file)
+    details = record[column]
+    assert all(value in details for value in ('Price data', 'Dollar rate', 'SYNTH', 'USD → EUR', '2026-01-04'))
+    assert 'Unused pound' not in details
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
     assert not page.get_by_test_id('stException').count()

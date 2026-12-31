@@ -16097,3 +16097,18 @@ msgstr "unvollständig"
 
 msgid "Dates omitted"
 msgstr "Tage ohne gemeinsamen Kurs ausgelassen"
+
+msgid "Dated FX for this scenario · {pairs}"
+msgstr "Historische Wechselkurse für dieses Szenario · {pairs}"
+
+msgid "This scenario uses only the reporting currency."
+msgstr "Dieses Szenario verwendet nur die Berichtswährung."
+
+msgid "That name is already saved. Select the existing scenario or enter another name."
+msgstr "Dieser Name ist bereits vergeben. Wählen Sie das gespeicherte Szenario oder geben Sie einen anderen Namen ein."
+
+msgid "New scenario name"
+msgstr "Name des neuen Szenarios"
+
+msgid "Price and FX inputs"
+msgstr "Kurs- und Währungsdaten"

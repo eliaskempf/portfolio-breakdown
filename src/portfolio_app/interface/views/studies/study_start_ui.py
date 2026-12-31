@@ -9,6 +9,7 @@ from portfolio_app.interface.shared.background_ui import status_fragment
 from portfolio_app.interface.shared.currency_display import reporting_currency
 from portfolio_app.interface.shared.language import control_labels, format_message, tr
 from portfolio_app.interface.shared.money import format_money
+from portfolio_app.interface.shared.visible_choices import choose
 from portfolio_app.interface.views.derivatives.margin_ui import _overnight, _verified
 from portfolio_app.interface.views.studies.generalized_studies_ui import render_generalized_studies
 from portfolio_app.portfolio.holdings import DataError
@@ -26,13 +27,21 @@ def render_strategy_study(directory, journal, state, valued, key):
     if previous in groups:
         st.session_state[source] = previous
     left, right = st.columns([3, 1], vertical_alignment='bottom')
-    identity = left.selectbox(tr('Strategy or investment'), options, format_func=labels.get, key=source)
+    with left:
+        identity = choose(tr('Strategy or investment'), {k: labels[k] for k in options}, source)
+    if identity is None:
+        return
     unit = reporting_currency()
     if identity == example:
         st.caption(tr('Synthetic example · Invented prices, cash and margins'))
         render_generalized_studies(reporting_currency=unit, example=True)
         return
-    right.button(tr('Try example'), on_click=st.session_state.__setitem__, args=(source, example), key=key+'example')
+
+    def show_example():
+        st.session_state[source] = example
+        st.session_state.pop(source + '_filter', None)
+
+    right.button(tr('Try example'), on_click=show_example, key=key+'example')
     if identity == manual:
         render_generalized_studies(directory, reporting_currency=unit)
         return

@@ -21,6 +21,29 @@ def source_detail(source):
     return ' · '.join(parts)
 
 
+def proxy_details(evidence):
+    """Identify both legs of a cross rate and keep the price unit explicit."""
+    if not evidence or not isinstance(evidence.get('ticker'), str):
+        return ''
+    lines = []
+    if price := evidence.get('price'):
+        lines.append(' · '.join((tr('Price'), evidence['ticker'], evidence['currency'], source_detail(price))))
+    for unit, source in evidence['fx'].items():
+        if not source:
+            continue
+        parts = []
+        legs = source.get('legs') if isinstance(source, dict) else None
+        for leg in legs if isinstance(legs, (list, tuple)) else ():
+            pair = leg.get('pair') if isinstance(leg, dict) else None
+            if not isinstance(pair, dict) or not (pair.get('base') and pair.get('target')):
+                continue
+            operator = ('÷' if parts else '1 ÷') if leg.get('inverse') else ('×' if parts else '')
+            parts.append(f"{operator} {pair['base']}/{pair['target']} ({source_detail(leg.get('source'))})".strip())
+        detail = ' '.join(parts) or source_detail(source)
+        lines.append(f"{tr('FX')} {unit} → {evidence['reporting']} · {detail}")
+    return ' | '.join(lines)
+
+
 def publisher_notice(currency):
     """Terms follow the publisher even when a different service delivers the rate."""
     if currency == 'EUR':

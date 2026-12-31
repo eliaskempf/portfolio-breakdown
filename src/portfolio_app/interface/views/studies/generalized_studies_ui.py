@@ -3,8 +3,11 @@ from copy import deepcopy
 from portfolio_app.interface.shared.language import format_message, option_labels, preferences, tr
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.views.studies.benchmark_notices import (
-    bank_caption, bank_cells, bank_details, notice_records, source_detail,
+    bank_caption, bank_cells, bank_details, notice_records, proxy_details,
 )
+from portfolio_app.interface.shared.listing_picker import literal_label
+from portfolio_app.interface.shared.visible_choices import choose as choose_item
+from portfolio_app.interface.views.studies.study_controls import scenario_choice
 from datetime import date, timedelta
 from hashlib import sha256
 import json
@@ -22,7 +25,7 @@ from portfolio_app.interface.views.studies.study_validation import (
     COHORTS, FORWARD, MODES, MONTE_CARLO, PROXY, ROLLING, SETTLEMENTS,
     _integer, active_currencies, policy, study_issues,
 )
-from portfolio_app.studies.proxy_inputs import fetch_proxy_rows
+from portfolio_app.studies.proxy_inputs import fetch_proxy_rows, used_proxy_inputs
 from portfolio_app.studies.bank_rates import (
     bank_evidence as _bank_evidence, bank_rate_rows as _bank_rate_rows,
     retain_bank_evidence as _retain_bank_evidence,
@@ -104,11 +107,8 @@ def _benchmark_period(config):
 
 def _proxy_help(evidence):
     lines = [tr('Adjusted prices include fund costs and tracking differences. FX uses exact price dates. Check the index and return convention.')]
-    if evidence['price']:
-        lines.append(source_detail(evidence['price']))
-    for unit, source in evidence['fx'].items():
-        if source:
-            lines.append(f"{tr('FX')} {unit} → {evidence['reporting']} · {source_detail(source)}")
+    if details := proxy_details(evidence):
+        lines.append(literal_label(details))
     return '\n\n'.join(lines)
 
 
@@ -141,8 +141,10 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
     records = {str(p['id']): p for p in positions}
     selected = None
     if records:
-        selected = st.selectbox(tr('Study position'), list(records), format_func=lambda key: records[key]['name'],
-                                key=f'generalized_position_{context}')
+        selected = choose_item(tr('Study position'), {key: row['name'] for key, row in records.items()},
+                               f'generalized_position_{context}')
+        if selected is None:
+            return
     position = records.get(selected)
     selected_contract = ScenarioContract.from_spec(position['contract']) if position else None
     identity = selected if position else 'example' if example else 'manual'
@@ -154,9 +156,13 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
     base_key = f'{identity}:{reporting_currency}'
     names = ['Default', *(k[len(base_key)+1:] for k in saved_all if k.startswith(base_key+':'))]
     mode_area, scenario_area = st.columns([2, 1]) if directory else (st.container(), None)
-    scenario_name = scenario_area.selectbox(tr('Saved scenario'), names, accept_new_options=True,
-        format_func=lambda name: tr('Default') if name == 'Default' else name,
-        key=f'generalized_scenario_{context}_{identity}_{reporting_currency}') if directory else 'Default'
+    scenario_key = f'generalized_scenario_{context}_{identity}_{reporting_currency}'
+    scenario_name = 'Default'
+    if directory:
+        with scenario_area:
+            scenario_name = scenario_choice(names, scenario_key)
+            if scenario_name is None:
+                return
     key = base_key if scenario_name == 'Default' else base_key+':'+scenario_name
     saved = _example(reporting_currency) if example else saved_all.get(key, {})
     scope = ('isolated:' if len(records) > 1 else 'single:')+key
@@ -171,8 +177,7 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
     controls_area = st.container(key=prefix+'controls')
     results_area = st.container(key=prefix+'results')
     settings_area = st.container(key=prefix+'assumptions')
-    actions = settings_area.container(horizontal=True)
-    if actions.button(tr('Reset example') if example else tr('Reload saved study settings'), key=prefix+'reload'):
+    if settings_area.button(tr('Reset example') if example else tr('Reload saved study settings'), key=prefix+'reload'):
         for state_key in list(st.session_state):
             if state_key.startswith(prefix):
                 del st.session_state[state_key]
@@ -180,7 +185,8 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
     if prefix+'draft' not in st.session_state:
         st.session_state[prefix+'draft'] = _study_draft(saved)
     draft = st.session_state[prefix+'draft']
-    mode = mode_area.selectbox(tr('Study mode'), MODES, format_func=option_labels(), index=MODES.index(draft.get('mode', FORWARD)), key=prefix+'mode')
+    mode = mode_area.radio(tr('Study mode'), MODES, format_func=option_labels(), horizontal=True,
+                           index=MODES.index(draft.get('mode', FORWARD)), key=prefix+'mode')
     config = {'mode': mode}
     draft['mode'] = mode
 
@@ -211,7 +217,7 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
         field = _draft_field(mode, name)
         display = option_labels() if isinstance(default, str) else str
         index = None if field in replacements else options.index(draft.get(field, default))
-        return remember(name, st.selectbox(tr(label), options, format_func=display,
+        return remember(name, st.radio(tr(label), options, format_func=display, horizontal=True,
                         index=index, key=prefix+field, disabled=disabled))
 
     def checkbox(label, name):
@@ -271,7 +277,8 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
         contract_area.caption(' · '.join(source))
     else:
         contract = None
-        with contract_area.expander(tr('Contract and scenario'), expanded=not example):
+        with (settings_area if example else contract_area):
+            st.markdown('**' + tr('Contract and scenario') + '**')
             a, b, c = st.columns(3)
             with a:
                 product = text_input('Product identifier', 'product', '')
@@ -329,7 +336,8 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
             st.caption(tr('Recorded inputs and estimates')+' · '+' · '.join(original))
     path_label = {FORWARD: 'Monte Carlo assumptions', ROLLING: 'Monte Carlo assumptions and rolls',
                   SETTLEMENTS: 'Observed settlements', PROXY: 'Historical proxy', COHORTS: 'Funding cohort inputs'}[mode]
-    path_area = settings_area.expander(tr(path_label), expanded=mode != FORWARD)
+    path_area = settings_area.container()
+    path_area.markdown('**' + tr(path_label) + '**')
     cash_area = settings_area.container()
     with cash_area:
         st.markdown('**' + tr('Cash, collateral and currency') + '**')
@@ -367,7 +375,8 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
             and draft.get('policies') == previous):
         import_table('policies', defaults)
     st.session_state[prefix+'suggested_policies'] = defaults
-    with controls_area.expander(tr('Funding policies')+' · '+currency):
+    with settings_area.container():
+        st.markdown('**' + tr('Funding policies') + ' · ' + currency + '**')
         st.caption(tr('Policy target and trigger are settlement-currency cash amounts. Source order determines which '
                    'bank currency funds a transfer first. Currency conversion occurs at dispatch; arrival follows '
                    'the maintenance check. Below maintenance triggers a close; equality does not.'))
@@ -378,7 +387,8 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
                    'Mode is target or buffer above maintenance. Proportional scales the target/buffer with price. '
                    'Optional monthly/quarterly excess withdrawals return settlement-currency cash to the bank with the same delay. '
                    'Add rows for parameter sweeps on identical paths.'))
-    with settings_area.expander(tr('Execution costs and manual payments')):
+    with settings_area.container():
+        st.markdown('**' + tr('Execution costs and manual payments') + '**')
         number('Fee per contract per side, contract currency', 'fee', float(facts.get('fee', 0.)), min_value=0.)
         number('Slippage per side in points', 'slippage', 0., min_value=0.)
         table('Optional manually scheduled payments; no tax calculations', 'payments',
@@ -401,13 +411,19 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
             from portfolio_app.derivatives.derivative_market import CATALOG
             known = CATALOG.get(selected_contract.product if selected_contract else product)
             identity_area = st.container()
-            ticker = text_input('Optional free proxy ticker', 'ticker', '')
-            years = choose('Proxy history years', 'history_years', [1, 3, 5, 10], 3)
+            active = active_currencies(config, currency, reporting_currency)
+            a, b = st.columns(2)
+            with a:
+                ticker = text_input('Optional free proxy ticker', 'ticker', '')
+            with b:
+                years = choose('Proxy history years', 'history_years', [1, 3, 5, 10], 3)
+            pairs = [f'{code}/{reporting_currency}' for code in CURRENCIES if code in active and code != reporting_currency]
+            st.caption(format_message('Dated FX for this scenario · {pairs}', pairs=', '.join(pairs))
+                       if pairs else tr('This scenario uses only the reporting currency.'))
             if st.button(tr('Load free proxy and dated FX'), key=prefix+'load_history', disabled=not ticker.strip(),
                          help=tr('Load dated prices and FX for a public listing. Verify that the index, currency and return convention match the contract.')):
                 try:
-                    rows, evidence = fetch_proxy_rows(ticker.strip(), years, reporting_currency, directory,
-                        active=active_currencies(config, currency, reporting_currency))
+                    rows, evidence = fetch_proxy_rows(ticker.strip(), years, reporting_currency, directory, active=active)
                     import_table('history', rows)
                     draft['proxy_evidence'] = evidence
                     replace_field('history_currency', evidence['currency'])
@@ -515,15 +531,20 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
     for field in ('ticker', 'history_years'):
         effective.pop(field, None)
     digest = sha256(json.dumps(effective, sort_keys=True, default=str).encode()).hexdigest()
-    if directory and actions.button(tr('Save study settings'), key=prefix+'save'):
+    if directory and settings_area.button(tr('Save study settings'), key=prefix+'save'):
         try:
             mounted = {_draft_field(mode, name) for name in config}
             other = {name: value for name, value in draft.items() if name not in mounted}
             save_study_settings(directory, key, {**config, 'other_inputs': other}, draft_revision)
             st.session_state[prefix+'draft_revision'] = load_study_settings(directory)[1]
-            st.success(tr('Scenario settings saved. Actual portfolio records are unchanged.'))
+            st.session_state[prefix+'saved'] = True
+            if scenario_name not in names:
+                st.session_state[scenario_key + '_created'] = scenario_name
+                st.rerun()
         except (DataError, OSError) as exc:
             st.error(str(exc))
+    if st.session_state.pop(prefix+'saved', False):
+        settings_area.success(tr('Scenario settings saved. Actual portfolio records are unchanged.'))
     issues = study_issues(config, selected_contract, reporting_currency)
     with controls_area:
         if issues:
@@ -550,17 +571,21 @@ def render_generalized_studies(directory=None, *, positions=(), reporting_curren
                 result = compare_policies(scenario, path_source, policy_map)
             # A later import can change delivery or retrieval time without
             # changing the calculation. Keep exports tied to the run.
-            st.session_state[prefix+'result'] = (digest, result, deepcopy(notices))
+            proxy = None
+            if mode in (PROXY, COHORTS):
+                active = active_currencies(config, contract.currency, reporting_currency)
+                proxy = used_proxy_inputs(draft.get('proxy_evidence'), active, config['history_currency'], reporting_currency)
+            st.session_state[prefix+'result'] = (digest, result, deepcopy(notices), deepcopy(proxy))
         except (DataError, ValueError, TypeError, KeyError, OverflowError) as exc:
             controls_area.error(tr(str(exc)))
     with results_area:
         cached = st.session_state.get(prefix+'result')
         if cached:
-            if cached[0] != digest or len(cached) != 3:
+            if cached[0] != digest or len(cached) != 4:
                 st.info(tr('Inputs changed. Run the study to refresh the results.'))
                 return
             from portfolio_app.interface.views.studies.study_results_ui import comparison
-            comparison(cached[1], prefix, reporting_currency, cached[2])
+            comparison(cached[1], prefix, reporting_currency, cached[2], cached[3])
 
 
 def prepare_study(config, contract, reporting_currency):

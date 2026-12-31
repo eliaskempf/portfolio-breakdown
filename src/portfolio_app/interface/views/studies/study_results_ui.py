@@ -7,10 +7,11 @@ from portfolio_app.interface.shared.charts import chart_config, style_figure
 from portfolio_app.interface.shared.language import format_message, tr
 from portfolio_app.interface.shared.money import format_money
 from portfolio_app.interface.shared.visible_choices import choose
-from portfolio_app.interface.views.studies.benchmark_notices import bank_caption, bank_details, with_input_notice
+from portfolio_app.interface.shared.listing_picker import literal_label
+from portfolio_app.interface.views.studies.benchmark_notices import bank_caption, bank_details, proxy_details, with_input_notice
 
 
-def comparison(result, prefix, unit, bank_evidence=()):
+def comparison(result, prefix, unit, bank_evidence=(), proxy_evidence=None):
     summary, runs, examples = result
     paths = int(summary.iloc[0].paths)
     opening = format_money(next(iter(examples.values())).initial_wealth, unit)
@@ -23,6 +24,10 @@ def comparison(result, prefix, unit, bank_evidence=()):
     if sources:
         names = dict.fromkeys(bank_caption(record, short=True) for record in bank_evidence)
         st.caption(' · '.join([tr('Bank rate inputs'), *names]), help=sources)
+    if prices := proxy_details(proxy_evidence):
+        column = tr('Price and FX inputs')
+        inputs[column] = prices
+        st.caption(column+' · '+literal_label(proxy_evidence['ticker']), help=literal_label(prices))
     def amount(value):
         return format_money(value, unit)
 
@@ -61,7 +66,9 @@ def comparison(result, prefix, unit, bank_evidence=()):
         st.caption(format_message('Cash reconciliation error: {reconciliation_error:.8f} {reporting_currency}. Notional and '
             'eligible collateral columns use contract currency; currency-labelled cash columns use their '
             'native currencies.', reconciliation_error=example.reconciliation_error, reporting_currency=unit))
-        st.dataframe(with_input_notice(events, sources, column=tr('Bank rate inputs')), hide_index=True)
+        for column, details in inputs.items():
+            events = with_input_notice(events, details, column=column)
+        st.dataframe(events, hide_index=True)
 
 
 def _sample_path(example, unit):

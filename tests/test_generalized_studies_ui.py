@@ -60,7 +60,7 @@ def test_actual_position_is_copied_into_study_form(tmp_path):
               "contract=ContractSpec('SYNTHETIC','2027-06-18','USD',Decimal('5'),Decimal('.1'))\n"
               "render_generalized_studies(positions=[dict(id='synthetic-position',name='Invented future',contract=contract,quantity=-2,last_price=Decimal('300'))])")
     app = AppTest.from_string(script).run()
-    next(s for s in app.selectbox if s.label == 'Study position').select('synthetic-position').run()
+    next(s for s in app.radio if s.label == 'Study position').set_value('synthetic-position').run()
     assert not app.exception
     assert next(n for n in app.number_input if n.label == 'Signed scenario contracts').value == -2
     assert next(n for n in app.number_input if n.label == 'Opening price in points').value == 300.
@@ -142,10 +142,10 @@ def test_imported_proxy_keeps_native_currency_and_provenance_until_edit(tmp_path
 
     field(app.button, 'Load free proxy and dated FX').click().run()
     assert not app.exception and not app.error
-    unit = field(app.selectbox, 'Historical series currency')
+    unit = field(app.radio, 'Historical series currency')
     assert unit.value == 'USD' and unit.disabled
     assert field(app.text_input, 'Underlying index identity for this scenario').value == ''
-    assert field(app.selectbox, 'Historical series return convention').value == 'unknown'
+    assert field(app.radio, 'Historical series return convention').value == 'unknown'
     assert field(app.text_input, 'Historical proxy source').value == 'TEST · Invented exchange'
     assert field(app.button, 'Run study').disabled
     assert 'contract currency' in app.warning[0].value
@@ -157,7 +157,7 @@ def test_imported_proxy_keeps_native_currency_and_provenance_until_edit(tmp_path
     assert 'GBP' not in evidence['fx'] and all(row['GBP'] is None for row in saved['history'])
     assert saved['history_currency'] == 'USD'
     app = AppTest.from_string(script).run()
-    assert field(app.selectbox, 'Historical series currency').disabled
+    assert field(app.radio, 'Historical series currency').disabled
     assert 'Invented FX' in field(app.text_input, 'Historical proxy source').help
     monkeypatch.setattr(Service, 'cash', lambda *_a, **_kw: risk_data.AdjustedHistory(pd.Series(dtype=float), '', 'unavailable'))
     field(app.button, 'Load free proxy and dated FX').click().run()
@@ -166,13 +166,13 @@ def test_imported_proxy_keeps_native_currency_and_provenance_until_edit(tmp_path
     key = next(k for k in app.session_state.to_dict() if k.endswith('_proxy_history0'))
     app.session_state[key] = {'edited_rows': {0: {'USD': .82}}, 'added_rows': [], 'deleted_rows': []}
     app.run()
-    assert field(app.selectbox, 'Historical series currency').disabled
+    assert field(app.radio, 'Historical series currency').disabled
     assert 'USD → EUR' not in field(app.text_input, 'Historical proxy source').help
     app.session_state[key] = {'edited_rows': {0: {'USD': .82, 'price': 111.}}, 'added_rows': [], 'deleted_rows': []}
     app.run()
     assert not app.exception
     assert field(app.text_input, 'Historical proxy source').value == ''
-    assert not field(app.selectbox, 'Historical series currency').disabled
+    assert not field(app.radio, 'Historical series currency').disabled
     field(app.button, 'Save study settings').click().run()
     saved = load_study_settings(tmp_path)[0]['manual:EUR']
     assert 'proxy_evidence' not in saved['other_inputs']
@@ -314,7 +314,7 @@ def test_mode_switch_keeps_observations_and_calendar_drafts_separate(tmp_path):
         return next(widget for widget in widgets if widget.label == label)
 
     def switch(mode):
-        field(app.selectbox, 'Study mode').select(mode).run()
+        field(app.radio, 'Study mode').set_value(mode).run()
         assert not app.exception
 
     def save():
@@ -400,7 +400,7 @@ def test_validation_lists_missing_and_conflicting_inputs_together():
     assert len(app.warning) == 1
     for problem in ['product identifier', 'opening price', 'maintenance margin', 'broker cash']:
         assert problem in app.warning[0].value
-    next(s for s in app.selectbox if s.label == 'Study mode').select('Historical proxy reconstruction').run()
+    next(s for s in app.radio if s.label == 'Study mode').set_value('Historical proxy reconstruction').run()
     for problem in ['historical price source', 'underlying index', 'return conventions', 'two observations']:
         assert problem in app.warning[0].value
 
@@ -597,3 +597,99 @@ def test_scenario_only_requires_a_new_history_when_currency_becomes_active(origi
         data['pools'][2][origin] = 10.
     assert active_currencies(data, 'EUR', 'EUR') == {'GBP', 'EUR'}
     assert any('dated FX' in issue for issue in study_issues(data, contract, 'EUR'))
+
+
+@pytest.mark.parametrize('mode', ['Historical proxy reconstruction', 'Funding policy cohorts'])
+def test_price_and_active_fx_receipts_follow_the_run_and_exports(tmp_path, mode):
+    from dataclasses import asdict
+    from portfolio_app.market.acquisition import Provenance
+    def delivery(provider):
+        return asdict(Provenance(provider, 'Invented exchange', 'adjusted', '2026-01-04T20:00:00+00:00'))
+
+    saved = config(mode)
+    saved['pools'][1]['broker'] = 1.
+    saved['history_source'] = 'SYNTH · Invented exchange'
+    saved['other_inputs'] = {'proxy_evidence': dict(currency='EUR', reporting='EUR', ticker='SYNTH',
+        price=delivery('First-price'), fx={'USD': delivery('First-fx'), 'GBP': delivery('Unused-fx')})}
+    save_study_settings(tmp_path, 'manual:EUR', saved, None)
+    script = ('from pathlib import Path\n'
+              'from portfolio_app.interface.views.studies.generalized_studies_ui import render_generalized_studies\n'
+              f'render_generalized_studies(Path({str(tmp_path)!r}))')
+    app = AppTest.from_string(script).run()
+
+    def run():
+        action = next(b for b in app.button if b.label == 'Run study')
+        assert not action.disabled
+        action.click().run(timeout=20)
+        assert not app.exception and not app.error
+
+    def sources():
+        values = [frame.value['Price and FX inputs'] for frame in app.dataframe if 'Price and FX inputs' in frame.value]
+        assert len(values) == 4 and len(set(column.iloc[0] for column in values)) == 1
+        assert values[-1].iloc[1:].eq('').all()
+        return values[0].iloc[0]
+
+    run()
+    first = sources()
+    assert all(text in first for text in ('SYNTH', 'First-price', 'USD → EUR', 'First-fx', '2026-01-04'))
+    assert 'Unused-fx' not in first
+    draft = next(k for k in app.session_state.to_dict() if k.endswith('_draft'))
+    evidence = app.session_state[draft]['proxy_evidence']
+    evidence['price'] = delivery('Second-price')
+    evidence['fx']['USD'] = delivery('Second-fx')
+    app.run()
+    assert sources() == first
+    run()
+    assert 'Second-price' in sources() and 'Second-fx' in sources()
+    table_key = next(k for k in app.session_state.to_dict() if k.endswith('_proxy_history0'))
+    app.session_state[table_key] = {'edited_rows': {0: {'USD': .82}}, 'added_rows': [], 'deleted_rows': []}
+    app.run()
+    run()
+    assert 'Second-price' in sources() and 'Second-fx' not in sources()
+
+
+def test_study_cross_rate_receipts_identify_each_real_delivery():
+    from portfolio_app.interface.views.studies.benchmark_notices import proxy_details
+    legs = [dict(pair=dict(base=unit, target='EUR'), inverse=inverse,
+                 source=dict(provider='Source-' + unit, origin='Invented', retrieved='2026-01-0'+day))
+            for unit, inverse, day in [('USD', False, '4'), ('GBP', True, '5')]]
+    receipt = dict(currency='GBP', reporting='GBP', ticker='SYNTH', price=None, fx={'USD':
+        dict(origin='Calculated cross', provider='calculated', retrieved='2026-01-05', legs=legs)})
+    text = proxy_details(receipt)
+    assert 'USD → GBP' in text
+    assert 'USD/EUR' in text and 'GBP/EUR' in text and '÷' in text
+    assert all(token in text for token in ('Source-USD', 'Source-GBP', '2026-01-04', '2026-01-05'))
+
+
+def test_study_scope_keeps_newly_named_drafts_separate_and_searchable(tmp_path):
+    save_study_settings(tmp_path, 'manual:EUR', config(), None)
+    script = ('from pathlib import Path\n'
+              'from portfolio_app.interface.views.studies.generalized_studies_ui import render_generalized_studies\n'
+              f'render_generalized_studies(Path({str(tmp_path)!r}))')
+    app = AppTest.from_string(script, default_timeout=10).run()
+
+    def field(widgets, label):
+        assert not app.exception
+        return next(w for w in widgets if w.label == label)
+
+    assert not app.selectbox and not app.expander
+    field(app.radio, 'Saved scenario').set_value(('new',)).run()
+    assert not any(b.label == 'Save study settings' for b in app.button)
+    field(app.text_input, 'New scenario name').set_value('Default').run()
+    assert 'already saved' in app.warning[0].value
+    field(app.text_input, 'New scenario name').set_value('Invented alternate').run()
+    field(app.text_input, 'Product identifier').set_value('INVENTED').run()
+    field(app.button, 'Save study settings').click().run()
+    assert field(app.radio, 'Saved scenario').value == 'Invented alternate'
+    stored, revision = load_study_settings(tmp_path)
+    assert stored['manual:EUR']['product'] == 'SYNTHETIC'
+    assert stored['manual:EUR:Invented alternate']['product'] == 'INVENTED'
+    for i in range(5):
+        save_study_settings(tmp_path, f'manual:EUR:Group {i}', config(), revision)
+        _, revision = load_study_settings(tmp_path)
+    app = AppTest.from_string(script, default_timeout=10).run()
+    field(app.text_input, 'Search · Saved scenario').set_value('No matches here').run()
+    assert not app.exception and not any(b.label == 'Save study settings' for b in app.button)
+    field(app.text_input, 'Search · Saved scenario').set_value('alternate').run()
+    assert field(app.radio, 'Saved scenario').value == 'Invented alternate'
+    assert field(app.text_input, 'Product identifier').value == 'INVENTED'

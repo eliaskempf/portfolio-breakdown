@@ -105,6 +105,12 @@ Wählen Sie für ein eigenes Szenario die Strategie oder Anlage und eine Fällig
 
 Prüfen Sie Menge, Kurs und Margin je Kontrakt. Positionsbezogene Marginbeträge werden durch die absolute Kontraktzahl geteilt. Alternativ kann die Studie passende Übernachtschätzungen oder die geplante Initial Margin übernehmen. Ergänzen Sie fehlende Annahmen. Die Bankreserve beginnt bei null. Der vorgeschlagene Nachschuss verwendet die Mindest- und Zielquoten für das Nominalvolumen der gewählten Position. Ohne diese Vorgaben füllt er das Brokerguthaben bei Unterschreiten von 90 % auf den Anfangsbetrag auf.
 
+Unter **Gespeichertes Szenario** können Sie eine Variante mit **Neues Szenario** und einem eigenen Namen getrennt speichern.
+
+Für eine historische Vergleichsreihe lädt die App Wechselkurse für den Kontrakt, die Notierung und die Währungen der verwendeten Konten, Sicherheiten und Zahlungen. Andere Währungsspalten bleiben leer. Kommt eine Währung hinzu, laden Sie die Reihe erneut oder tragen für jedes Kursdatum den passenden Wechselkurs ein. Die App schreibt fehlende Kurse nicht fort.
+
+Unter **Kurs- und Währungsdaten** und in den exportierten Tabellen stehen die verwendeten Quellen. Ein späterer Abruf ändert die Quellen einer vorhandenen Auswertung nicht. Bei einer manuellen Wechselkursänderung entfällt der Herkunftsnachweis für diese Währung. Bei Änderungen der Kurse oder Daten müssen Sie die Quelle und die Zuordnung zum Index erneut prüfen.
+
 **Liquidation** zeigt den Anteil der Pfade mit Zwangsschließung. Fehlgeschlagene Eröffnungen erscheinen separat. Der größte Fehlbetrag ist der höchste einzelne Zuschuss, der bei einer Prüfung für Margin und Abrechnungsguthaben zusammen nötig wäre. Das Endvermögen umfasst auch Zahlungen unterwegs und separate Sachsicherheiten. Vergleichen Sie im **Beispielpfad** den ersten Pfad für jede Regel. Historische Verfahren finden Sie im **Untersuchungsmodus**. Die Studie ändert keine Kontobuchungen.
 
 Ältere EUR-Modellpositionen können andere Ausgangsannahmen haben als ein Konto mit nachgewiesenen Transaktionen.

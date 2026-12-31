@@ -8,6 +8,17 @@ from portfolio_app.portfolio.holdings import DataError
 from portfolio_app.studies.generalized_studies import CURRENCIES
 
 
+def used_proxy_inputs(evidence, active, currency, reporting):
+    """Keep edits and unused currencies out of the selected study receipts."""
+    if (not isinstance(evidence, dict) or not isinstance(evidence.get('ticker'), str)
+            or not evidence['ticker'].strip() or evidence.get('currency') != currency
+            or evidence.get('reporting') != reporting or not isinstance(evidence.get('fx'), dict)):
+        return None
+    return dict(currency=currency, reporting=reporting, ticker=evidence.get('ticker'),
+                price=evidence.get('price'),
+                fx={code: source for code, source in evidence['fx'].items() if code in active and code != reporting})
+
+
 def fetch_proxy_rows(ticker, years, reporting_currency, directory=None, *, active=(), service=None):
     """Free adjusted history plus exact-date FX; never infer instrument semantics."""
     required = {reporting_currency, *active}
